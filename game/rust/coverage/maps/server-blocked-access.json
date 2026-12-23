@@ -1,0 +1,74 @@
+[
+  {
+    "ts": "tests/server/blockedAccess.test.ts:12",
+    "title": "A blocked steal in rd stays private, including after restore",
+    "params": [
+      {
+        "server": "rd",
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "server": "rd",
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "26:5",
+      "27:5",
+      "29:5",
+      "30:5",
+      "31:5",
+      "32:5",
+      "33:5",
+      "34:5",
+      "35:5",
+      "36:5",
+      "38:5",
+      "39:5"
+    ],
+    "rust": [
+      "server/src/native/matches/hints/tests.rs::central_steal_shortfalls_survive_resume_without_disclosing_the_hidden_copy"
+    ],
+    "digest": "0c5250ac53a220b2431fa420"
+  },
+  {
+    "ts": "tests/server/blockedAccess.test.ts:12",
+    "title": "A blocked steal in hq stays private, including after restore",
+    "params": [
+      {
+        "server": "hq",
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "server": "hq",
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "26:5",
+      "27:5",
+      "29:5",
+      "30:5",
+      "31:5",
+      "32:5",
+      "33:5",
+      "34:5",
+      "35:5",
+      "36:5",
+      "38:5",
+      "39:5"
+    ],
+    "rust": [
+      "server/src/native/matches/hints/tests.rs::central_steal_shortfalls_survive_resume_without_disclosing_the_hidden_copy"
+    ],
+    "digest": "0c5250ac53a220b2431fa420"
+  }
+]

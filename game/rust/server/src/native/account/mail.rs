@@ -131,16 +131,23 @@ impl Mailbox {
         // Do not tie up a pooled connection while waiting for mail delivery.
         drop(lease);
         let text = format!("{text}\n\nIf you did not request this message, you can ignore it.");
-        let request = self
-            .verification(&email, &text, timestamp.as_deref())
-            .ok_or(FAILED)?;
-        let response = self.client.execute(request).await.map_err(|_| FAILED)?;
-        if !response.status().is_success()
-            || (matches!(self.endpoint, Endpoint::Ses(_)) && !receipt(response, "MessageId").await)
-        {
-            return Err(FAILED);
-        }
+        self.verify_once(&email, &text, timestamp.as_deref(), async |request| {
+            self.client.execute(request).await.ok()
+        })
+        .await
+        .map_err(|_| FAILED)?;
         Ok(reply(200, json!({"verificationSent":true})))
+    }
+
+    async fn verify_once(
+        &self,
+        email: &str,
+        text: &str,
+        timestamp: Option<&str>,
+        transmit: impl AsyncFnOnce(reqwest::Request) -> Option<reqwest::Response>,
+    ) -> std::result::Result<(), DeliveryError> {
+        let receipt = matches!(self.endpoint, Endpoint::Ses(_)).then_some("MessageId");
+        deliver(self.verification(email, text, timestamp), receipt, transmit).await
     }
 
     fn verification(
@@ -171,6 +178,33 @@ impl Mailbox {
         }
         request.json(body).build().ok()
     }
+}
+
+/// A provider's reply can contain a private message, URL or credential.
+/// Preserve the HTTP status for the durable retry policy and nothing else.
+#[derive(Debug, PartialEq, Eq)]
+enum DeliveryError {
+    Invalid,
+    Status(u16),
+    Uncertain,
+}
+
+async fn deliver(
+    request: Option<reqwest::Request>,
+    expected: Option<&str>,
+    transmit: impl AsyncFnOnce(reqwest::Request) -> Option<reqwest::Response>,
+) -> std::result::Result<(), DeliveryError> {
+    let request = request.ok_or(DeliveryError::Invalid)?;
+    let response = transmit(request).await.ok_or(DeliveryError::Uncertain)?;
+    if !response.status().is_success() {
+        return Err(DeliveryError::Status(response.status().as_u16()));
+    }
+    if let Some(field) = expected
+        && !receipt(response, field).await
+    {
+        return Err(DeliveryError::Uncertain);
+    }
+    Ok(())
 }
 
 // Bound provider-controlled success responses. A malformed receipt must

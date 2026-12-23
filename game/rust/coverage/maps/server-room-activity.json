@@ -1,0 +1,96 @@
+[
+  {
+    "ts": "tests/server/roomActivity.test.ts:12",
+    "title": "site activity only renews a public vacancy for its current seat holder",
+    "assertions": [
+      "23:3",
+      "25:3",
+      "27:9",
+      "28:3",
+      "30:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/activity.rs::site_activity_only_renews_a_public_vacancy_for_a_current_owner"
+    ],
+    "digest": "0d37908dc9ece736162dbef9"
+  },
+  {
+    "ts": "tests/server/roomActivity.test.ts:33",
+    "title": "only seated visits and actions renew a waiting room, including after a legacy grace period begins",
+    "assertions": [
+      "40:3",
+      "44:3",
+      "45:3",
+      "46:3",
+      "47:3",
+      "50:9",
+      "51:3",
+      "54:3",
+      "55:3",
+      "57:3",
+      "58:3",
+      "62:3",
+      "63:3",
+      "64:3",
+      "65:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/activity.rs::undated_rooms_only_renew_on_a_seated_visit_or_action"
+    ],
+    "digest": "2663c60f2d44fd0ab9ffe538"
+  },
+  {
+    "ts": "tests/server/roomActivity.test.ts:68",
+    "title": "cleanup skips a busy room, preserves the deal and gives an accepted rematch its own lifetime",
+    "assertions": [
+      "83:7",
+      "90:3",
+      "91:3",
+      "92:3",
+      "95:3",
+      "97:3",
+      "98:3",
+      "99:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/activity.rs::the_ready_lock_protects_the_deal_and_a_rematch_starts_a_new_lease"
+    ],
+    "digest": "db39f624f136b899c30610af"
+  },
+  {
+    "ts": "tests/server/roomActivity.test.ts:102",
+    "title": "moves, player chat and accepted rewinds revive a private game across replicas without exposing its seats",
+    "assertions": [
+      "119:3",
+      "120:3",
+      "125:3",
+      "131:5",
+      "132:5",
+      "133:5",
+      "134:5",
+      "135:5",
+      "144:3",
+      "149:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/activity.rs::private_activity_is_minute_rounded_and_follows_the_board_on_both_replicas"
+    ],
+    "digest": "6c798a47550f9fc2778adcce"
+  },
+  {
+    "ts": "tests/server/roomActivity.test.ts:154",
+    "title": "expiry refreshes the directory and closes invite previews and spectator chat on another replica",
+    "assertions": [
+      "171:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/activity.rs::expiry_closes_directory_previews_and_alias_chat_on_another_replica"
+    ],
+    "digest": "043286bfb0731d7ef6c72510"
+  }
+]

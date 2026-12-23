@@ -1,0 +1,171 @@
+[
+  {
+    "ts": "tests/server/emailAccount.test.ts:12",
+    "title": "mailbox verification, Google and renaming preserve account ownership",
+    "assertions": [
+      "33:5",
+      "36:5",
+      "41:3",
+      "42:3",
+      "45:3",
+      "46:3",
+      "48:3",
+      "49:3",
+      "51:3",
+      "54:3",
+      "55:3",
+      "56:3",
+      "58:3",
+      "59:3",
+      "60:3",
+      "62:3",
+      "63:3",
+      "64:3",
+      "65:3",
+      "66:3",
+      "67:3",
+      "68:3",
+      "69:3",
+      "70:3",
+      "71:3",
+      "77:3",
+      "80:3",
+      "82:3",
+      "83:3",
+      "85:3",
+      "86:3",
+      "87:3",
+      "88:3",
+      "91:3",
+      "92:3",
+      "97:3",
+      "99:3",
+      "100:3",
+      "101:3",
+      "103:3",
+      "104:3",
+      "105:3",
+      "108:3",
+      "111:3",
+      "112:3",
+      "113:3",
+      "115:3",
+      "116:3",
+      "117:3",
+      "119:3",
+      "120:3",
+      "122:3",
+      "126:3",
+      "128:3",
+      "129:3",
+      "130:3",
+      "133:3",
+      "134:3",
+      "135:3",
+      "141:3",
+      "142:3",
+      "144:3",
+      "145:3",
+      "147:3",
+      "148:3",
+      "149:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/email.rs::verified_mail_aliases_pinned_google_subjects_and_renames_preserve_ownership"
+    ],
+    "digest": "4ff3f42015f85f79108b2c9f"
+  },
+  {
+    "ts": "tests/server/emailAccount.test.ts:12",
+    "title": "mailbox verification, Google and renaming preserve account ownership",
+    "params": [
+      {
+        "alias": "pla.yer@gmail.com"
+      },
+      {
+        "alias": "player+game@gmail.com"
+      }
+    ],
+    "assertions": [
+      "74:5",
+      "75:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/email.rs::verified_mail_aliases_pinned_google_subjects_and_renames_preserve_ownership"
+    ],
+    "digest": "4ff3f42015f85f79108b2c9f"
+  },
+  {
+    "ts": "tests/server/emailAccount.test.ts:152",
+    "title": "a passwordless Gmail seat can link directly, while Workspace requires recovery and a password",
+    "assertions": [
+      "162:3",
+      "164:3",
+      "165:3",
+      "166:3",
+      "172:3",
+      "173:3",
+      "176:3",
+      "177:3",
+      "178:3",
+      "179:3",
+      "180:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/email.rs::passwordless_gmail_and_domain_verified_workspace_have_distinct_linking_requirements"
+    ],
+    "digest": "2e7d00c988f38224231422e1"
+  },
+  {
+    "ts": "tests/server/emailAccount.test.ts:183",
+    "title": "granting admin access before the first Gmail link requires the game password",
+    "assertions": [
+      "191:3",
+      "193:3",
+      "195:3",
+      "196:3",
+      "197:3",
+      "198:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/email.rs::granting_admin_between_bootstrap_and_first_gmail_link_requires_password_revalidation"
+    ],
+    "digest": "7aabe957ded7f2a211a65024"
+  },
+  {
+    "ts": "tests/server/emailAccount.test.ts:201",
+    "title": "public email and Google signups remain open after the first 500 accounts",
+    "assertions": [
+      "210:3",
+      "211:3",
+      "214:3",
+      "215:3",
+      "216:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/email.rs::both_admission_paths_remain_open_after_five_hundred_accounts"
+    ],
+    "digest": "7697e8cdcc5c8625519f5275"
+  },
+  {
+    "ts": "tests/server/emailAccount.test.ts:219",
+    "title": "replicas accept a mailbox once and enforce one case-insensitive display name",
+    "assertions": [
+      "226:3",
+      "228:3",
+      "229:3",
+      "236:3",
+      "237:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/email.rs::duplicate_mail_and_case_folded_name_registration_are_serialized_across_replicas"
+    ],
+    "digest": "2dcc548f5bcd06fba19d24ad"
+  }
+]

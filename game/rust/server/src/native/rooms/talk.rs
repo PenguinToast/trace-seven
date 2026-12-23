@@ -1,6 +1,6 @@
 //! A room chat ID is rotated whenever a seat leaves. The public lobby
 //! transcript is shared, but the 'mine' bit is computed per recipient.
-use super::{Result, Room, Seat, Side, Update, database, now, plain, reply};
+use super::{Result, Room, Seat, Side, Update, database, plain, reply};
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Transaction};
 
@@ -12,20 +12,106 @@ pub(in crate::native) fn text(value: &Value) -> Result<&str> {
         .ok_or_else(|| "Enter a message of 1 to 500 characters".into())
 }
 
+/// The same projection is served to waiting seats, followers, and live
+/// boards. A spectator has no side. Owner identifiers stay server-side.
+pub(in crate::native) fn lines(messages: &[Value], owner: &str) -> Value {
+    messages
+        .iter()
+        .map(|m| {
+            let mut line = json!({"n":m["n"],"at":m["at"],"text":m["text"],"name":m["name"]});
+            if let Some(side) = m["side"].as_str() {
+                line["side"] = side.into();
+            }
+            if m["owner"] == owner {
+                line["mine"] = true.into();
+            }
+            line
+        })
+        .collect()
+}
+
 pub(super) fn post_room(room: &mut Room, seat: &Seat, side: Side, frame: &Value) -> Result<Value> {
     if room.chat_id.is_none() || frame["chatId"].as_str() != room.chat_id.as_deref() {
         return Err("The seats changed. Check who joined before sending.".into());
     }
-    let n = 1 + room
-        .messages
+    append(
+        &mut room.messages,
+        &seat.owner,
+        &seat.name,
+        Some(side),
+        &frame["text"],
+        crate::native::now(),
+    )
+}
+
+// The same transcript follows a table into its deal. Only viewers count
+// against the audience quotas, so neither player's chat can be crowded out.
+pub(in crate::native) fn append(
+    lines: &mut Vec<Value>,
+    owner: &str,
+    name: &str,
+    side: Option<Side>,
+    raw: &Value,
+    at: u64,
+) -> Result<Value> {
+    let text = text(raw)?;
+    if side.is_none() {
+        let recent = lines.iter().filter(|m| {
+            m["side"].is_null()
+                && m["at"]
+                    .as_u64()
+                    .is_some_and(|t| t > at.saturating_sub(10_000))
+        });
+        if recent.clone().count() >= 32 || recent.filter(|m| m["owner"] == owner).count() >= 6 {
+            return Err("Spectator chat is busy. Try again in a few seconds.".into());
+        }
+    }
+    let n = lines
         .last()
         .and_then(|m| m["n"].as_u64())
-        .unwrap_or_default();
-    room.messages.push(json!({"n":n,"at":now(),"text":text(&frame["text"])?,"name":seat.name,"side":side,"owner":seat.owner}));
-    if room.messages.len() > 64 {
-        room.messages.remove(0);
+        .unwrap_or_default()
+        + 1;
+    let mut msg = json!({"n":n,"at":at,"text":text,"name":name,"owner":owner});
+    if let Some(side) = side {
+        msg["side"] = side.name().into();
+    }
+    lines.push(msg);
+    if lines.len() > 64 {
+        lines.remove(0);
     }
     Ok(n.into())
+}
+
+#[test]
+fn a_busy_audience_cannot_prevent_the_players_from_chatting() {
+    let mut lines = vec![];
+    let now = 50_000;
+    let text = json!("Hello");
+    for i in 0..32 {
+        append(&mut lines, &format!("fan{i}"), "Fan", None, &text, now).unwrap();
+    }
+    assert!(
+        append(&mut lines, "new", "New", None, &text, now)
+            .unwrap_err()
+            .contains("few seconds")
+    );
+    assert_eq!(
+        append(
+            &mut lines,
+            "host",
+            "Host",
+            Some(Side::Corp),
+            &json!("Thanks"),
+            now
+        )
+        .unwrap(),
+        33
+    );
+    lines[0]["at"] = 0.into();
+    assert_eq!(
+        append(&mut lines, "new", "New", None, &text, now).unwrap(),
+        34
+    );
 }
 
 pub(super) async fn post_lobby(tx: &Transaction<'_>, owner: &str, value: &Value) -> Result<Update> {

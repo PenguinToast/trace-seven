@@ -1,5 +1,7 @@
 //! Session-bound room alerts. Validate on registration and delivery. Only
 //! an explicitly enabled public server starts a network delivery worker.
+#[cfg(test)]
+mod tests;
 mod wire;
 mod worker;
 
@@ -53,6 +55,9 @@ pub(super) async fn settings(
         .as_deref()
         .filter(|_| p["accountId"] == account::storage_id(&identity.owner))
         .ok_or("Your session changed. Sign in again.")?;
+    if p.get("subscription").is_some_and(Value::is_null) {
+        return Err("Invalid request".into());
+    }
     let device = p
         .get("subscription")
         .map(|input| Device::parse(input).ok_or(INVALID))

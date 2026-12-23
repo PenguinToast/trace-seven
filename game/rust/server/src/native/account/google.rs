@@ -19,6 +19,7 @@ const KEYS: &str = "https://www.googleapis.com/oauth2/v3/certs";
 static GOOGLE: OnceLock<Provider> = OnceLock::new();
 
 struct Provider {
+    origins: Box<[String]>,
     id: String,
     secret: String,
     key: HmacSha256,
@@ -100,7 +101,7 @@ fn redirect(location: &str) -> Reply {
 }
 
 impl Provider {
-    fn new(id: String, secret: String, key: &str) -> std::io::Result<Self> {
+    fn new(origins: &[String], id: String, secret: String, key: &str) -> std::io::Result<Self> {
         let cookie = URL_SAFE_NO_PAD
             .decode(key)
             .ok()
@@ -129,6 +130,7 @@ impl Provider {
         let key = HmacSha256::new_from_slice(&context.finalize().into_bytes())
             .map_err(std::io::Error::other)?;
         Ok(Self {
+            origins: origins.into(),
             id,
             secret,
             key,
@@ -156,6 +158,9 @@ impl Provider {
     }
 
     fn open(&self, req: &Request, name: &str) -> Option<Value> {
+        if !self.origins.contains(&req.client.origin) {
+            return None;
+        }
         let token = raw_cookie(req, name).filter(|s| s.len() + name.len() + 1 < 4096)?;
         let (message, payload, sig) = jwt_parts(token, "HS256")?;
         let mut mac = self.key.clone();
@@ -186,6 +191,9 @@ impl Provider {
     }
 
     fn start(&self, origin: &str) -> Result<Reply> {
+        if !self.origins.iter().any(|allowed| allowed == origin) {
+            return Err(Failure(404, "Unknown operation."));
+        }
         let state = secret()?;
         let nonce = secret()?;
         let verifier = secret()?;
@@ -214,6 +222,15 @@ impl Provider {
     }
 
     async fn callback(&self, req: &Request) -> Reply {
+        self.callback_with(req, async |request| self.exchange(request).await)
+            .await
+    }
+
+    async fn callback_with(
+        &self,
+        req: &Request,
+        exchange: impl AsyncFnOnce(reqwest::Request) -> Option<Value>,
+    ) -> Reply {
         let Some(flow) = self.open(req, FLOW) else {
             return redirect(ERROR);
         };
@@ -237,8 +254,12 @@ impl Provider {
                 ERROR
             })
         } else if let Some(code) = unique("code").filter(|s| !s.is_empty() && s.len() <= 2048)
-            && let Some(token) = self.exchange(&req.client.origin, &flow, code).await
+            && let Some(nonce) = flow["nonce"].as_str().filter(|s| random_value(s))
+            && let Some(request) = self.redemption(&req.client.origin, &flow, code)
+            && let Some(claims) = exchange(request).await
+            && let Some(identity) = self.verify_claims(claims, nonce)
         {
+            let token = self.seal(&req.client.origin, PROOF, identity, 300);
             let mut response = redirect("/?signin=google");
             cookie(&mut response, PROOF, &token, 300);
             response
@@ -249,11 +270,9 @@ impl Provider {
         response
     }
 
-    async fn exchange(&self, origin: &str, flow: &Value, code: &str) -> Option<String> {
+    fn redemption(&self, origin: &str, flow: &Value, code: &str) -> Option<reqwest::Request> {
         let verifier = flow["verifier"].as_str().filter(|s| random_value(s))?;
-        let nonce = flow["nonce"].as_str().filter(|s| random_value(s))?;
-        let reply = self
-            .client
+        self.client
             .post(TOKEN)
             .timeout(Duration::from_secs(6))
             .form(&[
@@ -264,17 +283,19 @@ impl Provider {
                 ("redirect_uri", &format!("{origin}{CALLBACK}")),
                 ("code_verifier", verifier),
             ])
-            .send()
-            .await
-            .ok()?;
+            .build()
+            .ok()
+    }
+
+    async fn exchange(&self, request: reqwest::Request) -> Option<Value> {
+        let reply = self.client.execute(request).await.ok()?;
         let tokens: Value = read_json(reply, 65536).await?;
         let token = tokens["id_token"].as_str().filter(|s| s.len() <= 16384)?;
         let (message, payload, signature) = jwt_parts(token, "RS256")?;
         let header: Value = claims(message.split_once('.')?.0)?;
         let kid = header["kid"].as_str()?;
         self.verify(kid, message.as_bytes(), &signature).await?;
-        let identity = self.verify_claims(claims(payload)?, nonce)?;
-        Some(self.seal(origin, PROOF, identity, 300))
+        claims(payload)
     }
 
     async fn verify(&self, kid: &str, message: &[u8], signature: &[u8]) -> Option<()> {
@@ -362,10 +383,45 @@ async fn read_json<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&bytes).ok()
 }
 
+#[cfg(test)]
+tokio::task_local! { static PROOF_ISSUER: Provider; }
+
+#[cfg(test)]
+pub(super) async fn authenticated<T>(f: impl Future<Output = T>) -> T {
+    PROOF_ISSUER.scope(tests::provider(), f).await
+}
+
+#[cfg(test)]
+pub(super) fn test_proof(
+    origin: &str,
+    subject: &str,
+    email: &str,
+    domain_verified: bool,
+) -> String {
+    let token = tests::provider().seal(
+        origin,
+        PROOF,
+        json!({
+            "sub":subject, "email":email, "authoritative":domain_verified || email.ends_with("@gmail.com"),
+            "jti": secret().unwrap()
+        }),
+        300,
+    );
+    format!("{PROOF}={token}")
+}
+
 pub(super) fn enabled() -> bool {
+    #[cfg(test)]
+    if PROOF_ISSUER.try_with(|_| ()).is_ok() {
+        return true;
+    }
     GOOGLE.get().is_some()
 }
 pub(super) fn identity(req: &Request) -> Option<Proof> {
+    #[cfg(test)]
+    if let Ok(proof) = PROOF_ISSUER.try_with(|issuer| issuer.proof(req)) {
+        return proof;
+    }
     GOOGLE.get()?.proof(req)
 }
 
@@ -410,7 +466,7 @@ fn parse(
             "Google sign-in requires a configured HTTPS origin.",
         ));
     }
-    Provider::new(id, secret, &cookie).map(Some)
+    Provider::new(origins, id, secret, &cookie).map(Some)
 }
 
 pub(super) fn configure(origins: &[String]) -> std::io::Result<()> {

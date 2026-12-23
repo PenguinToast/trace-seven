@@ -2,7 +2,7 @@
 //! a message, or resolve the production hosts during these tests.
 use super::*;
 
-fn options(pairs: &[(&str, &str)]) -> io::Result<Option<Mailbox>> {
+pub(super) fn options(pairs: &[(&str, &str)]) -> io::Result<Option<Mailbox>> {
     parse(|key| {
         Ok(pairs
             .iter()
@@ -76,17 +76,29 @@ async fn ses_signs_the_exact_post_body_and_selected_headers() {
         assert!(headers["authorization"].is_sensitive());
         let data: Value =
             serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
-        assert_eq!(data["FromEmailAddress"], FROM);
-        assert_eq!(
-            data["Destination"]["ToAddresses"],
-            json!(["player@example.org"])
-        );
-        assert_eq!(data["ConfigurationSetName"].is_string(), temporary);
+        let mut expected = json!({
+            "FromEmailAddress":FROM,
+            "Destination":{"ToAddresses":["player@example.org"]},
+            "Content":{"Simple":{
+                "Subject":{"Data":"Your Trace Seven account","Charset":"UTF-8"},
+                "Body":{"Text":{"Data":"Open https://game.example/#verify=token","Charset":"UTF-8"}}
+            }}
+        });
+        if temporary {
+            expected["ConfigurationSetName"] = "trace7-transactional".into();
+        }
+        assert_eq!(data, expected);
     }
 }
 
 #[tokio::test]
 async fn support_requires_fixed_resend_routing_and_capture_never_receives_secrets() {
+    assert!(
+        !options(&[("EMAIL_FROM", FROM), ("RESEND_API_KEY", "test-only")])
+            .unwrap()
+            .unwrap()
+            .reports
+    );
     let mut settings = vec![
         ("EMAIL_FROM", FROM),
         ("BUG_REPORT_EMAIL", SUPPORT),
@@ -124,6 +136,7 @@ async fn support_requires_fixed_resend_routing_and_capture_never_receives_secret
 
 #[test]
 fn no_implicit_aws_credentials_region_or_fallback() {
+    assert!(options(&[]).unwrap().is_none());
     let mut settings = vec![
         ("AWS_ACCESS_KEY_ID", "ambient"),
         ("AWS_SECRET_ACCESS_KEY", "ambient"),
@@ -148,6 +161,58 @@ fn no_implicit_aws_credentials_region_or_fallback() {
         settings.push(invalid);
         assert!(options(&settings).is_err());
         settings.pop();
+    }
+}
+
+#[tokio::test]
+async fn only_an_explicit_ses_selection_can_use_the_regional_endpoint() {
+    let mut settings = vec![
+        ("EMAIL_FROM", FROM),
+        ("SES_REGION", "us-west-2"),
+        ("SES_ACCESS_KEY_ID", "EXAMPLE"),
+        ("SES_SECRET_ACCESS_KEY", "test-only-signing-key"),
+        ("RESEND_API_KEY", "test-resend"),
+    ];
+    let mail = options(&settings).unwrap().unwrap();
+    mail.verify_once("player@example.org", "message", None, async |r| {
+        assert_eq!(r.url().as_str(), "https://api.resend.com/emails");
+        assert_eq!(r.headers()["authorization"], "Bearer test-resend");
+        Some(hyper::Response::new(br#"{"id":"accepted"}"#.to_vec()).into())
+    })
+    .await
+    .unwrap();
+    settings.push(("EMAIL_PROVIDER", "ses"));
+    let mail = options(&settings).unwrap().unwrap();
+    for (status, body) in [
+        (429, "busy"),
+        (200, "{}"),
+        (0, "timeout"),
+        (307, "redirect"),
+    ] {
+        let mut attempts = 0;
+        let result = mail
+            .verify_once(
+                "player@example.org",
+                "message",
+                Some("20261222T011733Z"),
+                async |r| {
+                    attempts += 1;
+                    assert_eq!(
+                        r.url().as_str(),
+                        "https://email.us-west-2.amazonaws.com/v2/email/outbound-emails"
+                    );
+                    (status != 0).then(|| {
+                        hyper::Response::builder()
+                            .status(status as u16)
+                            .body(body.as_bytes().to_vec())
+                            .unwrap()
+                            .into()
+                    })
+                },
+            )
+            .await;
+        assert!(result.is_err());
+        assert_eq!(attempts, 1);
     }
 }
 

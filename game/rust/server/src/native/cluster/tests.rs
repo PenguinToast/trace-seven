@@ -90,3 +90,5 @@ fn presence_keys_match_the_typescript_listener_and_are_scoped_to_the_schema() {
     assert_eq!(key, 5_321_340_505_000_675_532);
     assert_ne!(key, presence_key(&channel("other", "game"), &owner));
 }
+
+mod leases;

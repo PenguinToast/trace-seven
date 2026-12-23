@@ -1,0 +1,186 @@
+[
+  {
+    "ts": "tests/server/accountAccess.test.ts:17",
+    "title": "a Google-only player can sign out every device across replicas without losing a seat",
+    "assertions": [
+      "32:3",
+      "33:3",
+      "35:3",
+      "36:3",
+      "37:3",
+      "40:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::logout_all_revokes_both_google_sessions_but_preserves_the_room_and_other_user"
+    ],
+    "digest": "f8c8ca9d59aabe10d083ed89"
+  },
+  {
+    "ts": "tests/server/accountAccess.test.ts:17",
+    "title": "a Google-only player can sign out every device across replicas without losing a seat",
+    "params": [
+      {
+        "socket": "local"
+      },
+      {
+        "socket": "remote"
+      }
+    ],
+    "assertions": [
+      "34:38"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::logout_all_revokes_both_google_sessions_but_preserves_the_room_and_other_user"
+    ],
+    "digest": "f8c8ca9d59aabe10d083ed89"
+  },
+  {
+    "ts": "tests/server/accountAccess.test.ts:43",
+    "title": "only a recent Google sign-in on this device can add credentials to a passwordless account",
+    "assertions": [
+      "53:3",
+      "60:3",
+      "62:3",
+      "63:3",
+      "65:3",
+      "66:3",
+      "67:3",
+      "68:3",
+      "69:3",
+      "70:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::upgrading_a_thirty_day_login_does_not_reset_its_credential_grace_period"
+    ],
+    "digest": "f3814b61475ffb9e2ce56ce3"
+  },
+  {
+    "ts": "tests/server/accountAccess.test.ts:73",
+    "title": "public guests play with their browser cookie while account registration defaults to closed",
+    "assertions": [
+      "79:3",
+      "80:3",
+      "81:3",
+      "82:3",
+      "84:3",
+      "89:9",
+      "94:3",
+      "95:3",
+      "97:3",
+      "100:3",
+      "101:3",
+      "102:3",
+      "104:3",
+      "106:3",
+      "108:3",
+      "110:3",
+      "111:3",
+      "115:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::public_guest_cookie_is_required_rotated_on_claim_and_independent_of_signup_admission"
+    ],
+    "digest": "374d1184406c6495586ba258"
+  },
+  {
+    "ts": "tests/server/accountAccess.test.ts:118",
+    "title": "returning to guest play after existing-account login restores the same browser seat across replicas",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "129:9",
+      "131:3",
+      "133:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::signing_into_an_existing_account_keeps_the_anonymous_seat_separate_on_another_replica"
+    ],
+    "digest": "224fba94c4394eeac83f18d1"
+  },
+  {
+    "ts": "tests/server/accountAccess.test.ts:136",
+    "title": "a guest sees only solo games, even when an old cookie holds a multiplayer seat",
+    "assertions": [
+      "148:3",
+      "158:3",
+      "159:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::multiplayer_owned_by_a_legacy_guest_stays_out_of_commands_history_and_pushes"
+    ],
+    "digest": "c6e5be0f5c4e2b53c92890e8"
+  },
+  {
+    "ts": "tests/server/accountAccess.test.ts:136",
+    "title": "a guest sees only solo games, even when an old cookie holds a multiplayer seat",
+    "params": [
+      {
+        "op": "room"
+      },
+      {
+        "op": "roomDefaults"
+      },
+      {
+        "op": "joinPushStatus"
+      },
+      {
+        "op": "setJoinPush"
+      },
+      {
+        "op": "inspect"
+      },
+      {
+        "op": "join"
+      },
+      {
+        "op": "spectate"
+      },
+      {
+        "op": "chat"
+      },
+      {
+        "op": "reportBug"
+      }
+    ],
+    "assertions": [
+      "150:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::multiplayer_owned_by_a_legacy_guest_stays_out_of_commands_history_and_pushes"
+    ],
+    "digest": "c6e5be0f5c4e2b53c92890e8"
+  },
+  {
+    "ts": "tests/server/accountAccess.test.ts:136",
+    "title": "a guest sees only solo games, even when an old cookie holds a multiplayer seat",
+    "params": [
+      {
+        "op": "watch"
+      },
+      {
+        "op": "history"
+      },
+      {
+        "op": "replay"
+      },
+      {
+        "op": "move"
+      }
+    ],
+    "assertions": [
+      "153:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/access.rs::multiplayer_owned_by_a_legacy_guest_stays_out_of_commands_history_and_pushes"
+    ],
+    "digest": "c6e5be0f5c4e2b53c92890e8"
+  }
+]

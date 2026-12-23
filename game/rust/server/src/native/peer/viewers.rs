@@ -86,6 +86,7 @@ impl Peer {
                             self.state.send(self.id, &event.message(id))
                         }
                         Ok(_) => {}
+                        Err(commands::Error::Unavailable) => return self.reconnect(),
                         Err(commands::Error::Expired) => {
                             self.revoked();
                             return false;

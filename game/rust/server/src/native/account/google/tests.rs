@@ -2,9 +2,11 @@ use super::super::tests::request;
 use super::*;
 
 const ORIGIN: &str = "https://example.test";
+const ALIAS: &str = "https://alias.example";
 
-fn provider() -> Provider {
+pub(super) fn provider() -> Provider {
     Provider::new(
+        &[ORIGIN.into(), ALIAS.into()],
         "client".to_owned(),
         "secret".to_owned(),
         &URL_SAFE_NO_PAD.encode([17; 32]),
@@ -83,8 +85,8 @@ fn proof_is_signed_for_one_short_lived_purpose() {
         assert!(provider.proof(&req).is_none());
     }
     let key = secret().unwrap();
-    assert!(Provider::new("client".into(), key.clone(), &key).is_err());
-    assert!(Provider::new("client".into(), "secret".into(), "short").is_err());
+    assert!(Provider::new(&[ORIGIN.into()], "client".into(), key.clone(), &key).is_err());
+    assert!(Provider::new(&[ORIGIN.into()], "client".into(), "secret".into(), "short").is_err());
 }
 
 #[test]
@@ -137,6 +139,16 @@ async fn signature_must_match_pinned_key_and_exact_message() {
             .await
             .is_none()
     );
+    let start = provider.start(ORIGIN).unwrap();
+    let failed = provider
+        .callback_with(&callback(ORIGIN, &start), async |_| {
+            provider
+                .verify("offline", &message[1..], &signature)
+                .await?;
+            panic!("accepted an invalid signature")
+        })
+        .await;
+    no_proof(&failed);
 }
 
 #[test]
@@ -160,6 +172,7 @@ fn provider_setup_requires_a_complete_key_set_and_all_redirect_hosts() {
     assert!(parse(&[], |_| Ok(None)).unwrap().is_none());
     assert!(provider(&[], None).is_err());
     assert!(provider(&[ORIGIN.to_owned(), "http://bad.example".into()], None).is_err());
+    assert!(provider(&[format!("{ORIGIN}/subpath")], None).is_err());
     for i in 0..keys.len() {
         assert!(provider(&origins, Some(i)).is_err());
     }
@@ -168,5 +181,198 @@ fn provider_setup_requires_a_complete_key_set_and_all_redirect_hosts() {
         let auth = google.start(&origin).unwrap();
         let url = Url::parse(header(&auth, "location")).unwrap();
         assert!(url.query_pairs().any(|(key, value)| key == "redirect_uri" && value == format!("{origin}{CALLBACK}")));
+    }
+}
+
+fn cookie_value<'a>(reply: &'a Reply, name: &str) -> &'a str {
+    reply
+        .headers
+        .iter()
+        .find_map(|(k, v)| {
+            (k == "set-cookie" && v.starts_with(&format!("{name}="))).then_some(v.as_str())
+        })
+        .unwrap()
+}
+fn callback(origin: &str, start: &Reply) -> Request {
+    let params = Url::parse(header(start, "location")).unwrap();
+    let state = params.query_pairs().find(|(k, _)| k == "state").unwrap().1;
+    let mut req = request("account");
+    req.client.origin = origin.into();
+    req.url = format!("{CALLBACK}?state={state}&code=code-from-google");
+    req.headers.insert(
+        "cookie".into(),
+        cookie_value(start, FLOW).split(';').next().unwrap().into(),
+    );
+    req
+}
+
+fn no_proof(reply: &Reply) {
+    assert_eq!(header(reply, "location"), ERROR);
+    assert!(!reply.headers.iter().any(|(_, v)| v.starts_with(PROOF)));
+}
+
+#[tokio::test]
+async fn only_the_initiating_browser_can_exchange_a_single_code() {
+    let provider = provider();
+    let first = provider.start(ORIGIN).unwrap();
+    let second = provider.start(ORIGIN).unwrap();
+    let flow = cookie_value(&first, FLOW);
+    assert!(flow.contains("HttpOnly; Secure; SameSite=Lax"));
+    assert_eq!(first.status, 303);
+    let url = Url::parse(header(&first, "location")).unwrap();
+    let params = url
+        .query_pairs()
+        .collect::<std::collections::HashMap<_, _>>();
+    assert_eq!(url.path(), "/o/oauth2/v2/auth");
+    assert_eq!(params["scope"], "openid email");
+    assert_eq!(params["code_challenge_method"], "S256");
+    assert_eq!(params["redirect_uri"], format!("{ORIGIN}{CALLBACK}"));
+    let cookie = |r: &Reply| cookie_value(r, FLOW).split(';').next().unwrap().to_owned();
+    for (credential, suffix) in [
+        ("".to_owned(), "".into()),
+        (cookie(&second), "".into()),
+        (cookie(&first), format!("&state={}", params["state"])),
+        (cookie(&first), "&code=another".into()),
+        (format!("{}; {}", cookie(&first), cookie(&first)), "".into()),
+    ] {
+        let mut req = callback(ORIGIN, &first);
+        req.url.push_str(&suffix);
+        req.headers.insert("cookie".into(), credential);
+        no_proof(
+            &provider
+                .callback_with(&req, async |_| panic!("unbound code redeemed"))
+                .await,
+        );
+    }
+    let req = callback(ORIGIN, &first);
+    let claims = json!({"sub":"stable-subject","email":"Player@Gmail.com","aud":"client","azp":"client",
+        "nonce":params["nonce"],"iat":now(),"exp":now()+300,"email_verified":true,"iss":"accounts.google.com"});
+    let reply = provider
+        .callback_with(&req, async |r| {
+            assert_eq!(r.url().as_str(), TOKEN);
+            let fields = url::form_urlencoded::parse(r.body().unwrap().as_bytes().unwrap())
+                .collect::<std::collections::HashMap<_, _>>();
+            assert_eq!(fields["code"], "code-from-google");
+            assert_eq!(
+                URL_SAFE_NO_PAD.encode(Sha256::digest(fields["code_verifier"].as_bytes())),
+                params["code_challenge"]
+            );
+            Some(claims.clone())
+        })
+        .await;
+    assert_eq!(header(&reply, "location"), "/?signin=google");
+    assert_eq!(header(&reply, "cache-control"), "no-store");
+    assert_eq!(header(&reply, "referrer-policy"), "no-referrer");
+    let proof = cookie_value(&reply, PROOF);
+    assert!(proof.contains("HttpOnly; Secure; SameSite=Strict; Max-Age=300"));
+    let mut user = request("account");
+    user.client.origin = ORIGIN.into();
+    let value = proof.split(';').next().unwrap();
+    user.headers.insert("cookie".into(), value.into());
+    let identity = provider.proof(&user).unwrap();
+    assert_eq!(identity.subject, "stable-subject");
+    assert_eq!(identity.email, "player@gmail.com");
+    assert!(identity.authoritative);
+    assert_eq!(identity.jti.len(), 43);
+    assert!(random_value(&identity.jti));
+    let rotated = Provider::new(
+        &[ORIGIN.into()],
+        "client".into(),
+        "secret".into(),
+        &URL_SAFE_NO_PAD.encode([23; 32]),
+    )
+    .unwrap();
+    assert!(rotated.proof(&user).is_none());
+    user.headers
+        .insert("cookie".into(), format!("{value}; {value}"));
+    assert!(provider.proof(&user).is_none());
+    let mut cleared = redirect("/");
+    cleared
+        .headers
+        .push(("set-cookie".into(), "existing-session=valid".into()));
+    clear(&mut cleared);
+    assert_eq!(header(&cleared, "set-cookie"), "existing-session=valid");
+    assert!(cookie_value(&cleared, PROOF).contains("Max-Age=0"));
+
+    for (field, value) in [
+        (
+            "nonce",
+            provider.open(&callback(ORIGIN, &second), FLOW).unwrap()["nonce"].clone(),
+        ),
+        ("sub", json!("")),
+        ("aud", json!("other-client")),
+        ("azp", json!("other-client")),
+        ("iss", json!("https://other.example")),
+        ("email", json!("bad")),
+        ("email_verified", json!(false)),
+        ("exp", json!(now() - 1)),
+        ("iat", Value::Null),
+        ("nbf", json!(now() + 3600)),
+    ] {
+        let mut wrong = claims.clone();
+        if value.is_null() {
+            wrong.as_object_mut().unwrap().remove(field);
+        } else {
+            wrong[field] = value;
+        }
+        no_proof(&provider.callback_with(&req, async |_| Some(wrong)).await);
+    }
+    for hosted in [false, true] {
+        let mut work = claims.clone();
+        work["email"] = "player@work.example".into();
+        if hosted {
+            work["hd"] = "work.example".into();
+        }
+        let reply = provider.callback_with(&req, async |_| Some(work)).await;
+        user.headers.insert(
+            "cookie".into(),
+            cookie_value(&reply, PROOF)
+                .split(';')
+                .next()
+                .unwrap()
+                .into(),
+        );
+        assert_eq!(provider.proof(&user).unwrap().authoritative, hosted);
+    }
+}
+
+#[tokio::test]
+async fn flow_redemption_and_proof_stay_on_the_initiating_alias() {
+    let provider = provider();
+    assert!(provider.start("https://unknown.example").is_err());
+    for (origin, other) in [(ALIAS, ORIGIN), (ORIGIN, ALIAS)] {
+        let start = provider.start(origin).unwrap();
+        let url = Url::parse(header(&start, "location")).unwrap();
+        let params = url
+            .query_pairs()
+            .collect::<std::collections::HashMap<_, _>>();
+        let uri = format!("{origin}{CALLBACK}");
+        assert_eq!(params["redirect_uri"], uri);
+        no_proof(
+            &provider
+                .callback_with(&callback(other, &start), async |_| {
+                    panic!("cross-origin exchange")
+                })
+                .await,
+        );
+        let mut req = callback(origin, &start);
+        let reply=provider.callback_with(&req,async |r| {
+            let fields=url::form_urlencoded::parse(r.body().unwrap().as_bytes().unwrap()).collect::<std::collections::HashMap<_,_>>();
+            assert_eq!(fields["redirect_uri"],uri);
+            Some(json!({"sub":"same-account","email":"one@gmail.com","aud":"client",
+                 "nonce":params["nonce"],"iat":now(),"exp":now()+300,"email_verified":true,"iss":"accounts.google.com"}))
+        }).await;
+        assert_eq!(header(&reply, "location"), "/?signin=google");
+        assert!(
+            !reply
+                .headers
+                .iter()
+                .any(|(_, v)| v.to_ascii_lowercase().contains("domain="))
+        );
+        let proof = cookie_value(&reply, PROOF).split(';').next().unwrap();
+        req.headers.insert("cookie".into(), proof.into());
+        assert_eq!(provider.proof(&req).unwrap().subject, "same-account");
+        req.client.origin = other.into();
+        assert!(provider.proof(&req).is_none());
     }
 }

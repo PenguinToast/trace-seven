@@ -201,7 +201,10 @@ mod tests {
             Device::parse(&input).unwrap().fingerprint(),
             "90d37512e1bde26e8ade5c5d1951397aed775b20bc437f4c9e0293652d4c83e0"
         );
+        input["owner"] = "someone-else".into();
         for bad in [
+            "https://127.0.0.1:4310/",
+            "https://web.push.apple.com:8443/device",
             "http://web.push.apple.com/test",
             "https://web.push.apple.com@localhost/test",
             "https://web.push.apple.com:443/test",
@@ -211,15 +214,24 @@ mod tests {
             "https://fcm.googleapis.com/wp/../elsewhere",
             "https://updates.push.services.mozilla.com/x",
         ] {
-            assert!(endpoint(bad).is_none());
+            input["endpoint"] = bad.into();
+            assert!(Device::parse(&input).is_none(), "{bad}");
         }
         for valid in [
+            "https://web.push.apple.com/device-token",
             "https://fcm.googleapis.com/wp/a",
-            "https://fcm.googleapis.com/fcm/send/a",
+            "https://fcm.googleapis.com/fcm/send/abc:def",
             "https://updates.push.services.mozilla.com/wpush/v2/test",
         ] {
-            assert!(endpoint(valid).is_some());
+            input["endpoint"] = valid.into();
+            let device = Device::parse(&input).unwrap();
+            assert_eq!(device.endpoint.as_str(), valid);
+            assert_eq!(B64.encode(device.receiver), input["keys"]["p256dh"]);
+            assert_eq!(B64.encode(device.auth), input["keys"]["auth"]);
         }
+        input["keys"]["auth"] = "abc".into();
+        assert!(Device::parse(&input).is_none());
+        let mut input = fixture();
         let mut invalid_point = [0; 65];
         invalid_point[0] = 4;
         input["keys"]["p256dh"] = B64.encode(invalid_point).into();

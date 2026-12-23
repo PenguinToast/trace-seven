@@ -50,6 +50,35 @@ pub(super) fn start(subject: String) -> io::Result<JoinHandle<()>> {
 }
 
 async fn deliver(db: &Client, http: &reqwest::Client, subject: &str) -> Result<bool, Error> {
+    deliver_with(db, |device, payload| post(http, subject, device, payload)).await
+}
+
+async fn post(
+    http: &reqwest::Client,
+    subject: &str,
+    device: Device,
+    payload: Value,
+) -> Option<u16> {
+    let encrypted = device.encrypt(payload.to_string().into_bytes())?;
+    let auth = KEY.get()?.authorization(subject, &device.endpoint, now())?;
+    let response = http
+        .post(device.endpoint)
+        .header("Authorization", auth)
+        .header("TTL", "600")
+        .header("Urgency", "high")
+        .header("Content-Encoding", "aes128gcm")
+        .header("Content-Type", "application/octet-stream")
+        .body(encrypted)
+        .send()
+        .await
+        .ok()?;
+    Some(response.status().as_u16())
+}
+
+pub(super) async fn deliver_with<F: Future<Output = Option<u16>>>(
+    db: &Client,
+    send: impl FnOnce(Device, Value) -> F,
+) -> Result<bool, Error> {
     // Commit the claim before transport. A timeout or crash is ambiguous:
     // never retry unless the provider explicitly rejects the first delivery.
     let Some(job)=db.query_opt(
@@ -80,27 +109,8 @@ async fn deliver(db: &Client, http: &reqwest::Client, subject: &str) -> Result<b
         return Ok(true);
     }
     let payload = json!({"token":join_key(&room.id,owner),"body":translated(job.try_get(6)?).unwrap_or(FALLBACK)});
-    let Some(encrypted) = device.encrypt(payload.to_string().into_bytes()) else {
-        return Ok(true);
-    };
-    let Some(auth) = KEY
-        .get()
-        .and_then(|k| k.authorization(subject, &device.endpoint, now()))
-    else {
-        return Ok(true);
-    };
-    let response = http
-        .post(device.endpoint)
-        .header("Authorization", auth)
-        .header("TTL", "600")
-        .header("Urgency", "high")
-        .header("Content-Encoding", "aes128gcm")
-        .header("Content-Type", "application/octet-stream")
-        .body(encrypted)
-        .send()
-        .await;
-    if let Ok(response) = response {
-        match response.status().as_u16() {
+    if let Some(status) = send(device, payload).await {
+        match status {
             404 | 410 => {
                 db.execute(
                     "DELETE FROM join_push_devices WHERE fingerprint=$1 AND session=$2",

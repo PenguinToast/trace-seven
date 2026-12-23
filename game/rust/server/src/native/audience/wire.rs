@@ -1,7 +1,7 @@
 //! Notifications carry a checked membership change, never a display name,
 //! viewing grant, room invitation or board. Only the originating process
 //! can check a subscription, so authenticate this feed before counting it.
-use super::{Event, Notice, TABS, apply};
+use super::{Event, Notice, apply};
 use crate::native::{KEY, State};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
@@ -62,7 +62,7 @@ pub(in crate::native) async fn receive(
     let node = notice.process_id();
     if notice.payload() == "?" {
         if node != self_pid {
-            let tabs = TABS.lock().await;
+            let tabs = state.audience.tabs.lock().await;
             let changes: Vec<_> = tabs
                 .keys()
                 .map(|(table, owner)| Notice {

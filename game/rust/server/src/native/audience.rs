@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{Arc, Mutex},
 };
 use tokio::sync::Mutex as AsyncMutex;
 use trace7_command::Side;
@@ -30,19 +30,42 @@ impl Table {
     }
 }
 
-// Most lobbies have no spectators. In that case skip hashing each
-// waiting-room invitation, and avoid allocating a match identifier.
-pub(super) fn names(table: impl FnOnce() -> Table) -> Vec<String> {
-    let roster = ROSTER.lock().unwrap();
-    if roster.0.is_empty() {
-        return Vec::new();
+// The listener receives notices for this node. Its local subscriptions and
+// replica membership must have the same lifetime as that listener.
+#[derive(Default)]
+pub(super) struct Presence {
+    roster: Arc<Mutex<Roster>>,
+    tabs: AsyncMutex<Subscriptions>,
+}
+
+// Keep connection-local presentation data out of match state and recordings.
+// Only the replica serving this connection supplies a live roster.
+tokio::task_local! {
+    static DIRECTORY: Arc<Mutex<Roster>>;
+}
+
+impl Presence {
+    pub(super) async fn project<F: std::future::Future>(&self, job: F) -> F::Output {
+        DIRECTORY.scope(self.roster.clone(), job).await
     }
-    let Some(members) = roster.0.get(&table()) else {
-        return Vec::new();
-    };
-    let mut names: Vec<_> = members.values().map(|m| m.name.clone()).collect();
-    names.sort();
-    names
+}
+
+pub(super) fn names(table: impl FnOnce() -> Table) -> Vec<String> {
+    DIRECTORY
+        .try_with(|directory| {
+            let roster = directory.lock().unwrap();
+            // Most lobbies have no spectators. Skip hashing invitations on that path.
+            if roster.0.is_empty() {
+                return Vec::new();
+            }
+            let Some(members) = roster.0.get(&table()) else {
+                return Vec::new();
+            };
+            let mut names: Vec<_> = members.values().map(|m| m.name.clone()).collect();
+            names.sort();
+            names
+        })
+        .unwrap_or_default()
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -99,7 +122,6 @@ struct Member {
 
 #[derive(Default)]
 struct Roster(HashMap<Table, HashMap<String, Member>>);
-static ROSTER: LazyLock<Mutex<Roster>> = LazyLock::new(Mutex::default);
 
 impl Roster {
     // The seat transition is already a chat event. Remove all the account's
@@ -139,7 +161,7 @@ impl Roster {
 }
 
 pub(super) fn apply(state: &State, node: i32, e: Event) {
-    if ROSTER.lock().unwrap().apply(node, &e) {
+    if state.audience.roster.lock().unwrap().apply(node, &e) {
         registry::audience(state, e);
     }
 }
@@ -148,17 +170,23 @@ pub(super) fn apply(state: &State, node: i32, e: Event) {
 // arbitrary burst of old chat events on the surviving nodes.
 pub(super) fn prune(state: &State, live: &HashSet<i32>) {
     let mut refresh = Vec::new();
-    ROSTER.lock().unwrap().0.retain(|table, members| {
-        let count = members.len();
-        members.retain(|_, m| {
-            m.replicas.retain(|node| live.contains(node));
-            !m.replicas.is_empty()
+    state
+        .audience
+        .roster
+        .lock()
+        .unwrap()
+        .0
+        .retain(|table, members| {
+            let count = members.len();
+            members.retain(|_, m| {
+                m.replicas.retain(|node| live.contains(node));
+                !m.replicas.is_empty()
+            });
+            if members.len() != count {
+                refresh.push(table.clone());
+            }
+            !members.is_empty()
         });
-        if members.len() != count {
-            refresh.push(table.clone());
-        }
-        !members.is_empty()
-    });
     for table in refresh {
         registry::audience(
             state,
@@ -178,7 +206,6 @@ pub(super) fn prune(state: &State, live: &HashSet<i32>) {
 }
 
 type Subscriptions = HashMap<(Table, String), HashSet<u32>>;
-static TABS: LazyLock<AsyncMutex<Subscriptions>> = LazyLock::new(AsyncMutex::default);
 
 // Serialize first/last announcements as well as membership changes so a
 // simultaneous reconnect cannot overtake the previous tab's departure.
@@ -193,7 +220,7 @@ pub(super) async fn update(
         return true;
     }
     let Some(user) = &who.user else { return true };
-    let mut tabs = TABS.lock().await;
+    let mut tabs = state.audience.tabs.lock().await;
     let mut notices = Vec::new();
     for table in previous.iter().chain(&next) {
         let joined = next.contains(table);

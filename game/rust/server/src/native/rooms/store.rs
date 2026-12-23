@@ -1,7 +1,7 @@
 //! Seat commands lock a room by its own ID. Viewer addresses can also be
 //! watch invitations or opaque directory IDs. After lookup each endpoint
 //! still checks its own permissions before projecting anything.
-use super::{Result, Room, Transaction, UNAVAILABLE, WAITING_MS, database, now};
+use super::{Result, Room, Transaction, UNAVAILABLE, database};
 use tokio_postgres::types::{Json, Type};
 
 pub(super) enum Visit {
@@ -19,9 +19,9 @@ impl Room {
             return Ok(None);
         };
         let Json(room): Json<Self> = row.try_get("data").map_err(database)?;
-        if room.id != row.try_get::<_, &str>("id").map_err(database)?
-            || (room.game.is_none() && room.last_active_at <= now() - WAITING_MS)
-        {
+        // A seat may have locked the room just before its deadline. The
+        // sweeper serializes deletion with that command under the same lock.
+        if room.id != row.try_get::<_, &str>("id").map_err(database)? {
             return Ok(None);
         }
         Ok(Some(room))

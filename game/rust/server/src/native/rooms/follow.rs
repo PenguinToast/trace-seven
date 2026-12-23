@@ -69,22 +69,7 @@ pub(in crate::native) async fn read(
             feed["watchKey"] = key.into();
         }
     } else {
-        feed["lines"] = Value::Array(
-            room.messages
-                .iter()
-                .map(|m| {
-                    let mut line =
-                        json!({"n":m["n"],"at":m["at"],"text":m["text"],"name":m["name"]});
-                    if let Some(side) = m.get("side") {
-                        line["side"] = side.clone();
-                    }
-                    if m["owner"] == who.owner {
-                        line["mine"] = true.into();
-                    }
-                    line
-                })
-                .collect(),
-        );
+        feed["lines"] = super::talk::lines(&room.messages, &who.owner);
     }
     let mut result = reply(feed);
     if room.game.is_none() {
@@ -108,25 +93,14 @@ pub(in crate::native) async fn post(
     if room.game.is_some() {
         return Err(UNAVAILABLE.into());
     }
-    let text = talk::text(&p["text"])?;
-    let at = now();
-    let recent = room
-        .messages
-        .iter()
-        .filter(|m| m["side"].is_null() && m["at"].as_i64().is_some_and(|t| t > at - 10_000));
-    if recent.clone().count() >= 32 || recent.filter(|m| m["owner"] == who.owner).count() >= 6 {
-        return Err("Spectator chat is busy. Try again in a few seconds.".into());
-    }
-    let n = 1 + room
-        .messages
-        .last()
-        .and_then(|m| m["n"].as_i64())
-        .unwrap_or_default();
-    room.messages
-        .push(json!({"n":n,"at":at,"owner":who.owner,"name":who.user,"text":text}));
-    if room.messages.len() > 64 {
-        room.messages.remove(0);
-    }
+    let n = talk::append(
+        &mut room.messages,
+        &who.owner,
+        who.user.as_deref().ok_or(UNAVAILABLE)?,
+        None,
+        &p["text"],
+        crate::native::now(),
+    )?;
     room.save(tx).await?;
-    Ok(changed(n.into()))
+    Ok(changed(n))
 }

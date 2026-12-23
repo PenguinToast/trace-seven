@@ -39,3 +39,7 @@ fn taking_a_seat_closes_all_watching_tabs_without_a_duplicate_departure() {
     }
     assert!(roster.apply(1, &viewer(true)));
 }
+
+mod presence;
+
+mod chat;
