@@ -1302,6 +1302,10 @@ support a matched comparison.
 - E1527 completed 414,720 Advance games at 84,872 accepted
   games/h per GPU. Voyage continues the same four Scratch
   optimizers from verified archives on the same worker.
+- E1528 compared the Runner's new value after the Corp reply
+  with four forecasts before deciding whether to continue.
+  Both learners reproduced all archived traces. The rule won
+  three fewer transfer games than ordinary second-turn play.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

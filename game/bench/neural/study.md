@@ -63940,3 +63940,54 @@ These four unchanged continuations still use the frozen
 * Inputs `8b1385e9925d566ce7c0a38ab35ac12d7714e5768c79a66847f2cb5599ed3cd0`
 * Assignment `3e33541ff37fb9e15e22face6249b4c8197a94e895521910fd650cc53f75887f`
 * CPU reference `c86ef3b305af00926cc26d3e348f7c49ea462594dfbda569af3393f2c782971b`
+
+### E1528. Should Runner abandon a plan after seeing the Corp reply?
+
+The E1518 search chooses a first turn and a conditional second
+turn before play. Keep that first turn and its two archived
+continuations. At the new Runner turn, before taking the first
+main action, read the recurrent network's value from its actual
+visible position. Find the closest first-turn value among the
+four E1517 scenarios for the chosen first turn. Follow the
+planned second turn only if E1518 preferred it to ordinary
+play in that scenario. Average exact distance ties and release
+on equal forecasts. Exclude simulated values of ±1 as possible
+terminal substitutions. Release if there is no match.
+
+Compare against permuting those values over the eligible worlds
+within each start. This gives every world equal probability and
+preserves how many endorsed the plan. It can produce a different
+total number of decisions to continue. Integrate ties and
+permutations analytically. All starts count. The test reuses
+E1518 development results and is exploratory. The only new input
+to the choice is the Runner's own pre-action value.
+
+Run `reply_value.py GRID SHARD` on CPU for a/b and 0/1. Replay
+release only. All 864 prefix and continuation checks agreed,
+including steps, winner and observation/action trace. No batch
+needed repair. The 6,744 ordinary simulated extensions agreed
+with the earlier two-round values within 0.00001. Run
+`reply_value_score.py` to join the frozen rules to the results.
+Fractional wins are expectations.
+
+| Corp | Starts | Observed | Release | Follow | Closest | Shuffled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 288 | 268 | 166 | 167 | 168 | 167.25 |
+| Guarded | 288 | 275 | 210 | 203 | 205 | 203.25 |
+| Transfer | 576 | 543 | 376 | 370 | 373 | 370.50 |
+| Hard | 288 | 282 | 120 | 120 | 121 | 119.58 |
+
+Nearest versus shuffled gained +0.43 points on transfer,
+95% paired [−0.97, +1.88] and crossed families [−1.72, +2.75].
+It changed follow probability on 356 starts. The grid effects
+were −1.97 and +2.84 points. Against release it gained 27 wins
+and lost 30, −0.52 points paired [−2.95, +1.91]. Against Hard
+it gained +0.49 points over shuffled [−1.24, +2.23] paired.
+
+A single value measures how well the game appears to be going.
+It can miss which actions the position now affords. Check the
+actual pair of options at the first proposed change. Keep
+the neural training recipe unchanged.
+
+* Ordered replay digest `7daa75a2faf9fbf869ba8b2d30bf229dabd00dfec3a073a67c15fa112eafcb5b`
+* Sorted score JSON `446e2df68c9ddd8c748b03ccc6d34f36ae23185eea18a82d35bed9970a079689`
