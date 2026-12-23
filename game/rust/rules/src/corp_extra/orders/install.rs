@@ -87,6 +87,20 @@ pub(in crate::corp_extra) fn fixed_price(
         .map(|(_, cost)| spec.price.fee(cost, g.designated_install_tax(server)))
 }
 
+impl Game {
+    /// The incoming card is the only selection for a paired install.
+    /// It already commits to the new remote at the printed install terms.
+    pub(crate) fn fixed_new_install(&self, uid: Uid) -> Option<(&'static str, i16)> {
+        let prompt = self.prompt?;
+        let Effect::Corp(CorpEffect::Orders(InstallPair { .. })) = prompt.effect else {
+            return None;
+        };
+        let piece = self.corp.hand.iter().find(|p| p.uid == uid)?;
+        let site = "new";
+        Some((site, fixed_price(self, prompt.source, piece, site)?))
+    }
+}
+
 pub fn eligible(g: &Game, spec: &'static Install, p: &Piece) -> bool {
     let card = p.id.card();
     let allowed = match spec.filter {

@@ -43,6 +43,27 @@ fn loaded(g: &mut Game, card: &str, n: i16) -> Uid {
     uid
 }
 
+#[test]
+fn a_resource_starting_a_run_keeps_its_credits_until_after_recurring_credits() {
+    let mut g = table();
+    let source = loaded(&mut g, "debbie_downtown_moreira", 3);
+    let recurring = loaded(&mut g, "cezve", 2);
+    let breaker = put(&mut g, "carmen");
+    g.runner.credits = 0;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.run.as_mut().unwrap().source = Some(source);
+    let cost = Purpose::Ability(breaker);
+    let sources = accounts(&g, cost).collect::<Vec<_>>();
+    assert_eq!(
+        sources.iter().map(|a| a.source).collect::<Vec<_>>(),
+        [Source::Card(source), Source::Card(recurring)]
+    );
+    assert_eq!(suggest(&g, cost, &sources, &[], 2), (vec![0, 2], false));
+    charge(&mut g, cost, 2).unwrap();
+    assert_eq!(g.piece(source).unwrap().credits, 3);
+    assert_eq!(g.piece(recurring).unwrap().credits, 0);
+}
+
 /// Stop on the real prompt, save, and switch timing before accepting the
 /// recommendation. A change of policy cannot rewrite the signed decision.
 fn compare_payment(mut manual: Game, action: Action, expected: &[i16]) -> Game {

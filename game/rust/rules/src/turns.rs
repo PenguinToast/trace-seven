@@ -620,8 +620,10 @@ impl Game {
                 if seat == Corp {
                     self.side = Runner;
                 } else if self.is_prep_raid() {
-                    // The opening choice already belongs to the first Runner turn.
-                    self.start_turn_windows(Runner)?;
+                    // A prep raid skips the Corp's first turn. Its mulligan
+                    // occupies serial 1, then the Runner starts at serial 2
+                    // in round 1 just as on a regular table.
+                    self.begin_turn(Runner)?;
                 } else {
                     self.apply_starting_bonus(Corp)?;
                     if self.matches_trigger(&self.corp.identity, crate::Event::Setup) {
@@ -706,9 +708,6 @@ impl Game {
             self.expire_lockdown()?;
         }
         self.operation_window = false;
-        self.start_turn_windows(seat)
-    }
-    fn start_turn_windows(&mut self, seat: Side) -> Result<()> {
         self.corp_response_pass = None;
         if seat == Runner {
             self.response_pass = None;

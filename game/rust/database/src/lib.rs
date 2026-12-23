@@ -12,7 +12,7 @@ mod pace;
 pub mod puzzles;
 mod write;
 
-pub use brief::{finished_brief, profile_brief};
+pub use brief::{finished_brief, profile_brief, recording_brief};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::collections::HashMap;

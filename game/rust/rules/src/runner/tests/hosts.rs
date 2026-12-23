@@ -641,9 +641,26 @@ fn search_reveals_only_a_virus_and_puts_it_in_the_grip() {
     let mut g = restore(&g);
     assert_eq!((g.runner.credits, g.runner.clicks), (11, 3));
     assert!(!g.actions().contains(&Action::Runner(Choice::Reveal(other))));
+    g.begin_recording();
     g.apply(Action::Runner(Choice::Reveal(virus))).unwrap();
     assert!(g.runner.hand.iter().any(|p| p.uid == virus));
     assert_eq!(g.revealed, [id("datasucker").unwrap()]);
+    let mut events = g.activity().events.iter();
+    let reveal = events
+        .find(|e| {
+            matches!(
+                e.fact,
+                crate::Occurrence::Reveal {
+                    by_source: true,
+                    ..
+                }
+            )
+        })
+        .unwrap()
+        .id;
+    assert!(events.any(|e| matches!(e.fact, crate::Occurrence::Shuffled { side: Runner, .. })));
+    assert!(events.any(|e| e.parent == Some(reveal)
+        && matches!(e.fact, crate::Occurrence::ToHand { card, .. } if card.uid == virus)));
 }
 
 #[test]

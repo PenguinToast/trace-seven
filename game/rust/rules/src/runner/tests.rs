@@ -670,6 +670,15 @@ fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_ex
     );
     assert_eq!(declined.runner.credits, credits);
     assert_eq!(revealed(&declined, Side::Corp), None);
+    // Revealing the set-aside breaker cannot consume the first disclosure
+    // of the top card of the newly shuffled stack.
+    let mut next = restore(&declined);
+    let before = next.runner_state.stack.changes;
+    next.reveal_top(Runner, Runner, 1);
+    assert_ne!(next.runner_state.stack.changes, before);
+    let shown = next.runner_state.stack.changes;
+    next.reveal_top(Runner, Runner, 1);
+    assert_eq!(next.runner_state.stack.changes, shown);
     g.apply(Action::Runner(Choice::Install(true))).unwrap();
     assert_eq!(revealed(&g, Side::Corp), None);
     assert_eq!(g.runner.discard[0].uid, event);

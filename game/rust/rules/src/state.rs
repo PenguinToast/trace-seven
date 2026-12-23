@@ -2,6 +2,8 @@ use super::*;
 use std::sync::Arc;
 use trace7_cards::behavior::{Damage, DamageReport};
 
+mod legacy;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TrashCause {
     GripBatch { removed: bool },
@@ -475,7 +477,24 @@ impl Game {
         decks: [Deck; 2],
         scenario: Option<(mission::Mission, setup::Setup)>,
     ) -> Result<Self> {
-        Self::inventory(seed, decks, 5)?.start_recording(scenario)
+        let scenario = scenario.map(|(mission, placement)| setup::Scenario {
+            mission: Some(mission),
+            placement,
+        });
+        Self::recorded_deal_at(seed, decks, scenario, trace7_catalog::CURRENT_CARD_POOL)
+    }
+
+    /// A transferred deal uses the original public catalog before any
+    /// setup rule runs. The catalog does not select a gameplay version.
+    pub fn recorded_deal_at(
+        seed: &str,
+        decks: [Deck; 2],
+        scenario: Option<setup::Scenario>,
+        version: u8,
+    ) -> Result<Self> {
+        let mut game = Self::inventory(seed, decks, 5)?;
+        game.pool_version = version;
+        game.start_recording(scenario)
     }
 
     pub fn room_deal(seed: &str, decks: [Deck; 2]) -> Result<Self> {
@@ -499,7 +518,7 @@ impl Game {
         }
     }
 
-    fn start_recording(self, scenario: Option<(mission::Mission, setup::Setup)>) -> Result<Self> {
+    fn start_recording(self, scenario: Option<setup::Scenario>) -> Result<Self> {
         let mut g = self;
         g.pool_scope().map_err(|_| "Invalid public card pool")?;
         g.begin_recording();
@@ -507,11 +526,11 @@ impl Game {
         g.deal_opening(scenario)
     }
 
-    fn deal_opening(mut self, scenario: Option<(mission::Mission, setup::Setup)>) -> Result<Self> {
+    fn deal_opening(mut self, scenario: Option<setup::Scenario>) -> Result<Self> {
         let g = &mut self;
-        if let Some((mission, setup)) = scenario {
-            g.mission = Some(mission);
-            setup.enqueue(g);
+        if let Some(scenario) = scenario {
+            g.mission = scenario.mission;
+            scenario.placement.enqueue(g);
         } else {
             g.queue
                 .push(crate::effects::Task::OpeningDeck(Side::Runner));
@@ -652,6 +671,7 @@ impl Game {
             random_index: 0,
             disclosure: 0,
             known_pick: None,
+            staged_allocation: None,
             generation: 0,
             chance: Some(Chance::new(seed)),
             handles: Arc::new(Handles::new(seed.as_bytes())),
@@ -2689,8 +2709,12 @@ impl Game {
     }
 
     fn move_to_hand(&mut self, mut piece: Piece) -> Source {
-        piece.faceup = false;
         self.rotate(&mut piece);
+        self.place_in_hand(piece)
+    }
+
+    fn place_in_hand(&mut self, mut piece: Piece) -> Source {
+        piece.faceup = false;
         let card = Source::from(&piece);
         self.player_mut(piece.id.card().side).hand.push(piece);
         card
@@ -2742,7 +2766,22 @@ impl Game {
         from: Location,
         reveal: Option<EventRef>,
     ) {
-        let card = self.move_to_hand(piece);
+        self.give_revealed_with_allocation(piece, from, reveal, None);
+    }
+
+    pub(crate) fn give_revealed_with_allocation(
+        &mut self,
+        mut piece: Piece,
+        from: Location,
+        reveal: Option<EventRef>,
+        allocation: Option<legacy::Allocation>,
+    ) {
+        let card = if let Some(allocation) = allocation {
+            piece.handle = allocation.handle;
+            self.place_in_hand(piece)
+        } else {
+            self.move_to_hand(piece)
+        };
         self.record_child(
             reveal,
             Occurrence::ToHand {
@@ -3536,10 +3575,14 @@ impl Game {
         let subject = |event| (event == Event::PaidTrash).then_some(uid);
         if let Some(group) = local_group {
             runner::collect_observers_with(self, &events, movement, subject, &mut group.runner);
-        } else if events.iter().any(Option::is_some) {
+        } else if own || events.iter().any(Option::is_some) {
             let mut pending = Vec::new();
             runner::collect_observers_with(self, &events, movement, subject, &mut pending);
-            runner::queue_observers(self, pending)?;
+            if own {
+                runner::queue_after_trash(self, pending)?;
+            } else {
+                runner::queue_observers(self, pending)?;
+            }
         }
         if grip_or_stack
             && !matches!(cause, TrashCause::GripBatch { .. })

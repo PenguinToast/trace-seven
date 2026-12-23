@@ -5,8 +5,6 @@ use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit, Count, Menu, Progress};
 use crate::shared::prelude::*;
 
-const CSR_DRAW: u8 = 1;
-
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "prana_condenser",
@@ -185,6 +183,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "tiered_subscription",
         &Definition {
             turn_limits: &[TurnLimit::new("First run credit", Usage::RunStarted)],
+            reactions: &[Reaction::fixed(Event::FirstRunStarted)],
             timing: Timing {
                 smart_rez: Some(|w| w.active == Side::Corp && w.name == "end-window"),
                 ..Timing::DEFAULT
@@ -248,15 +247,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "csr_campaign",
         &Definition {
-            triggers: &[crate::Trigger::preview(
-                Event::TurnStarted,
-                crate::TurnQuestion::Draw(CSR_DRAW),
-                |_| {
-                    crate::campaigns::public_question(Key("Draw a card?"), |g| {
-                        g.queue(&[Effect::Draw(CSR_DRAW)])
-                    })
-                },
-            )],
+            triggers: &[crate::campaigns::may_draw(Event::TurnStarted)],
             reactions: &[crate::campaigns::optional_draw_order(Event::TurnStarted)],
             ..Definition::EMPTY
         },

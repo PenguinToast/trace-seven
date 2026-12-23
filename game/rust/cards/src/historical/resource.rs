@@ -1490,9 +1490,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "dadiana_chacon",
         &Definition {
-            reactions: &[Reaction::when(Event::TurnStarted, |g| {
-                g.runner_credits() < 6
-            })],
+            reactions: &[Reaction::fixed(Event::TurnStarted).only_if(|g| g.runner_credits() < 6)],
             triggers: &[
                 on(Event::TurnStarted, Effect::Gain(1)),
                 when(Event::Installed, |g| {
@@ -2304,6 +2302,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "compromised_employee",
         &Definition {
             bonuses: Bonuses::recurring(1, |purpose| matches!(purpose, Spend::Trace)),
+            reactions: &[Reaction::fixed(Event::IceRezzed)],
             triggers: &[on(Event::IceRezzed, Effect::Gain(1))],
             ..Definition::EMPTY
         },
@@ -2600,6 +2599,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tech_trader",
         &Definition {
+            reactions: &[Reaction::fixed(Event::PaidTrash)],
             triggers: &[on(Event::PaidTrash, Effect::Gain(1))],
             ..Definition::EMPTY
         },

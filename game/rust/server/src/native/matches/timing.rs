@@ -43,8 +43,53 @@ struct Seat {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Timing([Seat; 2]);
 
+/// A saved stop may have consumed a hold before the seat changed its
+/// preferences. Keep the stop separate from the next window's settings.
+/// A replacement server cannot inherit signed preparations or quotes.
+#[derive(Default)]
+pub(super) struct RestoredSeat {
+    pub manual: bool,
+    pub hold: bool,
+    pub opening: Option<Opening>,
+    pub review_programs: bool,
+    pub manual_funding: bool,
+    pub forget: Vec<Side>,
+    pub closed: bool,
+    pub stops: BTreeMap<String, Mode>,
+}
+
 impl Timing {
+    pub(super) fn restore(seats: [RestoredSeat; 2]) -> Result<Self> {
+        for (side, seat) in SIDES.into_iter().zip(&seats) {
+            if (side == Side::Corp && seat.review_programs)
+                || seat
+                    .stops
+                    .iter()
+                    .any(|(name, &mode)| !valid_mode(side, name, mode))
+            {
+                return Err(INVALID.into());
+            }
+        }
+        Ok(Self(seats.map(|seat| Seat {
+            manual: seat.manual,
+            hold: seat.hold,
+            opening: seat.opening,
+            review_programs: seat.review_programs,
+            manual_funding: seat.manual_funding,
+            forget: seat.forget,
+            closed: seat.closed,
+            stops: seat.stops,
+            ..Seat::default()
+        })))
+    }
+
     /// Imported TypeScript checkpoints record every manual pass.
+    pub(super) fn can_recover_pass(&self, side: Side) -> bool {
+        let seat = &self.0[side as usize];
+        !seat.manual && !seat.hold && seat.prepared.is_none()
+    }
+
+    #[cfg(test)]
     pub(super) fn manual() -> Self {
         Self(SIDES.map(|_| Seat {
             manual: true,
@@ -177,6 +222,13 @@ impl Timing {
         game.forget_turn_pass(side, turn)?;
         self.0[side as usize].forget.push(turn);
         Ok(())
+    }
+
+    pub(super) fn turn_passes(&self, game: &ManualMatch, side: Side) -> Option<Vec<&'static str>> {
+        let turns = game.trusted_game().kept_turns(side);
+        // While cancellations are pending, even an empty set supersedes
+        // the passes on the last committed frame.
+        (!turns.is_empty() || !self.0[side as usize].forget.is_empty()).then_some(turns)
     }
 
     pub(super) fn resume_pending(&self, game: &mut ManualMatch) -> Result<()> {
@@ -413,6 +465,17 @@ impl Timing {
         game: &mut ManualMatch,
         actor: Option<Side>,
     ) -> Result<bool> {
+        self.settle_until(game, actor, |_| false)
+    }
+
+    /// Conversion may encounter a stop that an older Smart policy offered
+    /// before today's default pass. Never consume the saved player's turn.
+    pub(super) fn settle_until(
+        &mut self,
+        game: &mut ManualMatch,
+        actor: Option<Side>,
+        stop: impl Fn(&ManualMatch) -> bool,
+    ) -> Result<bool> {
         let mut played = false;
         for seat in &mut self.0 {
             seat.closed = false;
@@ -431,6 +494,9 @@ impl Timing {
             }
             let side = state.side;
             let window = state.window();
+            if stop(game) {
+                return Ok(played);
+            }
             let requested = self.requested();
             let prepared = self.prepared_step(game);
             let approach = self.approach_pass(game);

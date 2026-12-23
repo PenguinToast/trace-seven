@@ -29,7 +29,8 @@ impl Game {
             Action::Select(uid) => {
                 let (site, price) = self
                     .fixed_ice_install()
-                    .or_else(|| self.fixed_remote_install(*uid))?;
+                    .or_else(|| self.fixed_remote_install(*uid))
+                    .or_else(|| self.fixed_new_install(*uid))?;
                 Some((*uid, site, price))
             }
             Action::Encounter(run::Choice::InstallIce(uid)) => {

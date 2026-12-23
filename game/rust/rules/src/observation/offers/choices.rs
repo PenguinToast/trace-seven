@@ -26,6 +26,11 @@ impl Offer {
             self.mode("decline");
             return;
         }
+        if let Some((source, event)) = g.answer_origin() {
+            self.answer = Some(yes);
+            self.card_answer(g, source, event, yes);
+            return;
+        }
         match g.prompt.map(|p| p.effect) {
             Some(Effect::Corp(CorpEffect::Orders(Orders::Reveal(gain)))) => {
                 self.answer = Some(yes);
@@ -113,12 +118,6 @@ impl Offer {
                 if yes && let Some((clicks, _)) = g.run_bypass().and_then(|r| r.click_prompt) {
                     self.interaction = Some(Interaction::Bypass);
                     self.click_cost = i64::from(clicks);
-                }
-            }
-            Some(Effect::Resolve(event)) => {
-                self.answer = Some(yes);
-                if let Some(prompt) = g.prompt {
-                    self.card_answer(g, prompt.source, event, yes);
                 }
             }
             Some(Effect::ExtraAccessForHost { cost, count }) => {

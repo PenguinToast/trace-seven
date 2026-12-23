@@ -10,12 +10,26 @@ mod archives;
 pub(super) fn pin(g: &mut Game) -> Result<()> {
     // Preferences can change during a pending prompt. Freeze the presentation
     // for the next paid window without changing what either player may pay.
-    let smart = match (g.run_timing, active(g)?.phase) {
+    let run = active(g)?;
+    let smart = match (g.run_timing, run.phase) {
         (Some(timing), Movement) => timing.movement,
         (Some(timing), ApproachServer) => timing.approach_server[g.side as usize],
         _ => g.automation().smart(g.side),
     };
-    current(g)?.manual = !smart;
+    // Check the ordinary paid options before offering Continue and Jack Out
+    // together. An existing movement intent keeps both choices available
+    // after an interruption, even if a new ability now warrants a pause.
+    let paid_stop = smart
+        && g.side == Side::Runner
+        && run.phase == Movement
+        && !run.displaced()
+        && run.moving.is_none()
+        && {
+            let mut paid = Vec::new();
+            g.paid(g.side, &mut paid);
+            crate::priority::smart_stop(g, g.side, "movement", &paid)
+        };
+    current(g)?.manual = !smart || paid_stop;
     Ok(())
 }
 

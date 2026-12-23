@@ -3,7 +3,7 @@ use super::*;
 use crate::view::message::draw_warning;
 use trace7_cards::{
     Event,
-    behavior::{Damage, Decision, Detail, Label, ModeWarning, Prompt},
+    behavior::{Choice, Damage, Decision, Detail, Label, ModeWarning, Prompt},
 };
 
 pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -> Message {
@@ -35,6 +35,14 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
         }
         Ok(Decision::Choose(prompt)) => prompt,
         _ => return title(),
+    };
+    choice_question(g, uid, prompt, v)
+}
+
+fn choice_question(g: &Game, uid: Uid, prompt: Choice, v: &mut DecisionView) -> Message {
+    let title = || {
+        g.piece(uid)
+            .map_or_else(|| msg("this card"), |p| printed(p.id))
     };
     match prompt.prompt {
         Prompt::OneMode(warnings) => {
@@ -105,12 +113,56 @@ pub(super) fn question(g: &Game, uid: Uid, event: Event, v: &mut DecisionView) -
 }
 
 pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
+    card_answer(g, uid, event, yes, AnswerView::Button)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum AnswerView {
+    Button,
+    Queued,
+    Interrupted,
+}
+
+impl AnswerView {
+    pub(super) fn intent(interrupted: bool) -> Self {
+        if interrupted {
+            Self::Interrupted
+        } else {
+            Self::Queued
+        }
+    }
+}
+
+pub(super) fn card_answer(g: &Game, uid: Uid, event: Event, yes: bool, view: AnswerView) -> Value {
     let choice = match g.decision_for(uid, event) {
         Ok(Decision::FromHand { optional: true, .. }) if !yes => return actions::decline(),
         Ok(Decision::Choose(choice)) => choice,
         _ => return Value::Null,
     };
+    choice_answer(g, uid, choice, yes, view)
+}
+
+pub(super) fn choice_answer(
+    g: &Game,
+    uid: Uid,
+    choice: Choice,
+    yes: bool,
+    view: AnswerView,
+) -> Value {
     let branch = choice.branch(yes);
+    // The queued confirmation stands alone, unlike a button next to a
+    // question. Descriptive choices already identify their own effect.
+    if view == AnswerView::Queued
+        && matches!(
+            branch.label,
+            Label::Answer | Label::Purpose(_) | Label::PublicPurpose(_) | Label::Optional
+        )
+    {
+        let prompt = choice_question(g, uid, choice, &mut DecisionView::default());
+        return prompt
+            .join(" · ", actions::answer_message(yes))
+            .action("choice");
+    }
     match branch.label {
         Label::Answer => actions::answer(yes),
         Label::AnswerWithDetail { effect, detail } => {
@@ -192,7 +244,7 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
             Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice")
         }
         Label::Preview(label) => {
-            if g.prompt.is_some() {
+            if view == AnswerView::Button && g.prompt.is_some() {
                 return actions::answer(yes);
             }
             let mut row = Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice");

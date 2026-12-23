@@ -8,15 +8,24 @@ use std::collections::BTreeMap;
 pub(super) async fn load(tx: &Transaction<'_>, owner: &str, mine: bool) -> Result<Vec<Game>> {
     let now = super::super::now();
     let mut games = Vec::new();
-    for row in tx.query(
-        "SELECT id,data FROM native_matches WHERE owners @> ARRAY[$1::text]
-             AND data->>'winner' IS NOT NULL AND coalesce((data->>'guestExpiresAt')::bigint > $2,true)",
-        &[&owner,&now],
-    ).await.map_err(database)?{
-        games.push(Game::native(row.get(1),row.get(0),owner)?);
+    // A migrated puzzle can be solved and subsequently reopened. Keep
+    // that milestone on the current record even before the next finish.
+    for row in tx
+        .query(
+            "SELECT id,data FROM native_matches WHERE owners @> ARRAY[$1::text]
+             AND (data->>'winner' IS NOT NULL OR
+                  (data->>'puzzle' IS NOT NULL AND data->>'solved'='true'))
+             AND coalesce((data->>'guestExpiresAt')::bigint > $2,true)",
+            &[&owner, &now],
+        )
+        .await
+        .map_err(database)?
+    {
+        games.push(Game::native(row.get(1), row.get(0), owner)?);
     }
     for row in tx.query(
-        "SELECT id,c,r,data FROM matches WHERE (c=$1 OR r=$1)
+        "SELECT id,c,r,data FROM matches m WHERE (c=$1 OR r=$1)
+         AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
          AND coalesce((summary).guest_expires>$2,true) AND ((summary).finished OR puzzle_id IS NOT NULL)",
         &[&owner,&now],
     ).await.map_err(database)?{
@@ -157,6 +166,47 @@ pub(super) fn mode(games: &[Game], privacy: &Privacy, mine: bool, multi: bool) -
         );
     }
     out
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn a_migrated_solved_puzzle_has_one_current_record_even_after_reopening() {
+    crate::native::testdb::isolated(|mut db| async move {
+        let tx = db.transaction().await.unwrap();
+        let mut puzzle = json!({
+            "id":"attempt","seed":"private","title":"Puzzle","revision":1,"branch":0,
+            "head":1,"at":1,"puzzle":"proof","score":{},"solved":true,"puzzleSolvedAt":1,
+            "votes":[],"shares":[],"seats":{
+                "corp":{"owner":"AI","name":"Corp","account":false},
+                "runner":{"owner":"player","name":"Runner","account":true}}
+        });
+        tx.execute(
+            "INSERT INTO matches(id,c,r,data) VALUES ('attempt','AI','player',$1)",
+            &[&puzzle.to_string()],
+        )
+        .await
+        .unwrap();
+        let original = load(&tx, "player", false).await.unwrap();
+        assert_eq!(original.len(), 1);
+        assert_eq!(original[0].brief["branch"], 0);
+        puzzle["branch"] = 1.into();
+        puzzle["revision"] = 2.into();
+        tx.execute(
+            "INSERT INTO native_matches(id,data,owners,updated)
+                 VALUES ('attempt',$1,ARRAY['AI','player'],2)",
+            &[&puzzle],
+        )
+        .await
+        .unwrap();
+        let current = load(&tx, "player", false).await.unwrap();
+        assert_eq!(current.len(), 1);
+        assert_eq!(current[0].brief["branch"], 1);
+        assert_eq!(current[0].brief["solved"], true);
+        assert!(!current[0].counts_for(Mode::Skirmish));
+        tx.rollback().await.unwrap();
+    })
+    .await;
 }
 
 #[test]

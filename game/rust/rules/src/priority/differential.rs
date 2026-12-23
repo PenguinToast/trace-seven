@@ -9,25 +9,48 @@ use crate::{
 };
 use serde_json::to_value;
 
+mod paid;
+
 fn preferences(g: &mut Game, windows: [bool; 2], funding: [bool; 2]) {
     run::configure(g, windows);
     g.manual_funding = funding;
     let smart = windows.map(|w| !w);
     run::set_smart(g, smart[Runner as usize], smart);
     g.set_start_smart(smart);
+    g.set_encounter_smart(smart);
+}
+
+fn same_decision(a: &Game, b: &Game) {
+    assert_eq!(
+        (a.window(), a.side, a.passed),
+        (b.window(), b.side, b.passed)
+    );
+    assert_eq!(a.activity(), b.activity());
+    assert_eq!(a.random_index, b.random_index);
+    let legal = a.legal_actions();
+    assert_eq!(legal, b.legal_actions());
+    assert_eq!(
+        to_value(a.decision_scope()).unwrap(),
+        to_value(b.decision_scope()).unwrap()
+    );
+    for action in &legal {
+        assert_eq!(
+            to_value(a.offer_terms(action)).unwrap(),
+            to_value(b.offer_terms(action)).unwrap(),
+            "{action:?} for {:?} at {}",
+            a.side,
+            a.phase_name()
+        );
+    }
+    assert!(
+        a.observe(a.side, &legal).unwrap() == b.observe(b.side, &legal).unwrap(),
+        "acting seat {:?} at {}",
+        a.side,
+        a.phase_name()
+    );
 }
 
 fn check_decision(g: &Game) {
-    let legal = g.legal_actions();
-    let observation = g.observe(g.side, &legal).unwrap();
-    let terms = |state: &Game| {
-        legal
-            .iter()
-            .map(|a| to_value(state.offer_terms(a)).unwrap())
-            .collect::<Vec<_>>()
-    };
-    let prices = terms(g);
-    let scope = to_value(g.decision_scope()).unwrap();
     let rejected = Action::Install {
         uid: u32::MAX,
         server: None,
@@ -41,10 +64,7 @@ fn check_decision(g: &Game) {
             [bits & 1 != 0, bits & 2 != 0],
             [bits & 4 != 0, bits & 8 != 0],
         );
-        assert_eq!(other.legal_actions(), legal);
-        assert_eq!(to_value(other.decision_scope()).unwrap(), scope);
-        assert_eq!(terms(&other), prices);
-        assert!(other.observe(other.side, &legal).unwrap() == observation);
+        same_decision(g, &other);
         assert!(
             other
                 .prohibited_runs(trace7_cards::Target::Any)

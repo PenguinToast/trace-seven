@@ -165,7 +165,18 @@ pub(in crate::native) async fn read(
 
 async fn legacy_board(tx: &Transaction<'_>, id: &str, op: &str, p: &Value) -> Result<Value> {
     let at = now() as i64;
-    let row=tx.query_opt("SELECT data,coalesce((summary).guest_expires<=$2,false) OR coalesce((summary).open_expires<=$2,false) OR coalesce((summary).replay_expires<=$2,false) OR coalesce((summary).pruned,false) FROM matches WHERE id=$1",&[&id,&at]).await.map_err(database)?.ok_or(MISSING)?;
+    let row = tx
+        .query_opt(
+            "SELECT data,coalesce((summary).guest_expires<=$2,false)
+           OR coalesce((summary).open_expires<=$2,false)
+           OR coalesce((summary).replay_expires<=$2,false)
+           OR coalesce((summary).pruned,false) FROM matches WHERE id=$1
+           AND NOT EXISTS (SELECT FROM native_matches WHERE id=$1)",
+            &[&id, &at],
+        )
+        .await
+        .map_err(database)?
+        .ok_or(MISSING)?;
     let m: Value =
         serde_json::from_str(row.try_get("data").map_err(database)?).map_err(|_| ARCHIVE)?;
     if m["id"] != id {

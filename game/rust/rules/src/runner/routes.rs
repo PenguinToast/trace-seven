@@ -307,14 +307,24 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 .iter()
                 .position(|p| p.uid == *uid && matches_search(search, p))
                 .ok_or(INVALID)?;
-            let mut found = g.edit_deck(crate::Side::Runner).remove(slot);
+            // The direct search reveals in the stack. An install offer
+            // instead sets aside the physical copy and reveals it after
+            // shuffling. Both must shuffle exactly the same remainder.
+            let direct = matches!(search, Pending::SearchToGrip { .. });
+            let reveal = if direct {
+                let id = g.runner.deck[slot].id;
+                g.reveal_group(Runner, vec![id], Some(crate::Location::Deck), true)
+            } else {
+                None
+            };
+            let mut found = g.edit_deck(Runner).remove(slot);
             g.shuffle(Runner);
             found.faceup = true;
-            let reveal = g.reveal_one(crate::Side::Runner, found.id, Some(crate::Location::Deck));
-            if matches!(search, Pending::Search { .. })
-                && !g.successful.is_empty()
-                && install::eligible(g, &found)
-            {
+            if direct {
+                return add(g, found, reveal);
+            }
+            let reveal = g.reveal_one(Runner, found.id, Some(crate::Location::Deck));
+            if !g.successful.is_empty() && install::eligible(g, &found) {
                 ask(
                     g,
                     Pending::Searched {

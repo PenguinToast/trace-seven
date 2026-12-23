@@ -1,5 +1,6 @@
 //! Only an authorized seat can request a completed branch's totals. Walk
 //! authenticated frames once, retaining no boards or private card data.
+use super::super::Recovered;
 use super::{ARCHIVE, Activity, Command, Facts, Match, Result, Side, Transaction};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -55,16 +56,19 @@ impl Totals {
             return Err(ARCHIVE.into());
         }
         let actor = by as usize;
-        match command {
-            Command::Move(selected) => match selected.action {
-                Action::Credit => self.seats[actor].basic_credit += 1,
-                Action::Draw => self.seats[actor].basic_draw += 1,
-                _ => {}
-            },
+        let click = match command {
+            Command::Move(selected) => Some(&selected.action),
+            Command::Recovered(Recovered::Credit) => Some(&Action::Credit),
+            Command::Recovered(Recovered::Draw) => Some(&Action::Draw),
             Command::Preference(_) => return Ok(()),
-            // Imported play lacks the native mutation journal. Never
+            // Playback-only imports lack the native mutation journal. Never
             // represent a partial count as a complete scorecard.
             Command::Imported(_) => return Err(ARCHIVE.into()),
+            _ => None,
+        };
+        match click {
+            Some(Action::Credit) => self.seats[actor].basic_credit += 1,
+            Some(Action::Draw) => self.seats[actor].basic_draw += 1,
             _ => {}
         }
         // A redraw, the first turn and the first compulsory draw can all
@@ -193,4 +197,52 @@ impl Match {
         .await?;
         Ok(totals.finish())
     }
+}
+
+#[test]
+fn verified_import_counts_basic_clicks_separately_from_their_effects() {
+    use super::super::Decision;
+    use crate::native::matches::fixed_game;
+    use Side::Runner;
+    use trace7_live::manual::{Phase, id};
+
+    let mut game = fixed_game("import-totals", "boosted")
+        .trusted_game()
+        .clone();
+    game.turn = 2;
+    game.serial = 4;
+    game.side = Runner;
+    game.active = Runner;
+    game.phase = Phase::Action;
+    game.runner.clicks = 4;
+    let mut bonus = game.runner.deck.pop().unwrap();
+    bonus.id = id("verbal_plasticity").unwrap();
+    bonus.faceup = true;
+    game.rig.push(bonus);
+    let cursor = Cursor::at(&game);
+    game.begin_recording();
+    game.apply(Action::Draw).unwrap();
+    let mut totals = Totals::default();
+    // The visible action is one basic draw even when it draws multiple
+    // cards. The other draws only count toward the journal-derived total.
+    let draw = Decision::recovered(Runner, 2, "action", "draw");
+    let command: Command =
+        serde_json::from_value(serde_json::to_value(draw.command).unwrap()).unwrap();
+    totals
+        .advance(cursor, Cursor::at(&game), Runner, &command, game.activity())
+        .unwrap();
+    assert_eq!(totals.seats[Runner as usize].draws, 2);
+    assert_eq!(totals.seats[Runner as usize].basic_draw, 1);
+    let earlier = Decision::imported(Runner, 2, "action", "draw");
+    assert!(
+        totals
+            .advance(
+                cursor,
+                Cursor::at(&game),
+                Runner,
+                &earlier.command,
+                game.activity()
+            )
+            .is_err()
+    );
 }

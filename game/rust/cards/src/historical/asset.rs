@@ -51,15 +51,6 @@ const fn earn<const CLICKS: u8, const AMOUNT: u8>() -> Definition {
     }
 }
 
-fn may_draw(_: &crate::behavior::Context) -> Decision {
-    Decision::Choose(Choice {
-        side: Side::Corp,
-        prompt: Prompt::Message(Key("Draw a card?")),
-        yes: Branch::new(Label::Purpose("draw"), |g| g.queue(&[Effect::Draw(1)])),
-        no: Branch::new(Label::Purpose("draw"), |_| Ok(())),
-    })
-}
-
 /// Executives become agendas only when trashed as part of an access.
 /// This applies to central cards too, even when never installed or rezzed.
 pub(crate) const fn executive<const POINTS: i16>(modifiers: &'static [Modifier]) -> Definition {
@@ -737,6 +728,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nasx",
         &Definition {
+            reactions: &[Reaction::fixed(Event::TurnStarted)],
             triggers: &[
                 on(Event::TurnStarted, Effect::Gain(1)),
                 on(Event::OtherCardIncome, order(Orders::ChooseAmount)),
@@ -1084,6 +1076,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "advanced_assembly_lines",
         &Definition {
+            reactions: &[Reaction::fixed(Event::Rezzed)],
             triggers: &[on(Event::Rezzed, Effect::Gain(3))],
             abilities: &[action(
                 Cost::TrashAndAdvance(0),
@@ -1306,6 +1299,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "indian_union_stock_exchange",
         &Definition {
+            reactions: &[Reaction::fixed(Event::ForeignCorpCard)],
             triggers: &[on(Event::ForeignCorpCard, Effect::Gain(1))],
             ..Definition::EMPTY
         },
@@ -1433,7 +1427,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "marilyn_campaign",
         &Definition {
             ai: &[Hint::DeferredIncome],
-            reactions: &[crate::shared::campaign_order::<2, 0>()],
+            reactions: &[
+                Reaction::fixed(Event::Rezzed),
+                crate::shared::campaign_order::<2, 0>(),
+            ],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(8)),
                 on(Event::TurnStarted, Effect::Take(2)),
@@ -1813,8 +1810,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         "net_analytics",
         &Definition {
             triggers: &[
-                when(Event::TagAvoided, may_draw),
-                when(Event::RunnerRemovedTag, may_draw),
+                crate::campaigns::may_draw(Event::TagAvoided),
+                crate::campaigns::may_draw(Event::RunnerRemovedTag),
             ],
             reactions: &[
                 crate::campaigns::optional_draw_order(Event::TagAvoided),
@@ -2307,6 +2304,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "private_contracts",
         &Definition {
+            reactions: &[Reaction::fixed(Event::Rezzed)],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(14)),
                 on(Event::Emptied, Effect::TrashSelf),

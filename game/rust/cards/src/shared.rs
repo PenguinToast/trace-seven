@@ -60,10 +60,15 @@ pub(crate) const fn campaign_order<const AMOUNT: i16, const DRAW: u8>() -> crate
 
 pub(crate) const fn campaign<const LOAD: i16, const AMOUNT: i16, const DRAW: u8>()
 -> crate::Definition {
-    use crate::{Definition, Event, ai::Hint, on};
+    use crate::{Definition, Event, ai::Hint, on, reactions::Reaction};
     Definition {
         ai: &[Hint::DeferredIncome],
-        reactions: const { &[campaign_order::<AMOUNT, DRAW>()] },
+        reactions: const {
+            &[
+                Reaction::fixed(Event::Rezzed),
+                campaign_order::<AMOUNT, DRAW>(),
+            ]
+        },
         triggers: const {
             &[
                 on(Event::Rezzed, Effect::Load(LOAD)),

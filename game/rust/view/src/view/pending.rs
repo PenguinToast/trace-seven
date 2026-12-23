@@ -882,9 +882,8 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             CorpEffect::Orders(InstallPair { .. }) => {
                 let mut row = target(g, p, "select", "install");
-                row["fixedServer"] = "new".into();
-                if let Some((_, cost)) = g.install_destinations(p).find(|(site, _)| *site == "new")
-                {
+                if let Some((_, site, cost)) = g.server_install(&Action::Select(p.uid)) {
+                    row["fixedServer"] = site.into();
                     row["installCost"] = cost.into();
                 }
                 return row;
@@ -2012,7 +2011,25 @@ pub(super) fn approach_intent(g: &Game, seat: Side, v: &mut DecisionView) {
             encounter::advanced_toll_label(n).fields
         }
         Action::Encounter(choice) => encounter::choice(g, choice)["labelMessage"].take(),
-        Action::Answer(yes) => actions::answer(yes)["labelMessage"].take(),
+        Action::Answer(yes) => {
+            let mut row = if let Some(choice) = answer.ice_question(g) {
+                behavior::choice_answer(
+                    g,
+                    answer.source.uid,
+                    choice,
+                    yes,
+                    behavior::AnswerView::intent(answer.interrupted),
+                )
+            } else if matches!(
+                definition(answer.source.print).and_then(|d| d.approach_offer()),
+                Some(trace7_cards::ApproachOffer::Corp { .. })
+            ) {
+                corp_toll_answer(yes)
+            } else {
+                actions::answer(yes)
+            };
+            row["labelMessage"].take()
+        }
         _ => return,
     };
     v.early_choice = json!({
@@ -2026,19 +2043,17 @@ pub(super) fn approach_intent(g: &Game, seat: Side, v: &mut DecisionView) {
     }
 }
 
-fn turn_result(g: &Game, q: crate::StartQuestion, yes: bool) -> Value {
+fn turn_result(g: &Game, q: crate::StartQuestion, yes: bool, view: behavior::AnswerView) -> Value {
     match q.instruction() {
         Effect::Corp(
             CorpEffect::SpendDividend(_) | CorpEffect::Orders(trace7_cards::Orders::Look(_)),
         ) => actions::answer(yes),
         Effect::Corp(effect) => decline(g, effect),
-        _ => turn_answer(g, q.source, q.event, yes),
+        _ => {
+            let a = behavior::card_answer(g, q.source, q.event, yes, view);
+            if a.is_null() { actions::answer(yes) } else { a }
+        }
     }
-}
-
-fn turn_answer(g: &Game, source: Uid, event: crate::Event, yes: bool) -> Value {
-    let a = behavior::answer(g, source, event, yes);
-    if a.is_null() { actions::answer(yes) } else { a }
 }
 
 pub(super) fn start_intent(g: &Game, seat: Side, v: &mut DecisionView) {
@@ -2063,7 +2078,12 @@ pub(super) fn start_intent(g: &Game, seat: Side, v: &mut DecisionView) {
         }
         Action::Runner(choice) => runner_choice(g, choice),
         Action::CorpChoice(choice) => corp::choice(g, choice),
-        Action::Answer(yes) => turn_result(g, answer.question, *yes),
+        Action::Answer(yes) => turn_result(
+            g,
+            answer.question,
+            *yes,
+            behavior::AnswerView::intent(answer.interrupted),
+        ),
         _ => return,
     };
     v.early_choice = json!({
@@ -2288,6 +2308,17 @@ pub(super) fn skip_copies(p: &Piece, scope: DeclineScope) -> Value {
     row
 }
 
+fn corp_toll_answer(yes: bool) -> Value {
+    let mut row = msg(if yes {
+        "Pay 2₡ and choose cards"
+    } else {
+        "Decline"
+    })
+    .action("choice");
+    row["answer"] = yes.into();
+    row
+}
+
 pub(super) fn response(g: &Game, yes: bool) -> Value {
     use CorpEffect::*;
     if g.phase == Phase::Replace {
@@ -2297,7 +2328,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
     }
     let Some(prompt) = g.prompt else {
         if let Some(q) = g.start_question() {
-            return turn_result(g, q, yes);
+            return turn_result(g, q, yes, behavior::AnswerView::Button);
         }
         if let Some(uid) = run::ice_preview(g) {
             return behavior::answer(g, uid, crate::Event::ApproachIce, yes);
@@ -2309,13 +2340,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                 row["pickPurpose"] = "jackOut".into()
             }
             Some(run::Window::CorpToll | run::Window::ApproachServer) => {
-                row = msg(if yes {
-                    "Pay 2₡ and choose cards"
-                } else {
-                    "Decline"
-                })
-                .action("choice");
-                row["answer"] = yes.into();
+                row = corp_toll_answer(yes);
             }
             _ => (),
         }

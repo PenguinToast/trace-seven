@@ -593,9 +593,15 @@ impl Branch {
     /// A stable identifier for an answer with a caption-only public label.
     /// The identifier binds signed terms and is independent of translation.
     pub fn named_choice(id: &'static str, caption: Text, effects: &'static [Effect]) -> Self {
-        let mut choice = Self::steps(Label::Choice(caption), effects);
-        choice.mode = Some(id);
-        choice
+        Self::steps(Label::Choice(caption), effects).named(id)
+    }
+
+    /// Keep a choice's identity even when its description changes with
+    /// the available targets or its implementation uses a callback.
+    pub(crate) fn named(mut self, id: &'static str) -> Self {
+        debug_assert!(self.mode().is_none());
+        self.mode = Some(id);
+        self
     }
 
     pub fn mode(&self) -> Option<&'static str> {

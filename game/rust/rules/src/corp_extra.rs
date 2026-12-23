@@ -1103,9 +1103,6 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: Vec<Piece>) {
                 | Search::UpTo(_)
         )
     );
-    if search && !direct {
-        g.shuffle(Corp);
-    }
     let from = if search {
         crate::Location::Deck
     } else {
@@ -1132,6 +1129,13 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: Vec<Piece>) {
     // The group is revealed once. Only a single-card reveal identifies
     // the physical copy that moved next. Never pair duplicates by title.
     let single = reveal && found.len() == 1;
+    let mut allocation = None;
+    if search && !direct {
+        if single {
+            allocation = g.allocate_selected(&found[0]);
+        }
+        g.shuffle(Corp);
+    }
     let receipt = if reveal {
         let by_source = matches!(effect, ToHq(Search::IceUnder { archives: true, .. }));
         let ids = found.iter().map(|p| p.id).collect();
@@ -1143,7 +1147,7 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: Vec<Piece>) {
     };
     for p in found {
         if single {
-            g.give_revealed_to_hand(p, from.clone(), receipt);
+            g.give_revealed_with_allocation(p, from.clone(), receipt, allocation.take());
         } else {
             g.give_to_hand(p, from.clone());
         }

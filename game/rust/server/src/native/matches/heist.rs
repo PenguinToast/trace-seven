@@ -50,6 +50,28 @@ impl Match {
         self.option("heistSeed").is_string() || self.option("heistResult").is_object()
     }
 
+    // TypeScript sampled the two seeds independently. Replacing the gameplay
+    // seed would change draws, so authenticate their original pairing instead.
+    fn imported_deal_mac(&self, private: &str) -> Result<Hmac<Sha256>> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(super::signing_key()).expect("HMAC key");
+        mac.update(b"trace7/heist/transferred/v1\0");
+        mac.update(
+            &serde_json::to_vec(&(&self.id, self.owner(Side::Runner), &self.seed, private))
+                .map_err(|_| ARCHIVE)?,
+        );
+        Ok(mac)
+    }
+
+    pub(super) fn bind_imported_heist(&mut self) -> Result<()> {
+        let private = self.option("heistSeed").as_str().ok_or(ARCHIVE)?;
+        let signature = self.imported_deal_mac(private)?.finalize().into_bytes();
+        self.settings.insert(
+            "importedDeal".into(),
+            URL_SAFE_NO_PAD.encode(signature).into(),
+        );
+        Ok(())
+    }
+
     fn private_deal(&self) -> Result<&str> {
         if self.option("heistResult").is_object() {
             self.verify_result()?;
@@ -59,7 +81,12 @@ impl Match {
         }
         let private = self.option("heistSeed").as_str().ok_or(ARCHIVE)?;
         if game_seed(private, &self.id) != self.seed {
-            return Err(ARCHIVE.into());
+            let signature = URL_SAFE_NO_PAD
+                .decode(self.option("importedDeal").as_str().ok_or(ARCHIVE)?)
+                .map_err(|_| ARCHIVE)?;
+            self.imported_deal_mac(private)?
+                .verify_slice(&signature)
+                .map_err(|_| ARCHIVE)?;
         }
         Ok(private)
     }
@@ -357,6 +384,29 @@ pub(in crate::native) async fn prepare(
         at,
         private,
     })
+}
+
+#[test]
+fn imported_private_keys_are_bound_to_the_original_owner_game_and_seed() {
+    crate::native::KEY.get_or_init(|| [42; 32]);
+    let mut m: Match = serde_json::from_value(json!({
+        "id":"active","seed":"separate-game-seed","title":"Heist","revision":2,"branch":0,
+        "at":1,"head":2,"score":{},"heistSeed":"frozen-package",
+        "seats":{"runner":{"owner":"player","name":"Player","account":true},
+                 "corp":{"owner":"AI","name":"AI","account":false}}
+    }))
+    .unwrap();
+    assert!(m.private_deal().is_err());
+    m.bind_imported_heist().unwrap();
+    let saved = json!(m);
+    let restored: Match = serde_json::from_value(saved.clone()).unwrap();
+    assert_eq!(restored.private_deal().unwrap(), "frozen-package");
+    for pointer in ["/id", "/seed", "/seats/runner/owner", "/heistSeed"] {
+        let mut edited = saved.clone();
+        *edited.pointer_mut(pointer).unwrap() = "replacement".into();
+        let changed: Match = serde_json::from_value(edited).unwrap();
+        assert!(changed.private_deal().is_err());
+    }
 }
 
 #[test]

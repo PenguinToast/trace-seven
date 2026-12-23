@@ -239,15 +239,30 @@ impl Recorded {
 
 impl Plan {
     fn load(def: &Value) -> Result<Option<Self>> {
+        let plan = Self::load_scripts(&def["side"], lines(def), 0)?;
+        Ok(plan
+            .scripts
+            .iter()
+            .any(|s| !s.replies.is_empty() || !s.decisions.is_empty())
+            .then_some(plan))
+    }
+
+    // During a transfer the frozen scripts are authoritative, including
+    // which winning line was selected when the solver last restarted.
+    pub(super) fn load_scripts<'a>(
+        solver: &Value,
+        lines: impl Iterator<Item = &'a Value>,
+        tie_break: usize,
+    ) -> Result<Self> {
         let mut scripts = vec![];
-        for item in lines(def) {
+        for item in lines {
             let script = Script::deserialize(item).map_err(|_| UNAVAILABLE)?;
             if script.prefer_when.as_ref().is_some_and(|w| !w.valid())
-                || !script.decisions.iter().all(|d| d.valid(&def["side"]))
+                || !script.decisions.iter().all(|d| d.valid(solver))
                 || script
                     .replies
                     .iter()
-                    .any(|r| def["side"] == r.action.actor().name())
+                    .any(|r| solver == r.action.actor().name())
             {
                 return Err(UNAVAILABLE.into());
             }
@@ -255,18 +270,35 @@ impl Plan {
         }
         let decisions = scripts.iter().any(|s| !s.decisions.is_empty());
         let replies = scripts.iter().any(|s| !s.replies.is_empty());
-        if decisions && replies {
+        if tie_break >= scripts.len() || (decisions && replies) {
             return Err(UNAVAILABLE.into());
         }
-        if !decisions && !replies {
-            return Ok(None);
-        }
-        Ok(Some(Self {
+        Ok(Self {
             scripts,
-            tie_break: 0,
+            tie_break,
             history: Vec::new(),
             visits: Vec::new(),
-        }))
+        })
+    }
+
+    pub(super) fn import_reply(
+        &mut self,
+        revision: i32,
+        line: usize,
+        next: Option<usize>,
+    ) -> Result<()> {
+        let script = self.scripts.get(line).ok_or(UNAVAILABLE)?;
+        if self.scripts.iter().any(|s| !s.decisions.is_empty())
+            || next.is_some_and(|n| n > script.replies.len())
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        self.history.push(Cursor {
+            revision,
+            line,
+            next,
+        });
+        Ok(())
     }
 
     fn selected(&self) -> usize {

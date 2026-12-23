@@ -776,7 +776,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "iain_stirling_retired_spook",
         &Definition {
-            reactions: &[Reaction::when(Event::TurnStarted, |g| g.corp_ahead())],
+            reactions: &[Reaction::fixed(Event::TurnStarted).only_if(|g| g.corp_ahead())],
             triggers: &[on(Event::TurnStarted, Effect::Gain(2))],
             ..Definition::EMPTY
         },
@@ -859,6 +859,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ken_express_tenma_disappeared_clone",
         &Definition {
+            reactions: &[Reaction::fixed(Event::FirstRunEventPlayed)],
             triggers: &[on(Event::FirstRunEventPlayed, Effect::Gain(1))],
             ..Definition::EMPTY
         },

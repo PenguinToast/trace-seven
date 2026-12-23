@@ -361,6 +361,7 @@ async fn claim(
         if tx
             .query_opt(
                 "SELECT 1 FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
+             AND NOT EXISTS (SELECT 1 FROM native_matches WHERE id=$1)
              AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'
              AND (NOT $3::boolean OR (c='AI' OR r='AI') AND data::json->>'room' IS NULL)
              UNION ALL SELECT 1 FROM native_matches WHERE id=$1 AND owners @> ARRAY[$2::text]

@@ -160,6 +160,7 @@ fn all_four_mulligans_preserve_the_two_physical_anchors_and_change_only_the_thre
                 };
                 let mut b = make();
                 assert_eq!(b.game.side, Runner);
+                assert_eq!(b.game.serial, if finale { 0 } else { 1 });
                 let v = frame(&b, Runner);
                 assert_eq!(v["phase"], "mulligan");
                 let before = hand(&b);
@@ -200,6 +201,7 @@ fn all_four_mulligans_preserve_the_two_physical_anchors_and_change_only_the_thre
                 assert_eq!(after["runner"]["credits"], v["runner"]["credits"]);
                 assert_eq!(after["turn"], 1);
                 assert_eq!(after["active"], if finale { "corp" } else { "runner" });
+                assert_eq!(b.game.serial, if finale { 1 } else { 2 });
                 if !finale {
                     assert_eq!(after["runner"]["clicks"], 4)
                 }
@@ -212,8 +214,10 @@ fn all_four_mulligans_preserve_the_two_physical_anchors_and_change_only_the_thre
                 );
                 assert_eq!(handles(&v), handles(&after));
                 assert_eq!(inventory, supply(&b));
-                let mut kept = make();
+                let mut kept = make().reopen();
                 kept.kind("keep");
+                assert_eq!(kept.game.serial, b.game.serial);
+                assert_eq!(kept.game.turn, b.game.turn);
                 assert_eq!(hand(&kept), before);
             }
             assert!(seen.len() > 1);

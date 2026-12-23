@@ -297,8 +297,12 @@ pub(super) fn select(g: &Game, p: &Piece, purpose: &str) -> Value {
     row
 }
 
+pub(super) fn answer_message(yes: bool) -> Message {
+    msg(if yes { "Yes" } else { "No" })
+}
+
 pub(super) fn answer(yes: bool) -> Value {
-    let mut row = msg(if yes { "Yes" } else { "No" }).action("choice");
+    let mut row = answer_message(yes).action("choice");
     row["answer"] = yes.into();
     row
 }

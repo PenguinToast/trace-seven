@@ -125,9 +125,24 @@ impl Command {
                     && v["run"]["server"] == *server
                     && v["phase"] == "movement"
                     && v["window"].is_null()
-                    && ice.as_ref().is_none_or(|p| {
-                        approaching(v).is_some_and(|q| p.matches(v, &q["id"], &q["uid"]))
-                    })
+                    && match (ice, approaching(v)) {
+                        (None, None) => true,
+                        (Some(Target::Card(p)), Some((_, q))) => p.matches(v, &q["id"], &q["uid"]),
+                        (
+                            Some(Target::Slot {
+                                server: site,
+                                zone,
+                                position,
+                            }),
+                            Some((slot, q)),
+                        ) => {
+                            q["id"].is_null()
+                                && site == server
+                                && zone == "ice"
+                                && slot == *position
+                        }
+                        _ => false,
+                    }
             }
             Steal { card } => a["access"] == "steal" && access(card),
             Leave { card } => a["access"] == "leave" && access(card),

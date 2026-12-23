@@ -79,6 +79,14 @@ pub struct FullBreakTerms {
     pub(crate) pump: Option<(i16, i16, i16, BreakLimit)>,
 }
 
+impl FullBreakTerms {
+    /// A full break is a shortcut for a particular legal activation. Consumers
+    /// can distinguish an alias from another ability with the same price.
+    pub fn activation(&self) -> &Action {
+        &self.activation
+    }
+}
+
 impl<Source, Ice, Row> BreakQuote<Source, Ice, Row> {
     pub fn cost(&self, rows: &[usize]) -> Option<BreakCost> {
         if !self.accepts(rows) || self.rate.per == BreakLimit::Fixed(0) {
@@ -219,11 +227,7 @@ impl Game {
         })
     }
 
-    pub fn pump_secondary(&self, p: &Piece) -> bool {
-        !self.pump_can_help(p) && !run::combined_movement(self)
-    }
-
-    pub fn weaken_secondary(&self) -> bool {
+    fn weaken_secondary(&self) -> bool {
         self.run
             .as_ref()
             .and_then(|r| r.ice)
@@ -268,7 +272,7 @@ impl Game {
                 return true;
             }
         }
-        self.pump_secondary(p)
+        !self.pump_can_help(p)
     }
 
     pub fn simple_granted_pump(&self, p: &Piece) -> bool {
@@ -291,7 +295,7 @@ impl Game {
         let Some(p) = self.piece(uid) else { return };
         t.activation = true;
         t.credits = Some(cost);
-        t.secondary = self.pump_secondary(p);
+        t.secondary = !self.pump_can_help(p);
         if let Some(terms) = self.manual_interface(uid, true) {
             t.credits = Some(self.interface_fee(terms, true));
             return;
@@ -329,7 +333,7 @@ impl Game {
         if d.breaker.is_some_and(|b| b.pump.counter().is_some()) {
             t.credits = None;
         }
-        if self.pump_can_help(p)
+        if !t.secondary
             && run::stealth_cost(self, &Action::Encounter(Choice::Pump { uid, cost, amount }))
                 .is_none()
             && let Some(r) = &self.run

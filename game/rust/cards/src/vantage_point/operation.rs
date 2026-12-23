@@ -81,16 +81,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose what the Corp gets to do")),
-                    yes: Branch::new(
-                        ChoiceLabel::Choice(Number(
-                            "Remove {0} bad publicity",
-                            ctx.stats.bad_pub.min(2).into(),
-                        )),
-                        |g| g.queue(&[Effect::RemoveBadPublicity(2)]),
+                    yes: Branch::named_choice(
+                        "publicity",
+                        Number("Remove {0} bad publicity", ctx.stats.bad_pub.min(2).into()),
+                        &[Effect::RemoveBadPublicity(2)],
                     ),
-                    no: Branch::new(shuffle, |g| {
-                        g.queue(&[selection(Selection::Installed { margin: 0 })])
-                    }),
+                    no: Branch::steps(
+                        shuffle,
+                        const { &[selection(Selection::Installed { margin: 0 })] },
+                    )
+                    .named("shuffle"),
                 })
             })],
             ..Definition::EMPTY
@@ -174,8 +174,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Adjust the Runner’s next turn")),
-                    yes: reward::<6, -1>("Gain 6₡ · Runner gets 1 fewer click"),
-                    no: reward::<10, 1>("Gain 10₡ · Runner gets 1 extra click"),
+                    yes: reward::<6, -1>("Gain 6₡ · Runner gets 1 fewer click").named("lose-click"),
+                    no: reward::<10, 1>("Gain 10₡ · Runner gets 1 extra click").named("gain-click"),
                 })
             })],
             ..Definition::EMPTY

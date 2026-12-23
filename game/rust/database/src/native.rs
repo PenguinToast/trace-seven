@@ -9,7 +9,9 @@ use tokio::{
     sync::mpsc,
     time::{Instant, sleep, timeout},
 };
-use tokio_postgres::{AsyncMessage, Client, Config, Error, NoTls, Notification};
+use tokio_postgres::{
+    AsyncMessage, Client, Config, Error, NoTls, Notification, config::TargetSessionAttrs,
+};
 
 mod rewards;
 pub use rewards::overdrive_rewards;
@@ -65,7 +67,34 @@ fn enabled(name: &str) -> bool {
     env::var_os(name).is_some_and(|value| !value.is_empty())
 }
 
+#[derive(Clone, Copy)]
+enum Access {
+    Primary,
+    Inventory,
+}
+
 async fn primary(config: &Config, notices: Option<mpsc::Sender<Notification>>) -> Setup<Client> {
+    session(config, notices, Access::Primary).await
+}
+
+async fn inventory(mut config: Config) -> Setup<Client> {
+    // Preserve the selected schema and force read-only from the startup
+    // packet, including when the endpoint happens to be a writable primary.
+    let options = format!(
+        "{} -cdefault_transaction_read_only=on",
+        config.get_options().unwrap_or_default()
+    );
+    config
+        .options(options)
+        .target_session_attrs(TargetSessionAttrs::ReadOnly);
+    session(&config, None, Access::Inventory).await
+}
+
+async fn session(
+    config: &Config,
+    notices: Option<mpsc::Sender<Notification>>,
+    access: Access,
+) -> Setup<Client> {
     let (db, mut connection) = config.connect(NoTls).await?;
     tokio::spawn(async move {
         let Some(tx) = notices else {
@@ -85,17 +114,25 @@ async fn primary(config: &Config, notices: Option<mpsc::Sender<Notification>>) -
     });
     let public = enabled("PUBLIC_ORIGIN");
     let row = db.query_one("
-        SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only')='off',
+        SELECT pg_is_in_recovery(), current_setting('transaction_read_only')='on',
           NOT $1 OR NOT EXISTS (
             SELECT 1 FROM pg_roles WHERE pg_has_role(session_user, oid, 'MEMBER')
               AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication
                 OR rolname IN ('pg_execute_server_program','pg_read_server_files','pg_write_server_files',
                                'pg_read_all_data','pg_write_all_data','pg_signal_backend')))",
         &[&public]).await?;
-    if !row.try_get::<_, bool>(0)? {
-        return Err(Failure::Standby);
+    let recovering: bool = row.try_get(0)?;
+    let read_only: bool = row.try_get(1)?;
+    match access {
+        Access::Primary if recovering || read_only => return Err(Failure::Standby),
+        Access::Inventory if !read_only => {
+            return Err(Failure::Message(
+                "Legacy inventory requires a read-only session.",
+            ));
+        }
+        _ => {}
     }
-    if !row.try_get::<_, bool>(1)? {
+    if !row.try_get::<_, bool>(2)? {
         return Err(Failure::Message(
             "Use a dedicated unprivileged PostgreSQL role for public hosting.",
         ));
@@ -111,29 +148,35 @@ pub(super) async fn reader(config: &Config) -> Option<Client> {
     primary(config, None).await.ok()
 }
 
+fn endpoint(scope: Scope) -> Result<Endpoint, String> {
+    let mut config = config::settings().ok_or("Unsupported PostgreSQL settings or TLS mode.")?;
+    config.application_name("trace7-native");
+    Endpoint::new(config, scope).ok_or_else(|| match scope {
+        Scope::Local => {
+            "Set DATABASE_URL to a local PostgreSQL socket or loopback address without TLS.".into()
+        }
+        Scope::Managed => {
+            "Set DATABASE_URL to a local or private PostgreSQL service without TLS.".into()
+        }
+    })
+}
+
 async fn open(
     scope: Scope,
     wait: Duration,
     notices: Option<mpsc::Sender<Notification>>,
 ) -> Result<Client, String> {
-    let mut config = config::settings().ok_or("Unsupported PostgreSQL settings or TLS mode.")?;
-    config.application_name("trace7-native");
-    let endpoint = Endpoint::new(config, scope).ok_or(match scope {
-        Scope::Local => {
-            "Set DATABASE_URL to a local PostgreSQL socket or loopback address without TLS."
-        }
-        Scope::Managed => "Set DATABASE_URL to a local or private PostgreSQL service without TLS.",
-    })?;
-    wait_for_primary(wait, endpoint, |config| {
+    wait_for_session(Access::Primary, wait, endpoint(scope)?, |config| {
         let sender = notices.clone();
         async move { primary(&config, sender).await }
     })
     .await
 }
 
-// DNS, authentication and the writable-session check share a deadline.
+// DNS, authentication and the session checks share a deadline.
 // Each retry opens a fresh session against the same pinned endpoint.
-async fn wait_for_primary<F: Future<Output = Setup<Client>>>(
+async fn wait_for_session<F: Future<Output = Setup<Client>>>(
+    access: Access,
     wait: Duration,
     mut endpoint: Endpoint,
     mut connect: impl FnMut(Config) -> F,
@@ -143,7 +186,11 @@ async fn wait_for_primary<F: Future<Output = Setup<Client>>>(
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Err("Timed out waiting for writable PostgreSQL".into());
+            return Err(match access {
+                Access::Primary => "Timed out waiting for writable PostgreSQL",
+                Access::Inventory => "Timed out opening a read-only PostgreSQL session",
+            }
+            .into());
         }
         let attempt = async {
             let Some(config) = endpoint.resolve().await.map_err(Failure::Message)? else {
@@ -166,6 +213,20 @@ pub async fn connect() -> Result<Client, String> {
     auxiliary(Scope::runtime(enabled("PUBLIC_ORIGIN")), None).await
 }
 
+/// Read legacy games before schema initialization, including on a standby.
+/// Acquire no service lease and require a read-only database session.
+pub async fn legacy_inventory() -> Result<Client, String> {
+    let scope = Scope::runtime(enabled("PUBLIC_ORIGIN"));
+    let client = wait_for_session(
+        Access::Inventory,
+        Duration::from_secs(5),
+        endpoint(scope)?,
+        inventory,
+    )
+    .await?;
+    pin(client).await
+}
+
 /// A LISTEN session shares command connections' primary, role and schema
 /// checks. Its lifetime is coupled to the receiver of asynchronous messages.
 pub async fn listener() -> Result<(Client, mpsc::Receiver<Notification>), String> {
@@ -179,6 +240,10 @@ async fn auxiliary(
     notices: Option<mpsc::Sender<Notification>>,
 ) -> Result<Client, String> {
     let client = open(scope, Duration::from_secs(5), notices).await?;
+    pin(client).await
+}
+
+async fn pin(client: Client) -> Result<Client, String> {
     schema::pin(&client)
         .await
         .map_err(|error| error.message())?;

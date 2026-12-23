@@ -8,6 +8,7 @@ supply any choices, labels or card data to a running native server.
 cargo test --manifest-path rust/Cargo.toml --locked -p trace7-rules -p trace7-cards
 cargo test --manifest-path rust/Cargo.toml --locked -p trace7-live --features checkpoint
 node --experimental-strip-types rust/rules/check.mjs
+node --experimental-strip-types rust/rules/timing.mjs
 node --experimental-strip-types rust/rules/sweep.mjs
 node --experimental-strip-types rust/cards/reboot.mjs
 ```
@@ -19,6 +20,22 @@ The command uses the server's test executable for independent traces and
 the ordinary native binaries for coverage. It reports each comparison even
 when a previous one fails. It uses the local Cargo cache and needs the
 dependencies downloaded first.
+
+[The paid window comparison](rules/timing.mjs) observes the order of
+priority, passes, stops and combined decisions in the TypeScript match and
+the native server's timing policy. It checks both seats' structured labels,
+available actions and private prompts. Every window must stop and pass for
+both seats. Both active players must combine a response with a click, and
+the Runner must combine movement with a conditional choice. The test fails
+if an applicable case goes unobserved. Some scripts restore authenticated
+native frames between decisions before comparing the next opportunity.
+
+[The socket comparison](checkTiming.mjs) adds private timing preferences,
+held windows, between-click responses, prepared actions, repeated turn
+passes, early answers, interruptions and accepted rewinds. It runs on
+disposable PostgreSQL schemas and reopens native games across process
+restarts. Run the [local server checks](README.md) with a matching binary.
+Use `--debug` for a development build.
 
 [The catalog comparison](rules/sweep.mjs) asks the compiled Rust registry
 for every supported print. It compares both seats in prepared positions

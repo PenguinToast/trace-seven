@@ -325,11 +325,11 @@ impl Match {
         if self.winner.is_none() {
             timing.expose(side, &mut view);
         }
-        if self.winner.is_none() && self.allow_turn_pass() {
-            let turns = game.trusted_game().kept_turns(side);
-            if !turns.is_empty() {
-                view["turnPasses"] = json!(turns);
-            }
+        if self.winner.is_none()
+            && self.allow_turn_pass()
+            && let Some(turns) = timing.turn_passes(game, side)
+        {
+            view["turnPasses"] = json!(turns);
         }
         playback::populate_log(&mut view);
         if !timing.requested() {

@@ -1487,6 +1487,47 @@ fn only_the_lone_remaining_grip_cost_is_automatic_in_smart_timing() {
 }
 
 #[test]
+fn the_accessed_copy_waits_for_grip_cost_reactions_across_restore() {
+    use crate::runner::{Choice as Reply, Pending};
+    let mut g = table();
+    let tool = install(&mut g, "carnivore");
+    g.runner.hand[0].id = id("steelskin_scarring").unwrap();
+    let [first, second] = [0, 1].map(|i| g.runner.hand[i].uid);
+    let target = g.corp.deck[0].uid;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::TrashWithGrip {
+        uid: tool,
+        count: 2,
+    }))
+    .unwrap();
+    g.apply(Action::Select(first)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(second)).unwrap();
+    assert!(matches!(g.runner_pending, Some(Pending::TrashReward { source,.. }) if source==first));
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [first, second]
+    );
+    assert_eq!(g.accessed_card(), Some(target));
+    assert_eq!(g.corp.deck[0].uid, target);
+    assert!(g.corp.discard.is_empty());
+    assert!(!access_visible(&g, Corp));
+    for take in [true, false] {
+        let mut next = restore(&g);
+        next.apply(Action::Runner(Reply::Confirm(take))).unwrap();
+        assert_eq!(
+            next.runner.hand.len(),
+            g.runner.hand.len() + if take { 2 } else { 0 }
+        );
+        assert_eq!(next.runner.discard.len(), 2);
+        assert_eq!(next.corp.discard.len(), 1);
+        assert_eq!(next.corp.discard[0].uid, target);
+        assert!(next.accessed_card().is_none());
+    }
+}
+
+#[test]
 fn grip_cost_and_trash_bonus_survive_a_save_without_leaking_rd() {
     let mut g = table();
     let tool = install(&mut g, "carnivore");

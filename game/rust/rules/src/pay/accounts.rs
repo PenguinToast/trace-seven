@@ -358,6 +358,12 @@ pub(super) fn suggest(
     const UPKEEP: u8 = 2;
     let accounts = &sources[assigned.len()..];
     let running = g.active_run().is_some();
+    // A resource that starts a run keeps its unspent hosted credits.
+    // Only credits on an event expire with the resolving event.
+    let event = |uid| {
+        g.piece(uid)
+            .is_some_and(|p| p.id.card().kind == crate::Kind::Event)
+    };
     let stealth = accounts.iter().any(|a| a.stealth) && needs_stealth(g, purpose);
     let pool = accounts.last().is_some_and(|p| p.source == Source::Pool);
     let tradeoff = install_tradeoff(g, purpose, sources, assigned, owed);
@@ -369,7 +375,7 @@ pub(super) fn suggest(
             Source::Pool => 5,
             // Preserve the choice of when to earn a first-use reward, even
             // without a separate ability that requires Stealth.
-            Source::Card(_)
+            Source::Card(uid)
                 if a.stealth
                     && (running || !a.recurring)
                     && (stealth
@@ -378,8 +384,7 @@ pub(super) fn suggest(
                                 .next()
                                 .is_some())) =>
             {
-                if matches!(a.source, Source::Card(uid) if g.run.as_ref().and_then(|r| r.source) == Some(uid))
-                {
+                if event(uid) {
                     6
                 } else if a.recurring {
                     7
@@ -387,7 +392,7 @@ pub(super) fn suggest(
                     8
                 }
             }
-            Source::Card(uid) if g.run.as_ref().and_then(|r| r.source) == Some(uid) => 1,
+            Source::Card(uid) if event(uid) => 1,
             Source::Card(_) if a.recurring => 3,
             Source::Card(_) => 4,
         };

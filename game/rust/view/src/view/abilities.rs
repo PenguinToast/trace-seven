@@ -401,7 +401,7 @@ fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
         row["labelMessage"] = label.fields;
     }
     let terms = g.ability_pump_terms(p, pump);
-    if terms.secondary {
+    if encounter::secondary_boost(g, terms.secondary) {
         row["secondary"] = true.into();
     }
     let Some(pump) = terms.grip else { return };

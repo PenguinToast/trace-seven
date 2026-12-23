@@ -170,6 +170,28 @@ impl ApproachAnswer {
         }
     }
 
+    /// A queued approach no longer advertises its early action. Its owner
+    /// can still read the public question for this exact installation.
+    pub fn ice_question(self, game: &Game) -> Option<trace7_cards::behavior::Choice> {
+        if !matches!(self.window, Window::Initiation | Window::Inward)
+            || !self.same_installation(game)
+        {
+            return None;
+        }
+        let (_, trace7_cards::behavior::Decision::Choose(choice)) = game
+            .card_instruction(
+                self.source.uid,
+                Event::ApproachIce,
+                self.seat,
+                Some(self.seat),
+            )
+            .ok()?
+        else {
+            return None;
+        };
+        Some(choice)
+    }
+
     fn same_installation(self, game: &Game) -> bool {
         game.piece(self.source.uid)
             .is_some_and(|p| crate::Source::from(p) == self.source)
@@ -177,9 +199,16 @@ impl ApproachAnswer {
 }
 
 impl Run {
+    /// The Corp's remaining commitment is to this particular approach cost.
+    /// Selected cards are still in HQ until the whole payment is complete.
+    pub fn cost_cards_progress(&self) -> Option<(u8, &[Uid])> {
+        let toll = self.toll.as_ref()?;
+        (self.phase == Window::CostCards).then_some((toll.cards, &toll.selected))
+    }
+
     pub(super) fn cost_cards_remaining(&self) -> Option<usize> {
-        let toll = self.toll.as_ref().filter(|p| !p.selected.is_empty())?;
-        usize::from(toll.cards).checked_sub(toll.selected.len())
+        let (cards, selected) = self.cost_cards_progress().filter(|(_, s)| !s.is_empty())?;
+        usize::from(cards).checked_sub(selected.len())
     }
 
     pub(super) fn early_queued(&self) -> bool {

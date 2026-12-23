@@ -109,6 +109,17 @@ impl Position {
         self.state.get("engine")
     }
 
+    /// Internal recovery inputs for the two registered players. This is
+    /// never the payload of a client request or spectator projection.
+    pub fn recovery(&self, viewer: Viewer) -> Result<Value, Error> {
+        let side = match viewer {
+            Viewer::Corp => "corp",
+            Viewer::Runner => "runner",
+            Viewer::Spectator => return Err(Error::MissingPerspective),
+        };
+        project::recovery(&self.state, viewer as u8, side)
+    }
+
     /// Return the compact board with no internal move, caption, menu,
     /// engine image or other seat's alternatives.
     pub fn project(&self, viewer: Viewer) -> Result<Value, Error> {

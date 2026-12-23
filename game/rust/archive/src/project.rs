@@ -170,3 +170,18 @@ mod tests {
 
 #[cfg(test)]
 mod observables;
+
+/// Compact recovery reads only the designated seat's own state and the
+/// public decision boundary, without copying the full transcript per step.
+pub(crate) fn recovery(state: &Node, bit: u8, seat: &str) -> Result<Json, Error> {
+    let (root, audience) = board(state, bit)?;
+    let mut fields = serde_json::Map::new();
+    for key in [seat, "decision", "phase"] {
+        if let Some(value) = root.get(key)
+            && let Some(value) = materialize(value, audience, bit)?
+        {
+            fields.insert(key.into(), value);
+        }
+    }
+    Ok(Json::Object(fields))
+}

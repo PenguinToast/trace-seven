@@ -384,6 +384,15 @@ mod tests {
         g.manual_windows = [false, true];
         g.begin_turn(Corp).unwrap();
         assert_eq!(g.start_question().unwrap().source, uid);
+        let menu = g.actions();
+        let rendered = view(&g, Corp, &menu);
+        let observed = g.observe(Corp, &menu).unwrap();
+        for yes in [true, false] {
+            let i = menu.iter().position(|a| *a == Action::Answer(yes)).unwrap();
+            assert_eq!(rendered["actions"][i]["pickPurpose"], "draw");
+            assert_eq!(observed.offers[i].pick_purpose, Some("draw"));
+            assert_eq!(observed.offers[i].question, Some(TurnQuestion::Draw(1)));
+        }
         let before = g.corp.hand.len();
         let mut declined = g.clone();
         g.apply(Action::Answer(true)).unwrap();
@@ -394,6 +403,14 @@ mod tests {
             view(&declined, Runner, &declined.actions())
         );
         let mut g = restore(&g);
+        for (state, answer) in [(&g, "Yes"), (&declined, "No")] {
+            assert_eq!(
+                view(state, Corp, &[])["earlyChoice"]["answer"],
+                serde_json::json!({"key":"@join", "args":{
+                    "0":{"key":"Draw a card?"}, "1":{"key":answer}, "separator":" · "
+                }})
+            );
+        }
         g.apply(Continue).unwrap();
         declined.apply(Continue).unwrap();
         assert_eq!(g.corp.hand.len(), before + 2);

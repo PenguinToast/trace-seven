@@ -88,9 +88,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::HostIce],
             triggers: &[on(Event::SuccessfulRun, Effect::Gain(2))],
-            reactions: &[Reaction::when(Event::SuccessfulRun, |g| {
-                g.host_protects_attacked()
-            })],
+            reactions: &[
+                Reaction::fixed(Event::SuccessfulRun).only_if(|g| g.host_protects_attacked())
+            ],
             ..Definition::EMPTY
         },
     ),

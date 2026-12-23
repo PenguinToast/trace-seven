@@ -147,7 +147,7 @@ fn forgetting_another_turns_pass_leaves_the_present_decision_unchanged() {
     for seat in [Corp, Runner] {
         t.timing.forget(&mut t.game, seat, Corp).unwrap();
         assert_eq!(menu, t.menu());
-        assert!(player(&t, seat).get("turnPasses").is_none());
+        assert_eq!(player(&t, seat)["turnPasses"], json!([]));
         if seat == Corp {
             assert_eq!(player(&t, Runner)["turnPasses"], json!(["corp"]));
         }

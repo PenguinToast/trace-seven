@@ -25,6 +25,8 @@ pub struct Checkpoint<'a> {
     pub corp: Player<'a>,
     pub runner: Player<'a>,
     pub generation: u64,
+    pub decision: Option<String>,
+    pub phase: Option<String>,
     pub next_uid: u64,
     pub root: &'a Node,
     pub runtime: Runtime<'a>,
@@ -40,6 +42,17 @@ fn count(node: &Node, key: &str) -> Result<u64> {
 }
 
 impl<'a> Checkpoint<'a> {
+    /// Private early answers can show one seat a choice during a paid
+    /// window. The saved priority state identifies the actual window.
+    pub fn active_window(&self) -> Option<&str> {
+        let r = &self.runtime.resolution;
+        if r.choice.choose != "paid-ability" {
+            return None;
+        }
+        let state = r.resolve(r.selection.get("state")?).ok()?;
+        state.get("window")?.as_str()
+    }
+
     /// Join the compact engine image and each player's own board. A card
     /// can occur in multiple links, but its mutable state has one owner.
     /// Do not rerun opening effects, consume chance or reset the UID stream.
@@ -48,9 +61,10 @@ impl<'a> Checkpoint<'a> {
         let root = image.get("root").ok_or(Error::Invalid)?;
         let runtime = Runtime::load(image)?;
         let piece = |id: &str| runtime.pieces.get(id).ok_or(Error::Invalid);
-        let player = |seat: &str, viewer| -> Result<Player<'a>> {
+        let corp = position.recovery(Viewer::Corp)?;
+        let runner = position.recovery(Viewer::Runner)?;
+        let player = |seat: &str, board: &serde_json::Value| -> Result<Player<'a>> {
             let saved = root.get(seat).ok_or(Error::Invalid)?;
-            let board = position.project(viewer)?;
             let view = &board[seat];
             let visible = |key: &str| view[key].as_i64().ok_or(Error::Invalid);
             let visible_count =
@@ -111,8 +125,16 @@ impl<'a> Checkpoint<'a> {
             })
         };
         Ok(Self {
-            corp: player("corp", Viewer::Corp)?,
-            runner: player("runner", Viewer::Runner)?,
+            decision: corp["decision"].as_str().map(str::to_owned),
+            phase: (if corp["decision"] == "runner" {
+                &runner
+            } else {
+                &corp
+            })["phase"]
+                .as_str()
+                .map(str::to_owned),
+            corp: player("corp", &corp)?,
+            runner: player("runner", &runner)?,
             generation: count(root, "generation")?,
             next_uid: count(root, "uidIndex")?,
             random_index: count(root, "randomIndex")?,

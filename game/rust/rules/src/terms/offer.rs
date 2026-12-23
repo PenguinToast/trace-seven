@@ -197,23 +197,29 @@ impl Game {
         ))
     }
 
+    /// Early answers and ordinary prompts reference the same card decision.
+    pub(crate) fn answer_origin(&self) -> Option<(Uid, crate::Event)> {
+        let (uid, instruction) = if let Some(prompt) = self.prompt {
+            (prompt.source, prompt.effect)
+        } else if let Some(uid) = run::ice_preview(self) {
+            return Some((uid, crate::Event::ApproachIce));
+        } else {
+            let q = self.legal_start_question()?;
+            (q.source, q.instruction())
+        };
+        let Effect::Resolve(event) = instruction else {
+            return None;
+        };
+        Some((uid, event))
+    }
+
     /// The card-defined branch of an offered or currently funded answer.
     /// Inspecting its price does not confirm the allocation.
     pub fn answer_branch(&self, action: &Action) -> Option<Branch> {
         let Action::Answer(yes) = *action else {
             return None;
         };
-        let (uid, event) = if let Some(prompt) = self.prompt {
-            let Effect::Resolve(event) = prompt.effect else {
-                return None;
-            };
-            (prompt.source, event)
-        } else {
-            {
-                let q = self.legal_start_question()?;
-                (q.source, q.event)
-            }
-        };
+        let (uid, event) = self.answer_origin()?;
         let Decision::Choose(choice) = self.decision_for(uid, event).ok()? else {
             return None;
         };

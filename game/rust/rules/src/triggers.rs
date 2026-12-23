@@ -765,6 +765,7 @@ fn installed_start(p: &Piece) -> bool {
 #[cfg(test)]
 mod tests {
     mod eligibility;
+    mod smart_orders;
     use super::*;
     use crate::{
         Action,

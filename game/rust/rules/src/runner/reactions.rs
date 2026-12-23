@@ -1129,13 +1129,32 @@ pub(crate) fn archive_replacements(g: &mut Game, target: Uid) -> Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn queue(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
+pub(crate) fn queue(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
+    queue_window(g, pending, false)
+}
+
+pub(crate) fn queue_after_trash(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
+    queue_window(g, pending, true)
+}
+
+fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, check_memory: bool) -> Result<()> {
     if let Some(Task::CostObservers(batch)) = g.queue.last_mut() {
         batch.append(&mut pending);
         return Ok(());
     }
     if !pending.iter().any(|e| e.event == Event::HostThreshold) {
         pending.extend(host_conditions(g));
+    }
+    // CR 10.3.1a / 9.2.4e. Match the entire batch before freeing MU.
+    // This can trash a matched observer, so even a single instruction
+    // must go through triggers() to revalidate its source on return.
+    // The checkpoint also precedes any Corp instructions on the stack.
+    if check_memory && install::over_memory(g) {
+        if !pending.is_empty() {
+            g.queue.push(Task::RunnerTriggers(pending));
+        }
+        g.queue.push(Task::RunnerAfter(super::After::CheckMemory));
+        return Ok(());
     }
     match pending.as_slice() {
         [] => Ok(()),

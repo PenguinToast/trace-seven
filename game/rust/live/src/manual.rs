@@ -35,7 +35,7 @@ pub mod funding {
 
 pub mod facts;
 #[cfg(feature = "checkpoint")]
-mod import;
+pub mod import;
 mod install;
 mod mission;
 pub mod puzzle;
@@ -84,7 +84,13 @@ impl ManualMatch {
     }
 
     pub fn from_pair(seed: &str, pair: Pair) -> Result<Self, String> {
-        Ok(Self::opened(Game::recorded_deal(seed, pair.0, None)?))
+        Self::from_pair_at(seed, pair, CURRENT_CARD_POOL)
+    }
+
+    pub fn from_pair_at(seed: &str, pair: Pair, version: u8) -> Result<Self, String> {
+        Ok(Self::opened(Game::recorded_deal_at(
+            seed, pair.0, None, version,
+        )?))
     }
 
     pub fn from_room(seed: &str, pair: Pair) -> Result<Self, String> {

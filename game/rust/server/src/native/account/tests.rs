@@ -87,7 +87,8 @@ async fn exercise(db: &mut Client) {
         "runner":{"owner":"AI"},"corp":{"owner":owner,"account":false}
     }});
     db.execute(
-        "INSERT INTO matches(id,c,r,data) VALUES('legacy',$1,'AI',$2)",
+        "INSERT INTO matches(id,c,r,data) VALUES('legacy',$1,'AI',$2),
+             ('live',$1,'AI',$2),('other',$1,'AI',$2)",
         &[owner, &legacy.to_string()],
     )
     .await
@@ -137,6 +138,14 @@ async fn exercise(db: &mut Client) {
     assert!(legacy.get("guestExpiresAt").is_none());
     assert_eq!(legacy["seats"]["corp"]["account"], true);
     assert_eq!(legacy["seats"]["corp"]["name"], "Guest_23");
+    // Changing a guest seat affects only the authoritative record.
+    let frozen: Value = db
+        .query_one("SELECT data::jsonb FROM matches WHERE id='live'", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(frozen["seats"]["corp"]["account"], false);
+    assert!(frozen["guestExpiresAt"].is_number());
     req.client.access.session = Some(digest(token));
     req.headers
         .insert("cookie".into(), format!("netrunner={token}"));
@@ -171,6 +180,16 @@ async fn exercise(db: &mut Client) {
     assert!(stale.changes.is_empty());
     assert_eq!(stale.body["data"]["cardBack"], "Koi");
     assert_eq!(stale.body["data"]["seenTips"], json!(["discord"]));
+    // An earlier owner in the source table cannot claim a tip using
+    // a game whose current player is someone else.
+    let stale_seat = post(
+        db,
+        "profile",
+        Some(token),
+        json!({"user":"Guest_23","claimTip":"card-menu","match":"other"}),
+    )
+    .await;
+    assert_eq!(stale_seat.body["claimed"], false);
     for first in [true, false] {
         let result = post(
             db,
@@ -185,6 +204,12 @@ async fn exercise(db: &mut Client) {
     assert_eq!(post(db, "profile", Some(token), locked).await.status, 400);
     let room =
         json!({"id":"open","seats":{"corp":{"owner":owner,"namesTable":true,"name":"Guest_23"}}});
+    db.execute(
+        "INSERT INTO rooms(id,data) VALUES('open',$1)",
+        &[&room.to_string()],
+    )
+    .await
+    .unwrap();
     db.execute(
         "INSERT INTO native_rooms(id,data) VALUES('open',$1)",
         &[&room],
@@ -208,6 +233,12 @@ async fn exercise(db: &mut Client) {
         .get(0);
     assert_eq!(updated["seats"]["corp"]["name"], "New_name");
     assert_eq!(updated["title"], "New_name’s table");
+    let frozen: Value = db
+        .query_one("SELECT data::jsonb FROM rooms WHERE id='open'", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(frozen, room);
     let renamed = json!({"user":"New_name"});
     let player = hello(db, &req, &renamed).await.unwrap();
     assert_eq!(

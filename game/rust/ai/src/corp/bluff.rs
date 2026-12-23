@@ -13,6 +13,21 @@ pub(crate) struct Bluff {
 }
 
 impl Bluff {
+    pub(crate) fn from_checkpoint(
+        turn: Option<u32>,
+        slot: Option<u8>,
+        disguised: bool,
+        failed: bool,
+    ) -> Self {
+        let slot = slot.filter(|&i| i < 3);
+        Self {
+            turn: slot.and(turn),
+            slot: usize::from(slot.unwrap_or_default()),
+            disguised,
+            failed,
+        }
+    }
+
     pub(super) fn slot(&self) -> usize {
         self.slot
     }

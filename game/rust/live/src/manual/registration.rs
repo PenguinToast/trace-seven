@@ -49,6 +49,35 @@ fn register(deck: trace7_formats::Deck<'_>, side: Side) -> Result<Deck, String> 
 pub struct RegisteredDeck(Deck);
 
 impl RegisteredDeck {
+    /// Restore a server-owned registration without applying today's deck
+    /// construction rules. Game::inventory still checks size, identity,
+    /// ownership and definitions before issuing physical copies.
+    #[cfg(feature = "checkpoint")]
+    pub fn from_recording(
+        side: Side,
+        format: &str,
+        identity: &str,
+        cards: &std::collections::BTreeMap<String, u32>,
+    ) -> Result<Self, String> {
+        let identity = id(identity)?;
+        if identity.card().side != side {
+            return Err("Wrong seat".into());
+        }
+        // deckCopies in the TypeScript engine sorts the print names.
+        let mut copies = Vec::new();
+        for (name, count) in cards {
+            if *count as usize > 1024 - copies.len() {
+                return Err("Invalid registration size".into());
+            }
+            copies.extend(std::iter::repeat_n(id(name)?, *count as usize));
+        }
+        Ok(Self(Deck {
+            identity,
+            copies,
+            format: format.to_owned(),
+        }))
+    }
+
     pub fn checked(value: &Value, side: Side) -> Result<Self, String> {
         // serde also accepts struct fields as a positional sequence.
         // A network registration must always be an explicit object.

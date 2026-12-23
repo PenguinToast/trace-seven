@@ -38,7 +38,7 @@ pub(crate) use reactions::{
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{
     after_first_event, collect_observers, collect_observers_with, ice_rezzed, observe, played,
-    queue as queue_observers,
+    queue as queue_observers, queue_after_trash,
 };
 pub(crate) use reactions::{archive_replacements, exchange, swap_ice};
 pub use returns::AfterInstall;

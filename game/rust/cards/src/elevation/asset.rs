@@ -147,20 +147,23 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             transcript: &crate::TranscriptStyle::POOL_FIRST,
             ai: &[Hint::DeferredIncome],
-            reactions: &[crate::shared::campaign_order::<2, 0>().quoted(|g| {
-                if g.credits() > 2 {
-                    return income(2);
-                }
-                Quote {
-                    parts: smallvec::smallvec![
-                        Text::Signed("{0}₡", g.credits().into()),
-                        Key("Trash this card"),
-                        Text::Signed("{0}[click]", 2),
-                    ],
-                    income: None,
-                    review: Some(g.credits()),
-                }
-            })],
+            reactions: &[
+                Reaction::fixed(Event::Rezzed),
+                crate::shared::campaign_order::<2, 0>().quoted(|g| {
+                    if g.credits() > 2 {
+                        return income(2);
+                    }
+                    Quote {
+                        parts: smallvec::smallvec![
+                            Text::Signed("{0}₡", g.credits().into()),
+                            Key("Trash this card"),
+                            Text::Signed("{0}[click]", 2),
+                        ],
+                        income: None,
+                        review: Some(g.credits()),
+                    }
+                }),
+            ],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(6)),
                 on(Event::TurnStarted, Effect::Take(2)),
@@ -174,12 +177,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         "anthill_excavation_contract",
         &Definition {
             transcript: &crate::TranscriptStyle::POOL_FIRST,
-            reactions: &[Reaction::new(Event::TurnStarted, |g| {
-                if g.credits() <= ANTHILL_PAYOUT {
-                    return None;
-                }
-                OrderHint::draw(g, Side::Corp, 1)
-            })],
+            reactions: &[
+                Reaction::fixed(Event::Rezzed),
+                Reaction::new(Event::TurnStarted, |g| {
+                    if g.credits() <= ANTHILL_PAYOUT {
+                        return None;
+                    }
+                    OrderHint::draw(g, Side::Corp, 1)
+                }),
+            ],
             ai: &[Hint::DeferredIncome],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(8)),

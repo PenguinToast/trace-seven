@@ -3,7 +3,10 @@
 use super::Pair;
 use super::{Deck, Game, ManualMatch, Value};
 use serde::Deserialize;
-use trace7_rules::{mission::Mission, setup::Setup};
+use trace7_rules::{
+    mission::Mission,
+    setup::{Scenario, Setup},
+};
 
 impl ManualMatch {
     pub fn offer_trial(&mut self, match_id: &str) {
@@ -17,7 +20,18 @@ impl ManualMatch {
         attempt: trace7_heist::Attempt,
         deal: trace7_heist::setup::Deal,
     ) -> Result<Self, String> {
-        Ok(Self::opened(Game::from_heist(seed, attempt, deal)?))
+        Self::from_heist_at(seed, attempt, deal, super::CURRENT_CARD_POOL)
+    }
+
+    pub fn from_heist_at(
+        seed: &str,
+        attempt: trace7_heist::Attempt,
+        deal: trace7_heist::setup::Deal,
+        version: u8,
+    ) -> Result<Self, String> {
+        Ok(Self::opened(Game::from_heist_at(
+            seed, attempt, deal, version,
+        )?))
     }
 
     pub fn from_mission(
@@ -35,16 +49,31 @@ impl ManualMatch {
         mission: &str,
         setup: Option<&Value>,
     ) -> Result<Self, String> {
-        let setup = match setup {
-            Some(value) => {
+        Self::scenario_at(seed, pair, Some(mission), setup, super::CURRENT_CARD_POOL)
+    }
+
+    pub fn scenario_at(
+        seed: &str,
+        pair: Pair,
+        mission: Option<&str>,
+        setup: Option<&Value>,
+        version: u8,
+    ) -> Result<Self, String> {
+        let placement = match (setup, mission) {
+            (Some(value), _) => {
                 Setup::deserialize(value).map_err(|e| format!("Invalid scenario placement: {e}"))?
             }
-            None => preset(mission, &pair.0)?,
+            (None, Some(name)) => preset(name, &pair.0)?,
+            (None, None) => return Self::from_pair_at(seed, pair, version),
         };
-        Ok(Self::opened(Game::recorded_deal(
+        Ok(Self::opened(Game::recorded_deal_at(
             seed,
             pair.0,
-            Some((Mission::new(mission)?, setup)),
+            Some(Scenario {
+                mission: mission.map(Mission::new).transpose()?,
+                placement,
+            }),
+            version,
         )?))
     }
 }

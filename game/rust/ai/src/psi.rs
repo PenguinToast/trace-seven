@@ -27,6 +27,26 @@ pub(super) struct History {
 }
 
 impl History {
+    /// Only completed, revealed contests transfer. Never carry a pending bid
+    /// or reuse the TypeScript event ordinal in the new observation stream.
+    pub(super) fn from_checkpoint(
+        corp: bool,
+        bids: impl DoubleEndedIterator<Item = (PrintId, u8, u8)>,
+    ) -> Self {
+        let mut samples: Vec<_> = bids
+            .rev()
+            .filter(|&(_, limit, bid)| (1..=2).contains(&limit) && bid <= limit)
+            .take(8)
+            .map(|(id, limit, bid)| (Contest { id, limit }, bid))
+            .collect();
+        samples.reverse();
+        Self {
+            corp: Some(corp),
+            samples,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn observe(&mut self, v: &Observation, level: u8) {
         if level != ARCHITECT || v.heist.is_some() || v.mission.is_some() {
             return;

@@ -9,6 +9,11 @@ mod storage;
 pub(super) use observers::{Tracks, test_tracks, test_views};
 pub(super) use review::Review;
 pub(crate) use storage::preflight;
+pub(super) struct Provenance {
+    pub at: Option<u64>,
+    pub memory: Option<Box<trace7_ai::Memory>>,
+    pub release: Option<u64>,
+}
 #[cfg(test)]
 mod tests;
 
@@ -74,6 +79,27 @@ enum Command {
     CancelOrder,
     Preference(String),
     Imported(String),
+    Recovered(Recovered),
+}
+
+/// A verified transition with a complete native journal. Only the basic
+/// clicks need a separate identity for totals. Other gains and draws in
+/// the same transition come from the journal, never the caption.
+#[derive(Serialize, Deserialize)]
+enum Recovered {
+    Credit,
+    Draw,
+    Other(String),
+}
+
+impl Recovered {
+    fn kind(&self) -> &str {
+        match self {
+            Self::Credit => "credit",
+            Self::Draw => "draw",
+            Self::Other(kind) => kind,
+        }
+    }
 }
 
 /// Transient materialization. Derive before mutating the live position,
@@ -243,6 +269,7 @@ impl Command {
             Self::CancelOrder => Chosen::CancelOrder,
             Self::Preference(_) => Chosen::Preference,
             Self::Imported(kind) => Chosen::Imported(kind.clone()),
+            Self::Recovered(command) => Chosen::Imported(command.kind().to_owned()),
         };
         Decision {
             by,
@@ -329,14 +356,40 @@ impl Decision {
     }
 
     pub(super) fn imported(by: Side, turn: u32, phase: &str, kind: &str) -> Self {
+        Self::legacy(by, turn, phase, kind, Command::Imported(kind.to_owned()))
+    }
+
+    fn legacy(by: Side, turn: u32, phase: &str, kind: &str, command: Command) -> Self {
+        let choice = if matches!(command, Command::Preference(_)) {
+            Chosen::Preference
+        } else {
+            Chosen::Imported(kind.to_owned())
+        };
         Self {
             by,
             turn,
             phase: phase.to_owned(),
-            command: Command::Imported(kind.to_owned()),
-            choice: Chosen::Imported(kind.to_owned()),
+            command,
+            choice,
             reversible: false,
         }
+    }
+
+    /// Only for a reconstructed and verified transition, never for a
+    /// playback-only step or one with an incomplete activity journal.
+    pub(super) fn recovered(by: Side, turn: u32, phase: &str, kind: &str) -> Self {
+        // The old playback omitted private preference keys. Keep the row
+        // private (and outside report cursors) without fabricating a key.
+        let command = match kind {
+            // These headers conceal whether the original command was a
+            // basic click. A journal cannot answer that on its own.
+            "legacy" | "private" => return Self::imported(by, turn, phase, kind),
+            "credit" => Command::Recovered(Recovered::Credit),
+            "draw" => Command::Recovered(Recovered::Draw),
+            "preference" => Command::Preference(String::new()),
+            other => Command::Recovered(Recovered::Other(other.to_owned())),
+        };
+        Self::legacy(by, turn, phase, kind, command)
     }
     fn kind(&self) -> &str {
         match &self.choice {

@@ -292,6 +292,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             modifiers: &[Modifier::HostIce],
+            reactions: &[
+                Reaction::fixed(Event::HostRezzed),
+                Reaction::fixed(Event::HostDerezzed),
+            ],
             triggers: &[
                 on(Event::HostRezzed, Effect::Gain(3)),
                 on(Event::HostDerezzed, Effect::Gain(3)),

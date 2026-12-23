@@ -3,6 +3,7 @@
 mod lobby;
 mod search;
 use super::{ARCHIVE, INVALID, Match, Result, SIDES, UNAVAILABLE, now, playback};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Transaction, types::Json};
 const PAGE: usize = 30;
@@ -75,13 +76,25 @@ impl Match {
     // Later profile changes cannot reveal a finished game, and a guest with
     // an old account id cannot opt in on someone else's behalf.
     pub(super) async fn snapshot_sharing(&mut self, tx: &Transaction<'_>) -> Result<()> {
+        // A verified owner can resume an early table whose seat did not
+        // record account status. That verification never grants permission
+        // to publish the player's private view, even after a rewind.
+        let explicit = self
+            .settings
+            .get("legacyExplicitReplay")
+            .map(super::Votes::deserialize)
+            .transpose()
+            .map_err(|_| ARCHIVE)?
+            .unwrap_or_default();
         let owners = SIDES.map(|s| self.owner(s));
         let rows = tx.query("SELECT owner FROM accounts WHERE owner=ANY($1) AND auto_share_replay IS DISTINCT FROM false", &[&&owners[..]])
             .await.map_err(database)?;
         let shares: Vec<_> = SIDES
             .into_iter()
             .filter(|&s| {
-                self.seats[s].account && rows.iter().any(|r| r.get::<_, &str>(0) == self.owner(s))
+                self.seats[s].account
+                    && !explicit.has(s)
+                    && rows.iter().any(|r| r.get::<_, &str>(0) == self.owner(s))
             })
             .collect();
         self.granted_view = match shares.as_slice() {
@@ -233,15 +246,13 @@ async fn games(
             opponent: m.owner(side.other()).into(),
         });
     }
-    if completed {
-        out.extend(super::legacy::games(db, owner, through).await?);
-        out.sort_by(|a, b| {
-            b.brief["at"]
-                .as_u64()
-                .cmp(&a.brief["at"].as_u64())
-                .then_with(|| b.brief["id"].as_str().cmp(&a.brief["id"].as_str()))
-        });
-    }
+    out.extend(super::legacy::games(db, owner, through, completed).await?);
+    out.sort_by(|a, b| {
+        b.brief["at"]
+            .as_u64()
+            .cmp(&a.brief["at"].as_u64())
+            .then_with(|| b.brief["id"].as_str().cmp(&a.brief["id"].as_str()))
+    });
     Ok(out)
 }
 
@@ -397,6 +408,41 @@ async fn retained_result_cannot_reopen_an_expired_recording() {
         assert_eq!(result.err().as_deref(), Some(UNAVAILABLE));
     })
     .await;
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn resuming_an_early_room_does_not_grant_replay_consent() {
+    use super::Side;
+    crate::native::testdb::isolated(|mut db| async move {
+        let tx = db.transaction().await.unwrap();
+        tx.batch_execute("INSERT INTO accounts(owner,username,recovery,profile,auto_share_replay)
+                          VALUES ('first','First','stub','{}',true), ('second','Second','stub','{}',true)")
+            .await.unwrap();
+        let mut m: Match = serde_json::from_value(json!({
+            "id":"early","room":"old","title":"Early","seed":"secret","at":1,
+            "revision":3,"branch":0,"head":3,"score":{},"winner":"runner",
+            "seats":{"corp":{"owner":"first","account":true,"name":"First"},
+                     "runner":{"owner":"second","account":true,"name":"Second"}},
+            "legacyExplicitReplay":["corp"]
+        })).unwrap();
+        assert_eq!(m.player("first",true).unwrap(), Side::Corp);
+        m.snapshot_sharing(&tx).await.unwrap();
+        assert!(!m.shares.has(Side::Corp));
+        assert_eq!(m.granted(), Some(Side::Runner));
+        let mut m: Match = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
+        m.branch += 1;
+        m.snapshot_sharing(&tx).await.unwrap();
+        assert_eq!(m.granted(), Some(Side::Runner));
+        assert!(m.brief(Side::Runner).get("legacyExplicitReplay").is_none());
+        m.settings.insert("legacyExplicitReplay".into(),json!(["runner","runner"]));
+        assert!(m.snapshot_sharing(&tx).await.is_err());
+        m.settings.remove("legacyExplicitReplay");
+        m.snapshot_sharing(&tx).await.unwrap();
+        assert!(m.shares.both());
+        tx.rollback().await.unwrap();
+    }).await;
 }
 
 #[cfg(test)]

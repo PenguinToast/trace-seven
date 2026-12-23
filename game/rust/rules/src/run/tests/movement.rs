@@ -48,6 +48,117 @@ fn only_real_priority_stops_point_to_the_selected_ability() {
 }
 
 #[test]
+fn a_fresh_paid_stop_and_an_interrupted_movement_keep_distinct_consent() {
+    use crate::priority::{Mode, Opening, Pause, pause};
+    let mut g = table();
+    configure(&mut g, [false; 2]);
+    let lunch = install(&mut g, "no_free_lunch");
+    let remove = Action::Ability {
+        uid: lunch,
+        index: 1,
+    };
+    let smc = install(&mut g, "self_modifying_code");
+    let raven = install(&mut g, "data_raven");
+    g.piece_mut(raven).unwrap().power = 1;
+    g.runner.deck[0].id = id("leech").unwrap();
+    let leech = g.runner.deck[0].uid;
+    // A held Runner passes separately. The same tag then gives the Runner
+    // ordinary paid priority before either movement answer is committed.
+    let mut ordinary = g.clone();
+    set_smart(&mut ordinary, false, [true; 2]);
+    for state in [&mut g, &mut ordinary] {
+        state.apply(Action::Run("rd".into())).unwrap();
+        pass(state, Window::Movement);
+    }
+    assert_eq!(ordinary.legal_actions(), g.legal_actions());
+    assert!(!combined_movement(&ordinary));
+    assert_eq!(
+        pause(&ordinary, &ordinary.actions(), Opening::Held),
+        Some(Pause::Held)
+    );
+    set_smart(&mut ordinary, true, [true; 2]);
+    assert!(!combined_movement(&ordinary));
+    ordinary.apply(Continue).unwrap();
+    ordinary.apply(ability(raven)).unwrap();
+    ordinary.apply(Continue).unwrap();
+    let mut ordinary = restore(&ordinary);
+    let menu = ordinary.actions();
+    assert_eq!(menu, ordinary.legal_actions());
+    let at = menu.iter().position(|a| a == &remove).unwrap();
+    assert_eq!(
+        pause(&ordinary, &menu, Opening::Policy(Mode::Smart)),
+        Some(Pause::Ability(at))
+    );
+    assert!(ordinary.movement_choice(Runner).is_none());
+    assert!(ordinary.apply(Encounter(Choice::JackOut)).is_err());
+    // The same useful paid option must not split an existing combined
+    // movement. A suspended Runner ability returns to that offer too.
+    g.apply(Encounter(Choice::JackOut)).unwrap();
+    g.apply(ability(raven)).unwrap();
+    for held in [false, true] {
+        let mut g = restore(&g);
+        set_smart(&mut g, !held, [true; 2]);
+        g.apply(Continue).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(ordinary.legal_actions(), g.legal_actions());
+        assert!(matches!(
+            g.movement_choice(Runner),
+            Some(MovementChoice::Interrupted { .. })
+        ));
+        assert_eq!(combined_movement(&g), !held);
+        assert!(g.actions().contains(&remove));
+        set_smart(&mut g, true, [true; 2]);
+        g.apply(ability(smc)).unwrap();
+        let mut g = restore(&g);
+        assert!(g.movement_choice(Runner).is_none());
+        g.apply(Action::Runner(RunnerChoice::Pick(leech))).unwrap();
+        let g = restore(&g);
+        assert!(matches!(
+            g.movement_choice(Runner),
+            Some(MovementChoice::Open)
+        ));
+        assert!(g.movement_choice(Corp).is_none());
+        assert!(g.actions().contains(&remove));
+        assert!(g.actions().contains(&Encounter(Choice::JackOut)));
+        assert!(!g.legal_actions().contains(&Encounter(Choice::JackOut)));
+    }
+    ordinary.apply(Continue).unwrap();
+    assert_eq!(ordinary.actions(), [Continue, Encounter(Choice::JackOut)]);
+}
+
+#[test]
+fn movement_promotes_a_boost_only_in_the_combined_display() {
+    let mut paid = table();
+    let uid = install(&mut paid, "unity");
+    let mut combined = paid.clone();
+    configure(&mut paid, [true; 2]);
+    configure(&mut combined, [false; 2]);
+    for g in [&mut paid, &mut combined] {
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(g, Window::Movement);
+    }
+    let quote = |g: &Game, combined: bool| {
+        let legal = g.legal_actions();
+        let at = legal
+            .iter()
+            .position(
+                |a| matches!(a, Encounter(Choice::Pump { uid: source, .. }) if *source == uid),
+            )
+            .unwrap();
+        let action = &legal[at];
+        assert_eq!(combined_movement(g), combined);
+        assert!(g.action_terms(action).secondary);
+        assert!(g.observe(Runner, &legal).unwrap().offers[at].secondary);
+        assert_eq!(
+            crate::view::action(g, action)["secondary"] == true,
+            !combined
+        );
+        serde_json::to_vec(&g.offer_terms(action)).unwrap()
+    };
+    assert_eq!(quote(&paid, false), quote(&restore(&combined), true));
+}
+
+#[test]
 fn a_combined_movement_answer_has_the_same_cost_and_effects_as_explicit_passes() {
     for answer in [Continue, Encounter(Choice::JackOut)] {
         let mut explicit = table();

@@ -45,6 +45,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "rene_loup_arcemont_party_animal",
         &Definition {
             turn_limits: &[TurnLimit::new("Access trash bonus", Usage::Source)],
+            reactions: &[Reaction::new(Event::FirstAccessTrash, |g| {
+                OrderHint::draw(g, Side::Runner, 1)
+            })],
             triggers: &[
                 on(Event::FirstAccessTrash, Effect::Gain(1)),
                 on(Event::FirstAccessTrash, Effect::Draw(1)),

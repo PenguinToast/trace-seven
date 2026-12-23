@@ -75,6 +75,34 @@ impl<'a> Count<'a> {
 }
 
 impl Knowledge {
+    pub(super) fn from_checkpoint(side: Side, shown: List, flood: Option<(u32, i64, u32)>) -> Self {
+        Self {
+            side: Some(side),
+            shown,
+            flood: flood.map(|(turn, points, count)| Flood {
+                turn,
+                points,
+                count,
+            }),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn remember_checkpoint_roots(
+        &mut self,
+        turn: Option<u32>,
+        first_seen: BTreeMap<String, u32>,
+        roots: BTreeMap<String, PrintId>,
+        balance: Option<u32>,
+        past: BTreeMap<String, u32>,
+    ) {
+        self.root_turn = turn;
+        self.first_seen = first_seen;
+        self.roots = roots;
+        self.corp_balance = balance.map(i64::from);
+        self.past_balance = past.into_iter().map(|(k, v)| (k, i64::from(v))).collect();
+    }
+
     pub(super) fn observe(&mut self, v: &Observation, level: u8, listed: bool) {
         if self.side != Some(v.side) {
             *self = Self {

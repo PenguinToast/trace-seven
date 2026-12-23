@@ -161,9 +161,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Reaction::fixed(Event::CorpDamageDealt),
                 Reaction::fixed(Event::CorpTrashedFromHq),
                 // Other start-of-turn cards can earn the missing counters.
-                Reaction::new(Event::TurnStarted, |g| {
-                    (g.power() >= i16::from(FILTER_COST)).then_some(OrderHint::CHOICE)
-                }),
+                Reaction::optional(Event::TurnStarted, |g| g.power() >= i16::from(FILTER_COST)),
             ],
             triggers: &[
                 on(

@@ -39,6 +39,41 @@ fn opening() -> (Value, Value) {
 }
 
 #[test]
+fn the_next_ice_uses_only_its_public_slot_until_rezzed() {
+    for revealed in [false, true] {
+        let mut p = starter();
+        p["servers"][1]["ice"] = json!([{"id":"ice_wall","rezzed":revealed}, "maskirovka"]);
+        p["moves"] = moves("run break");
+        let mut editor = Editor::open(&p, &p, Side::Runner).unwrap();
+        editor
+            .play(&Input::deserialize(&json!({"mode":"record"})).unwrap())
+            .unwrap();
+        let menu = Menu::new(&editor.game, Side::Runner).unwrap();
+        let mut step = cmd("approach");
+        let slot = json!({"server":"remote1","zone":"ice","position":1});
+        let named = json!({"id":"ice_wall"});
+        step["ice"] = if revealed {
+            named.clone()
+        } else {
+            slot.clone()
+        };
+        let expected = Step::deserialize(&step).unwrap().offered(&menu).unwrap();
+        assert_eq!(json!(menu.record(expected.index).unwrap()), step);
+
+        for wrong in [
+            if revealed { slot } else { named },
+            json!({"server":"hq","zone":"ice","position":1}),
+            json!({"server":"remote1","zone":"ice","position":2}),
+            json!({"server":"remote1","zone":"root","position":1}),
+            Value::Null,
+        ] {
+            step["ice"] = wrong;
+            assert!(Step::deserialize(&step).unwrap().offered(&menu).is_err());
+        }
+    }
+}
+
+#[test]
 fn a_current_offer_can_be_recorded_then_branched_without_changing_the_first_win() {
     let (mut p, at) = opening();
     p["moves"] = json!([]);

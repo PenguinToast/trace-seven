@@ -17,7 +17,12 @@ impl Match {
             && self.rewind.is_none()
     }
 
-    fn response_menu(&self, game: &ManualMatch, timing: &Timing, side: Side) -> Option<Game> {
+    pub(in super::super) fn response_menu(
+        &self,
+        game: &ManualMatch,
+        timing: &Timing,
+        side: Side,
+    ) -> Option<Game> {
         let state = game.trusted_game();
         if !self.can_respond()
             || !state.combined()

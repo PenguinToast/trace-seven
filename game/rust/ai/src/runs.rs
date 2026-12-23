@@ -162,6 +162,33 @@ pub(super) fn fixed(target: Target) -> Option<&'static str> {
 }
 
 impl Runs {
+    pub(super) fn from_checkpoint(
+        turn: u32,
+        visits: BTreeMap<String, u32>,
+        reached: BTreeMap<String, bool>,
+        source: Option<PrintId>,
+        bankhar: Option<String>,
+        marks: BTreeMap<String, String>,
+    ) -> Self {
+        let mut runs = Self {
+            turn,
+            visits: visits
+                .into_iter()
+                .map(|(site, n)| (site, u8::try_from(n).unwrap_or(u8::MAX)))
+                .collect(),
+            source,
+            bankhar,
+            marks,
+            ..Self::default()
+        };
+        for (site, successful) in reached {
+            if successful {
+                runs.reached(&site);
+            }
+        }
+        runs
+    }
+
     #[cfg(test)]
     pub(super) fn stopped_count(&self) -> usize {
         self.stopped.len()

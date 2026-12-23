@@ -318,6 +318,14 @@ fn an_interrupted_first_swap_still_allows_a_private_swap_at_the_inner_ice() {
     t.answer(true);
     assert!(t.g().has_queued_answer());
     decline.answer(false);
+    assert_eq!(
+        t.view(Corp)["earlyChoice"]["answer"],
+        json!({"key":"Trash"})
+    );
+    assert_eq!(
+        decline.view(Corp)["earlyChoice"]["answer"],
+        json!({"key":"Keep upgrade"})
+    );
     assert_eq!(t.view(Runner), decline.view(Runner));
     assert_eq!(t.view(Corp), t.resume().view(Corp));
     assert_eq!(t.g().server("rd").unwrap().root[0].id.name(), "mitra_aman");
@@ -325,6 +333,10 @@ fn an_interrupted_first_swap_still_allows_a_private_swap_at_the_inner_ice() {
     t.ability("rising_tide");
     t.step(Continue);
     assert_eq!(t.view(Corp)["earlyChoice"]["state"], "interrupted");
+    assert_eq!(
+        t.view(Corp)["earlyChoice"]["answer"],
+        json!({"key":"Trash"})
+    );
     t.answer(false);
     assert_eq!(t.view(Corp)["window"], "approach-ice");
     t.step(Continue);
@@ -383,6 +395,10 @@ fn refilling_hq_adds_the_affirmative_answer_and_payment_waits_for_passes() {
     t.respond(|a| a["kind"] == "rez");
     t.answer(true);
     assert!(t.g().has_queued_answer());
+    assert_eq!(
+        t.view(Corp)["earlyChoice"]["answer"],
+        json!({"key":"Pay 2₡ and choose cards"})
+    );
     let balance = t.g().corp.credits;
     assert_eq!(t.g().corp.hand.len(), 2);
     t.ability("rising_tide");

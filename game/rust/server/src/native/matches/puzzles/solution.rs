@@ -192,7 +192,7 @@ enum Command {
     Approach {
         server: String,
         #[serde(skip_serializing_if = "Option::is_none")]
-        ice: Option<Print>,
+        ice: Option<Target>,
     },
     Steal {
         card: Print,
@@ -283,15 +283,16 @@ enum Target {
 }
 
 #[cfg(test)]
-fn approaching(v: &Value) -> Option<&Value> {
+fn approaching(v: &Value) -> Option<(usize, &Value)> {
     let position = usize::try_from(v["run"]["position"].as_u64()?)
         .ok()?
         .checked_sub(2)?;
-    v["servers"]
+    let ice = v["servers"]
         .as_array()?
         .iter()
         .find(|s| s["id"] == v["run"]["server"])?["ice"]
-        .get(position)
+        .get(position)?;
+    Some((position + 1, ice))
 }
 
 /// A puzzle log uses the same seat-filtered journal as a live decision.

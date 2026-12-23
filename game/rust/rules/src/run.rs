@@ -838,6 +838,12 @@ impl Run {
             .min(game.server(&self.server).map_or(0, |site| site.ice.len()))
     }
 
+    /// Passing belongs to the physical copy, even if an on-pass effect
+    /// subsequently exchanges it with another piece of ice.
+    pub fn has_passed_ice(&self, uid: Uid) -> bool {
+        self.passed_ice.contains(&uid)
+    }
+
     /// Keep a run event's play distinct from a later activation of the
     /// same card, even after a nested run or a saved decision.
     pub fn initiating_play(&self) -> Option<crate::Origin> {
@@ -1049,9 +1055,10 @@ pub fn combined_movement(g: &Game) -> bool {
     g.phase == Phase::Run
         && g.side == Side::Runner
         && g.funding.is_none()
+        && g.prevention.is_none()
         && g.run.as_ref().is_some_and(|r| {
             r.phase == Window::Movement
-                && !r.redirected_window()
+                && !r.displaced()
                 && !r.manual
                 && (g.server(&r.server).is_some() || r.leaving_scored_ice(g))
         })
@@ -1721,6 +1728,14 @@ impl Game {
         self.queued_start().is_some()
             || self.movement_queued(Side::Runner)
             || self.run.as_ref().is_some_and(Run::early_queued)
+    }
+
+    /// Only the owner of a queued answer has already committed priority.
+    /// Interrupted answers remain visible reminders, not commitments.
+    pub fn queued_answer_for(&self, seat: Side) -> bool {
+        self.active == seat && self.queued_start().is_some()
+            || self.movement_queued(seat)
+            || self.approach_answer(seat).is_some_and(|a| !a.interrupted)
     }
 
     pub(crate) fn marked_by(&self, uid: Uid, modifier: trace7_cards::Modifier) -> bool {

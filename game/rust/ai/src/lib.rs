@@ -6,6 +6,7 @@ mod draw;
 mod intent;
 mod knowledge;
 pub use knowledge::{Model, RunnerKnowledge, remote_features};
+pub mod legacy;
 mod printed;
 mod prizes;
 mod psi;

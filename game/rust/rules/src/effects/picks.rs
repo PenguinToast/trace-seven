@@ -61,10 +61,13 @@ impl Game {
                 .min(usize::from(limit))
                 .checked_sub(self.selected.len()),
             Effect::OrderRd { count, .. }
+            | Effect::Corp(cards::CorpEffect::Orders(cards::Orders::Arrange(count)))
             | Effect::SiftRd {
                 count,
                 step: cards::selection::Sift::Arrange { .. },
-            } => usize::from(count).checked_sub(self.selected.len()),
+            } => usize::from(count)
+                .min(self.corp.deck.len())
+                .checked_sub(self.selected.len()),
             Effect::ReplaceBreach(cards::selection::Instead::RevealToMill(_)) => {
                 Some(run::replacement::copies(self).count())
             }

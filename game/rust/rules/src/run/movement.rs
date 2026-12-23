@@ -40,11 +40,17 @@ impl Game {
             return None;
         }
         let r = self.run.as_ref()?;
-        if r.phase != Window::Movement || self.server(&r.server).is_none() {
+        if r.phase != Window::Movement || r.displaced() || self.server(&r.server).is_none() {
             return None;
         }
-        r.moving
-            .or_else(|| combined_movement(self).then_some(MovementChoice::Open))
+        match r.moving {
+            // Keep an open intent across a payment or target prompt without
+            // displaying it until the combined decision resumes.
+            None | Some(MovementChoice::Open) => {
+                combined_movement(self).then_some(MovementChoice::Open)
+            }
+            other => other,
+        }
     }
 
     pub fn movement_queued(&self, seat: Side) -> bool {
@@ -56,18 +62,23 @@ impl Game {
 }
 
 pub(super) fn record(g: &mut Game, a: &mut Action) -> Result<()> {
-    if combined_movement(g) {
+    if g.side == Side::Runner {
+        let combined = combined_movement(g);
+        let run = current(g)?;
         let choice = match *a {
-            Action::Continue => Some(Movement::Continue),
-            Action::Encounter(Choice::JackOut) => Some(Movement::JackOut),
+            Action::Continue if combined => Some(Movement::Continue),
+            Action::Encounter(Choice::JackOut) if combined => Some(Movement::JackOut),
             _ => None,
         };
-        current(g)?.moving = choice.map(|choice| MovementChoice::Queued { choice });
-        if choice.is_some() {
+        if let Some(choice) = choice {
+            run.moving = Some(MovementChoice::Queued { choice });
             *a = Action::Continue;
+        } else if *a != Action::Continue && (combined || run.moving.is_some()) {
+            // Acting on a held return to priority also clears a canceled
+            // answer. It must not be reinstated after the action resolves.
+            run.moving = Some(MovementChoice::Open);
         }
     } else if *a != Action::Continue
-        && g.side == Side::Corp
         && let Some(MovementChoice::Queued { choice }) = current(g)?.moving
     {
         // Resolve visibility before paying costs. The source may leave play

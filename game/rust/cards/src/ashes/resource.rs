@@ -39,6 +39,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::FirstEncounterThisRun,
                 Effect::Runner(RunnerEffect::Power(1)),
             )],
+            reactions: &[Reaction::fixed(Event::FirstEncounterThisRun)],
             abilities: &[encounter(
                 Cost::Pay(0),
                 Encounter::TrashToDerez {

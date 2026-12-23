@@ -204,6 +204,61 @@ impl Guide {
 }
 
 impl Match {
+    /// Translate TypeScript's cue count to actual revisions on the retained
+    /// branch. A repeated break or an abandoned branch advanced no cue.
+    pub(super) fn import_guide(&mut self, revisions: &[i32]) -> Result<()> {
+        let pos = self
+            .settings
+            .remove("lessonPos")
+            .map(usize::deserialize)
+            .transpose()
+            .map_err(|_| ARCHIVE)?
+            .unwrap_or(0);
+        let repeats = self
+            .settings
+            .remove("lessonRepeats")
+            .map(Vec::<i32>::deserialize)
+            .transpose()
+            .map_err(|_| ARCHIVE)?
+            .unwrap_or_default();
+        if self.retired_chapter() || self.option("unguided") == true {
+            return Ok(());
+        }
+        let Some(script) = self
+            .option("lesson")
+            .as_str()
+            .and_then(find)
+            .filter(|script| {
+                self.seed == script.seed
+                    && self.owner(script.side.other()) == "AI"
+                    && self.option("mission").as_str() == script.mission.as_deref()
+                    && self.settings.get("setup") == script.setup.as_ref()
+            })
+        else {
+            // The original server also stopped guiding deals from older courses.
+            self.leave_guide();
+            return Ok(());
+        };
+        let mut completed: Vec<i32> = revisions
+            .iter()
+            .copied()
+            .skip(1)
+            .filter(|rev| !repeats.contains(rev))
+            .collect();
+        if completed.len() + repeats.len() + 1 != revisions.len()
+            || (completed.len() != pos && pos < script.steps.len())
+            || pos > completed.len()
+        {
+            return Err(INCOMPATIBLE.into());
+        }
+        // The tutorial can end while the same match continues in free play.
+        completed.truncate(script.steps.len());
+        self.settings.insert("lessonSteps".into(), json!(completed));
+        self.settings
+            .insert("lessonScript".into(), script.signature().into());
+        Ok(())
+    }
+
     pub(super) fn open_lesson(&mut self, decks: trace7_live::manual::Pair) -> Result<ManualMatch> {
         let script = self
             .option("lesson")

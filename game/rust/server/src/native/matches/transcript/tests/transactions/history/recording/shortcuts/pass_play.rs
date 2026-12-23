@@ -328,7 +328,7 @@ async fn kept_passes_are_private_and_independently_revocable_between_actions() {
         .await;
         let after = s.watch(&a).await;
         assert_eq!(after["view"], live["view"]);
-        assert!(s.watch(&b).await["view"].get("turnPasses").is_none());
+        assert_eq!(s.watch(&b).await["view"]["turnPasses"], json!([]));
         assert_eq!(after["view"]["turnPasses"], json!(["corp"]));
         command(&s, &a, "forget-turn/corp").await;
         assert_eq!(revision(&s.watch(&a).await), revision(&live));

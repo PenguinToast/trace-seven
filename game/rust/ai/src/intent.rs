@@ -27,7 +27,7 @@ struct Goal {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-enum Want {
+pub(super) enum Want {
     Advance(String),
     Run(String),
     Install(Install),
@@ -35,11 +35,11 @@ enum Want {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-struct Install {
-    sacrifice: Option<String>,
-    target: Option<String>,
-    title: Option<PrintId>,
-    finish: Option<Parameter>,
+pub(super) struct Install {
+    pub(super) sacrifice: Option<String>,
+    pub(super) target: Option<String>,
+    pub(super) title: Option<PrintId>,
+    pub(super) finish: Option<Parameter>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -576,6 +576,14 @@ impl Goal {
 }
 
 impl Intent {
+    pub(super) fn from_checkpoint(turn: u32, source: String, want: Want) -> Self {
+        Self {
+            turn,
+            goal: Some(Goal { source, want }),
+            ..Self::default()
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn has_tutor_goal(&self) -> bool {
         self.goal

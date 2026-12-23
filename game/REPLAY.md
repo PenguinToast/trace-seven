@@ -463,6 +463,8 @@ Each v3 payload has a three-byte prefix (`T7` and version 3) and a level-6 DEFLA
 
 The [native server](rust/README.md#native-checkpoint-format) saves authenticated game state, choices and disclosure facts in `native_steps`. It derives boards from the state at each step. Each `T7R` delta uses its actual parent on the active branch. Normal games have one full opening. The writer starts a fresh full frame at the safety limit of 4,096 consecutive patches. Retain every ancestor when copying a recording. Rewinds authenticate branch links even across full frames.
 
+[Transferring an active TypeScript game](rust/README.md#existing-live-games) is a separate offline operation. The importer checks each retained parent and its private checkpoint before creating a native branch. A failed conversion leaves the source available for authorized read-only playback. Finished TypeScript recordings continue to use the archive reader.
+
 The [compatibility rules](rust/archive/README.md#format-compatibility) distinguish optional envelope metadata from logical state. The checksum covers the complete state, including unfamiliar fields. Mandatory extensions require explicit reader support.
 
 Browsers with native gzip decoding request `compression: 'gzip'`. After checking access, filtering the whole active path and closing the read transaction, the server compresses that perspective in one gzip stream at level 3. The JSON reply value is `{encoding: 'gzip', data: <base64>}`. A single stream can reuse repeated board data across positions. WebSocket compression remains off. Requests without gzip support, older servers and replies that would grow use the original JSON value.

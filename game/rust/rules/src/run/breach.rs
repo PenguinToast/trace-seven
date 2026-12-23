@@ -498,6 +498,13 @@ impl Game {
 
 fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
     g.runner_state.required_trash = None;
+    // The Runner has seen this installation once its access fee is paid.
+    // The first reaction can suspend the access or skip Corp triggers entirely.
+    if matches!(choice, Some(Choice::Root(_))) {
+        g.piece_mut(uid)
+            .ok_or("Missing root")?
+            .remember_installation();
+    }
     // Capture the audience before an observer can leave play while resolving.
     let card = crate::Source::from(g.piece(uid).ok_or("Missing access target")?);
     g.accessed_turn = Some(g.serial);
@@ -654,11 +661,6 @@ fn corp_access_reactions(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Resu
     use Event::*;
 
     let installed = matches!(choice, Some(Choice::Root(_)));
-    if installed {
-        g.piece_mut(uid)
-            .ok_or("Missing root")?
-            .remember_installation();
-    }
     let card = g.piece(uid).ok_or("Missing access target")?;
     let mut pending = Vec::new();
     let mut add = |p: &Piece, event| {
@@ -1670,15 +1672,10 @@ pub(super) fn select(g: &mut Game, uid: Uid) -> Result<()> {
     }
     let paid = payment.take().ok_or("Missing grip cost")?;
     let uid = g.accessed_card().ok_or("Missing access")?;
-    resolve_access(g, uid)?;
-    for card in paid.selected {
-        g.trash_as_cost(card)?;
-    }
-    // Under a prohibition the Runner may still pay the cost.
-    if g.piece(uid).is_some_and(|p| !g.runner_trash_blocked(p)) {
-        trash(g, uid, None)?;
-    }
-    Ok(())
+    // The selections are one payment. Replacements, memory checks and
+    // reactions to the lost cards all precede the paid effect.
+    g.queue.push(crate::effects::Task::PaidAbilityTrash(uid));
+    g.trash_grip_cost(&paid.selected)
 }
 
 pub(crate) fn leave_access(g: &mut Game, uid: Uid, host: Option<Uid>) -> Result<()> {

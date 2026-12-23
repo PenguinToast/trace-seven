@@ -291,6 +291,39 @@ pub fn finished_brief(
     seat_brief(data, keys, owner, now, &LEGACY, Scope::Finished)
 }
 
+/// A retained TypeScript game may still be in progress. Expose only the
+/// requesting seat's history metadata, including expiry, even when that
+/// game has no native continuation. This is never a playable Match.
+pub fn recording_brief(
+    data: &str,
+    id: &str,
+    corp: &str,
+    runner: &str,
+    owner: &str,
+    now: i64,
+) -> Option<Value> {
+    let keys = Keys {
+        id,
+        corp,
+        runner,
+        profile: None,
+    };
+    let mut game = seat_brief(data, keys, owner, now, &LEGACY, Scope::History)?;
+    if game["winner"].is_null() {
+        // Solo replays become shareable at completion. No private replay
+        // grants or room votes are actionable on an unfinished recording.
+        game["readOnly"] = true.into();
+        for key in ["shared", "share", "rematch", "rematched"] {
+            game[key] = false.into();
+        }
+        if let Some(other) = game.get_mut("opponent") {
+            other["share"] = false.into();
+            other["rematch"] = false.into();
+        }
+    }
+    Some(game)
+}
+
 /// Project the player's own legacy record. Never serialize the second
 /// result: the opponent's owner is only a grouping key for head-to-head totals.
 pub fn profile_brief(

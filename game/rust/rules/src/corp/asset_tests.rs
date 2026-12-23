@@ -51,6 +51,62 @@ fn rez_targets_track_physical_copies_and_expire_individually() {
 }
 
 #[test]
+fn a_rig_trash_frees_memory_before_its_matched_reactions_resolve() {
+    // engine/reactions.ts resolveReactions checks memory after matching the
+    // trash batch. The cause remains committed across the mandatory choice.
+    let mut g = table();
+    g.runner.identity.id = id("whizzard_master_gamer").unwrap();
+    let observer = install(&mut g, "storgotic_resonator");
+    let ice = install(&mut g, "winchester");
+    let console = install(&mut g, "grimoire");
+    let programs: Vec<_> = (0..5).map(|_| install(&mut g, "corroder")).collect();
+    assert_eq!(crate::runner::memory(&g), 5);
+    assert_eq!(crate::runner::max_memory(&g), 6);
+    g.begin_recording();
+    g.trash_from_subroutine(console, ice).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.discard.last().unwrap().uid, console);
+    assert_eq!(crate::runner::max_memory(&g), 4);
+    assert_eq!(g.piece(observer).unwrap().power, 0);
+    for uid in programs {
+        let mut resumed = restore(&g);
+        resumed.begin_recording();
+        resumed
+            .apply(Action::Runner(crate::runner::Choice::Trash(uid)))
+            .unwrap();
+        assert_eq!(resumed.runner.discard.last().unwrap().uid, uid);
+        assert_eq!(crate::runner::memory(&resumed), 4);
+        assert_eq!(resumed.piece(observer).unwrap().power, 1);
+        resumed.settle().unwrap();
+        assert_eq!(resumed.piece(observer).unwrap().power, 1);
+    }
+}
+
+#[test]
+fn a_nested_memory_trash_can_invalidate_a_single_matched_observer() {
+    let mut g = table();
+    let console = install(&mut g, "grimoire");
+    let observer = install(&mut g, "reaver");
+    let other = install(&mut g, "corroder");
+    for _ in 0..3 {
+        install(&mut g, "corroder");
+    }
+    let hand = g.runner.hand.len();
+    g.trash_as_cost(console).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), hand);
+    for (payment, draws) in [(observer, 0), (other, 1)] {
+        let mut resumed = restore(&g);
+        resumed
+            .apply(Action::Runner(crate::runner::Choice::Trash(payment)))
+            .unwrap();
+        assert_eq!(crate::runner::memory(&resumed), 4);
+        assert_eq!(resumed.runner.discard.last().unwrap().uid, payment);
+        assert_eq!(resumed.runner.hand.len(), hand + draws);
+    }
+}
+
+#[test]
 fn revealing_and_trashing_one_copy_spends_the_first_faction_trash_once() {
     let mut g = table();
     g.runner.identity.id = id("whizzard_master_gamer").unwrap();

@@ -72,9 +72,6 @@ impl Game {
         id: PrintId,
         from: Option<Location>,
     ) -> Option<EventRef> {
-        if from == Some(Location::Deck) && id.card().side == Side::Runner {
-            self.runner_state.stack.revealed();
-        }
         self.revealed.push(id);
         self.activity.as_ref()?;
         self.record_occurrence(Occurrence::Reveal {
@@ -94,9 +91,6 @@ impl Game {
     ) -> Option<EventRef> {
         if ids.is_empty() {
             return None;
-        }
-        if from == Some(Location::Deck) && ids[0].card().side == Side::Runner {
-            self.runner_state.stack.revealed();
         }
         self.revealed.extend_from_slice(&ids);
         self.record_occurrence(Occurrence::Reveal {
@@ -119,7 +113,11 @@ impl Game {
             .take(n)
             .map(|p| p.id)
             .collect();
-        if deck == Side::Runner {
+        // A journal origin of "deck" also describes a search result set
+        // aside before a shuffle. Only disclosing the actual top can cover
+        // a future pass on an ability to install that card.
+        if deck == Side::Runner && !ids.is_empty() {
+            self.runner_state.stack.revealed();
             self.runner_state.stack.learn(Side::Runner, &ids);
             self.runner_state.stack.learn(Side::Corp, &ids);
         }

@@ -4,12 +4,14 @@ use super::*;
 
 pub(super) async fn claim(tx: &Transaction<'_>, owner: &str, name: &str) -> Result<()> {
     // Claim only unexpired solo games, preserving solve credit even when
-    // a puzzle has passed its play window. Lock games in key order.
+    // a puzzle has passed its play window. Lock games in key order. Once
+    // migrated, the original rows stay frozen even when a seat changes.
     tx.execute(
             "WITH owned AS (
                SELECT id, data::jsonb - 'guestExpiresAt' AS updated,
                       CASE WHEN c=$1 THEN 'corp' ELSE 'runner' END AS side
                FROM matches m WHERE ((c=$1 AND r='AI') OR (r=$1 AND c='AI'))
+                 AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
                  AND data::json->>'room' IS NULL
                  AND (summary).guest_expires > extract(epoch FROM now()) * 1000
                  AND ((summary).finished OR coalesce((summary).open_expires > extract(epoch FROM now()) * 1000, true)
@@ -79,10 +81,15 @@ async fn rename_seats(
     } else {
         ("rooms", "matches", "")
     };
+    let unshadowed = if native {
+        ""
+    } else {
+        "AND NOT EXISTS (SELECT 1 FROM native_rooms n WHERE n.id=r.id)"
+    };
     let waiting = tx
         .query(
             &format!(
-                "SELECT id,data::text AS data FROM {rooms} WHERE data::json->>'match' IS NULL AND
+                "SELECT id,data::text AS data FROM {rooms} r WHERE data::json->>'match' IS NULL {unshadowed} AND
         (data::json#>>'{{seats,corp,owner}}'=$1 OR data::json#>>'{{seats,runner,owner}}'=$1)
         ORDER BY id FOR UPDATE"
             ),
@@ -97,10 +104,11 @@ async fn rename_seats(
                  AND coalesce((data->>'openExpiresAt')::bigint > extract(epoch FROM now())*1000,true)
                  ORDER BY id FOR UPDATE"
             } else {
-            "SELECT id,data FROM matches m WHERE (c=$1 OR r=$1)
-        AND NOT (m.summary).finished AND (m.summary).has_room
-        AND coalesce((m.summary).open_expires > extract(epoch FROM now())*1000,true)
-        ORDER BY id FOR UPDATE"
+                "SELECT id,data FROM matches m WHERE (c=$1 OR r=$1)
+                 AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
+                 AND NOT (m.summary).finished AND (m.summary).has_room
+                 AND coalesce((m.summary).open_expires > extract(epoch FROM now())*1000,true)
+                 ORDER BY id FOR UPDATE"
             },
             &[&owner],
         )
@@ -138,7 +146,10 @@ async fn rename_seats(
         let room = game["room"].as_str().ok_or(INTERNAL)?;
         if let Some(row) = tx
             .query_opt(
-                &format!("SELECT data::text AS data FROM {rooms} WHERE id=$1 AND data::json->>'match'=$2 FOR UPDATE"),
+                &format!(
+                    "SELECT data::text AS data FROM {rooms} r
+                          WHERE id=$1 AND data::json->>'match'=$2 {unshadowed} FOR UPDATE"
+                ),
                 &[&room, &id],
             )
             .await?

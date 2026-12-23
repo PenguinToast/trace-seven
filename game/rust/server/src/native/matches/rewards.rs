@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 use trace7_live::manual::{
-    Cause, Finish, Game, Location, Occurrence, Phase,
+    Cause, Finish, Game, JournalEntry, Location, Occurrence, Phase,
     Side::{Corp, Runner},
 };
 
@@ -44,6 +44,26 @@ pub(super) struct Before {
 }
 
 impl Progress {
+    /// Restore verified branch evidence. Owned awards are notifications
+    /// only. The player_rewards ledger remains authoritative.
+    pub(super) fn restored(
+        candidates: impl IntoIterator<Item = (Side, String, i32)>,
+        hedge: Vec<(u32, i32)>,
+        prevention: Vec<(u32, i32)>,
+        earned: [Vec<String>; 2],
+    ) -> Self {
+        let mut progress = Self {
+            hedge,
+            prevention,
+            earned,
+            ..Default::default()
+        };
+        for (side, goal, rev) in candidates {
+            progress.qualify(side, &goal, rev);
+        }
+        progress
+    }
+
     pub(super) fn empty(&self) -> bool {
         self.pending.is_empty()
             && self.hedge.is_empty()
@@ -136,6 +156,16 @@ impl Progress {
         }
     }
 
+    /// A winning steal cannot be its own prerequisite. During conversion
+    /// the verified event carries the new invocation, unlike a TS log index.
+    pub(super) fn record_dive(&mut self, entry: &JournalEntry, rev: i32) {
+        if matches!(entry.fact, Occurrence::Scored { side: Runner, .. })
+            && matches!(entry.origin.cause,Cause::Play(source) if source.print.name()=="deep_dive")
+        {
+            self.dives.push((entry.origin.invocation, rev));
+        }
+    }
+
     fn record(&mut self, g: &Game, before: &Before, rev: i32, human: [bool; 2]) {
         let mut paid = 0;
         for entry in &g.activity().events {
@@ -207,12 +237,8 @@ impl Progress {
                 {
                     paid -= i32::from(t.delta);
                 }
-                Occurrence::Scored { side: Runner, .. }
-                    if human[Runner as usize]
-                        && !g.is_finished()
-                        && matches!(entry.origin.cause,Cause::Play(source) if source.print.name()=="deep_dive") =>
-                {
-                    self.dives.push((entry.origin.invocation, rev));
+                Occurrence::Scored { .. } if human[Runner as usize] && !g.is_finished() => {
+                    self.record_dive(entry, rev);
                 }
                 _ => (),
             }
@@ -282,15 +308,17 @@ impl Progress {
 }
 
 impl Match {
+    pub(super) fn tracks_rewards(&self) -> bool {
+        self.option("runId") != "lessons"
+            && ["lesson", "chapter", "puzzle"]
+                .iter()
+                .all(|key| self.option(key).is_null())
+    }
+
     /// Collect evidence in the current branch and return the eligible
     /// winner, if any. Practice chapters use numeric identifiers.
     fn collect_rewards(&mut self, g: &Game, before: &Before) -> Option<Side> {
-        if before.finished
-            || self.option("runId") == "lessons"
-            || ["lesson", "chapter", "puzzle"]
-                .iter()
-                .any(|key| !self.option(key).is_null())
-        {
+        if before.finished || !self.tracks_rewards() {
             return None;
         }
         let human = [self.owner(Corp) != "AI", self.owner(Runner) != "AI"];

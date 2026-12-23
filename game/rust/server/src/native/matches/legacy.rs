@@ -1,5 +1,6 @@
-//! Read-only compatibility for finished TypeScript matches. Never deserialize
-//! an old save into the live interpreter or return its private document.
+//! Read-only compatibility for TypeScript matches without a native successor.
+//! Never deserialize an old save into the live interpreter or return its
+//! private document. Only a completed game can authorize a replay grant.
 //! The caller owns the authenticated, repeatable-read transaction.
 use super::{ARCHIVE, Result, UNAVAILABLE, now, playback, store::database};
 use serde::Deserialize;
@@ -93,9 +94,40 @@ fn brief(row: &Row, owner: &str, at: i64) -> Result<Option<Value>> {
         return Ok(None);
     }
     let data: &str = row.try_get("data").map_err(database)?;
-    Ok(trace7_database::finished_brief(
-        data, id, corp, runner, owner, at,
-    ))
+    let Some(mut game) = trace7_database::recording_brief(data, id, corp, runner, owner, at) else {
+        return Ok(None);
+    };
+    let finished: bool = row.try_get("finished").map_err(database)?;
+    if finished != game["winner"].is_string() {
+        return Ok(None);
+    }
+    if row.try_get("pruned").map_err(database)? {
+        game[if finished {
+            "replayExpired"
+        } else {
+            "openExpired"
+        }] = true.into();
+    }
+    Ok(Some(game))
+}
+
+// Recheck expiry after a potentially long reconstruction. Expired guest
+// sessions do not get confirmation that the match still exists.
+fn available(brief: &Value) -> Result<()> {
+    let at = now();
+    if brief["guestExpiresAt"]
+        .as_u64()
+        .is_some_and(|end| end <= at)
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    if brief["winner"].is_null()
+        && (brief["openExpired"] == true
+            || brief["openExpiresAt"].as_u64().is_some_and(|end| end <= at))
+    {
+        return Err("This unfinished match expired. Start a new match to play again.".into());
+    }
+    playback::available(brief)
 }
 
 // The summary trigger filters stale guests and limits guest accounts to solo
@@ -105,16 +137,26 @@ pub(super) async fn games(
     db: &(impl GenericClient + Sync),
     owner: &str,
     through: u64,
+    include_history: bool,
 ) -> Result<Vec<super::store::Entry>> {
     let at = now();
     let rows = db
         .query(
-            "SELECT id,c,r,data FROM matches m
-         WHERE (c=$1 OR r=$1) AND (m.summary).finished AND m.puzzle_id IS NULL
+            "SELECT id,c,r,data,(m.summary).finished AS finished,(m.summary).pruned AS pruned
+         FROM matches m
+         WHERE (c=$1 OR r=$1)
+           AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
+           AND ($4 OR (NOT (m.summary).finished AND NOT (m.summary).pruned
+                AND coalesce((m.summary).open_expires > $3,true)))
            AND (m.summary).at <= $2 AND coalesce((m.summary).guest_expires > $3,true)
            AND ((m.summary).kind='solo' OR EXISTS (SELECT 1 FROM accounts WHERE owner=$1))
          ORDER BY (m.summary).at DESC, id COLLATE \"C\" DESC",
-            &[&owner, &(through.min(at) as i64), &(at as i64)],
+            &[
+                &owner,
+                &(through.min(at) as i64),
+                &(at as i64),
+                &include_history,
+            ],
         )
         .await
         .map_err(database)?;
@@ -136,8 +178,10 @@ pub(super) async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value)
     let at = now() as i64;
     let row = tx
         .query_opt(
-            "SELECT id,c,r,data FROM matches m WHERE id=$1 AND (c=$2 OR r=$2)
-          AND (m.summary).finished AND coalesce((m.summary).guest_expires > $3,true)
+            "SELECT id,c,r,data,(m.summary).finished AS finished,(m.summary).pruned AS pruned
+          FROM matches m WHERE id=$1 AND (c=$2 OR r=$2)
+          AND NOT EXISTS (SELECT 1 FROM native_matches n WHERE n.id=m.id)
+          AND coalesce((m.summary).guest_expires > $3,true)
           AND ((m.summary).kind='solo' OR EXISTS (SELECT 1 FROM accounts WHERE owner=$2))",
             &[&id, &owner, &at],
         )
@@ -145,7 +189,10 @@ pub(super) async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value)
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;
     let brief = brief(&row, owner, at)?.ok_or(UNAVAILABLE)?;
-    playback::available(&brief)?;
+    if brief["winner"].is_null() && !matches!(op, "watch" | "log") {
+        return Err(UNAVAILABLE.into());
+    }
+    available(&brief)?;
     let side = brief["side"].as_str().ok_or(UNAVAILABLE)?;
     let projection = match op {
         "replay" => match super::grants::Access::archived(&brief)?
@@ -264,10 +311,13 @@ fn respond(
     if brief["archivedBranch"] != true && final_board["winner"] != brief["winner"] {
         return Err(ARCHIVE.into());
     }
-    playback::available(&brief)?;
+    available(&brief)?;
     if op == "watch" {
         playback::messages::expand(&mut final_board)?;
         let mut snapshot = json!({"step":header.head,"undo":false});
+        if brief["readOnly"] == true {
+            snapshot["readOnly"] = true.into();
+        }
         snapshot["brief"] = brief;
         snapshot["view"] = final_board;
         if let Some(at) = head.recorded_at() {
@@ -330,6 +380,7 @@ fn respond(
                 view,
             })?;
     }
+    available(&brief)?;
     if op == "history" {
         check_history(&brief)?;
         return Ok(json!({"history":points}));
@@ -459,6 +510,89 @@ mod tests {
         bytes.finish().unwrap()
     }
 
+    #[tokio::test]
+    #[ignore = "requires checkout-local PostgreSQL"]
+    async fn an_unconverted_game_exposes_only_its_owners_recorded_seat_until_cutover() {
+        use crate::native::{matches::store::listing, testdb};
+        testdb::isolated(|mut db| async move {
+            let tx = db.transaction().await.unwrap();
+            let mut saved = json!({
+                "id":"pending","branch":2,"head":0,"revision":5,"version":"earlier",
+                "title":"Trial","at":1,"seed":"private-seed","votes":[],"shares":[],
+                "seats":{"corp":{"owner":"AI","name":"Corp"},
+                    "runner":{"owner":"player","name":"Runner"}}
+            });
+            tx.execute(
+                "INSERT INTO matches(id,c,r,data) VALUES ('pending','AI','player',$1)",
+                &[&saved.to_string()],
+            )
+            .await
+            .unwrap();
+            // The requested revision is deliberately not the saved head.
+            // There are bytes at rev 5 on an abandoned fork.
+            tx.execute(
+                "INSERT INTO steps(id,rev,parent,side,frame) VALUES
+                    ('pending',0,-1,NULL,$1), ('pending',5,0,'corp','abandoned')",
+                &[&frame(true)],
+            )
+            .await
+            .unwrap();
+            let p = json!({"match":"pending","branch":2,"revision":5,"perspective":"omni"});
+            let open = listing(&tx, "player", "openMatches", &Value::Null)
+                .await
+                .unwrap();
+            assert_eq!(open[0]["id"], "pending");
+            assert_eq!(open[0]["readOnly"], true);
+            assert_eq!(open[0]["shared"], false);
+            let watch = read(&tx, "player", "watch", &p).await.unwrap();
+            assert_eq!(watch["brief"], open[0]);
+            assert_eq!(watch["view"]["side"], "runner");
+            assert_eq!(watch["step"], 0);
+            assert_eq!(watch["readOnly"], true);
+            assert_eq!(watch["undo"], false);
+            assert_eq!(watch["view"]["actions"], json!([]));
+            assert!(!watch.to_string().contains("private"));
+            assert_eq!(
+                read(&tx, "player", "log", &p).await.unwrap(),
+                json!(["Gain 1 credit · {1}"])
+            );
+            for op in ["history", "replay"] {
+                assert!(read(&tx, "player", op, &p).await.is_err());
+            }
+            for owner in ["AI", "outsider"] {
+                assert!(read(&tx, owner, "watch", &p).await.is_err());
+            }
+            saved["openExpiresAt"] = 1.into();
+            tx.execute("UPDATE matches SET data=$1", &[&saved.to_string()])
+                .await
+                .unwrap();
+            assert!(games(&tx, "player", 10, false).await.unwrap().is_empty());
+            assert_eq!(
+                games(&tx, "player", 10, true).await.unwrap()[0].brief["openExpired"],
+                true
+            );
+            assert!(read(&tx, "player", "log", &p).await.is_err());
+
+            // A native game takes precedence even if the old seat lost
+            // access. A lookup miss must never fall back to that seat.
+            saved.as_object_mut().unwrap().remove("openExpiresAt");
+            tx.execute("UPDATE matches SET data=$1", &[&saved.to_string()])
+                .await
+                .unwrap();
+            tx.execute(
+                "INSERT INTO native_matches(id,data,owners,updated)
+                VALUES ('pending','{}', ARRAY['new-owner','AI'],8)",
+                &[],
+            )
+            .await
+            .unwrap();
+            assert!(games(&tx, "player", 10, true).await.unwrap().is_empty());
+            assert!(read(&tx, "player", "watch", &p).await.is_err());
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
+
     // checkSaves:164
     #[tokio::test]
     #[ignore = "requires checkout-local PostgreSQL"]
@@ -523,7 +657,7 @@ mod tests {
             &[&frame(true),&frame(false)]).await.unwrap();
         let p =
             json!({"match":"old","branch":1,"revision":2,"formatVersion":3,"perspective":"runner"});
-        let list = games(&tx, "player", 10).await.unwrap();
+        let list = games(&tx, "player", 10, true).await.unwrap();
         assert_eq!(list.len(), 1);
         assert!(!list[0].brief.to_string().contains("private"));
         assert!(read(&tx, "outsider", "watch", &p).await.is_err());

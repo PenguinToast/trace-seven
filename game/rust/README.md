@@ -283,27 +283,82 @@ omitting query text, browser input and credentials.
 
 ### Existing live games
 
-A normal native startup creates the destination tables and leaves live games
-in the original store alone. To move supported local games, take a backup,
-stop both servers, then run these commands from `game/` with the native
-release binary. Check the preview count before applying. Keep the original
-server stopped after a transfer or the two copies can diverge.
+Rust reads finished TypeScript recordings in place. For an unfinished game
+without a native copy, a signed-in owner can inspect their own saved board
+and log. A native copy takes precedence, including after expiry or a rewind.
+Starting the service never migrates a game implicitly.
+
+[Release 281 maintenance](../maintenance/release281/README.md) can make
+legacy defaults explicit while TypeScript still serves games. The native
+reader binds the catalog once at the opening and checks each frame against
+it. Unnormalized backups and earlier positions still need pre-wire decoding.
+
+Run the [inventory](server/src/native/matches/import/cli.rs) against the
+source database before scheduling a cutover. It reads a consistent snapshot
+per game, needs no native tables or signing key, and reports aggregate counts
+and failure categories. The totals can change while players are active.
+The examples below use the private development cluster from `game/`.
+
+```sh
+env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-legacy
+```
+
+For the final pass, back up both stores and the signing key, stop all game
+writers, and initialize the native schema and key. Use a single offline
+process connected to the same database over its local socket or loopback
+address. The native writer lease cannot stop an unrelated TypeScript writer.
+Rehearse on a copy first. Never point the development wrapper at a live store.
 
 ```sh
 env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-active
 env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --import-active
+env -u DATABASE_URL ./postgres run rust/target/release/trace7-server --check-saves
 ```
 
-The [importer](server/src/native/matches/import.rs) takes the exclusive writer lock and rolls back each preview
-transaction. Applying writes one verified branch and room atomically per game
-and skips IDs already copied. No original room, match or step is changed.
-Currently only ordinary two-account rooms with matching formats, manual
-windows and an unbranched opening through at most the first discard prompt
-are eligible. [Verification](live/src/manual/import.rs) checks every position,
-including private draw order, card IDs, the chance stream, pending choices and
-their scope. The next native revision supersedes old commands. Unsupported
-games remain in the source database. No automatic
-cross-server synchronization exists.
+* `--check-active` exercises inserts, foreign keys and room checks, then
+  rolls back. Investigate any blocked recordings before switching writers.
+* `--import-active` commits the entire eligible batch together. A single
+  unsupported game rolls it back. Both commands skip previously copied IDs.
+* For a deliberately staged transfer, `--import-verified` commits one verified
+  game and its room at a time. It exits nonzero if any game remains blocked.
+  Earlier commits survive interruption. Check the inventory and retry after
+  fixing the cause. Blocked games remain read-only in Rust.
+* Run [native preflight](#checking-native-saves) and recheck the legacy
+  inventory before enabling traffic. Keep the old writer stopped. There is
+  no reverse replication. Once a native game advances, bringing back the old
+  writer would lose that progress.
+
+The [converter](server/src/native/matches/import.rs) follows saved parent
+links from each live head, including gaps after a rewind. It ignores pruned
+siblings. It verifies each source frame, reconstructs legal transitions and
+requires a unique match to the saved checkpoint, including physical cards,
+private pile order, balances and random stream. This one-time conversion can
+reject unsupported decisions or changes in game rules. It never chooses a
+plausible substitute for a missing answer. The source tables remain intact.
+Native history uses authenticated state deltas and can be read without
+executing historical moves.
+
+The converter handles room, solo, story, lesson, puzzle and current Heist
+setups. It restores policy observations from the same branch and validates
+puzzle reply progress. Inferences that depend on obsolete event ordinals
+are discarded. Old action credentials expire. Clients must reconnect to
+receive fresh offers. Missing proofs of replay consent cannot enable
+automatic sharing.
+
+A recorded approach-server answer can survive the transfer when the
+private pending intent identifies the same installation, server, payer
+and complete price menu. The importer applies the native conditional
+answer, so an intervening play still cancels it. A pass alone never
+authorizes payment. Other queued shortcuts are not inferred from a pass.
+
+An interrupted payment may show the Runner's click and hand card as
+reserved until the last funding answer. The converter verifies the old
+partial debit and the selected accounts against that reservation. It never
+charges the initial amount twice. If a response omitted its activation,
+the converter tries the legal responses to that exact window. Distinct
+private outcomes that fit the same old description block the transfer.
+Keep the original recording for investigation. Do not repair a failed
+conversion by editing a frame or skipping the affected step.
 
 ### Which rules apply
 
@@ -393,8 +448,8 @@ They do not re-execute commands. Knowledge, the actual effects, their causes,
 the selected cards and branch come from that step. Current display code
 calculates strength, hand limits, modifiers and captions from those facts.
 A corrected calculation can change a displayed value without changing a
-recorded break, winner or disclosure. The limited opening importer above
-and the puzzle solution validator do execute inputs.
+recorded break, winner or disclosure. The one-time TypeScript converter and
+the puzzle solution validator do execute inputs.
 
 ### Native checkpoint format
 
@@ -511,6 +566,7 @@ node --experimental-strip-types rust/heist/openings.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkReplicas.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkTimeline.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkImport.mjs
+env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkTiming.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkLessons.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkAuthor.mjs

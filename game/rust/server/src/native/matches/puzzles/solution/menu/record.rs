@@ -403,12 +403,13 @@ impl Menu<'_> {
                 "jack-out" => JackOut {},
                 "continue" if combined_movement(g) && v.phase == "movement" => {
                     let r = v.run.as_ref()?;
-                    let ice = v
-                        .servers
-                        .iter()
-                        .find(|s| s.id == r.server)
-                        .and_then(|s| s.ice.get(r.position.checked_sub(2)?))
-                        .and_then(face);
+                    let ice = self.approaching().map(|(position, c)| {
+                        face(c).map(Target::Card).unwrap_or_else(|| Target::Slot {
+                            server: r.server.clone(),
+                            zone: "ice".into(),
+                            position,
+                        })
+                    });
                     Approach {
                         server: r.server.clone(),
                         ice,

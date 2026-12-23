@@ -222,7 +222,10 @@ fn paint(label: &'static Text, resolve: crate::behavior::Handler) -> Decision {
 }
 
 pub(crate) const DEEP_THOUGHT: Definition = Definition {
-    reactions: &[Reaction::when(Event::TurnStarted, |g| g.viruses() >= 3)],
+    reactions: &[
+        Reaction::fixed(Event::SuccessfulRd),
+        Reaction::when(Event::TurnStarted, |g| g.viruses() >= 3),
+    ],
     triggers: &[
         on(Event::SuccessfulRd, Effect::AddVirus(1)),
         when(Event::TurnStarted, |_| {
@@ -582,13 +585,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
-                            SelectionLabel::Choice(Number("Gain {0} credits", 3)),
-                            |g| g.queue(&[Effect::Gain(3)]),
+                        yes: Branch::named_choice(
+                            "gain",
+                            Number("Gain {0} credits", 3),
+                            &[Effect::Gain(3)],
                         ),
-                        no: Branch::new(SelectionLabel::Choice(Number("Draw {0} cards", 2)), |g| {
-                            g.queue(&[Effect::Draw(2)])
-                        }),
+                        no: Branch::named_choice(
+                            "draw",
+                            Number("Draw {0} cards", 2),
+                            &[Effect::Draw(2)],
+                        ),
                     })
                 }),
             ],
@@ -834,6 +840,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "davinci",
         &Definition {
+            reactions: &[Reaction::fixed(Event::SuccessfulRun)],
             triggers: &[on(
                 Event::SuccessfulRun,
                 Effect::Runner(RunnerEffect::Power(1)),
@@ -1251,6 +1258,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hemorrhage",
         &Definition {
+            reactions: &[Reaction::fixed(Event::SuccessfulRun)],
             triggers: &[on(Event::SuccessfulRun, Effect::AddVirus(1))],
             abilities: &[action(
                 Cost::ClickVirus(2),
@@ -1511,6 +1519,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pheromones",
         &Definition {
+            reactions: &[Reaction::fixed(Event::SuccessfulHq)],
             bonuses: Bonuses {
                 recurring: Some(crate::bonuses::Recurring {
                     amount: crate::bonuses::Balance::Virus,
@@ -1532,7 +1541,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Effect::Runner(RunnerEffect::ExtraAccessPerVirus),
                 ),
             ],
-            reactions: &[Reaction::when(Event::RdAccessCount, |g| g.viruses() > 1)],
+            reactions: &[
+                Reaction::fixed(Event::SuccessfulRd),
+                Reaction::when(Event::RdAccessCount, |g| g.viruses() > 1),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -1546,7 +1558,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Effect::Runner(RunnerEffect::ExtraAccessPerVirus),
                 ),
             ],
-            reactions: &[Reaction::when(Event::HqAccessCount, |g| g.viruses() > 1)],
+            reactions: &[
+                Reaction::fixed(Event::SuccessfulHq),
+                Reaction::when(Event::HqAccessCount, |g| g.viruses() > 1),
+            ],
             ..Definition::EMPTY
         },
     ),

@@ -303,6 +303,50 @@ fn smart_scoring_pays_office_before_recovery_and_manual_keeps_the_order_choice()
 }
 
 #[test]
+fn fixed_power_precedes_recovery_after_a_saved_hub_draw_only_in_smart_ordering() {
+    for print in ["the_red_room", "perfect_recall"] {
+        for manual in [false, true] {
+            let mut g = corp();
+            g.manual_windows = [manual; 2];
+            g.corp.identity.id = id("haas_bioroid_precision_design").unwrap();
+            let design = g.corp.identity.uid;
+            g.corp.discard.push(g.corp.hand.pop().unwrap());
+            let power = install(&mut g, print);
+            let hub = agenda(&mut g, "superconducting_hub");
+            let hq = g.server_mut("hq").unwrap();
+            let mut remote = crate::Server::new("remote1".into());
+            if print == "perfect_recall" {
+                remote.root = std::mem::take(&mut hq.root);
+            } else {
+                remote.root.push(hq.root.pop().unwrap());
+            }
+            g.servers.push(remote);
+            g.next_remote = 2;
+            g.phase = Phase::Response;
+            g.apply(Action::Score(hub)).unwrap();
+            // Draw and recovery are two independent choices. Both modes
+            // must let the Corp choose the draw first.
+            assert!(g.actions().contains(&Action::Select(design)));
+            g.apply(Action::Select(hub)).unwrap();
+            let mut after = restore(&g);
+            after.apply(Action::Answer(true)).unwrap();
+            assert_eq!(after.corp.hand.len(), g.corp.hand.len() + 2);
+            if manual {
+                assert_eq!(after.piece(power).unwrap().power, 0);
+                assert!(after.actions().contains(&Action::Select(design)));
+                after.apply(Action::Select(power)).unwrap();
+            }
+            assert_eq!(after.piece(power).unwrap().power, 1);
+            assert_eq!(after.prompt.unwrap().source, design);
+            let mut continued = restore(&after);
+            continued.apply(Action::Answer(false)).unwrap();
+            assert_eq!(continued.piece(power).unwrap().power, 1);
+            assert_eq!(continued.phase, Phase::Response);
+        }
+    }
+}
+
+#[test]
 fn deferred_recovery_can_gain_a_target_during_a_saved_score_order() {
     let (mut g, grid, serum) = grid_server("longevity_serum");
     g.manual_windows = [false; 2];

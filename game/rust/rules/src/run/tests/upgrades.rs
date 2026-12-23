@@ -691,6 +691,24 @@ fn an_unprotected_server_still_opens_the_pass_all_ice_bid_before_movement() {
 }
 
 #[test]
+fn installed_agenda_is_remembered_before_a_runner_access_reaction_interrupts() {
+    let mut g = table();
+    let critic = install(&mut g, "film_critic");
+    let agenda = roots::remote(&mut g, "remote1", &[("offworld_office", false)])[0];
+    g.apply(Action::Run("remote1".into())).unwrap();
+    pass(&mut g, Window::Access);
+    assert_eq!(g.archives_tool_prompt(), Some((critic, agenda)));
+    assert!(g.piece(agenda).unwrap().runner_seen);
+
+    let mut resumed = restore(&g);
+    assert_eq!(resumed.archives_tool_prompt(), Some((critic, agenda)));
+    assert!(resumed.piece(agenda).unwrap().runner_seen);
+    resumed.apply(Action::Answer(false)).unwrap();
+    assert_eq!(resumed.accessed_card(), Some(agenda));
+    assert!(resumed.piece(agenda).unwrap().runner_seen);
+}
+
+#[test]
 fn a_remote_access_fee_is_paid_before_visibility_and_declining_consumes_the_slot() {
     let mut g = table();
     g.corp.identity.id = id("gagarin_deep_space_expanding_the_horizon").unwrap();

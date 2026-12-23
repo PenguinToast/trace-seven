@@ -108,7 +108,11 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
             "continue"
                 if v["phase"] == "movement" && v["window"].is_null() && v["run"].is_object() =>
             {
-                json!({"kind":"approach","server":v["run"]["server"],"ice":super::super::approaching(v).and_then(face)})
+                let server = &v["run"]["server"];
+                let ice = super::super::approaching(v).map(|(slot, c)| {
+                    face(c).unwrap_or_else(|| json!({"server":server,"zone":"ice","position":slot}))
+                });
+                json!({"kind":"approach","server":server,"ice":ice})
             }
             "continue" => json!({"kind":"pass"}),
             "trash-resource" => json!({"kind":"trash","card":target()?}),

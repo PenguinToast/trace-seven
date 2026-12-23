@@ -182,6 +182,9 @@ pub enum Task {
     },
     PayPrintedSteal(Uid),
     PaidAccessTrash(Uid),
+    /// A card ability can pay for a trash even when the trash is prohibited.
+    /// Resume the same activation after the entire cost and its reactions.
+    PaidAbilityTrash(Uid),
     /// Paying the tool's own trash cost can open a separate reaction window.
     PaidToolTrash {
         target: Uid,
@@ -1435,7 +1438,7 @@ impl Game {
                     }
                     Task::RunnerAfter(next) => runner::after(self, next)?,
                     Task::RunnerTriggers(pending) => runner::triggers(self, pending)?,
-                    Task::CostObservers(pending) => runner::queue_observers(self, pending)?,
+                    Task::CostObservers(pending) => runner::queue_after_trash(self, pending)?,
                     Task::ArchiveAlternates(_) => {}
                     Task::Triggers {
                         event,
@@ -1460,6 +1463,17 @@ impl Game {
                         // owns the trash once the payment window closes.
                         self.start_rule(crate::Rule::AccessTrash);
                         run::trash_after_payment(self, uid)?;
+                    }
+                    Task::PaidAbilityTrash(uid) => {
+                        if self.accessed_card() != Some(uid) {
+                            return Err("The accessed card changed during a payment");
+                        }
+                        let target = self.piece(uid).ok_or("Missing trash target")?;
+                        if self.runner_trash_blocked(target) {
+                            run::resolve_access(self, uid)?;
+                        } else {
+                            run::trash_after_payment(self, uid)?;
+                        }
                     }
                     Task::PaidToolTrash {
                         target,

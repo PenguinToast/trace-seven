@@ -4,7 +4,7 @@
 mod initialize;
 
 use super::{Setup, bootstrap, sql};
-use crate::native::primary;
+use crate::native::{Access, primary, wait_for_session};
 use std::path::Path;
 use tokio_postgres::Config;
 
@@ -253,10 +253,52 @@ fn standby(config: &mut Config) {
 
 #[test]
 #[ignore = "requires checkout-local PostgreSQL"]
+fn legacy_inventory_forces_read_only_and_keeps_the_selected_schema() {
+    use tokio_postgres::{config::TargetSessionAttrs, error::SqlState};
+    isolated(|config| async move {
+        let owner = primary(&config, None).await?;
+        owner
+            .batch_execute(
+                "CREATE TABLE inventory_probe (id int);
+             INSERT INTO inventory_probe VALUES (7)",
+            )
+            .await?;
+        let mut replica = config.clone();
+        standby(&mut replica);
+        assert!(matches!(
+            primary(&replica, None).await,
+            Err(crate::native::Failure::Standby)
+        ));
+        for mut source in [config, replica] {
+            // DATABASE_URL normally requests a read-write session.
+            source.target_session_attrs(TargetSessionAttrs::ReadWrite);
+            let client = crate::native::inventory(source).await?;
+            super::pin(&client).await?;
+            let row = client
+                .query_one(
+                    "SELECT id, current_setting('transaction_read_only') FROM inventory_probe",
+                    &[],
+                )
+                .await?;
+            assert_eq!(row.get::<_, i32>(0), 7);
+            assert_eq!(row.get::<_, String>(1), "on");
+            let failure = client
+                .batch_execute("DELETE FROM inventory_probe")
+                .await
+                .unwrap_err();
+            assert_eq!(failure.code(), Some(&SqlState::READ_ONLY_SQL_TRANSACTION));
+        }
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "requires checkout-local PostgreSQL"]
 fn writable_startup_discards_starting_and_standby_sessions() {
     isolated(|config| async move {
         let mut attempts = 0;
-        let client = crate::native::wait_for_primary(
+        let client = wait_for_session(
+            Access::Primary,
             std::time::Duration::from_secs(5),
             endpoint(config),
             |mut next| {
@@ -296,7 +338,8 @@ fn writable_startup_discards_starting_and_standby_sessions() {
 fn standby_wait_has_a_deadline_and_invalid_credentials_fail_immediately() {
     use std::time::Duration;
     isolated(|config| async move {
-        let err = crate::native::wait_for_primary(
+        let err = wait_for_session(
+            Access::Primary,
             Duration::from_millis(400),
             endpoint(config.clone()),
             |mut replica| async move {
@@ -308,8 +351,11 @@ fn standby_wait_has_a_deadline_and_invalid_credentials_fail_immediately() {
         .unwrap_err();
         assert_eq!(err, "Timed out waiting for writable PostgreSQL");
         let mut attempts = 0;
-        let err =
-            crate::native::wait_for_primary(Duration::from_secs(1), endpoint(config), |config| {
+        let err = wait_for_session(
+            Access::Primary,
+            Duration::from_secs(1),
+            endpoint(config),
+            |config| {
                 attempts += 1;
                 async move {
                     let db = primary(&config, None).await?;
@@ -317,9 +363,10 @@ fn standby_wait_has_a_deadline_and_invalid_credentials_fail_immediately() {
                         .await?;
                     Ok(db)
                 }
-            })
-            .await
-            .unwrap_err();
+            },
+        )
+        .await
+        .unwrap_err();
         assert_eq!(attempts, 1);
         assert_eq!(err, "PostgreSQL setup failed (SQLSTATE 28P01)");
         Ok(())

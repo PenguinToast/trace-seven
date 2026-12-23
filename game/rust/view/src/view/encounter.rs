@@ -851,9 +851,6 @@ fn manual_interface(g: &Game, p: &Piece, pump: bool, selection: Option<&BreakTer
     }
     if pump {
         row["dynamic"] = "pump".into();
-        if g.pump_secondary(p) {
-            row["secondary"] = true.into();
-        }
     } else {
         row["breakCount"] = terms.amount.into();
         if let Some(q) = selection
@@ -914,7 +911,33 @@ pub fn combined_pump_offer(game: &Game, p: &Piece, fixed: Option<(i16, i16)>) ->
     (terms, fee)
 }
 
-fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTerms>) -> Value {
+/// The combined movement menu presents every boost in the foreground.
+/// The underlying offer and its value to the player stay the same.
+pub(super) fn secondary_boost(g: &Game, secondary: bool) -> bool {
+    secondary && !run::combined_movement(g)
+}
+
+fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, terms: &crate::terms::ActionTerms) -> Value {
+    let mut row = pump_fields(g, p, cost, amount, terms.breaks.as_ref());
+    // A negative change weakens the ice rather than boosting the breaker.
+    let secondary = if amount < 0 {
+        terms.secondary
+    } else {
+        secondary_boost(g, terms.secondary)
+    };
+    if secondary {
+        row["secondary"] = true.into();
+    }
+    row
+}
+
+fn pump_fields(
+    g: &Game,
+    p: &Piece,
+    cost: i16,
+    amount: i16,
+    selection: Option<&BreakTerms>,
+) -> Value {
     if g.manual_interface(p.uid, true).is_some() {
         return manual_interface(g, p, true, None);
     }
@@ -936,9 +959,6 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTer
             }
         }
         row["dynamic"] = "pump".into();
-        if g.pump_secondary(p) {
-            row["secondary"] = true.into();
-        }
         return row;
     }
     if definition(p.id).is_some_and(|d| {
@@ -979,9 +999,6 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTer
         row["terms"] = json!({"cost":price.fields,"effect":effect.fields,"detail":detail.fields});
         row["dynamic"] = "pump".into();
         row["creditCost"] = cost.max(1).into();
-        if g.pump_secondary(p) {
-            row["secondary"] = true.into();
-        }
         return row;
     }
     if amount < 0 {
@@ -993,9 +1010,6 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTer
         row["message"] = json!({"kind":"stealth","change":amount});
         row["dynamic"] = "pump".into();
         row["creditCost"] = cost.into();
-        if g.weaken_secondary() {
-            row["secondary"] = true.into();
-        }
         return actions::link(g, p, row);
     }
     let effect = number("+{0} strength", amount);
@@ -1054,7 +1068,6 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTer
     } else {
         row["creditCost"] = cost.into();
     }
-    let can_help = g.pump_can_help(p);
     if let Some(q) = selection
         && let Some(ice) = q.ice
         && let Some((times, boost, price, _)) = q.pump
@@ -1072,9 +1085,6 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, selection: Option<&BreakTer
         if let Some((kind, n)) = q.rate.payment.counter() {
             row["breakQuote"]["breakCounter"] = json!({"type":kind,"count":n});
         }
-    }
-    if !can_help && !run::combined_movement(g) {
-        row["secondary"] = true.into();
     }
     row
 }
@@ -1488,9 +1498,10 @@ fn granted(
     uid: Uid,
     from: Uid,
     grant: run::Grant,
-    selection: Option<&BreakTerms>,
+    terms: &crate::terms::ActionTerms,
 ) -> Option<Value> {
     use run::Grant;
+    let selection = terms.breaks.as_ref();
     let host = g.piece(uid)?;
     let source = g.piece(from)?;
     let mut row = match grant {
@@ -1532,7 +1543,7 @@ fn granted(
                 row["creditCost"] = cost.into();
                 row
             } else {
-                pump(g, source, cost, amount, selection)
+                pump(g, source, cost, amount, terms)
             }
         }
         Grant::Break { .. } => {
@@ -1585,12 +1596,12 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
     let terms = g.action_terms(&Action::Encounter(a));
     let selection = terms.breaks.as_ref();
     if let Granted { uid, from, grant } = a {
-        return granted(g, uid, from, grant, selection).unwrap_or(Value::Null);
+        return granted(g, uid, from, grant, &terms).unwrap_or(Value::Null);
     }
     if let Pump { uid, cost, amount } = a {
         return g
             .piece(uid)
-            .map_or(Value::Null, |p| pump(g, p, cost, amount, selection));
+            .map_or(Value::Null, |p| pump(g, p, cost, amount, &terms));
     }
     let Some(r) = g.run.as_ref() else {
         return Value::Null;

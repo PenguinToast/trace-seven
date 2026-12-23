@@ -57,6 +57,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "regolith_mining_license",
         &Definition {
             ai: &[Hint::DeferredIncome, Hint::TrashPriority],
+            reactions: &[Reaction::fixed(Event::Rezzed)],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(15)),
                 on(Event::Emptied, Effect::TrashSelf),

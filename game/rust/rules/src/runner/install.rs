@@ -1392,8 +1392,12 @@ impl PaidInstall {
     }
 }
 
+pub(super) fn over_memory(g: &Game) -> bool {
+    memory(g) > max_memory(g)
+}
+
 pub fn enforce_memory(g: &mut Game) -> bool {
-    if g.runner_pending.is_some() || memory(g) <= max_memory(g) {
+    if g.runner_pending.is_some() || !over_memory(g) {
         return false;
     }
     g.runner_pending = Some(Pending::OverMemory {

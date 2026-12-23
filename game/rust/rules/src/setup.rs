@@ -5,6 +5,13 @@ use super::{Game, Kind, Piece, PrintId, Result, Server, Side};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// An exercise can prescribe a layout without changing the game's regular
+/// win condition. Installing a mission and placing its inventory are separate.
+pub struct Scenario {
+    pub mission: Option<crate::mission::Mission>,
+    pub placement: Setup,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Setup {
@@ -214,6 +221,15 @@ impl Game {
         attempt: trace7_heist::Attempt,
         deal: trace7_heist::setup::Deal,
     ) -> Result<Self> {
+        Self::from_heist_at(seed, attempt, deal, crate::CURRENT_CARD_POOL)
+    }
+
+    pub fn from_heist_at(
+        seed: &str,
+        attempt: trace7_heist::Attempt,
+        deal: trace7_heist::setup::Deal,
+        version: u8,
+    ) -> Result<Self> {
         use trace7_heist::setup::Deal;
         let Deal {
             corp,
@@ -236,6 +252,8 @@ impl Game {
             ],
             5,
         )?;
+        g.pool_version = version;
+        g.pool_scope().map_err(|_| "Invalid public card pool")?;
         g.begin_recording();
         g.start_rule(crate::Rule::Setup);
         let first_uid = u32::try_from(g.next_handle).map_err(|_| "Too many pieces")?;

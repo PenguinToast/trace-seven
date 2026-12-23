@@ -257,6 +257,65 @@ impl Plan {
         let at = self.moment(&menu, solver)?;
         Ok(self.visit(&menu, at, revision, false))
     }
+    fn paths(&self) -> Vec<(usize, usize)> {
+        if let Some(prior) = self.visits.last() {
+            return prior.candidates.clone();
+        }
+        let mut paths = (0..self.scripts.len())
+            .map(|i| ((i + self.tie_break) % self.scripts.len(), 0))
+            .collect::<Vec<_>>();
+        paths.sort_by_key(|&(line, _)| self.scripts[line].defense);
+        paths
+    }
+
+    pub(in crate::native::matches) fn import_visit(
+        &mut self,
+        revision: i32,
+        moment: &Value,
+        approach: Option<u32>,
+        candidates: Option<Vec<(usize, usize)>>,
+        rule: Option<usize>,
+    ) -> Result<()> {
+        let at = Moment::deserialize(moment).map_err(|_| UNAVAILABLE)?;
+        let paths = self.paths();
+        let candidates = candidates.unwrap_or_else(|| paths.clone());
+        if candidates.is_empty()
+            || at.occurrence == 0
+            || !self
+                .scripts
+                .iter()
+                .flat_map(|s| &s.decisions)
+                .any(|d| d.at.same(&at))
+            || candidates.iter().enumerate().any(|(index, &(line, next))| {
+                self.scripts
+                    .get(line)
+                    .is_none_or(|s| s.decisions.len() < next)
+                    || !paths
+                        .iter()
+                        .any(|&(prior, n)| prior == line && (n == next || n + 1 == next))
+                    || candidates[..index].iter().any(|&(prior, _)| prior == line)
+            })
+            || rule.is_some_and(|i| {
+                !candidates.iter().any(|&(line, _)| {
+                    self.scripts[line]
+                        .decisions
+                        .get(i)
+                        .is_some_and(|d| d.here(&at))
+                })
+            })
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        self.visits.push(Visit {
+            revision,
+            at,
+            approach,
+            candidates,
+            rule,
+        });
+        Ok(())
+    }
+
     pub(super) fn visit(
         &mut self,
         menu: &Menu<'_>,
@@ -266,15 +325,7 @@ impl Plan {
     ) -> Option<Reply> {
         let game = menu.game;
         let g = game.trusted_game();
-        let paths = if let Some(prior) = self.visits.last() {
-            prior.candidates.clone()
-        } else {
-            let mut paths = (0..self.scripts.len())
-                .map(|i| ((i + self.tie_break) % self.scripts.len(), 0))
-                .collect::<Vec<_>>();
-            paths.sort_by_key(|&(line, _)| self.scripts[line].defense);
-            paths
-        };
+        let paths = self.paths();
         if !editing
             && !paths
                 .iter()

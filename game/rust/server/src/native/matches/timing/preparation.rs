@@ -141,7 +141,7 @@ fn ice(g: &Game, window: &str) -> Option<u32> {
 }
 
 fn target(g: &Game, side: Side, pending: Option<&Prepared>) -> Option<(Game, String, When)> {
-    if g.side == side || g.is_finished() || g.combined() || g.movement_queued(side) {
+    if g.side == side || g.is_finished() || g.combined() || g.queued_answer_for(side) {
         return None;
     }
     if g.window().is_none()

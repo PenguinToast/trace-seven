@@ -495,6 +495,10 @@ pub struct Game {
     /// persistent exception for a copy returned to a deck.
     #[serde(skip)]
     known_pick: Option<Uid>,
+    /// One imported command can require a fresh private hand handle
+    /// before the rest of the searched pile gets its own handles.
+    #[serde(skip)]
+    staged_allocation: Option<Uid>,
     #[serde(skip)]
     handles: std::sync::Arc<Handles>,
     next_handle: u64,

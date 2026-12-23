@@ -81,6 +81,8 @@ fn a_private_damage_quote_waits_for_the_runner_and_reopens_after_an_interruption
     t.turn_answer(true.into());
     decline.turn_answer(false.into());
     assert!(t.state().queued_start().is_some());
+    assert!(t.view(Corp).get("prepare").is_none());
+    assert!(decline.view(Corp).get("prepare").is_none());
     assert_eq!(t.view(Runner), decline.view(Runner));
     for seat in ["omni", "public"] {
         assert_eq!(t.spectator(seat), decline.spectator(seat));

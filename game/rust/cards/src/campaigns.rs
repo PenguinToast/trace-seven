@@ -36,9 +36,31 @@ pub(crate) fn public_question(text: Text, yes: Handler) -> Decision {
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::Message(text),
-        yes: Branch::new(Label::Preview(crate::ability::Text::Key("Yes")), yes),
-        no: Branch::new(Label::Preview(crate::ability::Text::Key("No")), |_| Ok(())),
+        yes: Branch::new(Label::Answer, yes),
+        no: Branch::new(Label::Answer, |_| Ok(())),
     })
+}
+
+/// A single optional draw, whether offered while passing start priority
+/// or after a tag event. Only the turn-start offer may be queued.
+pub(crate) const fn may_draw(event: Event) -> crate::Trigger {
+    const COUNT: u8 = 1;
+    fn offer(_: &crate::behavior::Context) -> Decision {
+        Decision::Choose(Choice {
+            side: Side::Corp,
+            prompt: Prompt::Message(Text::Key("Draw a card?")),
+            yes: Branch::new(Label::PublicPurpose("draw"), |g| {
+                g.queue(&[Effect::Draw(COUNT)])
+            }),
+            no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
+        })
+    }
+    match event {
+        Event::TurnStarted => {
+            crate::Trigger::preview(event, crate::TurnQuestion::Draw(COUNT), offer)
+        }
+        _ => when(event, offer),
+    }
 }
 
 pub(crate) fn income(amount: i16) -> Quote {

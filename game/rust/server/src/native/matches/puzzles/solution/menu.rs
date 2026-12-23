@@ -276,6 +276,15 @@ impl Print {
 }
 
 impl Menu<'_> {
+    // An approach names the next, inward ICE. A card hidden from this seat
+    // has only a public one-based slot, even in an author's private script.
+    fn approaching(&self) -> Option<(usize, &Card)> {
+        let run = self.seat.run.as_ref()?;
+        let server = self.seat.servers.iter().find(|s| s.id == run.server)?;
+        let card = server.ice.get(run.ice_ahead.checked_sub(1)?)?;
+        Some((run.ice_ahead, card))
+    }
+
     fn access_source(&self, action: &Action) -> Option<u32> {
         use RunChoice::*;
         let Action::Encounter(c) = action else {
@@ -509,16 +518,20 @@ impl Menu<'_> {
                 o.kind == "continue"
                     && v.phase == "movement"
                     && trace7_live::manual::combined_movement(g)
-                    && v.run.as_ref().is_some_and(|r| {
-                        r.server == *server
-                            && ice.as_ref().is_none_or(|p| {
-                                v.servers
-                                    .iter()
-                                    .find(|s| s.id == *server)
-                                    .and_then(|s| s.ice.get(r.position.checked_sub(2)?))
-                                    .is_some_and(|c| p.seen(self, c.into()))
-                            })
-                    })
+                    && v.run.as_ref().is_some_and(|r| r.server == *server)
+                    && match (ice, self.approaching()) {
+                        (None, None) => true,
+                        (Some(Target::Card(p)), Some((_, c))) => p.seen(self, c.into()),
+                        (
+                            Some(Target::Slot {
+                                server: site,
+                                zone,
+                                position,
+                            }),
+                            Some((slot, c)),
+                        ) => c.id.is_none() && site == server && zone == "ice" && slot == *position,
+                        _ => false,
+                    }
             }
             Steal { card } => o.access == Some("steal") && access(card),
             Leave { card } => o.access == Some("leave") && access(card),

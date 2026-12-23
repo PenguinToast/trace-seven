@@ -104,26 +104,8 @@ fn fresh_tags_reopen_declined_removal_ahead_of_a_damage_response() {
     }
     g.runner.tags = 1;
     approach(&mut g, "rd");
-    let mut windows = vec![];
-    walk(&mut g, Runner, |g, m| {
-        if g.side != Runner {
-            return None;
-        }
-        let window = g.window()?;
-        if run::combined_movement(g) {
-            // A combined stop always offers movement. Count only stops
-            // exposing a useful paid choice as in the original test.
-            let paid = m
-                .iter()
-                .filter(|a| !matches!(a, Action::Encounter(Choice::JackOut)))
-                .cloned()
-                .collect::<Vec<_>>();
-            if !priority::smart_stop(g, Runner, window, &paid) {
-                return None;
-            }
-        }
-        windows.push(window);
-        (window == "movement")
+    let windows = walk(&mut g, Runner, |g, m| {
+        (g.side == Runner && g.window() == Some("movement") && !run::combined_movement(g))
             .then(|| {
                 m.iter()
                     .find(|a| matches!(a,Action::Ability{uid,index:1} if *uid==source))

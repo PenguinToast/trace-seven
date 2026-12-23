@@ -12,6 +12,7 @@ use trace7_live::manual::{
 use trace7_rules::{Deck, Game, PrintId, mission::Mission, setup::Setup};
 
 mod controls;
+mod timing;
 use controls::Control;
 
 #[derive(Deserialize)]
@@ -263,6 +264,10 @@ fn independent_traces() -> TestResult {
     }
     let mut buffer = Vec::new();
     for line in io::stdin().lock().lines() {
+        if mode == "--timing" {
+            timing::compare(&line?, &mut out)?;
+            continue;
+        }
         let case: Case = serde_json::from_str(&line?)?;
         let steps = case.choices.len() + 1;
         buffer.clear();

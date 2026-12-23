@@ -13,6 +13,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         triggers:&[on(Event::Rezzed,Effect::Corp(CorpEffect::ChangePower(1))),
                    on(Event::ScoredFromServer,Effect::Corp(CorpEffect::ChangePower(1))),
                    on(Event::StolenFromServer,Effect::Corp(CorpEffect::ChangePower(1)))],
+        reactions:&[
+            Reaction::fixed(Event::Rezzed),
+            Reaction::fixed(Event::ScoredFromServer),
+            Reaction::fixed(Event::StolenFromServer),
+        ],
         abilities:&[action(Cost::SelectPayment,&[selection(Selection::ProtectCopies(1))], |_|Offer {
             cost:Some(crate::ability::Text::Nested("Spend {0}","{0} power counter",Some(1))),
             detail:Some(Key("The Runner can’t steal or trash copies of this card for the rest of the run.")),
@@ -87,6 +92,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::FirstAgenda,
                 Effect::Corp(CorpEffect::ChangePower(1)),
             )],
+            reactions: &[Reaction::fixed(Event::FirstAgenda)],
             abilities: &[
                 action(Cost::Power(1), &[Effect::Corp(CorpEffect::EndRun)], |_| {
                     Offer {

@@ -34,6 +34,7 @@ const checks = [
   ['coverage/report.mjs', '--observed', '--check', '--verify-maps', '--by-suite'],
   ['coverage.mjs', '--summary', '--require-all'],
   ['rules/causes.mjs'],
+  ['rules/timing.mjs'],
   ['rules/check.mjs', '--all-fields', '--extended'],
   ['rules/sweep.mjs'],
   ['heist/check.mjs'],
