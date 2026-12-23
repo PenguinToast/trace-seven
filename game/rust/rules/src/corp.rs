@@ -374,6 +374,13 @@ impl Game {
             }
         }
     }
+    /// An uninstalled encounter face has active subroutines (CR 9.1.8h),
+    /// but only an installed Corp card can be rezzed (CR 8.1.1, 8.1.3).
+    pub fn can_derez(&self, uid: Uid) -> bool {
+        self.corp_targets()
+            .any(|p| p.uid == uid && p.rezzed && !p.fixed_installation())
+    }
+
     pub(crate) fn derez(&mut self, uid: Uid) -> Result<()> {
         self.derez_by(Corp, uid)
     }
@@ -393,10 +400,10 @@ impl Game {
         uid: Uid,
         lock: Option<Source>,
     ) -> Result<()> {
-        let p = self
-            .piece_mut(uid)
-            .filter(|p| p.rezzed && !p.fixed_installation())
-            .ok_or("Missing derez target")?;
+        if !self.can_derez(uid) {
+            return Err("Missing derez target");
+        }
+        let p = self.piece_mut(uid).ok_or("Missing derez target")?;
         p.rezzed = false;
         p.faceup = false;
         p.remember_installation();

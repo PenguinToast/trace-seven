@@ -127,8 +127,8 @@ fn only_accesses_of_a_visible_slot_share_its_handle_with_the_board() {
         let observation = g.observe(Runner, &menu).unwrap();
         let board = crate::view::view(&g, Runner, &menu);
         let focus = observation.focus.unwrap();
-        assert_eq!(board["focus"]["uid"], focus.uid);
         if rooted {
+            assert_eq!(board["focus"]["uid"], focus.uid);
             let slot = &observation
                 .servers
                 .iter()
@@ -138,6 +138,9 @@ fn only_accesses_of_a_visible_slot_share_its_handle_with_the_board() {
             assert_eq!(slot.uid, focus.uid);
             assert!(slot.id.is_none());
         } else {
+            assert_eq!(focus.uid, "seen-0");
+            assert_eq!(observation.accessing.unwrap().uid, focus.uid);
+            assert_ne!(focus.uid, g.uid(g.accessed_card().unwrap()));
             assert!(
                 observation
                     .corp

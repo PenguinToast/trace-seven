@@ -365,10 +365,7 @@ impl Match {
         {
             view["unavailable"] = hints;
         }
-        if side == Side::Runner {
-            board::mask_access(&mut view);
-        }
-        view
+        board::for_seat(side, view)
     }
 
     fn snapshot(&self, game: &ManualMatch, point: &Point, side: Side) -> Value {
@@ -696,7 +693,7 @@ pub(super) async fn handle(
             let (game, point) = m.retired_heist(tx).await?;
             if op == "watch" {
                 m.check_recording()?;
-                return Ok(reply(m.paused_heist(&game, &point)));
+                return m.paused_heist(&game, &point).map(reply);
             }
             // There are no executable choices at a retired head. A stamped
             // concession may append a terminal step through the normal path.

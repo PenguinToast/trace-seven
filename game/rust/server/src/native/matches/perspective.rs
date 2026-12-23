@@ -362,7 +362,12 @@ pub(super) fn with_history(
     }
     let full = match perspective {
         "corp" | "runner" => {
-            let mut seat = if perspective == "corp" { corp } else { runner }.clone();
+            let (side, source) = if perspective == "corp" {
+                (super::Side::Corp, corp)
+            } else {
+                (super::Side::Runner, runner)
+            };
+            let mut seat = source.clone();
             seat["actions"] = json!([]);
             // Following a seat, even with both players' permission, does
             // not grant access to its uncommitted or interrupted answer.
@@ -370,10 +375,7 @@ pub(super) fn with_history(
             fields.remove("earlyChoice");
             fields.remove("movementChoice");
             fields.remove("interchangeable");
-            if perspective == "runner" {
-                super::board::mask_access(&mut seat);
-            }
-            return Ok(seat);
+            return Ok(super::board::for_seat(side, seat));
         }
         "public" => false,
         "omni" => true,

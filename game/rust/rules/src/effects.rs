@@ -1054,6 +1054,9 @@ impl Game {
             if self.is_finished() {
                 return Ok(());
             }
+            if self.run.as_ref().is_some_and(run::Run::forced_encounter) {
+                self.retire_lost_encounters();
+            }
             // An empty remote is destroyed before a triggered effect can
             // offer it as a target. A replacement reserves its server
             // through both discount allocation and source selection.
@@ -2473,7 +2476,7 @@ impl Game {
                 }
             }
             Effect::DerezTarget(uid) => {
-                if self.piece(uid).is_some_and(|p| p.rezzed) {
+                if self.can_derez(uid) {
                     self.derez_by(owner, uid)?;
                 }
             }

@@ -362,7 +362,7 @@ pub(crate) fn bypassed(g: &mut Game) -> Result<()> {
         .run
         .as_ref()
         .and_then(|r| r.ice)
-        .filter(|&id| g.piece(id).is_some_and(|p| p.rezzed))
+        .filter(|&id| g.can_derez(id))
     {
         pending.extend(
             active(g).filter_map(|p| Trigger::new(g, p, Event::BypassedRezzedIce, Some(uid))),

@@ -361,6 +361,12 @@ impl<'a> Seat<'a> {
                 _ => (),
             }
         }
+        if a.encounter().is_some_and(Encounter::requires_derez)
+            && let Some(ice) = self.game.run.as_ref().and_then(|r| r.ice)
+            && !self.game.can_derez(ice)
+        {
+            return Some(msg("No eligible ice"));
+        }
         match a.encounter() {
             Some(Encounter::BreakExcept) => {
                 let ice = self.encountered_ice()?;
@@ -444,7 +450,7 @@ impl<'a> Seat<'a> {
                     return Some(reason);
                 }
             }
-            Some(Encounter::TrashToDerez { .. }) => {}
+            Some(Encounter::DerezForPower { .. }) => {}
             Some(Encounter::DerezAfterFullBreak) => {
                 if !self.game.all_subroutines_broken() {
                     return Some(msg("Break all subroutines"));

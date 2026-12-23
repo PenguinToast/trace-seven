@@ -697,6 +697,14 @@ pub enum Occurrence {
         card: Source,
         paid: i16,
     },
+    /// Committed X compared with the ice after all costs resolved. This
+    /// can be zero, and spending a trashed card's counters is no longer
+    /// observable as a change to an installed counter balance.
+    PowerCheck {
+        target: Source,
+        spent: i16,
+        met: bool,
+    },
     Derezzed {
         card: Source,
         by: Side,

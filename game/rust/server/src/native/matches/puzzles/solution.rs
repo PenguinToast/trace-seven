@@ -423,7 +423,7 @@ fn frame(
     log_tail(&mut view, messages, count);
     Ok(playback::Position {
         rev,
-        view: playback::compact(view)?,
+        view: playback::compact(board::for_seat(side, view))?,
         at: None,
         movement: playback_move(movement),
         label,

@@ -71,6 +71,122 @@ fn temporary_ice_checks_breaker_restrictions_on_the_encountered_copy() {
     assert!(full(&g.actions(), central).is_none());
 }
 
+fn access_chrysalis(g: &mut Game) -> Uid {
+    let card = g.create_copy(id("chrysalis").unwrap()).unwrap();
+    let original = card.uid;
+    g.corp.deck.insert(0, card);
+    approach(g, "rd");
+    drive(
+        g,
+        |g| at(g, Window::EncounterIce) && g.side == Runner,
+        |_, m| prefer(m, Answer(true)),
+    );
+    let face = g.run.as_ref().unwrap().ice.unwrap();
+    assert_ne!(face, original);
+    assert_eq!(piece(g, face).id, piece(g, original).id);
+    face
+}
+
+#[test]
+fn baklan_pays_and_takes_the_tag_but_an_accessed_chrysalis_still_fires() {
+    use crate::Occurrence::{Derezzed, PowerCheck};
+    let mut g = table();
+    grip(&mut g, 3);
+    let tool = rig(&mut g, "baklan_bochkin");
+    rig(&mut g, "keros_mcintyre");
+    let face = access_chrysalis(&mut g);
+    let original = g.corp.deck[0].uid;
+    let before = g.runner.credits;
+    g.piece_mut(tool).unwrap().power = 4;
+    g.begin_recording();
+    activate(&mut g, tool);
+    let mut g = super::super::ice_rows::restore(&g);
+    let action = Action::Runner(runner::Choice::Amount(4));
+    assert!(g.actions().contains(&action));
+    let observation = g.observe(Runner, &g.actions()).unwrap();
+    let offer = observation
+        .offers
+        .iter()
+        .find(|o| o.amount == Some(4))
+        .unwrap();
+    assert_eq!(
+        offer.interaction,
+        Some(crate::observation::Interaction::Derez { effective: false })
+    );
+    assert_eq!(
+        view::action(&g, &action)["labelMessage"]["args"]["1"]["key"],
+        "No derez"
+    );
+    g.begin_recording();
+    g.apply(action).unwrap();
+    assert!(has(&g.runner.discard, tool));
+    assert_eq!((g.runner.credits, g.runner.tags), (before, 1));
+    assert!(at(&g, Window::EncounterIce));
+    assert_eq!(g.run.as_ref().unwrap().ice, Some(face));
+    assert!(g.activity().events.iter().any(|e| matches!(e.fact,
+        PowerCheck { target, spent: 4, met: false } if target.uid == face)));
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, Derezzed { .. }))
+    );
+    pass(&mut g);
+    assert_eq!(g.runner.hand.len(), 1);
+    assert_eq!(g.corp.deck[0].uid, original);
+}
+
+#[test]
+fn derez_only_abilities_require_an_installed_target_even_after_a_full_break() {
+    for installed in [false, true] {
+        let mut g = table();
+        let flashbang = rig(&mut g, "flashbang");
+        let crescentus = rig(&mut g, "crescentus");
+        let golden = rig(&mut g, "golden");
+        let ice = if installed {
+            let ice = rez(&mut g, "chrysalis", "rd");
+            encounter(&mut g, ice);
+            ice
+        } else {
+            access_chrysalis(&mut g)
+        };
+        g.run
+            .as_mut()
+            .unwrap()
+            .breaks
+            .strengthen(flashbang, 2)
+            .unwrap();
+        assert_eq!(ability(&g, flashbang).is_some(), installed);
+        let plan = full(&g.actions(), golden).unwrap();
+        g.apply(plan).unwrap();
+        let mut g = super::super::ice_rows::restore(&g);
+        assert!(g.fully_broken_by(golden, trace7_cards::Class::Sentry));
+        assert_eq!(ability(&g, golden).is_some(), installed);
+        assert_eq!(ability(&g, crescentus).is_some(), installed);
+        if installed {
+            activate(&mut g, golden);
+            assert!(has(&g.runner.hand, golden));
+            assert!(!piece(&g, ice).rezzed);
+        } else {
+            assert!(g.derez_by(Runner, ice).is_err());
+            assert!(at(&g, Window::EncounterIce));
+        }
+    }
+}
+
+#[test]
+fn capybara_does_not_offer_to_derez_an_accessed_chrysalis_on_bypass() {
+    let mut g = table();
+    let capybara = rig(&mut g, "capybara");
+    let bypass = rig(&mut g, "logic_bomb");
+    grip(&mut g, 3);
+    access_chrysalis(&mut g);
+    activate(&mut g, bypass);
+    drive(&mut g, done, |_, menu| prefer(menu, Answer(true)));
+    assert!(has(&g.rig, capybara));
+    assert_eq!(g.runner.hand.len(), 3);
+}
+
 #[test]
 fn accessing_archangel_permits_leech_but_not_datasucker() {
     let mut g = table();

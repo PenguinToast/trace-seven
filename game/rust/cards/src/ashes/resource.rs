@@ -42,9 +42,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::fixed(Event::FirstEncounterThisRun)],
             abilities: &[encounter(
                 Cost::Pay(0),
-                Encounter::TrashToDerez {
+                Encounter::DerezForPower {
                     prompt: "Spend how many power counters? Trash Baklan and take 1 tag either way.",
-                    tags: 1,
+                    cost: &[Effect::TrashSourceAsCost],
+                    after: &[Effect::Tag(1)],
                 },
                 |_| {
                     use crate::ability::Text;

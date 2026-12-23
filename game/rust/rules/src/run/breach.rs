@@ -795,7 +795,7 @@ fn release_access(g: &mut Game, uid: Uid) -> Result<()> {
             run.prior_access = None;
         }
         run.prevent_steal = false;
-        run.open(Window::Breach);
+        run.resume_breach();
     }
     Ok(())
 }

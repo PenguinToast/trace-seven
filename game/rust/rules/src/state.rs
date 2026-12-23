@@ -1134,6 +1134,13 @@ impl Game {
         for card in &mut deck {
             self.rotate(card);
         }
+        if seat == Side::Corp
+            && let Some(run) = &mut self.run
+        {
+            // A shuffle creates new R&D objects. Keep the breach quota,
+            // but no prior access can exclude one of the new candidates.
+            run.returned_to_rd(&deck);
+        }
         self.player_mut(seat).deck = deck;
     }
     pub(crate) fn shuffle_except(&mut self, seat: Side, keep: usize) {

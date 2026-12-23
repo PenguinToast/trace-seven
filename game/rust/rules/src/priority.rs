@@ -520,7 +520,11 @@ fn can_remove(g: &Game, ice: &Piece) -> bool {
         let Some(d) = definition(p.id) else { continue };
         for &rule in d.timing.ice_removal {
             match rule {
-                DerezPerPower => threshold = threshold.max(Some(p.power)),
+                DerezPerPower => {
+                    if g.can_derez(ice.uid) {
+                        threshold = threshold.max(Some(p.power));
+                    }
+                }
                 ReducePerVirus => reduction += i32::from(g.viruses(p)),
                 ReducePerStealth { subtype, amount } => {
                     if g.ice_has_type(ice, subtype) {

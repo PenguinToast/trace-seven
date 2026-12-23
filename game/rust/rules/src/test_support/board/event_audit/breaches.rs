@@ -84,6 +84,48 @@ fn deep_dive_can_stop_after_one_of_two_identical_agendas() {
     assert_eq!(b.game.runner.clicks, 3);
 }
 
+#[test]
+fn deep_dive_ends_the_encounter_when_faceup_ice_moves_with_the_same_handle() {
+    let mut b = opening();
+    let crew = install(&mut b, "arruaceiras_crew", "");
+    start(&mut b, Runner);
+    b.game.runner.clicks += 3;
+    centrals(&mut b);
+    hand(&mut b, "diesel");
+    hand(&mut b, "sure_gamble");
+    let agenda = top(&mut b, "project_atlas");
+    let ice = top(&mut b, "chrysalis");
+    launch(&mut b, "deep_dive");
+    b.hold(Runner, "encounter-ice");
+    exact(&mut b, Action::Select(ice));
+    assert!(b.game.is_set_aside_from_rd(ice) && piece(&b, ice).faceup);
+    let original = b.game.uid(ice);
+    let credits = b.game.runner.credits;
+    let grip = hand_ids(&b.game.runner.hand);
+    for index in [0, 1] {
+        exact(&mut b, Action::Ability { uid: crew, index });
+    }
+    assert!(has(&b.game.corp.discard, ice));
+    assert_eq!(b.game.uid(ice), original);
+    assert!(b.game.accessed_card().is_none());
+    assert!(
+        b.game
+            .run
+            .as_ref()
+            .is_none_or(|r| r.temporary_ice().is_none())
+    );
+    until(&mut b, |b| b.game.run.is_none());
+    assert_eq!(hand_ids(&b.game.runner.hand), grip);
+    assert_eq!(b.game.runner.credits, credits - 2);
+    assert!(b.game.actions().contains(&Action::Answer(false)));
+    let clicks = b.game.runner.clicks;
+    exact(&mut b, Action::Select(agenda));
+    exact(&mut b, Action::Encounter(crate::run::Choice::Steal));
+    assert_eq!(b.game.runner.clicks, clicks - 1);
+    assert!(has(&b.game.runner.scored, agenda));
+    assert!(has(&b.game.corp.discard, ice));
+}
+
 fn dive(print: &str) -> (Board, Uid, Uid) {
     let mut b = runner();
     b.game.runner.clicks += 3;

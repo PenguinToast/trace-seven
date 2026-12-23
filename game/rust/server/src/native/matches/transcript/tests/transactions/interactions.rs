@@ -61,6 +61,67 @@ fn prices(t: &Table, seat: usize) -> Vec<&Value> {
 }
 
 #[test]
+fn power_spend_and_derez_result_share_the_original_action_across_reconnect() {
+    fn rd_ice(view: &Value) -> &Value {
+        let server = view["servers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "rd")
+            .unwrap();
+        &server["ice"][0]
+    }
+
+    for spent in [0, 4] {
+        let mut t = position(
+            json!([{"id":"rd","ice":[{"id":"palisade","rezzed":true}]}]),
+            json!([{"id":"baklan_bochkin","counters":{"power":4}}]),
+        );
+        let tool = t.game.trusted_game().rig[0].uid;
+        t.step(Action::Run("rd".into()));
+        t.choose(|a| matches!(a, Action::Ability { uid, .. } if *uid == tool));
+        let prompt = t.frames.len() - 1;
+        t.step(Action::Runner(trace7_rules::runner::Choice::Amount(spent)));
+        for viewer in ["runner", "corp", "public", "omni"] {
+            // Use this viewer's slot after the puzzle has adopted its
+            // authenticated match binding, while the ice is still rezzed.
+            let before = t.frames[prompt].view(viewer);
+            let handle = rd_ice(&before)["uid"].as_str().unwrap();
+            assert_eq!(before["run"]["ice"], handle, "{viewer}");
+            let v = t.frames.last().unwrap().view(viewer);
+            assert_eq!(rd_ice(&v)["uid"], handle, "{viewer}");
+            assert_eq!(rd_ice(&v)["rezzed"] == true, spent == 0, "{viewer}");
+            let lines = v["logMessages"].as_array().unwrap();
+            let outcomes: Vec<_> = lines
+                .iter()
+                .filter(|line| line["message"]["args"]["0"]["key"] == "Runner spends {counter}")
+                .collect();
+            assert_eq!(outcomes.len(), 1, "{viewer}: {lines:?}");
+            let args = &outcomes[0]["message"]["args"];
+            assert_eq!(args["0"]["args"]["counter"]["args"]["n"], spent);
+            assert_eq!(
+                args["1"],
+                view::printed_title(id("baklan_bochkin").unwrap())
+            );
+            let receipts = v["boardReceipts"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|r| r["kind"] == "derez")
+                .collect::<Vec<_>>();
+            if spent == 0 {
+                assert_eq!(args["2"]["key"], "No derez");
+                assert!(receipts.is_empty());
+            } else {
+                assert_eq!(args["2"]["key"], "Derezzed {card}");
+                assert_eq!(receipts.len(), 1);
+                assert_eq!(receipts[0]["uid"], handle, "{viewer}");
+            }
+        }
+    }
+}
+
+#[test]
 fn echo_counts_its_own_rez_and_survives_the_extra_cost_on_bloops_public_receipt() {
     let mut t = position(
         json!([{"id":"rd","ice":[{"id":"echo","rezzed":false}]},{"id":"hq","ice":[{"id":"bloop","rezzed":false}]}]),

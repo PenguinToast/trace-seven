@@ -75,6 +75,22 @@ fn click_message(n: u16) -> Value {
     json!({"key":key,"args":{"n":n}})
 }
 
+fn power_check(spent: i16, source: Option<PrintId>, derezzed: Option<Source>) -> Value {
+    let key = if spent == 1 {
+        "{n} power counter"
+    } else {
+        "{n} power counters"
+    };
+    let counter = json!({"key": key, "args": {"n": spent}});
+    let mut parts = vec![json!({"key": "Runner spends {counter}", "args": {"counter": counter}})];
+    parts.extend(source.map(printed_title));
+    parts.push(match derezzed {
+        Some(card) => json!({"key": "Derezzed {card}", "args": {"card": title(card)}}),
+        None => language::msg("No derez"),
+    });
+    join(parts)
+}
+
 fn click_change(side: Side, amount: i16, spent: bool, next: bool, title: Option<Value>) -> Value {
     let verb = if spent {
         "spends"
@@ -1731,6 +1747,17 @@ fn fact(
             }
             (line, event)
         }
+        Fact::PowerCheck { met: true, .. } => return, // Announced by the resulting derez.
+        Fact::PowerCheck {
+            spent, met: false, ..
+        } => (
+            row(
+                "other",
+                Some(Side::Runner),
+                power_check(*spent, origin, None),
+            ),
+            json!({"kind":"effect","type":"board"}),
+        ),
         Fact::Rezzed { card, .. } | Fact::Derezzed { card, .. } => {
             // The flip itself discloses the installed slot and print.
             let (verb, side, message) = match &entry.fact {
@@ -1759,7 +1786,20 @@ fn fact(
             } else {
                 "other"
             };
-            let mut message = attributed(message, via);
+            let mut message = if verb == "derez"
+                && let Some(parent) = w.parent_of(entry)
+                && parent.origin == entry.origin
+                && let Fact::PowerCheck {
+                    target,
+                    spent,
+                    met: true,
+                } = parent.fact
+                && target == *card
+            {
+                power_check(spent, via, Some(*card))
+            } else {
+                attributed(message, via)
+            };
             if let Fact::Derezzed {
                 lock: Some(source), ..
             } = &entry.fact

@@ -277,15 +277,27 @@ pub enum Encounter {
     Derez(crate::Class),
     ReturnAfterFullBreak(crate::Class),
     DerezAfterFullBreak,
-    TrashToDerez {
+    /// Choose X against the current strength. Costs resolve before checking
+    /// the ice again. The final instructions apply regardless of success.
+    DerezForPower {
         #[serde(skip)]
         prompt: &'static str,
-        tags: u8,
+        cost: &'static [Effect],
+        after: &'static [Effect],
     },
     WeakenIfStrong(i16),
 }
 
 impl Encounter {
+    /// Only interactions whose entire payoff is a derez require an
+    /// eligible ice up front. Other instructions can still take effect.
+    pub fn requires_derez(self) -> bool {
+        matches!(
+            self,
+            Self::Derez(_) | Self::ReturnAfterFullBreak(_) | Self::DerezAfterFullBreak
+        )
+    }
+
     /// Number of rows selected per activation when the ability permits
     /// choosing subroutines directly. Sweeps have no selection.
     pub fn break_limit(self) -> Option<crate::ice::BreakLimit> {

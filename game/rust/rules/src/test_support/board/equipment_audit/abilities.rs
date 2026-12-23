@@ -276,6 +276,28 @@ fn combined_modes_are_distinct_and_keep_hosted_targets_on_the_correct_copy() {
     assert!(has(&b.game.runner.hand, other));
 }
 
+fn check_power_offer(b: &Board, spent: i16, effective: bool) {
+    let observation = b.game.observe(Runner, &b.game.actions()).unwrap();
+    let offer = observation
+        .offers
+        .iter()
+        .find(|o| o.amount == Some(i64::from(spent)))
+        .unwrap();
+    assert_eq!(
+        offer.interaction,
+        Some(crate::observation::Interaction::Derez { effective })
+    );
+    let row = b
+        .offers()
+        .into_iter()
+        .find(|row| row["mode"] == spent)
+        .unwrap();
+    assert_eq!(
+        row["labelMessage"]["args"]["1"]["key"],
+        if effective { "Derez" } else { "No derez" }
+    );
+}
+
 // Resources:552
 #[test]
 fn the_crew_weakens_palisade_for_baklan_and_keros_collects_on_derez() {
@@ -291,9 +313,79 @@ fn the_crew_weakens_palisade_for_baklan_and_keros_collects_on_derez() {
     assert_eq!(run::strength(&b.game, ice), Some(0));
     assert_eq!(b.game.runner.tags, 1);
     activate(&mut b, baklan);
+    check_power_offer(&b, 0, true);
     choose_action(&mut b, Action::Runner(runner::Choice::Amount(0)));
     assert!(!piece(&b, ice).rezzed);
     assert!(has(&b.game.runner.discard, baklan));
     assert_eq!(b.game.runner.tags, 2);
     assert_eq!(b.game.runner.credits, 32);
+}
+
+#[test]
+fn baklan_waits_for_the_heap_replacement_then_checks_power_before_derez_reactions_and_tags() {
+    use crate::Occurrence::{Credits, Derezzed, PowerCheck, Tags, Trash};
+
+    for (spent, met) in [(0, false), (2, false), (3, true), (4, true)] {
+        let mut b = board();
+        set_identity(&mut b, "skorpios_defense_systems_persuasive_power");
+        let source = rig(&mut b, "baklan_bochkin");
+        let keros = rig(&mut b, "keros_mcintyre");
+        let ice = live(&mut b, "ice_wall", "rd");
+        active(&mut b, Runner);
+        ice_rows::encounter(&mut b.game, ice);
+        edit(&mut b, ice).advancement = 2;
+        edit(&mut b, source).power = 4;
+        assert_eq!(run::strength(&b.game, ice), Some(3));
+        let before = b.game.runner.credits;
+        let tool = crate::Source::from(piece(&b, source));
+        let target = crate::Source::from(piece(&b, ice));
+        activate(&mut b, source);
+        check_power_offer(&b, spent, met);
+        choose_action(&mut b, Action::Runner(runner::Choice::Amount(spent)));
+        assert!(b.game.actions().contains(&Action::Select(source)));
+        assert!(piece(&b, ice).rezzed);
+        assert_eq!((b.game.runner.credits, b.game.runner.tags), (before, 0));
+        let first = &b.game.activity().events;
+        assert!(
+            !first
+                .iter()
+                .any(|e| matches!(e.fact, PowerCheck { .. } | Derezzed { .. } | Tags { .. }))
+        );
+        let cost = first
+            .iter()
+            .find(|e| matches!(e.fact, Trash { card, .. } if card == tool))
+            .unwrap()
+            .origin;
+        assert_eq!(cost.cause.source(), Some(tool));
+
+        // The cost can remove the source before its instruction resumes.
+        let mut b = b.reopen();
+        choose_action(&mut b, Action::Select(source));
+        assert!(has(&b.game.runner.removed, source));
+        assert_eq!(piece(&b, ice).rezzed, !met);
+        assert_eq!(b.game.runner.tags, 1);
+        assert_eq!(b.game.runner.credits, before + if met { 2 } else { 0 });
+        let mut events = b.game.activity().events.iter().filter(|e| {
+            matches!(
+                e.fact,
+                PowerCheck { .. } | Derezzed { .. } | Credits(_) | Tags { .. }
+            )
+        });
+        let check = events.next().unwrap();
+        assert_eq!(check.origin, cost);
+        assert_eq!(check.fact, PowerCheck { target, spent, met });
+        if met {
+            let derez = events.next().unwrap();
+            assert!(matches!(derez.fact, Derezzed { card, by: Runner, .. } if card == target));
+            assert_eq!(derez.parent, Some(check.id));
+            assert_eq!(derez.origin, cost);
+            let gain = events.next().unwrap();
+            assert!(matches!(gain.fact, Credits(t) if t.delta == 2));
+            assert_eq!(gain.origin.cause.source().unwrap().uid, keros);
+        }
+        let tag = events.next().unwrap();
+        assert!(matches!(tag.fact, Tags { delta: 1, .. }));
+        assert_eq!(tag.origin, cost);
+        assert!(events.next().is_none());
+    }
 }

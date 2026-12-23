@@ -556,7 +556,9 @@ pub(crate) fn rank_subroutine(g: &mut Game, index: usize) -> Result<()> {
 }
 
 pub(super) fn fire(g: &mut Game) -> Result<()> {
-    let (uid, _) = ice(g)?;
+    // A removed encounter copy no longer has a face to look up. Keep
+    // its encounter ID until this window closes, without firing its rows.
+    let uid = active(g)?.ice.ok_or("Missing ice")?;
     // A replacement can trash the ice whose subroutine is resolving.
     // Temporary ice has an encounter but never enters an installed zone.
     let rezzed = g

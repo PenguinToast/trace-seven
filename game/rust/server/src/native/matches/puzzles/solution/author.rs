@@ -112,7 +112,7 @@ fn seat(g: &ManualMatch, side: Side, timing: &Timing) -> Result<Value> {
         v["archivesQuote"] = archives_quote(g, side).into();
     }
     board::omit_nulls(&mut v);
-    Ok(v)
+    Ok(board::for_seat(side, v))
 }
 fn state(menu: &Menu<'_>, solver: Side, index: Option<usize>) -> Value {
     let actor = &menu.seat;
@@ -514,6 +514,45 @@ mod tests {
     mod typed;
     use super::*;
     use trace7_live::manual::{CURRENT_CARD_POOL, CURRENT_TIMING};
+
+    #[test]
+    fn solver_playback_and_editor_use_the_same_anonymous_access_as_the_policy() {
+        for server in ["hq", "rd"] {
+            let game = board::central_access(server);
+            let side = Side::Runner;
+            let trusted = board::view(&game, side);
+            let raw = trusted["focus"]["uid"].as_str().unwrap();
+            let observed = game.observation(side).unwrap().focus.unwrap();
+            let preview = seat(&game, side, &Timing::manual()).unwrap();
+            let demo = super::super::frame(
+                &game,
+                side,
+                1,
+                json!({"kind":"pass"}),
+                String::new(),
+                &[],
+                0,
+            )
+            .unwrap();
+            assert!(preview["actions"][0]["key"].is_string());
+            for view in [&preview, &demo.view] {
+                assert!(!view.to_string().contains(raw));
+                let hand = &view["corp"]["hand"];
+                if server == "hq" {
+                    assert_eq!(hand[0]["uid"], observed.uid);
+                    assert_eq!(hand[0]["id"], "bellona");
+                    assert_eq!(hand[1], json!({"uid":"hidden-1"}));
+                    assert_eq!(hand[2], json!({"uid":"hidden-2"}));
+                }
+            }
+            assert_eq!(preview["focus"]["uid"], observed.uid);
+            // The author's unrestricted editor still owns the full position.
+            let editor = both(&game).unwrap();
+            let owner = board::view(&game, Side::Corp);
+            assert_eq!(editor["corp"]["hand"], owner["corp"]["hand"]);
+            assert_eq!(editor["focus"]["uid"], raw);
+        }
+    }
 
     fn opponent_opening() -> Value {
         json!({

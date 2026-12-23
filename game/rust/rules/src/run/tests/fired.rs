@@ -670,6 +670,200 @@ fn an_access_encounter_never_mints_a_public_link_to_the_card_in_rd() {
 }
 
 #[test]
+fn trashing_accessed_ice_moves_its_exact_card_once_and_keeps_the_paid_window() {
+    use crate::{Location, Occurrence};
+
+    for (site, from) in [("hq", Location::Hand), ("rd", Location::Deck)] {
+        let mut g = table();
+        let crew = install(&mut g, "arruaceiras_crew");
+        let grip = g.runner.hand.len();
+        let money = g.runner.credits;
+        let pile = if site == "hq" {
+            &mut g.corp.hand
+        } else {
+            &mut g.corp.deck
+        };
+        for p in pile.iter_mut() {
+            p.id = id("chrysalis").unwrap();
+        }
+        let before: Vec<_> = pile.iter().map(crate::Source::from).collect();
+        g.apply(Action::Run(site.into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let physical = g.accessed_card().unwrap();
+        let echo = active(&g).unwrap().temporary_ice().unwrap().uid;
+        assert_ne!(physical, echo);
+        g.apply(Action::Ability {
+            uid: crew,
+            index: 0,
+        })
+        .unwrap();
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(Action::Ability {
+            uid: crew,
+            index: 1,
+        })
+        .unwrap();
+        let run = active(&g).unwrap();
+        assert_eq!(run.phase, Window::Displaced);
+        assert!(run.temporary_ice().is_none() && g.accessed_card().is_none());
+        assert_eq!(g.runner.credits, money - 2);
+        assert_eq!(g.runner.discard.last().unwrap().uid, crew);
+        let [trashed] = g.corp.discard.as_slice() else {
+            panic!("expected one trash")
+        };
+        assert_eq!(trashed.uid, physical);
+        assert!(trashed.faceup);
+        let pile = if site == "hq" {
+            &g.corp.hand
+        } else {
+            &g.corp.deck
+        };
+        assert!(
+            before
+                .iter()
+                .filter(|p| p.uid != physical)
+                .copied()
+                .eq(pile.iter().map(crate::Source::from))
+        );
+        let events = &g.activity().events;
+        assert!(events.iter().any(|e| matches!(&e.fact,
+            Occurrence::Trash { card, from: zone, by: Some(Runner), .. }
+            if card.uid == physical && zone == &from && card.handle != trashed.handle)));
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e.fact, Occurrence::AccessEnded))
+                .count(),
+            1
+        );
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(Continue).unwrap();
+        assert_eq!(active(&g).unwrap().phase, Window::Displaced);
+        g.apply(Continue).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.runner.hand.len(), grip);
+        assert!(!g.activity().events.iter().any(|e| matches!(
+            e.fact,
+            Occurrence::AccessEnded | Occurrence::Trash { .. } | Occurrence::Damage { .. }
+        )));
+    }
+}
+
+#[test]
+fn a_cost_interrupt_does_not_retarget_a_forced_encounter_or_consume_the_next_access() {
+    let mut g = table();
+    g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+    let crew = install(&mut g, "arruaceiras_crew");
+    g.corp.deck[0].id = id("chrysalis").unwrap();
+    let first = g.corp.deck[0].uid;
+    let next = g.corp.deck[1].uid;
+    g.central_extra_access = 1;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Action::Ability {
+        uid: crew,
+        index: 0,
+    })
+    .unwrap();
+    let credits = g.runner.credits;
+    g.apply(Action::Ability {
+        uid: crew,
+        index: 1,
+    })
+    .unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.accessed_card(), Some(first));
+    assert!(g.corp.discard.is_empty());
+    assert_eq!(g.runner.credits, credits - 2);
+    for answer in [Action::Answer(false), Action::Select(crew)] {
+        let mut g = restore(&g);
+        g.apply(answer).unwrap();
+        assert_eq!(g.corp.discard[0].uid, first);
+        assert_eq!(g.runner.credits, credits - 2);
+        assert!(g.trashed_corp_this_turn);
+        let mut g = restore(&g);
+        pass(&mut g, Window::Access);
+        assert_eq!(g.accessed_card(), Some(next));
+        assert_eq!(active(&g).unwrap().index, 2);
+    }
+}
+
+#[test]
+fn drawing_or_protecting_the_original_never_trashes_another_copy() {
+    let mut g = table();
+    for p in &mut g.corp.deck[..2] {
+        p.id = id("chrysalis").unwrap();
+    }
+    let original = g.corp.deck[0].uid;
+    let next = g.corp.deck[1].uid;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    current(&mut g).unwrap().locked = true;
+    g.trash_encountered_ice().unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+    assert_eq!(g.accessed_card(), Some(original));
+    current(&mut g).unwrap().locked = false;
+    g.draw(Corp, 1).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    assert!(active(&g).unwrap().temporary_ice().is_none());
+    assert!(g.accessed_card().is_none());
+    g.trash_encountered_ice().unwrap();
+    assert_eq!(g.corp.hand.last().unwrap().uid, original);
+    assert_eq!(g.corp.deck[0].uid, next);
+    assert!(!g.trashed_corp_this_turn && g.corp.discard.is_empty());
+}
+
+#[test]
+fn shuffling_during_a_forced_encounter_only_reopens_the_ice_for_a_new_access() {
+    let mut g = table();
+    let doctor = install(&mut g, "spin_doctor");
+    let crew = install(&mut g, "arruaceiras_crew");
+    // Force the same print and physical copy to remain on top after the
+    // shuffle. Its old encounter and its new access must still be distinct.
+    g.corp.deck.truncate(1);
+    g.corp.deck[0].id = id("chrysalis").unwrap();
+    let original = crate::Source::from(&g.corp.deck[0]);
+    g.central_extra_access = 1;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let old_face = active(&g).unwrap().ice.unwrap();
+    g.apply(Action::Ability {
+        uid: crew,
+        index: 0,
+    })
+    .unwrap();
+    let trash = Action::Ability {
+        uid: crew,
+        index: 1,
+    };
+    assert!(g.actions().contains(&trash));
+    g.apply(Continue).unwrap();
+    g.apply(Action::Ability {
+        uid: doctor,
+        index: 0,
+    })
+    .unwrap();
+    if g.corp.deck[0].handle == original.handle {
+        g.apply(Continue).unwrap();
+    }
+    let mut g = restore(&g);
+    assert_ne!(g.corp.deck[0].handle, original.handle);
+    assert!(g.piece(old_face).is_none() && g.accessed_card().is_none());
+    assert_eq!(active(&g).unwrap().phase, Window::Displaced);
+    assert!(!g.actions().contains(&trash));
+    let grip = g.runner.hand.len();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(g.runner.hand.len(), grip);
+    assert_eq!(active(&g).unwrap().index, 2);
+    assert_ne!(active(&g).unwrap().ice, Some(old_face));
+    assert_eq!(g.accessed_card(), Some(original.uid));
+    assert!(!g.actions().contains(&trash));
+}
+
+#[test]
 fn a_nested_encounter_resumes_the_outer_rows_without_recording_a_pass() {
     let mut g = table();
     let target = install(&mut g, "bandwidth");

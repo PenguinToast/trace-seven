@@ -488,10 +488,51 @@ fn clean_breach_keeps_only_accessed_hq_copies_visible_until_both_reactions_finis
     pass(&mut g, Window::SelectAccess);
     g.apply(Encounter(Choice::Root(grid))).unwrap();
     g.apply(Encounter(Choice::Leave)).unwrap();
-    let mut seen = Vec::new();
-    for _ in 0..4 {
+    for n in 1..=4 {
         let target = g.accessed_card().unwrap();
-        seen.push(g.uid(target));
+        let runner = g.observe(Runner, &g.actions()).unwrap();
+        assert_eq!(runner.corp.visible_hand.len(), n);
+        assert_eq!(runner.focus.as_ref().unwrap().uid, "seen-0");
+        assert_eq!(runner.accessing.as_ref().unwrap().uid, "seen-0");
+        assert!(
+            runner
+                .offers
+                .iter()
+                .all(|o| o.card.as_deref() != Some(g.uid(target).as_str()))
+        );
+        let mut reordered = restore(&g);
+        reordered.corp.hand.reverse();
+        let known = active(&g).unwrap().known_hq();
+        for card in &mut reordered.corp.hand {
+            if !known.contains(&card.uid) {
+                card.id = id("hedge_fund").unwrap();
+            }
+        }
+        assert!(runner == reordered.observe(Runner, &reordered.actions()).unwrap());
+        if n == 4 {
+            // Reorder two distinct titles as well as two copies of the
+            // accessed title. The focus is the first of its duplicates.
+            reordered.piece_mut(known[0]).unwrap().id = id("pad_campaign").unwrap();
+            reordered.piece_mut(known[1]).unwrap().id = id("adonis_campaign").unwrap();
+            let mixed = reordered.observe(Runner, &reordered.actions()).unwrap();
+            assert_eq!(
+                mixed
+                    .corp
+                    .visible_hand
+                    .iter()
+                    .map(|p| p.id.unwrap().name())
+                    .collect::<Vec<_>>(),
+                [
+                    "adonis_campaign",
+                    "genetics_pavilion",
+                    "genetics_pavilion",
+                    "pad_campaign"
+                ]
+            );
+            assert_eq!(mixed.focus.as_ref().unwrap().uid, "seen-1");
+            reordered.corp.hand.rotate_left(2);
+            assert!(mixed == reordered.observe(Runner, &reordered.actions()).unwrap());
+        }
         g.apply(Encounter(Choice::Leave)).unwrap();
     }
 
@@ -500,16 +541,9 @@ fn clean_breach_keeps_only_accessed_hq_copies_visible_until_both_reactions_finis
     assert!(runner.accessing.is_none());
     assert_eq!(runner.corp.hand_size, 5);
     assert_eq!(runner.corp.visible_hand.len(), 4);
-    for card in &g.corp.hand {
-        let uid = g.handle(card);
-        assert_eq!(
-            runner
-                .corp
-                .visible_hand
-                .iter()
-                .any(|c| c.uid == uid && c.id == Some(print)),
-            seen.contains(&uid)
-        );
+    for (index, card) in runner.corp.visible_hand.iter().enumerate() {
+        assert_eq!(card.uid, format!("seen-{index}"));
+        assert_eq!(card.id, Some(print));
     }
     assert_eq!(g.corp.credits, before);
     for order in [first, second] {

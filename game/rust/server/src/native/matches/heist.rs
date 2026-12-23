@@ -34,16 +34,22 @@ fn game_seed(private: &str, id: &str) -> String {
 }
 
 impl Match {
-    pub(super) fn paused_heist(&self, game: &super::ManualMatch, point: &super::Point) -> Value {
+    pub(super) fn paused_heist(
+        &self,
+        game: &super::ManualMatch,
+        point: &super::Point,
+    ) -> Result<Value> {
         let side = Side::Runner;
         let mut brief = self.brief(side);
         self.add_heist(&mut brief, game);
-        let mut view = point.views[side as usize].clone();
+        // A retired game has no live choices. Apply the same seat and
+        // unfinished-intent filtering as a read-only Runner replay.
+        let mut view = point.perspective(side.name())?;
         super::playback::populate_log(&mut view);
-        json!({
+        Ok(json!({
             "brief": brief, "view": view, "decklist": self.deck(side).cards,
             "step": self.head, "recordedAt": point.at, "undo": false, "botError": RETIRED,
-        })
+        }))
     }
 
     pub(in crate::native) fn is_heist(&self) -> bool {

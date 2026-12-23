@@ -8,6 +8,14 @@ never receives hidden hands, future draws, deck order, or the random seed.
 For practice actions and psi bids, the server supplies a deterministic
 private sample independent of game randomness.
 
+Treat revealed HQ cards as a multiset. The [observation builder](rules/src/observation/board.rs)
+orders the visible prints by ID and assigns local slots for that decision.
+The current access, focus, and matching offers share a slot, including when
+two revealed cards have the same title. A slot carries no identity into the
+next decision. Consumers that need card backs append the difference between
+the hand size and the number of visible cards. Reconstructing the gaps from
+the physical hand would disclose positions even with every hidden title removed.
+
 The policy observes the public decision and scores the legal offers.
 Its result includes a proposed next memory. The server plans without
 holding a database row lock, rechecks the head and revision, and records

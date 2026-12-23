@@ -466,6 +466,22 @@ activation. The browser's conventional quote of 999 for that ability
 expands for larger encounters. The signed targets are still individual
 row identities.
 
+A [forced encounter](rules/src/run/forced.rs) with ice in HQ or R&D
+exposes a temporary face. Use that face for strength, counters and
+subroutines. Its saved, private link identifies the physical card for
+zone changes, even across an interrupted cost. A trash moves only that
+copy, records its original zone and retires the temporary face. Closing
+the access updates the suspended breach, so players keep the rest of
+their paid window. Never publish the link or look up a movement target
+by title or position in the central server.
+
+Only installed Corp cards can be derezzed. A temporary encounter activates
+ice subroutines without creating a valid derez target. When spending power,
+resolve the card's costs before testing the target and strength again.
+Record the amount spent even on failure, and link any derez to that check.
+The card definition supplies the remaining effects, including those that
+apply when the check fails.
+
 Ordinary replay and rewind previews read authenticated historical positions.
 They do not re-execute commands. Knowledge, the actual effects, their causes,
 the selected cards and branch come from that step. Current display code
@@ -496,6 +512,16 @@ the [source of a counter placement](rules/src/corp/upgrades.rs) when the
 counters move. A facedown installation may supply its slot without naming
 the card or exposing a private activation. Receipts, captions and terminal
 results use the same disclosure policy.
+
+Seat boards contain internal handles until the server has joined the
+journal and attached controls. Finish every browser seat view through
+[`board::for_seat`](server/src/native/matches/board.rs), including puzzle
+previews and demonstrations. A retired game uses its read-only replay
+perspective. The Runner sees the known HQ prints in canonical order,
+followed by anonymous backs. The current access and its offers refer
+to the same temporary slot. The [policy observation](rules/src/observation/board.rs)
+applies this rule before any AI or sampler can inspect the hand.
+Keep the owner's real order intact for play and authenticated recovery.
 
 When observer histories diverge, public links start from the
 references shared by both seats. A [read-only board](server/src/native/matches/perspective/read_only.rs)

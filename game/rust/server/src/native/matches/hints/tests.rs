@@ -646,36 +646,9 @@ fn a_spent_printed_limit_names_the_restricting_ice() {
 #[test]
 fn central_steal_shortfalls_survive_resume_without_disclosing_the_hidden_copy() {
     use crate::native::matches::{board, perspective, playback};
-    use trace7_live::manual::{Binding, ManualMatch};
+    use trace7_live::manual::Binding;
     for server in ["rd", "hq"] {
-        let from = if server == "hq" { "hand" } else { "deck" };
-        let mut definition = json!({
-            "id":"blocked","side":"runner","target":{"kind":"points"},"clicks":4,
-            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
-            "runner":{"identity":"the_catalyst_convention_breaker","credits":4},
-            "servers":[]
-        });
-        definition["corp"][from] = json!(["bellona"]);
-        let mut game = ManualMatch::from_puzzle(&definition).unwrap();
-        let mut running = false;
-        for _ in 0..32 {
-            let state = game.trusted_game();
-            if state.phase_name() == "access" {
-                break;
-            }
-            let seat = state.side;
-            let action = Action::Run(server.into());
-            let menu = game.menu(seat);
-            let start = menu.iter().position(|a| a == &action);
-            if start.is_some() {
-                assert!(!running);
-                running = true;
-            }
-            let n = start
-                .or_else(|| menu.iter().position(|a| a == &Action::Continue))
-                .unwrap_or_else(|| panic!("missing {server} run or pass at {menu:?}"));
-            game.apply(seat, game.revision(), n).unwrap();
-        }
+        let game = board::central_access(server);
         let binding = Binding {
             seed: "puzzle/blocked",
             key: &[37; 32],
@@ -703,7 +676,7 @@ fn central_steal_shortfalls_survive_resume_without_disclosing_the_hidden_copy() 
             assert_eq!(runner["actions"].as_array().unwrap().len(), 1);
             assert_eq!(runner["actions"][0]["access"], "leave");
             runner["unavailable"] = hints;
-            board::mask_access(&mut runner);
+            runner = board::for_seat(Side::Runner, runner);
             let masked = runner["focus"]["uid"].as_str().unwrap();
             assert_ne!(masked, raw);
             assert!(!runner.to_string().contains(&raw));

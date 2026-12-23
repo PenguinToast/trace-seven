@@ -3,6 +3,52 @@
 //! run, its payments, the current server and persistent effects stay live.
 use super::*;
 
+/// A public encounter uses its own handle and temporary strength, counters
+/// and rez state. A zone change still addresses the original physical card.
+/// The link is private and expires as soon as that card moves.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct EncounterCopy {
+    face: Piece,
+    original: crate::Source,
+    from: crate::Location,
+}
+
+impl EncounterCopy {
+    fn physical<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+        // Even an already public card set aside from R&D stops being
+        // encountered when it moves, although its public handle can survive.
+        g.piece(self.original.uid).filter(|p| {
+            crate::Source::from(*p) == self.original && g.location_before_move(p.uid) == self.from
+        })
+    }
+}
+
+impl Game {
+    /// Zone changes, bulk draws and shuffles can all invalidate a physical
+    /// copy. Check the binding before the next effect or decision, including
+    /// on return from a nested encounter. Never transfer a row to a new copy.
+    pub(crate) fn retire_lost_encounters(&mut self) {
+        while let Some((index, uid)) = self.run.as_ref().and_then(|run| {
+            run.forced.iter().enumerate().find_map(|(index, frame)| {
+                let copy = frame.temporary.as_ref()?;
+                copy.physical(self)
+                    .is_none()
+                    .then_some((index, copy.original.uid))
+            })
+        }) {
+            let run = self.run.as_mut().expect("active encounter");
+            if let Some(copy) = run.forced[index].temporary.take()
+                && run.last_encountered == Some(copy.face.uid)
+            {
+                run.last_encountered = None;
+            }
+            if self.accessed_card() == Some(uid) {
+                self.defer_access_end(uid);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Outer {
     pub(super) depth: usize,
@@ -44,7 +90,7 @@ pub(super) struct Outer {
     prevented: bool,
     index: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) temporary: Option<Box<Piece>>,
+    temporary: Option<Box<EncounterCopy>>,
 }
 
 impl Run {
@@ -88,10 +134,15 @@ pub(crate) fn encounter_copy(g: &mut Game, uid: Uid) -> Result<()> {
     let mut copy = Piece::issued(temporary, source.id);
     copy.handle = crate::state::encounter_handle(g.serial, g.runner_state.encounter_count);
     copy.rezzed = true;
+    let copy = Box::new(EncounterCopy {
+        face: copy,
+        original: source.into(),
+        from: g.location_before_move(uid),
+    });
     if g.run.is_none() {
-        return standalone(g, temporary, "rd", Some(Box::new(copy)));
+        return standalone(g, temporary, "rd", Some(copy));
     }
-    enter(g, temporary, Some(Box::new(copy)))
+    enter(g, temporary, Some(copy))
 }
 
 pub(crate) fn encounter_ice(g: &mut Game, uid: Uid) -> Result<()> {
@@ -109,12 +160,17 @@ pub(crate) fn encounter_ice(g: &mut Game, uid: Uid) -> Result<()> {
     enter(g, uid, None)
 }
 
-fn standalone(g: &mut Game, uid: Uid, server: &str, copy: Option<Box<Piece>>) -> Result<()> {
+fn standalone(
+    g: &mut Game,
+    uid: Uid,
+    server: &str,
+    copy: Option<Box<EncounterCopy>>,
+) -> Result<()> {
     interrupt(g, server, false, false)?;
     enter(g, uid, copy)
 }
 
-fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<Piece>>) -> Result<()> {
+fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Result<()> {
     let depth = g.queue.len();
     let side = g.side;
     let passed = g.passed;
@@ -176,7 +232,7 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     // A temporary copy existed only during this encounter. A later pass
     // cannot refer to it after the physical card resumes being accessed.
     if let Some(copy) = &outer.temporary
-        && r.last_encountered == Some(copy.uid)
+        && r.last_encountered == Some(copy.face.uid)
     {
         r.last_encountered = None;
     }
@@ -248,11 +304,42 @@ impl Run {
     }
 
     pub fn temporary_ice(&self) -> Option<&Piece> {
-        self.forced.last()?.temporary.as_deref()
+        Some(&self.forced.last()?.temporary.as_ref()?.face)
     }
 
     pub(crate) fn temporary_ice_mut(&mut self) -> Option<&mut Piece> {
-        self.forced.last_mut()?.temporary.as_deref_mut()
+        Some(&mut self.forced.last_mut()?.temporary.as_mut()?.face)
+    }
+
+    /// Do not infer a movement target from the current access, print or
+    /// position in the deck. An encounter may itself have been interrupted.
+    pub(super) fn physical_ice<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+        let ice = self.ice?;
+        if let Some(copy) = self
+            .forced
+            .last()
+            .and_then(|outer| outer.temporary.as_ref())
+        {
+            return copy.physical(g).filter(|_| copy.face.uid == ice);
+        }
+        g.corp_targets().find(|p| p.uid == ice)
+    }
+
+    /// Finishing the interrupted access changes its continuation, leaving
+    /// the current paid window open until both players have passed.
+    pub(super) fn resume_breach(&mut self) {
+        if let Some(outer) = self
+            .forced
+            .iter_mut()
+            .rev()
+            .find(|outer| outer.phase == Window::Access)
+        {
+            outer.phase = Window::Breach;
+            outer.focus = None;
+            outer.choices.clear();
+        } else {
+            self.open(Window::Breach);
+        }
     }
 
     pub(super) fn active_encounter(&self) -> u16 {

@@ -477,24 +477,39 @@ impl Game {
     }
 
     pub(crate) fn trash_encountered_ice(&mut self) -> Result<()> {
-        let target = active(self)?.ice.ok_or("Missing encountered ice")?;
-        let p = self.piece(target).ok_or("Missing encountered ice")?;
-        if !definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CannotRunnerTrash)) {
-            self.trash_by(Side::Runner, target)?;
-            self.trashed_corp_this_turn = true;
-            let r = current(self)?;
-            // A paid ability can still be resolving trash reactions. Resume
-            // will displace the window after they settle, if the ice left.
-            if r.in_priority && r.phase == Window::EncounterIce {
-                return Ok(());
-            }
-            // Removal before priority must not open a new paid window.
-            r.open(if r.in_priority || r.phase == Window::Bypass {
-                Window::Displaced
-            } else {
-                Window::Fire
-            });
+        let run = active(self)?;
+        let Some(target) = run.physical_ice(self) else {
+            return Ok(());
+        };
+        // A temporary face has active text while its physical card is hidden.
+        // The normal trash path checks restrictions on the physical card too.
+        if run
+            .temporary_ice()
+            .is_some_and(|ice| self.runner_trash_blocked(ice))
+        {
+            return Ok(());
         }
+        self.trash_by(Side::Runner, target.uid)?;
+        // A prohibition, replacement, or interrupt can leave the ice in place.
+        if self
+            .run
+            .as_ref()
+            .is_none_or(|r| r.physical_ice(self).is_some())
+        {
+            return Ok(());
+        }
+        let r = current(self)?;
+        // A paid ability can still be resolving trash reactions. Resume
+        // will displace the window after they settle, if the ice left.
+        if r.in_priority && r.phase == Window::EncounterIce {
+            return Ok(());
+        }
+        // Removal before priority must not open a new paid window.
+        r.open(if r.in_priority || r.phase == Window::Bypass {
+            Window::Displaced
+        } else {
+            Window::Fire
+        });
         Ok(())
     }
 
@@ -857,6 +872,9 @@ pub(super) fn interactions(
         let Some(interaction) = a.encounter() else {
             continue;
         };
+        if interaction.requires_derez() && !g.can_derez(ice_uid) {
+            continue;
+        }
         if !g.meets_requirements(p, a) {
             continue;
         }
@@ -898,7 +916,7 @@ pub(super) fn interactions(
                 can_break && accepts(ice.id.card(), target.strength)
             }
             Interaction::ReturnAfterFullBreak(class) => g.fully_broken_by(p.uid, class),
-            Interaction::TrashToDerez { .. } => true,
+            Interaction::DerezForPower { .. } => true,
             Interaction::DerezAfterFullBreak => g.all_subroutines_broken(),
             Interaction::WeakenIfStrong(_) => {
                 strength(g, p.uid).is_some_and(|s| s >= target.strength)
@@ -2185,6 +2203,15 @@ pub(crate) fn report_break(g: &mut Game, source: Uid, broken: usize, printed: us
 }
 
 impl Game {
+    /// Both the offer and a later resolution use the same live threshold.
+    /// A cost can interrupt the activation and change the answer.
+    pub fn power_derez_threshold(&self, target: Uid) -> Option<i16> {
+        if !self.can_derez(target) {
+            return None;
+        }
+        strength(self, target).map(|n| n.max(0))
+    }
+
     pub(crate) fn resolve_power_derez(
         &mut self,
         source: Uid,
@@ -2194,7 +2221,7 @@ impl Game {
         spent: i16,
     ) -> Result<()> {
         let p = self.piece(source).ok_or("Missing tool")?;
-        let Some(Interaction::TrashToDerez { tags, .. }) =
+        let Some(Interaction::DerezForPower { cost, after, .. }) =
             super::granted::ability(self, source, grantor, index).and_then(|a| a.encounter())
         else {
             return Err("Missing encounter ability");
@@ -2202,12 +2229,18 @@ impl Game {
         if !(0..=p.power).contains(&spent) || active(self)?.ice != Some(target) {
             return Err("Invalid power quantity");
         }
-        self.effects(Side::Runner, source, &[crate::Effect::Tag(tags.into())])?;
-        if strength(self, target).is_some_and(|s| s <= spent) {
-            self.derez_by(Side::Runner, target)?;
-            current(self)?.open(Window::Displaced);
-        }
-        self.trash_as_cost(source)
+        let handle = self.piece(target).ok_or("Missing ice")?.handle;
+        let paid = PaidInteraction::new(
+            active(self)?,
+            target,
+            Instruction::CheckPower { handle, spent },
+        );
+        // Keep the final effects below the paid interaction. If the cost
+        // ends the encounter, they still apply to the original activation.
+        self.effects(Side::Runner, source, after)?;
+        let depth = self.queue.len();
+        self.effects(Side::Runner, source, cost)?;
+        paid.finish(self, depth, source)
     }
 }
 
@@ -2329,6 +2362,7 @@ enum Instruction {
     Bypass { lose_clicks: bool },
     Weaken(i16),
     BoundSelection { count: BreakLimit, exact: bool },
+    CheckPower { handle: u64, spent: i16 },
 }
 
 impl PaidInteraction {
@@ -2372,7 +2406,7 @@ impl PaidInteraction {
             }
             Interaction::Interface(limit) => Instruction::Select(limit),
             Interaction::TrashIce { .. } => Instruction::TrashIce,
-            Interaction::TrashToDerez { .. } => Instruction::DerezPower { grantor, index },
+            Interaction::DerezForPower { .. } => Instruction::DerezPower { grantor, index },
             Interaction::Derez(_) | Interaction::DerezAfterFullBreak => Instruction::Derez {
                 return_source: false,
             },
@@ -2472,12 +2506,29 @@ impl PaidInteraction {
                     },
                 )?;
             }
+            Instruction::CheckPower { handle, spent } => {
+                let Some(ice) = g.piece(target).filter(|p| p.handle == handle) else {
+                    return Ok(());
+                };
+                let met = g.power_derez_threshold(target).is_some_and(|n| spent >= n);
+                let check = g.record_occurrence(crate::Occurrence::PowerCheck {
+                    target: crate::Source::from(ice),
+                    spent,
+                    met,
+                });
+                if met {
+                    g.during_event(check, |g| g.derez_by(Side::Runner, target))?;
+                    current(g)?.open(Window::Displaced);
+                }
+            }
             Instruction::Derez { return_source } => {
                 if return_source {
                     g.return_to_hand(uid)?;
                 }
-                g.derez_by(crate::Side::Runner, target)?;
-                current(g)?.open(Window::Displaced);
+                if g.can_derez(target) {
+                    g.derez_by(crate::Side::Runner, target)?;
+                    current(g)?.open(Window::Displaced);
+                }
             }
             Instruction::Bypass { lose_clicks } => {
                 super::bypass_encounter(g, target, None)?;

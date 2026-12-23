@@ -249,7 +249,7 @@ impl Offer {
             })
         {
             self.interaction = Some(Interaction::Derez {
-                effective: g.piece(target).is_some_and(|p| p.rezzed),
+                effective: g.can_derez(target),
             });
         }
         self.toll = match branch.instructions() {
@@ -548,7 +548,7 @@ impl Offer {
                         Some(Interaction::CombinedPump { fee: *fee })
                     }
                     (Some(Pending::DerezPower { target, .. }), _) => Some(Interaction::Derez {
-                        effective: *n >= run::strength(g, *target).unwrap_or(0),
+                        effective: g.power_derez_threshold(*target).is_some_and(|s| *n >= s),
                     }),
                     (Some(Pending::AccessPower { .. } | Pending::AccessVirus { .. }), _)
                     | (_, Some(Effect::ReplaceBreach(Instead::PayForTagAccess))) => {

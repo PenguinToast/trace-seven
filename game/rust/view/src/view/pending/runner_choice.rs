@@ -304,18 +304,15 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 return Value::Null;
             };
             let total = g.piece(source).map_or(0, |p| p.power);
-            let strength = crate::run::strength(g, target).unwrap_or(0);
-            let result = if *n >= strength { "Derez" } else { "No derez" };
+            let threshold = g.power_derez_threshold(target);
+            let result = if threshold.is_some_and(|s| *n >= s) {
+                "Derez"
+            } else {
+                "No derez"
+            };
             let mut row = number("{0}", *n).join(" · ", msg(result)).action("choice");
             row["mode"] = (*n).into();
-            if total >= 4
-                && *n
-                    == if strength <= total {
-                        strength.max(0)
-                    } else {
-                        0
-                    }
-            {
+            if total >= 4 && *n == threshold.filter(|&s| s <= total).unwrap_or(0) {
                 row["amountOffer"] = json!({"value": n, "preferred": true});
             }
             row
@@ -1235,7 +1232,7 @@ impl Board<'_> {
                 let ability = crate::run::granted::ability(g, *source, *grantor, *index)
                     .and_then(|a| a.encounter());
                 let label = match ability {
-                    Some(trace7_cards::ability::Encounter::TrashToDerez { prompt, .. }) => prompt,
+                    Some(trace7_cards::ability::Encounter::DerezForPower { prompt, .. }) => prompt,
                     _ => "Spend how many power counters?",
                 };
                 (msg(label), p)

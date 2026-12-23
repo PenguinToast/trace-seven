@@ -408,6 +408,27 @@ mod tests {
     }
 
     #[test]
+    fn retired_heist_watch_discloses_only_the_replayed_runner_access() {
+        let m = table();
+        for server in ["hq", "rd"] {
+            let game = board::central_access(server);
+            let point = opening(&m, &game);
+            let runner = Side::Runner as usize;
+            let raw = point.views[runner]["focus"]["uid"].as_str().unwrap();
+            let paused = m.paused_heist(&game, &point).unwrap();
+            let view = &paused["view"];
+            assert_eq!(view["focus"]["id"], "bellona");
+            assert_eq!(view["focus"], point.perspective("runner").unwrap()["focus"]);
+            assert!(!view.to_string().contains(raw));
+            assert_eq!(view["actions"], json!([]));
+            if server == "hq" {
+                assert_eq!(view["corp"]["hand"][0]["uid"], "seen-0");
+                assert_eq!(view["corp"]["hand"][1], json!({"uid":"hidden-1"}));
+            }
+        }
+    }
+
+    #[test]
     fn live_opening_is_read_only_and_has_no_keys_or_hidden_hands() {
         let m = table();
         let game = super::super::fixed_game("spectator", "starter");
