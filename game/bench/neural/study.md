@@ -63842,3 +63842,53 @@ baseline and the E1518 comparison.
 
 Sorted JSON SHA-256
 `db2178c7351eae56893480695e6ba337a2586fd43c7255690c6172a9aa9ffe50`.
+
+### E1526. What does committing to the next Runner turn add?
+
+Run `two_round_score.py` and `plan_complements.py 2` after E1518.
+All 144 batches completed, with 5,411,580 simulation steps.
+The independent continuations reproduced every E1517 base trace
+and every eligible plain trace. Keep the same 864 starts, including
+18 transfer and three Hard games without the assigned opening.
+The two experiments share their deals and forecasts.
+
+Both and release agree on the entire first turn. Both additionally
+uses up to four preselected choices on the next Runner turn.
+The program says when to substitute the highest-ranked alternative
+for the usual draw. The policy still sees the actual menu each
+time. Fixed extends the original E1517 first turn. Base plays
+that first turn alone. Counts are Runner wins.
+
+| Corp | Starts | Plain | Base | Fixed | Release | Both | Gained vs release | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 288 | 172 | 167 | 162 | 166 | 167 | 28 | 27 |
+| Guarded | 288 | 206 | 211 | 205 | 210 | 203 | 13 | 20 |
+| Transfer | 576 | 378 | 378 | 367 | 376 | 370 | 41 | 47 |
+| Hard | 288 | 114 | 121 | 122 | 120 | 120 | 21 | 21 |
+
+The primary transfer effect was **−1.04 points**, 95% paired
+[−3.99, +2.08], crossed deck families [−6.77, +5.38]. Against
+Hard it was 0.00 [−4.17, +4.17] paired and [−6.94, +7.29]
+crossed. No primary games capped. Both reached the second turn's
+choices in 543 transfer and 282 Hard games. It changed 606 choices
+across 406 transfer starts and 285 across 202 Hard starts. The
+first-turn difference count was zero in both comparisons.
+
+Allowing the extension to revise the opening changed 89 transfer
+starts. Compared with fixed it gained 11 wins and lost eight,
++0.52 points [−2.08, +3.30] crossed. Without executing the
+second turn, the revision lost two net games against base.
+The interaction was +0.87 points [−2.08, +4.17] crossed. On Hard,
+the revision changed 41 starts and gained four wins while losing
+six against fixed. Both gained six net wins against plain on
+Hard and lost eight on transfer.
+
+The later choices affected many outcomes in both directions.
+There is no clear gain from committing to this second-turn
+program. A plan that conditions its later decisions on what the
+Corp did can behave differently. Keep the unchanged self-play
+baseline. Do not distill these selections into it.
+
+* Ordered batch digest `69f2078a49f0da1e42be084579fed809cdf7969b36312ec3121672543bc2fa9e`
+* Sorted score JSON `6782dc82a2dfdf2be6159ff7c86d3b2a4466f68b994bbb17d5749e806d72de12`
+* Sorted E1520 JSON `369c228c81ff61f781313bc12457ffc540ec2781fc5c22adb1ce2949cc7c8a20`

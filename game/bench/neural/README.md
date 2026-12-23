@@ -1295,6 +1295,10 @@ support a matched comparison.
 - E1523 removed 2,355,215,762 bytes of superseded R2 generations in the two closed planning deployments. `fork_generations.py` preserves all four terminal recoveries and excludes the ordinary deployment with matching job names.
 - E1524 finished 864 one-turn starts. Later plan choices gained 50 wins and lost 52 against Medium and Guarded. A forecast gain of 5.17 points on selection scenarios became −0.34 on the other scenarios. Keep this planner out of training.
 - E1525 compares all 16 programs across sampled scenarios. On transfer the estimated shared component of follow-up scores fell from 7.24% at one round to 0.89% at two rounds. `plan_scenarios.py` reads forecasts only.
+- E1526 evaluated plans across an intervening Corp turn. With
+  identical first turns, sticking to the second turn gained 41 wins
+  and lost 47 on 576 transfer starts. Hard was even at 21 each.
+  Keep ordinary play as the comparator for adaptive planning.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
