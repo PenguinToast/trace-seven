@@ -180,15 +180,66 @@ pub fn expose_groups(v: &mut Value, g: &Game, seat: Side, menu: &[Action]) {
     }
 }
 
-/// Materialize an independent seat view with a local, unsigned menu.
-pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
-    Board { g, seat }.project(Some(menu))
+/// An engine position is never a transport document. Project the authorized
+/// faces and hide central copy references here, before *any* consumer gets a
+/// board. Retain only a one-way remapper for later live controls.
+///
+/// The remapper and its role binding must never be part of a socket message.
+/// Consumers must finish the board before serializing it.
+///
+/// ```compile_fail,E0277
+/// fn send_raw(board: trace7_view::view::SeatBoard) {
+///     let _ = serde_json::to_vec(&board);
+/// }
+/// ```
+pub struct SeatBoard {
+    seat: Side,
+    value: Value,
+    aliases: trace7_visibility::CentralAliases,
 }
 
-/// Current decision without unsigned action controls. The live server
-/// supplies signed controls separately after projecting this position.
+impl SeatBoard {
+    pub fn seat(&self) -> Side {
+        self.seat
+    }
+
+    /// Newly signed options can refer to the same private copies as the
+    /// prompt. Use the map from this exact projection after adding them.
+    pub fn finish(mut self, attach: impl FnOnce(&mut Value)) -> Value {
+        attach(&mut self.value);
+        self.aliases.mask_controls(&mut self.value);
+        self.value
+    }
+
+    pub fn into_parts(self) -> (Value, trace7_visibility::CentralAliases) {
+        (self.value, self.aliases)
+    }
+}
+
+pub fn seat_board(g: &Game, seat: Side, menu: Option<&[Action]>) -> SeatBoard {
+    let mut value = Board { g, seat }.project(menu);
+    let aliases = if seat == Side::Runner {
+        trace7_visibility::mask_central_access(&mut value, |_, name| {
+            trace7_catalog::id(name).is_ok_and(|id| id.card().side == Side::Runner)
+        })
+    } else {
+        Default::default()
+    };
+    SeatBoard {
+        seat,
+        value,
+        aliases,
+    }
+}
+
+/// Materialize an independent seat view with a local, unsigned menu.
+pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
+    seat_board(g, seat, Some(menu)).value
+}
+
+/// Current decision without action controls.
 pub fn recorded(g: &Game, seat: Side) -> Value {
-    Board { g, seat }.project(None)
+    seat_board(g, seat, None).value
 }
 
 fn limit(g: &Game, owner: Side) -> usize {

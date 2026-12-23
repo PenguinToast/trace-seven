@@ -77,6 +77,33 @@ fn semantic_digest(game: &ManualMatch) -> String {
             }
         }
     }
+    // prior.mjs hashes the omniscient focus. The Runner gets only an
+    // access-local alias. Bind that focus to the actual accessed copy
+    // for this digest alone, even when another copy has the same print.
+    if g.side == Runner
+        && let Some(card) = trace7_rules::run::viewed_access(g, Runner)
+        && g.corp
+            .hand
+            .iter()
+            .chain(&g.corp.deck)
+            .any(|p| p.uid == card.uid)
+        && board["focus"]["id"] == card.id.name()
+    {
+        let uid = g.handle(card);
+        assert!(!runner.to_string().contains(&uid));
+        let alias = board["focus"]["uid"].as_str().unwrap();
+        if alias != "access" {
+            let slot = alias
+                .strip_prefix("seen-")
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            let seen = &runner["corp"]["hand"][slot];
+            assert_eq!(seen["uid"], alias);
+            assert_eq!(seen["id"], card.id.name());
+        }
+        board["focus"]["uid"] = uid.into();
+    }
     let early = actor["earlyChoice"]["state"] == "open" && g.phase_name() == "start-window";
     if early {
         board["phase"] = "start-window".into();

@@ -37,7 +37,7 @@ enum Offer {
     Trigger(u64, [i16; 5]),
     Damage(u64, [i16; 5], usize),
     Funding(u64, [i16; 5], bool),
-    PayHq,
+    PayHq, // Older saved passes recorded only a single HQ threshold.
     Forfeit,
     TrashInstalled,
     Score {
@@ -50,6 +50,7 @@ enum Offer {
     Stack(u32),
     Heap(u64),
     ProgramTrade(u64, bool),
+    RootRez(u8),
 }
 
 mod corp;
@@ -239,12 +240,17 @@ impl Game {
         }
         if slots {
             let pool = self.pool_scope().ok()?;
-            price = self.corp.credits.clamp(0, pool.root_price());
-            if self.corp.hand.len() >= 3 {
-                offers.push(Offer::PayHq);
-            }
-            if self.corp.can_forfeit() {
-                offers.push(Offer::Forfeit);
+            if let Some((available, _)) = self.root_rez_hq() {
+                price = self.corp.credits.clamp(0, pool.root_price());
+                offers.push(Offer::RootRez(0));
+                for &(id, required) in trace7_cards::rez::root_hq_costs() {
+                    if pool.has(id) && available >= usize::from(required) {
+                        offers.push(Offer::RootRez(required));
+                    }
+                }
+                if self.corp.can_forfeit() {
+                    offers.push(Offer::Forfeit);
+                }
             }
             if self.active == Corp {
                 if self
@@ -598,6 +604,40 @@ mod tests {
         g.runner_state.trashed_program = true;
         assert!(!g.kept_start());
         assert_eq!(g.kept_turns(Runner), ["corp"]);
+    }
+
+    #[test]
+    fn public_hq_thresholds_reopen_a_start_pass_without_identifying_the_hidden_root() {
+        for print in ["nico_campaign", "plutus", "offworld_office"] {
+            let mut g = opening();
+            g.formats = ["unlimited".into(), "unlimited".into()];
+            let uid = hidden(&mut g, print);
+            let mut current = g.runner.hand.pop().unwrap();
+            current.id = crate::id("hacktivist_meeting").unwrap();
+            let source = current.uid;
+            current.faceup = true;
+            g.runner.resolving.push(current);
+            g.announce_current(Runner, source, false).unwrap();
+            let mut cards = std::mem::take(&mut g.corp.hand);
+            let offered = |g: &Game| {
+                g.actions()
+                    .iter()
+                    .any(|a| matches!(a, Action::Rez { uid: id, .. } if *id == uid))
+            };
+            assert!(!offered(&g));
+            g.keep_turn_pass().unwrap();
+            g.corp.hand.push(cards.pop().unwrap());
+            assert!(!g.kept_start());
+            assert_eq!(offered(&g), print == "nico_campaign");
+            g.keep_turn_pass().unwrap();
+            for _ in 0..2 {
+                g.corp.hand.push(cards.pop().unwrap());
+                assert!(g.kept_start());
+            }
+            g.corp.hand.push(cards.pop().unwrap());
+            assert!(!g.kept_start());
+            assert_eq!(offered(&g), print != "offworld_office");
+        }
     }
 
     #[test]

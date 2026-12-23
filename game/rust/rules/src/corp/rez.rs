@@ -2,7 +2,39 @@
 //! the entire exchange, even when the default price is already zero.
 use super::*;
 use crate::effects::Task;
-use cards::rez::Cost;
+use cards::rez::{Cost, Discount};
+
+/// The same legal methods drive the minimum quote, forced answers, the
+/// payment menu and the final check after selecting funding accounts.
+enum Method {
+    Credits,
+    Discount(Discount),
+    Forfeit,
+    Derez(&'static str),
+    Alternatives {
+        yes: Option<Payment>,
+        no: Option<Payment>,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum Payment {
+    Forfeit(Uid),
+    Substitute(Uid),
+    Derez(Uid),
+    ChooseForfeit,
+    RevealTrashHq(u8),
+    BadPublicity,
+    RemoveTag,
+}
+
+/// Checked before the first credit is spent. The random payment is in
+/// addition to every printed payment, and stays private throughout.
+pub(crate) struct AdditionalPayment {
+    source: Uid,
+    payment: Payment,
+    random_trash: bool,
+}
 
 impl Game {
     /// One rez can match the rezzed copy, the identity and cards on several
@@ -144,43 +176,89 @@ impl Game {
         self.servers
             .iter()
             .flat_map(|s| &s.ice)
-            .filter(move |p| p.rezzed && self.ice_has_type(p, subtype))
+            .filter(move |p| p.rezzed && !p.fixed_installation() && self.ice_has_type(p, subtype))
+    }
+
+    /// Reserve the public surcharge even for a root with a printed cost.
+    /// The remaining HQ cards can be committed to the printed payment.
+    pub(crate) fn root_rez_hq(&self) -> Option<(usize, bool)> {
+        let random_trash = self
+            .current_modifiers()
+            .any(|m| m == cards::Modifier::RandomTrashForRootRez);
+        let available = self
+            .corp
+            .hand
+            .len()
+            .checked_sub(usize::from(random_trash))?;
+        Some((available, random_trash))
+    }
+
+    fn rez_method(&self, print: PrintId) -> Result<(Method, bool)> {
+        let (hq, random_trash) = if print.card().kind == Kind::Ice {
+            (self.corp.hand.len(), false)
+        } else {
+            self.root_rez_hq().ok_or("Not enough cards in HQ.")?
+        };
+        if let Some(reason) = self.rez_restriction(print) {
+            return Err(reason);
+        }
+        let method = match self.printed_rez_cost(print) {
+            None => Method::Credits,
+            Some(Cost::ForfeitOrTrashHq(n)) => {
+                let yes = self.corp.can_forfeit().then_some(Payment::ChooseForfeit);
+                let no = (hq >= usize::from(n)).then_some(Payment::RevealTrashHq(n));
+                if yes.is_none() && no.is_none() {
+                    return Err(if random_trash {
+                        "Not enough cards in HQ."
+                    } else {
+                        "Requires 3 cards in HQ or an agenda to forfeit."
+                    });
+                }
+                Method::Alternatives { yes, no }
+            }
+            Some(Cost::BadPublicityOrTag) => Method::Alternatives {
+                yes: Some(Payment::BadPublicity),
+                no: self.can_pay_tags(1).then_some(Payment::RemoveTag),
+            },
+            Some(Cost::Forfeit { discount: None, .. }) => {
+                self.forfeit_cost_targets()
+                    .next()
+                    .ok_or("Forfeit an agenda")?;
+                Method::Forfeit
+            }
+            Some(Cost::Forfeit {
+                discount: Some(discount),
+                ..
+            }) => {
+                if self.corp.can_forfeit() {
+                    Method::Discount(discount)
+                } else {
+                    Method::Credits
+                }
+            }
+            Some(Cost::DerezIce {
+                subtype,
+                requirement,
+                ..
+            }) => {
+                self.derez_candidates(subtype).next().ok_or(requirement)?;
+                Method::Derez(subtype)
+            }
+        };
+        Ok((method, random_trash))
+    }
+
+    fn rez_method_for(&self, source: Uid) -> Result<(Method, bool)> {
+        self.rez_method(self.piece(source).ok_or("Missing rez target")?.id)
     }
 
     /// Menus quote the full credit price, including for an affordable
     /// alternative. Do not reveal which agenda the player might choose.
     pub fn rez_minimum(&self, print: PrintId, cost: i16) -> Result<i16> {
-        if self.corp.hand.is_empty() && self.random_trash_to_rez(print) {
-            return Err("Not enough cards in HQ.");
-        }
-        if let Some(reason) = self.rez_restriction(print) {
-            return Err(reason);
-        }
-        match self.printed_rez_cost(print) {
-            Some(Cost::ForfeitOrTrashHq(n)) => (self.corp.can_forfeit()
-                || self.corp.hand.len() >= usize::from(n))
-            .then_some(cost)
-            .ok_or("Requires 3 cards in HQ or an agenda to forfeit."),
-            Some(extra) if extra.requires_forfeit() => self
-                .forfeit_cost_targets()
-                .next()
-                .map(|_| cost)
-                .ok_or("Forfeit an agenda"),
-            Some(Cost::Forfeit {
-                discount: Some(discount),
-                ..
-            }) if self.corp.can_forfeit() => Ok(discount.price(cost)),
-            Some(Cost::DerezIce {
-                subtype,
-                requirement,
-                ..
-            }) => self
-                .derez_candidates(subtype)
-                .next()
-                .map(|_| cost)
-                .ok_or(requirement),
-            _ => Ok(cost),
-        }
+        Ok(match self.rez_method(print)?.0 {
+            Method::Discount(discount) => discount.price(cost),
+            _ => cost,
+        })
     }
 
     pub(crate) fn install_locked(&self, uid: Uid) -> bool {
@@ -193,71 +271,75 @@ impl Game {
         self.install_locked(uid) || self.runner_state.no_rez.contains(&uid)
     }
 
-    fn random_trash_to_rez(&self, print: PrintId) -> bool {
-        print.card().kind != Kind::Ice
-            && self
-                .current_modifiers()
-                .any(|m| m == cards::Modifier::RandomTrashForRootRez)
-    }
-
     /// Only an ordinary rez pays this surcharge. A printed price of zero
     /// is still an ordinary rez, whereas a free rez skips all costs.
     pub(crate) fn pay_rez_price(&mut self, source: Uid, cost: i16) -> Result<()> {
         if self
             .piece(source)
-            .is_some_and(|p| self.random_trash_to_rez(p.id))
+            .is_some_and(|p| p.id.card().kind != Kind::Ice)
         {
-            if self.corp.hand.is_empty() {
-                return Ok(());
+            match self.root_rez_hq() {
+                None => return Ok(()),
+                Some((_, true)) => {
+                    return crate::pay::corp::Bill::RezWithDiscard(source).pay(self, cost);
+                }
+                Some((_, false)) => (),
             }
-            return crate::pay::corp::Bill::RezWithDiscard(source).pay(self, cost);
         }
         self.rez(source, cost)
     }
 
-    pub(crate) fn pay_random_rez_cost(&mut self, source: Uid, paid: i16) -> Result<()> {
-        if !self.corp.hand.is_empty() {
-            let index = self.random(self.corp.hand.len());
-            let uid = self.corp.hand[index].uid;
-            // A face-down HQ discard never identifies the private card.
-            self.queue.push(Task::RevealPaid {
-                source,
-                paid,
-                quote: Box::default(),
-            });
-            self.trash_corp_cost(uid)?;
+    pub(crate) fn finish_rez_costs(
+        &mut self,
+        source: Uid,
+        paid: i16,
+        quote: Box<RezPrice>,
+        random_trash: bool,
+    ) -> Result<()> {
+        // Printed payments and their reactions may have removed the
+        // incoming card or emptied HQ. Never reveal an unpaid card.
+        if !self.corp_targets().any(|p| p.uid == source && !p.rezzed) {
+            return Ok(());
         }
-        Ok(())
+        if !random_trash {
+            return self.complete_quoted_rez(source, paid, *quote);
+        }
+        if self.corp.hand.is_empty() {
+            return Ok(());
+        }
+        let index = self.random(self.corp.hand.len());
+        let uid = self.corp.hand[index].uid;
+        self.queue.push(Task::RevealPaid {
+            source,
+            paid,
+            quote,
+            random_trash: false,
+        });
+        self.trash_corp_cost(uid)
     }
 
     pub(crate) fn begin_rez(&mut self, source: Uid, cost: i16) -> Result<()> {
         if self.rez_locked(source) {
             return Err("The Corp can’t score or rez this card this turn.");
         }
-        match self.rez_cost(source) {
-            None => self.pay_rez_price(source, cost),
-            Some(Cost::Forfeit {
-                discount: Some(_), ..
-            }) if !self.corp.can_forfeit() => self.pay_rez_price(source, cost),
-            Some(Cost::ForfeitOrTrashHq(n))
-                if !self.corp.can_forfeit() || self.corp.hand.len() < usize::from(n) =>
-            {
-                let can_forfeit = self.corp.can_forfeit();
-                self.settle_rez(source, cost, Action::Answer(can_forfeit))
+        match self.rez_method_for(source)?.0 {
+            Method::Credits => self.pay_rez_price(source, cost),
+            Method::Alternatives { yes, no } if yes.is_none() || no.is_none() => {
+                self.settle_rez(source, cost, Action::Answer(yes.is_some()))
             }
-            Some(Cost::BadPublicityOrTag) if self.runner.tags == 0 => {
-                self.settle_rez(source, cost, Action::Answer(true))
-            }
-            Some(_) => self.ask(Corp, Corp, source, Effect::RezPayment(cost)),
+            _ => self.ask(Corp, Corp, source, Effect::RezPayment(cost)),
         }
     }
 
     pub(crate) fn rez_payments(&self, source: Uid, cost: i16, out: &mut Vec<Action>) {
-        match self.rez_cost(source) {
-            Some(extra) if extra.requires_forfeit() => {
+        let Ok((method, _)) = self.rez_method_for(source) else {
+            return;
+        };
+        match method {
+            Method::Forfeit => {
                 out.extend(self.forfeit_cost_targets().map(|p| Action::Select(p.uid)));
             }
-            Some(Cost::Forfeit { .. }) => {
+            Method::Discount(_) => {
                 out.extend(
                     self.corp
                         .forfeitable_agendas()
@@ -267,39 +349,64 @@ impl Game {
                     out.push(Action::Answer(false));
                 }
             }
-            Some(Cost::DerezIce { subtype, .. }) => {
+            Method::Derez(subtype) => {
                 out.extend(
                     self.derez_candidates(subtype)
                         .map(|p| Action::Select(p.uid)),
                 );
             }
-            Some(Cost::ForfeitOrTrashHq(n)) => {
-                if self.corp.can_forfeit() {
+            Method::Alternatives { yes, no } => {
+                if yes.is_some() {
                     out.push(Action::Answer(true));
                 }
-                if self.corp.hand.len() >= usize::from(n) {
+                if no.is_some() {
                     out.push(Action::Answer(false));
                 }
             }
-            Some(Cost::BadPublicityOrTag) => {
-                out.push(Action::Answer(true));
-                if self.runner.tags > 0 {
-                    out.push(Action::Answer(false));
-                }
-            }
-            None => (),
+            Method::Credits => (),
         }
     }
 
+    pub(crate) fn additional_payment(
+        &self,
+        source: Uid,
+        action: &Action,
+    ) -> Result<AdditionalPayment> {
+        let (method, random_trash) = self.rez_method_for(source)?;
+        let payment = match (method, action) {
+            (Method::Forfeit, &Action::Select(uid))
+                if self.corp.forfeitable_agendas().any(|p| p.uid == uid) =>
+            {
+                Some(Payment::Forfeit(uid))
+            }
+            (Method::Forfeit, &Action::Select(uid))
+                if self.forfeit_substitutes().any(|p| p.uid == uid) =>
+            {
+                Some(Payment::Substitute(uid))
+            }
+            (Method::Derez(subtype), &Action::Select(uid))
+                if self.derez_candidates(subtype).any(|p| p.uid == uid) =>
+            {
+                Some(Payment::Derez(uid))
+            }
+            (Method::Alternatives { yes, .. }, Action::Answer(true)) => yes,
+            (Method::Alternatives { no, .. }, Action::Answer(false)) => no,
+            _ => None,
+        }
+        .ok_or("Invalid additional rez cost")?;
+        Ok(AdditionalPayment {
+            source,
+            payment,
+            random_trash,
+        })
+    }
+
     pub(crate) fn settle_rez(&mut self, source: Uid, cost: i16, payment: Action) -> Result<()> {
-        let extra = self.rez_cost(source).ok_or("Missing printed rez cost")?;
-        if let Cost::Forfeit {
-            discount: Some(discount),
-            ..
-        } = extra
-        {
+        if let Method::Discount(discount) = self.rez_method_for(source)?.0 {
             return match payment {
-                Action::Select(agenda) => {
+                Action::Select(agenda)
+                    if self.corp.forfeitable_agendas().any(|p| p.uid == agenda) =>
+                {
                     // An exchange resolves its reactions before charging
                     // the reduced quote. Preserve it even if a rebate leaves.
                     let paid = discount.price(cost);
@@ -326,62 +433,58 @@ impl Game {
 
     pub(crate) fn pay_additional_rez(
         &mut self,
-        source: Uid,
-        payment: Action,
+        checked: AdditionalPayment,
         paid: i16,
         quote: RezPrice,
     ) -> Result<()> {
         use crate::AdditionalRez;
-        let extra = self.rez_cost(source).ok_or("Missing printed rez cost")?;
+        let AdditionalPayment {
+            source,
+            payment,
+            random_trash,
+        } = checked;
         self.queue.push(Task::RevealPaid {
             source,
             paid,
             quote: Box::new(quote),
+            random_trash,
         });
-        match (extra, payment) {
-            (extra, Action::Select(uid))
-                if extra.requires_forfeit() && self.forfeit_substitutes().any(|p| p.uid == uid) =>
-            {
+        match payment {
+            Payment::Substitute(uid) => {
                 self.rez_card_payment(source, uid, AdditionalRez::Trash);
                 self.trash_corp_cost(uid)
             }
-            (Cost::Forfeit { .. }, Action::Select(uid)) => {
+            Payment::Forfeit(uid) => {
                 self.rez_card_payment(source, uid, AdditionalRez::Forfeit);
                 self.forfeit(uid)
             }
-            (Cost::DerezIce { .. }, Action::Select(uid)) => {
+            Payment::Derez(uid) => {
                 self.rez_card_payment(source, uid, AdditionalRez::Derez);
                 self.derez(uid)
             }
-            (Cost::ForfeitOrTrashHq(_), Action::Answer(true)) if self.corp.can_forfeit() => self
-                .effects(
-                    Corp,
-                    source,
-                    &[Effect::Corp(cards::CorpEffect::Forfeit {
-                        count: 1,
-                        repeat_on_full: false,
-                    })],
-                ),
-            (Cost::ForfeitOrTrashHq(n), Action::Answer(false))
-                if self.corp.hand.len() >= usize::from(n) =>
-            {
-                self.effects(
-                    Corp,
-                    source,
-                    &[Effect::Corp(cards::CorpEffect::Batch(
-                        cards::orders::Batch::RevealTrashHq(n),
-                    ))],
-                )
-            }
-            (Cost::BadPublicityOrTag, Action::Answer(true)) => {
+            Payment::ChooseForfeit => self.effects(
+                Corp,
+                source,
+                &[Effect::Corp(cards::CorpEffect::Forfeit {
+                    count: 1,
+                    repeat_on_full: false,
+                })],
+            ),
+            Payment::RevealTrashHq(n) => self.effects(
+                Corp,
+                source,
+                &[Effect::Corp(cards::CorpEffect::Batch(
+                    cards::orders::Batch::RevealTrashHq(n),
+                ))],
+            ),
+            Payment::BadPublicity => {
                 self.rez_payment(source, AdditionalRez::BadPublicity);
                 self.effects(Corp, source, &[Effect::BadPublicity(1)])
             }
-            (Cost::BadPublicityOrTag, Action::Answer(false)) => {
+            Payment::RemoveTag => {
                 self.rez_payment(source, AdditionalRez::RemoveTag);
-                self.remove_tags_for(Corp, 1, Some(crate::TagPurpose::Rez))
+                self.pay_tags(Corp, 1, Some(crate::TagPurpose::Rez))
             }
-            _ => Err("Invalid additional rez cost"),
         }
     }
 

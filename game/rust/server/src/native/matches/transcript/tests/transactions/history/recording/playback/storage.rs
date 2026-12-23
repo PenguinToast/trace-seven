@@ -49,7 +49,7 @@ async fn holding_out_of_turn_reuses_the_offer_and_recorded_parent_until_the_next
         assert_eq!(moved.head, 2);
         assert_eq!(get_parent().await, first);
         let (game, head) = moved.position(&db, moved.head).await.unwrap();
-        assert_eq!(head.frame.parent(), Some(1));
+        assert_eq!(head.test_frame().parent(), Some(1));
         let warm = s.watch(&c).await;
         assert_eq!(warm["view"], moved.snapshot(&game, &head, Corp)["view"]);
         Match::forget_cached_heads(&s.0);
@@ -82,8 +82,8 @@ async fn one_new_link_publishes_only_after_commit_and_a_failed_receipt_rolls_bac
             let (_, point) = m.position(&db, m.head).await.unwrap();
             assert!(point.progress.is_some());
             assert_eq!(point.parent, 0);
-            assert_eq!(point.decision.unwrap().by, Corp);
-            assert_eq!(point.frame.step(), 1);
+            assert_eq!(point.decision.as_ref().unwrap().by, Corp);
+            assert_eq!(point.test_frame().step(), 1);
             assert_eq!(counts(&db, &s).await, (1, 2));
             let before = s.watch(&r).await;
             let args = s.stamp(&before, json!({"key":Session::key(&before,"keep")}));
@@ -132,7 +132,7 @@ async fn confirmed_finish_matches_a_cold_private_and_observer_read_and_rechecks_
             let first = pushed.remove(
                 pushed
                     .iter()
-                    .position(|n| matches!(n,Notice::Seat{owner,..} if owner=="first"))
+                    .position(|n| matches!(n,Notice::Seat(snapshot) if snapshot.owner() == "first"))
                     .unwrap(),
             );
             let corp = delivered(vec![first], "first", &opening);

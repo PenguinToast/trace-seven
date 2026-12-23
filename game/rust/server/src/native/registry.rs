@@ -3,15 +3,15 @@
 //! command can select a destination for board or account data.
 use super::{
     Identity, State, Update, audience,
-    cluster::Change,
-    delivery::{Board, Notice, Snapshot},
+    cluster::{Change, PresenceKey, presence_hint},
+    delivery::{Addressed, Board, Notice},
     opponent::Speed,
     pointers::Grant,
 };
 use bytes::Bytes;
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, LazyLock, Mutex},
 };
 use tokio::sync::mpsc;
@@ -26,7 +26,7 @@ pub(super) enum Event {
     Demoted(Arc<str>),
     Seat(Arc<str>),
     Account { profile: bool },
-    Board(Arc<Snapshot>),
+    Board(Arc<Addressed>),
 }
 
 struct Recipient {
@@ -45,6 +45,9 @@ struct Recipient {
     opening: Option<String>,
     chat: bool,
     lobby_pending: bool,
+    // Routing hints only. A refresh always rechecks the room and session.
+    directory_seats: HashSet<PresenceKey>,
+    inspecting: bool,
 }
 
 static PEERS: LazyLock<Mutex<HashMap<u32, Recipient>>> = LazyLock::new(Mutex::default);
@@ -65,12 +68,44 @@ pub(super) fn speed(owner: &str) -> Speed {
         .map(|p| p.speed)
         .unwrap_or_default()
 }
-pub(super) fn online(owner: &str) -> bool {
-    PEERS
-        .lock()
-        .unwrap()
+/// Take one snapshot for the whole directory. Looking every owner up
+/// separately would rescan and lock the registry once for each seat.
+pub(super) fn present<'a>(owners: &[&'a str]) -> HashSet<&'a str> {
+    let peers = PEERS.lock().unwrap();
+    let online: HashSet<_> = peers
         .values()
-        .any(|peer| peer.member && peer.owner == owner)
+        .filter(|peer| peer.member)
+        .map(|peer| peer.owner.as_str())
+        .collect();
+    owners
+        .iter()
+        .copied()
+        .filter(|o| online.contains(o))
+        .chain(["AI"])
+        .collect()
+}
+
+/// Subscribe before reading presence. A transition before registration
+/// will be in the read. A later one can queue a new refresh.
+pub(super) fn directory<'a>(id: u32, owners: impl Iterator<Item = &'a str>) {
+    let seats = owners.map(presence_hint).collect();
+    if let Some(p) = PEERS.lock().unwrap().get_mut(&id) {
+        p.directory_seats = seats;
+    }
+}
+
+/// A private invitation can display more seats than the ordinary lobby.
+/// Conservatively refresh an inspection until its watch is withdrawn.
+pub(super) fn inspecting(id: u32, enabled: bool) {
+    if let Some(p) = PEERS.lock().unwrap().get_mut(&id) {
+        p.inspecting = enabled;
+    }
+}
+
+pub(super) fn presence(state: &State, key: PresenceKey) {
+    notify(state, |_, p| {
+        (p.member && (p.inspecting || p.directory_seats.contains(&key))).then_some(Event::Lobby)
+    });
 }
 
 // Full queues are resynchronized by reconnecting. Never wait for a slow
@@ -257,14 +292,14 @@ pub(super) async fn deliver(
 ) -> Value {
     if !update.private
         && let Some(game) = update.notifications.iter().find_map(|notice| match notice {
-            Notice::Seat { snapshot, .. } => Some(snapshot.board.id.as_str()),
+            Notice::Seat(snapshot) => Some(snapshot.board().id.as_str()),
             Notice::LobbyChat => None,
         })
         && !stage_board(state, game, |owner| {
             update
                 .notifications
                 .iter()
-                .any(|n| matches!(n, Notice::Seat { owner: seat, .. } if seat == owner))
+                .any(|n| matches!(n, Notice::Seat(seat) if seat.owner() == owner))
         })
         .await
     {
@@ -285,7 +320,7 @@ pub(super) async fn deliver(
             .notifications
             .first()
             .and_then(|notice| match notice {
-                Notice::Seat { snapshot, .. } => Some(&snapshot.board),
+                Notice::Seat(snapshot) => Some(snapshot.board()),
                 Notice::LobbyChat => None,
             });
         activity = matches!(op, "move" | "chat") && board.is_some_and(|b| !b.finished && b.room);
@@ -301,18 +336,14 @@ pub(super) async fn deliver(
     // even for same-revision chat and revoked links.
     let mut notified = std::collections::HashSet::new();
     for notice in update.notifications {
-        let Notice::Seat {
-            owner: target,
-            snapshot,
-        } = notice
-        else {
+        let Notice::Seat(snapshot) = notice else {
             // The sender reads its own transcript before acknowledging the post.
             notify(state, |id, p| {
                 (id != sender && p.chat).then_some(Event::Chat)
             });
             continue;
         };
-        let game = snapshot.board.id.as_str();
+        let game = snapshot.board().id.as_str();
         if !update.private && notified.insert(game.to_owned()) {
             notify(state, |_, p| {
                 (p.following.as_deref() == Some(game) || p.opening.as_deref() == Some(game)).then(
@@ -325,10 +356,11 @@ pub(super) async fn deliver(
         }
         let snapshot = Arc::new(snapshot);
         notify(state, |_, p| {
-            p.grant.invalidate(&snapshot.board);
+            p.grant.invalidate(snapshot.board());
             // A historical guest may own an old multiplayer seat. Match
             // authenticated reads here too, before pushing any private data.
-            (p.owner == target && (p.member || !snapshot.board.room))
+            snapshot
+                .accepts(&p.owner, p.member)
                 .then(|| Event::Board(snapshot.clone()))
         });
     }
@@ -395,8 +427,12 @@ pub(super) fn connect(
 ) -> mpsc::Receiver<Event> {
     let (tx, notifications) = mpsc::channel(32);
     let member = identity.user.is_some();
-    let first = member && !online(&identity.owner);
-    PEERS.lock().unwrap().insert(
+    let mut peers = PEERS.lock().unwrap();
+    let first = member
+        && !peers
+            .values()
+            .any(|p| p.member && p.owner == identity.owner);
+    peers.insert(
         id,
         Recipient {
             #[cfg(test)]
@@ -412,22 +448,25 @@ pub(super) fn connect(
             elevated: false,
             opening: None,
             chat: false,
-            lobby_pending: false,
+            // listen() always starts with a directory read.
+            lobby_pending: true,
+            directory_seats: HashSet::new(),
+            inspecting: false,
         },
     );
+    drop(peers);
     if first {
-        notify(state, |_, p| {
-            (p.member && p.owner != identity.owner).then_some(Event::Lobby)
-        });
+        presence(state, presence_hint(&identity.owner));
     }
     notifications
 }
 pub(super) fn disconnect(state: &State, id: u32) {
-    let removed = PEERS.lock().unwrap().remove(&id);
-    if let Some(peer) = removed
+    let mut peers = PEERS.lock().unwrap();
+    if let Some(peer) = peers.remove(&id)
         && peer.member
-        && !online(&peer.owner)
+        && !peers.values().any(|p| p.member && p.owner == peer.owner)
     {
-        refresh(state);
+        drop(peers);
+        presence(state, presence_hint(&peer.owner));
     }
 }

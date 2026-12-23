@@ -3,12 +3,15 @@
 mod lobby;
 mod search;
 use super::{ARCHIVE, INVALID, Match, Result, SIDES, UNAVAILABLE, now, playback};
+use crate::native::spans::Span;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Transaction, types::Json};
 const PAGE: usize = 30;
 
-pub(super) fn database(_: tokio_postgres::Error) -> String {
+#[track_caller]
+pub(super) fn database(error: tokio_postgres::Error) -> String {
+    crate::native::spans::database_failure(&error);
     "Could not access this game. Please try again.".into()
 }
 
@@ -132,7 +135,12 @@ impl Match {
         } else {
             select.to_owned()
         };
-        let Some(row) = tx.query_opt(&sql, &[&id, &owner]).await.map_err(database)? else {
+        let operation = if write { Span::LOCK } else { Span::GET };
+        let Some(row) = operation
+            .run(tx.query_opt(&sql, &[&id, &owner]))
+            .await
+            .map_err(database)?
+        else {
             return Ok(None);
         };
         Self::owned(&row, id, owner).map(Some)
@@ -180,21 +188,22 @@ impl Match {
 
     pub(super) async fn insert(&self, tx: &Transaction<'_>) -> Result<()> {
         let owners = self.owners()?;
-        tx.execute(
-            "INSERT INTO native_matches (id,data,owners,updated) VALUES($1,$2,$3,$4)",
-            &[&self.id, &Json(self), &owners, &(self.activity() as i64)],
-        )
-        .await
-        .map_err(database)?;
+        Span::SAVE
+            .run(tx.execute(
+                "INSERT INTO native_matches (id,data,owners,updated) VALUES($1,$2,$3,$4)",
+                &[&self.id, &Json(self), &owners, &(self.activity() as i64)],
+            ))
+            .await
+            .map_err(database)?;
         Ok(())
     }
 
     pub(super) async fn persist(&self, tx: &Transaction<'_>) -> Result<()> {
-        let n = tx
-            .execute(
+        let n = Span::SAVE
+            .run(tx.execute(
                 "UPDATE native_matches SET data=$2,updated=$3 WHERE id=$1",
                 &[&self.id, &Json(self), &(self.activity() as i64)],
-            )
+            ))
             .await
             .map_err(database)?;
         if n != 1 {
@@ -359,11 +368,7 @@ async fn retained_result_cannot_reopen_an_expired_recording() {
     use crate::native::{Identity, matches::handle, testdb};
     testdb::isolated(|mut db| async move {
         let tx = db.transaction().await.unwrap();
-        let mut who = Identity {
-            owner: "seat".into(),
-            user: Some("Player".into()),
-            session: Some("session".into()),
-        };
+        let who = Identity::fixture("seat".into(), Some("Player".into()), Some("session".into()));
         // No frames. Expiration must win before any attempt to open a step.
         for id in ["deadline", "pruned"] {
             let mut data = json!({"id":id,"seed":"private","title":"Finished","at":1,
@@ -403,7 +408,7 @@ async fn retained_result_cannot_reopen_an_expired_recording() {
                 .iter()
                 .all(|g| g["winner"] == "runner" && playback::available(g).is_err())
         );
-        who.owner = "stale-index-entry".into();
+        let who = Identity::fixture("stale-index-entry".into(), who.user.clone(), who.session.clone());
         let result = handle(&tx, &who, "watch", &json!({"match":"deadline"})).await;
         assert_eq!(result.err().as_deref(), Some(UNAVAILABLE));
     })

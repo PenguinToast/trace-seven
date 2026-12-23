@@ -126,8 +126,7 @@ pub(super) fn boolean(b: &mut Board, yes: bool) {
 }
 #[track_caller]
 pub(super) fn choose(b: &mut Board, uid: Uid) {
-    let handle = b.game.uid(uid);
-    b.choose(|r| r["card"] == handle && r["kind"] != "rez");
+    b.choose_copy(uid, |r| r["kind"] != "rez");
 }
 #[track_caller]
 pub(super) fn decline(b: &mut Board) {

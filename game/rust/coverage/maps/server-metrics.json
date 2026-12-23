@@ -13,11 +13,13 @@
     ],
     "rust": [
       "server/src/native/metrics/tests/collector.rs::idle_histograms_and_bounded_traffic_survive_protobuf_export",
+      "server/src/native/metrics/queue.rs::concurrent_work_preserves_wall_time_and_separate_archive_capacity",
+      "server/src/native/metrics/tests/collector.rs::dropped_frames_and_failed_jobs_release_the_correct_queue_without_exposing_operations",
       "server/src/native/metrics/trace/tests/batches.rs::committed_delivery_failure_is_distinct_from_disconnected_dispatch_and_opponent_error",
       "server/src/native/metrics/trace/tests/batches.rs::read_waits_and_timing_remain_local_to_their_request_during_overflow"
     ],
     "digest": "61c56259bbc81d87332a7631",
-    "change": "The single maintenance and bot queue was replaced by independent Tokio tasks and per-peer socket queues. Verify queue wait, failure propagation and command-local work classification without exporting fictitious shared queue occupancy."
+    "change": "The Rust server orders commands within each socket. Waiting counts pending frames, and concurrent jobs share elapsed busy time within each lane."
   },
   {
     "ts": "tests/server/telemetry.test.ts:10",
@@ -178,7 +180,7 @@
       "server/src/native/metrics/trace/tests/batches.rs::receipts_and_validation_survive_ordinary_traffic_with_private_inputs_removed"
     ],
     "digest": "095b05269cf3d1948a185083",
-    "change": "Only bounded error and rejection classes leave the process. Successful, failed and disconnected requests omit exception text, user, match, action, branch and revision identifiers. Native tests check both the class and the absence of private inputs."
+    "change": "Only fixed summary text, bounded error classes, safe application frames and allowlisted codes leave the process. Successful, failed and disconnected requests omit raw exception text, user, match, action, branch and revision identifiers. Native tests check both the class and the absence of private inputs."
   },
   {
     "ts": "tests/server/tracing.test.ts:41",
@@ -228,7 +230,7 @@
       "server/src/native/metrics/trace/tests/batches.rs::committed_delivery_failure_is_distinct_from_disconnected_dispatch_and_opponent_error"
     ],
     "digest": "224e62e8d1bfc2b67552af8b",
-    "change": "Only bounded error and rejection classes leave the process. Successful, failed and disconnected requests omit exception text, user, match, action, branch and revision identifiers. Native tests check both the class and the absence of private inputs."
+    "change": "Only fixed summary text, bounded error classes, safe application frames and allowlisted codes leave the process. Successful, failed and disconnected requests omit raw exception text, user, match, action, branch and revision identifiers. Native tests check both the class and the absence of private inputs."
   },
   {
     "ts": "tests/server/tracing.test.ts:112",
@@ -258,10 +260,11 @@
       183
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks"
+      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_without_exporting_caller_text",
+      "server/src/native/metrics/trace/tests/batches/errors.rs::burst_of_full_stacks_keeps_roots_and_prioritizes_first_frames"
     ],
     "digest": "b5da3ba57ac2ce45b9aaeb3b",
-    "change": "Bulk failures retain every classified span but never export string prefixes or chunks of untrusted exception bodies or stacks."
+    "change": "Safe native stack chunks share the 192 KiB budget. Tests retain every classified root, mark omitted frames and reject caller-supplied error text."
   },
   {
     "ts": "tests/server/tracing.test.ts:168",
@@ -271,7 +274,8 @@
       180
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks"
+      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_without_exporting_caller_text",
+      "server/src/native/metrics/trace/tests/batches/errors.rs::burst_of_full_stacks_keeps_roots_and_prioritizes_first_frames"
     ],
     "digest": "b5da3ba57ac2ce45b9aaeb3b"
   },
@@ -286,7 +290,7 @@
       204
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks"
+      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_without_exporting_caller_text"
     ],
     "digest": "7aabaf3ab0aeeb221314b3cd",
     "change": "The UTF-8 exception body is fully redacted. Verify all 72 spans and absence of any message fragment rather than sending a truncated private prefix."
@@ -302,7 +306,7 @@
       205
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks"
+      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_without_exporting_caller_text"
     ],
     "digest": "7aabaf3ab0aeeb221314b3cd",
     "change": "The UTF-8 exception body is fully redacted. Verify all 72 spans and absence of any message fragment rather than sending a truncated private prefix."
@@ -318,7 +322,7 @@
       206
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks"
+      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_without_exporting_caller_text"
     ],
     "digest": "7aabaf3ab0aeeb221314b3cd"
   },
@@ -330,7 +334,7 @@
       199
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks"
+      "server/src/native/metrics/trace/tests/batches.rs::bulk_failures_keep_every_span_without_exporting_caller_text"
     ],
     "digest": "7aabaf3ab0aeeb221314b3cd"
   },
@@ -539,7 +543,7 @@
     ],
     "digest": "9bdab8a5a2946745d4e8c9d7",
     "lane": "postgres",
-    "change": "Time the actual delayed PostgreSQL COMMIT and mark its command slow. No background sampling of server-wide activity, wait metadata or other customers’ queries."
+    "change": "A single lazy read-only observer per server checks the committing backend and returns only allowlisted wait names and timing fields. Exercise the actual delayed COMMIT and PostgreSQL PgSleep observation."
   },
   {
     "ts": "tests/server/gameTelemetry.test.ts:15",
@@ -568,7 +572,7 @@
     ],
     "digest": "9bdab8a5a2946745d4e8c9d7",
     "lane": "postgres",
-    "change": "Only bounded error and rejection classes leave the process. Successful, failed and disconnected requests omit exception text, user, match, action, branch and revision identifiers. Native tests check both the class and the absence of private inputs."
+    "change": "Only fixed summary text, bounded error classes, safe application frames and allowlisted codes leave the process. Successful, failed and disconnected requests omit raw exception text, user, match, action, branch and revision identifiers. Native tests check both the class and the absence of private inputs."
   },
   {
     "ts": "tests/server/gameTelemetry.test.ts:15",
@@ -627,7 +631,7 @@
     ],
     "digest": "9bdab8a5a2946745d4e8c9d7",
     "lane": "postgres",
-    "change": "The single maintenance and bot queue was replaced by independent Tokio tasks and per-peer socket queues. Verify queue wait, failure propagation and command-local work classification without exporting fictitious shared queue occupancy."
+    "change": "The Rust server orders commands within each socket. Waiting counts pending frames, and concurrent jobs share elapsed busy time within each lane."
   },
   {
     "ts": "tests/server/gameTelemetry.test.ts:15",

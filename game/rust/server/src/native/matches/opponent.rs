@@ -98,6 +98,10 @@ impl Offer {
 }
 
 impl Choice {
+    pub(in crate::native) fn match_id(&self) -> &str {
+        &self.turn.saved.id
+    }
+
     pub(in crate::native) async fn apply(
         self,
         tx: &Transaction<'_>,
@@ -108,8 +112,8 @@ impl Choice {
         // Lock the current document only if this exact offer is still live.
         // An append, rewind, changed setting or reassigned seat invalidates
         // both the speculative decision and any memory produced by planning.
-        let Some(row) = tx
-            .query_opt(
+        let Some(row) = crate::native::spans::Span::LOCK
+            .run(tx.query_opt(
                 "SELECT s.parent,s.frame FROM native_matches m
              LEFT JOIN native_steps s ON s.id=m.id AND s.rev=$4 AND octet_length(s.frame)<=$5
              WHERE m.id=$1 AND m.owners @> ARRAY[$2::text] AND sha256(jsonb_send(m.data))=$3
@@ -121,7 +125,7 @@ impl Choice {
                     &saved.head,
                     &(Frame::MAX_ENCODED_BYTES as i32),
                 ],
-            )
+            ))
             .await
             .map_err(database)?
         else {
@@ -130,11 +134,9 @@ impl Choice {
         saved.check_recording()?;
         saved.player(&who.owner, who.user.is_some())?;
         if row.get::<_, Option<i32>>(0) != Some(turn.point.parent)
-            || !row.get::<_, Option<&[u8]>>(1).is_some_and(|bytes| {
-                turn.point
-                    .frame
-                    .matches_wire(&saved.binding(saved.head), bytes)
-            })
+            || !row
+                .get::<_, Option<&[u8]>>(1)
+                .is_some_and(|bytes| turn.point.matches_wire(saved, bytes))
         {
             return Err(ARCHIVE.into());
         }
@@ -151,7 +153,7 @@ impl Choice {
             &point,
             Value::Null,
             saved.winner.is_some(),
-        )))
+        )?))
     }
 
     pub(in crate::native) async fn step(
@@ -189,11 +191,7 @@ async fn a_changed_offer_discards_even_a_failed_plan_and_next_consumes_one_pause
             "branch":0, "head":0, "revision":0, "score":{}, "seats":seats
         }))
         .unwrap();
-        let who = Identity {
-            owner: m.owner(bot.other()).into(),
-            user: Some("Player".into()),
-            session: None,
-        };
+        let who = Identity::fixture(m.owner(bot.other()).into(), Some("Player".into()), None);
         m.track(&game);
         let tx = db.transaction().await.unwrap();
         m.insert(&tx).await.unwrap();

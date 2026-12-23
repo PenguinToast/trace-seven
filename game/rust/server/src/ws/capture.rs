@@ -23,6 +23,8 @@ impl Sockets {
         let (outgoing, output) = mpsc::unbounded_channel();
         let peer = Peer {
             hello: None,
+            #[cfg(feature = "native-metrics")]
+            prior: None,
             outgoing,
             abort: None,
             closing: false,

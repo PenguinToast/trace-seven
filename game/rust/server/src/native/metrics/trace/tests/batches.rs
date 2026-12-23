@@ -17,19 +17,32 @@ fn spans(metrics: &Metrics) -> Vec<Value> {
         "move_action",
         "match_id",
         "requested_revision",
-        "exception.message",
-        "exception.stacktrace",
         "位置",
     ] {
         assert!(!body.contains(private), "leaked {private}");
     }
     let parsed: Value = serde_json::from_str(&body).unwrap();
-    parsed["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    let rows = parsed["resourceSpans"][0]["scopeSpans"][0]["spans"]
         .as_array()
-        .unwrap()
-        .clone()
+        .unwrap();
+    for row in rows {
+        let attrs = fields(row);
+        assert!(attrs.as_object().unwrap().len() <= 32);
+        if attrs
+            .as_object()
+            .unwrap()
+            .keys()
+            .any(|k| k.starts_with("exception.") || k == "stack_incomplete")
+        {
+            assert!(row.get("parentSpanId").is_none());
+            assert_eq!(row["status"]["code"], 2);
+            assert!(attrs["exception.type"].is_string());
+            assert!(attrs["exception.message"].is_string());
+        }
+    }
+    rows.clone()
 }
-fn fields(span: &Value) -> Value {
+pub(super) fn fields(span: &Value) -> Value {
     let mut fields = json!({});
     for a in span["attributes"].as_array().unwrap() {
         let v = &a["value"];
@@ -37,7 +50,7 @@ fn fields(span: &Value) -> Value {
     }
     fields
 }
-fn check_links(spans: &[Value]) {
+pub(super) fn check_links(spans: &[Value]) {
     assert!(spans.len() <= 256);
     let mut ids = BTreeSet::new();
     for span in spans {
@@ -222,7 +235,7 @@ async fn committed_delivery_failure_is_distinct_from_disconnected_dispatch_and_o
 }
 
 #[tokio::test]
-async fn bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks() {
+async fn bulk_failures_keep_every_span_without_exporting_caller_text() {
     for (count, diagnostic) in [
         (140, "Unexpected decision 42\nprivate-stack".repeat(540)),
         (72, "位置 🎲 ".repeat(540)),
@@ -238,10 +251,10 @@ async fn bulk_failures_keep_every_span_but_never_send_error_bodies_or_stacks() {
         assert_eq!(batch.len(), count);
         for row in &batch {
             assert_eq!(row["status"]["code"], 2);
-            assert_eq!(
-                fields(row),
-                json!({"operation":"bot","error_type":"opponent"})
-            );
+            let attrs = fields(row);
+            assert_eq!(attrs["operation"], "bot");
+            assert_eq!(attrs["error_type"], "opponent");
+            assert!(attrs["exception.type"].is_string());
         }
     }
 }
@@ -285,8 +298,15 @@ async fn read_waits_and_timing_remain_local_to_their_request_during_overflow() {
         .iter()
         .find(|r| r["name"] == "http.request" && r["status"]["code"] == 2)
         .unwrap();
+    let mut attrs = fields(http);
+    assert_eq!(attrs["exception.type"], "SystemError");
+    assert_eq!(attrs["exception.message"], "HTTP request failed");
+    attrs
+        .as_object_mut()
+        .unwrap()
+        .retain(|k, _| !k.starts_with("exception.") && k != "stack_incomplete");
     assert_eq!(
-        fields(http),
+        attrs,
         json!({"method":"other","route":"other","operation":"other","status_class":"5xx","status_code":"500"})
     );
     let reconstruct = rows
@@ -417,4 +437,44 @@ async fn archive_read_preserves_clock_and_failing_parent_across_async_boundaries
     assert_eq!(fields(&rows[4])["steps"], "47");
     let clock = |key: &str| rows[4][key].as_str().unwrap().parse::<u128>().unwrap();
     assert!(clock("endTimeUnixNano") - clock("startTimeUnixNano") >= elapsed.as_nanos());
+}
+
+#[tokio::test]
+async fn replay_pages_and_lock_queries_leave_room_for_outcome_and_delivery() {
+    use crate::native::spans::Span;
+    let m = trace_only();
+    let mut command = m.dequeue(Instant::now());
+    let mut calls = 0;
+    observe::operation(
+        Some(&m),
+        Some(&mut command),
+        Span::TRANSACTION.run(async {
+            for _ in 0..80 {
+                for stage in [Span::LOCK, Span::REPLAY, Span::EXPAND] {
+                    stage
+                        .wait(async {
+                            calls += 1;
+                        })
+                        .await;
+                }
+            }
+            observe::reconstructed(observe::start(), "history", false, 8192);
+            observe::commit(observe::start(), false);
+            Ok::<(), Error>(())
+        }),
+    )
+    .await
+    .unwrap();
+    command.dispatched("history", None, false);
+    drop(command.phase("ws.publish"));
+    drop(command.phase("ws.reply"));
+    drop(command);
+    let rows = spans(&m);
+    assert_eq!(calls, 240);
+    assert!(rows.len() <= MAX_SPANS);
+    assert_eq!(fields(&rows[0])["truncated"], "1");
+    for name in ["game.reconstruct", "db.commit", "ws.publish", "ws.reply"] {
+        assert_eq!(rows.iter().filter(|s| s["name"] == name).count(), 1);
+    }
+    check_links(&rows);
 }

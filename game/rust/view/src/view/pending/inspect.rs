@@ -2,7 +2,7 @@
 //! does not grant ongoing visibility of the individual copies.
 use super::*;
 use crate::corp_extra::orders::Choice;
-use crate::effects::inspect::eligible;
+use crate::effects::inspect::{eligible, hand_pick};
 use trace7_cards::selection::Inspection::{self, *};
 
 pub(super) fn focus(step: Inspection) -> bool {
@@ -63,16 +63,26 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, uid: Uid, step: Inspection)
             msg("Shuffle up to 2 cards into the stack?")
         }
         ShuffleHq(max) => {
-            pick_group(g, v, "Shuffle");
+            hand_group(g, v, "Shuffle");
             number("Shuffle up to {0} from HQ into R&D", max)
         }
         TrashNamed(_) => msg("Trash a card from the grip"),
         TrashGrip(_) => {
-            pick_group(g, v, "Trash");
+            hand_group(g, v, "Trash");
             msg("Trash a card from the grip")
         }
         RevealGripToTrash(_) | RevealHq(_) => unreachable!("Revealing a hand is atomic"),
     }
+}
+
+fn hand_group(g: &Game, v: &mut DecisionView, verb: &str) {
+    // Only progress belongs to this seat. Keep even a partially committed
+    // selection independent of physical hand positions and handles.
+    let count = g.selected.len();
+    let limit = count + g.picks_remaining().unwrap_or_default();
+    v.selection
+        .handles((0..count).map(|i| format!("picked-{i}")).collect(), limit);
+    v.selection.group(verb);
 }
 
 pub(in crate::view) fn choice(g: &Game, choice: &Choice) -> Value {
@@ -115,29 +125,22 @@ pub(super) fn target_card(g: &Game, p: &Piece, step: Inspection) -> Value {
             row["pickVerbMessage"] = msg("Pay 3₡").fields;
             row
         }
-        TrashNamed(_) => {
-            let mut row = actions::select(g, p, "trash");
-            row["pickByTitle"] = true.into();
+        _ => {
+            let Some(pick) = hand_pick(g, step, p.uid) else {
+                return Value::Null;
+            };
+            let mut row = actions::print_pick(pick.id, pick.kind);
+            if let Some(purpose) = pick.purpose {
+                row["pickPurpose"] = purpose.into();
+            }
+            if pick.by_title {
+                row["pickByTitle"] = true.into();
+            }
+            if let Some(verb) = pick.verb {
+                row["pickVerbMessage"] = msg(verb).fields;
+            }
             row
         }
-        ShuffleGrip { .. } => {
-            let mut row = printed(p.id).action("choice");
-            row["id"] = p.id.name().into();
-            row["cardPick"] = true.into();
-            row["pickByTitle"] = true.into();
-            row
-        }
-        TrashGrip(_) => {
-            let mut row = target(g, p, "select", "trash");
-            row["pickVerbMessage"] = msg("Trash").fields;
-            row
-        }
-        ShuffleHq(_) => {
-            let mut row = target(g, p, "select", "");
-            row["pickVerbMessage"] = msg("Shuffle").fields;
-            row
-        }
-        _ => Value::Null,
     }
 }
 

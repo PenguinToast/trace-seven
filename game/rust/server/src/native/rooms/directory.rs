@@ -89,6 +89,10 @@ pub(super) async fn refresh(
 }
 
 impl Room {
+    fn masks_seats(&self, seated: bool, inspected: bool) -> bool {
+        self.policy.private && !self.policy.public_seats && !seated && !inspected
+    }
+
     pub(super) fn info(
         &self,
         owner: &str,
@@ -106,7 +110,7 @@ impl Room {
         };
         let p = &self.policy;
         let invite_only = p.private && !p.public_seats;
-        let masked = invite_only && side.is_none() && inspected.is_none();
+        let masked = self.masks_seats(side.is_some(), inspected.is_some());
         let key = inspected.unwrap_or(&self.id);
         let viewing = p.viewing();
         let mut info = json!({
@@ -278,8 +282,19 @@ pub(super) async fn inspect(
     })
 }
 
+#[cfg(test)]
 pub async fn lobby(
     db: &(impl GenericClient + Sync),
+    identity: &Identity,
+    public_origins: &[String],
+    table: Option<&crate::native::audience::Table>,
+) -> Result<(Value, Option<String>)> {
+    read_lobby(db, None, identity, public_origins, table).await
+}
+
+pub(in crate::native) async fn read_lobby(
+    db: &(impl GenericClient + Sync),
+    subscriber: Option<u32>,
     identity: &Identity,
     public_origins: &[String],
     table: Option<&crate::native::audience::Table>,
@@ -321,6 +336,13 @@ pub async fn lobby(
                 _ => None,
             })
     });
+    if let Some(id) = subscriber {
+        let owners = rooms
+            .iter()
+            .filter(|room| !room.masks_seats(room.side(&identity.owner).is_some(), false))
+            .flat_map(|room| room.seats.values().map(|seat| seat.owner.as_str()));
+        crate::native::registry::directory(id, owners);
+    }
     let profiles = refresh(db, &mut rooms).await?;
     let directory: Vec<_> = rooms
         .iter()

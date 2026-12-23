@@ -586,7 +586,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 out.extend([Action::Answer(true), Action::Answer(false)]);
             }
         }
-        TrashRevealedGrip => out.extend(g.runner.hand.iter().map(|p| Action::Select(p.uid))),
+        TrashRevealedGrip => out.extend(crate::visibility::hand_choices(g.runner.hand.iter())),
         SwapHere(ice) => {
             let Some(site) = g.servers.iter().find(|s| {
                 s.root.iter().any(|p| p.uid == source) && s.ice.iter().any(|p| p.uid == ice)

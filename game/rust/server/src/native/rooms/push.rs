@@ -7,6 +7,7 @@ mod worker;
 
 use super::{Identity, Result, Room, Transaction, Update, database, hosted, now, reply};
 use crate::native::account;
+use crate::native::spans::Span;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use serde_json::{Value, json};
 use std::{io, sync::OnceLock};
@@ -18,7 +19,7 @@ static KEY: OnceLock<wire::Identity> = OnceLock::new();
 const INVALID: &str = "Invalid push subscription.";
 
 pub(in crate::native) async fn start(db: &Client) -> io::Result<Option<JoinHandle<()>>> {
-    let failed = || io::Error::other("Could not initialize room notifications.");
+    let failed = || crate::diagnostic::configuration("Could not initialize room notifications.");
     let read = || db.query_opt("SELECT private_key FROM join_push_keys WHERE id", &[]);
     let stored = match read().await.map_err(|_| failed())? {
         Some(row) => row,
@@ -84,7 +85,7 @@ pub(super) async fn settings(
                 .unwrap_or("en");
             // A browser can switch accounts. Transfer only an exact endpoint,
             // public key and authentication secret, under one transaction lock.
-            tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':push-opt-in',0))",&[]).await.map_err(database)?;
+            Span::LOCK.run(tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':push-opt-in',0))",&[])).await.map_err(database)?;
             tx.execute(
                 "DELETE FROM join_push_devices WHERE (fingerprint=$1 AND session<>$2)
                 OR (session=$2 AND fingerprint<>$1)",

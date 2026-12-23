@@ -2,7 +2,7 @@
 //! decision frames, the public revision and the socket's idempotency receipt.
 mod board;
 mod bot;
-mod delivery;
+pub(super) mod delivery;
 mod events;
 mod grants;
 pub(super) use grants::archive_report_allowed;
@@ -18,7 +18,6 @@ mod legacy;
 pub(in crate::native) mod lessons;
 pub(super) mod links;
 pub(super) mod opponent;
-mod pace;
 mod perspective;
 mod plan;
 mod playback;
@@ -312,15 +311,9 @@ impl Match {
 
     /// Attach controls only to the live player's historical projection. These
     /// choices are authenticated for the current branch and never persisted.
-    fn interactive_view(
-        &self,
-        game: &ManualMatch,
-        timing: &Timing,
-        side: Side,
-        mut view: Value,
-    ) -> Value {
+    fn attach_controls(&self, game: &ManualMatch, timing: &Timing, side: Side, view: &mut Value) {
         if self.winner.is_none() {
-            timing.expose(side, &mut view);
+            timing.expose(side, view);
         }
         if self.winner.is_none()
             && self.allow_turn_pass()
@@ -328,12 +321,12 @@ impl Match {
         {
             view["turnPasses"] = json!(turns);
         }
-        playback::populate_log(&mut view);
+        playback::populate_log(view);
         if !timing.requested() {
-            self.expose_clicks(game, side, &mut view);
+            self.expose_clicks(game, side, view);
         }
-        self.expose_responses(game, timing, side, &mut view);
-        timing.expose_preparation(self, game, side, &mut view);
+        self.expose_responses(game, timing, side, view);
+        timing.expose_preparation(self, game, side, view);
         if self.winner.is_none() && game.trusted_game().side == side {
             let mut offers = board::menu(self, game, side);
             if let Some((i, _)) = timing.approach_offer(game) {
@@ -353,92 +346,44 @@ impl Match {
                 view["pause"] = trace7_live::manual::view::pause(reason, &mut offers);
             }
             trace7_live::manual::view::expose_groups(
-                &mut view,
+                view,
                 game.trusted_game(),
                 side,
                 game.menu(side),
             );
-            timing.expose_menu(game, side, &mut view, &mut offers);
+            timing.expose_menu(game, side, view, &mut offers);
         }
         if self.winner.is_none()
-            && let Some(hints) = hints::explain(&view, game.trusted_game())
+            && let Some(hints) = hints::explain(view, game.trusted_game())
         {
             view["unavailable"] = hints;
         }
-        board::for_seat(side, view)
     }
 
-    fn snapshot(&self, game: &ManualMatch, point: &Point, side: Side) -> Value {
-        let view = self.interactive_view(
-            game,
-            &point.timing,
-            side,
-            point.views[side as usize].clone(),
-        );
-        let puzzle = self.option("puzzle").is_string();
-        let through = self.option("puzzleOpeningThrough").as_i64().unwrap_or(0);
-        let undo = if puzzle {
-            i64::from(self.head) > through && self.reopen_deadline().is_none_or(|t| t > now())
-        } else {
-            self.rewind.is_none() && self.can_take_back(point, side)
-        };
-        let mut result = json!({
-            "brief":self.brief(side),"view":view,"decklist":self.deck(side).cards,
-            "step":self.head,"recordedAt":point.at,"undo":undo,
-            "lastDecisionBy":point.decision.as_ref().map(|d| d.by), "rewind":self.rewind.as_ref().zip(point.review.as_ref()).map(|(vote, review)|review.for_seat(vote, side)),
-            "lastRewind":self.last_rewind,"livePointers":self.option("livePointers")
-        });
+    #[cfg(test)]
+    fn interactive_view(
+        &self,
+        game: &ManualMatch,
+        timing: &Timing,
+        side: Side,
+        mut view: Value,
+    ) -> Value {
+        self.attach_controls(game, timing, side, &mut view);
         if side == Side::Runner {
-            self.add_heist(&mut result["brief"], game);
+            let (_, aliases) =
+                trace7_live::manual::view::seat_board(game.trusted_game(), side, None).into_parts();
+            aliases.mask_controls(&mut view);
         }
-        self.reward_progress
-            .project(&mut result, side, self.winner.is_some());
-        if self.option("spectators") == true {
-            let names = super::audience::names(|| super::audience::Table::Game(self.id.clone()));
-            if !names.is_empty() {
-                result["spectatorNames"] = json!(names);
-            }
-        }
-        let visible_list = if self.option("room").is_string() {
-            self.option("openDecklists") == true
-        } else {
-            self.practice(side.other())
-        };
-        if visible_list {
-            result["opponentDecklist"] = json!(self.deck(side.other()).cards);
-        }
-        if self.owner(side.other()) == "AI" {
-            let opening = if puzzle {
-                i64::from(self.head) == through
-            } else {
-                self.head == 0 || game.trusted_game().phase_name() == "mulligan"
-            };
-            if opening
-                && self.option("runId") != "lessons"
-                && self.winner.is_none()
-                && game.trusted_game().side == side
-            {
-                result["opponentPaceOpening"] = true.into();
-            }
-            result["opponentSteps"] = json!(if self.option("opponentSteps") != true {
-                "auto"
-            } else if let Some(from) = self.paused_from() {
-                result["opponentMoveFrom"] = from.into();
-                "paused"
-            } else {
-                "step"
-            });
-        }
-        if self.winner.is_some() && self.scorecard().is_none() {
-            result["brief"]["totalsPending"] = true.into();
-        }
-        spectator::player_settings(self, &mut result);
-        self.instructions(&mut result, game, point, side);
-        self.chat_lines(&mut result, self.owner(side));
-        wire::live(&mut result["view"]);
-        board::omit_nulls(&mut result);
-        result
+        view
     }
+
+    #[cfg(test)]
+    fn snapshot(&self, game: &ManualMatch, point: &Point, side: Side) -> Value {
+        delivery::Player::for_test(self, side)
+            .snapshot(game, point)
+            .unwrap()
+    }
+
     fn chat_lines(&self, out: &mut Value, owner: &str) {
         if let Some(lines) = self.option("messages").as_array() {
             out["chat"] = super::rooms::chat_lines(lines, owner);
@@ -512,7 +457,7 @@ pub(super) async fn start_solo(
     opening: Opening,
 ) -> Result<Update> {
     let (m, game, point) = deal(tx, seats, title, settings, opening, None).await?;
-    let mut update = m.publish(&game, &point, json!(m.id), true);
+    let mut update = m.publish(&game, &point, json!(m.id), true)?;
     update.new_deal = true;
     Ok(update)
 }
@@ -656,11 +601,12 @@ pub(super) async fn handle(
     }
     let Some(mut m) = Match::find(tx, id, &identity.owner, !read).await? else {
         if matches!(op, "watch" | "history" | "replay" | "log") {
-            return legacy::read(tx, &identity.owner, op, p).await.map(reply);
+            return legacy::for_player(tx, identity, op, p).await.map(reply);
         }
         return Err(UNAVAILABLE.into());
     };
-    let side = m.player(&identity.owner, identity.user.is_some())?;
+    let player = delivery::Player::authenticate(&m, identity)?;
+    let side = player.seat();
     if op == "matchTotals" {
         if m.winner.is_none() || p["branch"] != m.branch {
             return Err("The replay changed. Open the match again.".into());
@@ -677,7 +623,7 @@ pub(super) async fn handle(
         return puzzles::solution(&m, side, p).map(reply);
     }
     if matches!(op, "history" | "replay" | "log") {
-        return m.history(tx, side, op, p).await.map(reply);
+        return player.history(tx, op, p).await.map(reply);
     }
     if matches!(op, "move" | "rewind" | "answer") {
         m.authorize(op, p)?;
@@ -693,7 +639,7 @@ pub(super) async fn handle(
             let (game, point) = m.retired_heist(tx).await?;
             if op == "watch" {
                 m.check_recording()?;
-                return m.paused_heist(&game, &point).map(reply);
+                return player.paused_heist(&game, &point).map(reply);
             }
             // There are no executable choices at a retired head. A stamped
             // concession may append a terminal step through the normal path.
@@ -707,8 +653,8 @@ pub(super) async fn handle(
     if op == "watch" {
         m.check_recording()?;
         return Ok(Update {
-            board: Some(m.delivery(&game, &point, delivery::Audience::Player(side))),
-            ..reply(m.snapshot(&game, &point, side))
+            board: Some(m.delivery(&game, &point, delivery::Audience::Player(side))?),
+            ..reply(player.snapshot(&game, &point)?)
         });
     }
     let mut value = None;
@@ -801,7 +747,8 @@ pub(super) async fn handle(
                     m.persist(tx).await?;
                     let mut update = reply(m.revision.into());
                     update.private = true;
-                    update.notifications.push(m.notice(&game, &point, side));
+                    let recipient = delivery::Player::authenticate(&m, identity)?;
+                    update.notifications.push(recipient.notice(&game, &point)?);
                     return Ok(update);
                 }
                 Input::Preference(key)
@@ -837,20 +784,20 @@ pub(super) async fn handle(
     }
     m.persist(tx).await?;
     m.save_puzzle_progress(tx, progress).await?;
-    Ok(m.publish(
+    m.publish(
         &game,
         &point,
         value.unwrap_or_else(|| json!(m.revision)),
         before.0 != m.winner.is_some()
             || (m.option("room").is_string() && before.1 != m.activity() / 60_000),
-    ))
+    )
 }
 
 impl Match {
     pub(super) async fn refreshed(&self, tx: &Transaction<'_>) -> Result<Update> {
         let (game, point) = self.position(tx, self.head).await?;
         self.check_recording()?;
-        Ok(self.publish(&game, &point, Value::Null, true))
+        self.publish(&game, &point, Value::Null, true)
     }
 
     fn publish(
@@ -859,15 +806,15 @@ impl Match {
         point: &Point,
         value: Value,
         refresh_lobby: bool,
-    ) -> Update {
+    ) -> Result<Update> {
         let mut update = reply(value);
         update.refresh_lobby = refresh_lobby;
         for seat in SIDES {
-            if self.owner(seat) != "AI" {
-                update.notifications.push(self.notice(game, point, seat));
+            if let Some(notice) = delivery::Player::notification(self, seat, game, point)? {
+                update.notifications.push(notice);
             }
         }
-        update
+        Ok(update)
     }
     fn authorize(&self, op: &str, p: &Value) -> Result<()> {
         use trace7_command::{Block, Board, Command, Operation};
@@ -907,5 +854,77 @@ impl Match {
             quota::recording(self.revision, reserve)?;
         }
         Ok(())
+    }
+}
+
+impl delivery::Player<'_> {
+    fn snapshot(self, game: &ManualMatch, point: &Point) -> Result<Value> {
+        let table = self.table();
+        let side = self.seat();
+        let view = point.interactive(self, game)?;
+        let puzzle = table.option("puzzle").is_string();
+        let through = table.option("puzzleOpeningThrough").as_i64().unwrap_or(0);
+        let undo = if puzzle {
+            i64::from(table.head) > through && table.reopen_deadline().is_none_or(|t| t > now())
+        } else {
+            table.rewind.is_none() && table.can_take_back(point, side)
+        };
+        let mut result = json!({
+            "brief":table.brief(side),"view":view,"decklist":table.deck(side).cards,
+            "step":table.head,"recordedAt":point.at,"undo":undo,
+            "lastDecisionBy":point.decision.as_ref().map(|d| d.by), "rewind":table.rewind.as_ref().zip(point.review.as_ref()).map(|(vote, review)|review.for_seat(vote, side)),
+            "lastRewind":table.last_rewind,"livePointers":table.option("livePointers")
+        });
+        if side == Side::Runner {
+            table.add_heist(&mut result["brief"], game);
+        }
+        table
+            .reward_progress
+            .project(&mut result, side, table.winner.is_some());
+        if table.option("spectators") == true {
+            let names = super::audience::names(|| super::audience::Table::Game(table.id.clone()));
+            if !names.is_empty() {
+                result["spectatorNames"] = json!(names);
+            }
+        }
+        let visible_list = if table.option("room").is_string() {
+            table.option("openDecklists") == true
+        } else {
+            table.practice(side.other())
+        };
+        if visible_list {
+            result["opponentDecklist"] = json!(table.deck(side.other()).cards);
+        }
+        if table.owner(side.other()) == "AI" {
+            let opening = if puzzle {
+                i64::from(table.head) == through
+            } else {
+                table.head == 0 || game.trusted_game().phase_name() == "mulligan"
+            };
+            if opening
+                && table.option("runId") != "lessons"
+                && table.winner.is_none()
+                && game.trusted_game().side == side
+            {
+                result["opponentPaceOpening"] = true.into();
+            }
+            result["opponentSteps"] = json!(if table.option("opponentSteps") != true {
+                "auto"
+            } else if let Some(from) = table.paused_from() {
+                result["opponentMoveFrom"] = from.into();
+                "paused"
+            } else {
+                "step"
+            });
+        }
+        if table.winner.is_some() && table.scorecard().is_none() {
+            result["brief"]["totalsPending"] = true.into();
+        }
+        spectator::player_settings(table, &mut result);
+        table.instructions(&mut result, game, point, side);
+        table.chat_lines(&mut result, table.owner(side));
+        wire::live(&mut result["view"]);
+        board::omit_nulls(&mut result);
+        Ok(result)
     }
 }

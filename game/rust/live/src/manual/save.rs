@@ -13,7 +13,43 @@ pub use step::{Frame, MAX_DELTAS};
 use subtle::ConstantTimeEq;
 use trace7_entropy::tag;
 
+/// A projected board can only be joined to controls from its own materialized
+/// game. Two forks can have the same deal, decision number and active player.
+/// Give each load and clone its own identity, allocated only on first use.
+#[derive(Default)]
+pub(super) struct Instance(std::sync::OnceLock<Arc<()>>);
+
+impl Clone for Instance {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// Local to a read or write transaction. Neither serialized nor client-visible.
+pub struct ProjectionSource {
+    instance: Arc<()>,
+    revision: u64,
+}
+
+impl ProjectionSource {
+    pub fn matches(&self, game: &ManualMatch) -> bool {
+        self.revision == game.revision
+            && game
+                .instance
+                .0
+                .get()
+                .is_some_and(|id| Arc::ptr_eq(id, &self.instance))
+    }
+}
+
 impl ManualMatch {
+    pub fn projection_source(&self) -> ProjectionSource {
+        ProjectionSource {
+            instance: self.instance.0.get_or_init(|| Arc::new(())).clone(),
+            revision: self.revision,
+        }
+    }
+
     /// Canonicalize both sets without changing the order used for play.
     pub fn archive_terms(cards: &[Option<(u32, ArchiveOffer)>]) -> Vec<u8> {
         let mut terms: Vec<_> = cards.iter().flatten().cloned().collect();
@@ -205,6 +241,7 @@ impl Binding<'_> {
                 game: *p.game,
                 menu: Vec::new(),
                 revision: p.decision,
+                instance: Default::default(),
             }
         };
         Ok((game, p.annotation))

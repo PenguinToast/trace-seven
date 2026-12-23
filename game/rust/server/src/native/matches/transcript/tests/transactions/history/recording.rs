@@ -131,11 +131,19 @@ fn fresh(actual: &Value, previous: &Value) {
     crate::native::testdb::fresh_offer(&actual["view"], &previous["view"]);
 }
 
+fn pushed_to<'a>(
+    snapshot: &'a crate::native::delivery::Addressed,
+    owner: &str,
+) -> Option<&'a Value> {
+    let who = crate::native::Identity::fixture(owner.to_owned(), Some(owner.to_owned()), None);
+    snapshot.for_peer(crate::native::peer::Destination::for_test(&who))
+}
+
 fn delivered(notices: Vec<Notice>, seat: &str, previous: &Value) -> Value {
     let snapshot = notices
         .into_iter()
         .find_map(|n| match n {
-            Notice::Seat { owner, snapshot } if owner == seat => Some(snapshot.wire),
+            Notice::Seat(snapshot) => pushed_to(&snapshot, seat).cloned(),
             _ => None,
         })
         .expect("other seat must receive a push");

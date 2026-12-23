@@ -1,6 +1,6 @@
 //! Pump and break activations priced in cards or adjusted by an actual
 //! payment source. Defer all benefits until costs and their reactions settle.
-use super::{Action, Batch, Game, Piece, Result, Uid, Window, breakers, definition};
+use super::{Action, Batch, Game, Piece, Result, Uid, breakers, definition};
 use crate::{
     effects::Task,
     pay,
@@ -196,9 +196,7 @@ impl Payment {
             }
             return Ok(());
         }
-        if g.run
-            .as_ref()
-            .is_none_or(|r| r.phase != Window::EncounterIce || r.ice != self.ice)
+        if self.ice.and_then(|ice| g.interaction_target(ice)).is_none()
             || self.batch.as_ref().is_some_and(|batch| !batch.available(g))
             || g.interface_rows(self.source, self.terms.end_run_only)
                 .next()

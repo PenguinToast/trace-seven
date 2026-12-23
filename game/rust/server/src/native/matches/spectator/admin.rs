@@ -93,6 +93,7 @@ pub(in crate::native) async fn read(
     tx: &Transaction<'_>,
     op: &str,
     p: &Value,
+    role: crate::native::admin::BoardAccess,
 ) -> Result<super::Update> {
     let id = identifier(&p["match"]).ok_or(INVALID)?;
     let Some(row) = tx
@@ -100,7 +101,9 @@ pub(in crate::native) async fn read(
         .await
         .map_err(database)?
     else {
-        return legacy_board(tx, id, op, p).await.map(super::super::reply);
+        return legacy_board(role, tx, id, op, p)
+            .await
+            .map(super::super::reply);
     };
     let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
     if m.id != id {
@@ -112,19 +115,20 @@ pub(in crate::native) async fn read(
         m.winner.is_some(),
         !m.active(at) || m.recording_retired(at),
     )?;
+    let watch = super::Watch {
+        table: &m,
+        grant: super::super::grants::View::Full,
+    };
     match op {
         "adminSpectate" | "adminUpdate" => {
             let (game, point) = m.position(tx, m.head).await?;
             Ok(super::Update {
-                board: Some(m.delivery(&game, &point, super::super::delivery::Audience::Admin)),
+                board: Some(m.delivery(&game, &point, super::super::delivery::Audience::Admin)?),
                 value: m.observer(&game, &point, "omni", None)?,
                 ..Default::default()
             })
         }
-        "adminLog" => m
-            .spectator_log(tx, "omni", p)
-            .await
-            .map(super::super::reply),
+        "adminLog" => watch.log(tx, p).await.map(super::super::reply),
         "adminReplay" => {
             let mut path = Path {
                 branch: m.branch,
@@ -145,25 +149,31 @@ pub(in crate::native) async fn read(
                 brief["archivedBranch"] = true.into();
             }
             path.stamp(&mut brief);
-            m.read_steps(
-                tx,
-                path.side,
-                op,
-                p,
-                super::super::grants::View::Full,
-                super::super::timeline::Recording {
-                    head: path.head,
-                    brief: &brief,
-                },
-            )
-            .await
-            .map(super::super::reply)
+            watch
+                .read_report(
+                    tx,
+                    path.side,
+                    op,
+                    p,
+                    super::super::timeline::Recording {
+                        head: path.head,
+                        brief: &brief,
+                    },
+                )
+                .await
+                .map(super::super::reply)
         }
         _ => Err(INVALID.into()),
     }
 }
 
-async fn legacy_board(tx: &Transaction<'_>, id: &str, op: &str, p: &Value) -> Result<Value> {
+async fn legacy_board(
+    role: crate::native::admin::BoardAccess,
+    tx: &Transaction<'_>,
+    id: &str,
+    op: &str,
+    p: &Value,
+) -> Result<Value> {
     let at = now() as i64;
     let row = tx
         .query_opt(
@@ -203,10 +213,7 @@ async fn legacy_board(tx: &Transaction<'_>, id: &str, op: &str, p: &Value) -> Re
     }
     let mode = match op {
         "adminSpectate" | "adminUpdate" => "watch",
-        "adminLog" => {
-            brief["spectatorPerspective"] = "omni".into();
-            "log"
-        }
+        "adminLog" => "log",
         "adminReplay" => {
             if let Some(report) = p.get("report") {
                 path.at_report(tx, id, report, false).await?;
@@ -223,6 +230,7 @@ async fn legacy_board(tx: &Transaction<'_>, id: &str, op: &str, p: &Value) -> Re
         playback::log_through(p, &brief)?;
     }
     let mut value = legacy::admin(
+        role,
         tx,
         p,
         brief,

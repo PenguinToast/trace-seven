@@ -346,22 +346,20 @@ pub(super) fn counter(
             kind,
             CounterKind::Virus | CounterKind::Power | CounterKind::Agenda
         )
-        && let Some(source) = w.disclosure(entry).copy()
-        && source.uid != card.uid
-        && (entry.origin.public_slot || w.public_uid(source).is_some())
+        && let Some(source) = w.counter_source(entry, card)
     {
-        let side = source.print.card().side;
+        let side = source.card().side;
         let key = match side {
             Side::Runner => "Runner places {counter} on {card}",
             Side::Corp => "Corp places {counter} on {card}",
         };
         let placement = json!({"key":key,"args":{"counter":units,"card":named}});
-        let category = if source.print.card().kind == Kind::Ice {
+        let category = if source.card().kind == Kind::Ice {
             "ice"
         } else {
             "other"
         };
-        return row(category, Some(side), pair(title(source), placement));
+        return row(category, Some(side), pair(printed_title(source), placement));
     }
     let signed = if delta > 0 { "+{0}" } else { "−{0}" };
     let balance = json!({"key":"{counter} ({n} total)","args":{"counter":{"key":signed,"args":{"0":units}},"n":remaining}});

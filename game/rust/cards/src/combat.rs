@@ -308,11 +308,7 @@ impl Definition {
     }
 
     pub fn tag_cost_damage(&self) -> Option<usize> {
-        if !self
-            .pay_extra
-            .iter()
-            .any(|e| matches!(e, Effect::RemoveTags(1..)))
-        {
+        if self.additional_tag_cost() == 0 {
             return None;
         }
         match self.combat(Event::Played)? {

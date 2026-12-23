@@ -86,7 +86,7 @@ async fn step(db: &mut Client, key: &str, at: i32, from: Option<u32>, n: Option<
     let tx = db.transaction().await.unwrap();
     let m = Match::load(&tx, key, "first", false).await.unwrap();
     let (_, point) = m.position(&tx, at).await.unwrap();
-    assert_eq!(point.frame.parent(), from);
+    assert_eq!(point.test_frame().parent(), from);
     assert_eq!(point.memory.as_deref(), n.map(seen).as_ref());
     tx.commit().await.unwrap();
 }

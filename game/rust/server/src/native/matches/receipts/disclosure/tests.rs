@@ -86,7 +86,7 @@ fn anonymous_contests_private_titles_and_announced_prints_never_authorize_a_copy
             assert_eq!(source.print(), named.then_some(hand.print));
             assert_eq!(source.caption(), source.print());
             assert!(source.action(g).is_none());
-            assert!(source.copy().is_none());
+            assert!(!source.identifies(hand));
             assert!(source.uid().is_none());
             assert_eq!(
                 source.linked_cause(g),
@@ -125,8 +125,8 @@ fn a_prior_play_authorizes_only_its_original_handle_and_invocation() {
         .insert(Receipt::Invocation(5), play);
     let writer = Writer::new(g, "choice", &events, Side::Runner);
     let source = writer.disclosure(&events.journal[0]);
-    assert_eq!(source.copy(), Some(prior));
-    assert_eq!(source.uid(), Some(events.handle(prior)));
+    assert!(source.identifies(prior));
+    assert_eq!(source.uid(), Some(g.journal_handle(prior).as_str()));
     assert_ne!(source.uid(), Some(g.journal_handle(hand).as_str()));
     assert_eq!(source.action(g).unwrap()["key"], g.journal_action(5));
     assert_eq!(source.linked_cause(g)["playEvent"], play.reference(g));
@@ -181,5 +181,90 @@ fn a_placement_names_its_slot_at_resolution_without_announcing_an_activation() {
             assert!(view["events"][0]["cause"].get("uid").is_none());
             assert!(view["logMessages"][0].get("action").is_none());
         }
+    }
+}
+
+#[test]
+fn an_install_grants_only_its_new_slot_and_the_owners_former_hand_link() {
+    let game = table();
+    let g = game.trusted_game();
+    let hand = Source::from(&g.corp.hand[0]);
+    let target = Source::from(&g.server("remote1").unwrap().root[0]);
+    // A third copy of the same print granted the install. Neither the
+    // movement nor the public target identifies that copy.
+    let grant = Source {
+        uid: hand.uid + 100,
+        handle: hand.handle + 100,
+        ..hand
+    };
+    let activity = Activity {
+        events: vec![JournalEntry {
+            fact: Occurrence::Installed {
+                public: false,
+                card: target,
+                from: trace7_live::manual::Location::Hand,
+                server: Some("remote1".into()),
+                hand: Some(hand),
+                host: None,
+                click_cost: 0,
+                swap: None,
+            },
+            ..entry(1, Cause::PrintOnly(grant))
+        }],
+        ..Activity::default()
+    };
+    let mut events = Events::derive(&game, &activity);
+    for (audience, seat, private) in [
+        (Audience::Player, Side::Corp, true),
+        (Audience::Player, Side::Runner, false),
+        (Audience::Public, Side::Corp, false),
+        (Audience::Omniscient, Side::Runner, true),
+    ] {
+        events.audience = audience;
+        let w = Writer::new(g, "choice", &events, seat);
+        let install = &events.journal[0];
+        assert_eq!(
+            w.subject_uid(install, target),
+            Some(g.journal_handle(target).as_str())
+        );
+        assert_eq!(
+            w.hand_uid(install),
+            private.then_some(g.journal_handle(hand).as_str())
+        );
+        assert_eq!(w.subject_uid(install, hand), None);
+        assert_eq!(w.subject_uid(install, grant), None);
+        assert!(w.disclosure(install).uid().is_none());
+        assert!(w.disclosure(install).action(g).is_none());
+        assert_eq!(w.paying_bank(install), None);
+    }
+}
+
+#[test]
+fn a_stat_claim_cannot_name_a_hand_copy_or_invent_its_activation() {
+    let game = table();
+    let g = game.trusted_game();
+    let hidden = Source::from(&g.corp.hand[0]);
+    let activity = Activity::default();
+    let mut events = Events::derive(&game, &activity);
+    events.bind_previous(&game);
+    let forged = Origin {
+        cause: Cause::Card(hidden),
+        public_slot: true,
+        invocation: 7,
+        face: 0,
+    };
+    for seat in [Side::Runner, Side::Corp] {
+        let w = Writer::new(g, "choice", &events, seat);
+        assert!(
+            w.stat_row(hidden, StatField::Advancement, 3.into(), 4.into())
+                .is_none()
+        );
+        let mut row = json!({});
+        assert_eq!(w.stat_source(&mut row, hidden), json!({"kind":"hidden"}));
+        assert_eq!(
+            w.stat_activation(forged, &mut row),
+            json!({"kind":"hidden"})
+        );
+        assert!(row.get("action").is_none());
     }
 }

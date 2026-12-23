@@ -57,9 +57,10 @@ impl Tape {
             rev,
             at,
             label,
-            mut view,
+            view,
             movement,
         } = position;
+        let mut view = view.value;
         let opening = self.positions == 0;
         let kind = movement["kind"].as_str().ok_or(INCOMPLETE)?;
         let actor = if opening {

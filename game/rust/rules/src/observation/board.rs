@@ -824,7 +824,7 @@ impl Game {
             vec![]
         };
         let (run_events, run_event_count, psi_result) = self.observed_events();
-        let reveals = self
+        let mut reveals: Vec<_> = self
             .observed
             .grip
             .iter()
@@ -834,6 +834,8 @@ impl Game {
                 ..Default::default()
             })
             .collect();
+        // Older positions may remember a whole grip in its original order.
+        reveals.sort_by_key(|p| p.id.map(crate::visibility::hand_order));
         let mut observation = Observation {
             pool: PublicPool::observe(self),
             restrictions: simulation::restrictions(self),
@@ -982,7 +984,12 @@ impl Observation {
                 }
             }
         };
-        hand.sort_by_key(|p| (p.id.map(PrintId::name), Some(&p.uid) != active.as_ref()));
+        hand.sort_by_key(|p| {
+            (
+                p.id.map(crate::visibility::hand_order),
+                Some(&p.uid) != active.as_ref(),
+            )
+        });
         for (i, card) in hand.iter_mut().enumerate() {
             let slot = format!("seen-{i}");
             alias(&card.uid, &slot);

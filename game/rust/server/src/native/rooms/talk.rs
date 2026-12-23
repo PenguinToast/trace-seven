@@ -1,6 +1,7 @@
 //! A room chat ID is rotated whenever a seat leaves. The public lobby
 //! transcript is shared, but the 'mine' bit is computed per recipient.
 use super::{Result, Room, Seat, Side, Update, database, plain, reply};
+use crate::native::spans::Span;
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Transaction};
 
@@ -116,12 +117,13 @@ fn a_busy_audience_cannot_prevent_the_players_from_chatting() {
 
 pub(super) async fn post_lobby(tx: &Transaction<'_>, owner: &str, value: &Value) -> Result<Update> {
     let text = text(value)?;
-    tx.query_one(
-        "SELECT pg_advisory_xact_lock(hashtext('lobby-chat'), hashtext(current_schema()))",
-        &[],
-    )
-    .await
-    .map_err(database)?;
+    Span::LOCK
+        .run(tx.query_one(
+            "SELECT pg_advisory_xact_lock(hashtext('lobby-chat'), hashtext(current_schema()))",
+            &[],
+        ))
+        .await
+        .map_err(database)?;
     let allowed: bool = tx
         .query_one(
             "SELECT count(*) < 32 AND count(*) FILTER (WHERE owner=$1) < 6

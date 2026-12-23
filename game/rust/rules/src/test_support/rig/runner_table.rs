@@ -48,7 +48,7 @@ impl Pick<'_> {
             Self::Mode(m) => row["mode"] == m,
             Self::Access(k) => row["access"] == k,
             Self::AccessSource(k) => row["accessSource"] == k,
-            Self::Select(uid) => row["kind"] == "select" && row["card"] == b.game.uid(uid),
+            Self::Select(uid) => row["kind"] == "select" && b.offers_copy(row, index, uid),
             Self::Answer(yes) => row["answer"] == yes,
             Self::Branch(yes) => b.game.actions()[index] == crate::Action::Answer(yes),
             Self::BreakWith(source) => {
@@ -71,7 +71,7 @@ impl Pick<'_> {
             }
             Self::Site(server) => row["mode"] == server || row["server"] == server,
             Self::Sub(index) => row["subIndex"] == index,
-            Self::Card(uid) => row["kind"] != "rez" && row["card"] == b.game.uid(uid),
+            Self::Card(uid) => row["kind"] != "rez" && b.offers_copy(row, index, uid),
         }
     }
 }

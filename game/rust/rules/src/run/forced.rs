@@ -53,6 +53,10 @@ impl Game {
 pub(super) struct Outer {
     pub(super) depth: usize,
     phase: Window,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    in_priority: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    approach: Option<Box<crate::priority::IcePass>>,
     side: Side,
     passed: bool,
     ice: Option<Uid>,
@@ -84,6 +88,8 @@ pub(super) struct Outer {
     skip: u8,
     blocked: bool,
     activated: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    used: Vec<Uid>,
     advanced: Option<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     spent_trash: Vec<Uid>,
@@ -192,6 +198,8 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
         passed,
         temporary,
         phase: r.phase,
+        in_priority: r.in_priority,
+        approach: r.approach_pass.take(),
         ice: r.ice.replace(uid),
         copied_rule: r.copied_rule.take(),
         index,
@@ -217,6 +225,7 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
         skip: r.breaks.skip,
         blocked: r.breaks.blocked,
         activated: r.breaks.activated,
+        used: std::mem::take(&mut r.breaks.used),
         advanced: r.advanced_before_removal,
         spent_trash: std::mem::take(&mut r.spent_trash),
         prevented: std::mem::take(&mut r.encounter_prevented),
@@ -239,6 +248,8 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.ice = outer.ice;
     r.copied_rule = outer.copied_rule;
     r.phase = outer.phase;
+    r.in_priority = outer.in_priority;
+    r.approach_pass = outer.approach;
     r.focus = outer.focus;
     r.pending = outer.pending;
     r.trigger_parent = outer.trigger_parent;
@@ -262,6 +273,7 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     r.breaks.skip = outer.skip;
     r.breaks.blocked = outer.blocked;
     r.breaks.activated = outer.activated;
+    r.breaks.used = outer.used;
     r.advanced_before_removal = outer.advanced;
     r.spent_trash = outer.spent_trash;
     r.encounter_prevented = outer.prevented;
@@ -284,9 +296,11 @@ impl Run {
         self.boosts.retain(|&(p, _)| p != uid);
         self.retained_boosts.retain(|&(p, _)| p != uid);
         self.breaks.encounter_bonus.retain(|&(p, _)| p != uid);
+        self.breaks.used.retain(|&p| p != uid);
         for encounter in &mut self.forced {
             encounter.boosts.retain(|&(p, _)| p != uid);
             encounter.bonuses.retain(|&(p, _)| p != uid);
+            encounter.used.retain(|&p| p != uid);
         }
         if let Some(outer) = &mut self.suspended {
             outer.forget_installation(uid);

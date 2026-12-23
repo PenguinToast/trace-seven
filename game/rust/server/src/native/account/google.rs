@@ -107,7 +107,7 @@ impl Provider {
             .ok()
             .filter(|v| v.len() == 32 && key != secret)
             .ok_or_else(|| {
-                std::io::Error::other(
+                crate::diagnostic::configuration(
                     "GOOGLE_COOKIE_SECRET must be a separate random 32-byte base64url key.",
                 )
             })?;
@@ -120,7 +120,7 @@ impl Provider {
                 .chain(secret.bytes())
                 .all(|b| b.is_ascii_graphic())
         {
-            return Err(std::io::Error::other(
+            return Err(crate::diagnostic::configuration(
                 "Google sign-in requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
             ));
         }
@@ -288,8 +288,12 @@ impl Provider {
     }
 
     async fn exchange(&self, request: reqwest::Request) -> Option<Value> {
+        #[cfg(feature = "native-metrics")]
+        let exchange = capture::step("auth.google_exchange");
         let reply = self.client.execute(request).await.ok()?;
         let tokens: Value = read_json(reply, 65536).await?;
+        #[cfg(feature = "native-metrics")]
+        drop(exchange);
         let token = tokens["id_token"].as_str().filter(|s| s.len() <= 16384)?;
         let (message, payload, signature) = jwt_parts(token, "RS256")?;
         let header: Value = claims(message.split_once('.')?.0)?;
@@ -299,6 +303,8 @@ impl Provider {
     }
 
     async fn verify(&self, kid: &str, message: &[u8], signature: &[u8]) -> Option<()> {
+        #[cfg(feature = "native-metrics")]
+        let _timing = capture::step("auth.google_verify");
         let mut cached = self.keys.lock().await;
         if cached.as_ref().is_none_or(|(time, keys)| {
             time.elapsed() >= Duration::from_secs(600)
@@ -437,6 +443,8 @@ pub(super) async fn route(
     credentials::limit(&mut lease, &format!("oauth:{}", req.client.network), 40).await?;
     // A provider exchange and signing key fetch may each take seconds.
     drop(lease);
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("auth.google");
     if operation == "google_start" {
         provider.start(&req.client.origin)
     } else {
@@ -462,7 +470,7 @@ fn parse(
                 .is_ok_and(|s| s.scheme() == "https" && s.origin().ascii_serialization() == *origin)
         })
     {
-        return Err(std::io::Error::other(
+        return Err(crate::diagnostic::configuration(
             "Google sign-in requires a configured HTTPS origin.",
         ));
     }
@@ -473,7 +481,7 @@ pub(super) fn configure(origins: &[String]) -> std::io::Result<()> {
     if let Some(provider) = parse(origins, outbound::setting)? {
         GOOGLE
             .set(provider)
-            .map_err(|_| std::io::Error::other("Google sign-in already configured."))?;
+            .map_err(|_| crate::diagnostic::configuration("Google sign-in already configured."))?;
     }
     Ok(())
 }
@@ -485,6 +493,8 @@ impl Proof {
         &self,
         db: &impl GenericClient,
     ) -> Result<Option<(Account, Option<&'static str>)>> {
+        #[cfg(feature = "native-metrics")]
+        let _timing = capture::step("auth.lookup");
         let Some(row) = db
             .query_typed_opt(
                 "SELECT a.*, EXISTS(SELECT FROM admin_accounts WHERE owner=a.owner) AS admin

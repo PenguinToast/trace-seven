@@ -1,6 +1,42 @@
 //! Validate all visibility alternatives and materialize a single perspective.
-use crate::{Error, Node};
+use crate::{Error, Node, Viewer, pieces::Side, seat};
 use serde_json::Value as Json;
+
+/// Bind selection of a historical alternative to its disclosure rules.
+/// Orientation changes how a full recording is displayed, never which
+/// visibility bit is used to obtain it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Audience {
+    Limited(Viewer),
+    Full(Side),
+}
+
+impl Audience {
+    pub(crate) fn viewer(self) -> Viewer {
+        match self {
+            Self::Limited(viewer) => viewer,
+            Self::Full(Side::Corp) => Viewer::Corp,
+            Self::Full(Side::Runner) => Viewer::Runner,
+        }
+    }
+
+    pub(crate) fn owns(self, side: &str) -> bool {
+        match self {
+            Self::Limited(Viewer::Corp) => side == "corp",
+            Self::Limited(Viewer::Runner) => side == "runner",
+            Self::Limited(Viewer::Spectator) => false,
+            Self::Full(_) => matches!(side, "corp" | "runner"),
+        }
+    }
+
+    pub(crate) fn project(self, state: &Node) -> Result<Json, Error> {
+        let bit = match self {
+            Self::Limited(viewer) => viewer as u8,
+            Self::Full(_) => 4,
+        };
+        seat::sanitize(owned(state, bit)?, self, state)
+    }
+}
 
 fn mask(node: &Node) -> Result<u8, Error> {
     match node.as_i64() {
@@ -76,12 +112,17 @@ pub(crate) fn validate(state: &Node) -> Result<(), Error> {
     walk(board, audience)
 }
 
-pub(crate) fn owned(state: &Node, bit: u8) -> Result<Json, Error> {
+fn owned(state: &Node, bit: u8) -> Result<Json, Error> {
     let (root, audience) = board(state, bit)?;
     materialize(root, audience, bit)?.ok_or(Error::Invalid)
 }
 
 impl crate::Position {
+    /// Private engine and administrative use only. Includes deck order.
+    pub fn trusted_omni(&self) -> Result<Json, Error> {
+        owned(&self.state, 4)
+    }
+
     /// The TS engine recorded per-account changes only in the corresponding
     /// audience's resource ledger. Read just that decision's entries during
     /// trusted recovery, without rebuilding the board or a transcript.
@@ -206,17 +247,89 @@ mod tests {
 #[cfg(test)]
 mod observables;
 
+/// Private checkpoint input. It deliberately cannot be serialized, cloned or
+/// dereferenced as a wire board. Card references identify physical copies
+/// in the engine image and must never be used as viewer-local handles.
+///
+/// ```compile_fail,E0277
+/// fn reply(checkpoint: &trace7_archive::Recovery) {
+///     let _ = serde_json::to_vec(checkpoint);
+/// }
+/// ```
+pub struct Recovery {
+    seat: &'static str,
+    player: Json,
+    decision: Option<String>,
+    phase: Option<String>,
+}
+
+impl Recovery {
+    pub fn seat(&self) -> &'static str {
+        self.seat
+    }
+
+    pub fn decision(&self) -> Option<&str> {
+        self.decision.as_deref()
+    }
+
+    pub fn phase(&self) -> Option<&str> {
+        self.phase.as_deref()
+    }
+
+    pub fn balance(&self, key: &str) -> Result<i64, Error> {
+        match key {
+            "credits" | "clicks" | "points" => self.player[key].as_i64(),
+            "deck" | "tags" | "badPub" => self.player[key].as_i64().filter(|&n| n >= 0),
+            _ => None,
+        }
+        .ok_or(Error::Invalid)
+    }
+
+    /// Only these piles could be stored as a "board" link in an engine
+    /// image. Other zones must be recovered from the engine itself.
+    pub fn pile(
+        &self,
+        zone: &str,
+    ) -> Result<impl ExactSizeIterator<Item = Result<&str, Error>>, Error> {
+        if !matches!(zone, "hand" | "scored" | "discard") {
+            return Err(Error::Invalid);
+        }
+        let cards = self.player[zone].as_array().ok_or(Error::Invalid)?;
+        Ok(cards
+            .iter()
+            .map(|card| card["uid"].as_str().ok_or(Error::Invalid)))
+    }
+
+    pub(crate) fn verify_grip(&self, shown: &[Json]) -> Result<Json, Error> {
+        if self.seat != "runner" {
+            return Err(Error::Invalid);
+        }
+        let hand = self.player["hand"].as_array().ok_or(Error::Invalid)?;
+        seat::public_grip(shown, hand).ok_or(Error::Invalid)
+    }
+}
+
 /// Compact recovery reads only the designated seat's own state and the
 /// public decision boundary, without copying the full transcript per step.
-pub(crate) fn recovery(state: &Node, bit: u8, seat: &str) -> Result<Json, Error> {
+pub(crate) fn recovery(state: &Node, viewer: Viewer) -> Result<Recovery, Error> {
+    let seat = match viewer {
+        Viewer::Corp => "corp",
+        Viewer::Runner => "runner",
+        Viewer::Spectator => return Err(Error::MissingPerspective),
+    };
+    let bit = viewer as u8;
     let (root, audience) = board(state, bit)?;
-    let mut fields = serde_json::Map::new();
-    for key in [seat, "decision", "phase"] {
-        if let Some(value) = root.get(key)
-            && let Some(value) = materialize(value, audience, bit)?
-        {
-            fields.insert(key.into(), value);
-        }
-    }
-    Ok(Json::Object(fields))
+    let read = |key| match root.get(key) {
+        Some(value) => materialize(value, audience, bit),
+        None => Ok(None),
+    };
+    let text = |key| -> Result<Option<String>, Error> {
+        Ok(read(key)?.and_then(|value| value.as_str().map(str::to_owned)))
+    };
+    Ok(Recovery {
+        seat,
+        player: read(seat)?.filter(Json::is_object).ok_or(Error::Invalid)?,
+        decision: text("decision")?,
+        phase: text("phase")?,
+    })
 }

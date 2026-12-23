@@ -1939,6 +1939,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "trace7-visibility",
 ]
 
 [[package]]
@@ -2082,6 +2083,7 @@ dependencies = [
  "trace7-chance",
  "trace7-entropy",
  "trace7-heist",
+ "trace7-visibility",
 ]
 
 [[package]]
@@ -2154,6 +2156,14 @@ dependencies = [
  "trace7-catalog",
  "trace7-heist",
  "trace7-rules",
+ "trace7-visibility",
+]
+
+[[package]]
+name = "trace7-visibility"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

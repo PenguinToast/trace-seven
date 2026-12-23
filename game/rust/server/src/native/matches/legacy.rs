@@ -23,7 +23,7 @@ struct Header {
 
 // A seat grant and a full recording grant are distinct. Authorize before
 // reading any steps, then use the same scope for the board and its move.
-struct Projection {
+pub(super) struct Projection {
     actor: Side,
     view: View,
 }
@@ -36,7 +36,7 @@ fn seat(side: &str) -> Result<Side> {
     }
 }
 
-fn viewer(side: Side) -> Viewer {
+pub(super) fn viewer(side: Side) -> Viewer {
     match side {
         Side::Corp => Viewer::Corp,
         Side::Runner => Viewer::Runner,
@@ -44,18 +44,12 @@ fn viewer(side: Side) -> Viewer {
 }
 
 impl Projection {
-    fn board(&self, step: &Position) -> Result<Value> {
-        match self.view {
-            View::Seat(side) => step.project(viewer(side)),
-            View::Full => step.full_replay(viewer(self.actor)),
-            View::Public => return Err(ARCHIVE.into()),
-        }
-        .map_err(|err| match err {
-            trace7_archive::Error::MissingPerspective => {
-                "This recording lacks that perspective".into()
-            }
-            _ => ARCHIVE.into(),
-        })
+    pub(super) fn audience(&self) -> (Side, View) {
+        (self.actor, self.view)
+    }
+
+    fn board(&self, step: &Position) -> Result<playback::Recorded> {
+        playback::Recorded::archived(step, self)
     }
 
     fn movement(&self, step: &Position, actor: Option<&str>) -> Result<Value> {
@@ -190,7 +184,16 @@ pub(super) async fn games(
     Ok(games)
 }
 
-pub(super) async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value) -> Result<Value> {
+pub(super) async fn for_player(
+    tx: &Transaction<'_>,
+    identity: &super::Identity,
+    op: &str,
+    p: &Value,
+) -> Result<Value> {
+    read(tx, &identity.owner, op, p).await
+}
+
+async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value) -> Result<Value> {
     let id = p["match"].as_str().ok_or(UNAVAILABLE)?;
     let at = now() as i64;
     let row = tx
@@ -241,6 +244,7 @@ pub(super) async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value)
 // Only the privileged spectator path can request a full recording without
 // a seat. The supplied metadata is a public allowlist, never the match row.
 pub(super) async fn admin(
+    _auth: crate::native::admin::BoardAccess,
     tx: &Transaction<'_>,
     p: &Value,
     brief: Value,
@@ -330,13 +334,13 @@ fn respond(
     if head.revision() != header.head {
         return Err(ARCHIVE.into());
     }
-    let mut final_board = projection.board(head)?;
-    if brief["archivedBranch"] != true && final_board["winner"] != brief["winner"] {
+    let final_board = projection.board(head)?;
+    if brief["archivedBranch"] != true && final_board.as_value()["winner"] != brief["winner"] {
         return Err(ARCHIVE.into());
     }
     available(&brief)?;
     if op == "watch" {
-        playback::messages::expand(&mut final_board)?;
+        let final_board = final_board.watch(projection.actor, projection.view)?;
         let mut snapshot = json!({"step":header.head,"undo":false});
         if brief["readOnly"] == true {
             snapshot["readOnly"] = true.into();
@@ -369,20 +373,19 @@ fn respond(
     brief["head"] = header.head.into();
     // Reuse the exact authorization that selected the board. Nothing
     // written into a browser-facing brief can broaden the tape's scope.
-    let mut stream = if op == "replay" {
+    let mut stream = if op == "history" {
+        None
+    } else {
         Some(playback::Stream::granted(
             op,
             p,
             &brief,
-            projection.actor.name(),
-            projection.view.name(),
+            projection.actor,
+            projection.view,
         )?)
-    } else if op == "history" {
-        None
-    } else {
-        Some(playback::Stream::new(op, p, &brief)?)
     };
-    let mut previous = None;
+    let mut previous: Option<playback::Recorded> = None;
+    let mut final_board = Some(final_board);
     let mut points = Vec::new();
     for (position, actor) in history.positions().zip(actors) {
         let rev = position.revision();
@@ -391,13 +394,19 @@ fn respond(
         }
         let movement = projection.movement(position, actor.as_deref())?;
         let view = if rev == header.head {
-            final_board.take()
+            final_board.take().ok_or(ARCHIVE)?
         } else {
             projection.board(position)?
         };
         if op == "history" {
             if let Some(before) = &previous {
-                points.push(point(&brief, position.parent(), before, &view, &movement)?);
+                points.push(point(
+                    &brief,
+                    position.parent(),
+                    before.as_value(),
+                    view.as_value(),
+                    &movement,
+                )?);
             }
             previous = Some(view);
             continue;

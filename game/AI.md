@@ -12,6 +12,10 @@ Skirmish, campaign opponents and hints use the [same decision code](rust/ai/src/
 ### Forecasting a move
 
 Choose the next action from the engine's [seat observation](rust/rules/src/observation.rs).
+Keep physical handles and deck order outside policy code. Opponent hand
+inspections must use the [same visible ordering](rust/rules/src/visibility.rs)
+for eligible cards and actions. Permuting the opponent's hidden cards
+must leave the observation and policy choice unchanged.
 Use its quoted price, targets and effects for an offered action. For a future
 play, pass the hypothetical changes to [the rules](rust/rules/src/play.rs).
 For example, a tag paid now can turn off the next attack. A missing private

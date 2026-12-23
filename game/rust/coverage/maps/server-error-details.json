@@ -11,10 +11,11 @@
       18
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches/errors.rs::failing_writes_record_operation_outcome_and_cause_without_runtime_frames"
+      "server/src/native/metrics/trace/tests/batches/errors.rs::failing_writes_distinguish_server_faults_from_untrusted_messages",
+      "server/src/native/metrics/trace/tests/sink.rs::failed_move_and_recovered_read_export_distinct_safe_diagnostics"
     ],
     "digest": "179f1e10ce677be9d3cf46e6",
-    "change": "The TypeScript tracer captured runtime stacks and messages. Rust reports the command, failure category, recognized rejection and transaction result without a runtime stack."
+    "change": "Native failure roots carry safe application frames and a constant summary. Recoveries and rejected input do not carry exception fields."
   },
   {
     "ts": "tests/server/errorDetails.test.ts:21",
@@ -215,7 +216,7 @@
       "server/src/native/metrics/trace/tests/batches/errors.rs::unlabelled_and_decoded_passwords_do_not_require_reading_process_secrets"
     ],
     "digest": "63a90dff9ecd553e4c08e00a",
-    "change": "TypeScript read process credentials to filter individual values. Rust exports no diagnostic strings, even for unlabelled, decoded or escaped secrets."
+    "change": "TypeScript read process credentials to filter individual values. Rust discards all caller-supplied text, including unlabelled, decoded and escaped secrets."
   },
   {
     "ts": "tests/server/errorDetails.test.ts:110",
@@ -245,9 +246,10 @@
       137
     ],
     "rust": [
-      "server/src/native/metrics/trace/tests/batches/errors.rs::long_or_forged_frames_cannot_become_diagnostic_fields_or_child_spans"
+      "server/src/native/metrics/trace/tests/batches/errors.rs::long_or_forged_frames_cannot_become_diagnostic_fields_or_child_spans",
+      "server/src/diagnostic/stack.rs::a_deep_stack_keeps_only_whole_frames_inside_the_collector_budget"
     ],
     "digest": "26fc1054419ce8336c74cee6",
-    "change": "TypeScript accumulated bounded JavaScript stack frames. Native spans describe actual operation nesting, never frames parsed from the diagnostic or its length."
+    "change": "Native traces keep complete application frames within the collector budget and ignore forged frame text."
   }
 ]

@@ -263,6 +263,70 @@ mod tests {
     }
 
     #[test]
+    fn random_rez_trash_reserves_a_separate_hq_card_and_survives_the_printed_pick() {
+        use crate::Occurrence;
+
+        let mut g = table();
+        play(&mut g, "hacktivist_meeting");
+        let source = install(&mut g, "plutus");
+        g.piece_mut(source).unwrap().rezzed = false;
+        let print = g.piece(source).unwrap().id;
+        let cost = print.card().cost.unwrap();
+        g.corp.hand.truncate(4);
+        let private = g.corp.hand.pop().unwrap();
+        let hidden = private.uid;
+        let revealed: Vec<_> = g.corp.hand.iter().map(|p| p.uid).collect();
+        let balance = g.corp.credits;
+        assert!(g.rez_minimum(print, cost).is_err());
+        assert!(g.begin_rez(source, cost).is_err());
+        assert_eq!(g.corp.credits, balance);
+        g.corp.hand.push(private);
+        assert_eq!(g.rez_minimum(print, cost), Ok(cost));
+        g.begin_rez(source, cost).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.corp.credits, balance - cost);
+        g.apply(Action::Select(revealed[0])).unwrap();
+        assert!(!g.piece(source).unwrap().rezzed);
+        let mut resumed = restore(&g);
+        for game in [&mut g, &mut resumed] {
+            game.apply(Action::Select(revealed[1])).unwrap();
+            game.begin_recording();
+            game.apply(Action::Select(revealed[2])).unwrap();
+            assert_eq!(game.corp.credits, balance - cost);
+            assert!(game.corp.hand.is_empty());
+            assert!(game.piece(source).unwrap().rezzed);
+            let events: Vec<_> = game
+                .activity()
+                .events
+                .iter()
+                .filter_map(|e| match e.fact {
+                    Occurrence::Trash { card, faceup, .. } => Some((card.uid, faceup)),
+                    Occurrence::Rezzed { card, .. } => Some((card.uid, true)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                events,
+                [
+                    (revealed[0], true),
+                    (revealed[1], true),
+                    (revealed[2], true),
+                    (hidden, false),
+                    (source, true)
+                ]
+            );
+            let corp = view(game, Corp, &[]);
+            assert_eq!(corp["corp"]["discard"][3]["id"], "hedge_fund");
+            let seen = game.observe(Runner, &[]).unwrap();
+            let archives = &seen.corp.discard;
+            assert!(archives[..3].iter().all(|card| card.id.is_some()));
+            assert!(archives[3].facedown_in_archives);
+            assert_eq!((archives[3].id, archives[3].seen_id), (None, None));
+        }
+        assert_eq!(g.activity(), resumed.activity());
+    }
+
+    #[test]
     fn random_rez_cost_stays_private_when_the_rezzed_card_is_later_trashed() {
         use crate::{Occurrence, observation::HqChange};
 

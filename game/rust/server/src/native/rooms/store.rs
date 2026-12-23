@@ -2,6 +2,7 @@
 //! watch invitations or opaque directory IDs. After lookup each endpoint
 //! still checks its own permissions before projecting anything.
 use super::{Result, Room, Transaction, UNAVAILABLE, database};
+use crate::native::spans::Span;
 use tokio_postgres::types::{Json, Type};
 
 pub(super) enum Visit {
@@ -28,13 +29,14 @@ impl Room {
     }
 
     pub(super) async fn locked(tx: &Transaction<'_>, id: &str) -> Result<Self> {
-        Self::lookup(
-            tx,
-            id,
-            "SELECT id, data FROM native_rooms WHERE id=$1 FOR UPDATE",
-        )
-        .await?
-        .ok_or_else(|| UNAVAILABLE.into())
+        Span::LOCK
+            .run(Self::lookup(
+                tx,
+                id,
+                "SELECT id, data FROM native_rooms WHERE id=$1 FOR UPDATE",
+            ))
+            .await?
+            .ok_or_else(|| UNAVAILABLE.into())
     }
 
     pub(super) async fn visit(
@@ -50,7 +52,11 @@ impl Room {
         };
         match mode {
             Visit::Read => Self::lookup(tx, address, sql).await,
-            Visit::Post => Self::lookup(tx, address, &format!("{sql} FOR UPDATE")).await,
+            Visit::Post => {
+                Span::LOCK
+                    .run(Self::lookup(tx, address, &format!("{sql} FOR UPDATE")))
+                    .await
+            }
         }
     }
 

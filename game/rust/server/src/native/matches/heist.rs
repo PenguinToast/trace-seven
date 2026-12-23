@@ -5,6 +5,7 @@ use super::{
     ARCHIVE, INVALID, Match, Result, STALE, Side, Transaction, Value, now, random, store::database,
 };
 use crate::native::account;
+use crate::native::spans::Span;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
 use serde::de::DeserializeOwned;
@@ -33,25 +34,31 @@ fn game_seed(private: &str, id: &str) -> String {
     URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }
 
-impl Match {
+impl super::delivery::Player<'_> {
     pub(super) fn paused_heist(
-        &self,
+        self,
         game: &super::ManualMatch,
         point: &super::Point,
     ) -> Result<Value> {
-        let side = Side::Runner;
-        let mut brief = self.brief(side);
-        self.add_heist(&mut brief, game);
+        let side = self.seat();
+        if side != Side::Runner {
+            return Err(INVALID.into());
+        }
+        let table = self.table();
         // A retired game has no live choices. Apply the same seat and
         // unfinished-intent filtering as a read-only Runner replay.
-        let mut view = point.perspective(side.name())?;
+        let mut view = point.read_only_player(self, game)?.into_value();
+        let mut brief = table.brief(side);
+        table.add_heist(&mut brief, game);
         super::playback::populate_log(&mut view);
         Ok(json!({
-            "brief": brief, "view": view, "decklist": self.deck(side).cards,
-            "step": self.head, "recordedAt": point.at, "undo": false, "botError": RETIRED,
+            "brief": brief, "view": view, "decklist": table.deck(side).cards,
+            "step": table.head, "recordedAt": point.at, "undo": false, "botError": RETIRED,
         }))
     }
+}
 
+impl Match {
     pub(in crate::native) fn is_heist(&self) -> bool {
         self.option("heistSeed").is_string() || self.option("heistResult").is_object()
     }
@@ -215,15 +222,15 @@ impl Match {
 }
 
 async fn latest(tx: &Transaction<'_>, owner: &str) -> Result<Option<Match>> {
-    tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':native-heist:' || $1,0))",&[&owner]).await.map_err(database)?;
-    let row = tx
-        .query_opt(
+    Span::LOCK.run(tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':native-heist:' || $1,0))",&[&owner])).await.map_err(database)?;
+    let row = Span::LOCK
+        .run(tx.query_opt(
             "SELECT data FROM native_matches WHERE owners @> ARRAY[$1::text]
          AND (data ? 'heistSeed' OR data ? 'heistResult') AND data#>>'{seats,runner,owner}'=$1
          AND COALESCE((data->>'guestExpiresAt')::bigint > $2,true)
          ORDER BY (data->>'at')::bigint DESC,id DESC LIMIT 1 FOR UPDATE",
             &[&owner, &(now() as i64)],
-        )
+        ))
         .await
         .map_err(database)?;
     let Some(row) = row else { return Ok(None) };

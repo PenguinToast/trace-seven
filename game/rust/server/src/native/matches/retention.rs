@@ -51,10 +51,20 @@ pub(in crate::native) fn start(state: Arc<State>) -> Worker {
             let at = now();
             let full = at >= sweep_at;
             let cutoff = at.saturating_sub(super::REOPEN);
-            if run(&state, at, (!full).then_some((boundary, cutoff)))
-                .await
-                .is_ok()
-            {
+            let result = {
+                #[cfg(feature = "native-metrics")]
+                let mut work = crate::native::metrics::Job::start(
+                    state.telemetry.as_ref(),
+                    crate::native::metrics::Work::Maintenance,
+                );
+                let result = run(&state, at, (!full).then_some((boundary, cutoff))).await;
+                #[cfg(feature = "native-metrics")]
+                if result.is_err() {
+                    work.fail();
+                }
+                result
+            };
+            if result.is_ok() {
                 boundary = cutoff.saturating_sub(60_000);
                 if full {
                     sweep_at = at + super::DAY;

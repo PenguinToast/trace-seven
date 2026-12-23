@@ -450,7 +450,7 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
                 g.rez(target, 0)?
             }
         }
-        Some(Benefit::OfferTagForAdvancement) if g.runner.tags > 0 => {
+        Some(Benefit::OfferTagForAdvancement) if g.can_pay_tags(1) => {
             ask(g, source, AdvanceForTag { target })?
         }
         Some(Benefit::AdvanceAndLockUntilCorp(count)) => {

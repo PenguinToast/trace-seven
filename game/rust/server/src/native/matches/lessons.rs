@@ -411,6 +411,15 @@ impl Match {
         Ok(())
     }
 
+    /// Only a validated guided AI exercise can disclose the other hand.
+    pub(super) fn open_lesson_hand(&self, side: Side) -> bool {
+        self.winner.is_none()
+            && self.option("runId") == "lessons"
+            && self
+                .guide()
+                .is_some_and(|g| g.lesson.side == side && g.lesson.open_hands)
+    }
+
     pub(super) fn instructions(
         &self,
         out: &mut Value,
@@ -430,8 +439,7 @@ impl Match {
         }
         let step = guide.step();
         out["independent"] = false.into();
-        let open =
-            guide.lesson.open_hands && self.option("runId") == "lessons" && self.winner.is_none();
+        let open = self.open_lesson_hand(side);
         out["openHands"] = open.into();
         if guide.lesson.open_hands {
             out["lessonBoard"] = guide
@@ -444,8 +452,6 @@ impl Match {
         }
         if open {
             let other = side.other();
-            out["view"][other.name()]["hand"] =
-                point.views[other as usize][other.name()]["hand"].clone();
             if out["view"]["decision"] == other.name()
                 && let Some(note) = step.and_then(|s| s.watch.as_deref())
             {

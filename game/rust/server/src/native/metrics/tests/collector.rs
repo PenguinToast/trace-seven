@@ -383,3 +383,203 @@ pub(super) fn gameplay_wire(snapshot: &Snapshot) {
         );
     }
 }
+
+#[test]
+fn dropped_frames_and_failed_jobs_release_the_correct_queue_without_exposing_operations() {
+    let metrics = measurements();
+    let archive = Operation::new("history");
+    let command = Operation::new("move");
+    let mut maintenance = Job::start(Some(&metrics), Work::Maintenance);
+    let mut active = metrics.enqueue(archive, None).dequeue();
+    active.dispatched("history", None, false);
+    let delayed = metrics.enqueue(command, Some(archive));
+    let cancelled = metrics.enqueue(command, Some(command));
+    let unknown = metrics.enqueue(archive, Some(Operation::new("test-secret")));
+    fn waiting(m: &BTreeMap<String, Data>) -> BTreeMap<&str, i64> {
+        by(gauge(m, "trace7_queue_waiting"), "work")
+    }
+    let wire = decode(&metrics.snapshot());
+    assert_eq!(
+        waiting(&wire),
+        BTreeMap::from([("game", 2), ("archive", 1)])
+    );
+    drop(cancelled);
+    drop(active);
+    let mut resumed = delayed.dequeue();
+    assert_eq!(
+        (
+            resumed.queue_depth,
+            resumed.blocked_by,
+            resumed.blocked_by_operation
+        ),
+        (0, "socket", Some("history"))
+    );
+    resumed.dispatched("move", Some(&commands::Error::Expired), false);
+    let mut private = unknown.dequeue();
+    assert_eq!(private.blocked_by_operation, Some("invalid"));
+    private.dispatched("history", None, false);
+    drop((private, resumed));
+    maintenance.fail();
+    drop(maintenance);
+    let wire = decode(&metrics.snapshot());
+    assert_eq!(
+        waiting(&wire),
+        BTreeMap::from([("game", 0), ("archive", 0)])
+    );
+    let errors = by(counts(&wire, "trace7_queue_errors_total"), "work");
+    assert_eq!(errors["maintenance"], 1);
+    assert_eq!(errors.values().sum::<i64>(), 1);
+    let busy = counts(&wire, "trace7_queue_busy_seconds_total");
+    assert_eq!(busy.len(), 6);
+    let elapsed = |work: &str| {
+        let point = busy
+            .iter()
+            .find(|p| labels(&p.attributes)["work"] == work)
+            .unwrap();
+        let Some(Value::AsDouble(t)) = point.value else {
+            panic!("invalid busy period")
+        };
+        t
+    };
+    assert!(elapsed("archive") > 0.);
+    assert!(elapsed("maintenance") > 0.);
+    assert_eq!(elapsed("bot"), 0.);
+}
+
+#[test]
+fn two_native_replicas_fit_the_prometheus_rollout_limit() {
+    let metrics = measurements();
+    metrics.capacity(Component::Game, 8);
+    metrics.capacity(Component::Account, 4);
+    let mut data = metrics.snapshot();
+    data.storage = Some(storage::Usage::sizes(
+        1,
+        vec![Some(1); storage::TABLES.len()],
+    ));
+    let samples: usize = decode(&data)
+        .values()
+        .map(|metric| match metric {
+            Data::Gauge(g) => g.data_points.len(),
+            Data::Sum(s) => s.data_points.len(),
+            Data::Histogram(h) => h
+                .data_points
+                .iter()
+                .map(|p| p.bucket_counts.len() + 2)
+                .sum(),
+            _ => panic!("account for new metric type before release"),
+        })
+        .sum();
+    // Include both old and new process baselines. Reserve space for the
+    // collector's own series and a rollout with additional labels.
+    eprintln!("{samples} raw Prometheus samples per replica including optional storage");
+    assert!(
+        2 * samples + 200 <= 7000,
+        "{samples} raw series per process"
+    );
+}
+
+#[tokio::test]
+async fn metrics_acknowledgements_must_be_bounded_and_accept_the_complete_batch() {
+    use opentelemetry_proto::tonic::collector::metrics::v1::{
+        ExportMetricsPartialSuccess, ExportMetricsServiceResponse,
+    };
+    let partial = |rejected_data_points, error_message| {
+        ExportMetricsServiceResponse {
+            partial_success: Some(ExportMetricsPartialSuccess {
+                rejected_data_points,
+                error_message,
+            }),
+        }
+        .encode_to_vec()
+    };
+    for (code, body, accepted) in [
+        (503, vec![], false),
+        (200, partial(0, "x".repeat(5000)), false),
+        (200, b"invalid".to_vec(), false),
+        (200, partial(1, "test-secret".into()), false),
+        (200, partial(0, "warning".into()), true),
+        (200, vec![], true),
+    ] {
+        let response = http::Response::builder().status(code).body(body).unwrap();
+        assert_eq!(export::accepted(response.into()).await, accepted);
+    }
+}
+
+#[tokio::test]
+async fn pool_and_admission_contention_have_independent_permit_lifetimes_and_latencies() {
+    use crate::native::spans::Span;
+    let metrics = measurements();
+    metrics.capacity(Component::Account, 4);
+    metrics.capacity(Component::Game, 8);
+    let game = Waiting::start(Some(&metrics), Component::Game).acquired();
+    let cancelled = Waiting::start(Some(&metrics), Component::Game);
+    let archive = Waiting::archive(Some(&metrics)).acquired();
+    let write = Waiting::admission(Some(&metrics));
+    let account = Waiting::start(Some(&metrics), Component::Account).acquired();
+    let midway = decode(&metrics.snapshot());
+    let gauges = |name: &str| by(gauge(&midway, name), "component");
+    assert_eq!(
+        gauges("trace7_pool_waiting"),
+        BTreeMap::from([("account", 0), ("game", 1), ("archive", 0), ("write", 1)])
+    );
+    assert_eq!(
+        gauges("trace7_pool_in_use"),
+        BTreeMap::from([("account", 1), ("game", 1), ("archive", 1), ("write", 0)])
+    );
+    assert_eq!(
+        gauges("trace7_pool_capacity"),
+        BTreeMap::from([
+            ("account", 4),
+            ("game", 8),
+            ("archive", crate::native::archive::CAPACITY as i64)
+        ])
+    );
+    drop(cancelled);
+    let admitted = write.acquired();
+    game.pool_ready(None, true);
+    account.pool_ready(Some(Instant::now()), false);
+    drop((game, account, archive, admitted));
+    // Lock timing is available without sampling traces, including on
+    // rollback. Its query happens after successful pool admission.
+    let result = observe::operation(
+        Some(&metrics),
+        None,
+        Span::LOCK.run(async { Err::<(), _>("test-secret") }),
+    )
+    .await;
+    assert!(result.is_err());
+    let wire = decode(&metrics.snapshot());
+    for name in ["trace7_pool_waiting", "trace7_pool_in_use"] {
+        assert_eq!(by(gauge(&wire, name), "component").values().sum::<i64>(), 0);
+    }
+    let durations = |name: &str| {
+        histogram(&wire, name)
+            .iter()
+            .map(|p| (labels(&p.attributes)["component"], p.count))
+            .collect::<BTreeMap<_, _>>()
+    };
+    assert_eq!(
+        durations("trace7_pool_wait_seconds"),
+        BTreeMap::from([("account", 1), ("game", 1)])
+    );
+    assert_eq!(
+        durations("trace7_pool_acquire_seconds"),
+        BTreeMap::from([("account", 0), ("game", 1)])
+    );
+    assert_eq!(
+        durations("trace7_database_connect_seconds"),
+        BTreeMap::from([("account", 1), ("game", 0)])
+    );
+    assert_eq!(
+        durations("trace7_admission_wait_seconds"),
+        BTreeMap::from([("write", 1), ("archive", 1)])
+    );
+    assert_eq!(
+        by(
+            counts(&wire, "trace7_pool_acquire_errors_total"),
+            "component"
+        )["account"],
+        1
+    );
+    assert_eq!(histogram(&wire, "trace7_database_lock_seconds")[0].count, 1);
+}

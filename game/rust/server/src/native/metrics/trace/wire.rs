@@ -37,7 +37,10 @@ impl Span {
     fn encode(self, trace: &str, id: &str, parent: Option<&str>) -> Value {
         let kind = if parent.is_none() {
             2
-        } else if self.name.starts_with("db.") {
+        } else if self.name.starts_with("db.")
+            && !matches!(self.name, "db.transaction" | "db.pool_wait")
+            || matches!(self.name, "auth.send_email" | "auth.google_exchange")
+        {
             3
         } else {
             1
@@ -55,8 +58,50 @@ impl Span {
     }
 }
 
+// Collectors cap each span at 32 attributes. Budget stack chunks separately
+// so a burst of faults cannot cause an entire batch to be discarded. Give all
+// errors their first frame before giving any of them a continuation.
+const STACK: [Label; 8] = [
+    "exception.stacktrace",
+    "exception.stacktrace.2",
+    "exception.stacktrace.3",
+    "exception.stacktrace.4",
+    "exception.stacktrace.5",
+    "exception.stacktrace.6",
+    "exception.stacktrace.7",
+    "exception.stacktrace.8",
+];
+fn fit_stacks(batch: &Pending) -> Option<Vec<usize>> {
+    let mut budget = 192usize * 1024;
+    let mut lengths = vec![0; batch.requests.len()];
+    for (index, key) in STACK.into_iter().enumerate() {
+        for (request, count) in batch.requests.iter().zip(&mut lengths) {
+            if *count == index
+                && let Some(part) = request
+                    .details
+                    .diagnostic
+                    .as_ref()
+                    .and_then(|d| d.stack().get(index))
+            {
+                let bytes = serde_json::to_vec(&attr(key, part)).ok()?.len() + 1;
+                if bytes <= budget {
+                    budget -= bytes;
+                    *count += 1;
+                }
+            }
+        }
+    }
+    Some(lengths)
+}
+
 impl Request {
-    fn encode(&self, spans: &mut Vec<Value>, clock: Instant, epoch: u64) -> Option<()> {
+    fn encode(
+        &self,
+        spans: &mut Vec<Value>,
+        clock: Instant,
+        epoch: u64,
+        stack_parts: usize,
+    ) -> Option<()> {
         let trace = id::<16>()?;
         let root = id::<8>()?;
         let end = epoch.saturating_sub(ns(clock.saturating_duration_since(self.ended)));
@@ -158,6 +203,19 @@ impl Request {
         if self.details.truncated {
             fields.push(number("truncated", 1));
         }
+        if self.error
+            && let Some(diagnostic) = &self.details.diagnostic
+        {
+            fields.push(attr("exception.type", diagnostic.kind()));
+            fields.push(attr("exception.message", diagnostic.message()));
+            let count = stack_parts.min(31usize.saturating_sub(fields.len()));
+            for (&key, chunk) in STACK.iter().zip(diagnostic.stack()).take(count) {
+                fields.push(attr(key, chunk));
+            }
+            if diagnostic.incomplete() || count < diagnostic.stack().len() {
+                fields.push(number("stack_incomplete", 1));
+            }
+        }
         spans.push(
             Span {
                 name,
@@ -173,32 +231,67 @@ impl Request {
             outcome,
             lane,
             wait,
+            queue_depth,
+            blocked_by,
+            blocked_by_operation,
             ..
         } = &self.root
         {
+            let mut queue = vec![
+                attr("queue", lane),
+                attr("kind", kind),
+                attr("outcome", outcome),
+                number("queue_depth", *queue_depth as u64),
+                attr("blocked_by", blocked_by),
+            ];
+            if let Some(operation) = blocked_by_operation {
+                queue.push(attr("blocked_by_operation", operation));
+            }
             spans.push(
                 Span {
                     name: "ws.queue_wait",
                     start,
                     end: (start + ns(*wait)).min(end),
                     error: false,
-                    fields: vec![
-                        attr("queue", lane),
-                        attr("kind", kind),
-                        attr("outcome", outcome),
-                    ],
+                    fields: queue,
                 }
                 .encode(&trace, &id::<8>()?, Some(&root)),
             );
         }
-        let mut parents = Vec::<String>::with_capacity(self.details.steps.len());
+        let mut parents = Vec::<(String, u64, u64)>::with_capacity(self.details.steps.len());
         for step in &self.details.steps {
             let child = id::<8>()?;
-            let parent = step
+            let (parent, first, last) = step
                 .parent
                 .and_then(|index| parents.get(index))
-                .unwrap_or(&root);
+                .map_or((&root, start, end), |(id, start, end)| (id, *start, *end));
             let mut labels = Vec::new();
+            if step.name == "auth.queue_wait"
+                && let Some(depth) = self.details.auth_queue_depth
+            {
+                labels.push(number("queue_depth", depth as u64));
+            }
+            if step.name == "db.commit"
+                && step.duration >= super::probe::SLOW
+                && let Some(sample) = &self.details.probe
+            {
+                labels.push(attr("commit_probe", sample.status));
+                for (key, value) in [
+                    ("probe_lag_us", sample.lag_us),
+                    ("probe_elapsed_us", sample.elapsed_us),
+                    ("server_us", sample.server_us),
+                ] {
+                    if let Some(value) = value {
+                        labels.push(number(key, value));
+                    }
+                }
+                if let Some(category) = sample.category {
+                    labels.push(attr("wait_event_type", category));
+                }
+                if let Some(event) = sample.event {
+                    labels.push(attr("wait_event", event));
+                }
+            }
             if step.incomplete {
                 labels.push(number("incomplete", 1));
             }
@@ -212,41 +305,35 @@ impl Request {
 
             let at = end
                 .saturating_sub(ns(self.ended.saturating_duration_since(step.start)))
-                .max(start);
+                .clamp(first, last);
+            let until = if step.incomplete {
+                last
+            } else {
+                at.saturating_add(ns(step.duration)).min(last)
+            };
             spans.push(
                 Span {
                     name: step.name,
                     start: at,
-                    end: if step.incomplete {
-                        end
-                    } else {
-                        at.saturating_add(ns(step.duration)).min(end)
-                    },
+                    end: until,
                     error: step.error,
                     fields: labels,
                 }
                 .encode(&trace, &child, Some(parent)),
             );
-            parents.push(child);
+            parents.push((child, at, until));
         }
         Some(())
     }
 }
 
-async fn accepted(mut response: reqwest::Response) -> Option<bool> {
-    if response.status() != reqwest::StatusCode::OK {
-        return None;
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if body.len() + chunk.len() > 4096 {
-            return None;
-        }
-        body.extend_from_slice(&chunk);
-    }
+async fn accepted(response: reqwest::Response) -> Option<bool> {
+    let body = export::acknowledgement(response).await?;
     let reply: Value = serde_json::from_slice(&body).ok()?;
-    reply.as_object()?;
-    Some(match reply["partialSuccess"].get("rejectedSpans") {
+    let Some(partial) = reply.as_object()?.get("partialSuccess") else {
+        return Some(true);
+    };
+    Some(match partial.as_object()?.get("rejectedSpans") {
         None => true,
         Some(n) => n == 0 || n == "0",
     })
@@ -257,8 +344,8 @@ impl Traces {
         let mut spans = Vec::with_capacity(batch.spans);
         let clock = Instant::now();
         let epoch = export::nanos();
-        for request in &batch.requests {
-            request.encode(&mut spans, clock, epoch)?;
+        for (request, count) in batch.requests.iter().zip(fit_stacks(batch)?) {
+            request.encode(&mut spans, clock, epoch, count)?;
         }
         let resource = json!({"attributes":[
             attr("service.name","trace7"),attr("service.namespace","trace7"),

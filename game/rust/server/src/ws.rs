@@ -30,6 +30,9 @@ const SHARED: usize = 72 * MIB;
 const POINTER_BURST: usize = 4096;
 
 struct Peer {
+    // Meaningful only while Pending still holds a ticket on this socket.
+    #[cfg(feature = "native-metrics")]
+    prior: Option<crate::native::metrics::Operation>,
     hello: Option<OwnedSemaphorePermit>,
     outgoing: mpsc::UnboundedSender<Outbound>,
     buffered: Arc<Semaphore>,
@@ -178,6 +181,8 @@ impl Sockets {
                     id,
                     Peer {
                         hello: Some(hello),
+                        #[cfg(feature = "native-metrics")]
+                        prior: None,
                         outgoing,
                         abort: Some(abort),
                         closing: false,
@@ -223,6 +228,19 @@ impl Sockets {
             }
             return Ok(());
         }
+        #[cfg(feature = "native-metrics")]
+        let operation = app.telemetry.as_ref().map(|_| {
+            use crate::native::metrics::Operation;
+            if peer.hello.is_some() && !state.pending.contains(id) {
+                Operation::HELLO
+            } else if let Route::Command(Some(op)) = &route {
+                Operation::new(op.as_ref())
+            } else {
+                Operation::new("invalid")
+            }
+        });
+        #[cfg(feature = "native-metrics")]
+        let prior = peer.prior.filter(|_| state.pending.contains(id));
         let archive = match route {
             Route::Command(Some(name)) => crate::app::ARCHIVE.contains(&name.as_ref()),
             Route::Unknown => true,
@@ -233,13 +251,31 @@ impl Sockets {
         }
         state
             .pending
-            .submit(id, archive, || app.command(id, Bytes::from(text)))
+            .submit(id, archive, || {
+                #[cfg(feature = "native-metrics")]
+                let queued = app
+                    .telemetry
+                    .as_ref()
+                    .zip(operation)
+                    .map(|(m, op)| m.enqueue(op, prior));
+                app.command(
+                    id,
+                    Bytes::from(text),
+                    #[cfg(feature = "native-metrics")]
+                    queued,
+                )
+            })
             .map_err(|error| match error {
                 Full::Queue => End::policy("capacity"),
                 Full::Archive | Full::Service => {
                     End::close("capacity", 1013, "Server busy. Please reconnect.")
                 }
-            })
+            })?;
+        #[cfg(feature = "native-metrics")]
+        if let Some(peer) = state.peers.get_mut(&id) {
+            peer.prior = operation;
+        }
+        Ok(())
     }
 
     pub fn send(&self, id: u32, data: Bytes, disposable: bool) {

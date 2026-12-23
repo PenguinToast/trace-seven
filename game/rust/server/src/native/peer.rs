@@ -21,6 +21,21 @@ use std::{
 use tokio::sync::mpsc;
 mod viewers;
 
+/// Proves the destination came from the socket handling this push.
+/// A routing hint or a saved owner alone cannot open a private frame.
+pub(super) struct Destination<'a>(&'a Identity);
+
+impl<'a> Destination<'a> {
+    pub(super) fn identity(self) -> &'a Identity {
+        self.0
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_test(who: &'a Identity) -> Self {
+        Self(who)
+    }
+}
+
 struct Peer {
     state: Arc<State>,
     id: u32,
@@ -185,6 +200,7 @@ impl Peer {
             connection: &self.connection,
             disconnected: &self.disconnected,
             in_lobby: self.in_lobby,
+            watching: self.watching.as_deref(),
             following: self.following.as_ref(),
             waiting: self.waiting.as_ref().map(|(room, _)| room.address.as_str()),
         }
@@ -240,6 +256,10 @@ impl Peer {
                 self.revoked();
                 false
             }
+            Err(commands::Error::Internal) if admin => {
+                self.follow(None);
+                true
+            }
             Err(commands::Error::Message(message)) if admin => {
                 if message == "Admin access required." {
                     self.state.send(self.id, &json!({"role":"player"}));
@@ -247,7 +267,7 @@ impl Peer {
                 self.follow(None);
                 true
             }
-            Err(commands::Error::Message(_)) => {
+            Err(commands::Error::Message(_) | commands::Error::Internal) => {
                 self.state
                     .send(self.id, &json!({"viewingClosed":frame["match"]}));
                 self.follow(None);
@@ -278,7 +298,7 @@ impl Peer {
                     self.revoked();
                     return false;
                 }
-                Err(commands::Error::Message(_)) => return false,
+                Err(commands::Error::Message(_) | commands::Error::Internal) => return false,
             }
         }
         if let Some(room) = self.preview.clone() {
@@ -292,7 +312,7 @@ impl Peer {
                     self.revoked();
                     return false;
                 }
-                Err(commands::Error::Message(_)) => (Value::Null, None),
+                Err(commands::Error::Message(_) | commands::Error::Internal) => (Value::Null, None),
             };
             let mut message = json!({"id": room});
             if !value.is_null() {
@@ -300,6 +320,7 @@ impl Peer {
             }
             self.state.send(self.id, &json!({"roomPreview":message}));
             self.preview = preview;
+            registry::inspecting(self.id, self.preview.is_some());
         }
         true
     }
@@ -325,7 +346,7 @@ impl Peer {
                 false
             }
             // An old routing address may no longer own the seat.
-            Err(commands::Error::Message(_)) => true,
+            Err(commands::Error::Message(_) | commands::Error::Internal) => true,
         }
     }
 
@@ -336,9 +357,6 @@ impl Peer {
             None
         };
         let lobby = matches!(event, Event::Lobby | Event::Audience(_));
-        if lobby && !first && change.is_none() {
-            registry::start_refresh(self.id);
-        }
         if let Event::Demoted(game) = event {
             if self
                 .following
@@ -367,10 +385,16 @@ impl Peer {
         let Ok(db) = self.state.games.acquire().await else {
             return false;
         };
+        // Coalesce through pool acquisition. Never discard an invalidation
+        // that arrives once the snapshot read has started.
+        if matches!(event, Event::Lobby) {
+            registry::start_refresh(self.id);
+        }
         let mut member = None;
         let output = match &event {
-            Event::Lobby | Event::Audience(_) => rooms::lobby(
+            Event::Lobby | Event::Audience(_) => rooms::read_lobby(
                 &*db,
+                Some(self.id),
                 &self.identity,
                 &self.state.public_origins,
                 change.as_ref().map(|e| &e.change.table),
@@ -383,7 +407,12 @@ impl Peer {
             Event::Chat => rooms::chat(&*db, &self.identity.owner)
                 .await
                 .map(|chat| Cow::Owned(json!({"lobbyChat":chat}))),
-            Event::Board(snapshot) => Ok(Cow::Borrowed(&snapshot.wire)),
+            Event::Board(snapshot) => {
+                let Some(payload) = snapshot.for_peer(Destination(&self.identity)) else {
+                    return false;
+                };
+                Ok(Cow::Borrowed(payload))
+            }
             Event::Account { profile } => {
                 let Some(expiry) = self.deadline(&db).await else {
                     return false;
@@ -446,7 +475,7 @@ impl Peer {
             };
         }
         if let Event::Board(snapshot) = &event {
-            self.deliver(&snapshot.board, &output);
+            self.deliver(snapshot.board(), &output);
         } else {
             self.state.send(self.id, output.as_ref());
         }
@@ -474,10 +503,7 @@ impl Peer {
 
     async fn command(&mut self, request: super::Frame) -> bool {
         #[cfg(feature = "native-metrics")]
-        let mut timing = request
-            .queued
-            .zip(self.state.telemetry.as_ref())
-            .map(|(at, m)| m.dequeue(at));
+        let mut timing = request.queued.map(super::metrics::Queued::dequeue);
         let data = request.payload;
         let Ok(frame) = serde_json::from_slice::<Value>(&data) else {
             return false;
@@ -489,6 +515,9 @@ impl Peer {
         let opening = matches!(op, "spectate" | "adminSpectate");
         if opening {
             registry::opening(self.id, commands::identifier(&frame["match"]));
+        }
+        if op == "inspect" {
+            registry::inspecting(self.id, true);
         }
         let dispatch = commands::dispatch(&self.state, self.client(), id, op, &frame, &data);
         #[cfg(feature = "native-metrics")]
@@ -509,10 +538,22 @@ impl Peer {
                 self.disconnected.load(Ordering::Acquire),
             );
         }
+        if op == "inspect" && result.is_err() {
+            registry::inspecting(self.id, self.preview.is_some());
+        }
         if opening && result.is_err() {
             registry::opening(self.id, None);
         }
         let mut update = match result {
+            Err(commands::Error::Internal) => {
+                #[cfg(feature = "native-metrics")]
+                let _reply = timing.as_mut().map(|t| t.phase("ws.reply"));
+                self.state.send(
+                    self.id,
+                    &json!({"id":id,"error":commands::Error::INTERNAL_MESSAGE}),
+                );
+                return true;
+            }
             Ok(update) => update,
             Err(commands::Error::Unavailable) => return self.reconnect(),
             Err(commands::Error::Expired) => {
@@ -526,6 +567,8 @@ impl Peer {
                     }
                     self.state.send(self.id, &json!({"role":"player"}));
                 }
+                #[cfg(feature = "native-metrics")]
+                let _reply = timing.as_mut().map(|t| t.phase("ws.reply"));
                 self.state.send(self.id, &json!({"id":id,"error":error}));
                 return true;
             }
@@ -534,11 +577,13 @@ impl Peer {
             "playSpeed" => registry::set_speed(self.id, Speed::read(&frame)),
             "inspect" if frame["watch"] == true => {
                 self.preview = update.preview.take();
+                registry::inspecting(self.id, self.preview.is_some());
             }
             "inspect"
                 if frame["watch"] == false && frame["room"].as_str() == self.preview.as_deref() =>
             {
-                self.preview = None
+                self.preview = None;
+                registry::inspecting(self.id, false);
             }
             "followSpectators" if frame["watch"] == true => {
                 self.waiting_room(update.value.take(), update.waiting.take())
@@ -581,7 +626,11 @@ impl Peer {
         if opening {
             registry::opening(self.id, None);
         }
-        let value = registry::deliver(&self.state, update, &self.identity.owner, self.id, op).await;
+        let value = {
+            #[cfg(feature = "native-metrics")]
+            let _publish = timing.as_mut().map(|t| t.phase("ws.publish"));
+            registry::deliver(&self.state, update, &self.identity.owner, self.id, op).await
+        };
         // The client reads its personalized transcript as soon as either
         // request resolves. Other tabs are notified through their own queues.
         if self.in_lobby
@@ -603,11 +652,16 @@ impl Peer {
         {
             t.delivery_failed();
         }
+        #[cfg(feature = "native-metrics")]
+        let _reply = timing.as_mut().map(|t| t.phase("ws.reply"));
         self.state.send(self.id, &Response { id, value: &value });
         true
     }
 
     async fn opponent(&mut self, id: String, revision: i32) -> bool {
+        #[cfg(feature = "native-metrics")]
+        let _busy =
+            super::metrics::Job::start(self.state.telemetry.as_ref(), super::metrics::Work::Bot);
         let job = commands::opponent(&self.state, self.client(), &id, revision);
         #[cfg(feature = "native-metrics")]
         let job =
@@ -622,7 +676,7 @@ impl Peer {
                 self.revoked();
                 return false;
             }
-            Err(commands::Error::Message(_)) => {
+            Err(commands::Error::Message(_) | commands::Error::Internal) => {
                 // Never disclose a private AI error or pause a newer offer.
                 // Reopening the board schedules a fresh authorized retry.
                 let request = json!({"match":id});
@@ -683,10 +737,7 @@ pub(super) async fn serve(
 ) {
     let Some(data) = rx.recv().await else { return };
     #[cfg(feature = "native-metrics")]
-    let timing = data
-        .queued
-        .zip(state.telemetry.as_ref())
-        .map(|(at, m)| m.dequeue(at));
+    let timing = data.queued.map(super::metrics::Queued::dequeue);
     let peer = Peer::hello(state.clone(), id, request, data.payload, disconnected).await;
     #[cfg(feature = "native-metrics")]
     if let Some(mut t) = timing {

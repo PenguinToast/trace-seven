@@ -1,9 +1,14 @@
 //! Only allowlisted dimensions reach the exporter. No request bodies, URLs,
 //! error text, identifiers or raw operation names are retained in a sample.
+mod contention;
+pub(super) use contention::{Active, Component, Waiting};
 mod export;
 pub(super) mod game;
 pub(super) mod observe;
 mod otlp;
+mod queue;
+pub(super) use queue::{Job, Work};
+pub(crate) use queue::{Operation, Queued};
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -190,10 +195,13 @@ impl Histogram {
 
 #[derive(Clone, Default)]
 struct Snapshot {
+    queue: queue::Stats,
+    contention: contention::Stats,
     games: game::Stats,
     exports: Series<1, i64>,
     sockets: i64,
     storage: Option<storage::Usage>,
+    storage_attempt: Option<Instant>,
     requests: Series<3, i64>,
     upgrades: Series<1, i64>,
     closes: Series<1, i64>,
@@ -246,7 +254,7 @@ impl Snapshot {
         {
             data.operation.entry([path]).or_default();
         }
-        for work in ["game", "archive"] {
+        for work in queue::LANES {
             data.wait.entry([work]).or_default();
         }
         data
@@ -338,6 +346,10 @@ impl Metrics {
             metrics: self.clone(),
             started,
             wait: started.saturating_duration_since(received),
+            work: None,
+            queue_depth: 0,
+            blocked_by: "idle",
+            blocked_by_operation: None,
             kind: "invalid",
             path: "invalid",
             outcome: "rejected",
@@ -353,6 +365,10 @@ pub(super) struct Command {
     metrics: Arc<Metrics>,
     started: Instant,
     wait: Duration,
+    work: Option<Work>,
+    queue_depth: usize,
+    blocked_by: Label,
+    blocked_by_operation: Option<Label>,
     kind: Label,
     path: Label,
     outcome: Label,
@@ -390,13 +406,7 @@ impl Command {
         error: Option<&commands::Error>,
         disconnected: bool,
     ) {
-        if let Some(path) = known(READ, op).or_else(|| known(ARCHIVE, op)) {
-            self.kind = "read";
-            self.path = path;
-        } else if let Some(path) = known(WRITE, op) {
-            self.kind = "write";
-            self.path = path;
-        }
+        (self.kind, self.path) = Operation::classify(op);
         self.outcome = match error {
             None if disconnected
                 && matches!(
@@ -413,16 +423,14 @@ impl Command {
                 self.details.database_failure = true;
                 "error"
             }
+            Some(commands::Error::Internal) => "error",
             Some(commands::Error::Expired) => {
                 self.rejection = "session";
                 "rejected"
             }
+            Some(commands::Error::Message(_)) if self.details.database_failure => "error",
             Some(commands::Error::Message(message)) => {
                 self.rejection = match message.as_str() {
-                    "Could not apply this decision. Reopen the saved board." => {
-                        self.outcome = "error";
-                        return;
-                    }
                     "The board changed. Select the action again." => "stale_board",
                     "The match was rewound. Reopen the log." => "stale_log",
                     "Table unavailable" => "table_unavailable",
@@ -448,6 +456,7 @@ impl Command {
 impl Drop for Command {
     fn drop(&mut self) {
         let seconds = self.started.elapsed().as_secs_f64();
+        self.stop_work();
         let lane = if ARCHIVE.contains(&self.path) {
             "archive"
         } else {

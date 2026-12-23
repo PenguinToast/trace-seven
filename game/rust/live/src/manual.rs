@@ -12,6 +12,7 @@ pub use trace7_rules::runner::{
     Choice as RunnerChoice, Pending as RunnerPending, cost as runner_install_cost, install_price,
 };
 pub use trace7_rules::runner::{grip_limit, max_memory};
+pub use trace7_rules::visibility::hand_order;
 pub use trace7_rules::{
     Action, CURRENT_CARD_POOL, CURRENT_TIMING, Card, ClickTarget, Game, GameResult, GripFollow,
     GripPump, Kind, Phase, Piece, PrintId, Side, TriggerPlan, card, cards, id, priority,
@@ -42,13 +43,15 @@ pub mod puzzle;
 #[cfg(feature = "checkpoint")]
 mod save;
 #[cfg(feature = "checkpoint")]
-pub use save::{Binding, Failure, Frame, MAX_DELTAS, write_offer};
+pub use save::{Binding, Failure, Frame, MAX_DELTAS, ProjectionSource, write_offer};
 
 #[derive(Clone)]
 pub struct ManualMatch {
     game: Game,
     menu: Vec<Action>,
     revision: u64,
+    #[cfg(feature = "checkpoint")]
+    instance: save::Instance,
 }
 
 /// Defaults for new windows, with optional per-seat timing overrides.
@@ -114,6 +117,8 @@ impl ManualMatch {
             revision: game.generation,
             menu: game.actions(),
             game,
+            #[cfg(feature = "checkpoint")]
+            instance: Default::default(),
         }
     }
 

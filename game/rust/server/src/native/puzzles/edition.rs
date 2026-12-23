@@ -2,6 +2,7 @@
 //! another deal, access to the author’s draft or permission to discuss it.
 use super::{Transaction, Value, identifier, listing};
 use crate::native::now;
+use crate::native::spans::Span;
 
 const FAILED: &str = "Could not load this puzzle.";
 const MISSING: &str = "This puzzle is no longer available.";
@@ -32,10 +33,10 @@ pub(in crate::native) async fn lock_attempt(
     owner: &str,
     id: &str,
 ) -> Result<Option<Attempt>, &'static str> {
-    tx.query_one(
+    Span::LOCK.run(tx.query_one(
         "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1),hashtext($2))",
         &[&owner, &id],
-    )
+    ))
     .await
     .map_err(|_| FAILED)?;
     let sql = format!(
@@ -45,7 +46,8 @@ pub(in crate::native) async fn lock_attempt(
                  THEN data#>'{{seats,corp,deck}}' ELSE data#>'{{seats,runner,deck}}' END
         {ATTEMPT} FOR UPDATE"
     );
-    tx.query_opt(&sql, &[&owner, &id, &(now() as i64)])
+    Span::LOCK
+        .run(tx.query_opt(&sql, &[&owner, &id, &(now() as i64)]))
         .await
         .map_err(|_| FAILED)?
         .map(|row| {

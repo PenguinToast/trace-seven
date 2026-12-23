@@ -164,12 +164,7 @@ impl Pending {
         match self.inspection {
             Some(Inspection::Offer) => return vec![Action::Answer(true), Action::Answer(false)],
             Some(Inspection::Choose) => {
-                return g
-                    .runner
-                    .hand
-                    .iter()
-                    .map(|p| Action::Select(p.uid))
-                    .collect();
+                return crate::visibility::hand_choices(g.runner.hand.iter());
             }
             _ => {}
         }
@@ -1017,6 +1012,7 @@ mod tests {
         let mut g = table();
         g.corp.identity.id = id("chronos_protocol_selective_mind_mapping").unwrap();
         install(&mut g, "titanium_ribs");
+        g.runner.hand[1].id = id("mimic").unwrap();
         let a = g.runner.hand[0].uid;
         let b = g.runner.hand[1].uid;
         g.runner_state.prevent_damage = true;
@@ -1028,7 +1024,17 @@ mod tests {
         assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
         g.apply(Action::Answer(true)).unwrap();
         let mut g = restore(&g);
-        assert!(g.actions().contains(&Action::Select(a)));
+        let menu = g.actions();
+        assert!(menu.contains(&Action::Select(a)));
+        assert_eq!(menu[0], Action::Select(b));
+        let v = crate::view::view(&g, Corp, &menu);
+        assert_eq!(v["actions"][0]["id"], "mimic");
+        assert!(v["actions"][0].get("card").is_none());
+        let mut reordered = restore(&g);
+        reordered.runner.hand.reverse();
+        assert_eq!(menu, reordered.actions());
+        assert_eq!(v, crate::view::view(&reordered, Corp, &reordered.actions()));
+        assert!(g.observe(Corp, &menu).unwrap() == reordered.observe(Corp, &menu).unwrap());
         g.apply(Action::Select(a)).unwrap();
         assert_eq!(g.side, Runner);
         assert!(!g.actions().contains(&Action::Select(a)));

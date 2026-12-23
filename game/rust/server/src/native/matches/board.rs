@@ -2,6 +2,7 @@
 //! public locations, never copy identifiers from a private pile. Only an
 //! authenticated offer, scoped to this exact branch, can mutate the game.
 mod keys;
+pub(super) use super::timeline::Projected;
 use super::{ManualMatch, Match, Side};
 pub(super) use keys::SignedMenu;
 use serde_json::Value;
@@ -13,24 +14,9 @@ pub(super) fn omit_nulls(value: &mut Value) {
     }
 }
 
-/// Trusted intermediate for joining journal facts with physical handles.
-/// Never return this directly to a player. Finish with `for_seat` after
-/// attaching controls, or use the spectator/omni projection.
+/// No unresolved central references cross the renderer boundary.
 pub(super) fn view(game: &ManualMatch, side: Side) -> Value {
     manual::view::recorded(game.trusted_game(), side)
-}
-
-/// Finish every seat-bound board, including read-only and scripted play.
-/// A Runner knows central prints without knowing their physical handles
-/// or HQ order. Rewrite references together and leave signed keys intact.
-#[must_use]
-pub(super) fn for_seat(side: Side, mut view: Value) -> Value {
-    if side == Side::Runner {
-        trace7_archive::mask_central_access(&mut view, |_, print| {
-            manual::id(print).is_ok_and(|p| p.card().side == Side::Runner)
-        });
-    }
-    view
 }
 
 pub(super) fn caption(a: &Value) -> String {

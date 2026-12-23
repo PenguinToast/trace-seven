@@ -150,6 +150,8 @@ impl Node {
             hello: json!({}),
             accounts: super::Pool::isolated(config.clone()),
             games: super::Pool::isolated(config.clone()),
+            admission: Default::default(),
+            archive_admission: Default::default(),
             cluster: None,
             public: false,
             public_origins: vec![],
@@ -171,11 +173,7 @@ impl Node {
     }
 
     pub fn guest(&self, owner: &str) -> Peer {
-        self.join(Identity {
-            owner: owner.into(),
-            user: None,
-            session: None,
-        })
+        self.join(Identity::fixture(owner.into(), None, None))
     }
 
     pub async fn peer(&self, name: &str) -> Peer {
@@ -206,11 +204,11 @@ impl Node {
         .await
         .unwrap();
         tx.commit().await.unwrap();
-        self.join(Identity {
-            owner: owner.into(),
-            user: Some(name.into()),
-            session: Some(session),
-        })
+        self.join(Identity::fixture(
+            owner.into(),
+            Some(name.into()),
+            Some(session),
+        ))
     }
 
     pub fn resume(&self, peer: &Peer) -> Peer {
@@ -234,6 +232,7 @@ impl Peer {
             network: "loopback",
             disconnected: &self.disconnected,
             in_lobby: false,
+            watching: None,
             following: None,
             waiting: None,
         }

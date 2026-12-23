@@ -68,7 +68,7 @@ pub(crate) struct Account {
 pub(crate) struct Frame {
     pub payload: Bytes,
     #[cfg(feature = "native-metrics")]
-    pub queued: Option<std::time::Instant>,
+    pub queued: Option<crate::native::metrics::Queued>,
 }
 
 pub(crate) enum Input {
@@ -105,13 +105,18 @@ impl App {
         self.tx.try_send(input).is_ok()
     }
 
-    pub fn command(&self, id: u32, payload: Bytes) -> bool {
+    pub fn command(
+        &self,
+        id: u32,
+        payload: Bytes,
+        #[cfg(feature = "native-metrics")] queued: Option<crate::native::metrics::Queued>,
+    ) -> bool {
         self.send(Input::Command(
             id,
             Frame {
                 payload,
                 #[cfg(feature = "native-metrics")]
-                queued: self.telemetry.as_ref().map(|_| std::time::Instant::now()),
+                queued,
             },
         ))
     }

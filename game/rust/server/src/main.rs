@@ -1,6 +1,7 @@
 //! Trace Seven HTTP and WebSocket server. Run in the game directory.
 mod activity;
 mod app;
+mod diagnostic;
 mod http;
 mod native;
 mod ws;
@@ -14,6 +15,7 @@ use std::{
     convert::Infallible,
     env, io,
     path::Path,
+    process::ExitCode,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -38,23 +40,48 @@ async fn interrupted() -> io::Result<()> {
     tokio::signal::ctrl_c().await
 }
 
+fn main() -> ExitCode {
+    diagnostic::install();
+    run()
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn run() -> ExitCode {
+    if let Some(status) = native::puzzle_cli().await {
+        return status;
+    }
+    match serve().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            diagnostic::fatal(&error);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve() -> io::Result<()> {
     if native::check_saves_cli().await {
         return Ok(());
     }
-    if native::puzzle_cli().await.map_err(io::Error::other)? {
-        return Ok(());
-    }
-    let network = Network::from_env()?;
+    // Calling the tracked constructor directly preserves the operator's
+    // source location even with stripped standard-library symbols.
+    let network = match Network::from_env() {
+        Ok(network) => network,
+        Err(hint) => return Err(diagnostic::configuration(hint)),
+    };
     if native::import_cli(network.public()).await? {
         return Ok(());
     }
     let port = env::var("PORT")
         .ok()
         .filter(|s| !s.is_empty())
-        .map_or(Ok(4310), |s| s.parse::<u16>())?;
-    let assets = Assets::load(Path::new("."))?;
+        .map_or(Ok(4310), |s| s.parse::<u16>())
+        .map_err(|_| diagnostic::configuration("PORT must be a valid port number."))?;
+    let assets = Assets::load(Path::new(".")).map_err(|_| {
+        diagnostic::configuration(
+            "Could not load game assets. Verify the client build and media configuration.",
+        )
+    })?;
     let sockets = Arc::new(Sockets::new(network.public()));
     let listener = TcpListener::bind((network.host(), port)).await?;
     let local = listener.local_addr()?;
@@ -72,10 +99,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         status = &mut application.ready => {
             if status.is_err() {
                 application.task.await??;
-                return Err("Game service failed to start".into());
+                return Err(diagnostic::configuration("Game service failed to start"));
             }
         }
-        result = &mut signal => return Ok(result?),
+        result = &mut signal => return result,
     }
     println!("Netrunner • http://{local}");
 
@@ -86,7 +113,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             result = &mut signal => { result?; break; }
             result = &mut application.task => {
                 result??;
-                return Err("Game service stopped unexpectedly".into());
+                return Err(diagnostic::configuration("Game service stopped unexpectedly"));
             }
             Some(_) = clients.join_next() => {}
             accepted = listener.accept() => {

@@ -60,9 +60,7 @@ impl Writer<'_> {
                 continue;
             };
             causes.push(source.cause());
-            let identity = source
-                .copy()
-                .is_some_and(|card| self.g.player(print.card().side).identity.uid == card.uid);
+            let identity = source.identity(self.g);
             single = Some((print, identity));
             if !ids.contains(&(print, face)) {
                 ids.push((print, face));

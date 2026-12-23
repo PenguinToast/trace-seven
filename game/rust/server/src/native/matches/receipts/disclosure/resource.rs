@@ -46,12 +46,21 @@ impl<'a> Writer<'a> {
         self.known_to_viewer(card)
     }
 
-    pub(in crate::native::matches) fn bank_handle(
+    /// Captions can name only a publicly identifiable paying account.
+    /// Derive both fields from the debit itself.
+    pub(in crate::native::matches) fn paying_bank(
         &self,
         entry: &JournalEntry,
-        card: Source,
-    ) -> Option<&'a str> {
-        self.bank_disclosure(entry, card).uid()
+    ) -> Option<(PrintId, &'a str)> {
+        let Occurrence::Credits(trace7_live::manual::Transaction {
+            pool: Pool::Hosted { card, .. },
+            ..
+        }) = entry.fact
+        else {
+            return None;
+        };
+        let bank = self.bank_disclosure(entry, card);
+        Some((bank.print()?, bank.uid()?))
     }
 
     /// Only announced surcharge providers are public. The agenda itself is
@@ -152,17 +161,18 @@ impl<'a> Writer<'a> {
         }
     }
 
-    pub(in crate::native::matches::receipts) fn resource_action(
+    pub(in crate::native::matches::receipts) fn resource_activation(
         &self,
         entry: &JournalEntry,
         owner: Link,
-    ) -> Option<Value> {
-        // The corresponding receipt may be an alias of its installation.
-        // A different, intervening receipt must never lend its action.
-        if self.current.is_some_and(|link| link.id == owner.id) {
-            return self.action.clone();
+    ) -> Option<super::Activation<'a>> {
+        if let Some(current) = self.current
+            && current.entry == entry.id
+            && current.link == owner
+        {
+            return current.activation;
         }
-        self.disclosure(entry).action(self.g)
+        self.disclosure(entry).activation()
     }
 
     pub(in crate::native::matches) fn system_reward(
@@ -177,5 +187,34 @@ impl<'a> Writer<'a> {
         let print = self.disclosure(entry).print()?;
         trace7_live::manual::cards::definition(print)?.system?;
         Some(print)
+    }
+    /// This is a display convention for an already authorized handle. An
+    /// account can be public in the score area as well as while installed.
+    pub(in crate::native::matches::receipts) fn resource_slot(
+        &self,
+        entry: &JournalEntry,
+        disclosed: Disclosure<'a>,
+        gain: bool,
+    ) -> Option<&'a str> {
+        let source = disclosed.copy()?;
+        let visible = match entry.fact {
+            Occurrence::Tags { .. } | Occurrence::BadPublicity(_) => entry.origin.public_slot,
+            Occurrence::Credits(trace7_live::manual::Transaction {
+                pool: Pool::Payout { card, .. },
+                ..
+            }) if card == source => gain,
+            _ => {
+                gain && !matches!(entry.origin.cause, Cause::Play(_))
+                    && (entry.origin.public_slot
+                        || self.visible_slot(source)
+                        || (matches!(entry.origin.cause, Cause::Card(_))
+                            && self
+                                .report
+                                .links
+                                .active
+                                .contains_key(&Receipt::Invocation(entry.origin.invocation))))
+            }
+        };
+        visible.then(|| disclosed.uid()).flatten()
     }
 }

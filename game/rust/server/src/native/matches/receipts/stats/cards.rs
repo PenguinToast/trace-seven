@@ -1,8 +1,9 @@
+use super::super::disclosure::StatField;
 use super::{Writer, rule};
 use serde_json::{Value, json};
 use trace7_live::manual::Receipt;
 use trace7_live::manual::{
-    Cause, ModifierChange, Occurrence, Origin, PrintId, Source,
+    ModifierChange, Occurrence, Origin, PrintId, Source,
     view::stats::{Card, Strength},
 };
 
@@ -25,46 +26,6 @@ fn changed_source(old: Option<Source>, new: Option<Source>) -> Option<Attributio
 }
 
 impl Writer<'_> {
-    /// Stat snapshots live across decisions. A public play in this move
-    /// or an explicitly retained play origin may identify the activation.
-    /// A card's print alone never names an invocation.
-    pub(super) fn stat_source(&self, row: &mut Value, source: Source) -> Value {
-        let uid = self.g.journal_handle(source);
-        let mut cause = json!({"kind":"card","id":source.print.name(),"uid":uid});
-        let played = self
-            .events
-            .journal
-            .iter()
-            .find_map(|e| {
-                matches!(e.fact, Occurrence::Played { card, .. } if card == source)
-                    .then_some(e.origin)
-            })
-            .or_else(|| {
-                self.events
-                    .after
-                    .plays
-                    .iter()
-                    .chain(self.events.prior.iter().flat_map(|sample| &sample.plays))
-                    .find(|o| o.cause == Cause::Play(source))
-                    .copied()
-            });
-        if let Some(origin) = played
-            && let Some(link) = self
-                .report
-                .links
-                .active
-                .get(&Receipt::Invocation(origin.invocation))
-        {
-            cause["playEvent"] = link.reference(self.g);
-            if row.get("action").is_none()
-                && let Some(action) = self.stat_activation(origin, &uid).action(self.g)
-            {
-                row["action"] = action;
-            }
-        }
-        cause
-    }
-
     fn attribute_card_stat(&self, row: &mut Value, by: Option<Attribution>) {
         row["cause"] = match by {
             Some(Attribution::Rule(key)) => rule(key),
@@ -72,31 +33,13 @@ impl Writer<'_> {
             Some(Attribution::Template(id)) => json!({"kind":"card","id":id.name()}),
             Some(Attribution::Hidden) => json!({"kind":"hidden"}),
             Some(Attribution::PaidBoost(origin, id)) => {
-                let Some(card) = origin.cause.source() else {
-                    return;
-                };
                 let Some(link) = self.report.links.active.get(&Receipt::Event(id)) else {
                     return;
                 };
-                if let Some(action) = self
-                    .stat_activation(origin, &self.g.journal_handle(card))
-                    .action(self.g)
-                {
-                    row["action"] = action;
-                }
+                self.stat_activation(origin, row);
                 link.cause(self.g)
             }
-            Some(Attribution::Activation(origin)) => {
-                let Some(card) = origin.cause.source() else {
-                    return;
-                };
-                let uid = self.g.journal_handle(card);
-                let disclosed = self.stat_activation(origin, &uid);
-                if let Some(action) = disclosed.action(self.g) {
-                    row["action"] = action;
-                }
-                disclosed.linked_cause(self.g)
-            }
+            Some(Attribution::Activation(origin)) => self.stat_activation(origin, row),
             Some(Attribution::Selection(card, receipt)) => receipt
                 .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
                 .map_or_else(|| self.stat_source(row, card), |link| link.cause(self.g)),
@@ -202,15 +145,15 @@ impl Writer<'_> {
                 continue;
             };
             let target = new.card;
-            let side = target.print.card().side;
-            let mut emit = |stat: &str, from: Value, to: Value, by: Option<Attribution>| {
-                let mut row = json!({"stat":stat,"side":side,"uid":self.g.journal_handle(target),"from":from,"to":to});
-                self.attribute_card_stat(&mut row, by);
-                out.push(row);
+            let mut emit = |stat, from: Value, to: Value, by: Option<Attribution>| {
+                if let Some(mut row) = self.stat_row(target, stat, from, to) {
+                    self.attribute_card_stat(&mut row, by);
+                    out.push(row);
+                }
             };
             if old.suppressed_by.is_some() != new.suppressed_by.is_some() {
                 emit(
-                    "suppression",
+                    StatField::Suppression,
                     u8::from(old.suppressed_by.is_some()).into(),
                     u8::from(new.suppressed_by.is_some()).into(),
                     new.suppressed_by
@@ -218,16 +161,11 @@ impl Writer<'_> {
                         .map(Attribution::Card),
                 );
             }
-            // A rez may make the target public, but it cannot disclose
-            // the pre-rez value. The same applies in reverse on a derez.
-            if self.seat != side && !(old.public && new.public) {
-                continue;
-            }
             if let (Some((from, a)), Some((to, b))) = (old.advancement, new.advancement)
                 && from != to
             {
                 emit(
-                    "advancement",
+                    StatField::Advancement,
                     from.into(),
                     to.into(),
                     (i32::from(to) - i32::from(from) == i32::from(b) - i32::from(a))
@@ -238,7 +176,7 @@ impl Writer<'_> {
                 && a.total != b.total
             {
                 emit(
-                    "strength",
+                    StatField::Strength,
                     a.total.into(),
                     b.total.into(),
                     self.strength_change(old, new, a, b),
@@ -256,7 +194,7 @@ impl Writer<'_> {
                     } if t == target => Some(Attribution::Selection(source, receipt)),
                     _ => None,
                 });
-                emit("iceTypes", a.labels(), b.labels(), by);
+                emit(StatField::IceTypes, a.labels(), b.labels(), by);
             }
             if let (Some(a), Some(b)) = (&old.rows, &new.rows)
                 && a.changed(b)
@@ -270,7 +208,7 @@ impl Writer<'_> {
                         .or_else(|| changed_source(old.host_suppressor, new.host_suppressor))
                         .or_else(|| b.changed_grant(a, target.print).map(Attribution::Template))
                         .unwrap_or(Attribution::Card(target));
-                    emit("subroutines", from, to, Some(cause));
+                    emit(StatField::Subroutines, from, to, Some(cause));
                 }
             }
         }

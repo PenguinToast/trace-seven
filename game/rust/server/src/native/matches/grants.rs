@@ -26,6 +26,16 @@ impl View {
         }
     }
 
+    pub(super) fn audience(name: &str) -> Result<Self> {
+        match name {
+            "corp" => Ok(Self::Seat(Side::Corp)),
+            "runner" => Ok(Self::Seat(Side::Runner)),
+            "omni" => Ok(Self::Full),
+            "public" => Ok(Self::Public),
+            _ => Err("Unknown perspective".into()),
+        }
+    }
+
     pub(super) fn replay(value: &Value) -> Result<Self> {
         match value.as_str() {
             Some("corp") => Ok(Self::Seat(Side::Corp)),

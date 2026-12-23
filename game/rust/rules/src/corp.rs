@@ -44,7 +44,7 @@ impl Game {
                 Cost::Click(n) | Cost::ClickAndTrash(n) => n <= self.corp.clicks,
                 Cost::ClickAdvance(n) => self.corp.clicks > 0 && p.advancement >= i16::from(n),
                 Cost::ClickAgenda(n) => self.corp.clicks > 0 && p.agenda >= i16::from(n),
-                Cost::ClickRemoveTag => self.corp.clicks > 0 && self.runner.tags > 0,
+                Cost::ClickRemoveTag => self.corp.clicks > 0 && self.can_pay_tags(1),
                 Cost::ClickPower(n) | Cost::ClickPowerAndTrash(n) => {
                     self.corp.clicks > 0 && p.power >= i16::from(n)
                 }
@@ -899,7 +899,7 @@ impl Game {
                         self.spend(Corp, 1)?;
                         // The consequence waits for the cost and its responses.
                         self.effects(Corp, uid, a.effects())?;
-                        self.remove_tags_by(Corp, 1)?;
+                        self.pay_tags(Corp, 1, None)?;
                         return self.after_action();
                     }
                     Cost::ClickAgenda(n) => {

@@ -36,6 +36,19 @@ fn presence_key(game: &str, owner: &str) -> i64 {
     i64::from_be_bytes(hash.finalize()[..8].try_into().unwrap())
 }
 
+/// Scheduling hint only. A collision may wake an extra peer, never establish
+/// who is online. The directory still checks actual socket or advisory leases.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct PresenceKey(i64);
+
+pub(super) fn presence_hint(owner: &str) -> PresenceKey {
+    // Production listeners fix the schema channel before accepting sockets.
+    // Standalone peers and in-process test replicas share a local namespace.
+    let channel = GAME_CHANNEL.get().map_or("local", String::as_str);
+    PresenceKey(presence_key(channel, owner))
+}
+
 /// This is the entire wire format. In particular the response value, deck,
 /// chat content, subscription addresses and command receipt stay on the writer.
 #[derive(Default, Serialize, Deserialize)]
@@ -53,8 +66,10 @@ pub(super) struct Change {
     pub private_to: Option<String>,
     pub rooms: bool,
     pub lobby_chat: bool,
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     presence_only: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    presence_key: Option<PresenceKey>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub portrait_owner: Option<String>,
 }
@@ -72,14 +87,17 @@ impl Change {
         for notice in &u.notifications {
             match notice {
                 Notice::LobbyChat => change.lobby_chat = true,
-                Notice::Seat { owner, snapshot } if commands::valid_id(&snapshot.board.id) => {
-                    change.game = Some(snapshot.board.id.clone());
-                    change.seats.push(owner.clone());
+                Notice::Seat(snapshot) => {
+                    let (game, owner) = snapshot.route();
+                    if !commands::valid_id(game) {
+                        continue;
+                    }
+                    change.game = Some(game.to_owned());
+                    change.seats.push(owner.to_owned());
                     if u.private {
-                        change.private_to = Some(owner.clone());
+                        change.private_to = Some(owner.to_owned());
                     }
                 }
-                Notice::Seat { .. } => {}
             }
         }
         Some(change)
@@ -93,6 +111,15 @@ impl Change {
         }
     }
 
+    fn presence(owner: &str) -> Self {
+        Self {
+            rooms: true,
+            presence_only: true,
+            presence_key: Some(presence_hint(owner)),
+            ..Self::default()
+        }
+    }
+
     fn parse(payload: &str, pid: i32) -> Option<Self> {
         Self::from_payload(payload).filter(|change| change.publisher != Some(pid))
     }
@@ -100,6 +127,20 @@ impl Change {
     /// Apply the same routing checks on a standalone server as a listener.
     pub(super) fn from_payload(payload: &str) -> Option<Self> {
         let mut change: Self = serde_json::from_str(payload).ok()?;
+        // A targeted hint must not swallow any other routing work. Old
+        // listeners send rooms + presenceOnly without a key.
+        if change.presence_only {
+            if !change.rooms
+                || change.game.is_some()
+                || change.expired_game.is_some()
+                || change.lobby_chat
+                || change.portrait_owner.is_some()
+            {
+                return None;
+            }
+        } else if change.presence_key.is_some() {
+            return None;
+        }
         if let Some(id) = &change.expired_game
             && (!commands::valid_id(id) || !change.rooms || change.game.is_some())
         {
@@ -133,16 +174,16 @@ impl Cluster {
     pub(super) async fn open(lease: &Client) -> io::Result<(Self, mpsc::Receiver<Notification>)> {
         let (listener, rx) = trace7_database::native::listener()
             .await
-            .map_err(io::Error::other)?;
+            .map_err(crate::diagnostic::database_setup)?;
         let cluster = Self::subscribe(lease, listener).await?;
         GAME_CHANNEL
             .set(cluster.game.clone())
-            .map_err(|_| io::Error::other("Already listening."))?;
+            .map_err(|_| crate::diagnostic::configuration("Already listening."))?;
         Ok((cluster, rx))
     }
 
     pub(super) async fn subscribe(lease: &Client, listener: Client) -> io::Result<Self> {
-        let failed = |_| io::Error::other("Cannot start game notifications.");
+        let failed = |_| crate::diagnostic::configuration("Cannot start game notifications.");
         let expected: String = lease
             .query_one("SELECT current_schema()", &[])
             .await
@@ -154,7 +195,9 @@ impl Cluster {
             .map_err(failed)?;
         let schema: String = row.get(0);
         if schema != expected {
-            return Err(io::Error::other("Game notification schema changed."));
+            return Err(crate::diagnostic::configuration(
+                "Game notification schema changed.",
+            ));
         }
         let game = channel(&schema, "game");
         let account = channel(&schema, "account");
@@ -226,6 +269,10 @@ impl Cluster {
             if let Some(change) = Change::parse(notice.payload(), self.pid) {
                 if change.presence_only {
                     listeners.insert(notice.process_id());
+                    if let Some(key) = change.presence_key {
+                        registry::presence(state, key);
+                        return;
+                    }
                 }
                 registry::remote(state, change).await;
             }
@@ -249,7 +296,7 @@ impl Cluster {
                 &[&presence_key(&self.game, "")],
             )
             .await
-            .map_err(|_| io::Error::other("Game presence session lost"))?;
+            .map_err(|_| crate::diagnostic::configuration("Game presence session lost"))?;
         Ok(rows.iter().map(|r| r.get(0)).collect())
     }
 
@@ -264,11 +311,10 @@ impl Cluster {
         };
         let acquired: bool = self.listener.query_one(sql, &[&key]).await?.get(0);
         if acquired {
+            let body = serde_json::to_string(&Change::presence(owner))
+                .expect("serializable presence hint");
             self.listener
-                .query_one(
-                    r#"SELECT pg_notify($1, '{"rooms":true,"presenceOnly":true}')"#,
-                    &[&self.game],
-                )
+                .query_one("SELECT pg_notify($1, $2)", &[&self.game, &body])
                 .await?;
         }
         Ok(acquired)
@@ -292,18 +338,31 @@ pub(super) async fn listen(
     loop {
         tokio::select! {
             notice = inbox.recv() => {
+                #[cfg(feature="native-metrics")]
+                let mut work=super::metrics::Job::start(state.telemetry.as_ref(),super::metrics::Work::Cluster);
                 let Some(notice) = notice else {
-                    return Err(io::Error::other("Game notification session lost"));
+                    #[cfg(feature="native-metrics")]
+                    work.fail();
+                    return Err(crate::diagnostic::configuration("Game notification session lost"));
                 };
                 if notice.channel()==cluster.watch {
                     audience::receive(&cluster.listener,state,&notice,cluster.pid).await
-                        .map_err(|_| io::Error::other("Spectator notification session lost"))?;
+                        .map_err(|_| {
+                            #[cfg(feature="native-metrics")]
+                            work.fail();
+                            crate::diagnostic::configuration("Spectator notification session lost")
+                        })?;
                 } else {
                     cluster.receive(state, notice, &mut listeners).await;
                 }
             }
             _ = presence.tick() => {
-                let current = cluster.listeners().await?;
+                #[cfg(feature="native-metrics")]
+                let mut work=super::metrics::Job::start(state.telemetry.as_ref(),super::metrics::Work::Presence);
+                let current = cluster.listeners().await;
+                #[cfg(feature="native-metrics")]
+                if current.is_err() {work.fail();}
+                let current = current?;
                 audience::prune(state, &current);
                 if !listeners.is_subset(&current) {
                     registry::refresh(state);
@@ -333,12 +392,7 @@ async fn present_on<'a>(
         return Ok(HashSet::from(["AI"]));
     }
     let Some(channel) = channel else {
-        return Ok(owners
-            .iter()
-            .copied()
-            .filter(|o| registry::online(o))
-            .chain(["AI"])
-            .collect());
+        return Ok(registry::present(owners));
     };
     let keys: Vec<_> = owners.iter().map(|o| presence_key(channel, o)).collect();
     let rows = db

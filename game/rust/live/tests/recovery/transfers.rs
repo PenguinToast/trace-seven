@@ -168,7 +168,14 @@ pub(super) fn retired(g: Game, seed: &str, pos: &Position, record: &Value, alias
             let before = material(game.trusted_game());
             let child = branch(game, &options, step);
             let (restored, frame) = reload(&child, seed, &key, j as u32 + 1, Some(&parent));
-            options = verify_answer(&restored, &before, step, &names, false);
+            options = verify_answer(
+                &restored,
+                child.trusted_game(),
+                &before,
+                step,
+                &names,
+                false,
+            );
             if j == 5 {
                 assert!(restored.menu(Corp).is_empty());
                 assert_eq!(restored.trusted_game().side, Runner);

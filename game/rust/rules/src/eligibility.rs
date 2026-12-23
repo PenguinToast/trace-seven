@@ -156,7 +156,7 @@ impl Game {
             }
             Requirement::HeldCredits(n) => source.credits >= n,
             Requirement::LocalRunWithTag => {
-                self.runner.tags > 0 && self.requirement_met(source, Requirement::DuringLocalRun)
+                self.can_pay_tags(1) && self.requirement_met(source, Requirement::DuringLocalRun)
             }
             Requirement::AfterOperation => {
                 // A terminal proceeds directly to discard. Its first paid window
@@ -376,7 +376,7 @@ impl Game {
             }
             (Side::Corp, Cost::TrashAndPay(n)) => n >= 0 && self.corp.credits >= n,
             (Side::Corp, Cost::Pay(n)) => n > 0 && self.corp.credits >= n,
-            (Side::Corp, Cost::RemoveTag) => self.runner.tags > 0,
+            (Side::Corp, Cost::RemoveTag) => self.can_pay_tags(1),
             (Side::Runner, Cost::AnyInstalledVirus) => {
                 self.rig.iter().any(|p| p.faceup && p.virus > 0)
             }

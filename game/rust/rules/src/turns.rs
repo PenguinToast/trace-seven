@@ -945,7 +945,10 @@ impl Game {
         if seat == Runner {
             return runner::hand_size(self);
         }
-        (5 + self.corp_hand_sources().map(|(_, n)| n).sum::<i16>()).max(0) as usize
+        // A credit-based base can already reach the stat limit. Combine
+        // increases and reductions before applying the same bound as Grip.
+        let bonus: i32 = self.corp_hand_sources().map(|(_, n)| i32::from(n)).sum();
+        crate::bounded_stat(5 + bonus).max(0) as usize
     }
     fn discard_candidates(&self) -> impl Iterator<Item = &Piece> {
         self.player(self.side)

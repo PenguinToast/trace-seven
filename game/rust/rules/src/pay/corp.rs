@@ -196,6 +196,10 @@ impl Bill {
 
     pub(super) fn valid(&self, g: &Game, sources: &[Account]) -> bool {
         g.side == Corp
+            && match self {
+                Self::Rez(uid, Some(payment)) => g.additional_payment(*uid, payment).is_ok(),
+                _ => true,
+            }
             && self
                 .purpose(g)
                 .is_ok_and(|cost| same_offers(sources, cost.sources(g)))
@@ -276,8 +280,14 @@ impl Bill {
     ) -> Result<()> {
         // Freeze the ordinary quote while the ice is unrezzed and the Corp
         // still has the pre-payment balance used by conditional taxes.
+        let additional = match &self {
+            Self::Rez(uid, Some(payment)) => Some(g.additional_payment(*uid, payment)?),
+            _ => None,
+        };
         let quote = match self {
-            Self::Rez(uid, _) => crate::corp::RezPrice::capture(g, uid, cost),
+            Self::Rez(uid, _) | Self::RezWithDiscard(uid) => {
+                crate::corp::RezPrice::capture(g, uid, cost)
+            }
             _ => crate::corp::RezPrice::default(),
         };
         let mut charge = Charge::new(self.reason(g)?);
@@ -286,10 +296,10 @@ impl Bill {
         }
         match self {
             Self::Install(p) => p.complete(g),
-            Self::RezWithDiscard(uid) => g.pay_random_rez_cost(uid, cost),
+            Self::RezWithDiscard(uid) => g.finish_rez_costs(uid, cost, Box::new(quote), true),
             Self::Rez(uid, None) => g.complete_quoted_rez(uid, cost, quote),
             Self::QuotedRez(uid, quote) => g.complete_quoted_rez(uid, cost, *quote),
-            Self::Rez(uid, Some(payment)) => g.pay_additional_rez(uid, payment, cost, quote),
+            Self::Rez(_, Some(_)) => g.pay_additional_rez(additional.ok_or(INVALID)?, cost, quote),
             Self::Advance(uid) => g.complete_advance_with(uid, charge.first),
             Self::Trace(source, bid) => crate::trace::offer(
                 g,

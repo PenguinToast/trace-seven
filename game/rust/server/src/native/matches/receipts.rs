@@ -13,7 +13,7 @@ use trace7_live::manual::{EventId, Receipt};
 pub(super) mod archives;
 mod bank;
 mod disclosure;
-pub(super) use disclosure::Disclosure;
+pub(super) use disclosure::{Disclosure, HandleGrant};
 mod outcome;
 mod resource;
 pub(super) mod stats;
@@ -237,18 +237,27 @@ pub(super) fn rule(name: &str) -> Value {
     json!({"kind":"rule","rule":name})
 }
 
+/// A payment share, bank load or retirement can refer to the same
+/// viewer-local receipt as another entry. Only the issuing entry owns
+/// this activation, even while its receipt is shared.
+#[derive(Clone, Copy)]
+struct Emission<'a> {
+    entry: EventId,
+    link: Link,
+    activation: Option<disclosure::Activation<'a>>,
+}
+
 pub(super) struct Writer<'a> {
     events: &'a Events<'a>,
     g: &'a Game,
     seat: Side,
     pub(super) report: Report,
     command: &'a str,
-    current: Option<Link>,
+    current: Option<Emission<'a>>,
     /// A visible payment can have an undisclosed cause. Its own debits
     /// may cite that payment, but it cannot authorize a later invocation.
     concealed: Vec<Link>,
     claimed_click: bool,
-    action: Option<Value>,
 }
 
 impl<'a> Writer<'a> {
@@ -262,7 +271,6 @@ impl<'a> Writer<'a> {
             current: None,
             concealed: Vec::new(),
             claimed_click: false,
-            action: None,
             report: Report {
                 links: events.anchors[i].clone(),
                 start: events.log[i],
@@ -311,27 +319,15 @@ impl<'a> Writer<'a> {
             |e| matches!(e.fact,Occurrence::Installed{swap:Some((old,true)),..} if previous==old),
         )
     }
-    pub(super) fn uid(&self, card: Source) -> &'a str {
-        self.events.handle(card)
-    }
-    pub(super) fn named(&self, card: Source) -> Option<&'a str> {
-        self.known_to_viewer(card).uid()
-    }
-
-    pub(super) fn public_uid(&self, card: Source) -> Option<&'a str> {
-        if self.events.hand_slot(card) {
-            return None;
-        }
-        super::SIDES
-            .into_iter()
-            .all(|side| self.events.known(side, card))
-            .then(|| self.uid(card))
-    }
-    pub(super) fn visible_slot(&self, card: Source) -> bool {
-        self.events.installed(self.seat, card)
+    fn visible_slot(&self, card: Source) -> bool {
+        self.events
+            .audience
+            .knows(self.seat, |seat| self.events.installed(seat, card))
     }
     pub(super) fn stayed_rezzed(&self, card: Source) -> bool {
-        self.events.stayed_rezzed(self.seat, card)
+        self.events
+            .audience
+            .knows(self.seat, |seat| self.events.stayed_rezzed(seat, card))
     }
 
     pub(super) fn clicks(&mut self) {
@@ -380,9 +376,9 @@ impl<'a> Writer<'a> {
     /// same authorized action and never consume another event ordinal.
     pub(super) fn annotation(&mut self, mut row: Value) {
         let parent = self.current.expect("annotation requires a recorded event");
-        row["cause"] = parent.cause(self.g);
-        if let Some(action) = &self.action {
-            row["action"] = action.clone();
+        row["cause"] = parent.link.cause(self.g);
+        if let Some(action) = parent.activation {
+            row["action"] = action.render(self.g);
         }
         self.report.caption(row);
     }
@@ -397,7 +393,7 @@ impl<'a> Writer<'a> {
             if let Some(action) = source.action(self.g) {
                 row["action"] = action;
             }
-            if source.copy().is_some()
+            if source.uid().is_some()
                 && matches!(entry.fact, Occurrence::RunSuccessSuppressed(_))
                 && let Some(parent) = self.parent_cause(entry)
             {
@@ -433,21 +429,25 @@ impl<'a> Writer<'a> {
         let Some(&link) = self.report.links.active.get(&Receipt::Event(id)) else {
             return false;
         };
-        let action = self.resource_action(&self.events.journal[index], link);
-        self.current = Some(link);
+        let action = self.resource_activation(&self.events.journal[index], link);
         self.report
             .links
             .active
             .insert(Receipt::Event(entry.id), link);
         // The bank identifies the installed card. Its initial balance
         // belongs to the action which installed it, when one was public.
-        self.action = action.or_else(|| {
+        let activation = action.or_else(|| {
             let source = self.disclosure(entry);
-            if kind == CounterKind::Credits && source.copy() == Some(card) {
-                source.action(self.g)
+            if kind == CounterKind::Credits && source.identifies(card) {
+                source.activation()
             } else {
                 None
             }
+        });
+        self.current = Some(Emission {
+            entry: entry.id,
+            link,
+            activation,
         });
         true
     }
@@ -486,7 +486,7 @@ impl<'a> Writer<'a> {
             at: self.report.start + self.report.rows.len() as u64 + u64::from(caption),
             ordinal: self.report.count + self.report.events.len() as u64 + 1,
         };
-        self.action = None;
+        let mut activation = None;
         if let Some(entry) = entry {
             if matches!(
                 entry.fact,
@@ -539,18 +539,16 @@ impl<'a> Writer<'a> {
             let cause = match entry.origin.cause {
                 Cause::Rule(r) => self.rule_cause(entry, r),
                 _ => {
-                    self.action = source.action(self.g);
+                    activation = source.activation();
                     source.caption_cause()
                 }
             };
             // A condition is attached by its own play, but the visible
             // movement belongs to its host. A host's own activation (e.g.
             // storing a card for later) keeps its action and invocation.
-            if let Occurrence::HostedFaceup { host, .. } = entry.fact
-                && entry.origin.cause.source() != Some(host)
-            {
-                row["cause"] = json!({"kind":"card","id":host.print.name(),"uid":self.uid(host)});
-                self.action = None;
+            if let Some(host) = self.host_cause(entry) {
+                row["cause"] = host;
+                activation = None;
             }
             let explicit = !row["cause"].is_null() || !event["cause"].is_null();
             if row["cause"].is_null() {
@@ -559,9 +557,10 @@ impl<'a> Writer<'a> {
             if event["cause"].is_null() {
                 event["cause"] = row["cause"].clone();
             }
-            if let Some(action) = &self.action {
+            if let Some(action) = activation {
+                let action = action.render(self.g);
                 row["action"] = action.clone();
-                event["action"] = action.clone();
+                event["action"] = action;
                 if let Cause::Subroutine(_) = entry.origin.cause {
                     if matches!(entry.fact, Occurrence::Fired { .. }) {
                         self.report
@@ -636,7 +635,7 @@ impl<'a> Writer<'a> {
             // handle, never the rotated secret hand handle, until it ends.
             if let Cause::Card(source) = entry.origin.cause
                 && matches!(entry.fact,Occurrence::Returned{card,public:true,reported:true,..} if card==source)
-                && self.disclosure(entry).copy() == Some(source)
+                && self.disclosure(entry).identifies(source)
             {
                 self.report
                     .links
@@ -690,7 +689,11 @@ impl<'a> Writer<'a> {
         }
         event["eventId"] = link.reference(self.g);
         event["at"] = link.at.into();
-        self.current = Some(link);
+        self.current = Some(Emission {
+            entry: id,
+            link,
+            activation,
+        });
         if caption {
             self.report.caption(row);
         } else {
@@ -701,11 +704,11 @@ impl<'a> Writer<'a> {
     }
 
     pub(super) fn detail(&mut self, mut detail: Value) {
-        let link = self.current.expect("board change has an event");
-        detail["at"] = link.at.into();
-        detail["event"] = link.reference(self.g);
-        if let Some(action) = &self.action {
-            detail["action"] = action.clone();
+        let current = self.current.expect("board change has an event");
+        detail["at"] = current.link.at.into();
+        detail["event"] = current.link.reference(self.g);
+        if let Some(action) = current.activation {
+            detail["action"] = action.render(self.g);
         }
         self.report.board.push(detail);
     }
@@ -881,9 +884,9 @@ impl<'a> Writer<'a> {
                     use trace7_live::manual::Pool;
                     match payment.pool {
                         Pool::Credits => row["source"] = "pool".into(),
-                        Pool::Hosted { card, .. } => {
-                            if let Some(uid) = self.bank_handle(debit, card) {
-                                row["source"] = json!({"uid":uid,"id":card.print.name()});
+                        Pool::Hosted { .. } => {
+                            if let Some((print, uid)) = self.paying_bank(debit) {
+                                row["source"] = json!({"uid":uid,"id":print.name()});
                             }
                         }
                         Pool::Run | Pool::Payout { .. } => {}
@@ -909,7 +912,8 @@ impl<'a> Writer<'a> {
     /// for example). Hidden events are never copied into the durable links.
     fn resource_owner(&self, id: EventId) -> Option<Link> {
         self.current
-            .filter(|link| link.id == id)
+            .filter(|current| current.entry == id)
+            .map(|current| current.link)
             .or_else(|| self.report.links.active.get(&Receipt::Event(id)).copied())
             .or_else(|| self.concealed.iter().find(|link| link.id == id).copied())
     }

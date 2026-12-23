@@ -34,6 +34,21 @@ pub enum Cost {
     ForfeitOrTrashHq(u8),
 }
 
+/// Public price thresholds for hidden roots. Index the printed rules once
+/// so pass coverage never has to inspect the unrezzed copy on the table.
+pub fn root_hq_costs() -> &'static [(trace7_catalog::PrintId, u8)] {
+    use std::sync::LazyLock;
+    static COSTS: LazyLock<Vec<(trace7_catalog::PrintId, u8)>> = LazyLock::new(|| {
+        trace7_catalog::prints()
+            .filter_map(|id| match crate::definition(id)?.rez_cost? {
+                Cost::ForfeitOrTrashHq(n) => Some((id, n)),
+                _ => None,
+            })
+            .collect()
+    });
+    &COSTS
+}
+
 impl Cost {
     /// Ordinary credits alone cannot pay this cost. A replacement may
     /// satisfy the additional cost without actually forfeiting a score.

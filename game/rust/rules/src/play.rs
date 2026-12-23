@@ -203,12 +203,13 @@ impl Position<'_> {
                 .any(|s| s == "hq"),
             Condition::RunnerScored => !game?.runner.scored.is_empty(),
             Condition::RunnerCreditsBelow(n, _) => game?.runner.credits < n,
-            Condition::RemovableTag => {
-                (match self {
+            Condition::RemovableTag => Tags::can_pay_play_cost(
+                match self {
                     Self::Live(g) => g.runner.tags,
                     Self::Forecast(f) => f.tags?.physical,
-                }) > 0
-            }
+                },
+                d,
+            ),
             Condition::TrashedCorpLastTurn => game?.trashed_corp_last_turn,
             Condition::TargetAvailable => {
                 let g = game?;

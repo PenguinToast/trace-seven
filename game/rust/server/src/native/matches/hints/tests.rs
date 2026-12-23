@@ -666,9 +666,9 @@ fn central_steal_shortfalls_survive_resume_without_disclosing_the_hidden_copy() 
                 v["logCount"] = 0.into();
                 v
             });
-            let raw = runner["focus"]["uid"].as_str().unwrap().to_owned();
+            let raw = state.uid(state.accessed_card().unwrap());
             let hints = explain(&runner, state).unwrap();
-            let blocked = hints[&raw][0].clone();
+            let blocked = hints[runner["focus"]["uid"].as_str().unwrap()][0].clone();
             assert_eq!(blocked["access"], "steal");
             assert_eq!(blocked["terms"]["cost"], credits(5));
             assert_eq!(blocked["reason"], runner["pickHintMessage"]);
@@ -676,7 +676,6 @@ fn central_steal_shortfalls_survive_resume_without_disclosing_the_hidden_copy() 
             assert_eq!(runner["actions"].as_array().unwrap().len(), 1);
             assert_eq!(runner["actions"][0]["access"], "leave");
             runner["unavailable"] = hints;
-            runner = board::for_seat(Side::Runner, runner);
             let masked = runner["focus"]["uid"].as_str().unwrap();
             assert_ne!(masked, raw);
             assert!(!runner.to_string().contains(&raw));

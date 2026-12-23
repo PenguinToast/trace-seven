@@ -275,11 +275,7 @@ async fn reject(p: &mut Socket, op: &str, request: Value, reason: &str) {
 }
 
 async fn listed(db: &tokio_postgres::Client, room: &str, owner: &str) -> Option<Value> {
-    let who = crate::native::Identity {
-        owner: owner.to_owned(),
-        user: Some(owner.to_owned()),
-        session: None,
-    };
+    let who = crate::native::Identity::fixture(owner.to_owned(), Some(owner.to_owned()), None);
     let (directory, _) = crate::native::rooms::lobby(db, &who, &[], None)
         .await
         .unwrap();

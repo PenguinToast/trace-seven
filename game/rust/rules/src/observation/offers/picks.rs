@@ -91,14 +91,21 @@ impl Offer {
                 _ => None,
             },
             Some(Effect::Inspect(step)) => match step {
-                Inspection::ShuffleGrip { .. } => return self.anonymous(g, uid, None),
                 Inspection::AdvanceThenName { .. } | Inspection::PlacePaid(_) => Some("advance"),
                 Inspection::Save { price, .. } => {
                     self.credit_cost = i64::from(price);
                     Some("preventTrash")
                 }
-                Inspection::TrashNamed(_) | Inspection::TrashGrip(_) => Some("trash"),
-                _ => None,
+                _ => {
+                    if let Some(pick) = crate::effects::inspect::hand_pick(g, step, uid) {
+                        self.kind = pick.kind;
+                        self.pick_purpose = pick.purpose;
+                        self.id = Some(pick.id);
+                        self.card_pick = true;
+                        return;
+                    }
+                    None
+                }
             },
             Some(Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)) => {
                 self.position(&g.runner.deck, uid);

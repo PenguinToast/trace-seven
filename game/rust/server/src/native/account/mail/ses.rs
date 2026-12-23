@@ -50,7 +50,7 @@ impl Signer {
             || !access.bytes().all(|c| c.is_ascii_alphanumeric())
             || secret.is_empty()
         {
-            return Err(io::Error::other(
+            return Err(crate::diagnostic::configuration(
                 "SES requires SES_REGION=us-west-2, SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY and EMAIL_FROM.",
             ));
         }
@@ -59,7 +59,9 @@ impl Signer {
             .as_ref()
             .is_some_and(|token| !token.bytes().all(|b| b.is_ascii_graphic()))
         {
-            return Err(io::Error::other("Invalid SES_SESSION_TOKEN."));
+            return Err(crate::diagnostic::configuration(
+                "Invalid SES_SESSION_TOKEN.",
+            ));
         }
         let configuration = get("SES_CONFIGURATION_SET")?;
         if configuration.as_ref().is_some_and(|name| {
@@ -68,7 +70,9 @@ impl Signer {
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
         }) {
-            return Err(io::Error::other("Invalid SES_CONFIGURATION_SET."));
+            return Err(crate::diagnostic::configuration(
+                "Invalid SES_CONFIGURATION_SET.",
+            ));
         }
         Ok(Self {
             access,

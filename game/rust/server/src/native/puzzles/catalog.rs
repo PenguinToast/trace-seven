@@ -4,7 +4,7 @@ mod fields;
 use super::{drafts, setup};
 use crate::native::matches;
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, env, fs};
+use std::{collections::BTreeSet, env, fs, process::ExitCode};
 use tokio_postgres::Client;
 
 fn diagnostic(p: &Value) -> String {
@@ -80,11 +80,13 @@ pub(super) async fn get(db: &Client, id: &str) -> Result<Option<Value>, String> 
     let Some(row) = db
         .query_opt("SELECT definition FROM puzzle_catalog WHERE id=$1", &[&id])
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|_| "Could not read the puzzle catalog")?
     else {
         return Ok(None);
     };
-    let mut p: Value = row.try_get(0).map_err(|e| e.to_string())?;
+    let mut p: Value = row
+        .try_get(0)
+        .map_err(|_| "Could not decode the puzzle definition")?;
     drafts::upgrade_recording(&mut p);
     Ok(Some(p))
 }
@@ -102,7 +104,7 @@ pub(super) async fn import(
             &[&id, &p],
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "Could not update the puzzle catalog")?;
     if added == 1 {
         return Ok(true);
     }
@@ -152,11 +154,23 @@ async fn database() -> Result<Client, String> {
     trace7_database::native::connect().await
 }
 
-pub(crate) async fn puzzle_cli() -> Result<bool, String> {
+// The offline author command intentionally displays the author's validation
+// errors and solution options. They must never become service diagnostics.
+pub(crate) async fn puzzle_cli() -> Option<ExitCode> {
     let mut args = env::args().skip(1);
     if args.next().as_deref() != Some("puzzle") {
-        return Ok(false);
+        return None;
     }
+    Some(match execute(args).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Puzzle command failed: {error:?}");
+            ExitCode::FAILURE
+        }
+    })
+}
+
+async fn execute(mut args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut ignored = BTreeSet::new();
     match (args.next().as_deref(), args.next().as_deref(), args.next()) {
         (Some("check"), None, None) => println!("Verified {} puzzles.", check_all(&mut ignored)?),
@@ -194,7 +208,7 @@ pub(crate) async fn puzzle_cli() -> Result<bool, String> {
     if !ignored.is_empty() {
         eprintln!("Ignored unknown puzzle fields {}", json!(ignored));
     }
-    Ok(true)
+    Ok(())
 }
 
 #[test]

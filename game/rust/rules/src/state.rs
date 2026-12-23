@@ -1781,14 +1781,14 @@ impl Game {
     /// source can instead require the Runner to perform the reveal.
     pub(crate) fn reveal_grip(&mut self, actor: Side, by_source: bool) {
         if !self.runner.hand.is_empty() {
-            let ids = self.runner.hand.iter().map(|p| p.id).collect();
+            let ids = crate::visibility::hand_prints(self.runner.hand.iter().map(|p| p.id));
             self.reveal_group(actor, ids, Some(crate::Location::Hand), by_source);
         }
     }
 
     pub(crate) fn reveal_hq(&mut self) {
         if !self.corp.hand.is_empty() {
-            let ids = self.corp.hand.iter().map(|p| p.id).collect();
+            let ids = crate::visibility::hand_prints(self.corp.hand.iter().map(|p| p.id));
             self.reveal_group(Side::Corp, ids, Some(crate::Location::Hand), true);
         }
     }

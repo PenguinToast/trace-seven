@@ -2,6 +2,7 @@
 //! Deadlines release capacity without waiting for the retention worker.
 use super::{INVALID, Match, Result, SIDES, now, store::database};
 use crate::native::hosted;
+use crate::native::spans::Span;
 use tokio_postgres::Transaction;
 
 const FULL: &str = "You have 16 open matches. Finish or concede one to free a slot.";
@@ -61,10 +62,10 @@ async fn check(
     // Acquire all locks in owner order. Then prefer the caller's own full
     // queue error, unless either seat has run out of recording slots.
     for owner in owners {
-        tx.query_one(
+        Span::LOCK.run(tx.query_one(
             "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':match-quota'), hashtext($1))",
             &[owner],
-        ).await.map_err(database)?;
+        )).await.map_err(database)?;
     }
     let at = now() as i64;
     let mut full = None;

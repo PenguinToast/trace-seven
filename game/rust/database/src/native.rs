@@ -17,6 +17,35 @@ mod rewards;
 pub use rewards::overdrive_rewards;
 mod schema;
 
+/// Operator-safe startup failure. Do not return PostgreSQL diagnostics,
+/// connection options or schema data through a startup error.
+#[derive(Debug)]
+pub struct SetupError {
+    message: &'static str,
+    code: Option<&'static str>,
+}
+
+impl std::fmt::Display for SetupError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message)?;
+        if let Some(code) = &self.code {
+            write!(f, " (SQLSTATE {code})")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for SetupError {}
+
+impl From<&'static str> for SetupError {
+    fn from(message: &'static str) -> Self {
+        Self {
+            message,
+            code: None,
+        }
+    }
+}
+
 #[derive(Debug)]
 enum Failure {
     Standby,
@@ -39,14 +68,45 @@ pub fn connection_lost(err: &Error) -> bool {
         })
 }
 
+// PostgreSQL admits arbitrary application-defined SQLSTATEs. Never retain
+// server-provided values, even those matching the five-character grammar.
+fn allowed(code: &str, states: &[&'static str]) -> Option<&'static str> {
+    states.iter().copied().find(|&known| known == code)
+}
+
+/// Runtime diagnostics can distinguish an explicit SQL exception, a
+/// uniqueness violation, retries due to contention, and cancellation.
+pub fn diagnostic_code(err: &Error) -> Option<&'static str> {
+    allowed(
+        err.code()?.code(),
+        &["P0001", "23505", "40001", "40P01", "57014"],
+    )
+}
+
+fn setup_code(code: &str) -> Option<&'static str> {
+    // Owner and service startup also need to distinguish connection,
+    // authentication, grants, migrations and capacity issues.
+    allowed(
+        code,
+        &[
+            "08001", "08003", "08004", "08006", "08P01", "25006", "28000", "28P01", "3D000",
+            "3F000", "42501", "42601", "42703", "42710", "42883", "42P01", "42P07", "53100",
+            "53200", "53300", "55P03", "57P01", "57P02", "57P03",
+        ],
+    )
+}
+
 impl Failure {
     // Server errors can quote credentials, puzzle definitions or save data.
-    fn message(&self) -> String {
+    fn message(&self) -> SetupError {
         match self {
             Self::Standby => "PostgreSQL is read-only".into(),
             Self::Message(text) => (*text).into(),
             Self::Database(e) => match e.code() {
-                Some(code) => format!("PostgreSQL setup failed (SQLSTATE {})", code.code()),
+                Some(code) => SetupError {
+                    message: "PostgreSQL setup failed",
+                    code: diagnostic_code(e).or_else(|| setup_code(code.code())),
+                },
                 None => "PostgreSQL connection failed".into(),
             },
         }
@@ -148,7 +208,7 @@ pub(super) async fn reader(config: &Config) -> Option<Client> {
     primary(config, None).await.ok()
 }
 
-fn endpoint(scope: Scope) -> Result<Endpoint, String> {
+fn endpoint(scope: Scope) -> Result<Endpoint, SetupError> {
     let mut config = config::settings().ok_or("Unsupported PostgreSQL settings or TLS mode.")?;
     config.application_name("trace7-native");
     Endpoint::new(config, scope).ok_or_else(|| match scope {
@@ -165,7 +225,7 @@ async fn open(
     scope: Scope,
     wait: Duration,
     notices: Option<mpsc::Sender<Notification>>,
-) -> Result<Client, String> {
+) -> Result<Client, SetupError> {
     wait_for_session(Access::Primary, wait, endpoint(scope)?, |config| {
         let sender = notices.clone();
         async move { primary(&config, sender).await }
@@ -180,7 +240,7 @@ async fn wait_for_session<F: Future<Output = Setup<Client>>>(
     wait: Duration,
     mut endpoint: Endpoint,
     mut connect: impl FnMut(Config) -> F,
-) -> Result<Client, String> {
+) -> Result<Client, SetupError> {
     let deadline = Instant::now() + wait;
     let mut backoff = Duration::from_millis(250);
     loop {
@@ -210,12 +270,14 @@ async fn wait_for_session<F: Future<Output = Setup<Client>>>(
 
 /// Open an independent command session after the game has its schema lease.
 pub async fn connect() -> Result<Client, String> {
-    auxiliary(Scope::runtime(enabled("PUBLIC_ORIGIN")), None).await
+    auxiliary(Scope::runtime(enabled("PUBLIC_ORIGIN")), None)
+        .await
+        .map_err(|e| e.to_string())
 }
 
-/// Read legacy games before schema initialization, including on a standby.
+/// Open a role-checked read-only session for legacy inventory or diagnostics.
 /// Acquire no service lease and require a read-only database session.
-pub async fn legacy_inventory() -> Result<Client, String> {
+pub async fn connect_read_only() -> Result<Client, SetupError> {
     let scope = Scope::runtime(enabled("PUBLIC_ORIGIN"));
     let client = wait_for_session(
         Access::Inventory,
@@ -229,7 +291,7 @@ pub async fn legacy_inventory() -> Result<Client, String> {
 
 /// A LISTEN session shares command connections' primary, role and schema
 /// checks. Its lifetime is coupled to the receiver of asynchronous messages.
-pub async fn listener() -> Result<(Client, mpsc::Receiver<Notification>), String> {
+pub async fn listener() -> Result<(Client, mpsc::Receiver<Notification>), SetupError> {
     let (tx, rx) = mpsc::channel(1024);
     let client = auxiliary(Scope::runtime(enabled("PUBLIC_ORIGIN")), Some(tx)).await?;
     Ok((client, rx))
@@ -238,12 +300,12 @@ pub async fn listener() -> Result<(Client, mpsc::Receiver<Notification>), String
 async fn auxiliary(
     scope: Scope,
     notices: Option<mpsc::Sender<Notification>>,
-) -> Result<Client, String> {
+) -> Result<Client, SetupError> {
     let client = open(scope, Duration::from_secs(5), notices).await?;
     pin(client).await
 }
 
-async fn pin(client: Client) -> Result<Client, String> {
+async fn pin(client: Client) -> Result<Client, SetupError> {
     schema::pin(&client)
         .await
         .map_err(|error| error.message())?;
@@ -252,7 +314,7 @@ async fn pin(client: Client) -> Result<Client, String> {
 
 /// Reserve an existing database for offline inspection. Acquire exactly
 /// the writer lock used by startup, without migrating any tables.
-pub async fn offline() -> Result<Client, String> {
+pub async fn offline() -> Result<Client, SetupError> {
     let client = auxiliary(Scope::Local, None).await?;
     schema::lease(&client, false)
         .await
@@ -262,7 +324,7 @@ pub async fn offline() -> Result<Client, String> {
 
 /// Install or upgrade the managed schema with an owner connection that is
 /// never exposed to the serving process. Runtime startup only verifies it.
-pub async fn initialize_owner() -> Result<(), String> {
+pub async fn initialize_owner() -> Result<(), SetupError> {
     if enabled("DB") || enabled("GAME_WRITER_SOCKET") || enabled("PUBLIC_ORIGIN") {
         return Err("Run trace7-init separately with DATABASE_URL and GAME_RUNTIME_ROLE.".into());
     }
@@ -278,7 +340,7 @@ pub async fn initialize_owner() -> Result<(), String> {
 
 /// Prepare an independent standalone schema or validate the installed
 /// migration ledger and grants for a replica. Keep this client alive.
-pub async fn initialize() -> Result<Client, String> {
+pub async fn initialize() -> Result<Client, SetupError> {
     if enabled("DB") || enabled("GAME_WRITER_SOCKET") {
         return Err("Unset DB and GAME_WRITER_SOCKET and use DATABASE_URL".into());
     }
@@ -304,7 +366,7 @@ pub async fn closed(client: &Client) {
 /// Install the standalone schema for an isolated integration fixture.
 /// This entry point accepts only a private test schema on a local socket.
 #[doc(hidden)]
-pub async fn initialize_test(client: &mut Client) -> Result<(), String> {
+pub async fn initialize_test(client: &mut Client) -> Result<(), SetupError> {
     let safe = client
         .query_one(
             "SELECT inet_server_addr() IS NULL AND current_database()='netrunner'

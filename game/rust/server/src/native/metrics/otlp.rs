@@ -203,6 +203,101 @@ pub(super) fn encode(resource: &Resource, start: u64, end: u64, s: &Snapshot) ->
             ..Default::default()
         },
     ];
+    let contention = &s.contention;
+    // The fleet collector preserves component, but removes arbitrary pool
+    // labels. A finite vocabulary keeps series distinct after that filter.
+    for (name, series) in [
+        ("trace7_pool_capacity", &contention.capacity),
+        ("trace7_pool_in_use", &contention.active),
+        ("trace7_pool_waiting", &contention.waiting),
+    ] {
+        let data_points = series
+            .iter()
+            .map(|([component], &n)| b.number(vec![attr("component", component)], n))
+            .collect();
+        metrics.push(Metric {
+            name: name.into(),
+            data: Some(Data::Gauge(Gauge { data_points })),
+            ..Default::default()
+        });
+    }
+    metrics.extend([
+        b.latency(
+            "trace7_pool_wait_seconds",
+            ["component"],
+            &contention.wait,
+            LATENCY,
+        ),
+        b.latency(
+            "trace7_pool_acquire_seconds",
+            ["component"],
+            &contention.acquire,
+            LATENCY,
+        ),
+        b.latency(
+            "trace7_database_connect_seconds",
+            ["component"],
+            &contention.connect,
+            LATENCY,
+        ),
+        b.latency(
+            "trace7_admission_wait_seconds",
+            ["component"],
+            &contention.admission,
+            LATENCY,
+        ),
+        b.latency(
+            "trace7_database_lock_seconds",
+            [],
+            &contention.locks,
+            LATENCY,
+        ),
+        b.counter(
+            "trace7_pool_acquire_errors_total",
+            ["component"],
+            &contention.failures,
+        ),
+    ]);
+    let queue = s.queue.totals();
+    let waiting = super::queue::LANES
+        .into_iter()
+        .zip(s.queue.waiting)
+        .map(|(lane, count)| b.number(vec![attr("work", lane)], count as i64))
+        .collect();
+    metrics.push(Metric {
+        name: "trace7_queue_waiting".into(),
+        data: Some(Data::Gauge(Gauge {
+            data_points: waiting,
+        })),
+        ..Default::default()
+    });
+    let busy = queue
+        .iter()
+        .map(|(work, seconds, _)| NumberDataPoint {
+            value: Some(number_data_point::Value::AsDouble(*seconds)),
+            ..b.number(vec![attr("work", work)], 0)
+        })
+        .collect();
+    metrics.push(Metric {
+        name: "trace7_queue_busy_seconds_total".into(),
+        unit: "s".into(),
+        data: Some(Data::Sum(Sum {
+            data_points: busy,
+            aggregation_temporality: AggregationTemporality::Cumulative as i32,
+            is_monotonic: true,
+        })),
+        ..Default::default()
+    });
+    metrics.push(
+        b.counter(
+            "trace7_queue_errors_total",
+            ["work"],
+            &queue
+                .into_iter()
+                .map(|(work, _, errors)| ([work], errors))
+                .collect(),
+        ),
+    );
     metrics.extend(b.gameplay(&s.games));
     metrics.push(b.counter("trace7_trace_export_traces_total", ["outcome"], &s.exports));
     if let Some(usage) = s.storage.as_ref().filter(|u| u.fresh()) {

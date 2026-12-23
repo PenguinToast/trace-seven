@@ -1,6 +1,10 @@
 //! A timeline is a chain of authenticated positions and historical facts.
 //! Derive each view from its own step, without replaying old moves.
 mod observers;
+#[path = "pace.rs"]
+mod pace;
+mod projection;
+pub(super) use projection::Projected;
 #[cfg(test)]
 mod reference;
 mod review;
@@ -23,6 +27,7 @@ use super::{
     ARCHIVE, INVALID, ManualMatch, Match, Result, SIDES, Side, Timing, board, bot, grants::View,
     now, playback, random,
 };
+use crate::native::spans::Span;
 use playback::Batch;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -52,18 +57,26 @@ pub(super) struct Point {
     pub(super) progress: Option<storage::Progress>,
     pub review: Option<Box<Review>>,
     pub memory: Option<Box<trace7_ai::Memory>>,
-    pub cursors: [super::receipts::Cursor; 2],
-    pub anchors: [super::receipts::Anchors; 2],
-    pub frame: Frame,
+    cursors: [super::receipts::Cursor; 2],
+    anchors: [super::receipts::Anchors; 2],
+    // These belong to the same authenticated position as the audience tracks.
+    frame: Frame,
+    source: trace7_live::manual::ProjectionSource,
     pub timing: Timing,
     pub parent: i32,
     pub at: Option<u64>,
     pub decision: Option<Decision>,
-    pub views: [Value; 2],
+    // Private even to match endpoints. A caller gets only the requested
+    // perspective, never permission to substitute another seat's board.
+    #[cfg(not(test))]
+    views: [Value; 2],
+    #[cfg(test)]
+    pub(super) views: [Value; 2],
+    aliases: trace7_archive::CentralAliases,
     /// Transient metadata. Never stored in a replay or a seat's board.
-    pub masked: [Vec<usize>; 2],
-    pub resources: [bool; 2],
-    pub observers: Option<Box<observers::Tracks>>,
+    masked: [Vec<usize>; 2],
+    resources: [bool; 2],
+    observers: Option<Box<observers::Tracks>>,
 }
 
 /// Only intent and explicit arguments go into a native frame. The parent
@@ -469,19 +482,44 @@ impl Decision {
 }
 
 impl Point {
-    pub(super) fn perspective(&self, perspective: &str) -> Result<Value> {
-        if let Some(tracks) = &self.observers
-            && matches!(perspective, "public" | "omni")
-        {
-            let track = &tracks[usize::from(perspective == "omni")];
-            return super::perspective::with_history(
-                &self.views,
-                &track.history,
-                &track.masked,
-                perspective,
-            );
+    pub(super) fn matches_wire(&self, table: &Match, bytes: &[u8]) -> bool {
+        self.frame.matches_wire(&table.binding(table.head), bytes)
+    }
+
+    pub(super) fn resources_changed(&self, side: Side) -> bool {
+        self.resources[side as usize]
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_frame(&self) -> &Frame {
+        &self.frame
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture(
+        game: &ManualMatch,
+        frame: Frame,
+        views: [Value; 2],
+        observers: Option<Box<observers::Tracks>>,
+    ) -> Self {
+        Self {
+            progress: None,
+            review: None,
+            memory: None,
+            masked: Default::default(),
+            observers,
+            resources: Default::default(),
+            cursors: Default::default(),
+            anchors: Default::default(),
+            frame,
+            source: game.projection_source(),
+            timing: Timing::manual(),
+            parent: -1,
+            at: Some(100),
+            decision: None,
+            views,
+            aliases: Default::default(),
         }
-        super::perspective::recorded(&self.views, &self.masked, perspective)
     }
 
     fn info(&self, d: &Decision, side: Side) -> DecisionPoint {
@@ -536,7 +574,9 @@ impl Match {
                 timing.before_choice(game, choice.index)?;
                 timing.plan_approach(game, choice.index, choice.pass_on_approach())?;
                 let failure = choice.invalid_selection();
-                choice.apply(game, side).map_err(|_| failure.message())?;
+                Span::APPLY
+                    .sync_result(|| choice.apply(game, side))
+                    .map_err(|_| failure.message())?;
                 if timing.settle_move(game, Some(side))? {
                     self.next_action = None;
                 }
@@ -663,6 +703,7 @@ impl Match {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) async fn history(
         &self,
         tx: &Transaction<'_>,
@@ -670,20 +711,70 @@ impl Match {
         op: &str,
         p: &Value,
     ) -> Result<Value> {
+        super::delivery::Player::for_test(self, side)
+            .history(tx, op, p)
+            .await
+    }
+}
+
+impl super::delivery::Player<'_> {
+    pub(super) async fn history(self, tx: &Transaction<'_>, op: &str, p: &Value) -> Result<Value> {
+        let table = self.table();
+        let side = self.seat();
         if op == "history" {
-            self.check_rewind()?;
+            table.check_rewind()?;
         }
         let view = if op == "replay" {
-            self.recording_access(tx, side)
+            table
+                .recording_access(tx, side)
                 .await?
                 .authorize(&p["perspective"])?
         } else {
             View::Seat(side)
         };
-        self.read_recording(tx, side, op, p, view).await
+        table.read_recording(tx, side, op, p, view).await
+    }
+}
+
+impl super::links::Linked<'_> {
+    pub(super) async fn replay(self, tx: &Transaction<'_>, request: &Value) -> Result<Value> {
+        let (table, side, grant) = self.parts();
+        table
+            .read_recording(tx, side, "replay", request, grant)
+            .await
+    }
+}
+
+impl super::spectator::Watch<'_> {
+    pub(super) async fn log(self, tx: &Transaction<'_>, p: &Value) -> Result<Value> {
+        let side = match self.grant() {
+            View::Seat(side) => side,
+            View::Full | View::Public => Side::Runner,
+        };
+        self.table()
+            .read_recording(tx, side, "log", p, self.grant())
+            .await
     }
 
-    pub(super) async fn read_recording(
+    pub(super) async fn read_report(
+        self,
+        tx: &Transaction<'_>,
+        side: Side,
+        op: &str,
+        p: &Value,
+        recording: Recording<'_>,
+    ) -> Result<Value> {
+        if self.grant() != View::Full {
+            return Err(INVALID.into());
+        }
+        self.table()
+            .read_steps(tx, side, op, p, self.grant(), recording)
+            .await
+    }
+}
+
+impl Match {
+    async fn read_recording(
         &self,
         tx: &Transaction<'_>,
         side: Side,
@@ -710,25 +801,7 @@ impl Match {
         Ok(result)
     }
 
-    // The subscription was reauthorized under this transaction's snapshot.
-    // A public log must use the intersection of both recordings at every step.
-    pub(super) async fn spectator_log(
-        &self,
-        tx: &Transaction<'_>,
-        perspective: &str,
-        p: &Value,
-    ) -> Result<Value> {
-        let (side, view) = match perspective {
-            "corp" => (Side::Corp, View::Seat(Side::Corp)),
-            "runner" => (Side::Runner, View::Seat(Side::Runner)),
-            "omni" => (Side::Runner, View::Full),
-            "public" => (Side::Runner, View::Public),
-            _ => return Err(INVALID.into()),
-        };
-        self.read_recording(tx, side, "log", p, view).await
-    }
-
-    pub(super) async fn read_steps(
+    async fn read_steps(
         &self,
         tx: &Transaction<'_>,
         side: Side,
@@ -745,19 +818,7 @@ impl Match {
         let mut history = Vec::new();
         let mut first_free = 0;
         let mut stream = (op != "history")
-            .then(|| {
-                playback::Stream::granted(
-                    op,
-                    p,
-                    brief,
-                    side.name(),
-                    if view == View::Public {
-                        side.name()
-                    } else {
-                        perspective
-                    },
-                )
-            })
+            .then(|| playback::Stream::granted(op, p, brief, side, view))
             .transpose()?;
         if let Some(writer) = stream.as_mut() {
             writer.prints = super::perspective::RecordingPrints::new(
@@ -776,11 +837,7 @@ impl Match {
             let (game, mut point) =
                 self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
             if let Some(out) = &mut stream {
-                let mut view = point.perspective(perspective)?;
-                if perspective == "omni" {
-                    super::perspective::reveal_decks(&game, &mut view);
-                    view["side"] = side.name().into();
-                }
+                let view = point.projected_for(view)?.for_recording(&game, side);
                 let (label, kind) = point
                     .decision
                     .as_ref()
@@ -858,7 +915,7 @@ impl Match {
             path.len(),
         );
         match stream {
-            Some(out) => out.finish(),
+            Some(out) => crate::native::archive::finish(|| out.finish()),
             None => {
                 for info in &mut history[first_free..] {
                     info.free = true;

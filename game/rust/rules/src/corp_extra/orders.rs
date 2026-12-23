@@ -283,7 +283,7 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
         g.play_with_costs(card, None, waived, from)?;
         return g.effects(crate::Side::Runner, source, &quote.then);
     }
-    if quote.remove_tags > g.runner.tags {
+    if !g.can_pay_tags(quote.remove_tags) {
         return Err("Missing tag");
     }
     if let Some(price) = quote.pay {
@@ -297,9 +297,9 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
     if quote.remove_tags > 0 {
         if printed.play_cost {
             let card = crate::Source::from(g.piece(source).ok_or("Missing play source")?);
-            g.with_print_source(card, |g| g.remove_tags_by(Corp, quote.remove_tags))?;
+            g.with_print_source(card, |g| g.pay_tags(Corp, quote.remove_tags, None))?;
         } else {
-            g.remove_tags_by(Corp, quote.remove_tags)?;
+            g.pay_tags(Corp, quote.remove_tags, None)?;
         }
     }
     if budget.waive_additional {
@@ -1293,20 +1293,13 @@ pub(super) fn apply(
             }
         }
         (AdvanceForTag { target }, Some(Answer(true))) => {
-            if g.runner.tags == 0 {
-                return Err("No tag to remove");
-            }
-            g.remove_tags_by(Corp, 1)?;
+            g.pay_tags(Corp, 1, None)?;
             g.place_advancement(target, 1)?;
         }
         (KeepHidden, Some(Select(uid))) => {
-            let ids = g
-                .corp
-                .hand
-                .iter()
-                .filter(|p| p.uid != uid)
-                .map(|p| p.id)
-                .collect();
+            let ids = crate::visibility::hand_prints(
+                g.corp.hand.iter().filter(|p| p.uid != uid).map(|p| p.id),
+            );
             g.reveal_group(Corp, ids, Some(crate::Location::Hand), false);
         }
         (

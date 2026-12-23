@@ -15,6 +15,15 @@ pub(super) fn reads_board(op: &str) -> bool {
     matches!(op, "adminSpectate" | "adminLog" | "adminReplay")
 }
 
+/// A board reader can only be entered through the membership check below.
+pub(super) struct BoardAccess(());
+#[cfg(test)]
+impl BoardAccess {
+    pub(super) fn for_test() -> Self {
+        Self(())
+    }
+}
+
 /// All reads share this gate, including each server-initiated refresh.
 pub(super) async fn board(
     tx: &Transaction<'_>,
@@ -29,7 +38,7 @@ pub(super) async fn board(
     {
         return Err("Open the live board first".into());
     }
-    super::matches::spectator::admin(tx, op, p)
+    super::matches::spectator::read_admin(tx, op, p, BoardAccess(()))
         .await
         .map_err(super::commands::Error::Message)
 }

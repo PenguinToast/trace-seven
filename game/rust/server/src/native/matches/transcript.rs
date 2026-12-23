@@ -157,6 +157,19 @@ pub(super) fn card_list(ids: &[trace7_live::manual::PrintId]) -> Value {
     joined_cards(ids, ", ")
 }
 
+/// Earlier journals may have recorded a full hand in acquisition order.
+/// Showing the prints does not grant that ordering to the other seat.
+fn hand_prints(
+    ids: &[trace7_live::manual::PrintId],
+) -> std::borrow::Cow<'_, [trace7_live::manual::PrintId]> {
+    let mut visible = std::borrow::Cow::Borrowed(ids);
+    let order = |id: &trace7_live::manual::PrintId| trace7_live::manual::hand_order(*id);
+    if !ids.is_sorted_by_key(order) {
+        visible.to_mut().sort_unstable_by_key(order);
+    }
+    visible
+}
+
 fn joined_cards(ids: &[trace7_live::manual::PrintId], separator: &str) -> Value {
     if let [id] = ids {
         return printed_title(*id);
@@ -284,13 +297,12 @@ pub(super) fn render(
             }
             let play = purchase(entry, t, events.modifiers, &events.journal[i + 1..]);
             let mut funding = None;
-            if let Pool::Hosted { card, .. } = t.pool
-                && (t.purpose == Some(PaymentReason::Break)
-                    || play.is_some_and(|p| matches!(p.fact, Fact::Bypassed { .. })))
-                && w.bank_handle(entry, card).is_some()
+            if (t.purpose == Some(PaymentReason::Break)
+                || play.is_some_and(|p| matches!(p.fact, Fact::Bypassed { .. })))
+                && let Some((bank, _)) = w.paying_bank(entry)
             {
                 let msg = json!({"key":"Spent {credits} from {card}",
-                    "args":{"credits":credit_message(t.delta.unsigned_abs()),"card":title(card)}});
+                    "args":{"credits":credit_message(t.delta.unsigned_abs()),"card":printed_title(bank)}});
                 w.record(
                     entry,
                     row("economy", None, msg),
@@ -331,7 +343,7 @@ pub(super) fn render(
         } = entry.fact
             && (public || w.discloses(Side::Corp))
         {
-            w.detail(json!({"kind":"move","uid":w.uid(old)}));
+            w.detail(json!({"kind":"move","uid":w.subject_uid(entry, old)}));
         }
         if !charges.is_empty() {
             let mut pending = 0;
@@ -578,8 +590,12 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
         let n = debit.delta.unsigned_abs();
         match debit.pool {
             Pool::Run => parts.push(json!({"key":"{n} from run credits","args":{"n":n}})),
-            Pool::Hosted { card, .. } if w.bank_handle(account, card).is_some() => {
-                parts.push(json!({"key":"{n} from {card}","args":{"n":n,"card":title(card)}}));
+            Pool::Hosted { .. } => {
+                if let Some((bank, _)) = w.paying_bank(account) {
+                    parts.push(
+                        json!({"key":"{n} from {card}","args":{"n":n,"card":printed_title(bank)}}),
+                    );
+                }
             }
             Pool::Credits if account.id != entry.id => {
                 parts.push(json!({"key":"{n} from pool","args":{"n":n}}))
@@ -708,18 +724,8 @@ fn fact(
         | Fact::Shuffled { .. } => {
             return moves::write(w, entry);
         }
-        Fact::Purged {
-            removed,
-            click_cost,
-        } => {
-            let mut total = 0i64;
-            let cards = removed
-                .iter()
-                .map(|&(card, amount)| {
-                    total += i64::from(amount);
-                    json!({"uid":w.uid(card),"amount":amount})
-                })
-                .collect::<Vec<_>>();
+        Fact::Purged { click_cost, .. } => {
+            let (total, cards) = w.purged(entry);
             let message = if total == 0 {
                 language::msg("Corp purges virus counters")
             } else {
@@ -883,8 +889,8 @@ fn fact(
         Fact::Draw { side, cards } => {
             let count = cards.len() as u64;
             let mut event = json!({"kind":"draw","side":side,"count":count});
-            if w.has_view(*side) {
-                event["uids"] = cards.iter().map(|card| Value::from(w.uid(*card))).collect();
+            if let Some(uids) = w.draw_uids(entry) {
+                event["uids"] = uids;
             }
             if let Some(source) = origin {
                 event["source"] = source.name().into();
@@ -926,7 +932,7 @@ fn fact(
             if !w.discloses(*side) || ids.is_empty() {
                 return;
             }
-            let cards = joined_cards(ids, " · ");
+            let cards = joined_cards(&hand_prints(ids), " · ");
             let message = if let Some(owner) = origin {
                 json!({"key":"@join","args":{"0":printed_title(owner),"1":cards,"separator":" · "}})
             } else {
@@ -1008,7 +1014,7 @@ fn fact(
             return w.record(
                 entry,
                 row("ice", Some(Side::Corp), attributed(effect, origin)),
-                json!({"kind":"subtype","uid":w.uid(*ice)}),
+                json!({"kind":"subtype","uid":w.subject_uid(entry, *ice)}),
             );
         }
         Fact::Reveal {
@@ -1017,6 +1023,13 @@ fn fact(
             from,
             by_source,
         } => {
+            let hand;
+            let ids = if matches!(from, Some(trace7_live::manual::Location::Hand)) {
+                hand = hand_prints(ids);
+                &*hand
+            } else {
+                ids.as_slice()
+            };
             let list = card_list(ids);
             let mut event = json!({"kind":"reveal","side":side,"ids":ids.iter().map(|id|id.name()).collect::<Vec<_>>()});
             let source_reveal = matches!(entry.origin.cause, Cause::PrintOnly(_));
@@ -1172,16 +1185,7 @@ fn fact(
             let event = if *amount == 0 {
                 json!({"kind":"effect","type":"damage"})
             } else {
-                let losses: Vec<_> = lost
-                    .iter()
-                    .map(|&card| {
-                        let mut loss = json!({"id":card.print.name()});
-                        if w.has_view(Side::Runner) {
-                            loss["uid"] = w.uid(card).into();
-                        }
-                        loss
-                    })
-                    .collect();
+                let losses = w.damage_losses(entry);
                 let mut event = json!({"kind":"damage","type":ty,"amount":amount,"lethal":lethal,"lost":losses});
                 if let Some(card) = origin {
                     event["source"] = card.name().into();
@@ -1214,7 +1218,7 @@ fn fact(
             let mut event = json!({"kind":"remove","side":owner,"zone":from.zone()});
             if *public || w.has_view(owner) {
                 event["id"] = card.print.name().into();
-                event["uid"] = w.uid(*card).into();
+                event["uid"] = w.subject_uid(entry, *card).into();
             }
             if let Some(site) = from.origin(owner) {
                 event["from"] = site.into();
@@ -1233,10 +1237,7 @@ fn fact(
             return w.silent(entry, event);
         }
         Fact::Resolved { card, removal, .. } => {
-            let Some(uid) = disclosure
-                .uid()
-                .filter(|_| disclosure.copy() == Some(*card))
-            else {
+            let Some(uid) = disclosure.uid().filter(|_| disclosure.identifies(*card)) else {
                 // A private play or a legacy suspended instruction may not
                 // have an authorized physical announcement for this viewer.
                 w.partial();
@@ -1439,7 +1440,7 @@ fn fact(
                 let mut result =
                     json!({"kind":reason.name(), "server":server, "iceAhead":ice_ahead});
                 if let Some(card) = via {
-                    result["sourceUid"] = w.uid(*card).into();
+                    result["sourceUid"] = w.subject_uid(entry, *card).into();
                     result["sourceId"] = card.print.name().into();
                 }
                 json!({"kind":"run","side":"runner","outcome":result})
@@ -1576,7 +1577,7 @@ fn fact(
                 "args":{"card":destination,"card2":title(*card)}});
             let line = row("other", Some(card.print.card().side), message);
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
-            w.detail(json!({"kind":"move","uid":w.uid(*card),"host":w.uid(*host)}));
+            w.detail(json!({"kind":"move","uid":w.subject_uid(entry, *card),"host":w.subject_uid(entry, *host)}));
             return;
         }
         Fact::HostedFaceup { card, host } => {
@@ -1584,7 +1585,7 @@ fn fact(
                 "args":{"card":title(*host),"card2":title(*card)}});
             let line = row("other", Some(host.print.card().side), message);
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
-            w.detail(json!({"kind":"move","uid":w.uid(*card),"host":w.uid(*host)}));
+            w.detail(json!({"kind":"move","uid":w.subject_uid(entry, *card),"host":w.subject_uid(entry, *host)}));
             return;
         }
         Fact::IceMoved {
@@ -1605,7 +1606,7 @@ fn fact(
             };
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
             if *public {
-                w.detail(json!({"kind":"move","uid":w.uid(*card)}));
+                w.detail(json!({"kind":"move","uid":w.subject_uid(entry, *card)}));
             }
             return;
         }
@@ -1618,18 +1619,13 @@ fn fact(
                 json!({"kind":"effect","type":"board"}),
             );
             for card in [a, b] {
-                w.detail(json!({"kind":"move","uid":w.uid(*card)}));
+                w.detail(json!({"kind":"move","uid":w.subject_uid(entry, *card)}));
             }
             return;
         }
-        Fact::RootMoved {
-            card,
-            server,
-            public,
-        } => {
-            let uid = w.uid(*card);
-            let public =
-                public.unwrap_or_else(|| w.named(*card).is_some() && w.stayed_rezzed(*card));
+        Fact::RootMoved { card, server, .. } => {
+            let uid = w.subject_uid(entry, *card);
+            let public = uid.is_some();
             let r = if public {
                 row(
                     "other",
@@ -1654,7 +1650,7 @@ fn fact(
         } => {
             counter(w, game, entry, *to, CounterKind::Advancement, *amount);
             w.detail(json!({
-                "kind":"counter","counter":"advancement","uid":w.uid(*from),"amount":-amount
+                "kind":"counter","counter":"advancement","uid":w.subject_uid(entry, *from),"amount":-amount
             }));
             return;
         }
@@ -1681,7 +1677,7 @@ fn fact(
             // Scoring and forfeiting both announce the precise copy. A
             // subsequent score swap or removal cannot retract that fact.
             event["id"] = card.print.name().into();
-            event["uid"] = w.uid(*card).into();
+            event["uid"] = w.subject_uid(entry, *card).into();
             if let Fact::Scored { from, .. }
             | Fact::AddedToScore {
                 from: Some(from), ..
@@ -1703,7 +1699,7 @@ fn fact(
             prevented_draw,
         } => {
             let side = card.print.card().side;
-            let uid = w.uid(*card);
+            let uid = w.subject_uid(entry, *card);
             let mut event = json!({"kind":"trash","side":side,"zone":from.zone()});
             if w.removed_on_trash(entry.id, *card) {
                 event["removed"] = true.into();
@@ -1716,11 +1712,7 @@ fn fact(
             // (engine/transcript.ts, Transcript.trash), never a later slot.
             let from_rd = side == Side::Corp && matches!(from, trace7_live::manual::Location::Deck);
             let known = *faceup || w.has_view(side);
-            if matches!(
-                from,
-                trace7_live::manual::Location::Installed(_) | trace7_live::manual::Location::Hosted
-            ) || (matches!(from, trace7_live::manual::Location::Hand) && w.has_view(side))
-            {
+            if let Some(uid) = uid {
                 event["uid"] = uid.into();
             }
             if known {
@@ -1813,7 +1805,7 @@ fn fact(
                 line["cause"] = rule("rez");
             }
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
-            let uid = w.uid(*card);
+            let uid = w.subject_uid(entry, *card);
             w.detail(json!({"kind":verb, "uid":uid}));
             return;
         }
@@ -1856,18 +1848,20 @@ fn fact(
         }
         Fact::Flipped(card) => {
             let mut line = row("other", Some(card.print.card().side), title(*card));
-            line["cause"] = json!({"kind":"card","id":card.print,"uid":w.uid(*card)});
+            line["cause"] =
+                json!({"kind":"card","id":card.print,"uid":w.subject_uid(entry, *card)});
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
-            w.detail(json!({"kind":"flip","uid":w.uid(*card)}));
+            w.detail(json!({"kind":"flip","uid":w.subject_uid(entry, *card)}));
             return;
         }
         Fact::IdentityFace { identity, face } => {
             let id = identity.print;
             let message = json!({"key":"@join","args":{"0":{"key":"Identity"},"1":identity_title(id, *face),"separator":" · "}});
             let mut line = row("other", None, message);
-            line["cause"] = json!({"kind":"card","id":id,"uid":w.uid(*identity),"face":face});
+            line["cause"] =
+                json!({"kind":"card","id":id,"uid":w.subject_uid(entry, *identity),"face":face});
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
-            w.detail(json!({"kind":"flip","uid":w.uid(*identity)}));
+            w.detail(json!({"kind":"flip","uid":w.subject_uid(entry, *identity)}));
             return;
         }
         Fact::IdentityChanged(card) => (
@@ -1882,11 +1876,7 @@ fn fact(
             // Comparing physical UIDs here would disclose the selected card.
             let grant = origin.filter(|_| !disclosure.same_handle(*card));
             let mut event = if let Fact::Installed {
-                hand,
-                host,
-                swap,
-                public,
-                ..
+                host, swap, public, ..
             } = &entry.fact
             {
                 let mut event = json!({"kind":"install","side":side});
@@ -1902,11 +1892,11 @@ fn fact(
                 {
                     event["zone"] = zone.into();
                 }
-                if private && let Some(previous) = hand {
-                    event["handUid"] = w.uid(*previous).into();
+                if let Some(uid) = w.hand_uid(entry) {
+                    event["handUid"] = uid.into();
                 }
                 if let Some(host) = host {
-                    event["host"] = w.uid(*host).into();
+                    event["host"] = w.subject_uid(entry, *host).into();
                 }
                 if (*public || side == Side::Corp)
                     && let Some(grant) = grant
@@ -1921,10 +1911,10 @@ fn fact(
             // immediately removes it. Only the owner sees the hand link.
             let visible = match &entry.fact {
                 Fact::Installed { public, .. } => *public || w.has_view(side),
-                _ => disclosure.copy() == Some(*card),
+                _ => disclosure.identifies(*card),
             };
             if visible || matches!(entry.fact, Fact::Installed { .. }) {
-                event["uid"] = w.uid(*card).into();
+                event["uid"] = w.subject_uid(entry, *card).into();
             }
             if visible {
                 event["id"] = card.print.name().into();
@@ -1945,7 +1935,7 @@ fn fact(
                     let mut line = lower(row(
                         "other",
                         Some(side),
-                        attributed(message, grant.as_ref().map(|(card, _, _)| card.print)),
+                        attributed(message, grant.as_ref().map(|(print, _, _)| *print)),
                     ));
                     if *click_cost > 0 {
                         event["clickCost"] = (*click_cost).into();
@@ -1969,7 +1959,7 @@ fn fact(
             to,
             matched,
         } => {
-            let mut boost = json!({"source":w.uid(*source), "ice":w.uid(*ice),
+            let mut boost = json!({"source":w.subject_uid(entry, *source), "ice":w.subject_uid(entry, *ice),
                 "from":from, "to":to});
             if let Some(value) = matched {
                 boost["matched"] = (*value).into();
@@ -2112,7 +2102,8 @@ fn fact(
             };
             let mut event = json!({"kind":"run","side":"corp"});
             if let Some(card) = replaced_by {
-                event["replacedBy"] = json!({"id":card.print.name(),"uid":w.uid(*card)});
+                event["replacedBy"] =
+                    json!({"id":card.print.name(),"uid":w.subject_uid(entry, *card)});
             }
             (row("ice", Some(Side::Corp), message), event)
         }
@@ -2186,18 +2177,15 @@ fn counter(
         CounterKind::Power => "power",
         CounterKind::Virus => "virus",
     };
-    let uid = w.uid(card);
     let initial = w.initial_balance(entry);
     if !initial && kind == CounterKind::Credits && w.silent_balance(entry, card, delta) {
         return;
     }
     // A transfer identifies both installed slots even when they leave
     // play before the next decision. Captions separately authorize names.
-    let slot = matches!(entry.fact, Fact::AdvancementMoved { .. })
-        || w.named(card).is_some()
-        || w.visible_slot(card);
+    let slot = w.subject_uid(entry, card);
     if !initial {
-        let line = if slot {
+        let line = if slot.is_some() {
             captions::counter(w, game, entry, label)
         } else {
             masked(w)
@@ -2206,7 +2194,7 @@ fn counter(
     }
     if matches!(kind, CounterKind::Credits) {
         w.resource(entry, entry);
-    } else if slot {
+    } else if let Some(uid) = slot {
         let mut detail = json!({"kind":"counter","counter":label,"uid":uid,"amount":delta});
         if initial {
             detail["initial"] = true.into();

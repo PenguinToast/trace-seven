@@ -91,7 +91,7 @@ impl Peer {
                             self.revoked();
                             return false;
                         }
-                        Err(commands::Error::Message(_)) => {
+                        Err(commands::Error::Message(_) | commands::Error::Internal) => {
                             self.state.send(self.id, &json!({"viewingClosed":id}));
                             self.follow(None);
                         }

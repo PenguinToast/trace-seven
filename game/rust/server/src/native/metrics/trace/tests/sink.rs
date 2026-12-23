@@ -73,6 +73,7 @@ async fn unavailable_oversized_partial_and_refused_acknowledgements_fail_only_th
         Some((503, "".into())),
         Some((200, " ".repeat(5000) + "{}")),
         Some((200, r#"{"partialSuccess":{"rejectedSpans":"1"}}"#.into())),
+        Some((200, r#"{"partialSuccess":"bad"}"#.into())),
         Some((200, "{}".into())),
     ]
     .into_iter()
@@ -96,8 +97,8 @@ async fn unavailable_oversized_partial_and_refused_acknowledgements_fail_only_th
             }
         });
         let data = m.data.lock().unwrap();
-        assert_eq!(data.exports[&["failed"]], (i + 1).min(4) as i64);
-        assert_eq!(data.exports[&["sent"]], i64::from(i == 4));
+        assert_eq!(data.exports[&["failed"]], (i + 1).min(5) as i64);
+        assert_eq!(data.exports[&["sent"]], i64::from(i == 5));
     }
 }
 
@@ -115,7 +116,7 @@ async fn stalled_trace_collector_does_not_block_commands_metrics_or_shutdown() {
         } else {
             assert!(headers.starts_with("post /v1/metrics "));
             batches += 1;
-            reply(&mut stream, 200, "{}").await;
+            reply(&mut stream, 200, "").await;
         }
     }
     assert!(held.is_some());
@@ -135,9 +136,90 @@ async fn stalled_trace_collector_does_not_block_commands_metrics_or_shutdown() {
                 panic!()
             };
             assert!(h.data_points.iter().any(|p| p.count == 1));
-            reply(&mut stream, 200, "{}").await;
+            reply(&mut stream, 200, "").await;
         });
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn failed_move_and_recovered_read_export_distinct_safe_diagnostics() {
+    use super::batches::{check_links, fields};
+    use crate::native::spans::Span;
+
+    let (listener, m) = sink().await;
+    let traces = m.traces.as_ref().unwrap();
+    let client = Client::builder().no_proxy().build().unwrap();
+    let mut failed = m.dequeue(Instant::now());
+    let fault = observe::operation(
+        Some(&m),
+        Some(&mut failed),
+        Span::TRANSACTION.run(async {
+            Span::APPLY.sync(|| {});
+            Err::<(), _>(Error::internal())
+        }),
+    )
+    .await
+    .unwrap_err();
+    assert!(failed.details.diagnostic.is_some());
+    failed.dispatched("move", Some(&fault), false);
+    failed.queue_depth = 2;
+    failed.blocked_by = "socket";
+    failed.blocked_by_operation = Some("hello");
+    drop(failed);
+    let mut recovered = m.dequeue(Instant::now());
+    observe::operation(Some(&m), Some(&mut recovered), async {
+        observe::failure(Fault::Database);
+        Ok::<(), Error>(())
+    })
+    .await
+    .unwrap();
+    recovered.dispatched("history", None, false);
+    drop(recovered);
+
+    let ((), ()) = tokio::join!(traces.flush(&m, &client), async {
+        let (mut stream, headers, body) = upload(&listener).await;
+        assert!(headers.starts_with("post /custom/traces "));
+        let root: Value = serde_json::from_slice(&body).unwrap();
+        let rows = root["resourceSpans"][0]["scopeSpans"][0]["spans"]
+            .as_array()
+            .unwrap();
+        check_links(rows);
+        let command = rows
+            .iter()
+            .find(|s| fields(s)["operation"] == "move")
+            .unwrap();
+        let attrs = fields(command);
+        assert_eq!(attrs["outcome"], "error");
+        assert_eq!(attrs["exception.type"], "Error");
+        assert_eq!(attrs["exception.message"], "Command execution failed");
+        let read = rows
+            .iter()
+            .find(|s| fields(s)["operation"] == "history")
+            .unwrap();
+        assert_ne!(read["traceId"], command["traceId"]);
+        for row in rows.iter().filter(|s| s["spanId"] != command["spanId"]) {
+            assert!(
+                !fields(row)
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .any(|k| k.starts_with("exception."))
+            );
+        }
+        let child = |name: &str| {
+            rows.iter()
+                .find(|s| s["name"] == name && s["traceId"] == command["traceId"])
+                .unwrap()
+        };
+        let tx = child("db.transaction");
+        assert_eq!(tx["parentSpanId"], command["spanId"]);
+        assert_eq!(child("game.apply")["parentSpanId"], tx["spanId"]);
+        let queue = fields(child("ws.queue_wait"));
+        assert_eq!(queue["queue_depth"], "2");
+        assert_eq!(queue["blocked_by"], "socket");
+        assert_eq!(queue["blocked_by_operation"], "hello");
+        reply(&mut stream, 200, "{}").await;
+    });
 }

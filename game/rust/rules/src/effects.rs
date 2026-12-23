@@ -211,6 +211,8 @@ pub enum Task {
         paid: i16,
         #[serde(default)]
         quote: Box<crate::corp::RezPrice>,
+        #[serde(default)]
+        random_trash: bool,
     },
     CompleteRez {
         source: Uid,
@@ -550,6 +552,9 @@ impl Game {
     ) -> Result<()> {
         let owner = card.id.card().side;
         let rule = definition(card.id).ok_or("Missing play instructions")?;
+        if !waive_additional && !crate::tags::Tags::can_pay_play_cost(self.runner.tags, rule) {
+            return Err("Missing tag");
+        }
         let archive_refund = archive.map(|terms| terms.refund);
         card.faceup = true;
         let played = Source::from(&card);
@@ -1568,11 +1573,8 @@ impl Game {
                         source,
                         paid,
                         quote,
-                    } => {
-                        if self.corp_targets().any(|p| p.uid == source && !p.rezzed) {
-                            self.complete_quoted_rez(source, paid, *quote)?;
-                        }
-                    }
+                        random_trash,
+                    } => self.finish_rez_costs(source, paid, quote, random_trash)?,
                     Task::CheckJackOut => run::check_jack_out(self)?,
                     Task::PayJackOut => run::complete_jack_out(self)?,
                     Task::GainBadPublicity(n) => {

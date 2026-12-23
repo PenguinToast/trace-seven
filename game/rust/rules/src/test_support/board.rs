@@ -1,5 +1,6 @@
-//! Native counterpart of tests/matches/driver.ts. Only the acting player's
-//! public menu is used for selectors, including on branches off a saved state.
+//! Native counterpart of tests/matches/driver.ts. Select from the acting
+//! player's menu, including on branches off a saved state. For anonymous
+//! duplicate prints, check the physical selection against the engine action.
 use crate::{
     Action, Game, Side,
     priority::{self, Decision, Mode},
@@ -114,8 +115,56 @@ impl Board {
     }
 
     pub fn offers(&self) -> Vec<Value> {
-        let frame = view::view(&self.game, self.game.side, &self.game.actions());
-        frame["actions"].as_array().unwrap().clone()
+        let menu = self.game.actions();
+        let frame = view::view(&self.game, self.game.side, &menu);
+        let rows = frame["actions"].as_array().unwrap();
+        let hand = &self.game.player(self.game.side.other()).hand;
+        let mut previous = None;
+        for (action, row) in menu.iter().zip(rows) {
+            let Action::Select(uid) = action else {
+                continue;
+            };
+            let Some(piece) = hand.iter().find(|p| p.uid == *uid) else {
+                continue;
+            };
+            let print = piece.id.name();
+            assert_eq!(row["id"], print);
+            assert_eq!(row["cardPick"], true);
+            assert!(row.get("card").is_none() && row.get("uid").is_none());
+            assert!(
+                previous.is_none_or(|last| last <= print),
+                "hand picks must be in print order"
+            );
+            previous = Some(print);
+        }
+        rows.clone()
+    }
+
+    /// A disclosed print authorizes the choice without revealing its handle.
+    /// A title alone would silently pick the wrong copy in a duplicate hand.
+    pub(super) fn offers_copy(&self, row: &Value, index: usize, uid: crate::Uid) -> bool {
+        if row.get("card").is_some() {
+            return row["card"] == self.game.uid(uid);
+        }
+        row["cardPick"] == true
+            && self
+                .game
+                .player(self.game.side.other())
+                .hand
+                .iter()
+                .any(|p| p.uid == uid)
+            && self.game.actions()[index] == Action::Select(uid)
+    }
+
+    #[track_caller]
+    fn choose_copy(&mut self, uid: crate::Uid, filter: impl Fn(&Value) -> bool) {
+        let rows = self.offers();
+        let index = rows
+            .iter()
+            .enumerate()
+            .position(|(i, row)| filter(row) && self.offers_copy(row, i, uid))
+            .unwrap_or_else(|| panic!("missing copy {uid:?} in {rows:?}"));
+        self.choose_index(index, None);
     }
 
     #[track_caller]

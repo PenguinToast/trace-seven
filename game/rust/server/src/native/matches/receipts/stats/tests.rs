@@ -1,6 +1,6 @@
 use crate::native::matches::{
     SIDES, board,
-    events::{Events, Slots},
+    events::{Audience, Events, Slots},
     perspective,
 };
 use serde_json::{Value, json};
@@ -285,7 +285,24 @@ fn removing_a_tag_does_not_publish_a_hidden_agenda_requirement() {
         .unwrap();
     let g = game.trusted_game();
     let agenda = g.handle(&g.server("remote1").unwrap().root[0]);
+    let before = Slots::capture(&game);
     let views = act(&mut game, index, "remove-tag");
+    // A playback observer is projected from either seat's base state.
+    // Both must be safe even before combining the two seat projections.
+    let mut events = Events::capture(&game);
+    events.bind_slots(&before);
+    for base in SIDES {
+        for (audience, permitted) in [(Audience::Public, false), (Audience::Omniscient, true)] {
+            events.audience = audience;
+            let mut observed = json!({});
+            events.project(&game, base, Runner, "remove-tag", &mut observed);
+            let changes = observed["statChanges"].as_array().unwrap();
+            assert_eq!(changes.len(), usize::from(permitted));
+            if permitted {
+                assert_eq!(changes[0]["cause"]["id"], "freedom_of_information");
+            }
+        }
+    }
     for seat in ["corp", "omni"] {
         let v = perspective::project(&views, seat).unwrap();
         let change = &v["statChanges"][0];
@@ -494,5 +511,49 @@ fn basic_tag_removal_and_a_triggered_refund_have_separate_owners() {
         assert_eq!(gain["owner"], v["events"][1]["at"]);
         assert_ne!(gain["owner"], removed["owner"]);
         assert_eq!(v["log"][1], format!("runner gains 1 credit · {title}"));
+    }
+}
+
+#[test]
+fn retained_modifier_names_a_play_only_when_its_invocation_is_unambiguous() {
+    use super::super::{Link, Writer};
+    use trace7_live::manual::{Activity, Cause, EventId, Origin, Receipt, Source};
+    let game = fixture(json!(["direct_access"]), json!([]), json!([]));
+    let g = game.trusted_game();
+    let source = Source::from(&g.runner.hand[0]);
+    let activation = |invocation| Origin {
+        invocation,
+        public_slot: true,
+        cause: Cause::Play(source),
+        face: 0,
+    };
+    let activity = Activity::default();
+    let mut events = Events::derive(&game, &activity);
+    events.after.plays.push(activation(7));
+    for invocation in [7, 8] {
+        // The same observed play in both samples is one invocation. A
+        // second play of that copy must not borrow the first anchor.
+        events.after.plays.push(activation(invocation));
+        let mut writer = Writer::new(g, "choice", &events, Runner);
+        let link = Link {
+            id: EventId::from_raw(4),
+            at: 2,
+            ordinal: 3,
+        };
+        writer
+            .report
+            .links
+            .active
+            .insert(Receipt::Invocation(7), link);
+        let mut row = json!({});
+        let cause = writer.stat_source(&mut row, source);
+        assert_eq!(cause["uid"], g.journal_handle(source));
+        if invocation == 7 {
+            assert_eq!(cause["playEvent"], link.reference(g));
+            assert_eq!(row["action"]["key"], g.journal_action(7));
+        } else {
+            assert!(cause.get("playEvent").is_none());
+            assert!(row.get("action").is_none());
+        }
     }
 }

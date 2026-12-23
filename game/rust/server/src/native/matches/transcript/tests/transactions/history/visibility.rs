@@ -3,8 +3,9 @@ use crate::native::matches::{Match, Point, spectator::watch_for_test, timeline::
 use trace7_live::manual::{Location, Rule};
 
 fn watching() -> Match {
+    crate::native::KEY.get_or_init(|| [42; 32]);
     serde_json::from_value(json!({
-        "id":"quoted", "room":"room-secret","title":"Table", "at":100, "seed":"central access",
+        "id":"quoted", "room":"room-secret","title":"Table", "at":100, "seed":"puzzle/quoted",
         "revision":0, "branch":0, "head":0, "score":{}, "spectators":true, "allowSpectatorChat":false,
         "messages":[{"side":"corp","text":"chat-secret","n":1,"at":1,"name":"A","owner":"owner-c"}],
         "seats":{"corp":{"name":"A","owner":"owner-c","account":true,"deck":{"format":"puzzle","cards":{"private-list":1}}},
@@ -13,7 +14,7 @@ fn watching() -> Match {
     })).unwrap()
 }
 
-fn point(previous: &ManualMatch, game: &ManualMatch, journal: &Activity) -> Point {
+fn point(m: &Match, previous: &ManualMatch, game: &ManualMatch, journal: &Activity) -> Point {
     let mut events = Events::derive(game, journal);
     events.bind_slots(&Slots::capture(previous));
     let views = SIDES.map(|seat| {
@@ -22,22 +23,12 @@ fn point(previous: &ManualMatch, game: &ManualMatch, journal: &Activity) -> Poin
         v
     });
     let (_, tracks) = test_tracks(game, events, Corp, "choice", &views, None);
-    Point {
-        progress: None,
-        review: None,
-        memory: None,
-        masked: Default::default(),
-        observers: Some(tracks),
-        resources: Default::default(),
-        cursors: Default::default(),
-        anchors: Default::default(),
-        frame: binding(game).save_step(game, journal, None).unwrap().1,
-        timing: Timing::manual(),
-        parent: -1,
-        at: Some(100),
-        decision: None,
+    Point::fixture(
+        game,
+        m.binding(m.head).save_step(game, journal, None).unwrap().1,
         views,
-    }
+        Some(tracks),
+    )
 }
 
 fn visible(m: &Match, game: &ManualMatch, p: &Point) -> Value {
@@ -151,13 +142,13 @@ fn public_snapshot_keeps_public_losses_and_gains_while_hiding_both_private_looks
         e.origin.public_slot = false;
     }
     let game = ManualMatch::opened(g);
-    let p = point(&t.game, &game, &journal);
+    let p = point(&m, &t.game, &game, &journal);
     let snap = visible(&m, &game, &p);
     assert_eq!(snap["spectator"], json!({"corp":"@A","runner":"Guest · B"}));
     let v = &snap["view"];
     let wire = snap.to_string();
     for secret in [
-        "central access",
+        m.seed.as_str(),
         "room-secret",
         "owner-c",
         "owner-r",
@@ -197,7 +188,7 @@ fn public_snapshot_keeps_public_losses_and_gains_while_hiding_both_private_looks
     ice.rezzed = true;
     ice.faceup = true;
     let next = ManualMatch::opened(g);
-    let revealed = visible(&m, &next, &point(&game, &next, &Activity::default()));
+    let revealed = visible(&m, &next, &point(&m, &game, &next, &Activity::default()));
     let rd = revealed["view"]["servers"]
         .as_array()
         .unwrap()
@@ -214,18 +205,18 @@ fn public_snapshot_keeps_public_losses_and_gains_while_hiding_both_private_looks
 fn closing_the_table_revokes_warm_and_reopened_views_without_mutating_the_authenticated_parent() {
     let mut m = watching();
     let mut t = private_table();
-    let at = binding(&t.game);
+    let at = m.binding(m.head);
     let (bytes, opening) = at.save_step(&t.game, &Activity::default(), None).unwrap();
     let (before, history) = at
         .resume_step::<Activity>(&at.open_step(&bytes, None).unwrap())
         .unwrap();
-    let warm = point(&before, &before, &history);
+    let warm = point(&m, &before, &before, &history);
     let board = visible(&m, &before, &warm);
     assert_eq!(
         board,
-        visible(&m, &t.game, &point(&t.game, &t.game, &history))
+        visible(&m, &t.game, &point(&m, &t.game, &t.game, &history))
     );
-    let fresh = point(&t.game, &t.game, &Activity::default());
+    let fresh = point(&m, &t.game, &t.game, &Activity::default());
     assert_eq!(warm.views[Corp as usize], fresh.views[Corp as usize]);
     assert_eq!(
         board["view"]["logMessages"],
@@ -241,8 +232,8 @@ fn closing_the_table_revokes_warm_and_reopened_views_without_mutating_the_authen
     m.settings.insert("spectators".into(), false.into());
     let request = json!({"match":"quoted","watchKey":"board_grant"});
     assert!(watch_for_test(&m, &before, &warm, &request).is_err());
-    let (reopened, events) = at.resume_step::<Activity>(&opening).unwrap();
-    let cold = point(&before, &reopened, &events);
+    let (reopened, events) = m.binding(m.head).resume_step::<Activity>(&opening).unwrap();
+    let cold = point(&m, &before, &reopened, &events);
     assert!(watch_for_test(&m, &reopened, &cold, &request).is_err());
     assert_eq!(cold.views, authorized);
     let index = t
@@ -253,8 +244,9 @@ fn closing_the_table_revokes_warm_and_reopened_views_without_mutating_the_authen
         .unwrap();
     t.game.begin_recording();
     t.game.apply(Corp, t.game.revision(), index).unwrap();
-    let live = point(&before, &t.game, t.game.trusted_game().activity());
-    let next = binding(&t.game);
+    m.head += 1;
+    let live = point(&m, &before, &t.game, t.game.trusted_game().activity());
+    let next = m.binding(m.head);
     let (delta, _) = next
         .save_step(&t.game, t.game.trusted_game().activity(), Some(&opening))
         .unwrap();
@@ -264,12 +256,13 @@ fn closing_the_table_revokes_warm_and_reopened_views_without_mutating_the_authen
     *corrupt.last_mut().unwrap() ^= 1;
     assert!(next.open_step(&corrupt, Some(&opening)).is_err());
     let (game, facts) = next.resume_step::<Activity>(&frame).unwrap();
-    let child = point(&before, &game, &facts);
+    let child = point(&m, &before, &game, &facts);
     for seat in SIDES {
         assert_eq!(child.views[seat as usize], live.views[seat as usize])
     }
     assert!(watch_for_test(&m, &game, &child, &request).is_err());
     assert_eq!(warm.views, authorized);
+    m.head = opening.step() as i32;
     m.settings.insert("spectators".into(), true.into());
     assert_eq!(visible(&m, &before, &warm), board);
 }
@@ -289,7 +282,7 @@ fn a_resumed_identity_shortcut_belongs_to_the_live_corp_offer_and_spends_one_cli
         .remove("identityAbility");
     let m = watching();
     t.game = crate::native::matches::selective::restore(&t.game);
-    let reopened = point(&t.game, &t.game, &Activity::default());
+    let reopened = point(&m, &t.game, &t.game, &Activity::default());
     let snapshot = m.snapshot(&t.game, &reopened, Corp);
     let view = &snapshot["view"];
     assert_eq!(view["corp"]["identityAbility"]["clickCost"], 1);
@@ -352,7 +345,7 @@ fn a_rewind_shows_only_the_owners_detail_and_replay_requires_distinct_grants() {
         }))
         .unwrap(),
     );
-    let mut p = point(&t.game, &t.game, &Activity::default());
+    let mut p = point(&m, &t.game, &t.game, &Activity::default());
     let offers = board::menu(&m, &t.game, Corp);
     let index = offers
         .iter()

@@ -85,6 +85,36 @@ follows commit. Rewinds reissue offers on a new branch. Seat projections come
 from the authenticated position. Spectator views apply the current viewing
 grant to those projections. Signed choices are issued only for live play.
 
+Each [game connection](server/src/native/pool.rs) serves one operation.
+Idle tables and sockets hold no lease. A replica uses eight game connections
+and a separate pool of four account connections. Before acquiring a lease,
+[writers](server/src/native/admission.rs) wait in order by authenticated
+owner, then by table when the server has verified that relationship.
+Opponent timers join the same table queue. A request cannot reserve an
+arbitrary table by supplying its ID. Admission is local to a process.
+PostgreSQL still protects receipts and revisions across replicas.
+
+[Archive reads](server/src/native/archive.rs) share at most two of the
+game connections. While folding a long branch, yield between frames when
+a time slice expires. Release a runtime worker for final compression.
+A separate two-permit budget limits opponent planning, and the planner
+relinquishes its lease before thinking. These limits keep a single hot
+table or a replay burst from occupying every connection. Unrelated games
+can still queue when independent writers saturate the pool.
+
+The [delivery envelope](server/src/native/matches/delivery.rs) pairs each
+seat snapshot with its authenticated destination. The socket checks the
+owner and account status before opening it. Replicas receive routing
+metadata only. Subscription updates have to prove current access again.
+
+The [room directory](server/src/native/rooms/directory.rs) subscribes a
+socket to changes in online status for the seats it can see. A reconnect
+in a private room can therefore refresh the other player without making
+every unrelated socket reread its lobby. Inspections also watch for
+presence changes. The replica hint only schedules work. The directory
+rechecks visibility and presence before sending an update. When a replica
+disappears, the remaining listeners refresh the whole directory.
+
 Each replica tracks [viewer presence](server/src/native/audience.rs) by
 account and connection. Tabs following the same game, invitation or public
 alias count once across replicas. Only seats receive watcher names in the
@@ -185,7 +215,11 @@ for the waiting room, live game and each rematch.
   and a restricted set of operation names. Gameplay counts are published
   only after the command succeeds. A canceled HTTP request closes in-flight
   timing spans at disconnection. A later account commit cannot change the
-  reported duration. See [monitoring](../monitoring/README.md)
+  reported duration. Slow commits can trigger a bounded read-only query
+  for wait categories. The probe never inspects statement text. Release
+  builds retain first-party line tables. [Server diagnostics](server/src/diagnostic.rs)
+  bound the stack and rate of reports, strip addresses and build paths,
+  and exclude panic payloads and arbitrary database error strings. See [monitoring](../monitoring/README.md)
   for collector and dashboard configuration.
 * [Schema setup](database/src/native.rs) prepares fresh local databases and
   verifies existing migration checksums. The three [native tables](database/native.sql)
@@ -286,7 +320,12 @@ omitting query text, browser input and credentials.
 Rust reads finished TypeScript recordings in place. For an unfinished game
 without a native copy, a signed-in owner can inspect their own saved board
 and log. A native copy takes precedence, including after expiry or a rewind.
-Starting the service never migrates a game implicitly.
+Starting the service never migrates a game implicitly. Public and
+multi-active servers [check the same eligibility query](server/src/native/matches/import/cli.rs)
+as the converter before admitting traffic. Missing summaries or an eligible
+game without a native copy block startup. Rehearse the
+[cutover](../deploy/check-native.mjs) on a disposable database. Keep writers
+stopped until the conversion and verification complete.
 
 [Release 281 maintenance](../maintenance/release281/README.md) can make
 legacy defaults explicit while TypeScript still serves games. The native
@@ -433,6 +472,10 @@ mandatory additional cost without granting a forfeiture trigger or discount.
 Only printed agendas supply agenda abilities in the score area. Paying a
 Corp trash cost preserves the card's visibility in Archives, including
 when the Corp pays with a random hidden card from HQ.
+[Rez costs](rules/src/corp/rez.rs) reserve distinct cards for a printed
+payment and any mandatory random trash. Carry that obligation through a
+suspended selection. [Remembered passes](rules/src/turn_pass.rs) check
+thresholds derived from the public pool so a stop cannot identify a hidden root.
 
 For [run abilities](rules/src/runner/routes.rs), distinguish whether a
 server satisfies the printed condition from whether a run can start.
@@ -464,7 +507,10 @@ count, including 255. A disabled interface has zero capacity.
 An ability that breaks any number covers the eligible rows in a single
 activation. The browser's conventional quote of 999 for that ability
 expands for larger encounters. The signed targets are still individual
-row identities.
+row identities. A [paid break](rules/src/run/breakers.rs) also belongs
+to a particular encounter. Suspend its interaction state across a nested
+encounter. When the target disappears, end that interaction without
+substituting the next row or repeating a committed payment.
 
 A [forced encounter](rules/src/run/forced.rs) with ice in HQ or R&D
 exposes a temporary face. Use that face for strength, counters and
@@ -513,15 +559,51 @@ counters move. A facedown installation may supply its slot without naming
 the card or exposing a private activation. Receipts, captions and terminal
 results use the same disclosure policy.
 
-Seat boards contain internal handles until the server has joined the
-journal and attached controls. Finish every browser seat view through
-[`board::for_seat`](server/src/native/matches/board.rs), including puzzle
-previews and demonstrations. A retired game uses its read-only replay
-perspective. The Runner sees the known HQ prints in canonical order,
-followed by anonymous backs. The current access and its offers refer
-to the same temporary slot. The [policy observation](rules/src/observation/board.rs)
-applies this rule before any AI or sampler can inspect the hand.
-Keep the owner's real order intact for play and authenticated recovery.
+### Who may see a position
+
+A requested perspective is untrusted input. Check it once at the access
+boundary, then carry the permission with the data. The raw controller,
+journal and database reader remain privileged. Code consuming a rendered
+message, replay or bot input should have no reference to any of them.
+
+Only [account authentication](server/src/native/account.rs) can construct
+a production socket identity. Its claims can be read through a shared
+reference. Recheck the session at the transaction boundary since revocation
+can occur after the handshake. A publisher can ask for a sealed notification
+destined for a seat. It cannot use that request to obtain the player's
+read grant. The [receiving socket](server/src/native/peer.rs) supplies
+the authenticated destination when it opens the notification.
+
+The [timeline](server/src/native/matches/timeline.rs) keeps the signed frame,
+both seat boards, masks and observer histories together. For live delivery
+it also checks the [source of the projection](live/src/manual/save.rs).
+That transaction-local token binds controls, deck order and pointer targets
+to the same game instance and decision. A parallel load or a fork gets a
+different token, even when the two decisions have the same number. Restore
+issues a fresh token after authenticating the recorded step. No token is
+stored or sent to a client.
+
+| Reader | Authority | Failure this prevents |
+| --- | --- | --- |
+| Player | [Player](server/src/native/matches/delivery.rs) binds the authenticated owner to a match and seat. A push uses the same seat for its owner and snapshot. | Selecting another seat, pairing a current grant with a different authenticated frame, or returning a full hand via a paused game |
+| Spectator or moderator | [Watch](server/src/native/matches/spectator.rs) follows current invitation checks. A [moderator](server/src/native/admin.rs) has a separate membership check. | Treating a requested perspective as permission, including after invitation revocation |
+| Replay | [Linked](server/src/native/matches/links.rs) binds link, branch and grant. [Projected](server/src/native/matches/timeline/projection.rs) has a private constructor and carries the audience into [playback](server/src/native/matches/playback/stream.rs). | Joining recordings that share a board orientation but have different permissions |
+| Card and payment receipts | [Disclosure](server/src/native/matches/receipts/disclosure.rs) grants a handle for an event subject separately from its cause and bank. | Linking a public installation back to its previous hand position or revealing a different invocation of the same print |
+| TypeScript import | [Recovery](archive/src/project.rs) exposes only the checkpoint fields needed for conversion. It cannot be serialized as a board. | Sending private recovery references to a viewer or using a masked reference as physical identity |
+
+The [seat renderer](view/src/view/mod.rs) and archive reader share the
+[visibility crate](visibility/src/lib.rs). A Runner board already has
+canonical HQ order, anonymous backs and temporary references when it leaves
+the renderer. Keep the one-way map from this exact board for late controls.
+It covers both the focus card and the signed options that refer to it.
+A public card name does not imply that its position or previous handle
+is public. Keep the original order for the owner and authenticated recovery.
+
+A [hand inspection](rules/src/visibility.rs) also exposes order through its
+menu. Sort eligible faces before issuing actions and observations. Keep
+distinct physical selections internally. [Policy observations](rules/src/observation/board.rs)
+and puzzle demonstrations use the same disclosure rules. They cannot
+reconstruct an opponent's hand by joining cards to an ordered menu.
 
 When observer histories diverge, public links start from the
 references shared by both seats. A [read-only board](server/src/native/matches/perspective/read_only.rs)
@@ -648,6 +730,13 @@ env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-stri
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs
 env -u DATABASE_URL -u TEST_DATABASE_URL ./postgres run node --experimental-strip-types rust/checkAuthor.mjs
 ```
+
+For changes to request admission, database pools, replay scheduling or
+opponent workers, build the matching release `trace7-init` as well. Run the
+[blocked writer regression](PERFORMANCE.md#isolating-a-blocked-writer) and
+[mixed load check](PERFORMANCE.md#replay-reconnect-and-opponent-load).
+Both create private local clusters. Use the [paired socket driver](../bench/socketThroughput/README.md)
+for latency, throughput, CPU and memory measurements across table counts.
 
 The puzzle check also installs a virus, runs R&D, and spends its last
 counter on one row of a newly rezzed sentry. Pass `--browser` to

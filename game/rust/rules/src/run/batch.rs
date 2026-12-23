@@ -370,12 +370,7 @@ impl Batch {
         let Some(r) = g.run.as_ref() else {
             return false;
         };
-        if self.rows.is_empty()
-            || r.phase != Window::EncounterIce
-            || r.ice != Some(self.ice)
-            || r.redirecting.is_some()
-            || !g.piece(self.ice).is_some_and(|p| p.rezzed)
-        {
+        if self.rows.is_empty() || g.interaction_target(self.ice).is_none() {
             return false;
         }
         let limits = g.break_limits(self.source);

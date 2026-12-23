@@ -13,6 +13,10 @@ pub(crate) struct Tags {
 }
 
 impl Tags {
+    pub(crate) fn can_pay_play_cost(physical: u16, rule: &trace7_cards::Definition) -> bool {
+        usize::from(physical) >= rule.additional_tag_cost()
+    }
+
     fn permits(
         requires: Option<trace7_cards::ice::TagRequirement>,
         status: impl FnOnce() -> Self,
@@ -38,6 +42,32 @@ impl Tags {
 }
 
 impl Game {
+    /// A cost needs the full number of physical tokens. An instruction
+    /// that merely removes tags can still resolve as far as possible.
+    pub(crate) fn can_pay_tags(&self, n: u16) -> bool {
+        self.runner.tags >= n
+    }
+
+    pub(crate) fn pay_tags(
+        &mut self,
+        by: crate::Side,
+        n: u16,
+        purpose: Option<crate::TagPurpose>,
+    ) -> crate::Result<()> {
+        if !self.can_pay_tags(n) {
+            return Err("Missing tag");
+        }
+        self.remove_tags_for(by, n, purpose)
+    }
+
+    pub(crate) fn basic_tag_removal(&self) -> Option<i16> {
+        if !self.can_pay_tags(1) {
+            return None;
+        }
+        let price = self.remove_tag_price();
+        (crate::pay::remove_tag(self) >= price).then_some(price)
+    }
+
     pub(crate) fn ice_hit_applies(&self, hit: Hit) -> bool {
         Tags::permits(hit.requires, || self.tag_status())
     }

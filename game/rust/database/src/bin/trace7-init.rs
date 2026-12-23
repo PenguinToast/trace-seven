@@ -1,7 +1,15 @@
 //! Owner-only schema initializer. Never start the game with this login.
-use std::process::ExitCode;
+use std::{
+    io::{self, Write},
+    process::ExitCode,
+};
 
 fn main() -> ExitCode {
+    // Owner-only migration failures can wrap connection details or row data.
+    // Never send a panic payload to the deployment logs.
+    std::panic::set_hook(Box::new(|_| {
+        let _ = writeln!(io::stderr().lock(), "The database initializer panicked.");
+    }));
     if std::env::args_os().len() != 1 {
         eprintln!("Usage: trace7-init (set DATABASE_URL and GAME_RUNTIME_ROLE)");
         return ExitCode::FAILURE;

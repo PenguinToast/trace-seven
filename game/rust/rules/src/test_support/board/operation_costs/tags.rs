@@ -18,6 +18,38 @@ fn informer() -> Board {
 }
 
 #[test]
+fn an_informant_cannot_fund_a_stale_rez_answer_after_the_last_token_was_removed() {
+    let mut b = informer();
+    let source = install(&mut b, "piranhas", "hq");
+    let price = piece(&b, source).id.card().cost.unwrap();
+    b.game.runner.tags = 1;
+    b.game.begin_rez(source, price).unwrap();
+    b.game.settle().unwrap();
+    assert!(b.game.actions().contains(&Action::Answer(false)));
+
+    let mut expired = b.reopen();
+    let balance = expired.game.corp.credits;
+    expired.game.runner.tags = 0;
+    assert!(expired.game.is_tagged());
+    assert!(!expired.game.actions().contains(&Action::Answer(false)));
+    assert!(
+        expired
+            .game
+            .settle_rez(source, price, Action::Answer(false))
+            .is_err()
+    );
+    assert_eq!(expired.game.corp.credits, balance);
+    assert!(!piece(&expired, source).rezzed);
+    expired.game.apply(Action::Answer(true)).unwrap();
+    assert_eq!(expired.game.bad_pub, 1);
+
+    b.game.apply(Action::Answer(false)).unwrap();
+    assert_eq!((b.game.runner.tags, b.game.effective_tags()), (0, 1));
+    assert_eq!(b.game.bad_pub, 0);
+    assert!(piece(&b, source).rezzed);
+}
+
+#[test]
 fn newly_funded_damage_counts_added_tags_without_disclosing_hq() {
     use crate::priority::{Decision, Mode, policy};
     for hidden in ["mindscaping", "hedge_fund"] {
@@ -220,6 +252,17 @@ fn hosted_tags_cannot_pay_for_operations_or_an_install_bonus() {
     for print in ["backroom_machinations", "unleash", "end_of_the_line"] {
         let op = hand(&mut b, print);
         denied(&mut b, op);
+        // A granted play can reach the payment boundary without going
+        // through the ordinary action menu. An unpaid play cannot resolve.
+        let mut stale = b.reopen();
+        let card = stale.game.take(op).unwrap();
+        assert_eq!(
+            stale
+                .game
+                .play_with_costs(card, None, false, crate::Location::Other),
+            Err("Missing tag"),
+        );
+        assert!(stale.game.corp.resolving.is_empty());
         b.game.runner.tags = 1;
         assert!(playable(&b, op), "{print}");
         b.game.runner.tags = 0;

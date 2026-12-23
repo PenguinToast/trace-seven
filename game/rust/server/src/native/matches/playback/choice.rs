@@ -96,7 +96,7 @@ mod tests {
             steps[1].kind = detail.kind().into();
             steps[1].by = Some(actor);
             steps[1].detail = Some(Box::new(detail.clone()));
-            steps[1].view["decision"] = actor.name().into();
+            steps[1].view.test_mut()["decision"] = actor.name().into();
             let tape = reply(
                 "replay",
                 &json!({"formatVersion":3,"perspective":viewer.name()}),

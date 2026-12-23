@@ -44,15 +44,19 @@ impl Writer<'_> {
     }
 
     fn use_owner(&mut self, entry: &JournalEntry, anchor: Option<EventId>) {
-        self.current =
+        let owner =
             anchor.and_then(|id| self.report.links.active.get(&Receipt::Event(id)).copied());
-        if let Some(link) = self.current {
+        if let Some(link) = owner {
             self.report
                 .links
                 .active
                 .insert(Receipt::Event(entry.id), link);
         }
-        self.action = self.disclosure(entry).action(self.g);
+        self.current = owner.map(|link| Emission {
+            entry: entry.id,
+            link,
+            activation: self.disclosure(entry).activation(),
+        });
     }
 
     pub(in crate::native::matches) fn expire_run_credits(&mut self, entry: &JournalEntry) {

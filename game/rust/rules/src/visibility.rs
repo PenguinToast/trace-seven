@@ -2,6 +2,29 @@
 //! Shared by the board renderer, causal history and opponent observation.
 use crate::{Game, Kind, Piece, PrintId, Side, definition, run};
 
+/// Hand disclosures grant a multiset of prints. Neither the original
+/// positions nor the order in which the owner acquired them is public.
+pub fn hand_order(id: PrintId) -> &'static str {
+    id.name()
+}
+
+pub(crate) fn hand_prints(cards: impl Iterator<Item = PrintId>) -> Vec<PrintId> {
+    let mut ids: Vec<_> = cards.collect();
+    ids.sort_unstable_by_key(|&id| hand_order(id));
+    ids
+}
+
+/// Sort only the authorized choices. The engine still needs stable
+/// physical targets to resolve duplicate prints independently.
+pub(crate) fn hand_choices<'a>(cards: impl Iterator<Item = &'a Piece>) -> Vec<crate::Action> {
+    let mut picks: Vec<_> = cards.map(|p| (hand_order(p.id), p.uid)).collect();
+    picks.sort_unstable();
+    picks
+        .into_iter()
+        .map(|(_, uid)| crate::Action::Select(uid))
+        .collect()
+}
+
 /// Face-up, installed and known rezzed are different visibility grants.
 /// In particular, the non-owner cannot identify a card via a strength field.
 #[derive(Clone, Copy, PartialEq, Eq)]

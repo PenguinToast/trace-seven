@@ -71,8 +71,21 @@ fn access_alias(
         // physical-copy matcher will still require the original handle.
         return Ok(false);
     }
+    // These are the only aliases emitted by mask_central_access. In HQ
+    // the Runner must actually see that specific temporary slot. A
+    // different live handle in the focus is never an alias.
+    if alias != "access"
+        && !alias
+            .strip_prefix("seen-")
+            .and_then(|slot| slot.parse::<usize>().ok())
+            .and_then(|slot| board["corp"]["hand"].get(slot))
+            .is_some_and(|row| row["uid"] == alias && row["id"] == print)
+    {
+        return Err(Error::Unsupported);
+    }
     // A public focus discloses the selected print, but cannot distinguish
-    // two copies with the same title. Verify the engine's physical link.
+    // two copies with the same title. Require the live row itself. A
+    // snapshot can share its uid while having a distinct table key.
     let key = image
         .get("root")
         .and_then(|root| root.get("accessing"))
@@ -83,8 +96,9 @@ fn access_alias(
         .get("pieces")
         .and_then(|pieces| pieces.get(key))
         .ok_or(Error::Invalid)?;
-    if piece.get("id").and_then(|v| v.as_str()) != Some(print)
-        || piece.get("uid").and_then(|v| v.as_str()).unwrap_or(key) != uid
+    if key != uid
+        || piece.get("id").and_then(|v| v.as_str()) != Some(print)
+        || piece.get("uid").is_some()
     {
         return Err(Error::Unsupported);
     }
@@ -1606,6 +1620,24 @@ mod tests {
         assert!(access_alias(&board, &image, "hedge_fund", "seen-0", "second").unwrap());
         assert!(!access_alias(&board, &image, "hedge_fund", "seen-1", "second").unwrap());
         assert!(access_alias(&board, &image, "hedge_fund", "seen-0", "first").is_err());
+        let snapshot = serde_json::from_value(json!({
+            "root": {"accessing": {"piece":"second@1"}},
+            "pieces": {
+                "second": {"id":"hedge_fund"},
+                "second@1": {"id":"hedge_fund","uid":"second"}
+            }
+        }))
+        .unwrap();
+        assert!(access_alias(&board, &snapshot, "hedge_fund", "seen-0", "second").is_err());
+        let mut wrong = board.clone();
+        wrong["focus"]["uid"] = "first".into();
+        assert!(access_alias(&wrong, &image, "hedge_fund", "first", "second").is_err());
+        wrong["focus"]["uid"] = "access".into();
+        wrong["accessing"]["from"] = "rd".into();
+        wrong["corp"]["hand"] = json!([]);
+        assert!(access_alias(&wrong, &image, "hedge_fund", "access", "second").unwrap());
+        wrong["focus"]["uid"] = "seen-0".into();
+        assert!(access_alias(&wrong, &image, "hedge_fund", "seen-0", "second").is_err());
         board["decision"] = "corp".into();
         assert!(!access_alias(&board, &image, "hedge_fund", "seen-0", "second").unwrap());
     }

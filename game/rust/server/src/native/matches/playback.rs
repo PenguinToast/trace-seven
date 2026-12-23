@@ -11,7 +11,7 @@ mod stream;
 mod tape;
 pub(super) use stream::Stream;
 
-use super::perspective::RecordingPrints;
+use super::{board::Projected, grants::View, perspective::RecordingPrints};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -23,7 +23,7 @@ pub(super) struct Step {
     pub at: Option<u64>,
     pub label: String,
     pub message: Option<Value>,
-    pub view: Value,
+    pub view: Projected,
     pub kind: String,
     pub by: Option<Side>,
     pub group: Option<Group>,
@@ -348,12 +348,72 @@ impl Group {
 
 type Board = Map<String, Value>;
 
-// Both the legacy verifier and the native checkpoint adapter emit compact,
-// pre-authorized positions. This is deliberately separate from a live menu.
+/// A compact board and the grant that selected its contents. A public log,
+/// a Runner recording and a full replay can all face the Runner. Neither
+/// the orientation nor the presence of a deck order proves the audience.
+/// Keep the proof private to the stream. It is never included in a tape.
+pub(super) struct Recorded {
+    grant: View,
+    value: Value,
+}
+
+impl Recorded {
+    pub(super) fn as_value(&self) -> &Value {
+        &self.value
+    }
+
+    /// The archive reader authenticates the position and applies its own
+    /// schema and disclosure masks. Bind the audience at projection, before
+    /// any of the caller's replay metadata is attached.
+    pub(super) fn archived(
+        step: &trace7_archive::Position,
+        authorized: &super::legacy::Projection,
+    ) -> Result<Self, String> {
+        use super::legacy::viewer;
+        let (actor, grant) = authorized.audience();
+        let value = match grant {
+            View::Seat(side) => step.project(viewer(side)),
+            View::Full => step.full_replay(viewer(actor)),
+            View::Public => return Err(super::ARCHIVE.into()),
+        }
+        .map_err(|err| match err {
+            trace7_archive::Error::MissingPerspective => "This recording lacks that perspective",
+            _ => super::ARCHIVE,
+        })?;
+        Ok(Self { grant, value })
+    }
+
+    pub(super) fn watch(self, actor: Side, grant: View) -> Result<Value, String> {
+        if self.grant != grant
+            || !(grant == View::Seat(actor) || grant == View::Full)
+            || self.value["side"] != actor.name()
+        {
+            return Err(super::ARCHIVE.into());
+        }
+        let mut view = self.value;
+        messages::expand(&mut view)?;
+        Ok(view)
+    }
+}
+
+pub(super) fn recorded(view: Projected) -> Result<Recorded, String> {
+    Ok(Recorded {
+        grant: view.grant(),
+        value: compact_fields(view.into_value())?,
+    })
+}
+
+// Isolated caption, field and delta tests use synthetic board fragments
+// which do not have a seat. They cannot be passed to a production stream.
+#[cfg(test)]
+pub(super) fn compact(view: Value) -> Result<Value, String> {
+    compact_fields(view)
+}
+
 pub(super) struct Position {
     pub rev: i32,
     pub at: Option<u64>,
-    pub view: Value,
+    pub view: Recorded,
     pub movement: Value,
     pub label: String,
 }
@@ -379,12 +439,15 @@ fn integer(value: &Value) -> Result<i64, String> {
         .ok_or_else(|| INVALID.into())
 }
 
-fn seat(value: &Value) -> Result<&'static str, String> {
+fn side(value: &Value) -> Result<Side, String> {
     match value.as_str() {
-        Some("corp") => Ok("corp"),
-        Some("runner") => Ok("runner"),
+        Some("corp") => Ok(Side::Corp),
+        Some("runner") => Ok(Side::Runner),
         _ => Err(INCOMPLETE.into()),
     }
+}
+fn seat(value: &Value) -> Result<&'static str, String> {
+    Ok(side(value)?.name())
 }
 
 pub(super) const EXPIRED: &str = "The recording expired. The result is still in Match history.";
@@ -460,7 +523,11 @@ pub(super) fn projection_range(
 
 #[cfg(test)]
 fn reply(op: &str, frame: &Value, brief: &Value, steps: Vec<Step>) -> Result<Value, String> {
-    let mut stream = Stream::new(op, frame, brief)?;
+    let mut stream = if op == "adminReplay" {
+        Stream::granted(op, frame, brief, side(&brief["side"])?, View::Full)?
+    } else {
+        Stream::new(op, frame, brief)?
+    };
     for step in steps {
         stream.push(step)?;
     }
@@ -535,7 +602,7 @@ pub(super) fn populate_log(view: &mut Value) {
 
 // Match engine/playbackBoard.ts for native browser projections. Opt in to
 // visible fields. A future live control cannot expand the archive by default.
-pub(super) fn compact(mut view: Value) -> Result<Value, String> {
+fn compact_fields(mut view: Value) -> Result<Value, String> {
     let drawn = view["winner"] == "draw";
     if drawn != (view["winCondition"] == "simultaneousPoints")
         || drawn && (view["phase"] != "finished" || !view["agendaWin"].is_null())
@@ -726,9 +793,8 @@ fn log(frame: &Value, steps: Vec<Position>, mut prints: RecordingPrints) -> Resu
         .skip(context)
         .take(PAGE_SIZE + start - context)
     {
-        let Position {
-            rev, at, mut view, ..
-        } = position;
+        let Position { rev, at, view, .. } = position;
+        let mut view = view.value;
         let current = view.as_object_mut().ok_or(INCOMPLETE)?;
         current.remove("choices");
         current.remove("decklist");
@@ -805,6 +871,15 @@ mod tests {
     use super::*;
 
     pub(super) fn recording(side: &str) -> (Value, Vec<Step>) {
+        let actor = match side {
+            "runner" => Side::Runner,
+            "corp" => Side::Corp,
+            _ => panic!("invalid fixture seat"),
+        };
+        recording_for(side, View::Seat(actor))
+    }
+
+    fn recording_for(side: &str, grant: View) -> (Value, Vec<Step>) {
         // 2 and 3 were discarded by an earlier rewind. Both surviving
         // decisions have the same public caption, but distinct timestamps.
         let opening = json!({
@@ -827,7 +902,7 @@ mod tests {
                     at: Some(100),
                     label: String::new(),
                     message: None,
-                    view: opening,
+                    view: Projected::for_test(grant, opening),
                     kind: String::new(),
                     by: None,
                     group: None,
@@ -838,7 +913,7 @@ mod tests {
                     at: Some(101),
                     label: "Draw".into(),
                     message: None,
-                    view: first,
+                    view: Projected::for_test(grant, first),
                     kind: "draw".into(),
                     by: Some(Side::Runner),
                     group: None,
@@ -849,7 +924,7 @@ mod tests {
                     at: Some(104),
                     label: "hidden choice".into(),
                     message: None,
-                    view: last,
+                    view: Projected::for_test(grant, last),
                     kind: "select".into(),
                     by: Some(Side::Runner),
                     group: None,
@@ -857,6 +932,42 @@ mod tests {
                 },
             ],
         )
+    }
+
+    #[test]
+    fn same_orientation_does_not_authorize_another_audiences_history() {
+        let runner = Side::Runner;
+        let frame = json!({"details":true,"branch":1,"revision":0});
+        let audiences = [View::Seat(runner), View::Public, View::Full];
+        for grant in audiences {
+            for source in audiences {
+                if grant == source {
+                    continue;
+                }
+                // No deck order or distinguishing metadata. Public and
+                // full projections can legitimately face the same player.
+                let (brief, mut other) = recording_for("runner", source);
+                let mut stream = Stream::granted("log", &frame, &brief, runner, grant).unwrap();
+                let step = other.remove(0);
+                assert!(stream.push(step.clone()).is_err());
+                let position = Position {
+                    rev: 0,
+                    at: step.at,
+                    view: recorded(step.view).unwrap(),
+                    movement: json!({"kind":"opening"}),
+                    label: String::new(),
+                };
+                assert!(stream.position(position).is_err());
+                // Neither attempt advances the stream's authenticated head.
+                stream
+                    .push(recording_for("runner", grant).1.remove(0))
+                    .unwrap();
+                assert_eq!(
+                    stream.finish().unwrap()["steps"].as_array().unwrap().len(),
+                    1
+                );
+            }
+        }
     }
 
     #[test]
@@ -973,7 +1084,7 @@ mod tests {
         let (brief, mut steps) = recording("runner");
         steps[1].kind = order.kind().into();
         steps[1].group = Some(order);
-        steps[1].view["decision"] = "corp".into();
+        steps[1].view.test_mut()["decision"] = "corp".into();
         steps[2].kind = "cancel-order".into();
         let tape = reply(
             "replay",
@@ -998,11 +1109,11 @@ mod tests {
     #[test]
     fn empty_event_windows_round_trip_without_dating_hidden_moves() {
         let (brief, mut steps) = recording("corp");
-        steps[0].view["events"] = json!([]);
-        steps[0].view["eventCount"] = json!(0);
+        steps[0].view.test_mut()["events"] = json!([]);
+        steps[0].view.test_mut()["eventCount"] = json!(0);
         steps[1].view = steps[0].view.clone();
-        steps[2].view["events"] = json!([]);
-        steps[2].view["eventCount"] = json!(0);
+        steps[2].view.test_mut()["events"] = json!([]);
+        steps[2].view.test_mut()["eventCount"] = json!(0);
         let frame = json!({"formatVersion":3,"perspective":"corp"});
         let tape = reply("replay", &frame, &brief, steps).unwrap();
         let quiet = &tape["steps"][1];
@@ -1019,15 +1130,15 @@ mod tests {
         let initial = json!({"kind":"reveal","eventId":"opening","at":1});
         let result = json!({"kind":"toHand","eventId":"result","at":2,
             "revealEvent":"opening","ownerEvent":"opening","cause":{"kind":"event","event":"opening"}});
-        steps[1].view["eventCount"] = 1.into();
-        steps[1].view["events"] = json!([initial]);
-        steps[2].view["eventCount"] = 2.into();
-        steps[2].view["events"] = json!([initial, result]);
-        steps[2].view["resources"] = json!([{"transactionId":"debit-a","bankUid":"bank-a","fundingEvent":"result",
+        steps[1].view.test_mut()["eventCount"] = 1.into();
+        steps[1].view.test_mut()["events"] = json!([initial]);
+        steps[2].view.test_mut()["eventCount"] = 2.into();
+        steps[2].view.test_mut()["events"] = json!([initial, result]);
+        steps[2].view.test_mut()["resources"] = json!([{"transactionId":"debit-a","bankUid":"bank-a","fundingEvent":"result",
                 "cause":{"kind":"card","playEvent":"opening"}},
                 {"transactionId":"debit-b","bankUid":"bank-b","fundingEvent":"result",
                 "cause":{"kind":"card","playEvent":"opening"}}]);
-        steps[2].view["boardReceipts"] = json!([{"event":"result","kind":"move"}]);
+        steps[2].view.test_mut()["boardReceipts"] = json!([{"event":"result","kind":"move"}]);
 
         let cursor = json!({"details":true,"branch":1,"revision":4,"after":1});
         let page = reply("log", &cursor, &brief, steps.clone()).unwrap();
@@ -1110,7 +1221,7 @@ mod tests {
 
     #[test]
     fn report_cursors_use_authorized_branch_and_skip_preferences() {
-        let (mut brief, mut steps) = recording("runner");
+        let (mut brief, mut steps) = recording_for("runner", View::Full);
         let frame =
             json!({"formatVersion":3,"admin":true,"perspective":"omni","reportedRevision":0});
         assert!(reply("replay", &frame, &brief, steps.clone()).is_err());
@@ -1156,13 +1267,14 @@ mod tests {
 
     #[test]
     fn spectator_logs_never_include_draw_order_even_with_full_visibility() {
-        let (mut brief, mut steps) = recording("runner");
-        steps[0].view["corp"]["deckOrder"] = json!(["hedge_fund"]);
-        steps[0].view["runner"]["hand"] = json!([{"id":"sure_gamble","uid":"card"}]);
+        let (mut brief, mut steps) = recording_for("runner", View::Full);
+        steps[0].view.test_mut()["corp"]["deckOrder"] = json!(["hedge_fund"]);
+        steps[0].view.test_mut()["runner"]["hand"] = json!([{"id":"sure_gamble","uid":"card"}]);
         let frame = json!({"details":true,"branch":1,"revision":4,"spectatorPerspective":"omni"});
         assert!(reply("log", &frame, &brief, steps.clone()).is_err());
         brief["spectatorPerspective"] = "omni".into();
-        let mut stream = Stream::new("log", &frame, &brief).unwrap();
+        assert!(reply("log", &frame, &brief, steps.clone()).is_err());
+        let mut stream = Stream::granted("log", &frame, &brief, Side::Runner, View::Full).unwrap();
         let pins = json!({"hedge_fund":"01110","sure_gamble":"01050"});
         stream.prints = RecordingPrints::new([Some(&pins), None]);
         for step in steps {
@@ -1199,8 +1311,8 @@ mod tests {
                 "replay",
                 frame,
                 brief,
-                consent.actor().name(),
-                selected.name(),
+                super::super::lifecycle::live_side(consent.actor()),
+                selected,
             )?;
             for step in steps {
                 stream.push(step)?;
@@ -1224,6 +1336,8 @@ mod tests {
         frame["perspective"] = "omni".into();
         brief["shared"] = true.into();
         assert!(replay(&frame, &brief, consent(&[Runner]), steps.clone()).is_err());
+        assert!(replay(&frame, &brief, consent(&[Corp, Runner]), steps).is_err());
+        let (_, steps) = recording_for("corp", View::Full);
         let tape = replay(&frame, &brief, consent(&[Corp, Runner]), steps.clone()).unwrap();
         assert_eq!(tape["steps"][2]["move"]["actor"], "runner");
         assert!(tape.to_string().contains("hidden choice"));

@@ -10,6 +10,7 @@ use super::{
     ARCHIVE, Command, Decision, Frame, ManualMatch, Match, Point, Provenance, Result, SIDES, Side,
     Timing, board,
 };
+use crate::native::spans::Span;
 use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -162,8 +163,10 @@ fn payment_guard(game: &ManualMatch) -> Option<PaymentGuard> {
     })
 }
 
-fn boards(game: &ManualMatch) -> [Value; 2] {
-    SIDES.map(|s| board::view(game, s))
+fn boards(game: &ManualMatch) -> ([Value; 2], trace7_archive::CentralAliases) {
+    let (runner, aliases) =
+        trace7_live::manual::view::seat_board(game.trusted_game(), Side::Runner, None).into_parts();
+    ([board::view(game, Side::Corp), runner], aliases)
 }
 
 impl Point {
@@ -252,7 +255,7 @@ impl Match {
         {
             return Err(ARCHIVE.into());
         }
-        let views = boards(game);
+        let (views, aliases) = Span::PROJECT.sync(|| boards(game));
         let activity = game.trusted_game().activity();
         let mut events = Events::capture(game);
         let seek = previous
@@ -285,13 +288,14 @@ impl Match {
                 .try_with(|limit| binding.save_periodic_step(game, &facts, base, *limit))
                 .unwrap_or_else(|_| save())
         };
-        let (bytes, frame) = save().map_err(|e| e.to_string())?;
-        tx.execute(
-            "INSERT INTO native_steps(id,rev,parent,frame) VALUES($1,$2,$3,$4)",
-            &[&self.id, &self.head, &parent, &bytes],
-        )
-        .await
-        .map_err(database)?;
+        let (bytes, frame) = Span::ENCODE.sync_result(save).map_err(|e| e.to_string())?;
+        Span::SAVE
+            .run(tx.execute(
+                "INSERT INTO native_steps(id,rev,parent,frame) VALUES($1,$2,$3,$4)",
+                &[&self.id, &self.head, &parent, &bytes],
+            ))
+            .await
+            .map_err(database)?;
         let progress = Progress::record(
             previous.and_then(|(prior, _)| prior.progress),
             game.trusted_game(),
@@ -300,6 +304,7 @@ impl Match {
         cache::remember(self, &frame, base, progress);
         let observers = facts.seek.observers;
         let mut point = Point {
+            source: game.projection_source(),
             progress,
             review: None,
             memory: facts.memory,
@@ -314,6 +319,7 @@ impl Match {
             timing,
             decision,
             views,
+            aliases,
         };
         point.project(game, events, observers);
         Ok(point)
@@ -397,7 +403,7 @@ impl Match {
             }
             _ => return Err(ARCHIVE.into()),
         };
-        let views = boards(&game);
+        let (views, aliases) = boards(&game);
         let activity = facts.activity.unwrap_or_default();
         let mut events = Events::derive(&game, &activity);
         if let Some((before, _)) = prior {
@@ -406,6 +412,7 @@ impl Match {
         let seek = cached.map_or(facts.seek, |(_, parent)| Offsets::after(parent));
         seek.apply(&mut events);
         let mut point = Point {
+            source: game.projection_source(),
             progress: None,
             review: None,
             memory: facts.memory,
@@ -420,6 +427,7 @@ impl Match {
             at: facts.at,
             decision,
             views,
+            aliases,
         };
         point.project(&game, events, seek.observers);
         Ok((game, point))
@@ -436,15 +444,15 @@ impl Match {
         tx: &Transaction<'_>,
         head: i32,
     ) -> std::result::Result<Vec<(i32, i32)>, BranchError> {
-        let rows = tx
-            .query(
+        let rows = Span::TIMELINE
+            .run(tx.query(
                 "WITH RECURSIVE path(rev,parent) AS (
             SELECT rev,parent FROM native_steps WHERE id=$1 AND rev=$2
             UNION ALL SELECT s.rev,s.parent FROM native_steps s JOIN path p ON s.rev=p.parent
               WHERE s.id=$1 AND p.parent>=0 AND p.parent<p.rev)
             SELECT rev,parent FROM path ORDER BY rev",
                 &[&self.id, &head],
-            )
+            ))
             .await?;
         let path: Vec<(i32, i32)> = rows
             .into_iter()
@@ -466,33 +474,42 @@ impl Match {
     ) -> std::result::Result<(), BranchError> {
         let mut base: Option<Frame> = None;
         let mut index = 0;
+        let mut slice = crate::native::archive::Slice::start();
         for chunk in path.chunks(256) {
             let ids: Vec<i32> = chunk.iter().map(|p| p.0).collect();
             let params: [&(dyn ToSql + Sync); 3] =
                 [&self.id, &ids, &(Frame::MAX_ENCODED_BYTES as i32)];
-            let rows = tx
-                .query_raw(
+            let rows = Span::REPLAY
+                .run(tx.query_raw(
                     "SELECT rev,parent,frame FROM native_steps
                  WHERE id=$1 AND rev=ANY($2) AND octet_length(frame)<=$3 ORDER BY rev",
                     params,
-                )
+                ))
                 .await?;
             tokio::pin!(rows);
-            while let Some(row) = rows.try_next().await? {
-                let frame = self
-                    .open(&row, base.as_ref())
-                    .map_err(BranchError::Invalid)?;
-                let parent = base.as_ref().map(Frame::step);
-                if frame.parent() != parent
-                    || path.get(index)
-                        != Some(&(frame.step() as i32, parent.map_or(-1, |s| s as i32)))
-                {
-                    return Err(BranchError::Invalid(ARCHIVE.into()));
-                }
-                visit(index, frame.clone(), base.as_ref()).map_err(BranchError::Invalid)?;
-                base = Some(frame);
-                index += 1;
-            }
+            // The server streams each page. Expansion includes waiting for
+            // successive rows and verifying their parent links.
+            Span::EXPAND
+                .run(async {
+                    while let Some(row) = rows.try_next().await? {
+                        let frame = self
+                            .open(&row, base.as_ref())
+                            .map_err(BranchError::Invalid)?;
+                        let parent = base.as_ref().map(Frame::step);
+                        if frame.parent() != parent
+                            || path.get(index)
+                                != Some(&(frame.step() as i32, parent.map_or(-1, |s| s as i32)))
+                        {
+                            return Err(BranchError::Invalid(ARCHIVE.into()));
+                        }
+                        visit(index, frame.clone(), base.as_ref()).map_err(BranchError::Invalid)?;
+                        base = Some(frame);
+                        index += 1;
+                        slice.checkpoint().await;
+                    }
+                    Ok::<(), BranchError>(())
+                })
+                .await?;
         }
         if index != path.len() {
             return Err(BranchError::Invalid(ARCHIVE.into()));
@@ -531,6 +548,7 @@ impl Match {
             .map_err(database)?;
         tokio::pin!(rows);
         let mut base: Option<Frame> = None;
+        let mut slice = crate::native::archive::Slice::start();
         while let Some(row) = rows.try_next().await.map_err(database)? {
             let frame = self.open(&row, base.as_ref())?;
             if let Some(prior) = &base
@@ -549,6 +567,7 @@ impl Match {
                 });
             }
             base = Some(frame);
+            slice.checkpoint().await;
         }
         Err(ARCHIVE.into())
     }
@@ -573,7 +592,8 @@ impl Match {
         tx: &Transaction<'_>,
     ) -> Result<(ManualMatch, Point)> {
         use trace7_live::manual::Failure;
-        let cache::Pair { frame, parent, .. } = self.load_pair(tx, self.head).await?;
+        let cache::Pair { frame, parent, .. } =
+            Span::REPLAY.run(self.load_pair(tx, self.head)).await?;
         let retired = match self.binding(self.head).resume_step::<Facts>(&frame) {
             Err(Failure::Unsupported) => true,
             Ok((game, facts)) => facts.payment.is_some() && facts.payment != payment_guard(&game),
@@ -600,7 +620,8 @@ impl Match {
         let Some(vote) = &self.rewind else {
             return Ok(None);
         };
-        let cache::Pair { frame, parent, .. } = self.load_pair(tx, vote.first).await?;
+        let cache::Pair { frame, parent, .. } =
+            Span::REPLAY.run(self.load_pair(tx, vote.first)).await?;
         let base = parent
             .as_ref()
             .filter(|p| p.step() as i32 == vote.to)
@@ -618,7 +639,7 @@ impl Match {
         tx: &(impl GenericClient + Sync),
         rev: i32,
     ) -> Result<Point> {
-        let cache::Pair { frame, parent, .. } = self.load_pair(tx, rev).await?;
+        let cache::Pair { frame, parent, .. } = Span::REPLAY.run(self.load_pair(tx, rev)).await?;
         let (_, point) = self.read(frame, parent.as_ref(), None, Mode::Playback)?;
         Ok(point)
     }
@@ -652,9 +673,10 @@ impl Match {
             progress,
         } = match cached {
             Some(pair) => pair,
-            None => self.load_pair(tx, rev).await?,
+            None => Span::REPLAY.run(self.load_pair(tx, rev)).await?,
         };
-        let (mut game, mut point) = self.read(frame, parent.as_ref(), None, Mode::Resume)?;
+        let (mut game, mut point) =
+            Span::RECOVER.sync_result(|| self.read(frame, parent.as_ref(), None, Mode::Resume))?;
         point.progress = progress;
         if use_cache && !warm {
             cache::remember(self, &point.frame, parent.as_ref(), progress);

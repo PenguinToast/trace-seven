@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use trace7_archive::{Error, Node, Position, Runtime, Viewer, digest};
+use trace7_archive::{Error, Node, Position, Recovery, Runtime, Viewer, digest};
 use trace7_chance::{Chance, Piles};
 
 type Result<T> = std::result::Result<T, Error>;
@@ -30,7 +30,7 @@ pub struct Checkpoint<'a> {
     pub next_uid: u64,
     pub root: &'a Node,
     pub runtime: Runtime<'a>,
-    #[cfg(feature = "manual")]
+    #[cfg(feature = "checkpoint")]
     pub(crate) position: &'a Position,
     deal: &'a str,
     random_index: u64,
@@ -65,21 +65,13 @@ impl<'a> Checkpoint<'a> {
         let piece = |id: &str| runtime.pieces.get(id).ok_or(Error::Invalid);
         let corp = position.recovery(Viewer::Corp)?;
         let runner = position.recovery(Viewer::Runner)?;
-        let player = |seat: &str, board: &serde_json::Value| -> Result<Player<'a>> {
+        let player = |board: &Recovery| -> Result<Player<'a>> {
+            let seat = board.seat();
             let saved = root.get(seat).ok_or(Error::Invalid)?;
-            let view = &board[seat];
-            let visible = |key: &str| view[key].as_i64().ok_or(Error::Invalid);
-            let visible_count =
-                |key: &str| view[key].as_i64().filter(|&n| n >= 0).ok_or(Error::Invalid);
             let pile = |zone: &str| -> Result<Vec<&'a Node>> {
                 let data = saved.get(zone).ok_or(Error::Invalid)?;
-                if data.as_str() == Some("board") && matches!(zone, "scored" | "discard" | "hand") {
-                    view[zone]
-                        .as_array()
-                        .ok_or(Error::Invalid)?
-                        .iter()
-                        .map(|v| piece(v["uid"].as_str().ok_or(Error::Invalid)?))
-                        .collect()
+                if data.as_str() == Some("board") {
+                    board.pile(zone)?.map(|uid| piece(uid?)).collect()
                 } else {
                     data.as_array()
                         .ok_or(Error::Invalid)?
@@ -89,7 +81,7 @@ impl<'a> Checkpoint<'a> {
                 }
             };
             let deck = pile("deck")?;
-            if visible_count("deck")? != deck.len() as i64 {
+            if board.balance("deck")? != deck.len() as i64 {
                 return Err(Error::Invalid);
             }
             Ok(Player {
@@ -106,37 +98,37 @@ impl<'a> Checkpoint<'a> {
                 scored: pile("scored")?,
                 discard: pile("discard")?,
                 other: pile("other")?,
-                credits: visible("credits")?,
-                clicks: visible("clicks")?,
-                points: visible("points")?,
+                credits: board.balance("credits")?,
+                clicks: board.balance("clicks")?,
+                points: board.balance("points")?,
                 core: count(saved, "core")? as i64,
                 extra_points: saved
                     .get("extraPoints")
                     .and_then(Node::as_i64)
                     .ok_or(Error::Invalid)?,
                 tags: if seat == "runner" {
-                    visible_count("tags")?
+                    board.balance("tags")?
                 } else {
                     0
                 },
                 bad_publicity: if seat == "corp" {
-                    visible_count("badPub")?
+                    board.balance("badPub")?
                 } else {
                     0
                 },
             })
         };
         Ok(Self {
-            decision: corp["decision"].as_str().map(str::to_owned),
-            phase: (if corp["decision"] == "runner" {
+            decision: corp.decision().map(str::to_owned),
+            phase: (if corp.decision() == Some("runner") {
                 &runner
             } else {
                 &corp
-            })["phase"]
-                .as_str()
-                .map(str::to_owned),
-            corp: player("corp", &corp)?,
-            runner: player("runner", &runner)?,
+            })
+            .phase()
+            .map(str::to_owned),
+            corp: player(&corp)?,
+            runner: player(&runner)?,
             generation: count(root, "generation")?,
             next_uid: count(root, "uidIndex")?,
             random_index: count(root, "randomIndex")?,
@@ -146,7 +138,7 @@ impl<'a> Checkpoint<'a> {
                 .ok_or(Error::Invalid)?,
             root,
             runtime,
-            #[cfg(feature = "manual")]
+            #[cfg(feature = "checkpoint")]
             position,
         })
     }

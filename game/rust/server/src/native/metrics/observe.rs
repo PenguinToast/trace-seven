@@ -16,13 +16,8 @@ struct Context {
 tokio::task_local! { static CURRENT: Context; }
 tokio::task_local! { static READ_PARENT: usize; }
 
-/// Keep each child scoped to the future that issued the read. Concurrent
-/// archive requests never borrow one another's transaction or timing.
-pub(in crate::native) async fn read_span<T, E>(
-    name: Label,
-    task: impl Future<Output = Result<T, E>>,
-) -> Result<T, E> {
-    let index = CURRENT
+fn begin(name: Label) -> Option<usize> {
+    CURRENT
         .try_with(|ctx| {
             ctx.metrics.traces.as_ref()?;
             ctx.details
@@ -30,13 +25,88 @@ pub(in crate::native) async fn read_span<T, E>(
                 .begin(name, READ_PARENT.try_with(|p| *p).ok())
         })
         .ok()
-        .flatten();
-    let Some(index) = index else {
-        return task.await;
+        .flatten()
+}
+
+/// Keep each child scoped to the future that issued the read. Concurrent
+/// archive requests never borrow one another's transaction or timing.
+pub(in crate::native) async fn read_span<T, E>(
+    name: Label,
+    task: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
+    let lock = (name == crate::native::spans::Span::LOCK.label()).then(Instant::now);
+    // A transaction may own an entire saved position. Pin it once.
+    // Scoping a borrowed future avoids copying that position into
+    // another task-local future on the worker stack.
+    let task = std::pin::pin!(task);
+    let result = match begin(name) {
+        Some(index) => {
+            let result = READ_PARENT.scope(index, task).await;
+            CURRENT.with(|ctx| ctx.details.borrow_mut().finish(index, result.is_err()));
+            result
+        }
+        None => task.await,
     };
-    let result = READ_PARENT.scope(index, task).await;
-    CURRENT.with(|ctx| ctx.details.borrow_mut().finish(index, result.is_err()));
+    if let Some(at) = lock {
+        let duration = at.elapsed().as_secs_f64();
+        let _ = CURRENT.try_with(|ctx| {
+            if ctx.metrics.endpoint.is_some() {
+                ctx.metrics
+                    .data
+                    .lock()
+                    .unwrap()
+                    .contention
+                    .locks
+                    .entry([])
+                    .or_default()
+                    .record(super::LATENCY, duration);
+            }
+        });
+    }
     result
+}
+
+pub(in crate::native) fn sync<T>(name: Label, work: impl FnOnce() -> T) -> T {
+    sync_checked(name, work, |_| false)
+}
+
+pub(in crate::native) fn sync_result<T, E>(
+    name: Label,
+    work: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    sync_checked(name, work, Result::is_err)
+}
+
+fn sync_checked<T>(name: Label, work: impl FnOnce() -> T, failed: impl FnOnce(&T) -> bool) -> T {
+    let Some(index) = begin(name) else {
+        return work();
+    };
+    let result = READ_PARENT.sync_scope(index, work);
+    CURRENT.with(|ctx| ctx.details.borrow_mut().finish(index, failed(&result)));
+    result
+}
+
+pub(in crate::native) fn annotate(change: impl FnOnce(&mut Details)) {
+    let _ = CURRENT.try_with(|ctx| {
+        if ctx.metrics.traces.is_some() {
+            change(&mut ctx.details.borrow_mut())
+        }
+    });
+}
+
+#[track_caller]
+pub(in crate::native) fn failure(fault: crate::diagnostic::Fault) {
+    let site = std::panic::Location::caller();
+    let mut traced = false;
+    annotate(|details| {
+        traced = true;
+        details
+            .diagnostic
+            .get_or_insert_with(|| crate::diagnostic::Diagnostic::capture_at(fault, site));
+    });
+    if !traced {
+        crate::diagnostic::untraced(fault);
+    }
 }
 
 pub(in crate::native) async fn operation<T, E>(
@@ -99,7 +169,13 @@ pub(super) fn sample(name: Label, at: Instant, error: bool, record: impl FnOnce(
             );
         }
         if ctx.metrics.traces.is_some() {
-            ctx.details.borrow_mut().step(name, at, elapsed, error);
+            ctx.details.borrow_mut().step(
+                name,
+                at,
+                elapsed,
+                error,
+                READ_PARENT.try_with(|p| *p).ok(),
+            );
         }
     });
 }
@@ -116,19 +192,14 @@ pub(in crate::native) fn retry() {
     let _ = CURRENT.try_with(|ctx| ctx.details.borrow_mut().retry = true);
 }
 
+#[track_caller]
 pub(in crate::native) fn database_failure(error: &tokio_postgres::Error) {
+    failure(crate::diagnostic::Fault::Database);
     // Never retain a raw server-supplied diagnostic, query, detail or SQLSTATE.
     let _ = CURRENT.try_with(|ctx| {
         let mut details = ctx.details.borrow_mut();
         details.database_failure = true;
-        details.sql_state = match error.code().map(|code| code.code()) {
-            Some("P0001") => Some("P0001"),
-            Some("23505") => Some("23505"),
-            Some("40001") => Some("40001"),
-            Some("40P01") => Some("40P01"),
-            Some("57014") => Some("57014"),
-            _ => None,
-        };
+        details.sql_state = trace7_database::native::diagnostic_code(error);
     });
 }
 

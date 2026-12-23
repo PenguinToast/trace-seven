@@ -77,9 +77,9 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
                     json!({"kind":"effect","type":"board"}),
                 );
                 for (card, host) in [(a.card, b.host), (b.card, a.host)] {
-                    let mut detail = json!({"kind":"move","uid":w.uid(card)});
+                    let mut detail = json!({"kind":"move","uid":w.subject_uid(entry, card)});
                     if let Some(host) = host {
-                        detail["host"] = w.uid(host).into();
+                        detail["host"] = w.subject_uid(entry, host).into();
                     }
                     w.detail(detail);
                 }
@@ -92,7 +92,7 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
                         "args":{"server":site(&a.server),"server2":site(&b.server)}})
                 };
                 w.record(entry, row("ice",Some(*side),attributed(msg,source)),
-                    json!({"kind":"iceSwap","side":side,"first":w.uid(a.card),"second":w.uid(b.card)}));
+                    json!({"kind":"iceSwap","side":side,"first":w.subject_uid(entry, a.card),"second":w.subject_uid(entry, b.card)}));
             }
         }
         Fact::SetAside { side, ids, batch } => {
@@ -148,8 +148,8 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
             if discard && side == Side::Runner {
                 event["id"] = card.print.name().into();
             }
-            if w.has_view(side) {
-                event["handUid"] = w.uid(*card).into();
+            if let Some(uid) = w.hand_uid(entry) {
+                event["handUid"] = uid.into();
             }
             w.silent(entry, event);
         }
@@ -161,8 +161,8 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
         } => {
             let side = card.print.card().side;
             let mut event = named(json!({"side":side}), source);
-            if w.has_view(side) {
-                event["handUid"] = w.uid(*card).into();
+            if let Some(uid) = w.hand_uid(entry) {
+                event["handUid"] = uid.into();
             }
             if *revealed {
                 event["revealed"] = true.into();
@@ -207,7 +207,7 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
         } => {
             let side = card.print.card().side;
             let mut event = named(
-                json!({"kind":"return","side":side,"uid":w.uid(*card),
+                json!({"kind":"return","side":side,"uid":w.subject_uid(entry, *card),
                     "destination":if hand.is_some() { "hand" } else { "deck" }}),
                 source,
             );
@@ -224,8 +224,8 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
             if swap && !private && !w.public_swap(*card) {
                 return;
             }
-            if private && let Some(hand) = hand {
-                event["handUid"] = w.uid(*hand).into();
+            if let Some(uid) = w.hand_uid(entry) {
+                event["handUid"] = uid.into();
             }
             let known = *public || private;
             if known {

@@ -20,7 +20,7 @@ fn visible(view: &Value) -> bool {
 }
 
 impl Match {
-    pub(super) fn paused_from(&self) -> Option<i32> {
+    pub(in crate::native::matches) fn paused_from(&self) -> Option<i32> {
         let played = self.option("opponentMove");
         if self.winner.is_some()
             || self.option("opponentSteps") != true
@@ -32,7 +32,13 @@ impl Match {
         i32::try_from(played["from"].as_i64()?).ok()
     }
 
-    pub(super) fn pace(&mut self, actor: Side, preference: bool, previous: &Point, next: &Point) {
+    pub(in crate::native::matches) fn pace(
+        &mut self,
+        actor: Side,
+        preference: bool,
+        previous: &Point,
+        next: &Point,
+    ) {
         if self.option("room").is_string() {
             return;
         }

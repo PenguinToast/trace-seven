@@ -14,9 +14,10 @@ pub mod timing;
 mod wire;
 
 pub use history::{MatchHistory, Position, Viewer};
+pub use project::Recovery;
 pub use reader::{Error, digest};
 pub use runtime::Runtime;
-pub use seat::mask_central_access;
+pub use seat::{CentralAliases, mask_central_access};
 pub use state::Node;
 
 /// Browser board facts shared by authenticated recordings and live observers.

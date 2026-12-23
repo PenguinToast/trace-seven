@@ -50,7 +50,7 @@ fn keep(board: &Value, connection: &Value) -> Value {
 }
 
 async fn login(db: &Client, node: &Node, pilot: &Peer) -> Socket {
-    let mut identity = pilot.identity.clone();
+    let identity = &pilot.identity;
     let token = secret().unwrap();
     db.execute(
         "INSERT INTO sessions(token,owner,expires) VALUES($1,$2,now()+interval '1 hour')",
@@ -58,7 +58,7 @@ async fn login(db: &Client, node: &Node, pilot: &Peer) -> Socket {
     )
     .await
     .unwrap();
-    identity.session = Some(token);
+    let identity = Identity::fixture(identity.owner.clone(), identity.user.clone(), Some(token));
     node.join(identity).socket().await
 }
 

@@ -579,7 +579,7 @@ async fn a_one_step_corruption_cannot_disclose_the_mandatory_draw_even_after_it_
         let position = m.historical_point(&db, rev).await.unwrap();
         let parent = m.historical_point(&db, position.parent).await.unwrap();
         let binding = m.binding(rev);
-        let (mut game, facts) = binding.read_step::<Value>(&position.frame).unwrap();
+        let (mut game, facts) = binding.read_step::<Value>(position.test_frame()).unwrap();
         let mut state = game.trusted_game().clone();
         // Construct an alternative position with real disclosure rights,
         // as if this Runner had already accessed the mandatory draw.
@@ -607,7 +607,7 @@ async fn a_one_step_corruption_cannot_disclose_the_mandatory_draw_even_after_it_
             .collect::<Vec<_>>();
         assert_eq!(shown, [&last["id"]]);
         let (changed, _) = binding
-            .save_step(&game, &facts, Some(&parent.frame))
+            .save_step(&game, &facts, Some(parent.test_frame()))
             .unwrap();
         let original = stored(&db, &s, rev).await;
         replace(&db, &s, rev, &changed).await;

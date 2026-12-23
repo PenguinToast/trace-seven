@@ -1,6 +1,7 @@
 //! Drafts and immutable publications. A recording depends on its action menu.
 //! Never advance its timing or pool without replaying every branch.
 use super::*;
+use crate::native::spans::Span;
 use serde_json::json;
 
 const INVALID_PUZZLE: &str = "Invalid puzzle";
@@ -220,12 +221,13 @@ async fn create(tx: &Transaction<'_>, owner: &str, p: &Value) -> Result<String, 
     }
     let puzzle = normalized(p)?;
     validate(&puzzle, None)?;
-    tx.query_one(
-        "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':drafts'), hashtext($1))",
-        &[&owner],
-    )
-    .await
-    .map_err(db_error)?;
+    Span::LOCK
+        .run(tx.query_one(
+            "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':drafts'), hashtext($1))",
+            &[&owner],
+        ))
+        .await
+        .map_err(db_error)?;
     let row = tx
         .query_opt(
             "INSERT INTO puzzle_drafts(id,owner,definition)
@@ -268,13 +270,13 @@ pub(super) async fn write(
         });
     }
     let id = identifier(&p["draft"]).ok_or(INVALID)?;
-    let row = tx
-        .query_opt(
+    let row = Span::LOCK
+        .run(tx.query_opt(
             "SELECT definition,revision,edition,link_key,
              (edition IS NOT NULL AND published IS NOT DISTINCT FROM definition) AS current_edition
              FROM puzzle_drafts WHERE id=$1 AND owner=$2 FOR UPDATE",
             &[&id, owner],
-        )
+        ))
         .await
         .map_err(db_error)?
         .ok_or(MISSING)?;

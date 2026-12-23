@@ -25,7 +25,7 @@ impl Game {
     pub(crate) fn inspect_hand(&mut self, side: Side, owner: Side) {
         self.disclose();
         if self.activity.is_some() {
-            let ids = self.player(owner).hand.iter().map(|p| p.id).collect();
+            let ids = crate::visibility::hand_prints(self.player(owner).hand.iter().map(|p| p.id));
             self.record_reminder(Occurrence::InspectHand { side, owner, ids });
         }
     }

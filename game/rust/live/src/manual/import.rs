@@ -4,7 +4,7 @@
 use super::ManualMatch;
 use crate::{Checkpoint, Error};
 use serde_json::Value;
-use trace7_archive::{Node, Position};
+use trace7_archive::{Node, Position, Viewer};
 use trace7_rules::Phase;
 
 mod allocation;
@@ -44,16 +44,26 @@ pub fn catalog(root: &Node, published: Option<u8>) -> Result<u8> {
 pub fn candidates(
     game: &ManualMatch,
     parent: &Position,
-    mut played: Value,
     cp: &Checkpoint<'_>,
 ) -> Result<Vec<ManualMatch>> {
-    single::normalize_access(parent, &mut played, game)?;
-    let playback = &played;
-    if playback["actor"] != game.trusted_game().side.name() {
+    // The typed seat at the parent selects the private command. A caller
+    // cannot substitute another move whose visible result happens to fit
+    // this checkpoint, or use an alias from a sibling of a rewind.
+    if parent.revision() != cp.position.parent() {
         return Err(Error::Invalid);
     }
-    funding::recover(game, playback, cp, |start| {
-        decode(start, parent, playback, cp)
+    let seat = game.trusted_game().side;
+    let mut played = cp.position.visible_move(if seat.is_corp() {
+        Viewer::Corp
+    } else {
+        Viewer::Runner
+    })?;
+    if played["actor"] != seat.name() {
+        return Err(Error::Invalid);
+    }
+    single::normalize_access(parent, &mut played, game)?;
+    funding::recover(game, &played, cp, |start| {
+        decode(start, parent, &played, cp)
     })
 }
 

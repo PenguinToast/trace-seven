@@ -1,24 +1,16 @@
 //! A recorded pair has stable, location-based slots. The caller authorizes
 //! the requested perspective before reading either private annotation.
-use super::{ManualMatch, SIDES};
+use super::SIDES;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use trace7_live::manual::card;
 
 const INVALID: &str = "Invalid recorded board";
 
-/// Called only after full-view authorization. Neither seat annotation
-/// contains deck order, so take the sequence from this exact checkpoint.
-pub(super) fn reveal_decks(game: &ManualMatch, view: &mut Value) {
-    for side in SIDES {
-        view[side.name()]["deckOrder"] = game
-            .trusted_game()
-            .player(side)
-            .deck
-            .iter()
-            .map(|p| Value::from(card(p.id).id.as_str()))
-            .collect();
-    }
+#[cfg(test)]
+pub(super) fn reveal_decks(game: &super::ManualMatch, view: &mut Value) {
+    let mut issued = super::timeline::Projected::for_test(super::grants::View::Full, view.take());
+    issued.full_decks_for_test(game);
+    *view = issued.into_value();
 }
 
 /// Printing pins were checked against the player's deck when they readied.
@@ -362,12 +354,7 @@ pub(super) fn with_history(
     }
     let full = match perspective {
         "corp" | "runner" => {
-            let (side, source) = if perspective == "corp" {
-                (super::Side::Corp, corp)
-            } else {
-                (super::Side::Runner, runner)
-            };
-            let mut seat = source.clone();
+            let mut seat = if perspective == "corp" { corp } else { runner }.clone();
             seat["actions"] = json!([]);
             // Following a seat, even with both players' permission, does
             // not grant access to its uncommitted or interrupted answer.
@@ -375,7 +362,7 @@ pub(super) fn with_history(
             fields.remove("earlyChoice");
             fields.remove("movementChoice");
             fields.remove("interchangeable");
-            return Ok(super::board::for_seat(side, seat));
+            return Ok(seat);
         }
         "public" => false,
         "omni" => true,
@@ -552,6 +539,9 @@ mod tests {
         });
         let mut runner = corp.clone();
         runner["side"] = "runner".into();
+        // The renderer anonymizes central access before the two seats
+        // reach playback. The owner's physical reference stays in Corp.
+        runner["corp"]["hand"][0]["uid"] = "seen-0".into();
         runner["servers"][0]["root"][0] =
             json!({"uid":"remote1.root.0","seenId":"secret-root","counters":{"advancement":2}});
         runner["runner"]["hand"][0]["id"] = "secret-grip".into();
@@ -605,9 +595,9 @@ mod tests {
         }
         assert_eq!(omni["servers"], views[0]["servers"]);
         assert_eq!(project(&views, "corp").unwrap(), views[0]);
-        let mut runner = views[1].clone();
-        runner["corp"]["hand"][0]["uid"] = "seen-0".into();
-        assert_eq!(project(&views, "runner").unwrap(), runner);
+        let runner = project(&views, "runner").unwrap();
+        assert_eq!(runner, views[1]);
+        assert!(!runner.to_string().contains("corp.hand.0"));
     }
 
     #[test]

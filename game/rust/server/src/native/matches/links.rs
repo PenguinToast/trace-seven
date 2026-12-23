@@ -85,6 +85,14 @@ impl Match {
     }
 }
 
+/// Minted only after validating the branch's link, consent and guest scope.
+pub(super) struct Linked<'a>(&'a Match, Side, super::grants::View);
+impl<'a> Linked<'a> {
+    pub(super) fn parts(self) -> (&'a Match, Side, super::grants::View) {
+        (self.0, self.1, self.2)
+    }
+}
+
 async fn linked(tx: &Transaction<'_>, signed_in: bool, id: &str, p: &Value) -> Result<Value> {
     let key = identifier(&p["key"]).ok_or(CLOSED)?;
     let row = tx
@@ -125,7 +133,7 @@ async fn linked(tx: &Transaction<'_>, signed_in: bool, id: &str, p: &Value) -> R
             request[key] = v.clone();
         }
     }
-    m.read_recording(tx, side, "replay", &request, view).await
+    Linked(&m, side, view).replay(tx, &request).await
 }
 
 pub(super) async fn handle(
@@ -150,10 +158,10 @@ pub(super) async fn handle(
     let (game, point) = m.position(tx, m.head).await?;
     m.check_recording()?;
     m.persist(tx).await?;
-    let mut update = m.publish(&game, &point, value, false);
+    let mut update = m.publish(&game, &point, value, false)?;
     if already == m.replay_revealed {
         update.private = true;
-        update.notifications.retain(|n| matches!(n, crate::native::delivery::Notice::Seat {owner,..} if *owner == who.owner));
+        update.notifications.retain(|n| matches!(n, crate::native::delivery::Notice::Seat(seat) if seat.accepts(&who.owner, who.user.is_some())));
     }
     Ok(update)
 }

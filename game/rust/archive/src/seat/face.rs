@@ -131,20 +131,25 @@ pub fn filter_run(run: &mut Value) -> Result<Option<&mut Value>, Error> {
                 _ => false,
             });
     }
-    if let Some(replacement) = run.get_mut("replacement") {
-        let fields = replacement.as_object_mut().ok_or(Error::Invalid)?;
-        fields.retain(|k, v| match k.as_str() {
-            "server" | "target" => v.is_string(),
-            "total" => v.is_number(),
-            "source" => true,
-            _ => false,
-        });
-        if let Some(source) = fields.get_mut("source") {
-            source
-                .as_object_mut()
-                .ok_or(Error::Invalid)?
-                .retain(|k, v| matches!(k.as_str(), "uid" | "id") && v.is_string());
-        }
+    if let Some(value) = run.get_mut("replacement") {
+        replacement(value)?;
     }
     Ok(run.get_mut("temporaryIce"))
+}
+
+pub(super) fn replacement(value: &mut Value) -> Result<(), Error> {
+    let fields = value.as_object_mut().ok_or(Error::Invalid)?;
+    fields.retain(|k, v| match k.as_str() {
+        "server" | "target" => v.is_string(),
+        "total" => v.is_number(),
+        "source" => true,
+        _ => false,
+    });
+    if let Some(source) = fields.get_mut("source") {
+        source
+            .as_object_mut()
+            .ok_or(Error::Invalid)?
+            .retain(|k, v| matches!(k.as_str(), "uid" | "id") && v.is_string());
+    }
+    Ok(())
 }

@@ -24,6 +24,8 @@ async fn collect(
         if headers.starts_with("post /v1/metrics ") {
             assert!(headers.contains("content-type: application/x-protobuf"));
             metrics.extend_from_slice(&body);
+            sink::reply(&mut stream, 200, "").await;
+            continue;
         } else {
             assert!(headers.starts_with("post /custom/traces "));
             assert!(headers.contains("content-type: application/json"));
@@ -109,6 +111,16 @@ fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
         "2xx",
         "trace7_websocket_connections",
         "trace7_websocket_queue_wait_seconds",
+        "trace7_queue_waiting",
+        "trace7_queue_busy_seconds_total",
+        "trace7_queue_errors_total",
+        "trace7_pool_waiting",
+        "trace7_pool_in_use",
+        "trace7_pool_acquire_seconds",
+        "trace7_pool_wait_seconds",
+        "trace7_admission_wait_seconds",
+        "trace7_database_lock_seconds",
+        "trace7_database_connect_seconds",
         "trace7_websocket_command_duration_seconds",
         "trace7_websocket_operation_duration_seconds",
         "playSpeed",
@@ -139,9 +151,10 @@ fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
         IP,
         "WITH RECURSIVE",
         "pg_stat_activity",
+        "pg_stat_get_activity",
+        "pg_backend_pid",
+        "pg_postmaster_start_time",
         "unknown_match_0123456789",
-        "exception.message",
-        "exception.stacktrace",
         "user_id",
         "match_id",
     ]) {
@@ -199,12 +212,37 @@ fn verify(metrics: &[u8], traces: &[Value], private: &[&str]) {
     let solo = find("solo", "ok");
     assert_eq!(attrs(solo)["slow_commit"], "1");
     assert_eq!(attrs(solo)["write_result"], "committed");
-    let commit = child(&spans, solo, "db.commit");
+    let tx = child(&spans, solo, "db.transaction");
+    child(&spans, solo, "db.pool_wait");
+    let auth = child(&spans, tx, "ws.authorize");
+    child(&spans, auth, "db.lock");
+    child(&spans, tx, "ws.dispatch");
+    child(&spans, solo, "ws.publish");
+    child(&spans, solo, "ws.reply");
+    let commit = child(&spans, tx, "db.commit");
     assert!(time(commit, "endTimeUnixNano") - time(commit, "startTimeUnixNano") > 100_000_000);
+    let probe = attrs(commit);
+    assert_eq!(probe["commit_probe"], "active");
+    assert_eq!(probe["wait_event_type"], "Timeout");
+    assert_eq!(probe["wait_event"], "PgSleep");
+    for field in ["server_us", "probe_elapsed_us", "probe_lag_us"] {
+        let us = probe[field].as_str().unwrap().parse::<u64>().unwrap();
+        assert!(us > 0 || field == "probe_lag_us");
+    }
     let failure = attrs(find("move", "error"));
     assert_eq!(failure["error_type"], "database");
     assert_eq!(failure["write_result"], "rolled_back");
     assert_eq!(failure["exception.code"], "P0001");
+    assert_eq!(failure["exception.type"], "DatabaseError");
+    assert_eq!(failure["exception.message"], "Database operation failed");
+    for row in &spans {
+        let detail = attrs(row);
+        if detail.get("exception.message").is_some() || detail.get("exception.stacktrace").is_some()
+        {
+            assert_eq!(row["status"]["code"], 2);
+            assert!(row.get("parentSpanId").is_none());
+        }
+    }
     assert_eq!(attrs(find("log", "rejected"))["rejection"], "stale_log");
     let absent = attrs(find("watch", "rejected"));
     assert_eq!(absent["rejection"], "table_unavailable");
@@ -270,7 +308,9 @@ async fn command_stream(db: Client, mut left: Node) {
     let (listener, m) = sink::sink().await;
     let (stop, finish) = tokio::sync::oneshot::channel();
     let collected = tokio::spawn(collect(listener, finish));
-    Arc::get_mut(&mut left.0).unwrap().telemetry = Some(m.clone());
+    let state = Arc::get_mut(&mut left.0).unwrap();
+    state.bind_metrics(&m);
+    state.telemetry = Some(m.clone());
     let worker = m.start();
     let api = Local::new(left, true);
     let (_, headers) = api

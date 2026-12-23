@@ -16,7 +16,9 @@ pub(in crate::native) use tests::earned::GuestAward;
 #[cfg(all(test, feature = "native-push"))]
 pub(super) use tests::logout;
 
-use super::{Identity, Reply, Request, outbound};
+use super::{Reply, Request, outbound};
+#[cfg(feature = "native-metrics")]
+use crate::native::metrics::capture;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
@@ -24,6 +26,38 @@ use sha2::{Digest, Sha256};
 use std::{ops::DerefMut, time::Duration};
 use tokio_postgres::{Client, GenericClient, Row, Transaction, types::Type};
 use trace7_database::auth::{Probe, Snapshot, snapshot};
+
+/// Only a checked handshake can mint a socket identity. Claims can be
+/// borrowed by dispatch, grants and routing, never replaced or serialized.
+/// The transaction still needs to revalidate the session on every use.
+#[derive(Clone)]
+pub(super) struct Identity(Claims);
+
+#[derive(Clone)]
+pub(super) struct Claims {
+    pub(super) owner: String,
+    pub(super) user: Option<String>,
+    pub(super) session: Option<String>,
+}
+
+impl std::ops::Deref for Identity {
+    type Target = Claims;
+
+    fn deref(&self) -> &Claims {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+impl Identity {
+    pub(super) fn fixture(owner: String, user: Option<String>, session: Option<String>) -> Self {
+        Self(Claims {
+            owner,
+            user,
+            session,
+        })
+    }
+}
 
 const CHANGED: &str = "Session changed. Reconnect to continue.";
 const SIGN_IN: Failure = Failure(401, "Your session changed. Sign in again.");
@@ -36,7 +70,12 @@ struct Failure(u16, &'static str);
 type Result<T> = std::result::Result<T, Failure>;
 
 impl From<tokio_postgres::Error> for Failure {
-    fn from(_: tokio_postgres::Error) -> Self {
+    #[track_caller]
+    fn from(_error: tokio_postgres::Error) -> Self {
+        #[cfg(feature = "native-metrics")]
+        capture::database_failure(&_error);
+        #[cfg(not(feature = "native-metrics"))]
+        crate::diagnostic::untraced(crate::diagnostic::Fault::Database);
         // PostgreSQL details may contain private data, including password hashes.
         INTERNAL
     }
@@ -78,6 +117,8 @@ fn guest_owner(req: &Request, body: &Value) -> Option<String> {
 }
 
 async fn claimed(db: &(impl GenericClient + Sync), owner: &str) -> Result<bool> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("db.guest");
     Ok(db
         .query_typed_opt(
             "SELECT 1 FROM accounts WHERE owner=$1",
@@ -122,11 +163,11 @@ pub async fn hello(
         if !matches_identity(frame, &owner, &username) {
             return Err(CHANGED);
         }
-        return Ok(Identity {
+        return Ok(Identity(Claims {
             owner,
             user: Some(username),
             session: req.client.access.session.clone(),
-        });
+        }));
     }
     if !frame["user"].is_null() || frame.get("accountId").is_some() {
         return Err(CHANGED);
@@ -139,11 +180,11 @@ pub async fn hello(
     if claimed(db, &owner).await.map_err(|_| CHANGED)? {
         return Err("Sign in to recover this seat.");
     }
-    Ok(Identity {
+    Ok(Identity(Claims {
         owner,
         user: None,
         session: None,
-    })
+    }))
 }
 
 /// An unavailable credential store must fail closed without claiming the
@@ -322,6 +363,8 @@ impl Account {
 }
 
 async fn active(db: &impl GenericClient, req: &Request) -> Result<Option<(Account, bool)>> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("db.session");
     let Some(session) = &req.client.access.session else {
         return Ok(None);
     };
@@ -341,6 +384,8 @@ async fn require(db: &impl GenericClient, req: &Request, body: &Value) -> Result
 }
 
 async fn lock(tx: &Transaction<'_>, owner: &str) -> Result<()> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("db.lock");
     tx.query_typed_one(
         "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':account:' || $1, 0))",
         &[(&owner, Type::TEXT)],
@@ -352,6 +397,8 @@ async fn lock(tx: &Transaction<'_>, owner: &str) -> Result<()> {
 // Match clusterEvents.ts. The digest keeps schema names out of identifiers.
 // PostgreSQL only delivers the notification after the transaction commits.
 async fn notify(tx: &Transaction<'_>, topic: &str, message: &str) -> Result<()> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("db.notify");
     tx.query_typed_one(
         "SELECT pg_notify('netrunner_' || $1 || '_' ||
           left(encode(sha256(convert_to(current_schema()::text,'UTF8')),'hex'),40), $2)",
@@ -390,6 +437,8 @@ async fn get(db: &mut Client, req: &Request) -> Result<Reply> {
     let refresh = parameter(&req.url, b"refresh");
     let passive = parameter(&req.url, b"passive");
     if refresh && let Some(session) = req.client.access.session.as_deref() {
+        #[cfg(feature = "native-metrics")]
+        let _timing = capture::step("db.refresh");
         match snapshot(db, Probe::Identity { session, passive }).await? {
             Snapshot::SignedIn { user, account_id } => {
                 return Ok(reply(200, json!({"user":user,"accountId":account_id})));
@@ -404,6 +453,8 @@ async fn get(db: &mut Client, req: &Request) -> Result<Reply> {
     if let Some((account, true)) = &signed
         && !passive
     {
+        #[cfg(feature = "native-metrics")]
+        let transaction = capture::step("db.transaction");
         let tx = db.transaction().await?;
         lock(&tx, &account.owner).await?;
         renewed = tx.execute(
@@ -418,7 +469,11 @@ async fn get(db: &mut Client, req: &Request) -> Result<Reply> {
         }
         // Another visit, logout or rename may have acquired the lock first.
         signed = active(&tx, req).await?;
+        #[cfg(feature = "native-metrics")]
+        let commit = transaction.child("db.commit");
         tx.commit().await?;
+        #[cfg(feature = "native-metrics")]
+        drop((commit, transaction));
     }
     let Some((account, _)) = signed else {
         if refresh {
@@ -507,6 +562,8 @@ async fn handle(
     if rename.is_some() {
         credentials::limit(db, &format!("rename:{owner}"), 10).await?;
     }
+    #[cfg(feature = "native-metrics")]
+    let transaction = capture::step("db.transaction");
     let tx = db.transaction().await?;
     lock(&tx, &owner).await?;
     let account = require(&tx, req, &data).await?;
@@ -517,9 +574,15 @@ async fn handle(
         let response = if let Some(name) = rename {
             seats::rename(&tx, account, name).await?
         } else {
+            #[cfg(feature = "native-metrics")]
+            let _timing = capture::step("auth.profile");
             profile::save(&tx, &account, &data, public(req)).await?
         };
+        #[cfg(feature = "native-metrics")]
+        let commit = transaction.child("db.commit");
         tx.commit().await?;
+        #[cfg(feature = "native-metrics")]
+        drop((commit, transaction));
         return Ok(response);
     }
     if operation == "logout-all" {
@@ -533,7 +596,11 @@ async fn handle(
         .await?;
     }
     sessions_changed(&tx, &owner).await?;
+    #[cfg(feature = "native-metrics")]
+    let commit = transaction.child("db.commit");
     tx.commit().await?;
+    #[cfg(feature = "native-metrics")]
+    drop((commit, transaction));
     let mut response = signed_out(db, req).await?;
     response.changed = Some(owner);
     set_cookie(req, &mut response, session_name(req), "", 0);

@@ -20,14 +20,16 @@ impl Offer {
         // Opposing central cards have no persistent handles. Only a
         // previously seen HQ card or the actual access can acquire an
         // observation-local alias when the whole menu is projected.
-        if board.seat == Side::Runner
-            && p.id.card().side == Side::Corp
-            && (board.g.corp.hand.iter().any(|q| q.uid == uid)
-                && !board.hand_visible(Side::Corp)(p)
-                || board.g.corp.deck.iter().any(|q| q.uid == uid))
-            && run::viewed_access(board.g, board.seat).is_none_or(|q| q.uid != uid)
-        {
-            return;
+        if p.id.card().side != board.seat {
+            let owner = board.g.player(p.id.card().side);
+            let hand = owner.hand.iter().any(|q| q.uid == uid);
+            if (hand || owner.deck.iter().any(|q| q.uid == uid))
+                && !(board.seat == Side::Runner
+                    && (hand && board.hand_visible(Side::Corp)(p)
+                        || run::viewed_access(board.g, board.seat).is_some_and(|q| q.uid == uid)))
+            {
+                return;
+            }
         }
         self.card = Some(board.g.handle(p));
         if board.visible(p, Zone::Hand) {

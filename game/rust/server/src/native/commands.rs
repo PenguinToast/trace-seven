@@ -1,5 +1,6 @@
 //! Validate the envelope before dispatch. The account, mutation and receipt
 //! live in one transaction. Only committed updates reach subscriptions.
+use super::spans::Span;
 use super::{Identity, State, Update, account, admin, matches, puzzles, receipts, reports, rooms};
 use matches::opponent::{Choice, Mode, Offer};
 use serde_json::Value;
@@ -9,6 +10,7 @@ use tokio_postgres::{IsolationLevel, Transaction};
 
 #[derive(Debug)]
 pub(super) enum Error {
+    Internal,
     Message(String),
     Unavailable,
     Expired,
@@ -16,8 +18,12 @@ pub(super) enum Error {
 pub(super) type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    pub(super) const INTERNAL_MESSAGE: &str =
+        "Could not apply this decision. Reopen the saved board.";
+    #[track_caller]
     pub(super) fn internal() -> Self {
-        Self::Message("Could not apply this decision. Reopen the saved board.".into())
+        super::spans::command_failure();
+        Self::Internal
     }
 }
 impl From<account::Unavailable> for Error {
@@ -26,13 +32,13 @@ impl From<account::Unavailable> for Error {
     }
 }
 impl From<tokio_postgres::Error> for Error {
+    #[track_caller]
     fn from(error: tokio_postgres::Error) -> Self {
-        #[cfg(feature = "native-metrics")]
-        super::metrics::observe::database_failure(&error);
+        super::spans::database_failure(&error);
         if trace7_database::native::connection_lost(&error) {
             Self::Unavailable
         } else {
-            Self::internal()
+            Self::Internal
         }
     }
 }
@@ -49,8 +55,16 @@ pub(super) struct Client<'a> {
     pub network: &'a str,
     pub disconnected: &'a AtomicBool,
     pub in_lobby: bool,
+    pub watching: Option<&'a str>,
     pub following: Option<&'a Value>,
     pub waiting: Option<&'a str>,
+}
+
+impl<'a> Client<'a> {
+    pub(super) fn spectator(&self, p: &Value) -> Option<&'a Value> {
+        self.following
+            .filter(|s| s["admin"] != true && s["match"] == p["match"])
+    }
 }
 
 pub(super) fn identifier(value: &Value) -> Option<&str> {
@@ -133,6 +147,12 @@ pub(super) async fn read_snapshot(
     op: &str,
     p: &Value,
 ) -> Result<Update> {
+    let _archive = super::archive::Admission::enter(state, op)
+        .await
+        .map_err(|_| Error::Unavailable)?;
+    if client.disconnected.load(Ordering::Acquire) {
+        return Err(Error::Expired);
+    }
     let mut db = state
         .games
         .acquire()
@@ -145,19 +165,18 @@ pub(super) async fn read_snapshot(
             .isolation_level(IsolationLevel::RepeatableRead)
             .start()
             .await?;
-        if !account::valid(&tx, client.identity).await? {
+        if !Span::AUTHORIZE
+            .run(account::valid(&tx, client.identity))
+            .await?
+        {
             return Err(Error::Expired);
         }
         let dispatch = handle(&tx, client, op, p, false);
-        #[cfg(feature = "native-metrics")]
-        let dispatch = super::metrics::observe::read_span("ws.dispatch", dispatch);
-        let update = dispatch.await?;
-        tx.commit().await?;
+        let update = Span::DISPATCH.run(dispatch).await?;
+        Span::COMMIT.run(tx.commit()).await?;
         Ok(update)
     };
-    #[cfg(feature = "native-metrics")]
-    let read = super::metrics::observe::read_span("db.transaction", read);
-    let mut update = read.await?;
+    let mut update = Span::TRANSACTION.run(Box::pin(read)).await?;
     // A profile edit may have committed after the repeatable-read snapshot.
     state.portraits.attach(&*db, &mut update).await?;
     if !account::valid(&*db, client.identity).await? {
@@ -239,10 +258,7 @@ async fn execute(
                 .map_err(Error::Message)
         }
         "spectatorLog" => {
-            let subscription = client
-                .following
-                .filter(|s| s["admin"] != true && s["match"] == p["match"])
-                .ok_or("Open the live board first")?;
+            let subscription = client.spectator(p).ok_or("Open the live board first")?;
             matches::spectator::log(tx, client.identity, p, subscription)
                 .await
                 .map(|value| Update {
@@ -261,8 +277,7 @@ async fn execute(
             .map_err(Error::Message),
         "spectatorChat" => {
             let subscription = client
-                .following
-                .filter(|s| s["admin"] != true && s["match"] == p["match"])
+                .spectator(p)
                 .ok_or("Spectator chat is unavailable.")?;
             matches::spectator::chat(tx, client.identity, p, subscription)
                 .await
@@ -272,17 +287,51 @@ async fn execute(
     }
 }
 
-async fn authorize_write(tx: &Transaction<'_>, who: &Identity) -> Result<()> {
-    tx.query_one("SELECT pg_advisory_xact_lock_shared(hashtextextended(current_schema() || ':account:' || $1,0))",&[&who.owner]).await?;
+/// Obtain the writer identity in the existing lock query, only on traced
+/// servers. The observer never sees the owner key or raw command.
+struct Writer {
+    #[cfg(feature = "native-metrics")]
+    target: Option<(i32, std::time::SystemTime)>,
+}
+
+async fn authorize_write(tx: &Transaction<'_>, who: &Identity, _state: &State) -> Result<Writer> {
+    const LOCK: &str = "SELECT pg_advisory_xact_lock_shared(hashtextextended(current_schema() || ':account:' || $1,0))";
+    #[cfg(feature = "native-metrics")]
+    let query = if _state.telemetry.as_ref().is_some_and(|m| m.tracing()) {
+        static TRACED: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+            format!("{LOCK}, pg_catalog.pg_backend_pid(), pg_catalog.pg_postmaster_start_time()")
+        });
+        TRACED.as_str()
+    } else {
+        LOCK
+    };
+    #[cfg(not(feature = "native-metrics"))]
+    let query = LOCK;
+    let _row = Span::LOCK.run(tx.query_one(query, &[&who.owner])).await?;
     if !account::valid(tx, who).await? {
         return Err(Error::Expired);
     }
-    Ok(())
+    Ok(Writer {
+        #[cfg(feature = "native-metrics")]
+        target: if _row.len() == 3 {
+            _row.try_get(1).ok().zip(_row.try_get(2).ok())
+        } else {
+            None
+        },
+    })
 }
 
-async fn commit(tx: Transaction<'_>) -> Result<()> {
+async fn commit(tx: Transaction<'_>, _writer: Writer, _state: &State) -> Result<()> {
     #[cfg(feature = "native-metrics")]
     let started = super::metrics::observe::start();
+    #[cfg(feature = "native-metrics")]
+    let result = match (&_state.telemetry, _writer.target, started) {
+        (Some(metrics), Some(writer), Some(start)) => {
+            metrics.commit(&_state.games, tx, writer, start).await
+        }
+        _ => tx.commit().await,
+    };
+    #[cfg(not(feature = "native-metrics"))]
     let result = tx.commit().await;
     #[cfg(feature = "native-metrics")]
     super::metrics::observe::commit(started, result.is_err());
@@ -315,7 +364,10 @@ async fn prepare_opponent(
             .isolation_level(IsolationLevel::RepeatableRead)
             .start()
             .await?;
-        if !account::valid(&tx, client.identity).await? {
+        if !Span::AUTHORIZE
+            .run(account::valid(&tx, client.identity))
+            .await?
+        {
             return Err(Error::Expired);
         }
         let offer = Offer::read(&tx, client.identity, id, revision, mode)
@@ -351,13 +403,16 @@ pub(super) async fn opponent(
         else {
             return Ok(None);
         };
+        let _admitted = state.admit_opponent(&choice).await;
         let mut db = state
             .games
             .acquire()
             .await
             .map_err(|_| Error::Unavailable)?;
         let tx = db.transaction().await?;
-        authorize_write(&tx, client.identity).await?;
+        let writer = Span::AUTHORIZE
+            .run(authorize_write(&tx, client.identity, state))
+            .await?;
         if client.disconnected.load(Ordering::Acquire) {
             return Err(Error::Expired);
         }
@@ -366,7 +421,7 @@ pub(super) async fn opponent(
             .await
             .map_err(Error::Message)?
         else {
-            tx.rollback().await?;
+            Span::ROLLBACK.run(tx.rollback()).await?;
             continue;
         };
         if client.disconnected.load(Ordering::Acquire)
@@ -375,9 +430,9 @@ pub(super) async fn opponent(
             return Err(Error::Expired);
         }
         if let Some(cluster) = &state.cluster {
-            cluster.publish(&tx, &update).await?;
+            Span::NOTIFY.run(cluster.publish(&tx, &update)).await?;
         }
-        commit(tx).await?;
+        commit(tx, writer, state).await?;
         return Ok(Some(update));
     }
     Ok(None)
@@ -475,27 +530,62 @@ pub(super) async fn dispatch(
     } else {
         None
     };
+    let choice = planned
+        .as_ref()
+        .and_then(|plan| plan.as_ref().ok()?.as_ref());
+    let _admitted = state.admit_write(&client, op, p, choice).await;
     let mut db = state
         .games
         .acquire()
         .await
         .map_err(|_| Error::Unavailable)?;
+    // Bind the receipt to the original frame, outside the database transaction.
+    let receipt = ReceiptKey {
+        id,
+        hash: format!("{:x}", Sha256::digest(data)),
+    };
+    // Keep the writer (including its suspended AI decision) out of the
+    // socket and tracing futures. Those frames remain active during a deal.
+    let write = Box::pin(write_command(
+        &mut db, state, &client, op, p, receipt, planned,
+    ));
+    Span::TRANSACTION.run(write).await
+}
+
+struct ReceiptKey<'a> {
+    id: &'a str,
+    hash: String,
+}
+
+async fn write_command(
+    db: &mut tokio_postgres::Client,
+    state: &State,
+    client: &Client<'_>,
+    op: &str,
+    p: &Value,
+    ReceiptKey { id, hash }: ReceiptKey<'_>,
+    planned: Option<Result<Option<Choice>>>,
+) -> Result<Update> {
+    let who = client.identity;
+    let owner = &who.owner;
     let tx = db.transaction().await?;
     #[cfg(feature = "native-metrics")]
     super::metrics::observe::write_started();
-    authorize_write(&tx, who).await?;
+    let writer = Span::AUTHORIZE
+        .run(authorize_write(&tx, who, state))
+        .await?;
     if op == "adminCloseReport" {
         reports::require_admin(&tx, who).await?;
     }
-    let hash = format!("{:x}", Sha256::digest(data));
     let draft = matches!(op, "savePuzzleDraft" | "publishPuzzle");
-    if let Some(value) = receipts::previous(&tx, who, id, &hash).await? {
+    if let Some(value) = Span::RECEIPT
+        .run(receipts::previous(&tx, who, id, &hash))
+        .await?
+    {
         let value = if op == "setJoinPush" {
-            handle(&tx, &client, "joinPushStatus", p, false)
-                .await?
-                .value
+            handle(&tx, client, "joinPushStatus", p, false).await?.value
         } else if op == "setReplayLink" {
-            let current = handle(&tx, &client, "replayLink", p, false).await?.value;
+            let current = handle(&tx, client, "replayLink", p, false).await?.value;
             if matches::links::receipt(&current) != value {
                 return Err(matches::links::CHANGED.into());
             }
@@ -510,7 +600,7 @@ pub(super) async fn dispatch(
         if !account::valid(&tx, who).await? {
             return Err(Error::Expired);
         }
-        tx.commit().await?;
+        Span::COMMIT.run(tx.commit()).await?;
         #[cfg(feature = "native-metrics")]
         super::metrics::observe::replayed();
         return Ok(Update {
@@ -558,10 +648,15 @@ pub(super) async fn dispatch(
         receipts::claim(&tx, owner, id).await?;
     }
     let mut result = match planned {
-        Some(plan) => Choice::step(plan?, &tx, who)
+        Some(plan) => Span::DISPATCH
+            .run(Box::pin(Choice::step(plan?, &tx, who)))
             .await
             .map_err(Error::Message)?,
-        None => handle(&tx, &client, op, p, recovering).await?,
+        None => {
+            Span::DISPATCH
+                .run(handle(&tx, client, op, p, recovering))
+                .await?
+        }
     };
     if recovering && !start {
         let board = identifier(&p["match"]).ok_or(receipts::MISSING)?;
@@ -606,7 +701,9 @@ pub(super) async fn dispatch(
         } else {
             &result.value
         };
-        receipts::save(&tx, owner, id, &hash, value, guest).await?;
+        Span::RECEIPT
+            .run(receipts::save(&tx, owner, id, &hash, value, guest))
+            .await?;
     }
     state.portraits.attach(&tx, &mut result).await?;
     if (!start && op != "move" && client.disconnected.load(Ordering::Acquire))
@@ -617,9 +714,9 @@ pub(super) async fn dispatch(
     // The mutation, receipt and routing hint either all commit or none do.
     // A replayed receipt returns earlier and cannot publish a second event.
     if let Some(cluster) = &state.cluster {
-        cluster.publish(&tx, &result).await?;
+        Span::NOTIFY.run(cluster.publish(&tx, &result)).await?;
     }
-    commit(tx).await?;
+    commit(tx, writer, state).await?;
     if op == "reportBug" {
         account::mail::reports::committed();
     }

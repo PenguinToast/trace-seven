@@ -419,11 +419,11 @@ fn frame(
     messages: &[Value],
     count: usize,
 ) -> Result<playback::Position> {
-    let mut view = board::view(game, side);
-    log_tail(&mut view, messages, count);
+    let seat = trace7_live::manual::view::seat_board(game.trusted_game(), side, None);
+    let view = board::Projected::demonstration(seat, messages, count);
     Ok(playback::Position {
         rev,
-        view: playback::compact(board::for_seat(side, view))?,
+        view: playback::recorded(view)?,
         at: None,
         movement: playback_move(movement),
         label,
@@ -475,7 +475,13 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
         }
     }
     let brief = json!({"side":side,"branch":0,"winner":side});
-    let mut stream = playback::Stream::new("replay", &options, &brief)?;
+    let mut stream = playback::Stream::granted(
+        "replay",
+        &options,
+        &brief,
+        side,
+        super::super::grants::View::Seat(side),
+    )?;
     let mut rev = 0;
     let opening = opening_messages(&game, side);
     let mut count = opening.len();
@@ -498,7 +504,7 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
     let mut defer = false;
     loop {
         scratch.clear();
-        serde_json::to_writer(&mut scratch, &latest.view).map_err(|_| UNAVAILABLE)?;
+        serde_json::to_writer(&mut scratch, latest.view.as_value()).map_err(|_| UNAVAILABLE)?;
         remaining = remaining
             .checked_sub(scratch.len())
             .ok_or("This puzzle is too large. Shorten the solution, notes or card lists.")?;

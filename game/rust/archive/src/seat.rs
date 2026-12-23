@@ -1,11 +1,14 @@
 //! Wire redaction for a compact board from the trusted recording store.
 //! The archive's audience table determines visibility. A private hand slot
 //! must never identify a copy when the card later changes zones.
-use crate::{Error, Node, Viewer};
+use crate::{Error, Node, Viewer, project::Audience};
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+
+mod events;
 mod face;
 pub use face::{filter_face, filter_run};
+pub use trace7_visibility::{CentralAliases, mask_central_access};
 
 pub const BOARD_FIELDS: &[&str] = &[
     "side",
@@ -173,115 +176,6 @@ fn pile(value: &mut Value, viewer: Viewer) -> Result<(), Error> {
     Ok(())
 }
 
-fn contains(card: &Value, uid: &str) -> bool {
-    card["uid"] == uid
-        || card["hosted"]
-            .as_array()
-            .is_some_and(|v| v.iter().any(|c| contains(c, uid)))
-}
-
-fn visible_location(board: &Value, uid: &str) -> bool {
-    let in_pile = |cards: &Value| {
-        cards
-            .as_array()
-            .is_some_and(|v| v.iter().any(|c| contains(c, uid)))
-    };
-    board["run"]["temporaryIce"]["uid"] == uid
-        || contains(&board["corp"]["identity"], uid)
-        || contains(&board["runner"]["identity"], uid)
-        || ["discard", "other", "scored"]
-            .iter()
-            .any(|key| in_pile(&board["corp"][key]))
-        || ["hand", "discard", "other", "scored"]
-            .iter()
-            .any(|key| in_pile(&board["runner"][key]))
-        || in_pile(&board["rig"])
-        || board["servers"].as_array().is_some_and(|sites| {
-            sites
-                .iter()
-                .any(|s| in_pile(&s["root"]) || in_pile(&s["ice"]))
-        })
-}
-
-/// HQ has no public order and a central access does not disclose a
-/// persistent copy. Use this on the Runner's own projection, after attaching
-/// live controls and before sending a snapshot or streaming replay data.
-/// Preserve a private search focus only for a recognized Runner card.
-pub fn mask_central_access(view: &mut Value, runner_card: impl FnOnce(&str, &str) -> bool) {
-    let focus = &view["focus"];
-    let access = focus["uid"]
-        .as_str()
-        .zip(focus["id"].as_str())
-        .filter(|(uid, print)| !runner_card(uid, print))
-        .map(|(uid, _)| uid.to_owned());
-    let mut aliases = HashMap::new();
-    if let Some(hand) = view
-        .get_mut("corp")
-        .and_then(|p| p.get_mut("hand"))
-        .and_then(Value::as_array_mut)
-        && hand.iter().any(|f| f["id"].is_string())
-    {
-        let len = hand.len();
-        hand.retain(|f| f["id"].is_string());
-        hand.sort_by(|a, b| {
-            a["id"].as_str().cmp(&b["id"].as_str()).then_with(|| {
-                let active = |p: &Value| access.as_ref().is_some_and(|uid| p["uid"] == *uid);
-                active(b).cmp(&active(a))
-            })
-        });
-        for (i, face) in hand.iter_mut().enumerate() {
-            let key = format!("seen-{i}");
-            if let Some(uid) = face["uid"].as_str() {
-                aliases.insert(uid.to_owned(), key.clone());
-            }
-            face["uid"] = key.into();
-        }
-        while hand.len() < len {
-            hand.push(json!({"uid":format!("hidden-{}",hand.len())}));
-        }
-    }
-    if let Some(uid) = access
-        && !aliases.contains_key(&uid)
-        && !visible_location(view, &uid)
-    {
-        aliases.insert(uid, "access".into());
-    }
-    if aliases.is_empty() {
-        return;
-    }
-    let mask = |face: &mut Value, field: &str| {
-        if let Some(key) = face[field].as_str().and_then(|v| aliases.get(v)) {
-            face[field] = key.clone().into();
-        }
-    };
-    if let Some(focus) = view.get_mut("focus") {
-        mask(focus, "uid")
-    }
-    // The same copy can appear in a current, queued or conditional offer.
-    // Keep its slot aligned with the focus, without modifying signed keys.
-    let mask_menu = |menu: Option<&mut Value>| {
-        if let Some(actions) = menu.and_then(Value::as_array_mut) {
-            for a in actions {
-                mask(a, "card");
-                mask(a, "target");
-            }
-        }
-    };
-    for key in ["actions", "nextActions", "responses"] {
-        mask_menu(view.get_mut(key));
-    }
-    mask_menu(view.get_mut("prepare").and_then(|p| p.get_mut("actions")));
-    for key in ["unavailable", "nextUnavailable"] {
-        if let Some(reasons) = view.get_mut(key).and_then(Value::as_object_mut) {
-            for (old, new) in &aliases {
-                if let Some(reasons_for_card) = reasons.remove(old) {
-                    reasons.insert(new.clone(), reasons_for_card);
-                }
-            }
-        }
-    }
-}
-
 /// An open grip is one disclosure. Check all physical copies, in order,
 /// without joining any of their private annotations into the public cards.
 pub fn public_grip(shown: &[Value], owned: &[Value]) -> Option<Value> {
@@ -306,44 +200,19 @@ pub fn public_grip(shown: &[Value], owned: &[Value]) -> Option<Value> {
     Some(Value::Array(cards))
 }
 
-pub(crate) fn redact(mut board: Value, viewer: Viewer, state: &Node) -> Result<Value, Error> {
-    // Only an open grip can expose Runner hand cards to another viewer.
-    // Verify the whole disclosure against this revision's owner annotation.
-    // Never use today's grip or fill a missing id from another perspective.
-    if viewer != Viewer::Runner
-        && let Some(shown) = board["runner"]["hand"].as_array()
-        && shown.iter().any(|card| card.get("id").is_some())
-    {
-        let owner = crate::project::recovery(state, Viewer::Runner as u8, "runner")?;
-        let owned = owner["runner"]["hand"].as_array().ok_or(Error::Invalid)?;
-        board["runner"]["hand"] = public_grip(shown, owned).ok_or(Error::Invalid)?;
-    }
-    sanitize(board, viewer, state.get("engine"), false)
-}
-
-pub(crate) fn full_replay(mut board: Value, orientation: Viewer) -> Result<Value, Error> {
-    if !matches!(board["side"].as_str(), Some("corp" | "runner")) {
-        return Err(Error::Invalid);
-    }
-    board["side"] = match orientation {
-        Viewer::Corp => "corp".into(),
-        Viewer::Runner => "runner".into(),
-        Viewer::Spectator => return Err(Error::Invalid),
-    };
-    sanitize(board, orientation, None, true)
-}
-
-fn sanitize(
-    mut board: Value,
-    viewer: Viewer,
-    engine: Option<&Node>,
-    full: bool,
-) -> Result<Value, Error> {
+pub(crate) fn sanitize(mut board: Value, audience: Audience, state: &Node) -> Result<Value, Error> {
+    let viewer = audience.viewer();
     let side = match viewer {
         Viewer::Corp => "corp",
         Viewer::Runner => "runner",
         Viewer::Spectator => "spectator",
     };
+    if matches!(audience, Audience::Full(_)) {
+        if !matches!(board["side"].as_str(), Some("corp" | "runner")) {
+            return Err(Error::Invalid);
+        }
+        board["side"] = side.into();
+    }
     if (viewer != Viewer::Spectator && board["side"] != side)
         || (viewer == Viewer::Spectator
             && (board["side"] != "runner" || board.get("focus").is_some()))
@@ -355,6 +224,17 @@ fn sanitize(
         return Err(Error::Invalid);
     }
     fields(&mut board, BOARD_FIELDS)?;
+    events::verify_actions(&board)?;
+    // Only an open grip can expose Runner hand cards to another viewer.
+    // Verify the whole disclosure against this revision's owner annotation.
+    // Never use today's grip or fill a missing id from another perspective.
+    if !audience.owns("runner")
+        && let Some(shown) = board["runner"]["hand"].as_array()
+        && shown.iter().any(|card| card.get("id").is_some())
+    {
+        let owner = crate::project::recovery(state, Viewer::Runner)?;
+        board["runner"]["hand"] = owner.verify_grip(shown)?;
+    }
     for seat in ["corp", "runner"] {
         let player = board.get_mut(seat).ok_or(Error::Invalid)?;
         let count = player["deck"].as_u64().ok_or(Error::Invalid)?;
@@ -364,7 +244,7 @@ fn sanitize(
             .remove("deckOrder");
         fields(player, PLAYER_FIELDS)?;
         if let Some(order) = order {
-            if !full
+            if !matches!(audience, Audience::Full(_))
                 || !order.as_array().is_some_and(|ids| {
                     ids.len() as u64 == count && ids.iter().all(Value::is_string)
                 })
@@ -377,7 +257,10 @@ fn sanitize(
         for key in ["hand", "discard", "scored", "other"] {
             pile(player.get_mut(key).ok_or(Error::Invalid)?, viewer)?;
         }
-        if !full && side != seat {
+        if !audience.owns(seat) {
+            for key in ["playedRunEvent", "trashableAccess"] {
+                player.as_object_mut().ok_or(Error::Invalid)?.remove(key);
+            }
             for (i, card) in player["hand"]
                 .as_array_mut()
                 .ok_or(Error::Invalid)?
@@ -418,13 +301,7 @@ fn sanitize(
     {
         face(ice, viewer)?;
     }
-    if let Some(events) = board.get("events") {
-        for event in events.as_array().ok_or(Error::Invalid)? {
-            if event["kind"] == "look" && event["side"] != side && !full {
-                return Err(Error::Invalid);
-            }
-        }
-    }
+    events::project(&mut board, audience)?;
     if let Some(lines) = board.get_mut("logMessages") {
         for line in lines.as_array_mut().ok_or(Error::Invalid)? {
             fields(
@@ -441,12 +318,14 @@ fn sanitize(
                     "variant",
                 ],
             )?;
+            events::attribution(line)?;
             message(line.get_mut("message").ok_or(Error::Invalid)?)?;
         }
     }
-    if viewer == Viewer::Runner && !full {
+    if audience == Audience::Limited(Viewer::Runner) {
         mask_central_access(&mut board, |uid, print| {
-            engine
+            state
+                .get("engine")
                 .and_then(|e| e.get("pieces"))
                 .and_then(|pieces| pieces.get(uid))
                 .is_some_and(|p| {
@@ -462,6 +341,10 @@ fn sanitize(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn redact(board: Value, viewer: Viewer, state: &Node) -> Result<Value, Error> {
+        sanitize(board, Audience::Limited(viewer), state)
+    }
 
     fn board() -> Value {
         let player = json!({
@@ -528,6 +411,119 @@ mod tests {
         let responses = json!([{"key":"response","card":"public","target":"seen-0"}]);
         assert_eq!(view["responses"], responses);
         assert_eq!(view["prepare"]["actions"], responses);
+    }
+
+    #[test]
+    fn controls_attached_after_a_projection_use_the_same_aliases_without_resigning() {
+        let mut view = board();
+        view["corp"]["hand"] = json!([{"uid":"secret-a","id":"hedge_fund"}]);
+        view["focus"] = json!({"uid":"secret-b"});
+        view["traceBid"] = json!({"uid":"secret-b"});
+        let aliases = mask_central_access(&mut view, |_, _| false);
+        assert_eq!(view["focus"]["uid"], "access");
+        assert_eq!(view["traceBid"]["uid"], "access");
+        let signed = json!({"card":"secret-a","target":"secret-b","key":"signed-key",
+            "triggerSubject":"secret-a","accessUid":"secret-b","id":"hedge_fund"});
+        for key in ["actions", "responses", "nextActions"] {
+            view[key] = json!([signed]);
+        }
+        view["nextAction"] = signed.clone();
+        view["prepare"] = json!({"actions":[signed],"ice":"secret-b"});
+        view["nextUnavailable"] = json!({"secret-a":[{"kind":"play"}]});
+        view["interchangeable"] = json!([["secret-a", "secret-b", "public"]]);
+        aliases.mask_controls(&mut view);
+        let once = view.clone();
+        aliases.mask_controls(&mut view);
+        assert_eq!(view, once);
+        assert!(!view.to_string().contains("secret-"));
+        assert_eq!(
+            view["nextAction"],
+            json!({"card":"seen-0","target":"access","key":"signed-key",
+            "triggerSubject":"seen-0","accessUid":"access","id":"hedge_fund"})
+        );
+        assert_eq!(view["nextUnavailable"]["seen-0"], json!([{"kind":"play"}]));
+        assert_eq!(
+            view["interchangeable"],
+            json!([["seen-0", "access", "public"]])
+        );
+        assert_eq!(view["prepare"]["ice"], "access");
+        for key in ["actions", "responses", "nextActions"] {
+            assert_eq!(view[key][0], view["nextAction"]);
+        }
+        assert_eq!(view["prepare"]["actions"][0], view["nextAction"]);
+    }
+
+    #[test]
+    fn private_recovery_and_full_orientation_never_widen_a_seat_projection() {
+        let mut input = board();
+        input["side"] = json!({"$v":[5,"corp",10,"runner"]});
+        input["corp"]["hand"] =
+            json!([{"$v":[7,{"uid":"copy","id":"hedge_fund"},8,{"uid":"hidden"}]}]);
+        input["corp"]["credits"] = 6.into();
+        input["events"] = json!([{"kind":"draw","side":"corp","count":1,"uids":["copy"]}]);
+        let position = crate::Position {
+            rev: 0,
+            parent: -1,
+            playback: Node::Null,
+            offer: None,
+            state: serde_json::from_value(json!({"facts":{"audience":15,"board":input}})).unwrap(),
+        };
+        let private = position.recovery(Viewer::Corp).unwrap();
+        assert_eq!(private.seat(), "corp");
+        assert_eq!(private.balance("credits").unwrap(), 6);
+        assert_eq!(
+            private.pile("hand").unwrap().next().unwrap().unwrap(),
+            "copy"
+        );
+        assert!(private.pile("deck").is_err());
+        assert!(position.recovery(Viewer::Spectator).is_err());
+        for side in [Viewer::Corp, Viewer::Runner] {
+            let full = position.full_replay(side).unwrap();
+            assert_eq!(full["events"][0]["uids"], json!(["copy"]));
+            assert_eq!(full["corp"]["hand"][0]["uid"], "copy");
+        }
+        assert!(position.full_replay(Viewer::Spectator).is_err());
+        for viewer in [Viewer::Runner, Viewer::Spectator] {
+            let limited = position.project(viewer).unwrap();
+            assert!(!limited.to_string().contains("copy"));
+            assert_eq!(
+                limited["events"][0],
+                json!({"kind":"draw","side":"corp","count":1})
+            );
+        }
+    }
+
+    #[test]
+    fn a_public_invocation_cannot_borrow_a_hand_handle_before_aliasing() {
+        let mut input = board();
+        input["corp"]["hand"] = json!([{"id":"snare","uid":"hq-copy"}]);
+        let action = json!({"kind":"ability","uid":"hq-copy","id":"snare","key":"activation"});
+        for family in [
+            "events",
+            "logMessages",
+            "boardReceipts",
+            "resources",
+            "statChanges",
+            "cascades",
+        ] {
+            let mut bad = input.clone();
+            bad[family] = json!([{"kind":"effect","action":action,"message":{"key":"Ability"}}]);
+            assert_eq!(
+                redact(bad, Viewer::Runner, &Node::Null),
+                Err(Error::Invalid),
+                "{family}"
+            );
+        }
+        input["events"] = json!([{"kind":"effect","cause":{"kind":"hidden"},
+            "action":{"uid":"private-action","kind":"ability","id":"snare","key":"activation"}}]);
+        input["psiBid"] = json!({"uid":"hq-copy","id":"snare","corp":2,
+            "available":{"corp":3,"runner":3,"paid":2}});
+        let visible = redact(input, Viewer::Runner, &Node::Null).unwrap();
+        assert!(visible["events"][0].get("action").is_none());
+        assert_eq!(
+            visible["psiBid"],
+            json!({"uid":"seen-0","id":"snare","available":{"corp":3,"runner":3}})
+        );
     }
 
     #[test]
@@ -666,7 +662,12 @@ mod tests {
         for v in [
             redact(input.clone(), Viewer::Spectator, &Node::Null).unwrap(),
             redact(input.clone(), Viewer::Runner, &Node::Null).unwrap(),
-            full_replay(input.clone(), Viewer::Corp).unwrap(),
+            sanitize(
+                input.clone(),
+                Audience::Full(crate::pieces::Side::Corp),
+                &Node::Null,
+            )
+            .unwrap(),
         ] {
             assert_eq!(v["run"]["temporaryIce"], expected);
             assert_eq!(v["run"]["traversal"], json!({"iceAhead":0,"reached":false}));

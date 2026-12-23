@@ -1,24 +1,23 @@
 use super::*;
-use crate::native::delivery::{Board, Snapshot};
+use crate::native::delivery::{Addressed, Board};
 use serde_json::json;
 
 fn seat(owner: &str, id: &str, wire: serde_json::Value) -> Notice {
-    Notice::Seat {
-        owner: owner.to_owned(),
-        snapshot: Snapshot {
-            board: Board {
-                id: id.to_owned(),
-                revision: 52,
-                room: true,
-                finished: false,
-                spectator_chat: false,
-                opponent: None,
-                portraits: None,
-                pointers: None,
-            },
-            wire,
+    Notice::Seat(Addressed::for_test(
+        owner,
+        true,
+        Board {
+            id: id.to_owned(),
+            revision: 52,
+            room: true,
+            finished: false,
+            spectator_chat: false,
+            opponent: None,
+            portraits: None,
+            pointers: None,
         },
-    }
+        wire,
+    ))
 }
 
 #[test]
@@ -89,6 +88,43 @@ fn presence_keys_match_the_typescript_listener_and_are_scoped_to_the_schema() {
     let key = presence_key(&name, &owner);
     assert_eq!(key, 5_321_340_505_000_675_532);
     assert_ne!(key, presence_key(&channel("other", "game"), &owner));
+}
+
+#[test]
+fn a_presence_wakeup_targets_the_same_seat_without_publishing_its_owner() {
+    let owner = "a".repeat(64);
+    let payload = serde_json::to_string(&Change::presence(&owner)).unwrap();
+    assert!(!payload.contains(&owner));
+    let notice = Change::parse(&payload, 33).unwrap();
+    assert!(notice.presence_only && notice.rooms);
+    assert_eq!(notice.presence_key, Some(presence_hint(&owner)));
+    assert_ne!(notice.presence_key, Some(presence_hint(&"b".repeat(64))));
+
+    // A prior replica cannot narrow the wakeup, so refresh the directory.
+    let old = Change::parse(r#"{"presenceOnly":true,"rooms":true}"#, 33).unwrap();
+    assert!(old.presence_only && old.rooms && old.presence_key.is_none());
+}
+
+#[test]
+fn a_presence_hint_cannot_hide_a_board_or_directory_change() {
+    let owner = "a".repeat(64);
+    let base = serde_json::to_value(Change::presence(&owner)).unwrap();
+    for extra in [
+        json!({"match":"board","seats":[owner]}),
+        json!({"expiredGame":"board"}),
+        json!({"portraitOwner":owner}),
+        json!({"lobbyChat":true}),
+        json!({"rooms":false}),
+        json!({"presenceOnly":false}),
+        json!({"presenceKey":owner}),
+    ] {
+        let mut mixed = base.clone();
+        mixed
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        assert!(Change::parse(&mixed.to_string(), 33).is_none());
+    }
 }
 
 mod leases;

@@ -402,7 +402,8 @@ pub(crate) fn credit_sources(g: &Game, action: &Action) -> Option<Vec<crate::Sou
     let (site, basic) = destination(g, action)?;
     Some(
         charges(g, site, basic)
-            .filter_map(|(p, price)| (price.credits > 0).then(|| p.into()))
+            .filter(|(_, price)| price.credits > 0)
+            .map(|(source, _)| source.into())
             .collect(),
     )
 }

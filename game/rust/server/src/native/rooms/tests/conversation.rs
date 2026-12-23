@@ -51,6 +51,100 @@ async fn only_the_last_tab_offline_and_first_return_change_an_opponents_room_pre
     .await;
 }
 
+async fn preview_status(viewer: &mut Socket, room: &Value, invite: &Value, online: bool) {
+    let message = viewer
+        .next(|v| v["roomPreview"]["value"]["seats"]["runner"]["online"] == online)
+        .await;
+    let update = &message["roomPreview"];
+    assert_eq!(update["id"], *invite);
+    assert_eq!(update["value"]["id"], *invite);
+    assert_eq!(update["value"]["watchOnly"], true);
+    assert!(!update.to_string().contains(room.as_str().unwrap()));
+    for secret in ["deck", "chatId", "joinKey", "watchInvite"] {
+        assert!(update["value"].get(secret).is_none());
+    }
+    assert!(viewer.pending().iter().all(|v| v.get("rooms").is_none()));
+    viewer.clear_pending();
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
+async fn last_tab_presence_updates_watch_previews_and_public_seats_but_not_masked_rooms() {
+    clustered(|_, left, right| {
+        Box::pin(async move {
+            let mut host = left.member("keeper").await.socket().await;
+            let peer = left.member("pilot").await;
+            let mut first = peer.socket().await;
+            let room = host
+                .send(
+                    "room",
+                    json!({"format":"starter","side":"corp","private":true,"spectators":"link"}),
+                )
+                .await;
+            first
+                .send("join", json!({"room":room,"side":"runner"}))
+                .await;
+            status(&mut host, &room, true).await;
+            let invite = host.send("inspect", json!({"room":room})).await["watchInvite"].clone();
+            assert!(invite.is_string());
+            let mut viewer = left.member("visitor").await.socket().await;
+            let lobby = viewer.next(|v| v["lobby"].is_object()).await;
+            let masked = &lobby["lobby"]["rooms"][0];
+            assert!(masked["id"].as_str().unwrap().starts_with("private:"));
+            assert_eq!(masked["seats"], json!({}));
+            let preview = viewer
+                .send("inspect", json!({"room":invite,"watch":true}))
+                .await;
+            assert_eq!(preview["seats"]["runner"]["online"], true);
+
+            // Finish the second tab's handshake on the other replica before
+            // closing the first. A fresh read must still see its seat online.
+            let mut second = right.resume(&peer).socket().await;
+            second.send("roomDefaults", json!({})).await;
+            drop(first);
+            let current = host.send("inspect", json!({"room":room})).await;
+            assert_eq!(current["seats"]["runner"]["online"], true);
+            drop(second);
+
+            // The invitation needs live updates even though the viewer has no
+            // seats and the entire visible directory is unchanged.
+            status(&mut host, &room, false).await;
+            preview_status(&mut viewer, &room, &invite, false).await;
+            let mut runner = peer.socket().await;
+            status(&mut host, &room, true).await;
+            preview_status(&mut viewer, &room, &invite, true).await;
+
+            // Stop inspecting and put the very same owner in a listed seat.
+            // Only the public entry can now expose their presence.
+            viewer
+                .send("inspect", json!({"room":invite,"watch":false}))
+                .await;
+            let public = runner
+                .send(
+                    "room",
+                    json!({"format":"starter","side":"runner","private":false}),
+                )
+                .await;
+            let visible = viewer.next(|v| listed(v, &public).is_some()).await;
+            assert_eq!(
+                listed(&visible, &public).unwrap()["seats"]["runner"]["online"],
+                true
+            );
+            drop(runner);
+            let offline = viewer
+                .next(|v| {
+                    listed(v, &public).is_some_and(|r| r["seats"]["runner"]["online"] == false)
+                })
+                .await;
+            for frame in [&visible, &offline] {
+                assert_eq!(listed(frame, &masked["id"]), Some(masked));
+                assert!(listed(frame, &room).is_none());
+            }
+        })
+    })
+    .await;
+}
+
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn changing_seats_rotates_chat_before_join_match_and_rematch() {

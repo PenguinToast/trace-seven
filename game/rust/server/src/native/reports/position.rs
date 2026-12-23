@@ -2,6 +2,7 @@
 //! may have moved the live head since the player opened the form.
 use super::{INVALID, Result, identifier, index, now};
 use crate::native::matches;
+use crate::native::spans::Span;
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 
@@ -14,19 +15,19 @@ enum Record {
 
 async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
     let at = now() as i64;
-    if let Some(row) = tx.query_opt(
+    if let Some(row) = Span::LOCK.run(tx.query_opt(
         "SELECT data FROM native_matches WHERE id=$1 AND owners @> ARRAY[$2::text]
          AND coalesce((data->>'guestExpiresAt')::bigint>$3,true)
          AND CASE WHEN data->>'winner' IS NULL THEN coalesce((data->>'openExpiresAt')::bigint>$3,true)
            ELSE coalesce((data->>'replayExpiresAt')::bigint>$3,true)
             AND data->>'replayExpired' IS DISTINCT FROM 'true' END FOR UPDATE", &[&id,&owner,&at],
-    ).await? {
+    )).await? {
         let tokio_postgres::types::Json(game): tokio_postgres::types::Json<Box<matches::Match>> = row.try_get(0)?;
         if game.id != id { return Err(UNAVAILABLE.into()); }
         return Ok(Record::Native(game));
     }
-    let row = tx
-        .query_opt(
+    let row = Span::LOCK
+        .run(tx.query_opt(
             "SELECT c,r,data FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
          AND NOT EXISTS(SELECT FROM native_matches WHERE id=$1)
          AND coalesce((summary).guest_expires>$3,true)
@@ -34,7 +35,7 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
          AND coalesce((summary).replay_expires>$3,true)
          AND NOT (summary).pruned FOR UPDATE",
             &[&id, &owner, &at],
-        )
+        ))
         .await?
         .ok_or(UNAVAILABLE)?;
     let recording = trace7_database::recording(

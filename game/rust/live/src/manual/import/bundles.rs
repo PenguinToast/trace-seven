@@ -485,6 +485,20 @@ fn picks(game: &ManualMatch, played: &Value) -> Option<Vec<ManualMatch>> {
     let g = game.trusted_game();
     let targets = played["targets"].as_array()?;
     let ordering = played["kind"] == "order";
+    // TS choosePrints offers designs, not physical cards. Enforce the
+    // same source and role for one name and for a grouped opening.
+    if let Some(prompt) = g.prompt
+        && prompt.effect
+            == trace7_rules::Effect::RunnerPile(
+                trace7_rules::cards::selection::RunnerPile::CreateEvents,
+            )
+        && (played.get("purpose").is_some()
+            || played
+                .get("source")
+                .is_some_and(|r| !refs::card(g, r, prompt.source)))
+    {
+        return Some(vec![]);
+    }
     let Some(left) = g.picks_remaining() else {
         if ordering {
             return Some(vec![]);
@@ -1056,6 +1070,59 @@ mod tests {
             after.game.prompt.unwrap().effect,
             Effect::Corp(CorpEffect::Orders(Orders::DrawIfBare(true)))
         ));
+    }
+
+    #[test]
+    fn a_private_print_supply_checks_the_host_before_creating_any_cards() {
+        let deck = |identity: &str, print: &str| trace7_rules::Deck {
+            identity: identity.parse().unwrap(),
+            copies: vec![print.parse().unwrap(); 12],
+            format: "history:reboot-new_normal:".into(),
+        };
+        let game = ManualMatch::opened(
+            Game::new(
+                "opening-host",
+                [
+                    deck("the_syndicate_profit_over_principle", "hedge_fund"),
+                    deck("reboot_mako_shuusei_black_sheep", "sure_gamble"),
+                ],
+            )
+            .unwrap(),
+        );
+        let g = game.trusted_game();
+        let host = &g.runner.identity;
+        let names = game
+            .menu(Side::Runner)
+            .iter()
+            .filter_map(|a| match a {
+                Action::Name(print) => Some(json!({"id":print.name()})),
+                _ => None,
+            })
+            .take(5)
+            .collect::<Vec<_>>();
+        let played = json!({
+            "actor":"runner", "kind":"select", "targets":names,
+            "source":{"id":host.id.name(), "uid":g.handle(host)}
+        });
+        let imported = candidates(&game, &played).unwrap().unwrap();
+        assert_eq!(imported.len(), 1);
+        let held = &imported[0].game.hosted;
+        assert_eq!(held.len(), 5);
+        for (i, card) in held.iter().enumerate() {
+            assert_eq!(card.host, Some(host.uid));
+            assert_eq!(card.id.name(), names[i]["id"].as_str().unwrap());
+            assert!(!card.faceup);
+        }
+        for n in [1, 5] {
+            let mut wrong = played.clone();
+            wrong["targets"].as_array_mut().unwrap().truncate(n);
+            wrong["source"]["uid"] = g.handle(&g.corp.identity).into();
+            assert!(candidates(&game, &wrong).unwrap().unwrap().is_empty());
+            wrong["source"] = played["source"].clone();
+            wrong["purpose"] = "trash".into();
+            assert!(candidates(&game, &wrong).unwrap().unwrap().is_empty());
+        }
+        assert!(g.hosted.is_empty());
     }
 
     #[test]

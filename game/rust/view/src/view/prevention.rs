@@ -87,7 +87,8 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
     if let (Some(Inspection::Choose), Action::Select(uid)) = (batch.inspection, a)
         && let Some(p) = g.runner.hand.iter().find(|p| p.uid == *uid)
     {
-        let mut row = actions::select(g, p, "trash");
+        let mut row = actions::print_pick(p.id, "select");
+        row["pickPurpose"] = "trash".into();
         row["pickByTitle"] = true.into();
         return row;
     }

@@ -1044,6 +1044,48 @@ fn per_ice_and_per_encounter_limits_apply_to_the_physical_copy() {
 }
 
 #[test]
+fn a_nested_encounter_restores_the_open_window_and_its_break_limits() {
+    let mut g = table();
+    let host = install(&mut g, "enigma");
+    let outer = install(&mut g, "slap_vandal");
+    let inner = install(&mut g, "slap_vandal");
+    for uid in [outer, inner] {
+        g.piece_mut(uid).unwrap().host = Some(host);
+    }
+    let ability = |uid| {
+        Encounter(Choice::Break {
+            uid,
+            cost: 1,
+            count: BreakLimit::Fixed(1),
+        })
+    };
+    encounter(&mut g, "hq");
+    g.apply_break(ability(outer), &g.uid(host), vec![0])
+        .unwrap();
+    let first = active(&g).unwrap().row_id(0).unwrap();
+    assert!(active(&g).unwrap().in_priority);
+
+    // A fresh encounter with the same ice grants each copy another use.
+    encounter_ice(&mut g, host).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    assert!(g.actions().contains(&ability(outer)));
+    g.apply_break(ability(inner), &g.uid(host), vec![1])
+        .unwrap();
+    let mut g = restore(&g);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+
+    let r = active(&g).unwrap();
+    assert!(r.in_priority && r.phase == Window::EncounterIce);
+    assert_eq!(r.row_id(0), Some(first));
+    assert!(r.subs[0].broken && !r.subs[1].broken);
+    assert!(!g.actions().contains(&ability(outer)));
+    assert!(g.actions().contains(&ability(inner)));
+    assert_eq!(g.runner.credits, 10);
+}
+
+#[test]
 fn bypass_uses_the_printed_subtype_and_preserves_the_old_window() {
     let mut g = table();
     let host = install(&mut g, "enigma");

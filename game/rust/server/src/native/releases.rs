@@ -138,9 +138,9 @@ async fn publish(
         .map_err(io::Error::other)?;
     let (current, earlier) = rows
         .split_first()
-        .ok_or_else(|| io::Error::other("Missing release"))?;
+        .ok_or_else(|| crate::diagnostic::configuration("Missing release"))?;
     if current.get::<_, &str>(1) != commit {
-        return Err(io::Error::other(
+        return Err(crate::diagnostic::configuration(
             "Build number reused for a different commit",
         ));
     }
@@ -161,14 +161,14 @@ pub(super) fn number() -> io::Result<u64> {
                 .filter(|n| *n <= 9_007_199_254_740_991)
         }
     });
-    NUMBER.ok_or_else(|| io::Error::other("Invalid GAME_RELEASE_NUMBER"))
+    NUMBER.ok_or_else(|| crate::diagnostic::configuration("Invalid GAME_RELEASE_NUMBER"))
 }
 
 pub(super) async fn greeting(db: Option<&mut Client>) -> io::Result<Value> {
     let manifest: Value = serde_json::from_slice(&fs::read("public/manifest.json")?)?;
     let version = manifest["version"]
         .as_str()
-        .ok_or_else(|| io::Error::other("Missing browser version"))?;
+        .ok_or_else(|| crate::diagnostic::configuration("Missing browser version"))?;
     let release = number()?;
     let commit = env::var("GAME_COMMIT_SHA").unwrap_or_default();
     if !commit.is_empty()
@@ -177,14 +177,14 @@ pub(super) async fn greeting(db: Option<&mut Client>) -> io::Result<Value> {
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
     {
-        return Err(io::Error::other("Invalid GAME_COMMIT_SHA"));
+        return Err(crate::diagnostic::configuration("Invalid GAME_COMMIT_SHA"));
     }
     let version = if commit.is_empty() {
         version.to_owned()
     } else {
         let schema = manifest["replaySchema"]
             .as_u64()
-            .ok_or_else(|| io::Error::other("Missing replay schema"))?;
+            .ok_or_else(|| crate::diagnostic::configuration("Missing replay schema"))?;
         format!("last-address/{schema}-{commit}")
     };
     let catalog = ledger_catalog(serde_json::from_slice(&fs::read(
@@ -192,7 +192,7 @@ pub(super) async fn greeting(db: Option<&mut Client>) -> io::Result<Value> {
     )?)?);
     let last = catalog
         .last()
-        .ok_or_else(|| io::Error::other("Missing release notes"))?;
+        .ok_or_else(|| crate::diagnostic::configuration("Missing release notes"))?;
     let started = now();
     let (live, earlier) = if release > 0
         && let Some(client) = db

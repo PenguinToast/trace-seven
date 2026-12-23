@@ -189,13 +189,15 @@ async fn private_rez_survives_until_the_correct_ice_and_cannot_cross_a_fork() {
             .unwrap();
         assert_eq!(response.value, revision(&before));
         assert!(response.private);
-        let [Notice::Seat { owner, snapshot }] = &response.notifications[..] else {
+        let [Notice::Seat(snapshot)] = &response.notifications[..] else {
             panic!("unexpected public update")
         };
-        assert_eq!(owner, "first");
+        assert_eq!(snapshot.owner(), "first");
         let mut expected = before["view"].clone();
         expected["prepared"] = rez["key"].clone();
-        let queued = &snapshot.wire["snapshot"];
+        let open = crate::native::peer::Destination::for_test;
+        assert!(snapshot.for_peer(open(&r.identity)).is_none());
+        let queued = &snapshot.for_peer(open(&c.identity)).unwrap()["snapshot"];
         assert_eq!(queued["view"], expected);
         assert_eq!(queued["undo"], before["undo"]);
         assert_eq!(s.history(&c).await, previous);

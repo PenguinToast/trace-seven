@@ -24,41 +24,45 @@ pub struct Client {
     pub network: String,
 }
 
-fn setting(key: &str) -> Result<String, String> {
+fn setting(key: &str, invalid: &'static str) -> Result<String, &'static str> {
     match env::var(key) {
         Ok(value) => Ok(value),
         Err(env::VarError::NotPresent) => Ok(String::new()),
-        Err(env::VarError::NotUnicode(_)) => Err(format!("Invalid {key}")),
+        Err(env::VarError::NotUnicode(_)) => Err(invalid),
     }
 }
 
 impl Network {
-    pub fn from_env() -> Result<Self, String> {
+    pub fn from_env() -> Result<Self, &'static str> {
         let config = Self::parse(
-            &setting("HOST")?,
-            &setting("PUBLIC_ORIGIN")?,
-            &setting("PUBLIC_ORIGIN_ALIASES")?,
+            &setting("HOST", "Invalid HOST")?,
+            &setting("PUBLIC_ORIGIN", "Invalid PUBLIC_ORIGIN")?,
+            &setting("PUBLIC_ORIGIN_ALIASES", "Invalid PUBLIC_ORIGIN_ALIASES")?,
         )?;
         #[cfg(unix)]
         if config.public() && rustix::process::geteuid().is_root() {
-            return Err("Run the public game under a dedicated unprivileged account.".into());
+            return Err("Run the public game under a dedicated unprivileged account.");
         }
         Ok(config)
     }
 
     /// Parse an explicit origin policy without reading process state.
     /// Listener startup uses `from_env` to also check process privileges.
-    pub fn parse(host: &str, primary: &str, aliases: &str) -> Result<Self, String> {
+    pub fn parse(host: &str, primary: &str, aliases: &str) -> Result<Self, &'static str> {
         let host = match host {
             "" | "127.0.0.1" => IpAddr::V4(Ipv4Addr::LOCALHOST),
             "::1" => IpAddr::V6(Ipv6Addr::LOCALHOST),
-            _ => return Err("Bind HOST to loopback. For remote play configure PUBLIC_ORIGIN and a local HTTPS proxy.".into()),
+            _ => {
+                return Err(
+                    "Bind HOST to loopback. For remote play configure PUBLIC_ORIGIN and a local HTTPS proxy.",
+                );
+            }
         };
         let mut origins = Vec::new();
         let mut by_authority = HashMap::new();
         if primary.is_empty() {
             if !aliases.is_empty() {
-                return Err("PUBLIC_ORIGIN_ALIASES requires PUBLIC_ORIGIN".into());
+                return Err("PUBLIC_ORIGIN_ALIASES requires PUBLIC_ORIGIN");
             }
         } else {
             let aliases = aliases

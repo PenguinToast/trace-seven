@@ -4,7 +4,7 @@ use super::{Label, Metrics};
 use std::time::{Duration, Instant};
 use tokio_postgres::Client;
 
-const TABLES: &[Label] = &[
+pub(super) const TABLES: &[Label] = &[
     "steps",
     "decisions",
     "matches",
@@ -37,7 +37,11 @@ pub(super) struct Usage {
 
 impl Usage {
     pub(super) fn fresh(&self) -> bool {
-        self.at.elapsed() <= Duration::from_secs(600)
+        self.fresh_at(Instant::now())
+    }
+
+    fn fresh_at(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.at) <= Duration::from_secs(600)
     }
 
     async fn read(db: &Client) -> Result<Self, tokio_postgres::Error> {
@@ -62,23 +66,57 @@ impl Usage {
 }
 
 impl Metrics {
-    pub(in crate::native) async fn sample_storage(&self, db: &Client) {
+    // Reserve the slot before I/O. Losing permission to sample must not
+    // turn a five-minute measurement into a query on every retention tick.
+    fn reserve_storage(&self, now: Instant) -> bool {
         if self.endpoint.is_none() {
-            return;
+            return false;
         }
-        if self
-            .data
-            .lock()
-            .unwrap()
-            .storage
-            .as_ref()
-            .is_some_and(|u| u.at.elapsed() < Duration::from_secs(300))
+        let mut snapshot = self.data.lock().unwrap();
+        if snapshot
+            .storage_attempt
+            .is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(300))
         {
+            return false;
+        }
+        snapshot.storage_attempt = Some(now);
+        true
+    }
+
+    pub(in crate::native) async fn sample_storage(&self, db: &Client) {
+        if !self.reserve_storage(Instant::now()) {
             return;
         }
-        // Absence of size permissions must not fail recording maintenance.
-        if let Ok(sample) = Usage::read(db).await {
-            self.data.lock().unwrap().storage = Some(sample);
+        match Usage::read(db).await {
+            Ok(sample) => self.data.lock().unwrap().storage = Some(sample),
+            Err(_) => {
+                // Keep the previous result only until its ten-minute expiry.
+                // The recording scan succeeded and must retain its cursor.
+                self.data
+                    .lock()
+                    .unwrap()
+                    .queue
+                    .failure(super::Work::Maintenance);
+                crate::diagnostic::untraced(crate::diagnostic::Fault::Database);
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_storage_probe_does_not_retry_every_tick_or_extend_old_file_sizes() {
+        let m = Metrics::new("http://127.0.0.1:4318/v1/metrics").unwrap();
+        let start = Instant::now();
+        assert!(m.reserve_storage(start));
+        assert!(!m.reserve_storage(start + Duration::from_secs(299)));
+        assert!(m.reserve_storage(start + Duration::from_secs(300)));
+        assert!(!m.reserve_storage(start + Duration::from_secs(360)));
+        let old = Usage::sizes(42, vec![]);
+        assert!(old.fresh_at(old.at + Duration::from_secs(600)));
+        assert!(!old.fresh_at(old.at + Duration::from_secs(601)));
     }
 }

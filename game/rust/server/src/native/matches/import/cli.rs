@@ -12,11 +12,13 @@ const LIVE: &str = "NOT (m.summary).finished AND NOT (m.summary).pruned
 const COPIED: &str = "EXISTS (SELECT FROM native_matches n WHERE n.id=m.id)";
 
 fn database(_: tokio_postgres::Error) -> io::Error {
-    io::Error::other("Could not check legacy games. Verify the database, schema and grants.")
+    crate::diagnostic::configuration(
+        "Could not check legacy games. Verify the database, schema and grants.",
+    )
 }
 
 fn commit_error(_: tokio_postgres::Error) -> io::Error {
-    io::Error::other(
+    crate::diagnostic::configuration(
         "Last commit status unknown. Only confirmed copies are counted. Run --check-active before retrying.",
     )
 }
@@ -54,7 +56,9 @@ impl Report {
                         .all(|b| b.is_ascii_lowercase() || matches!(b, b'-' | b' '))
                 })
                 .ok_or_else(|| {
-                    io::Error::other("Cannot verify migration. Check database access and schema.")
+                    crate::diagnostic::configuration(
+                        "Cannot verify migration. Check database access and schema.",
+                    )
                 })?,
         };
         *self.blocked.entry(code.into()).or_default() += 1;
@@ -66,7 +70,7 @@ impl Report {
             eprintln!("{code} {count}");
         }
         result?;
-        Err(io::Error::other(
+        Err(crate::diagnostic::configuration(
             "Resolve blocked recordings before cutover.",
         ))
     }
@@ -116,7 +120,7 @@ async fn page(
             .map_err(database)?
             .is_some()
     {
-        return Err(io::Error::other(
+        return Err(crate::diagnostic::configuration(
             "Backfill match summaries before checking active games.",
         ));
     }
@@ -132,10 +136,22 @@ async fn page(
         .collect()
 }
 
+/// Use the offline converter's exact eligibility and incomplete-summary
+/// checks under the writer lease. Never serve a partially converted room.
+pub(crate) async fn require_cutover(db: &impl GenericClient) -> io::Result<()> {
+    let eligible = format!("{LIVE} AND NOT {COPIED}");
+    if !page(db, &eligible, now() as i64, &None).await?.is_empty() {
+        return Err(crate::diagnostic::configuration(
+            "Pending TypeScript games. Stop game writers and run --check-active, --import-active and --check-saves before serving.",
+        ));
+    }
+    Ok(())
+}
+
 async fn inventory() -> io::Result<bool> {
-    let mut db = trace7_database::native::legacy_inventory()
+    let mut db = trace7_database::native::connect_read_only()
         .await
-        .map_err(io::Error::other)?;
+        .map_err(crate::diagnostic::database_setup)?;
     let native: bool = db
         .query_one("SELECT to_regclass('native_matches') IS NOT NULL", &[])
         .await
@@ -237,19 +253,19 @@ pub(crate) async fn import_cli(public: bool) -> io::Result<bool> {
         [flag] if flag == "--import-active" => Offline::Atomic,
         [flag] if flag == "--import-verified" => Offline::Verified,
         _ => {
-            return Err(io::Error::other(
+            return Err(crate::diagnostic::configuration(
                 "Expected --check-legacy, --check-active, --import-active or --import-verified",
             ));
         }
     };
     if public || env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
-        return Err(io::Error::other(
+        return Err(crate::diagnostic::configuration(
             "Active import requires an offline local database",
         ));
     }
     let mut db = trace7_database::native::offline()
         .await
-        .map_err(io::Error::other)?;
+        .map_err(crate::diagnostic::database_setup)?;
     install_key(&db).await?;
     db.batch_execute("SET default_transaction_isolation = 'repeatable read'")
         .await

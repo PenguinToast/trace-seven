@@ -1,12 +1,10 @@
 //! A Runner's recorded R&D order lists prints. Only a deferred return
 //! retires all of the inspected addresses. In-place orders and retained
 //! references must keep their exact physical targets.
-use super::{
-    Action, Effect, ManualMatch, Node, Ordering, Phase, Side, anonymous_pair, mentions,
-    same_position,
-};
+use super::super::verify::choice::deferred_prefix;
+use super::{Action, ManualMatch, Node, Ordering, Side, anonymous_pair, mentions, same_position};
 use serde_json::Value;
-use trace7_rules::{cards::orders::Rule, definition};
+use trace7_archive::resolution::Resolution;
 
 pub(super) fn compare<'a>(
     prefix: impl Iterator<Item = &'a ManualMatch>,
@@ -33,20 +31,16 @@ pub(super) fn compare<'a>(
     }
     let (parent, i, j) = anonymous_pair(prefix, Side::Corp, x, y, a[first].id.name())?;
     let prior = &parent.game;
-    let prompt = prior.prompt?;
-    let source = prior.piece(prompt.source)?;
-    let saved = before.get("resolution")?;
-    let selection = saved.get("selection")?;
+    let saved = Resolution::load(before).ok()?;
+    let original = deferred_prefix(prior, &saved).ok()?;
+    // For retirement the links must be direct. A shared reference would
+    // make the count below insufficient to rule out other owners.
+    let selection = before.get("resolution")?.get("selection")?;
     let top = selection.get("top")?.as_array()?;
     if prior.side != Side::Runner
-        || prior.phase != Phase::Choice
-        || saved.get("choice")?.get("choose")?.as_str()? != "arrange-rd"
-        || !matches!(prompt.effect, Effect::OrderRd { side: Side::Runner, count } if usize::from(count) == n)
-        || !matches!(definition(source.id)?.order_rule, Some(Rule::DeferredOrder))
-        || saved.get("choice")?.get("card")?.as_str()? != source.id.name()
-        || selection.get("source")?.get("$piece")?.as_str()? != prior.handle(source)
+        || original.len() != n
+        || selection.get("source")?.get("$piece")?.as_str()? != prior.uid(prior.prompt?.source)
         || !selection.get("order")?.as_array()?.is_empty()
-        || !prior.selected.is_empty()
         || top.len() != n
         || i >= n
         || j >= n
@@ -54,7 +48,6 @@ pub(super) fn compare<'a>(
         return None;
     }
 
-    let original = prior.corp.deck.get(..n)?;
     let deck = before.get("root")?.get("corp")?.get("deck")?.as_array()?;
     let returned = after.get("root")?.get("corp")?.get("deck")?.as_array()?;
     let table = before.get("pieces")?;
@@ -104,7 +97,7 @@ mod tests {
     use super::*;
     use crate::manual::{id, tests::starter};
     use serde_json::json;
-    use trace7_rules::Side::Runner;
+    use trace7_rules::{Effect, Phase, Side::Runner};
 
     fn image(g: &super::super::Game) -> Value {
         let mut table = json!({});
@@ -114,11 +107,10 @@ mod tests {
             table[&handle] = json!({"id":p.id.name(),"zone":"deck","marks":{}});
             keys.push(handle);
         }
-        json!({"pieces":table,"root":{"corp":{"deck":keys}}})
+        json!({"schema":2,"pieces":table,"root":{"corp":{"deck":keys}}})
     }
 
-    #[test]
-    fn a_returned_rd_order_can_retire_only_the_two_indistinguishable_labels() {
+    fn inspected() -> (ManualMatch, Value) {
         let mut parent = starter("anonymous-rd-return");
         parent.begin_revision(1);
         let g = &mut parent.game;
@@ -150,15 +142,64 @@ mod tests {
         )
         .unwrap();
         parent.menu = g.actions();
-        let old = g.handle(&g.corp.deck[0]);
         let top: Vec<_> = g.corp.deck[..4]
             .iter()
             .map(|c| json!({"$piece":g.handle(c)}))
             .collect();
         let mut before = image(g);
+        before["pieces"][g.uid(source)] = json!({"id":"cataloguer","zone":"installed"});
         before["resolution"] = json!({"choice":{"choose":"arrange-rd","card":"cataloguer"},
             "selection":{"order":[],"source":{"$piece":g.uid(source)},"top":top}
         });
+        (parent, before)
+    }
+
+    #[test]
+    fn a_partial_order_still_identifies_the_exact_copy_before_handle_retirement() {
+        use super::super::super::verify::choice;
+        let (parent, mut before) = inspected();
+        let choose = |index: usize| {
+            let mut next = parent.clone();
+            next.begin_revision(2);
+            // This was one position, not a submitted order. An incomplete
+            // batch would require a decline which this prompt never offers.
+            let uid = parent.game.corp.deck[index].uid;
+            let option = next
+                .menu(Runner)
+                .iter()
+                .position(|a| *a == Action::Select(uid))
+                .unwrap();
+            next.apply(Runner, next.revision(), option).unwrap();
+            assert_eq!(next.game.selected, [uid]);
+            next
+        };
+        let first = choose(0);
+        let other = choose(2);
+        assert_eq!(first.game.corp.deck, other.game.corp.deck);
+        let links = &mut before["resolution"]["selection"];
+        links["order"] = json!([links["top"][2]]);
+        let check = |m: &ManualMatch, saved: &Value| {
+            let node: Node = serde_json::from_value(saved.clone()).unwrap();
+            choice::compare(&m.game, &Resolution::load(&node).unwrap())
+        };
+        assert!(check(&other, &before).is_ok());
+        assert!(check(&first, &before).is_err());
+        assert!(check(&parent, &before).is_err());
+        let mut stale = before.clone();
+        stale["resolution"]["selection"]["top"]
+            .as_array_mut()
+            .unwrap()
+            .swap(0, 2);
+        assert!(check(&other, &stale).is_err());
+        before["resolution"]["selection"]["source"] =
+            json!({"$piece":parent.game.handle(&parent.game.corp.deck[1])});
+        assert!(check(&other, &before).is_err());
+    }
+
+    #[test]
+    fn a_returned_rd_order_can_retire_only_the_two_indistinguishable_labels() {
+        let (parent, before) = inspected();
+        let old = parent.game.handle(&parent.game.corp.deck[0]);
         let run = |slots: [usize; 4]| {
             let mut next = parent.clone();
             let picks = slots.map(|i| next.game.corp.deck[i].uid);

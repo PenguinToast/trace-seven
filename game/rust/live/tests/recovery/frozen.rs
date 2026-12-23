@@ -141,17 +141,40 @@ fn compare(game: &ManualMatch, pos: &Position, context: &str, access: &Value) {
         for side in ["corp", "runner"] {
             for key in ["hand", "scored", "discard", "other"] {
                 if seat == Side::Runner && side == "corp" && key == "hand" {
-                    // Archive playback anonymizes and sorts visible HQ cards. Compare
-                    // against the original live seat for the real disclosed slots.
-                    let slots = actual[side][key].as_array().unwrap();
-                    let seen = slots
+                    // The original live fixture recorded physical slots.
+                    // Check the exact grants here, before anonymization.
+                    let board = trace7_rules::visibility::Board { g, seat };
+                    let visible = board.hand_visible(Side::Corp);
+                    let seen = g
+                        .corp
+                        .hand
                         .iter()
                         .enumerate()
-                        .filter_map(|(i, card)| card["id"].as_str().map(|id| (i, id)))
+                        .filter(|(_, card)| visible(card))
+                        .map(|(i, card)| (i, card.id.name()))
                         .collect::<Vec<_>>();
-                    assert_eq!(slots.len(), expected[side][key].as_array().unwrap().len());
                     assert_eq!(&json!(seen), access, "{context}: Runner sees HQ");
-                    continue;
+
+                    // Both the archived and live projections must expose
+                    // exactly those prints, without disclosing their slots.
+                    let mut prints = seen.iter().map(|&(_, id)| id).collect::<Vec<_>>();
+                    prints.sort_unstable();
+                    for hand in [&actual[side][key], &expected[side][key]] {
+                        let slots = hand.as_array().unwrap();
+                        assert_eq!(slots.len(), g.corp.hand.len(), "{context}: HQ size");
+                        for (i, face) in slots.iter().enumerate() {
+                            if let Some(id) = prints.get(i) {
+                                assert_eq!(face["id"], *id, "{context}: visible HQ print");
+                                assert_eq!(face["uid"], format!("seen-{i}"), "{context}: HQ alias");
+                            } else {
+                                assert_eq!(
+                                    face,
+                                    &json!({"uid":format!("hidden-{i}")}),
+                                    "{context}: hidden HQ"
+                                );
+                            }
+                        }
+                    }
                 }
                 assert_eq!(
                     disclosed(&actual[side][key]),

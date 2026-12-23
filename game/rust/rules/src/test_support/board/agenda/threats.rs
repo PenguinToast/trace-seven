@@ -406,8 +406,7 @@ fn effect_and_payment_consequences_survive_every_branch_of_the_runner_and_corp_r
 }
 
 fn choose_copy(b: &mut Board, uid: crate::Uid) {
-    let key = b.game.uid(uid);
-    b.choose(|row| row["card"] == key);
+    b.choose_copy(uid, |_| true);
 }
 
 fn bid_when_prompted(b: &mut Board, n: i16) {

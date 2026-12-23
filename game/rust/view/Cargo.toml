@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+trace7-visibility = { path = "../visibility" }
 trace7-rules = { path = "../rules" }
 trace7-heist = { path = "../heist" }
 trace7-cards = { path = "../cards" }

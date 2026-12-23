@@ -17,7 +17,7 @@ mod metadata;
 mod recover;
 mod rewards;
 mod timing;
-pub(crate) use cli::import_cli;
+pub(crate) use cli::{import_cli, require_cutover};
 
 const UNSUPPORTED: &str = "Unsupported legacy position";
 

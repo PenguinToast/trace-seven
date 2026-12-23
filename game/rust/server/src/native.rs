@@ -2,6 +2,8 @@
 //! without blocking other games on a database query or password check.
 mod account;
 mod admin;
+mod admission;
+mod archive;
 mod audience;
 mod cluster;
 mod commands;
@@ -23,6 +25,7 @@ mod registry;
 mod releases;
 mod reports;
 mod rooms;
+mod spans;
 #[cfg(test)]
 mod testdb;
 
@@ -57,13 +60,7 @@ struct Reply {
     changes: Vec<cluster::Change>,
 }
 
-// Keep the socket identity out of all serializable response types.
-#[derive(Clone)]
-struct Identity {
-    owner: String,
-    user: Option<String>,
-    session: Option<String>,
-}
+use account::Identity;
 
 #[derive(Default)]
 struct Update {
@@ -89,13 +86,13 @@ pub(super) async fn install_key(lease: &tokio_postgres::Client) -> io::Result<()
         )
         .await
         .and_then(|r| r.try_get(0))
-        .map_err(|_| io::Error::other("Missing choice signing key"))?;
+        .map_err(|_| crate::diagnostic::configuration("Missing choice signing key"))?;
     KEY.set(
         secret
             .try_into()
-            .map_err(|_| io::Error::other("Invalid choice signing key"))?,
+            .map_err(|_| crate::diagnostic::configuration("Invalid choice signing key"))?,
     )
-    .map_err(|_| io::Error::other("Already initialized"))
+    .map_err(|_| crate::diagnostic::configuration("Already initialized"))
 }
 
 fn signing_key() -> &'static [u8; 32] {
@@ -132,6 +129,8 @@ struct State {
     telemetry: Option<Arc<metrics::Metrics>>,
     accounts: Pool,
     games: Pool,
+    admission: admission::Admission,
+    archive_admission: archive::Admission,
     cluster: Option<cluster::Cluster>,
     public: bool,
     public_origins: Vec<String>,
@@ -144,6 +143,22 @@ struct State {
 }
 
 impl State {
+    #[cfg(feature = "native-metrics")]
+    fn monitor(mut self, telemetry: Option<Arc<metrics::Metrics>>) -> Self {
+        if let Some(metrics) = &telemetry {
+            self.bind_metrics(metrics);
+        }
+        self.telemetry = telemetry;
+        self
+    }
+
+    #[cfg(feature = "native-metrics")]
+    fn bind_metrics(&mut self, telemetry: &Arc<metrics::Metrics>) {
+        self.games.monitor(telemetry, metrics::Component::Game);
+        self.accounts
+            .monitor(telemetry, metrics::Component::Account);
+    }
+
     /// Route one admitted input to its socket FIFO or account job.
     fn dispatch(
         self: &Arc<Self>,
@@ -248,7 +263,12 @@ pub(crate) async fn run(
     public_origins: Vec<String>,
 ) -> io::Result<()> {
     account::validate_config(&public_origins)?;
-    let mut lease = initialize().await.map_err(io::Error::other)?;
+    let mut lease = initialize()
+        .await
+        .map_err(crate::diagnostic::database_setup)?;
+    if !public_origins.is_empty() || env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
+        matches::import::require_cutover(&lease).await?;
+    }
     install_key(&lease).await?;
     let (cluster, notices) = if env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
         let (cluster, notices) = cluster::Cluster::open(&lease).await?;
@@ -258,13 +278,15 @@ pub(crate) async fn run(
     };
     #[cfg(feature = "native-push")]
     let push = rooms::push::start(&lease).await?;
-    let state = Arc::new(State {
+    let state = State {
         sockets,
         #[cfg(feature = "native-metrics")]
-        telemetry,
+        telemetry: None,
         hello: releases::greeting(cluster.is_some().then_some(&mut lease)).await?,
         accounts: Pool::new(4),
         games: Pool::new(8),
+        admission: Default::default(),
+        archive_admission: Default::default(),
         cluster,
         public: !public_origins.is_empty(),
         public_origins,
@@ -273,7 +295,10 @@ pub(crate) async fn run(
         portraits: portraits::Portraits::default(),
         audience: audience::Presence::default(),
         pointers: Mutex::new(Budget::new(20, 12)),
-    });
+    };
+    #[cfg(feature = "native-metrics")]
+    let state = state.monitor(telemetry);
+    let state = Arc::new(state);
     #[cfg(feature = "native-metrics")]
     let telemetry = state.telemetry.as_ref().map(metrics::Metrics::start);
     let mail = account::mail::reports::start();
@@ -287,7 +312,7 @@ pub(crate) async fn run(
     tokio::pin!(notifications);
     loop {
         let next = tokio::select! {
-            _ = &mut lost => return Err(io::Error::other("Primary game session lost")),
+            _ = &mut lost => return Err(crate::diagnostic::configuration("Primary game session lost")),
             result = &mut notifications => return result,
             Some(result) = jobs.join_next() => { result?; continue; }
             next = frames.recv() => next,

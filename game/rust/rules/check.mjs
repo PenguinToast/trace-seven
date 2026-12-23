@@ -14,7 +14,7 @@ import { coverage, projection, sides } from './projection.mjs'
 import { eventStream } from './causes.mjs'
 const reach = coverage()
 const interactive = process.argv.includes('--all-fields')
-const { liveTiming, privateBoard } = interactive ? await import('../../server/model.ts') : {}
+const { liveTiming, privateBoard } = await import('../../server/model.ts')
 const { controlsComparison } = interactive ? await import('./controls.mjs') : {}
 const { historyComparison } = interactive ? await import('./history.mjs') : {}
 const differences = new Map()
@@ -62,8 +62,9 @@ function follow(request, game, plan, corpFixture, control) {
     table.winner = game.winner
     // Match the live server boundary. Engine views still contain the original
     // HQ order and physical copy handles used to resolve central accesses.
-    const live = () => boards.map((v, i) => liveTiming(table, privateBoard(v, sides[i])))
-    let pair = interactive ? live() : boards
+    const seats = boards.map((v, i) => privateBoard(v, sides[i]))
+    const live = () => seats.map(v => liveTiming(table, v))
+    let pair = interactive ? live() : seats
     if (table.nextAction) {
       const { side, action } = table.nextAction
       assert.equal(pair[sides.indexOf(side)].nextAction?.key, action.key)

@@ -99,10 +99,10 @@ pub(super) async fn previous(
     hash: &str,
 ) -> Result<Option<Value>> {
     let owner = &identity.owner;
-    tx.query_one(
+    super::spans::Span::LOCK.run(tx.query_one(
         "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':receipts:' || $1,0))",
         &[owner],
-    )
+    ))
     .await?;
     // Read in a new statement to see the commit of the previous lock owner.
     let Some(row) = tx
@@ -170,21 +170,16 @@ mod tests {
     use super::*;
     #[test]
     fn retry_is_bound_to_identity_and_login_and_cannot_start_from_a_legacy_id() {
-        let mut player = Identity {
-            owner: "one".into(),
-            user: None,
-            session: None,
-        };
+        let player = Identity::fixture("one".into(), None, None);
         let id = json!(connection_id(&player).unwrap());
         assert!(retry(&id, &player, true));
-        player.owner = "two".into();
+        let player = Identity::fixture("two".into(), None, None);
         assert!(!retry(&id, &player, true));
-        player.owner = "one".into();
-        player.session = Some("login".into());
+        let player = Identity::fixture("one".into(), None, Some("login".into()));
         assert!(!retry(&id, &player, true));
         let signed = json!(connection_id(&player).unwrap());
         assert!(retry(&signed, &player, true));
-        player.session = Some("next".into());
+        let player = Identity::fixture("one".into(), None, Some("next".into()));
         assert!(!retry(&signed, &player, false));
         let legacy = json!(&id.as_str().unwrap()[..36]);
         assert!(retry(&legacy, &player, false));
@@ -194,11 +189,7 @@ mod tests {
     // receipts:7
     #[test]
     fn a_signed_start_expires_but_can_still_identify_its_original_request() {
-        let player = Identity {
-            owner: "one".into(),
-            user: Some("pilot".into()),
-            session: Some("private".into()),
-        };
+        let player = Identity::fixture("one".into(), Some("pilot".into()), Some("private".into()));
         let current = connection_id(&player).unwrap();
         assert!(retry(&json!(current), &player, true));
         let (uuid, rest) = current.split_once('.').unwrap();

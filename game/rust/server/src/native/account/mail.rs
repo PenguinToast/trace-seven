@@ -50,9 +50,9 @@ impl Mailbox {
             .filter(|s| {
                 *s.ip() == Ipv4Addr::LOCALHOST && s.port() != 0 && text == format!("http://{s}")
             })
-            .ok_or_else(|| std::io::Error::other("Expected a local test mailbox."))?;
+            .ok_or_else(|| crate::diagnostic::configuration("Expected a local test mailbox."))?;
         if sender.is_empty() || sender.len() > 320 || sender.chars().any(char::is_control) {
-            return Err(std::io::Error::other(
+            return Err(crate::diagnostic::configuration(
                 "Configure a valid EMAIL_FROM for the test mailbox.",
             ));
         }
@@ -75,6 +75,8 @@ impl Mailbox {
         credentials::limit(db, &format!("send-ip:{}", req.client.network), 10).await?;
         credentials::limit(db, &format!("send-email:{email}"), 3).await?;
         credentials::limit(db, "send-email-global", 100).await?;
+        #[cfg(feature = "native-metrics")]
+        let transaction = capture::step("db.transaction");
         let tx = db.transaction().await?;
         if signed(&tx, req).await?.is_some() || body.get("user").is_some() {
             return Err(Failure(
@@ -127,10 +129,16 @@ impl Mailbox {
         } else {
             None
         };
+        #[cfg(feature = "native-metrics")]
+        let commit = transaction.child("db.commit");
         tx.commit().await?;
+        #[cfg(feature = "native-metrics")]
+        drop((commit, transaction));
         // Do not tie up a pooled connection while waiting for mail delivery.
         drop(lease);
         let text = format!("{text}\n\nIf you did not request this message, you can ignore it.");
+        #[cfg(feature = "native-metrics")]
+        let _timing = capture::step("auth.send_email");
         self.verify_once(&email, &text, timestamp.as_deref(), async |request| {
             self.client.execute(request).await.ok()
         })
@@ -255,7 +263,7 @@ fn parse(get: impl Fn(&str) -> io::Result<Option<String>>) -> io::Result<Option<
     let capture = get("TEST_MAIL_CAPTURE")?;
     let reports = !support.is_empty();
     if reports && support != SUPPORT {
-        return Err(io::Error::other(
+        return Err(crate::diagnostic::configuration(
             "BUG_REPORT_EMAIL must be support@traceseven.net when set.",
         ));
     }
@@ -278,7 +286,7 @@ fn parse(get: impl Fn(&str) -> io::Result<Option<String>>) -> io::Result<Option<
                         .all(|c| c.is_ascii_alphanumeric() || b"_.~+/-".contains(&c))
                     || !valid_sender(&sender)
                 {
-                    return Err(io::Error::other(
+                    return Err(crate::diagnostic::configuration(
                         "Bug report email requires a Resend sender and API key.",
                     ));
                 }
@@ -287,7 +295,7 @@ fn parse(get: impl Fn(&str) -> io::Result<Option<String>>) -> io::Result<Option<
             // redirects, or accepts requests from an externally hosted game.
             if let Some(url) = capture {
                 if get("PUBLIC_ORIGIN")?.is_some_and(|s| !s.is_empty()) {
-                    return Err(io::Error::other(
+                    return Err(crate::diagnostic::configuration(
                         "TEST_MAIL_CAPTURE requires local hosting.",
                     ));
                 }
@@ -296,24 +304,28 @@ fn parse(get: impl Fn(&str) -> io::Result<Option<String>>) -> io::Result<Option<
                 return Ok(Some(mail));
             }
             if sender.is_empty() || !plain(&sender, 320, false) || key.is_empty() {
-                return Err(io::Error::other(
+                return Err(crate::diagnostic::configuration(
                     "Configure RESEND_API_KEY and EMAIL_FROM together.",
                 ));
             }
             let mut auth = HeaderValue::from_str(&format!("Bearer {key}"))
-                .map_err(|_| io::Error::other("Invalid Resend credentials."))?;
+                .map_err(|_| crate::diagnostic::configuration("Invalid Resend credentials."))?;
             auth.set_sensitive(true);
             Endpoint::Resend(auth)
         }
         "ses" => {
             if reports || capture.is_some() {
-                return Err(io::Error::other(
+                return Err(crate::diagnostic::configuration(
                     "Support and test mail require the Resend format.",
                 ));
             }
             Endpoint::Ses(ses::Signer::new(&sender, get)?)
         }
-        _ => return Err(io::Error::other("Unsupported EMAIL_PROVIDER.")),
+        _ => {
+            return Err(crate::diagnostic::configuration(
+                "Unsupported EMAIL_PROVIDER.",
+            ));
+        }
     };
     Ok(Some(Mailbox {
         client: outbound::https(Duration::from_secs(8))?,
@@ -326,7 +338,7 @@ fn parse(get: impl Fn(&str) -> io::Result<Option<String>>) -> io::Result<Option<
 pub(super) fn configure() -> io::Result<()> {
     if let Some(mail) = parse(outbound::setting)? {
         MAIL.set(mail)
-            .map_err(|_| io::Error::other("Mailbox already configured."))?;
+            .map_err(|_| crate::diagnostic::configuration("Mailbox already configured."))?;
     }
     Ok(())
 }

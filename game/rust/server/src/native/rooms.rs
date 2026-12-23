@@ -18,11 +18,14 @@ mod store;
 mod talk;
 
 use super::{Identity, Update, matches, plain};
+use crate::native::spans::Span;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use deck::{Seat, Side, Style};
 use trace7_live::manual::Pair;
 pub(super) type Seats = BTreeMap<Side, Seat>;
+#[cfg(test)]
 pub use directory::lobby;
+pub(in crate::native) use directory::read_lobby;
 use directory::{refresh, rewards};
 pub(in crate::native) use import::import_room;
 use policy::Policy;
@@ -49,10 +52,10 @@ async fn admit(tx: &Transaction<'_>, owner: &str, joining: bool) -> Result<()> {
     if !hosted() {
         return Ok(());
     }
-    tx.query_one(
+    Span::LOCK.run(tx.query_one(
         "SELECT pg_advisory_xact_lock(hashtext('netrunner-room-quota'), hashtext(current_schema()))",
         &[],
-    ).await.map_err(database)?;
+    )).await.map_err(database)?;
     let counts = tx
         .query_one(
             "SELECT count(*), count(*) FILTER (WHERE data#>>'{seats,corp,owner}'=$1

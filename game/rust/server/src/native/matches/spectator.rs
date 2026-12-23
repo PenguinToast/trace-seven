@@ -5,12 +5,34 @@ use super::{
     store::database,
 };
 use crate::native::commands::identifier;
+use crate::native::spans::Span;
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use tokio_postgres::{Transaction, types::Json};
 
+/// Issued only after this table's current visibility or moderator
+/// access was verified. A requested perspective is not a capability.
+#[derive(Clone, Copy)]
+pub(super) struct Watch<'a> {
+    table: &'a Match,
+    grant: super::grants::View,
+}
+
+impl<'a> Watch<'a> {
+    pub(super) fn table(self) -> &'a Match {
+        self.table
+    }
+    pub(super) fn grant(self) -> super::grants::View {
+        self.grant
+    }
+}
+
 mod admin;
-pub(in crate::native) use admin::read as admin;
+pub(in crate::native) use admin::read as read_admin;
+#[cfg(test)]
+pub(in crate::native) async fn admin(tx: &Transaction<'_>, op: &str, p: &Value) -> Result<Update> {
+    admin::read(tx, op, p, crate::native::admin::BoardAccess::for_test()).await
+}
 
 #[cfg(test)]
 pub(in crate::native) fn render_log(view: &Value) -> Value {
@@ -140,11 +162,8 @@ impl Match {
         perspective: &str,
         viewer: Option<&str>,
     ) -> Result<Value> {
-        let mut view = point.perspective(perspective)?;
-        perspective::ReadOnly::Observer.filter(&mut view)?;
-        if perspective == "omni" {
-            perspective::reveal_decks(game, &mut view);
-        }
+        let grant = super::grants::View::audience(perspective)?;
+        let mut view = point.watch(Watch { table: self, grant }, game)?;
         let mut brief = json!({
             "id":self.id,"title":self.title,"at":self.at,"revision":self.revision,"branch":self.branch,
             "deckFormats":{"corp":self.deck(Side::Corp).format,"runner":self.deck(Side::Runner).format},
@@ -214,8 +233,9 @@ async fn load(
     } else {
         "SELECT data FROM native_matches WHERE id=$1"
     };
-    let row = tx
-        .query_opt(sql, &[&id])
+    let stage = if write { Span::LOCK } else { Span::GET };
+    let row = stage
+        .run(tx.query_opt(sql, &[&id]))
         .await
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;
@@ -232,7 +252,7 @@ pub(in crate::native) async fn watch(
     let perspective = m.authorize_viewer(&identity.owner, frame)?;
     let (game, point) = m.position(tx, m.head).await?;
     Ok(Update {
-        board: Some(m.delivery(&game, &point, super::delivery::Audience::Viewer)),
+        board: Some(m.delivery(&game, &point, super::delivery::Audience::Viewer)?),
         value: m.observer(&game, &point, perspective, Some(&identity.owner))?,
         ..Default::default()
     })
@@ -252,7 +272,7 @@ pub(in crate::native) async fn chat(
     let n = m.chat(identity, None, frame)?;
     m.persist(tx).await?;
     let (game, point) = m.position(tx, m.head).await?;
-    Ok(m.publish(&game, &point, n, false))
+    m.publish(&game, &point, n, false)
 }
 
 pub(in crate::native) async fn log(
@@ -269,7 +289,12 @@ pub(in crate::native) async fn log(
     if frame["match"] != m.id || frame["perspective"] != perspective {
         return Err(missing.into());
     }
-    m.spectator_log(tx, perspective, frame).await
+    Watch {
+        table: &m,
+        grant: super::grants::View::audience(perspective)?,
+    }
+    .log(tx, frame)
+    .await
 }
 
 pub(in crate::native) async fn close(
@@ -286,7 +311,7 @@ pub(in crate::native) async fn close(
     crate::native::rooms::close_viewing(tx, &mut m, frame["scope"].as_str()).await?;
     m.persist(tx).await?;
     let (game, point) = m.position(tx, m.head).await?;
-    Ok(m.publish(&game, &point, Value::Null, true))
+    m.publish(&game, &point, Value::Null, true)
 }
 
 #[cfg(test)]
@@ -322,7 +347,7 @@ mod tests {
             KEY.get_or_init(||[42;32]);
             let tx=db.transaction().await.unwrap();
             tx.batch_execute("INSERT INTO accounts(owner,username,recovery,profile) VALUES('staff','Staff','abc','{}')").await.unwrap();
-            let who=Identity{owner:"staff".into(),user:Some("Staff".into()),session:None};
+            let who = Identity::fixture("staff".into(), Some("Staff".into()), None);
             let mut m=table();
             m.settings.insert("spectators".into(),false.into());
             for side in SIDES { m.seats[side].deck.format = "starter".into(); }
@@ -380,30 +405,56 @@ mod tests {
     }
 
     fn opening(m: &Match, game: &super::super::ManualMatch) -> Point {
-        Point {
-            progress: None,
-            review: None,
-            memory: None,
-            masked: Default::default(),
-            observers: None,
-            resources: Default::default(),
-            cursors: Default::default(),
-            anchors: Default::default(),
-            frame: trace7_live::manual::Binding {
-                id: &m.id,
-                key: &[37; 32],
-                seed: "spectator",
-                formats: ["starter"; 2],
-                step: 0,
-            }
-            .save_step(game, &(), None)
-            .unwrap()
-            .1,
-            timing: super::super::Timing::manual(),
-            parent: -1,
-            at: Some(100),
-            decision: None,
-            views: SIDES.map(|s| board::view(game, s)),
+        crate::native::KEY.get_or_init(|| [42; 32]);
+        Point::fixture(
+            game,
+            m.binding(m.head).save_step(game, &(), None).unwrap().1,
+            SIDES.map(|s| board::view(game, s)),
+            None,
+        )
+    }
+
+    #[test]
+    fn a_retired_guest_in_a_room_cannot_receive_or_block_a_private_update() {
+        let mut m = table();
+        m.seats[Side::Runner].account = false;
+        let game = board::central_access("hq");
+        let point = opening(&m, &game);
+        let published = m.publish(&game, &point, Value::Null, false).unwrap();
+        let [crate::native::delivery::Notice::Seat(seat)] = published.notifications.as_slice()
+        else {
+            panic!("expected only the signed-in seat")
+        };
+        assert_eq!(seat.owner(), m.owner(Side::Corp));
+    }
+
+    #[test]
+    fn an_invitation_and_a_seat_are_scoped_to_their_table_and_head() {
+        let mut m = table();
+        let game = board::central_access("hq");
+        let point = opening(&m, &game);
+        let request =
+            |table: &Match| json!({"match":table.id,"perspective":"omni","fullKey":"full_grant"});
+        assert!(watch_for_test(&m, &game, &point, &request(&m)).is_ok());
+        let player = super::super::delivery::Player::for_test(&m, Side::Corp);
+        for other in [board::central_access("rd"), game.clone()] {
+            assert_eq!(game.revision(), other.revision());
+            assert!(player.snapshot(&other, &point).is_err());
+            assert!(player.notice(&other, &point).is_err());
+            let runner = super::super::delivery::Player::for_test(&m, Side::Runner);
+            assert!(runner.paused_heist(&other, &point).is_err());
+            assert!(
+                m.delivery(&other, &point, super::super::delivery::Audience::Viewer)
+                    .is_err()
+            );
+            assert!(watch_for_test(&m, &other, &point, &request(&m)).is_err());
+        }
+        for (id, head) in [("another-match", 0), ("game", 1)] {
+            m.id = id.into();
+            m.head = head;
+            let player = super::super::delivery::Player::for_test(&m, Side::Corp);
+            assert!(player.snapshot(&game, &point).is_err());
+            assert!(watch_for_test(&m, &game, &point, &request(&m)).is_err());
         }
     }
 
@@ -413,13 +464,16 @@ mod tests {
         for server in ["hq", "rd"] {
             let game = board::central_access(server);
             let point = opening(&m, &game);
-            let runner = Side::Runner as usize;
-            let raw = point.views[runner]["focus"]["uid"].as_str().unwrap();
-            let paused = m.paused_heist(&game, &point).unwrap();
+            let raw = game
+                .trusted_game()
+                .uid(game.trusted_game().accessed_card().unwrap());
+            let paused = super::super::delivery::Player::for_test(&m, Side::Runner)
+                .paused_heist(&game, &point)
+                .unwrap();
             let view = &paused["view"];
             assert_eq!(view["focus"]["id"], "bellona");
             assert_eq!(view["focus"], point.perspective("runner").unwrap()["focus"]);
-            assert!(!view.to_string().contains(raw));
+            assert!(!view.to_string().contains(&raw));
             assert_eq!(view["actions"], json!([]));
             if server == "hq" {
                 assert_eq!(view["corp"]["hand"][0]["uid"], "seen-0");
@@ -434,8 +488,8 @@ mod tests {
         let game = super::super::fixed_game("spectator", "starter");
         let point = opening(&m, &game);
         use super::super::delivery::Audience;
-        let admin = m.delivery(&game, &point, Audience::Admin);
-        let viewer = m.delivery(&game, &point, Audience::Viewer);
+        let admin = m.delivery(&game, &point, Audience::Admin).unwrap();
+        let viewer = m.delivery(&game, &point, Audience::Viewer).unwrap();
         assert!(admin.pointers.is_none() && !admin.spectator_chat && admin.opponent.is_none());
         assert!(admin.portraits.is_none());
         let art = viewer.portraits.as_ref().unwrap();
@@ -557,16 +611,8 @@ mod tests {
     #[test]
     fn spectator_chat_has_a_separate_budget_and_stops_on_rematch() {
         let mut m = table();
-        let listener = Identity {
-            user: Some("Observer".into()),
-            owner: "viewer".into(),
-            session: None,
-        };
-        let player = Identity {
-            user: Some("C".into()),
-            owner: "player1".into(),
-            session: None,
-        };
+        let listener = Identity::fixture("viewer".into(), Some("Observer".into()), None);
+        let player = Identity::fixture("player1".into(), Some("C".into()), None);
         let frame = json!({"text":"hello","owner":"player1","name":"forged","side":"corp"});
         for i in 1..=6 {
             assert_eq!(m.chat(&listener, None, &frame).unwrap(), i);

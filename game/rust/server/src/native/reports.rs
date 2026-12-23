@@ -7,6 +7,7 @@ use super::{
     commands::{Error, Result, identifier},
     now, plain,
 };
+use crate::native::spans::Span;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio_postgres::{GenericClient, Transaction};
@@ -124,10 +125,10 @@ async fn submit(tx: &Transaction<'_>, owner: &str, p: &Value, hello: &Value) -> 
     }
 
     let reporter = format!("{:x}", Sha256::digest(format!("bug-report:{owner}")));
-    tx.query_one(
+    Span::LOCK.run(tx.query_one(
         "SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':bug-report'),hashtext($1))",
         &[&reporter],
-    )
+    ))
     .await?;
     let count:i64 = tx.query_one(
         "SELECT count(reporter) FROM bug_reports WHERE reporter=$1 AND created_at>now()-interval '24 hours'",

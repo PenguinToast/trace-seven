@@ -2,11 +2,7 @@ use super::*;
 use tokio_postgres::Client;
 
 async fn directory(db: &Client, owner: &str) -> Value {
-    let who = crate::native::Identity {
-        owner: owner.to_owned(),
-        user: Some(owner.to_owned()),
-        session: None,
-    };
+    let who = crate::native::Identity::fixture(owner.to_owned(), Some(owner.to_owned()), None);
     crate::native::rooms::lobby(db, &who, &[], None)
         .await
         .unwrap()

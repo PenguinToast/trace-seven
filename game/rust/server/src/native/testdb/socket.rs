@@ -104,11 +104,10 @@ impl Socket {
             .send(Frame {
                 payload: serde_json::to_vec(&value).unwrap().into(),
                 #[cfg(feature = "native-metrics")]
-                queued: self
-                    .state
-                    .telemetry
-                    .as_ref()
-                    .map(|_| std::time::Instant::now()),
+                queued: self.state.telemetry.as_ref().map(|m| {
+                    let op = value["op"].as_str().unwrap_or("invalid");
+                    m.enqueue(crate::native::metrics::Operation::new(op), None)
+                }),
             })
             .unwrap();
     }

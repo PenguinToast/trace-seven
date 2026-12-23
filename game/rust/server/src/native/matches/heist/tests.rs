@@ -15,11 +15,11 @@ mod roster;
 
 fn who(owner: &str) -> Identity {
     KEY.get_or_init(|| [42; 32]);
-    Identity {
-        owner: owner.to_string(),
-        user: (owner == "member").then(|| "Member".into()),
-        session: None,
-    }
+    Identity::fixture(
+        owner.to_string(),
+        (owner == "member").then(|| "Member".into()),
+        None,
+    )
 }
 fn intro() -> Value {
     json!({"edition":EDITION,"runner":"criminal","signature":"docklands_pass","security":1,"job":"warehouse","attempt":1})

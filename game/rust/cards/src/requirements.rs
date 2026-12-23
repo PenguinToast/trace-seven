@@ -3,6 +3,18 @@
 use crate::{Condition, CorpEffect, Definition, Effect};
 
 impl Definition {
+    /// Count only mandatory tag removals in the additional play cost.
+    /// A removal in the resolution text can still remove fewer tokens.
+    pub fn additional_tag_cost(&self) -> usize {
+        self.pay_extra
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::RemoveTags(n) => Some(usize::from(*n)),
+                _ => None,
+            })
+            .sum()
+    }
+
     /// A score can be repeated after paying an additional cost or after
     /// resolving a full group. A partial group never earns the repeat.
     pub fn forfeits_to_repeat_score(&self) -> Option<usize> {

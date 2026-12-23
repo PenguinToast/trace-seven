@@ -79,9 +79,11 @@ fn an_access_names_hq_and_hides_rd_without_leaking_either_physical_handle() {
                 .iter()
                 .all(|f| f.get("id").is_none())
         );
-        let raw = &frame.seats[Runner as usize]["focus"];
-        let uid = raw["uid"].as_str().unwrap();
-        assert_eq!(runner["focus"]["id"], raw["id"]);
+        let game = t.game.trusted_game();
+        let uid = &game.uid(game.accessed_card().unwrap());
+        let seat = &frame.seats[Runner as usize];
+        assert!(!seat.to_string().contains(uid));
+        assert_eq!(runner["focus"]["id"], seat["focus"]["id"]);
         assert!(!runner.to_string().contains(uid));
         assert!(!public.to_string().contains(uid));
         let event = history(&t, "public", "events")
@@ -248,11 +250,13 @@ fn central_access_cannot_reveal_a_hand_position_even_when_the_print_is_retired()
         seek(&mut t, |a| matches!(a, Action::Encounter(RunChoice::Steal)));
         let frame = t.frames.last().unwrap();
         let runner = frame.view("runner");
-        let raw = &frame.seats[Runner as usize]["focus"];
-        let uid = raw["uid"].as_str().unwrap();
+        let game = t.game.trusted_game();
+        let uid = &game.uid(game.accessed_card().unwrap());
+        let seat = &frame.seats[Runner as usize];
+        assert!(!seat.to_string().contains(uid));
         assert_eq!(runner["phase"], "access");
         assert_eq!(runner["focus"]["id"], "offworld_office");
-        assert_eq!(runner["focus"]["id"], raw["id"]);
+        assert_eq!(runner["focus"]["id"], seat["focus"]["id"]);
         assert!(!runner.to_string().contains(uid));
         let mut retired = frame.seats.clone();
         retired[Runner as usize]["focus"]["id"] = "retired-corp-printing".into();
@@ -266,12 +270,12 @@ fn central_access_cannot_reveal_a_hand_position_even_when_the_print_is_retired()
         if server == "hq" {
             assert_eq!(runner["focus"]["uid"], hand[0]["uid"]);
             assert!(hand[1..].iter().all(|c| c.get("id").is_none()));
-            let mut switched = frame.seats.clone();
-            switched[Runner as usize]["corp"]["hand"]
-                .as_array_mut()
-                .unwrap()
-                .reverse();
-            assert_eq!(perspective::project(&switched, "runner").unwrap(), runner);
+            // Reorder the actual pile, before the seat projection has
+            // replaced the physical handles and canonicalized the hand.
+            let mut switched = game.clone();
+            switched.corp.hand.reverse();
+            let render = |g: &trace7_rules::Game| trace7_live::manual::view::recorded(g, Runner);
+            assert_eq!(render(&switched), render(game));
         } else {
             assert!(hand.iter().all(|c| c.get("id").is_none()));
             assert!(frame.view("corp").get("focus").is_none());

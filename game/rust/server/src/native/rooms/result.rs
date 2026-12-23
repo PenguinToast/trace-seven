@@ -4,6 +4,7 @@ use super::{
     Result, Room, Seat, Side, SoloDeal, Transaction, UNAVAILABLE, Update, admit, campaign,
     database, deck, id, matches, now, refresh,
 };
+use crate::native::spans::Span;
 use matches::{
     Match,
     lifecycle::{Votes, live_side, room_side},
@@ -238,13 +239,13 @@ pub(super) async fn respond(
         .as_str()
         .filter(|s| s.len() <= 80)
         .ok_or(UNAVAILABLE)?;
-    let row = tx
-        .query_opt(
+    let row = Span::LOCK
+        .run(tx.query_opt(
             "SELECT data FROM native_matches WHERE id=$1 AND owners @> ARRAY[$2::text]
           AND coalesce((data->>'guestExpiresAt')::bigint > $3,true)
           AND coalesce((data->>'openExpiresAt')::bigint > $3,true) FOR UPDATE",
             &[&key, &player.owner, &now()],
-        )
+        ))
         .await
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;

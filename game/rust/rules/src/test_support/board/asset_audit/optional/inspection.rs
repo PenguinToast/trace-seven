@@ -18,7 +18,8 @@ fn salem_names_one_of_ten_types_before_the_private_look_then_trashes_only_a_matc
         let r = &mut b.game.runner;
         r.deck.append(&mut r.hand);
         let grip = ["sure_gamble", "astrolabe", "corroder", "daily_casts"].map(|p| hand(&mut b, p));
-        let prints = b.game.runner.hand.iter().map(|p| p.id).collect::<Vec<_>>();
+        let mut prints = b.game.runner.hand.iter().map(|p| p.id).collect::<Vec<_>>();
+        prints.sort_by_key(|id| id.name());
         let target = grip
             .into_iter()
             .find(|&uid| piece(&b, uid).id.card().kind == kind);

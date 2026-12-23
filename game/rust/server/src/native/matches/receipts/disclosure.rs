@@ -12,8 +12,21 @@ use trace7_live::manual::{
 };
 
 mod resource;
+mod stats;
+mod subject;
+pub(super) use stats::StatField;
 #[cfg(test)]
 mod tests;
+
+/// Only this module can request a wire handle from the event index.
+/// The grant names one slot and cannot be substituted for another.
+pub(in super::super) struct HandleGrant(u64);
+
+impl HandleGrant {
+    pub(in super::super) fn key(self) -> u64 {
+        self.0
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(in super::super) struct Disclosure<'a> {
@@ -46,6 +59,26 @@ enum Kind {
     Ability,
     Play(Option<Link>),
     Subroutine(Option<Link>),
+}
+
+/// A renderable action requires the invocation and the exact authorized
+/// handle from one disclosure. No caller supplies the source separately.
+#[derive(Clone, Copy)]
+pub(super) struct Activation<'a> {
+    print: PrintId,
+    uid: &'a str,
+    action: Action,
+}
+
+impl Activation<'_> {
+    pub(super) fn render(self, game: &Game) -> Value {
+        let kind = match self.action.kind {
+            Kind::Ability => "ability",
+            Kind::Play(_) => "play",
+            Kind::Subroutine(_) => "subroutine",
+        };
+        json!({"kind":kind,"key":game.journal_action(self.action.invocation),"id":self.print.name(),"uid":self.uid})
+    }
 }
 
 impl<'a> Disclosure<'a> {
@@ -82,11 +115,22 @@ impl<'a> Disclosure<'a> {
         self
     }
 
-    pub(in super::super) fn copy(self) -> Option<Source> {
+    fn copy(self) -> Option<Source> {
         match self.source {
             Visible::Copy { card, .. } => Some(card),
             _ => None,
         }
+    }
+
+    /// Exact physical match. Never use the weaker caption comparison to
+    /// authorize a copy, an action or a handle.
+    pub(in super::super) fn identifies(self, card: Source) -> bool {
+        self.copy() == Some(card)
+    }
+
+    pub(super) fn identity(self, game: &Game) -> bool {
+        self.copy()
+            .is_some_and(|card| game.player(card.print.card().side).identity.uid == card.uid)
     }
 
     /// For caption de-duplication only. A title without a physical copy
@@ -129,7 +173,7 @@ impl<'a> Disclosure<'a> {
         }
     }
 
-    pub(in super::super) fn action(self, game: &Game) -> Option<Value> {
+    pub(super) fn activation(self) -> Option<Activation<'a>> {
         let Visible::Copy {
             card,
             uid,
@@ -139,14 +183,15 @@ impl<'a> Disclosure<'a> {
         else {
             return None;
         };
-        let kind = match action.kind {
-            Kind::Ability => "ability",
-            Kind::Play(_) => "play",
-            Kind::Subroutine(_) => "subroutine",
-        };
-        Some(
-            json!({"kind":kind,"key":game.journal_action(action.invocation),"id":card.print.name(),"uid":uid}),
-        )
+        Some(Activation {
+            print: card.print,
+            uid,
+            action,
+        })
+    }
+
+    pub(in super::super) fn action(self, game: &Game) -> Option<Value> {
+        self.activation().map(|action| action.render(game))
     }
 
     pub(in super::super) fn cause(self) -> Value {
@@ -200,7 +245,7 @@ impl<'a> Disclosure<'a> {
 }
 
 impl Audience {
-    fn knows(self, viewer: Side, knows: impl Fn(Side) -> bool) -> bool {
+    pub(super) fn knows(self, viewer: Side, knows: impl Fn(Side) -> bool) -> bool {
         match self {
             Self::Player => knows(viewer),
             Self::Public => knows(Side::Corp) && knows(Side::Runner),
@@ -292,7 +337,13 @@ impl Anchors {
         if !announced && !fired && !playing && !origin.public_slot && events.hand_slot(card) {
             return Disclosure::printed(card.print);
         }
-        Disclosure::authorized(card, events.handle(card), origin, link, entry)
+        Disclosure::authorized(
+            card,
+            events.handle(HandleGrant(card.handle)),
+            origin,
+            link,
+            entry,
+        )
     }
 }
 
@@ -353,23 +404,28 @@ impl<'a> Disclosure<'a> {
 }
 
 impl<'a> Writer<'a> {
-    /// A modifier can expire long after its source has left the board.
-    /// Use the original public slot or that audience's announcement, never
-    /// the current location of a card with the same name.
-    pub(super) fn stat_activation<'b>(&self, origin: Origin, uid: &'b str) -> Disclosure<'b> {
-        let Some(card) = origin.cause.source() else {
-            return Disclosure::hidden();
-        };
-        let link = self
-            .report
-            .links
-            .active
-            .get(&Receipt::Invocation(origin.invocation))
-            .copied();
-        if !origin.public_slot && link.is_none() {
-            return Disclosure::hidden();
+    fn uid(&self, card: Source) -> &'a str {
+        self.events.handle(HandleGrant(card.handle))
+    }
+
+    pub(in super::super) fn public_uid(&self, card: Source) -> Option<&'a str> {
+        if self.events.hand_slot(card) {
+            return None;
         }
-        Disclosure::authorized(card, uid, origin, link, None)
+        super::super::SIDES
+            .into_iter()
+            .all(|side| self.events.known(side, card))
+            .then(|| self.uid(card))
+    }
+
+    pub(super) fn host_cause(&self, entry: &JournalEntry) -> Option<Value> {
+        let Occurrence::HostedFaceup { host, .. } = entry.fact else {
+            return None;
+        };
+        if entry.origin.cause.source() == Some(host) {
+            return None;
+        }
+        Some(Disclosure::known(host, self.subject_uid(entry, host)?).cause())
     }
 
     pub(in super::super) fn disclosure(&self, entry: &JournalEntry) -> Disclosure<'a> {
@@ -378,7 +434,7 @@ impl<'a> Writer<'a> {
             .disclose(self.g, self.events, self.seat, entry.origin, Some(entry))
     }
 
-    pub(in super::super) fn known_to_viewer(&self, card: Source) -> Disclosure<'a> {
+    fn known_to_viewer(&self, card: Source) -> Disclosure<'a> {
         if self
             .events
             .audience
@@ -438,6 +494,19 @@ impl<'a> Writer<'a> {
         Disclosure::known(card, self.uid(card))
     }
 
+    /// An ability placing counters can name its own public source but
+    /// cannot expose another installed copy with the same print.
+    pub(in super::super) fn counter_source(
+        &self,
+        entry: &JournalEntry,
+        target: Source,
+    ) -> Option<PrintId> {
+        let source = self.disclosure(entry).copy()?;
+        (source.uid != target.uid
+            && (entry.origin.public_slot || self.public_uid(source).is_some()))
+        .then_some(source.print)
+    }
+
     /// A reminder may repeat an instruction, but cannot introduce a
     /// previously undisclosed installation or action.
     pub(super) fn reminder_disclosure(&self, entry: &JournalEntry) -> Disclosure<'a> {
@@ -454,7 +523,7 @@ impl<'a> Writer<'a> {
 
     /// Nested effects may cite a play or firing only when its announcement
     /// was already visible to this audience.
-    pub(in super::super) fn play_grant(&self, origin: Origin) -> Option<(Source, Value, Value)> {
+    pub(in super::super) fn play_grant(&self, origin: Origin) -> Option<(PrintId, Value, Value)> {
         let d = self
             .report
             .links
@@ -462,6 +531,6 @@ impl<'a> Writer<'a> {
         if matches!(d.kind(), Some(Kind::Play(None) | Kind::Subroutine(None))) {
             return None;
         }
-        Some((d.copy()?, d.linked_cause(self.g), d.action(self.g)?))
+        Some((d.print()?, d.linked_cause(self.g), d.action(self.g)?))
     }
 }

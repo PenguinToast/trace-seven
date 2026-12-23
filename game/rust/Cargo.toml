@@ -1,5 +1,5 @@
 [workspace]
-members = ["ai", "catalog", "cards", "rules", "view", "command", "entropy", "server", "network", "assets", "archive", "database", "live", "formats", "heist", "sampling"]
+members = ["ai", "catalog", "cards", "rules", "visibility", "view", "command", "entropy", "server", "network", "assets", "archive", "database", "live", "formats", "heist", "sampling"]
 resolver = "3"
 
 [profile.dev]
@@ -10,3 +10,9 @@ debug = false
 
 [profile.release]
 incremental = true
+
+# Keep symbolized first-party frames for redacted production diagnostics.
+debug = "line-tables-only"
+
+[profile.release.package."*"]
+debug = false

@@ -84,8 +84,8 @@ impl Slots {
 }
 
 impl<'a> Events<'a> {
-    pub(super) fn handle(&self, card: Source) -> &str {
-        &self.handles[&card.handle].public
+    pub(super) fn handle(&self, grant: super::receipts::HandleGrant) -> &str {
+        &self.handles[&grant.key()].public
     }
 
     fn slots(&self, viewer: Side, card: Source) -> [Option<Slot>; 2] {

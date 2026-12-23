@@ -791,6 +791,61 @@ fn a_cost_interrupt_does_not_retarget_a_forced_encounter_or_consume_the_next_acc
 }
 
 #[test]
+fn an_interrupted_break_cannot_fire_against_rows_of_a_retired_face() {
+    use crate::Occurrence;
+    for (tool, ice) in [("grappling_hook", "herald"), ("deus_x", "chrysalis")] {
+        let mut g = table();
+        g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+        let source = install(&mut g, tool);
+        g.corp.deck[0].id = id(ice).unwrap();
+        let first = g.corp.deck[0].uid;
+        let next = g.corp.deck[1].uid;
+        g.central_extra_access = 1;
+        g.apply(Action::Run("rd".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let face = active(&g).unwrap().ice.unwrap();
+        let activation = g
+            .actions()
+            .into_iter()
+            .find(|action| match action {
+                Encounter(Choice::KeepSub { uid, except: 1 } | Choice::Break { uid, .. }) => {
+                    *uid == source
+                }
+                _ => false,
+            })
+            .unwrap();
+        g.apply(activation).unwrap();
+        assert_eq!(g.side, Corp);
+        assert!(g.runner.discard.iter().any(|p| p.uid == source));
+        assert!(!active(&g).unwrap().subs[0].broken);
+
+        let mut live = restore(&g);
+        live.apply(Action::Answer(false)).unwrap();
+        assert!(active(&live).unwrap().subs[0].broken);
+
+        // Model a draw during the self-trash response. The original has left
+        // R&D, but its old rows are still on the stack until priority resumes.
+        g.draw(Corp, 1).unwrap();
+        g.settle().unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.corp.hand.last().unwrap().uid, first);
+        assert!(g.piece(face).is_none());
+        g.begin_recording();
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(active(&g).unwrap().phase, Window::Displaced);
+        assert!(g.runner.discard.iter().any(|p| p.uid == source));
+        assert!(
+            !g.activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact, Occurrence::Broken { .. }))
+        );
+        pass(&mut g, Window::Access);
+        assert_eq!(g.accessed_card(), Some(next));
+    }
+}
+
+#[test]
 fn drawing_or_protecting_the_original_never_trashes_another_copy() {
     let mut g = table();
     for p in &mut g.corp.deck[..2] {

@@ -17,7 +17,11 @@ pub(super) async fn limit(db: &mut Client, key: &str, max: i32) -> Result<()> {
     #[cfg(feature = "native-metrics")]
     let transaction = rate.child("db.transaction");
     let tx = db.transaction().await?;
+    #[cfg(feature = "native-metrics")]
+    let probe = transaction.child("db.attempt");
     let allowed = attempt(&tx, key, max, false).await?;
+    #[cfg(feature = "native-metrics")]
+    drop(probe);
     #[cfg(feature = "native-metrics")]
     let _commit = transaction.child("db.commit");
     tx.commit().await?;
@@ -196,6 +200,8 @@ fn login_password(value: &Value) -> Result<&str> {
 }
 
 async fn verify_password(text: &str, stored: Option<&str>) -> Result<()> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("auth.verify_password");
     let (version, salt) = stored
         .and_then(|s| s.split_once('.'))
         .and_then(|(v, rest)| Some((v, rest.split_once('.')?.0)))
@@ -236,6 +242,8 @@ async fn proof(
     verification: Verification<'_>,
     consume: bool,
 ) -> Result<String> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("db.email_proof");
     let code = body["emailToken"]
         .as_str()
         .filter(|s| {
@@ -298,6 +306,8 @@ async fn issue(
     account: Account,
     code: Option<String>,
 ) -> Result<Reply> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("db.issue_session");
     let token = secret()?;
     let id = if public(req) {
         digest(&format!("{}\0{token}", req.client.origin))
@@ -373,11 +383,15 @@ async fn register(
         return Err(Failure(409, "That display name is taken."));
     }
     let password = if google.is_none() {
+        #[cfg(feature = "native-metrics")]
+        let _timing = capture::step("auth.hash_password");
         Some(derive(new_password(&p["password"], name)?, secret()?, "s2").await?)
     } else {
         None
     };
     let code = secret()?;
+    #[cfg(feature = "native-metrics")]
+    let transaction = capture::step("db.transaction");
     let tx = db.transaction().await?;
     lock(&tx, &owner).await?;
     signed_out_only(&tx, req).await?;
@@ -412,6 +426,8 @@ async fn register(
             "Email, display name or guest seat already in use.",
         ))?;
     if guest.is_some() {
+        #[cfg(feature = "native-metrics")]
+        let _timing = capture::step("db.claim_games");
         seats::claim(&tx, &owner, name).await?;
     }
     let cleared = [
@@ -434,7 +450,11 @@ async fn register(
     if guest.is_some() && public(req) {
         set_cookie(req, &mut response, GUEST, "", 0);
     }
+    #[cfg(feature = "native-metrics")]
+    let commit = transaction.child("db.commit");
     tx.commit().await?;
+    #[cfg(feature = "native-metrics")]
+    drop((commit, transaction));
     Ok(response)
 }
 
@@ -444,6 +464,8 @@ async fn lookup(
     p: &Value,
     login: Option<&str>,
 ) -> Result<Option<Account>> {
+    #[cfg(feature = "native-metrics")]
+    let _timing = capture::step("auth.lookup");
     if let Some(email) = login {
         signed_out_only(db, req).await?;
         db.query_opt("SELECT * FROM accounts WHERE email=$1", &[&email])
@@ -496,6 +518,8 @@ pub(super) async fn provider_login(
         }
         None => {}
     }
+    #[cfg(feature = "native-metrics")]
+    let transaction = capture::step("db.transaction");
     let tx = db.transaction().await?;
     lock(&tx, &prior.owner).await?;
     signed_out_only(&tx, req).await?;
@@ -538,7 +562,11 @@ pub(super) async fn provider_login(
         .await?;
     }
     let response = issue(&tx, req, account, None).await?;
+    #[cfg(feature = "native-metrics")]
+    let commit = transaction.child("db.commit");
     tx.commit().await?;
+    #[cfg(feature = "native-metrics")]
+    drop((commit, transaction));
     Ok(response)
 }
 
@@ -566,8 +594,6 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
                 _ => return Err(Failure(400, "Unknown verification purpose.")),
             };
             limit(db, &format!("verify-ip:{address}"), 60).await?;
-            #[cfg(feature = "native-metrics")]
-            let _proof = crate::native::metrics::capture::step("db.email_proof");
             return Ok(reply(
                 200,
                 json!({"email": proof(db,p,verification,false).await?}),
@@ -624,6 +650,8 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
     }
     let prior = prior.ok_or(DENIED)?;
     let password = if matches!(op, "password" | "recover") {
+        #[cfg(feature = "native-metrics")]
+        let _timing = capture::step("auth.hash_password");
         Some(
             derive(
                 new_password(&p["newPassword"], login.as_deref().unwrap_or(&prior.name))?,
@@ -635,6 +663,8 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
     } else {
         None
     };
+    #[cfg(feature = "native-metrics")]
+    let transaction = capture::step("db.transaction");
     let tx = db.transaction().await?;
     lock(&tx, &prior.owner).await?;
     let mut account = lookup(&tx, req, p, login.as_deref()).await?.ok_or(DENIED)?;
@@ -683,6 +713,10 @@ pub(super) async fn handle(db: &mut Client, req: &Request, op: &str, p: &Value) 
         &[&clear],
     )
     .await?;
+    #[cfg(feature = "native-metrics")]
+    let commit = transaction.child("db.commit");
     tx.commit().await?;
+    #[cfg(feature = "native-metrics")]
+    drop((commit, transaction));
     Ok(response)
 }

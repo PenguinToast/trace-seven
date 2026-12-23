@@ -363,11 +363,7 @@ async fn changing_pace_during_unlocked_planning_invalidates_the_timer_and_the_ne
     testdb::replicas(|mut db, node, _| async move {
         let p = node.peer("second").await;
         let s = practice(&mut db, true).await;
-        let who = Identity {
-            owner: "second".into(),
-            user: Some("second".into()),
-            session: None,
-        };
+        let who = Identity::fixture("second".into(), Some("second".into()), None);
         let tx = db.transaction().await.unwrap();
         let saved = Match::load(&tx, &s.0, "second", false).await.unwrap();
         let rev = saved.revision;

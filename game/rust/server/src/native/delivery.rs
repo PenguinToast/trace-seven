@@ -1,8 +1,8 @@
 //! Routing data travels beside a rendered board, never inside the public wire.
 //! An observer receives an invalidation, then proves its grant again. Only
 //! the matching owner can receive a seat's already rendered snapshot.
+pub(super) use super::matches::delivery::Addressed;
 use super::{opponent::Pace, pointers::Targets};
-use serde_json::Value;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -23,12 +23,7 @@ pub(super) struct Waiting {
     pub address: String,
 }
 
-pub(super) struct Snapshot {
-    pub board: Board,
-    pub wire: Value,
-}
-
 pub(super) enum Notice {
     LobbyChat,
-    Seat { owner: String, snapshot: Snapshot },
+    Seat(Addressed),
 }

@@ -54,11 +54,7 @@ async fn retired_editions_keep_pinned_clues_and_revoke_discussion() {
 
 async fn exercise(mut db: tokio_postgres::Client) {
     let tx = db.transaction().await.unwrap();
-    let guest = Identity {
-        owner: "guest".into(),
-        user: None,
-        session: None,
-    };
+    let guest = Identity::fixture("guest".into(), None, None);
     let catalog = command(&tx, &guest, "puzzles", json!({})).await.unwrap();
     assert!(catalog.as_array().is_some_and(|rows| !rows.is_empty()));
     assert!(
@@ -68,11 +64,11 @@ async fn exercise(mut db: tokio_postgres::Client) {
             .iter()
             .all(|entry| entry.get("moves").is_none() && entry.get("corp").is_none())
     );
-    let author = Identity {
-        owner: "owner".into(),
-        user: Some("Author".into()),
-        session: Some("session".into()),
-    };
+    let author = Identity::fixture(
+        "owner".into(),
+        Some("Author".into()),
+        Some("session".into()),
+    );
     tx.batch_execute("INSERT INTO accounts(owner,username,recovery,profile) VALUES('owner','Author','stub','{}');
            INSERT INTO sessions(token,owner,expires) VALUES('session','owner',now()+interval '1 hour')").await.unwrap();
     tx.execute("INSERT INTO puzzle_drafts(id,owner,edition,definition,published,published_at,link_key)
@@ -439,11 +435,7 @@ async fn drafts(mut db: tokio_postgres::Client) {
         VALUES('author','author','stub','{}'),('other','other','stub','{}');
         INSERT INTO sessions(token,owner,expires) SELECT owner,owner,now()+interval '1 hour' FROM accounts;")
         .await.unwrap();
-    let who = |name: &str| Identity {
-        owner: name.into(),
-        user: Some(name.into()),
-        session: Some(name.into()),
-    };
+    let who = |name: &str| Identity::fixture(name.into(), Some(name.into()), Some(name.into()));
     let author = who("author");
     let other = who("other");
     let created = command(&tx, &author, "savePuzzleDraft", json!({"puzzle":sample()}))

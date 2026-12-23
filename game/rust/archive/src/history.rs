@@ -1,6 +1,11 @@
 //! A verified branch for native diagnostics and engine recovery. Positions
 //! share immutable subtrees across revisions.
-use crate::{Error, Node, project, reader::Reader, seat};
+use crate::{
+    Error, Node,
+    pieces::Side,
+    project::{self, Audience},
+    reader::Reader,
+};
 use serde_json::Value;
 
 /// The caller must authorize the requested seat for this match first.
@@ -111,35 +116,26 @@ impl Position {
 
     /// Internal recovery inputs for the two registered players. This is
     /// never the payload of a client request or spectator projection.
-    pub fn recovery(&self, viewer: Viewer) -> Result<Value, Error> {
-        let side = match viewer {
-            Viewer::Corp => "corp",
-            Viewer::Runner => "runner",
-            Viewer::Spectator => return Err(Error::MissingPerspective),
-        };
-        project::recovery(&self.state, viewer as u8, side)
+    pub fn recovery(&self, viewer: Viewer) -> Result<project::Recovery, Error> {
+        project::recovery(&self.state, viewer)
     }
 
     /// Return the compact board with no internal move, caption, menu,
     /// engine image or other seat's alternatives.
     pub fn project(&self, viewer: Viewer) -> Result<Value, Error> {
-        seat::redact(
-            project::owned(&self.state, viewer as u8)?,
-            viewer,
-            &self.state,
-        )
+        Audience::Limited(viewer).project(&self.state)
     }
 
     /// Only for a caller who has separately authorized a full replay. Use
     /// the explicitly recorded omniscient board, never a recovered engine
     /// image or an inferred union of the two seats. Keep wire fields only.
     pub fn full_replay(&self, orientation: Viewer) -> Result<Value, Error> {
-        seat::full_replay(self.trusted_omni()?, orientation)
-    }
-
-    /// Private engine and administrative use only. Includes deck order.
-    pub fn trusted_omni(&self) -> Result<Value, Error> {
-        project::owned(&self.state, 4)
+        let facing = match orientation {
+            Viewer::Corp => Side::Corp,
+            Viewer::Runner => Side::Runner,
+            Viewer::Spectator => return Err(Error::Invalid),
+        };
+        Audience::Full(facing).project(&self.state)
     }
 }
 

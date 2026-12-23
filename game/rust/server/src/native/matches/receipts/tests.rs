@@ -126,6 +126,104 @@ fn a_split_charge_keeps_its_own_action_across_another_invocation_of_the_same_cop
 }
 
 #[test]
+fn a_funding_share_uses_its_own_invocation_even_when_another_debit_aliases_its_receipt() {
+    let game = table();
+    let g = game.trusted_game();
+    let source = Source::from(&g.rig[0]);
+    let origin = Origin {
+        invocation: 5,
+        public_slot: true,
+        face: 0,
+        cause: Cause::Card(source),
+    };
+    let cost = credit(21, origin, -1, Pool::Run, Some(PaymentReason::Cost));
+    // A run cleanup can reuse the triggering event's log slot. Its action
+    // is unrelated to the remainder of the first quoted price.
+    let expiry = JournalEntry {
+        id: EventId::from_raw(22),
+        parent: Some(cost.id),
+        origin: Origin {
+            invocation: 6,
+            ..origin
+        },
+        fact: Occurrence::RunCreditsExpired(1),
+    };
+    let share = credit(
+        23,
+        origin,
+        -1,
+        Pool::Credits,
+        Some(PaymentReason::FundingShare(cost.id)),
+    );
+    for seat in [Side::Corp, Side::Runner] {
+        let view = project(
+            &game,
+            vec![cost.clone(), expiry.clone(), share.clone()],
+            seat,
+        );
+        let [first, cleanup, last] = view["resources"].as_array().unwrap().as_slice() else {
+            panic!("expected the first account, cleanup, then the last account")
+        };
+        assert_eq!(first["action"]["key"], g.journal_action(5));
+        assert_eq!(cleanup["cause"]["event"], g.journal_event(cost.id));
+        assert_eq!(cleanup["owner"], first["owner"]);
+        assert_eq!(last["owner"], first["owner"]);
+        assert_eq!(last["action"], first["action"]);
+        assert_ne!(last["transactionId"], first["transactionId"]);
+    }
+}
+
+#[test]
+fn an_earlier_hand_inspection_and_reveal_never_expose_acquisition_order() {
+    let game = table();
+    let g = game.trusted_game();
+    let source = Source::from(&g.rig[0]);
+    let origin = Origin {
+        invocation: 5,
+        public_slot: true,
+        face: 0,
+        cause: Cause::Card(source),
+    };
+    let a = g.corp.deck[0].id;
+    let b = g.server("remote1").unwrap().root[0].id;
+    let render = |seat, ids: Vec<_>| {
+        let inspect = JournalEntry {
+            id: EventId::from_raw(11),
+            parent: None,
+            origin,
+            fact: Occurrence::InspectHand {
+                side: Side::Runner,
+                owner: Side::Corp,
+                ids: ids.clone(),
+            },
+        };
+        let reveal = JournalEntry {
+            id: EventId::from_raw(12),
+            parent: None,
+            origin,
+            fact: Occurrence::Reveal {
+                side: Side::Corp,
+                ids,
+                from: Some(trace7_live::manual::Location::Hand),
+                by_source: false,
+            },
+        };
+        project(&game, vec![inspect, reveal], seat)
+    };
+    for seat in [Side::Corp, Side::Runner] {
+        let first = render(seat, vec![a, b, a]);
+        assert_eq!(first, render(seat, vec![b, a, a]));
+        let reveal = first["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "reveal")
+            .unwrap();
+        assert_eq!(reveal["ids"].as_array().unwrap().len(), 3);
+    }
+}
+
+#[test]
 fn a_transient_bank_keeps_its_public_handle_and_distinct_payout_legs() {
     let game = table();
     let g = game.trusted_game();

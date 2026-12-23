@@ -349,26 +349,32 @@ fn standby_wait_has_a_deadline_and_invalid_credentials_fail_immediately() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err, "Timed out waiting for writable PostgreSQL");
-        let mut attempts = 0;
-        let err = wait_for_session(
-            Access::Primary,
-            Duration::from_secs(1),
-            endpoint(config),
-            |config| {
-                attempts += 1;
-                async move {
-                    let db = primary(&config, None).await?;
-                    db.batch_execute("DO $$ BEGIN RAISE EXCEPTION USING ERRCODE='28P01'; END $$")
-                        .await?;
-                    Ok(db)
-                }
-            },
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(attempts, 1);
-        assert_eq!(err, "PostgreSQL setup failed (SQLSTATE 28P01)");
+        assert_eq!(err.to_string(), "Timed out waiting for writable PostgreSQL");
+        for (code, expected) in [
+            ("28P01", "PostgreSQL setup failed (SQLSTATE 28P01)"),
+            ("TOKEN", "PostgreSQL setup failed"),
+        ] {
+            let mut attempts = 0;
+            let err = wait_for_session(
+                Access::Primary,
+                Duration::from_secs(1),
+                endpoint(config.clone()),
+                |config| {
+                    attempts += 1;
+                    async move {
+                        let db = primary(&config, None).await?;
+                        db.batch_execute(&format!(
+                            "DO $$ BEGIN RAISE EXCEPTION USING ERRCODE='{code}', MESSAGE='private failure'; END $$"
+                        )).await?;
+                        Ok(db)
+                    }
+                },
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(attempts, 1);
+            assert_eq!(err.to_string(), expected);
+        }
         Ok(())
     });
 }

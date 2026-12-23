@@ -4,9 +4,10 @@
 use super::{Check, Game, Node, Piece, Side};
 use trace7_archive::resolution::Resolution;
 use trace7_rules::{
-    Effect, Phase,
-    cards::{CorpEffect, Orders, Origin, Selection},
+    Effect, Phase, PrintId,
+    cards::{CorpEffect, Orders, Origin, Selection, orders::Rule},
     corp_extra::orders::install,
+    definition, id,
     run::Window,
     runner::Pending,
 };
@@ -30,8 +31,76 @@ fn selected_copy<'a>(g: &Game, saved: &Resolution<'a>, link: &'a Node, card: &Pi
         .ok_or("selection-copy")
 }
 
+fn deferred(print: PrintId) -> bool {
+    matches!(
+        definition(print).and_then(|d| d.order_rule),
+        Some(Rule::DeferredOrder)
+    )
+}
+
+/// A deferred order leaves the entire inspected prefix in place, even
+/// after choosing the next position. The private order, not the unchanged
+/// pile or a list of print names, identifies the selected copies.
+pub(in crate::manual::import) fn deferred_prefix<'g>(
+    g: &'g Game,
+    saved: &Resolution<'_>,
+) -> Result<&'g [Piece], &'static str> {
+    let missing = "rd-order";
+    let prompt = g.prompt.ok_or(missing)?;
+    let Effect::OrderRd { side, count } = prompt.effect else {
+        return Err(missing);
+    };
+    let source = g.piece(prompt.source).ok_or(missing)?;
+    if g.phase != Phase::Choice
+        || side != g.side
+        || !deferred(source.id)
+        || saved.choice.choose != "arrange-rd"
+        || saved.choice.card != Some(source.id.name())
+    {
+        return Err(missing);
+    }
+    selected(g, saved, "source", source)?;
+    let prefix = g.corp.deck.get(..usize::from(count)).ok_or(missing)?;
+    let links = |role| {
+        saved
+            .selection
+            .get(role)
+            .and_then(|n| saved.resolve(n).ok())
+            .and_then(Node::as_array)
+            .ok_or(missing)
+    };
+    let top = links("top")?;
+    let order = links("order")?;
+    if top.len() != prefix.len() || order.len() != g.selected.len() || order.len() >= top.len() {
+        return Err(missing);
+    }
+    for (link, piece) in top.iter().zip(prefix) {
+        selected_copy(g, saved, link, piece)?;
+    }
+    for (i, (link, uid)) in order.iter().zip(&g.selected).enumerate() {
+        if g.selected[..i].contains(uid) {
+            return Err(missing);
+        }
+        let piece = prefix.iter().find(|p| p.uid == *uid).ok_or(missing)?;
+        selected_copy(g, saved, link, piece)?;
+    }
+    Ok(prefix)
+}
+
 pub(in crate::manual::import) fn compare(g: &Game, saved: &Resolution<'_>) -> Check {
     let missing = "selection-state";
+    if g.prompt.is_some_and(|p| {
+        matches!(p.effect, Effect::OrderRd { .. })
+            && g.piece(p.source).is_some_and(|source| deferred(source.id))
+    }) || saved.choice.choose == "arrange-rd"
+        && saved
+            .choice
+            .card
+            .and_then(|name| id(name).ok())
+            .is_some_and(deferred)
+    {
+        return deferred_prefix(g, saved).map(drop);
+    }
     match saved.choice.choose {
         // Named host-ice questions can move an existing program. The
         // anonymous install prompt always refers to the incoming copy.

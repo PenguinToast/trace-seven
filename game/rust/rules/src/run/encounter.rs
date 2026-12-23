@@ -131,6 +131,9 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     r.advanced_before_removal = None;
     r.full_break_triggered = false;
     r.spent_trash.clear();
+    // These limits belong to the encounter, including its initial bypass
+    // and reaction decisions. A nested encounter has its own allowances.
+    r.breaks.begin_encounter();
     r.breaks.skip = std::mem::take(&mut r.breaks.skip_next);
     r.breaks.blocked = std::mem::take(&mut r.breaks.block_next);
     r.jack_until_encounter = false;
@@ -263,7 +266,6 @@ pub(super) fn start_triggers(g: &mut Game, uid: Uid, include_runner: bool) -> Re
 }
 
 fn encounter_reactions(g: &mut Game, uid: Uid, include_runner: bool) -> Result<()> {
-    current(g)?.breaks.begin_encounter();
     // Push the inactive player's reactions first. On Corp turns a Grail
     // reveal can add rows before Runner abilities count them.
     for side in [g.active.other(), g.active] {

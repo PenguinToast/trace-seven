@@ -1,24 +1,18 @@
 //! The stream reads a verified branch in order and stops at the requested
 //! revision. Authenticated decision boundaries can move without a new caption.
 use super::*;
+use crate::native::matches::{board::Projected, grants::View};
 use trace7_live::manual::{EventId, Rule};
 
-fn collect(views: &[Value], rev: usize, structured: bool, omni: bool) -> Value {
+fn collect(views: &[Value], rev: usize, structured: bool, grant: View) -> Value {
     let side = if views[0]["side"] == "runner" {
-        "runner"
+        Runner
     } else {
-        "corp"
+        Corp
     };
     let frame = json!({"revision":rev,"branch":1,"structured":structured});
     let brief = json!({"revision":views.len()-1,"branch":1,"side":side});
-    let mut stream = playback::Stream::granted(
-        "log",
-        &frame,
-        &brief,
-        side,
-        if omni { "omni" } else { side },
-    )
-    .unwrap();
+    let mut stream = playback::Stream::granted("log", &frame, &brief, side, grant).unwrap();
     for (step, view) in views.iter().enumerate() {
         stream
             .push(playback::Step {
@@ -26,7 +20,7 @@ fn collect(views: &[Value], rev: usize, structured: bool, omni: bool) -> Value {
                 at: Some(100 + step as u64),
                 label: String::new(),
                 message: None,
-                view: view.clone(),
+                view: Projected::for_test(grant, view.clone()),
                 kind: "preference".into(),
                 by: (step > 0).then_some(Corp),
                 group: None,
@@ -111,8 +105,15 @@ fn identical_public_bursts_survive_private_interleaving_and_counted_log_requests
         // decision's lines. It has no fixed-size overlapping live suffix.
         assert_eq!(views[0]["log"].as_array().unwrap().len(), expected - 3);
         assert_eq!(views[3]["log"].as_array().unwrap().len(), 1);
-        let raw = collect(&views, 3, false, who == "omni");
-        let messages = collect(&views, 3, true, who == "omni");
+        let grant = match who {
+            "corp" => View::Seat(Corp),
+            "runner" => View::Seat(Runner),
+            "public" => View::Public,
+            "omni" => View::Full,
+            _ => unreachable!(),
+        };
+        let raw = collect(&views, 3, false, grant);
+        let messages = collect(&views, 3, true, grant);
         let lines = raw.as_array().unwrap();
         assert_eq!(lines.len(), expected);
         assert_eq!(
@@ -170,7 +171,8 @@ fn archive(views: &[Value], rev: usize) -> Value {
                 rev: i as i32,
                 at: Some(100 + i as u64),
                 label: String::new(),
-                view: playback::compact(view.clone()).unwrap(),
+                view: playback::recorded(Projected::for_test(View::Seat(Corp), view.clone()))
+                    .unwrap(),
                 movement: Value::Null,
             })
             .unwrap()
@@ -189,10 +191,16 @@ fn a_new_caption_on_the_previous_decision_cannot_swallow_the_next_entry() {
         window(&["Score"], Some(1)),
     ];
     assert_eq!(
-        collect(&views, 3, false, false),
+        collect(&views, 3, false, View::Seat(Corp)),
         json!(["Install", "Gain 1 credit", "Gain 1 credit", "Score"])
     );
-    assert_eq!(collect(&views, 1, true, false).as_array().unwrap().len(), 3);
+    assert_eq!(
+        collect(&views, 1, true, View::Seat(Corp))
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
 }
 
 // logEvents:43

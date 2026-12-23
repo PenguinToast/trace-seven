@@ -9,6 +9,57 @@ use cards::selection::{
 
 const INVALID: &str = "Invalid inspection choice";
 
+#[cfg(test)]
+mod tests;
+
+/// The chooser sees which printing to select, never the opponent's
+/// hand handle. The private Action::Select retains the exact copy.
+pub struct HandPick {
+    pub id: PrintId,
+    pub kind: &'static str,
+    pub purpose: Option<&'static str>,
+    pub by_title: bool,
+    pub verb: Option<&'static str>,
+}
+
+fn hand_targets(g: &Game, step: Inspection) -> impl Iterator<Item = (&Piece, HandPick)> {
+    g.player(g.side.other()).hand.iter().filter_map(move |p| {
+        if g.selected.contains(&p.uid) {
+            return None;
+        }
+        let mut pick = HandPick {
+            id: p.id,
+            kind: "select",
+            purpose: None,
+            by_title: false,
+            verb: None,
+        };
+        match (g.side, step) {
+            (Corp, TrashNamed(kind)) if p.id.card().kind == kind => {
+                pick.purpose = Some("trash");
+                pick.by_title = true;
+            }
+            (Corp, ShuffleGrip { kind, .. }) if p.id.card().kind == kind => {
+                pick.kind = "choice";
+                pick.by_title = true;
+            }
+            (Corp, TrashGrip(_)) if can_trash(p) => {
+                pick.purpose = Some("trash");
+                pick.verb = Some("Trash");
+            }
+            (Runner, ShuffleHq(_)) => pick.verb = Some("Shuffle"),
+            _ => return None,
+        }
+        Some((p, pick))
+    })
+}
+
+pub fn hand_pick(g: &Game, step: Inspection, uid: Uid) -> Option<HandPick> {
+    hand_targets(g, step)
+        .find(|(p, _)| p.uid == uid)
+        .map(|(_, pick)| pick)
+}
+
 pub fn eligible(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
     g.rig.iter().filter(move |p| {
         p.faceup && p.id.card().kind == kind && !p.id.card().has_subtype("icebreaker")
@@ -30,11 +81,12 @@ pub(super) fn trash_named(g: &mut Game, print: PrintId) -> Result<()> {
     Ok(())
 }
 
+fn can_trash(p: &Piece) -> bool {
+    matches!(p.id.card().kind, Kind::Event | Kind::Resource)
+}
+
 pub(super) fn trashable(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.runner
-        .hand
-        .iter()
-        .filter(|p| matches!(p.id.card().kind, Kind::Event | Kind::Resource))
+    g.runner.hand.iter().filter(|p| can_trash(p))
 }
 
 fn grip(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
@@ -58,21 +110,13 @@ pub(super) fn options(g: &Game, step: Inspection, out: &mut Vec<Action>) {
         }
         PayForAdvancement(max) => out.extend((0..=max).map(amounts)),
         PlacePaid(_) => out.extend(g.installed_targets().map(pick)),
-        TrashNamed(kind) | ShuffleGrip { kind, .. } => out.extend(grip(g, kind).map(pick)),
-        ShuffleHq(_) => out.extend(
-            g.corp
-                .hand
-                .iter()
-                .filter(|p| !g.selected.contains(&p.uid))
-                .map(pick),
-        ),
+        TrashNamed(_) | ShuffleGrip { .. } | ShuffleHq(_) | TrashGrip(_) => {
+            out.extend(crate::visibility::hand_choices(
+                hand_targets(g, step).map(|(p, _)| p),
+            ));
+        }
         Save { kind, .. } => out.extend(
             eligible(g, kind)
-                .filter(|p| !g.selected.contains(&p.uid))
-                .map(pick),
-        ),
-        TrashGrip(_) => out.extend(
-            trashable(g)
                 .filter(|p| !g.selected.contains(&p.uid))
                 .map(pick),
         ),

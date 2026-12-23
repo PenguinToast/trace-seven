@@ -1,8 +1,8 @@
 //! Verify each projected position while the database cursor still owns it.
 //! Retain the response and its immediate context, never a second full tape.
 use super::{
-    INCOMPLETE, INVALID, PAGE_SIZE, Position, RECENT, Step, available, compact, first_new_line,
-    integer, log, log_through, messages, playback_move, seat, tape::Tape,
+    INCOMPLETE, INVALID, PAGE_SIZE, Position, RECENT, Side, Step, View, available, first_new_line,
+    integer, log, log_through, messages, playback_move, recorded, seat, tape::Tape,
 };
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -66,8 +66,8 @@ impl Lines {
 pub(in super::super) struct Stream<'a> {
     frame: &'a Value,
     brief: &'a Value,
-    side: &'static str,
-    selected: &'a str,
+    side: Side,
+    grant: View,
     through: i64,
     last: Option<i32>,
     clicks: Option<(usize, usize)>,
@@ -76,24 +76,21 @@ pub(in super::super) struct Stream<'a> {
 }
 
 impl<'a> Stream<'a> {
+    /// Synthetic fixtures supply only the solver's own seat. Production
+    /// streams require the caller's independently authorized scope.
+    #[cfg(test)]
     pub(in super::super) fn new(
         op: &str,
         frame: &'a Value,
         brief: &'a Value,
     ) -> Result<Self, String> {
-        available(brief)?;
-        let side = seat(&brief["side"])?;
-        // The connection grant, never a request field, authorizes a full log.
-        let selected = match op {
-            "log" if brief["spectatorPerspective"] == "omni" => "omni",
-            "log" => side,
-            "adminReplay" => "omni",
-            // Solver demonstrations only supply the solver's own seat.
-            // Cross-seat streams require an explicit, verified grant.
-            "replay" if !brief["winner"].is_null() && frame["perspective"] == side => side,
+        let actor = super::side(&brief["side"])?;
+        match op {
+            "log" => (),
+            "replay" if !brief["winner"].is_null() && frame["perspective"] == actor.name() => (),
             _ => return Err(INVALID.into()),
-        };
-        Self::granted(op, frame, brief, side, selected)
+        }
+        Self::granted(op, frame, brief, actor, View::Seat(actor))
     }
 
     /// The native caller already resolved both the seat and the requested
@@ -102,9 +99,17 @@ impl<'a> Stream<'a> {
         op: &str,
         frame: &'a Value,
         brief: &'a Value,
-        side: &'static str,
-        selected: &'static str,
+        side: Side,
+        grant: View,
     ) -> Result<Self, String> {
+        available(brief)?;
+        if brief["side"] != side.name()
+            || !matches!(op, "log" | "replay" | "adminReplay")
+            || (op == "adminReplay" && grant != View::Full)
+            || (op != "log" && grant == View::Public)
+        {
+            return Err(INVALID.into());
+        }
         let (through, output) = if op == "log" {
             let through = log_through(frame, brief)?;
             let output = if frame["details"] == true {
@@ -123,14 +128,14 @@ impl<'a> Stream<'a> {
             frame,
             brief,
             side,
-            selected,
+            grant,
             through,
             last: None,
             clicks: (op != "log"
                 && frame["formatVersion"] == 3
                 && frame["stats"] == true
-                && selected == side)
-                .then_some((0, 0)),
+                && grant == View::Seat(side))
+            .then_some((0, 0)),
             output,
             prints: Default::default(),
         })
@@ -151,10 +156,13 @@ impl<'a> Stream<'a> {
         if i64::from(rev) > self.through {
             return Ok(());
         }
+        if view.grant() != self.grant {
+            return Err("Seat view unavailable".into());
+        }
         // Concession and cancellation can occur without priority.
         let actor = match (rev, by) {
             (0, None) => self.side,
-            (1.., Some(actor)) => actor.name(),
+            (1.., Some(actor)) => actor,
             _ => return Err(INCOMPLETE.into()),
         };
         if actor != self.side
@@ -167,28 +175,30 @@ impl<'a> Stream<'a> {
                 _ => (),
             }
         }
+        let disclose = self.grant == View::Full || self.grant == View::Seat(actor);
+        let actor = actor.name();
         let movement = if rev == 0 {
             json!({"kind":"opening"})
         } else if kind == "preference" {
             json!({"kind":"preference","actor":actor})
         } else if let Some(detail) = detail
-            && (actor == self.selected || self.selected == "omni")
+            && disclose
         {
             detail.movement(actor)
         } else if let Some(group) = group
-            && (actor == self.selected || self.selected == "omni")
+            && disclose
             && kind == group.kind()
         {
             group.movement(actor)
         } else {
-            playback_move(actor, self.selected, &kind, &label, message)
+            playback_move(actor, self.grant.name(), &kind, &label, message)
         };
         seat(&view["decision"])?;
         self.receive(
             Position {
                 rev,
                 at,
-                view: compact(view)?,
+                view: recorded(view)?,
                 movement,
                 label,
             },
@@ -205,15 +215,15 @@ impl<'a> Stream<'a> {
         if self.last.map_or(rev != 0, |last| rev <= last) {
             return Err(INCOMPLETE.into());
         }
-        self.last = Some(rev);
-        let view = &position.view;
-        let orientation = if self.selected == "omni" {
-            self.side
-        } else {
-            self.selected
+        let view = position.view.as_value();
+        let orientation = match self.grant {
+            View::Seat(side) => side,
+            View::Full => self.side,
+            View::Public => Side::Runner,
         };
-        if view["side"] != orientation
-            || (self.selected != "omni"
+        if position.view.grant != self.grant
+            || view["side"] != orientation.name()
+            || (self.grant != View::Full
                 && ["corp", "runner"]
                     .iter()
                     .any(|seat| view[seat].get("deckOrder").is_some()))
@@ -225,14 +235,17 @@ impl<'a> Stream<'a> {
         {
             return Err(INCOMPLETE.into());
         }
+        self.last = Some(rev);
         match &mut self.output {
             Output::Replay(tape) => {
                 self.prints.visit(view);
-                tape.push(self.selected, position)
+                tape.push(self.grant.name(), position)
             }
-            Output::Lines(lines) => {
-                lines.append(position.view, self.frame["structured"] == true, window)
-            }
+            Output::Lines(lines) => lines.append(
+                position.view.value,
+                self.frame["structured"] == true,
+                window,
+            ),
             Output::Page { after, rows } => {
                 // Include one preceding board for the first patch. A cursor
                 // from an abandoned fork will fail the exact search in log().
@@ -262,9 +275,13 @@ impl<'a> Stream<'a> {
             return Err(INCOMPLETE.into());
         }
         match self.output {
-            Output::Replay(tape) => {
-                tape.finish(self.frame, self.brief, self.selected, clicks, self.prints)
-            }
+            Output::Replay(tape) => tape.finish(
+                self.frame,
+                self.brief,
+                self.grant.name(),
+                clicks,
+                self.prints,
+            ),
             Output::Lines(lines) => Ok(Value::Array(lines.lines)),
             Output::Page { rows, .. } => log(self.frame, rows.into(), self.prints),
         }

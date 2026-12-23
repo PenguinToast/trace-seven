@@ -61,7 +61,7 @@ impl Portraits {
         seats.version != self.0.lock().unwrap().version
     }
 
-    async fn get(
+    pub(super) async fn get(
         &self,
         db: &(impl GenericClient + Sync),
         seats: &mut Seats,
@@ -106,10 +106,8 @@ impl Portraits {
             update.value["portraits"] = self.get(db, seats).await?;
         }
         for event in &mut update.notifications {
-            if let Notice::Seat { snapshot, .. } = event
-                && let Some(seats) = &mut snapshot.board.portraits
-            {
-                snapshot.wire["snapshot"]["portraits"] = self.get(db, seats).await?;
+            if let Notice::Seat(snapshot) = event {
+                snapshot.attach_portraits(self, db).await?;
             }
         }
         Ok(())

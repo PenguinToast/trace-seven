@@ -1,11 +1,13 @@
 //! Traces are independently opt-in. The queue contains only coarse static
-//! categories, aggregate timings and booleans, including on failure. Nothing
+//! categories, timings and sanitized server diagnostics on failure. Nothing
 //! here accepts raw errors, credential values, query text or match identifiers.
 pub(crate) mod capture;
+mod probe;
 #[cfg(test)]
 pub(in crate::native) mod tests;
 mod wire;
 use super::{Command, Label, Metrics, export};
+use crate::diagnostic::{Diagnostic, Fault};
 use reqwest::{Client, Url};
 use std::{
     env,
@@ -22,6 +24,7 @@ pub(super) struct Traces {
     pod: String,
     release: String,
     pending: Mutex<Pending>,
+    observer: probe::Observer,
 }
 
 #[derive(Default)]
@@ -53,11 +56,14 @@ pub(super) enum Write {
 }
 
 #[derive(Default)]
-pub(super) struct Details {
+pub(in crate::native) struct Details {
+    pub(in crate::native) diagnostic: Option<Diagnostic>,
+    auth_queue_depth: Option<usize>,
+    probe: Option<probe::Sample>,
     steps: Vec<Step>,
     slow_commit: bool,
     truncated: bool,
-    pub write: Write,
+    pub(super) write: Write,
     pub retry: bool,
     pub delivery_failure: bool,
     pub database_failure: bool,
@@ -67,7 +73,23 @@ pub(super) struct Details {
 impl Details {
     pub(super) fn begin(&mut self, name: Label, parent: Option<usize>) -> Option<usize> {
         let index = self.steps.len();
-        if index >= MAX_SPANS - 2 {
+        // A single branch can span hundreds of pages and lock several
+        // resources. Preserve the summary, commit, publication and reply.
+        let reserve = if matches!(
+            name,
+            "db.archive_read"
+                | "game.expand"
+                | "db.lock"
+                | "game.apply"
+                | "game.project"
+                | "game.encode"
+                | "db.save"
+        ) {
+            8
+        } else {
+            0
+        };
+        if index >= MAX_SPANS - 2 - reserve {
             self.truncated = true;
             return None;
         }
@@ -93,8 +115,15 @@ impl Details {
         }
     }
 
-    pub fn step(&mut self, name: Label, start: Instant, duration: Duration, error: bool) {
-        self.slow_commit |= name == "db.commit" && duration >= Duration::from_millis(100);
+    pub fn step(
+        &mut self,
+        name: Label,
+        start: Instant,
+        duration: Duration,
+        error: bool,
+        parent: Option<usize>,
+    ) {
+        self.slow_commit |= name == "db.commit" && duration >= probe::SLOW;
         if self.steps.len() >= MAX_SPANS - 2 {
             self.truncated = true;
             // A long reconstruction cannot crowd out the COMMIT that
@@ -110,7 +139,7 @@ impl Details {
             duration,
             error,
             reader: None,
-            parent: None,
+            parent: parent.filter(|&i| i < self.steps.len()),
             incomplete: false,
         });
     }
@@ -123,10 +152,9 @@ impl Details {
         parent: Option<usize>,
     ) {
         let len = self.steps.len();
-        self.step("game.reconstruct", at, at.elapsed(), false);
+        self.step("game.reconstruct", at, at.elapsed(), false, parent);
         if let Some(step) = self.steps.get_mut(len) {
             step.reader = Some((path, steps));
-            step.parent = parent;
         }
     }
 }
@@ -145,6 +173,9 @@ enum Root {
         outcome: Label,
         rejection: Label,
         lane: Label,
+        queue_depth: usize,
+        blocked_by: Label,
+        blocked_by_operation: Option<Label>,
         wait: Duration,
     },
     Opponent,
@@ -191,7 +222,7 @@ impl Pending {
     fn offer(&mut self, request: Request, priority: bool) {
         // Keep space for one important write, and for a server failure.
         // Never split a trace, even under sustained backpressure.
-        let reserve = if request.error {
+        let reserve = if request.error || request.details.delivery_failure {
             0
         } else if priority {
             MAX_SPANS
@@ -207,6 +238,21 @@ impl Pending {
             self.spans += count;
             self.requests.push(request);
         }
+    }
+}
+
+impl Details {
+    // Capture on the request task, before the exporter and outside the queue lock.
+    // A recovered failure must never attach diagnostics to a successful request.
+    fn completed(mut self, failure: Option<Fault>) -> Self {
+        if let Some(failure) = failure {
+            self.diagnostic
+                .get_or_insert_with(|| Diagnostic::capture(failure));
+        } else {
+            self.diagnostic = None;
+            self.sql_state = None;
+        }
+        self
     }
 }
 
@@ -229,6 +275,7 @@ impl Traces {
             pod: pod.into(),
             release: release.into(),
             pending: Mutex::default(),
+            observer: probe::Observer::default(),
         })
     }
     pub(super) fn configured() -> Option<Self> {
@@ -243,7 +290,9 @@ impl Traces {
             &env::var("OTEL_RESOURCE_ATTRIBUTES").unwrap_or_default(),
         );
         if result.is_none() {
-            eprintln!("Game tracing disabled: invalid OTLP traces endpoint or production identity.")
+            export::notice(
+                "Game tracing disabled. Invalid OTLP traces endpoint or production identity.",
+            )
         }
         result
     }
@@ -269,6 +318,8 @@ impl Traces {
         let Ok(duration) = Duration::try_from_secs_f64(ms / 1000.) else {
             return;
         };
+        // A disconnected client is not an application exception.
+        let details = details.completed((status == "5xx").then_some(Fault::Http));
         self.pending.lock().unwrap().offer(
             Request {
                 root: Root::Http {
@@ -298,6 +349,12 @@ impl Traces {
         if !sample_command(command, duration, important, roll) {
             return;
         }
+        let fault = if details.database_failure {
+            Fault::Database
+        } else {
+            Fault::Internal
+        };
+        let details = details.completed(error.then_some(fault));
         self.pending.lock().unwrap().offer(
             Request {
                 root: Root::Command {
@@ -306,6 +363,9 @@ impl Traces {
                     outcome: command.outcome,
                     rejection: command.rejection,
                     lane,
+                    queue_depth: command.queue_depth,
+                    blocked_by: command.blocked_by,
+                    blocked_by_operation: command.blocked_by_operation,
                     wait: command.wait,
                 },
                 ended,
@@ -319,6 +379,12 @@ impl Traces {
     pub(super) fn background(&self, start: Instant, error: bool, details: Details) {
         if error || details.slow_commit {
             let ended = Instant::now();
+            let fault = if details.database_failure {
+                Fault::Database
+            } else {
+                Fault::Opponent
+            };
+            let details = details.completed(error.then_some(fault));
             self.pending.lock().unwrap().offer(
                 Request {
                     root: Root::Opponent,
@@ -362,6 +428,31 @@ impl Traces {
             if final_batch {
                 return;
             }
+        }
+    }
+}
+
+impl Command {
+    /// Work after dispatch belongs to the same request. Keep these intervals
+    /// separate from the handler and transaction. Network writes run later.
+    pub(in crate::native) fn phase(&mut self, name: Label) -> impl Drop + '_ {
+        struct Phase<'a> {
+            details: &'a mut Details,
+            name: Label,
+            start: Option<Instant>,
+        }
+        impl Drop for Phase<'_> {
+            fn drop(&mut self) {
+                if let Some(start) = self.start {
+                    self.details
+                        .step(self.name, start, start.elapsed(), false, None);
+                }
+            }
+        }
+        Phase {
+            details: &mut self.details,
+            name,
+            start: self.metrics.traces.as_ref().map(|_| Instant::now()),
         }
     }
 }

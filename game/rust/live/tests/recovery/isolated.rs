@@ -130,7 +130,8 @@ fn same(expected: &Value, actual: &Value, step: &str) {
 fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize> {
     use trace7_rules::{
         Effect,
-        cards::{CorpEffect, behavior::Decision, selection::Instead},
+        cards::{CorpEffect, Selection, behavior::Decision, selection::Instead},
+        prevention::Inspection,
     };
     let g = game.trusted_game();
     // Declining a card selection finishes the picker. A preceding yes/no
@@ -163,47 +164,73 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
         rows.iter()
             .any(|option| option.get("dynamic").is_some() || option.get("creditCost").is_some())
     });
-    // The archived grip loss (#1277) and R&D trash picks addressed cards
-    // by physical handle. Verify today's privacy grants independently
-    // before using the exact internal target to compare those old answers.
-    let private_pick = g
-        .prompt
-        .map(|p| p.effect)
-        .filter(|effect| {
-            matches!(
-                effect,
-                Effect::Corp(CorpEffect::ReplaceHeapTrash)
-                    | Effect::ReplaceBreach(Instead::TrashTopRd(_))
-            )
-        })
-        .map(|effect| (effect, game.observation(g.side).unwrap()));
+    // Bind the old physical answers to typed selections, never to the
+    // displayed order or the first matching print. Check what the UI and
+    // policy can see before adding a handle to the test's comparison row.
+    let effect = g.prompt.map(|p| p.effect);
+    let rd = matches!(effect, Some(Effect::ReplaceBreach(Instead::TrashTopRd(_))));
+    let private_pile = rd || matches!(effect, Some(Effect::Corp(CorpEffect::ReplaceHeapTrash)));
+    // Some historical selectors sent only a copy key. A decline isn't a card.
+    let handle_only = expected.as_array().is_some_and(|options| {
+        options
+            .iter()
+            .filter(|o| o["kind"] == "select")
+            .all(|o| o.get("card").is_some() && o.get("id").is_none())
+    });
+    let opposing_hand = |a: &Action| {
+        let Action::Select(uid) = a else { return None };
+        g.player(g.side.other()).hand.iter().find(|p| p.uid == *uid)
+    };
+    let mut hand_picks = game
+        .menu(g.side)
+        .iter()
+        .filter_map(opposing_hand)
+        .peekable();
+    let seen =
+        (private_pile || hand_picks.peek().is_some()).then(|| game.observation(g.side).unwrap());
+    if matches!(
+        effect,
+        Some(
+            Effect::Inspect(_)
+                | Effect::Corp(CorpEffect::SelectCards(Selection::TrashRevealedGrip))
+        )
+    ) || g
+        .prevention
+        .as_ref()
+        .is_some_and(|p| matches!(p.inspection, Some(Inspection::Choose)))
+    {
+        // Inspecting the opposing hand must not reveal its order.
+        assert!(hand_picks.map(|p| p.id.name()).is_sorted());
+    }
     let actual = game
         .menu(g.side)
         .iter()
         .enumerate()
         .map(|(i, a)| {
             let mut row = view::action(g, a);
-            if let (Action::Select(uid), Some((effect, seen))) = (a, &private_pick) {
+            if let (Action::Select(uid), Some(seen)) = (a, &seen)
+                && (private_pile || opposing_hand(a).is_some())
+            {
                 let piece = g.piece(*uid).unwrap();
-                assert_eq!(row["kind"], "select");
                 assert_eq!(row["id"], piece.id.name());
                 assert!(row.get("card").is_none());
                 assert_eq!(row["cardPick"], true);
                 assert!(row.get("deckPosition").is_none());
                 let offer = &seen.offers[i];
+                assert_eq!(row["kind"], offer.kind);
                 assert_eq!(offer.id, Some(piece.id));
                 assert!(offer.card_pick && offer.card.is_none() && offer.deck_position.is_none());
-                if matches!(effect, Effect::Corp(CorpEffect::ReplaceHeapTrash)) {
-                    row["card"] = json!(g.uid(*uid));
-                } else if expected
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|o| o.get("card").is_some() && o.get("id").is_none())
-                {
-                    assert!(g.corp.deck.iter().any(|p| p.uid == *uid));
-                    row.as_object_mut().unwrap().remove("id");
-                    row["card"] = json!(g.uid(*uid));
+                if private_pile || offer.kind == "select" {
+                    assert_eq!(offer.kind, "select");
+                    if rd {
+                        assert!(g.corp.deck.iter().any(|p| p.uid == *uid));
+                    }
+                    if handle_only {
+                        row.as_object_mut().unwrap().remove("id");
+                    }
+                    if !rd || handle_only {
+                        row["card"] = json!(g.uid(*uid));
+                    }
                 }
             }
             if let Some(amount) = row["amountOffer"].get("value") {
@@ -454,6 +481,7 @@ fn check(record: &Value) {
             }
             verify_answer(
                 &restored,
+                child.trusted_game(),
                 &before,
                 fork,
                 &names,
@@ -503,7 +531,14 @@ fn check(record: &Value) {
                 if let Some(allocation) = fork.get("allocation") {
                     funding::check_allocation(restored.trusted_game(), &names, allocation);
                 }
-                options = verify_answer(&restored, &expected, fork, &names, false);
+                options = verify_answer(
+                    &restored,
+                    child.trusted_game(),
+                    &expected,
+                    fork,
+                    &names,
+                    false,
+                );
                 expected = material(restored.trusted_game());
                 parent = frame;
                 game = restored;
@@ -860,6 +895,7 @@ fn checkpoint_fact(g: &Game, names: &[String], source: u32, fact: &Value) {
 
 fn verify_answer(
     child: &ManualMatch,
+    resolved: &Game,
     before: &Value,
     fork: &Value,
     names: &[String],
@@ -936,7 +972,7 @@ fn verify_answer(
         }
     }
     if let Some(info) = fork.get("information") {
-        assert_eq!(&knowledge::information(end, aliases), info, "knowledge");
+        knowledge::verify(resolved, end, aliases, before, info);
     }
     if fork.get("second").is_some() && second::verify(end, names, fork) {
         assert!(fork["next"].is_null());

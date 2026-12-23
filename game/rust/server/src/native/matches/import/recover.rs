@@ -211,7 +211,7 @@ fn advance(
             vec![initial]
         }
         "respond" => responses(m, &initial, &parent.timing, by)?,
-        _ => candidates(&initial, from, played, cp).map_err(|_| "command")?,
+        _ => candidates(&initial, from, cp).map_err(|_| "command")?,
     };
     let mut matched: Option<ManualMatch> = None;
     let mut error = "offer";

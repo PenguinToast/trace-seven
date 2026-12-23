@@ -7,7 +7,7 @@ mod cards;
 use serde_json::{Value, json};
 use trace7_live::manual::MissionView;
 use trace7_live::manual::{
-    DamageType, Game, Occurrence, Piece, Side,
+    DamageType, Game, Occurrence, Origin, Piece, Side,
     Side::{Corp, Runner},
     Source, grip_limit, max_memory,
 };
@@ -116,6 +116,45 @@ impl Sample {
             cards: trace7_live::manual::view::stats::sample(g),
             plays: g.resolving_plays().collect(),
         }
+    }
+
+    pub(super) fn card(&self, source: Source) -> Option<&trace7_live::manual::view::stats::Card> {
+        self.cards.iter().find(|card| card.card == source)
+    }
+
+    pub(super) fn plays(&self) -> &[Origin] {
+        &self.plays
+    }
+
+    pub(super) fn retains(&self, origin: Origin) -> bool {
+        self.plays.contains(&origin)
+            || self.cards.iter().any(|card| {
+                card.strength.as_ref().is_some_and(|strength| {
+                    strength.lasting.iter().any(|&(effect, _)| effect == origin)
+                })
+            })
+    }
+
+    /// Only a physical contribution receives a copy reference. In
+    /// particular, a hosted operation can grant a print without a slot.
+    pub(super) fn public_contributor(&self, source: Source) -> bool {
+        self.parts
+            .iter()
+            .any(|part| part.public && part.card == source)
+            || self.cards.iter().any(|card| {
+                card.suppressed_by == Some(source)
+                    || card.host_suppressor == Some(source)
+                    || card
+                        .rows
+                        .as_ref()
+                        .is_some_and(|rows| rows.replaced_by == Some(source))
+                    || card.strength.as_ref().is_some_and(|strength| {
+                        strength
+                            .modifiers
+                            .iter()
+                            .any(|part| part.public && !part.print_only && part.card == source)
+                    })
+            })
     }
 
     fn value(&self, part: Part) -> Option<i16> {

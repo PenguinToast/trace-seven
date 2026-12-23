@@ -303,6 +303,19 @@ mod tests {
     }
 
     #[test]
+    fn credit_based_hand_limit_applies_all_modifiers_before_clamping() {
+        let mut g = table();
+        g.corp.identity.id = id("cerebral_imaging_infinite_frontiers").unwrap();
+        let court = install(&mut g, "cybernetics_court");
+        g.corp.credits = i16::MAX;
+        assert_eq!(g.hand_limit(crate::Side::Corp), i16::MAX as usize);
+        g.corp.credits -= 6;
+        assert_eq!(g.hand_limit(crate::Side::Corp), (i16::MAX - 2) as usize);
+        g.piece_mut(court).unwrap().rezzed = false;
+        assert_eq!(g.hand_limit(crate::Side::Corp), (i16::MAX - 6) as usize);
+    }
+
+    #[test]
     fn installed_counters_and_core_damage_change_the_actual_and_visible_hand_limit() {
         let mut g = table();
         let implant = install(&mut g, "hippocampic_mechanocytes");

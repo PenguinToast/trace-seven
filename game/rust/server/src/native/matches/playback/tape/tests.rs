@@ -7,7 +7,10 @@ fn playback() -> Tape {
 fn position(rev: i32, view: Value, movement: Value) -> Position {
     Position {
         rev,
-        view,
+        view: Recorded {
+            grant: View::Seat(Side::Corp),
+            value: view,
+        },
         movement,
         label: String::new(),
         at: None,

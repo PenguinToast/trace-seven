@@ -1510,7 +1510,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             .filter(|s| run::fees::basic(g, s).can_pay(g, true))
             .map(|s| Action::Run(s.id.clone())),
     );
-    if g.runner.tags > 0 && crate::pay::remove_tag(g) >= g.remove_tag_price() {
+    if g.basic_tag_removal().is_some() {
         out.push(Action::RemoveTag);
     }
     for p in action_sources(g) {
@@ -2114,11 +2114,9 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         } => play(g, *uid, *cost, false),
         Action::Ability { uid, index } if is_paid(g, *uid, *index) => resolve_paid(g, *uid, *index),
         Action::Ability { uid, index } => use_ability(g, *uid, *index),
-        Action::RemoveTag
-            if g.runner.tags > 0 && crate::pay::remove_tag(g) >= g.remove_tag_price() =>
-        {
+        Action::RemoveTag => {
+            let price = g.basic_tag_removal().ok_or(INVALID)?;
             g.spend(Runner, 1)?;
-            let price = g.remove_tag_price();
             crate::pay::pay_remove_tag(g, price)?;
             g.remove_paid_tag()?;
             g.after_action()

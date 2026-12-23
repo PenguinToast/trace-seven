@@ -17,10 +17,19 @@ const INVALID: &str = "Invalid puzzle";
 const STALE: &str = "Choose a current board action.";
 
 fn both(g: &ManualMatch) -> Result<Value> {
-    let mut board = perspective::project(
-        &[board::view(g, Side::Corp), board::view(g, Side::Runner)],
-        "omni",
-    )?;
+    let state = g.trusted_game();
+    let (runner, aliases) =
+        trace7_live::manual::view::seat_board(state, Side::Runner, None).into_parts();
+    let mut board = perspective::project(&[board::view(g, Side::Corp), runner], "omni")?;
+    // The author's focus must reference the physical card in their own
+    // supplied position. Prove it is the same copy through the forward
+    // projection, even with duplicate prints or an intervening prompt.
+    if let Some(uid) = state.accessed_card() {
+        let handle = state.uid(uid);
+        if board["focus"]["uid"] == aliases.project(&handle) {
+            board["focus"]["uid"] = handle.into();
+        }
+    }
     // Only the private editor may inspect the supplied initial order.
     // The ordinary replay projection deliberately rejects deck orders.
     for seat in [Side::Corp, Side::Runner] {
@@ -112,7 +121,7 @@ fn seat(g: &ManualMatch, side: Side, timing: &Timing) -> Result<Value> {
         v["archivesQuote"] = archives_quote(g, side).into();
     }
     board::omit_nulls(&mut v);
-    Ok(board::for_seat(side, v))
+    Ok(v)
 }
 fn state(menu: &Menu<'_>, solver: Side, index: Option<usize>) -> Value {
     let actor = &menu.seat;
@@ -520,8 +529,10 @@ mod tests {
         for server in ["hq", "rd"] {
             let game = board::central_access(server);
             let side = Side::Runner;
-            let trusted = board::view(&game, side);
-            let raw = trusted["focus"]["uid"].as_str().unwrap();
+
+            let raw = game
+                .trusted_game()
+                .uid(game.trusted_game().accessed_card().unwrap());
             let observed = game.observation(side).unwrap().focus.unwrap();
             let preview = seat(&game, side, &Timing::manual()).unwrap();
             let demo = super::super::frame(
@@ -535,8 +546,8 @@ mod tests {
             )
             .unwrap();
             assert!(preview["actions"][0]["key"].is_string());
-            for view in [&preview, &demo.view] {
-                assert!(!view.to_string().contains(raw));
+            for view in [&preview, demo.view.as_value()] {
+                assert!(!view.to_string().contains(&raw));
                 let hand = &view["corp"]["hand"];
                 if server == "hq" {
                     assert_eq!(hand[0]["uid"], observed.uid);

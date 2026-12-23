@@ -15,15 +15,15 @@ struct Posting {
 }
 
 #[derive(Clone, Copy)]
-enum Account {
+enum Account<'a> {
     Pool,
     Run,
-    Stored(Source),
+    Stored(Disclosure<'a>),
     Tags,
     BadPublicity,
 }
 
-impl Account {
+impl Account<'_> {
     /// Stable domain keys for transaction IDs and the wire protocol.
     fn key(self) -> &'static str {
         match self {
@@ -96,14 +96,17 @@ impl Writer<'_> {
                 match t.pool {
                     CreditPool::Credits => emit(self, t.side, Pool, amount),
                     CreditPool::Run => emit(self, t.side, Run, amount),
-                    CreditPool::Hosted { card, .. } => emit(self, t.side, Stored(card), amount),
+                    CreditPool::Hosted { card, .. } => {
+                        let bank = self.bank_disclosure(debit, card);
+                        emit(self, t.side, Stored(bank), amount)
+                    }
                     CreditPool::Payout { card, .. } => {
-                        let pool_first =
-                            transcript::style(self.bank_disclosure(debit, card).print()).pool_first;
+                        let bank = self.bank_disclosure(debit, card);
+                        let pool_first = transcript::style(bank.print()).pool_first;
                         if pool_first {
                             emit(self, t.side, Pool, amount);
                         }
-                        emit(self, card.print.card().side, Stored(card), -amount);
+                        emit(self, card.print.card().side, Stored(bank), -amount);
                         if !pool_first {
                             emit(self, t.side, Pool, amount);
                         }
@@ -115,7 +118,10 @@ impl Writer<'_> {
                 kind: CounterKind::Credits,
                 delta,
                 ..
-            } => emit(self, card.print.card().side, Stored(card), delta.into()),
+            } => {
+                let bank = self.bank_disclosure(debit, card);
+                emit(self, card.print.card().side, Stored(bank), delta.into())
+            }
             Occurrence::Tags { delta, .. } => emit(self, Side::Runner, Tags, delta),
             Occurrence::BadPublicity(n) => emit(self, Side::Corp, BadPublicity, n.into()),
             Occurrence::RunStarted { bad_publicity, .. } => {
@@ -141,7 +147,7 @@ impl Writer<'_> {
         entry: &JournalEntry,
         debit: &JournalEntry,
         side: Side,
-        account: Account,
+        account: Account<'_>,
         amount: i32,
         posting: Posting,
     ) -> Value {
@@ -200,8 +206,8 @@ impl Writer<'_> {
             let link = owner.expect("resource movement has an event");
             row["cause"] = link.cause(self.g);
             row["owner"] = link.at.into();
-            if let Some(action) = self.resource_action(entry, link) {
-                row["action"] = action;
+            if let Some(action) = self.resource_activation(entry, link) {
+                row["action"] = action.render(self.g);
             }
         }
         if let Some(toll) = toll {
@@ -226,15 +232,11 @@ impl Writer<'_> {
             };
             row["sourceMessage"] = message;
             row["sourceId"] = print.name().into();
-            if let Some(card) = source.copy() {
-                if self.g.player(print.card().side).identity.uid == card.uid {
-                    row["identity"] = print.name().into();
-                }
-                if self.shows_source_slot(entry, card, pool && amount > 0)
-                    && let Some(uid) = source.uid()
-                {
-                    row["sourceUid"] = uid.into();
-                }
+            if source.identity(self.g) {
+                row["identity"] = print.name().into();
+            }
+            if let Some(uid) = self.resource_slot(entry, source, pool && amount > 0) {
+                row["sourceUid"] = uid.into();
             }
         } else {
             let label = if matches!(entry.fact, Occurrence::RunStarted { .. }) {
@@ -279,7 +281,6 @@ impl Writer<'_> {
             row["source"] = label.into();
         }
         if let Some(bank) = bank {
-            let bank = self.bank_disclosure(debit, bank);
             if let Some(print) = bank.print() {
                 row["bankMessage"] = trace7_live::manual::view::printed_title(print);
                 row["bank"] = print.card().title.as_str().into();
@@ -302,28 +303,5 @@ impl Writer<'_> {
             }
         }
         row
-    }
-
-    /// This is a display convention for an already authorized handle. An
-    /// account can be public in the score area as well as while installed.
-    fn shows_source_slot(&self, entry: &JournalEntry, source: Source, gain: bool) -> bool {
-        match entry.fact {
-            Occurrence::Tags { .. } | Occurrence::BadPublicity(_) => entry.origin.public_slot,
-            Occurrence::Credits(trace7_live::manual::Transaction {
-                pool: CreditPool::Payout { card, .. },
-                ..
-            }) if card == source => gain,
-            _ => {
-                gain && !matches!(entry.origin.cause, Cause::Play(_))
-                    && (entry.origin.public_slot
-                        || self.visible_slot(source)
-                        || (matches!(entry.origin.cause, Cause::Card(_))
-                            && self
-                                .report
-                                .links
-                                .active
-                                .contains_key(&Receipt::Invocation(entry.origin.invocation))))
-            }
-        }
     }
 }
