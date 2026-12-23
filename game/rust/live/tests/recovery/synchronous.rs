@@ -191,12 +191,25 @@ fn load(
             .as_array()
             .unwrap()
             .iter()
-            .map(|sub| {
+            .enumerate()
+            .map(|(i, sub)| {
                 use super::instructions::Address;
                 let addr = &sub["instruction"];
                 let print = addr[0].as_str().unwrap();
                 if let Some(n) = addr[1].as_i64() {
                     return Address::Printed(print, n);
+                }
+                if addr[1] == "printed" {
+                    // Variable-length repeated printed rows share one
+                    // template. Check all addresses before ordinal binding.
+                    assert!(
+                        run["subs"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .all(|s| s["instruction"] == *addr)
+                    );
+                    return Address::Printed(print, i as i64 + 1);
                 }
                 let by = if print == "granted" {
                     assert_eq!(addr[1], "end-run");
@@ -319,6 +332,14 @@ enum RunFact {
         print: String,
     },
     ExtraAccess(usize),
+    Weaken {
+        ice: String,
+        amount: i16,
+    },
+    Returned {
+        source: String,
+        ice: String,
+    },
     Subtype {
         source: String,
         ice: String,
@@ -404,6 +425,38 @@ fn verify_run_fact(
             if let Some(existing) = previous {
                 assert!(after.ice_has_type(card, &existing))
             }
+        }
+        RunFact::Weaken { ice, amount } => {
+            let target = current.ice.unwrap();
+            assert_eq!(aliases[&after.handle(after.piece(target).unwrap())], ice);
+            assert_eq!(json!(current)["weakened"], amount);
+            assert!(amount > 0);
+        }
+        RunFact::Returned { source, ice } => {
+            let target = current.ice.unwrap();
+            let card = after.piece(target).unwrap();
+            assert_eq!(aliases[&after.handle(card)], ice);
+            assert!(!card.rezzed);
+            assert_eq!(current.phase, Window::Displaced);
+            let mut returns = journal.iter().filter_map(|e| match e.fact {
+                Occurrence::Returned {
+                    card,
+                    hand: Some(hand),
+                    ..
+                } => Some((card, hand)),
+                _ => None,
+            });
+            let (before, returned) = returns.next().expect("breaker returned to grip");
+            assert!(returns.next().is_none());
+            assert_eq!(before.uid, returned.uid);
+            assert_eq!(aliases[&after.public_handle(before.handle)], source);
+            assert!(
+                after
+                    .runner
+                    .hand
+                    .iter()
+                    .any(|p| p.uid == returned.uid && p.handle == returned.handle)
+            );
         }
         RunFact::Boost { source, amount } => {
             let hits = journal
@@ -568,7 +621,12 @@ fn settle(mut g: Game, record: &Value, seed: &str, aliases: &super::Aliases) -> 
         assert!(g.run.is_some());
         g.phase = Phase::Run;
         g.passed = false;
-        g.side = g.active.other();
+        // The fixture pass hands priority to the player finishing the
+        // paid activation, even in an encounter on the Corp turn.
+        g.side = match record["resume"]["committed"].as_str() {
+            Some("PaidPump" | "PaidInteraction") => trace7_rules::Side::Corp,
+            _ => g.active.other(),
+        };
     } else {
         g.phase = Phase::Response;
         g.passed = true;
@@ -767,7 +825,13 @@ fn check_source(record: &Value, candidate: Option<(usize, usize)>) {
     } else {
         super::id(name).unwrap()
     };
-    if physical != print {
+    if physical != print && record["resume"]["committed"] == "PaidInteraction" {
+        let grants = g
+            .rig
+            .iter()
+            .filter(|p| p.id == print && p.host == Some(uid) && p.faceup);
+        assert_eq!(grants.count(), 1);
+    } else if physical != print {
         // When a double-sided card is trashed its physical front is in
         // the discard but the back owns the interrupted instruction.
         assert!(definition(print).unwrap().modifiers.iter().any(|modifier|matches!(modifier,trace7_rules::cards::Modifier::FrontPrint(front) if *front==physical.name())));
@@ -1039,4 +1103,9 @@ fn restore_paid_encounter_and_access_effects() {
 #[test]
 fn reach_the_pending_menu_without_repaying_the_opening_cost() {
     verify_settlements(include_str!("menus.json"), 12);
+}
+
+#[test]
+fn settle_encounter_abilities_after_payment_or_trash() {
+    verify_settlements(include_str!("paid-interactions.json"), 9);
 }

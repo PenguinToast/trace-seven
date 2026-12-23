@@ -134,7 +134,7 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
                         row["value"] = json!(aliases[&g.uid(*uid)]);
                     }
                 } else {
-                    row["value"] = semantic::value(g, a);
+                    row["value"] = semantic::value(g, aliases, a);
                 }
             }
             if let Action::Select(uid) = a
@@ -828,4 +828,14 @@ fn continue_after_the_saved_target_bid_or_purchase() {
 #[test]
 fn declarations_current_bids_and_required_archives_targets() {
     verify_group(include_str!("declarations.json"), 13);
+}
+
+#[test]
+fn retain_encounter_triggers_bids_and_breaker_offers() {
+    verify_group(include_str!("resumed-encounters.json"), 5);
+}
+
+#[test]
+fn restore_the_public_server_and_type_before_target_selection() {
+    verify_group(include_str!("bound-choices.json"), 3);
 }

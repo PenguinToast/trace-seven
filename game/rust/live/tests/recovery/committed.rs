@@ -29,6 +29,8 @@ pub(super) enum Commitment {
     BottomDrawn,
     MillCost,
     PaidInterface,
+    PaidInteraction,
+    PaidPump,
     InstallBenefit,
     AdvanceLocal,
     CashOut,
@@ -272,6 +274,86 @@ impl Commitment {
                 };
                 assert_eq!(i16::try_from(*n).unwrap(), amount);
                 vec![*next]
+            }
+            Self::PaidInteraction => {
+                use trace7_rules::cards::ability::Encounter;
+                let print = settlement["owner"]["card"]
+                    .as_str()
+                    .map(|name| super::id(name).unwrap())
+                    .unwrap_or(id);
+                let def = trace7_rules::definition(print).unwrap();
+                let mut abilities = if print == id {
+                    def.abilities
+                } else {
+                    def.grants_host
+                }
+                .iter()
+                .filter(|a| {
+                    progress["cost"] != "tag"
+                        || matches!(a.cost, trace7_rules::cards::Cost::TakeTags(_))
+                })
+                .filter_map(|a| a.encounter());
+                let action = abilities.next().unwrap();
+                let run = game.run.as_ref().unwrap();
+                let instruction = match action {
+                    Encounter::Weaken(n) => {
+                        assert_eq!(progress["cost"], "tag");
+                        assert!(game.runner.tags > 0);
+                        serde_json::json!({"Weaken":n})
+                    }
+                    Encounter::WeakenIfStrong(n) => serde_json::json!({"Weaken":n}),
+                    Encounter::BoostSelf(n) => {
+                        assert_eq!(copy(&progress["t"]), source);
+                        serde_json::json!({"Boost":n})
+                    }
+                    Encounter::BreakEdge(edge) => {
+                        assert!(game.runner.discard.iter().any(|p| p.uid == source));
+                        let index = edge.index(run.subs.len()).unwrap();
+                        assert!(!run.subs[index].broken);
+                        serde_json::json!({"BreakRow":run.row_id(index).unwrap()})
+                    }
+                    Encounter::ReturnAfterFullBreak(_) => {
+                        assert_eq!(run.ice, Some(copy(&progress["ice"])));
+                        assert!(game.all_subroutines_broken());
+                        serde_json::json!({"Derez":{"return_source":true}})
+                    }
+                    Encounter::Bypass { lose_clicks, .. } => {
+                        assert!(game.runner.discard.iter().any(|p| p.uid == source));
+                        serde_json::json!({"Bypass":{"lose_clicks":lose_clicks}})
+                    }
+                    _ => panic!("unexpected paid interaction"),
+                };
+                assert!(abilities.next().is_none());
+                // These snapshots all suspend at one outer encounter.
+                assert_eq!(run.encounters, u16::from(!run.subs.is_empty()));
+                assert!(!run.forced_encounter());
+                let paid = serde_json::from_value(serde_json::json!({
+                    "source": source, "plan": null,
+                    "effect":{"Encounter":{"run":null, "ice":run.ice.unwrap(), "encounter":run.encounters, "instruction":instruction}}
+                })).unwrap();
+                return vec![Task::PaidActivation(Box::new(paid))];
+            }
+            Self::PaidPump => {
+                let amount = progress["boost"].as_i64().unwrap().try_into().unwrap();
+                return vec![if let Some(fee) = progress["fee"].as_i64() {
+                    assert_eq!(fee, i64::from(amount));
+                    Task::BoostAndBreak {
+                        source,
+                        from: source,
+                        ice: game.run.as_ref().unwrap().ice,
+                        amount,
+                    }
+                } else {
+                    let n = n.unwrap();
+                    assert!(n > 1 && progress.get("rest").is_none());
+                    return vec![
+                        Task::BoostAfterPayment { source, amount },
+                        Task::AbilityBalance {
+                            source,
+                            cost: n - 1,
+                        },
+                    ];
+                }];
             }
             Self::PaidInterface => {
                 let terms = game.manual_interface(source, false).unwrap();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { decision as open } from '../../../../tests/recovery/continuation.mjs'
 import { interruptedReplies, paidQuestions, protectionQuestions, routedChoices, runQuestions, simultaneous } from './replies.mjs'
-import { interruptedSettlements, pendingMenus, runEffects, disclosures, synchronous } from './synchronous.mjs'
+import { interruptedSettlements, pendingMenus, runEffects, disclosures, paidInteractions, synchronous } from './synchronous.mjs'
 
 // A recorded prompt or inline rule can start after an earlier installment,
 // draw or cost. A route supplies a print-scoped ability ID, event or Play
@@ -597,6 +597,44 @@ export function reviewed({ visibility, continuation, instruction: standalone, fi
       row.stage.parent = 'Run'
       return row
     })],
+    ['bound-choices', [477, 480, 1437].map(i => {
+      const sample = fixtures[i]
+      const game = open(sample)
+      const { p, n, picked } = game.decisionState().selection
+      const row = pending(decision(i), 'Play', 0, sample, cases[i].ids)
+      if (i === 1437) {
+        assert.equal(n, 0)
+        row.stage.prior = [{ runner: { type: 'asset' } }]
+      } else {
+        assert.deepEqual(picked, [])
+        const sites = Object.keys(p.marks).filter(key => key.startsWith('ice:'))
+        assert.equal(sites.length, 1)
+        row.stage.instruction = { ScheduledIce: { rez: i === 477, server: sites[0].slice(4) } }
+      }
+      return row
+    })],
+    // Reopen the exact question, including any earlier public declaration.
+    // A physical breaker may offer a pump and break with an identical
+    // printed credit cost. The reference menu includes each mode separately.
+    ['resumed-encounters', [199, 205, 249, 355, 1288].map(i => {
+      if (i === 355) return decision(i)
+      const sample = fixtures[i]
+      const game = open(sample)
+      const { p } = game.decisionState().selection
+      const row = pending(decision(i), 'Play', 0, sample, cases[i].ids)
+      row.stage.parent = 'Run'
+      if (i === 205) {
+        const bids = game.transcript.project('runner').events.filter(e => e.kind === 'psi' && e.uid === p.uid)
+        assert.equal(bids.length, 1)
+        const [{ corp, runner }] = bids
+        row.stage.instruction = { Psi: { corp, runner } }
+      } else {
+        row.stage.instruction = { Trigger: ({ 199: 'RezzedAgainstThisServer', 249: 'Rezzed', 1288: 'OwnEncounter' })[i] }
+      }
+      return row
+    })],
+    ['paid-interactions', paidInteractions.map(([index, resume]) =>
+      synchronous(fixtures[index], index, cases[index].expected, material, hash, resume, menu))],
     ['disclosures', disclosures.map(([index, resume]) =>
       synchronous(fixtures[index], index, cases[index].expected, material, hash, resume, menu))],
     ['menus', pendingMenus.map(([index, resume]) =>

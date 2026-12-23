@@ -21,6 +21,10 @@ pub(super) enum Body {
     Trigger(Event),
     Protection,
     Run(super::replace::Question),
+    ScheduledIce {
+        rez: bool,
+        server: String,
+    },
     AfterVariableDraw,
     Purchase(i16),
     AfterGuess,
@@ -146,7 +150,7 @@ impl Body {
                 ));
                 vec![Effect::Corp(CorpEffect::ToHq(cards::orders::Search::Deck))]
             }
-            Self::Protection | Self::Run(_) => unreachable!(),
+            Self::Protection | Self::Run(_) | Self::ScheduledIce { .. } => unreachable!(),
             Self::Psi { corp, runner } => {
                 let stakes = def.psi.expect("printed psi stakes");
                 if corp == runner {
@@ -523,64 +527,92 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         ordering.reverse();
         stack.push(Task::RunnerTriggers(ordering));
     }
-    let mut staged = if let Body::Run(question) = &stage.instruction {
-        question.resume(g, seed, stack, source, &archive)
-    } else {
-        let mut effects = stage.instruction.effects(&g, source, subject);
-        if let Body::Trigger(event) = stage.instruction
-            && let Some(site) = archive
-                .runtime
-                .pieces
-                .iter()
-                .find(|piece| piece.uid == stage.source)
-                .and_then(|piece| piece.server)
-                .and_then(cards::selection::Site::from_id)
-        {
-            // A trashed copy keeps its previous site even when the remote
-            // no longer exists. Never substitute the current run server.
-            for trigger in def.triggers.iter().filter(|t| t.on == event) {
-                if let Some(effect) = trigger.at_site(site) {
-                    assert!(effects.is_empty(), "ambiguous site trigger");
-                    effects.push(effect);
+    let mut staged =
+        if let Body::ScheduledIce { rez, server } = &stage.instruction {
+            use cards::CorpEffect::{DerezScheduledIce, LeaseAttackedIce, RezAttackedIce};
+            use trace7_rules::Side::Corp;
+            // A delayed derez is already registered when the agenda counter
+            // leaves. Restore the public server declaration, even if the ice
+            // to select at turn end differs from the ice originally rezzed.
+            let printed = Body::Trigger(Event::RunStarted).effects(&g, source, None);
+            let [Effect::Corp(LeaseAttackedIce(count))] = printed.as_slice() else {
+                panic!("expected a printed temporary rez")
+            };
+            let agenda = g.corp.scored.iter().find(|p| p.uid == source).unwrap();
+            assert_eq!(agenda.agenda, 0);
+            let declaration = trace7_rules::Source::from(agenda);
+            g.deferred_derezzes.push(serde_json::from_value(json!({
+            "source": declaration, "target":{"Ice":{"site":server,"count":count}}, "scope":null
+        })).unwrap());
+            assert!(stack.is_empty());
+            assert!(g.selected.is_empty());
+            let effect = if *rez {
+                assert_eq!(g.run.as_ref().unwrap().server, *server);
+                RezAttackedIce(*count)
+            } else {
+                DerezScheduledIce(*count)
+            };
+            g.phase = Phase::Response;
+            g.ask(Corp, Corp, source, Effect::Corp(effect)).unwrap();
+            g
+        } else if let Body::Run(question) = &stage.instruction {
+            question.resume(g, seed, stack, source, &archive)
+        } else {
+            let mut effects = stage.instruction.effects(&g, source, subject);
+            if let Body::Trigger(event) = stage.instruction
+                && let Some(site) = archive
+                    .runtime
+                    .pieces
+                    .iter()
+                    .find(|piece| piece.uid == stage.source)
+                    .and_then(|piece| piece.server)
+                    .and_then(cards::selection::Site::from_id)
+            {
+                // A trashed copy keeps its previous site even when the remote
+                // no longer exists. Never substitute the current run server.
+                for trigger in def.triggers.iter().filter(|t| t.on == event) {
+                    if let Some(effect) = trigger.at_site(site) {
+                        assert!(effects.is_empty(), "ambiguous site trigger");
+                        effects.push(effect);
+                    }
                 }
             }
-        }
-        assert!(stage.completed < effects.len(), "no pending instruction");
-        let event = match stage.instruction {
-            Body::Trigger(e) => Some(e),
-            _ => None,
+            assert!(stage.completed < effects.len(), "no pending instruction");
+            let event = match stage.instruction {
+                Body::Trigger(e) => Some(e),
+                _ => None,
+            };
+            stack.extend(
+                effects[stage.completed..]
+                    .iter()
+                    .rev()
+                    .map(|&effect| Task::Apply {
+                        owner,
+                        source,
+                        subject,
+                        event,
+                        sibling: None,
+                        effect,
+                    }),
+            );
+            g.manual_windows = [true; 2];
+            g.phase = Phase::Response;
+            // An already open paid response expires on a second consecutive
+            // pass. A synthetic advance must not close the window it restores.
+            let responding = archive
+                .root
+                .get("flags")
+                .and_then(|f| f.get("hqWindow"))
+                .and_then(trace7_archive::Node::as_i64)
+                == Some(1);
+            g.passed = !responding;
+            if responding {
+                g.side = g.active.other();
+            }
+            let mut staged = pending(g, seed, stack);
+            staged.apply(Action::Continue).unwrap();
+            staged
         };
-        stack.extend(
-            effects[stage.completed..]
-                .iter()
-                .rev()
-                .map(|&effect| Task::Apply {
-                    owner,
-                    source,
-                    subject,
-                    event,
-                    sibling: None,
-                    effect,
-                }),
-        );
-        g.manual_windows = [true; 2];
-        g.phase = Phase::Response;
-        // An already open paid response expires on a second consecutive
-        // pass. A synthetic advance must not close the window it restores.
-        let responding = archive
-            .root
-            .get("flags")
-            .and_then(|f| f.get("hqWindow"))
-            .and_then(trace7_archive::Node::as_i64)
-            == Some(1);
-        g.passed = !responding;
-        if responding {
-            g.side = g.active.other();
-        }
-        let mut staged = pending(g, seed, stack);
-        staged.apply(Action::Continue).unwrap();
-        staged
-    };
     for prior in stage.prior {
         assert!(staged.actions().contains(&prior), "invalid earlier choice");
         staged.apply(prior).unwrap();

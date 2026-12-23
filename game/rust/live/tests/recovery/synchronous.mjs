@@ -66,6 +66,12 @@ export const disclosures = [
   [1613, { committed: { AfterSubject: { event: 'Activated', target: 't', completed: 1 } } }],
   [1810, { instruction: 'PaidSearch', completed: 0 }],
 ]
+// Encounter payments interrupted after the final debit or self-trash.
+// Keep the grantor distinct from the host that receives the pump.
+export const paidInteractions = [
+  ...[543, 739, 1062, 1608, 1674, 1693, 1698].map(i => [i, { committed: 'PaidInteraction', run: true }]),
+  ...[1063, 1081].map(i => [i, { committed: 'PaidPump', run: true }]),
+].sort(([a], [b]) => a - b)
 // These paid interruptions can change the encounter without changing a pile.
 // Restore the outstanding instruction and compare the observed run effect.
 export const runEffects = [
@@ -163,9 +169,10 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
   validateProgress(owner, state)
   const before = material(game)
   const activeRun = game.run && !game.run.ended
-  const observeRun = runEffects.some(([i]) => i === index)
+  const observeRun = runEffects.some(([i]) => i === index) || paidInteractions.some(([i]) => i === index)
   const priorRun = observeRun && {
     extra: game.run.extra ?? 0,
+    source: state.p?.uid,
     bypassed: game.run.flags.bypass,
     statuses: game.run.subs.map(sub => sub.status),
     boosts: { ...game.run.boosts },
@@ -208,7 +215,13 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
       assert.equal(subs[row].status, 'broken')
       assert.equal(subs[row].by.uid, source)
       runFact = { Break: { source, ice: ice.uid, row } }
-    } else if (state.type) {
+    } else if (flags.derezzedIce && !priorRun.flags.derezzedIce) {
+      assert.equal(state.ice.rezzed, false)
+      assert.notEqual(source, priorRun.source)
+      runFact = { Returned: { source: priorRun.source, ice: state.ice.uid } }
+    } else if ((boosts[ice.uid] ?? 0) < (priorRun.boosts[ice.uid] ?? 0)) {
+      runFact = { Weaken: { ice: ice.uid, amount: (priorRun.boosts[ice.uid] ?? 0) - boosts[ice.uid] } }
+    } else if (state.type && !state.boost) {
       const key = 'type:' + state.type + ':' + ice.uid
       assert.equal(boosts[key] - (priorRun.boosts[key] ?? 0), 1)
       const seen = Object.keys(priorRun.boosts).filter(k => k.startsWith('type:'))
@@ -217,7 +230,7 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
       runFact = { Subtype: { source, ice: ice.uid, name: state.type, previous } }
     } else {
       const key = 'strength:' + source
-      const amount = state.retained
+      const amount = state.retained || flags[key] > (priorRun.flags[key] ?? 0)
         ? flags[key] - (priorRun.flags[key] ?? 0)
         : boosts[source] - (priorRun.boosts[source] ?? 0)
       assert.ok(amount > 0)
@@ -250,6 +263,13 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
   if (index === 1048) {
     assert.deepEqual(actions.map(a => a.value), ['damage', 'agenda'])
     for (const a of actions) a.value = a.value === 'damage'
+  }
+  if (index === 1063) {
+    // The boost is committed. The current optional break can stop at zero,
+    // alongside all five individual rows from the pre-pool-6 position.
+    assert.deepEqual(actions.map(a => a.value), game.run.subs.map((_, i) => 'sub/' + game.run.ice.uid + '/' + i))
+    assert.equal(actions.length, 5)
+    actions.push({ kind: 'choice', value: 'done' })
   }
   if (index === 1605) {
     // Security Chip's “any number” includes zero under current rules. The

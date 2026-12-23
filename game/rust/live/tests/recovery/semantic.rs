@@ -7,7 +7,7 @@ use trace7_rules::{
     runner::{Choice as Runner, Mode},
 };
 
-pub(super) fn value(_g: &Game, action: &Action) -> Value {
+pub(super) fn value(g: &Game, aliases: &super::Aliases, action: &Action) -> Value {
     match action {
         Action::CorpChoice(Corp::GainTypes(bits)) => {
             let mut types = trace7_rules::cards::ice::declared_types(*bits).collect::<Vec<_>>();
@@ -24,6 +24,14 @@ pub(super) fn value(_g: &Game, action: &Action) -> Value {
             })
         }
         Action::Runner(Runner::Assign(None)) => json!("skip"),
+        Action::Encounter(trace7_rules::run::Choice::Sub(i)) => {
+            let run = g.run.as_ref().unwrap();
+            let row = run.row_id(*i).unwrap();
+            assert_eq!(run.row_index(row), Some(*i));
+            let ice = &aliases[&g.uid(run.ice.unwrap())];
+            json!(format!("sub/{ice}/{i}"))
+        }
+        Action::Encounter(trace7_rules::run::Choice::Done) => json!("done"),
         Action::Encounter(trace7_rules::run::Choice::Redirect(target)) => json!(match target {
             trace7_rules::cards::Target::Hq => "hq",
             trace7_rules::cards::Target::Rd => "rd",
