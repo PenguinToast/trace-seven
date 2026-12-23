@@ -25,6 +25,7 @@ pub struct Scoring {
     pub ability_area: Option<Side>,
     /// Display an ongoing public effect even without agenda counters.
     pub score_effect: Option<Side>,
+    pub pending_this_turn: bool,
 }
 
 pub struct ScoreEntry {
@@ -40,6 +41,7 @@ impl Scoring {
         overadvance: None,
         ability_area: Some(Side::Corp),
         score_effect: None,
+        pending_this_turn: false,
     };
 
     pub const CORP_EFFECT: Self = Self {
@@ -97,6 +99,8 @@ pub struct Stats {
 pub struct Context {
     pub stats: Stats,
     pub advancement: usize,
+    pub viruses: i16,
+    pub can_jack_out: bool,
     /// Smart timing can skip an ineffective offer only before it is shown.
     pub skip_ineffective: bool,
 }
@@ -111,10 +115,14 @@ pub enum Count {
     RunnerAgendas,
     LastStolenPoints,
     ScoredCopies(Side),
+    DistinctScoredTitles(Side),
     RootedRemotes,
     AdvancedCards,
     ProtectingIce,
+    ProtectsCentral,
+    InstalledRunnerSubtype(&'static str),
     RezzedIce,
+    RezzedIceOf(&'static str),
     RezzedSubtype(&'static str),
     Connections,
     GripLimit,
@@ -133,10 +141,9 @@ pub trait Actions {
     /// Queue a sequence in printed order under this source and controller.
     /// Each instruction and its reactions finish before the next starts.
     fn queue(&mut self, effects: &[Effect]) -> Result;
-    fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport>;
-    fn damage(&mut self, amount: usize, kind: Damage) -> Result {
-        self.deal_damage(amount, kind).map(drop)
-    }
+    fn damage(&mut self, amount: usize, kind: Damage) -> Result;
+    /// Repeat after all reactions only if the named print was lost to this batch.
+    fn damage_and_repeat_on_hit(&mut self, amount: usize, kind: Damage, named: PrintId) -> Result;
     fn reveal_source(&mut self) -> Result;
     fn trash_source(&mut self) -> Result;
     /// Snapshot the attacked server at resolution, then apply one trash batch.
@@ -153,6 +160,9 @@ pub trait Actions {
     fn skip_discard_this_turn(&mut self);
     fn shuffle_hq_into_rd(&mut self);
     fn shuffle_from_score(&mut self) -> Result;
+    fn forfeit_self(&mut self) -> Result;
+    fn trash_resource_subtypes(&mut self, subtypes: &[&str]) -> Result;
+    fn mark_scored_this_turn(&mut self, pending: bool) -> Result;
     fn add_to_score(&mut self, side: Side, points: i16) -> Result;
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result;
     fn add_counters_to_agendas(&mut self, side: Side, count: u8) -> Result;
@@ -163,14 +173,14 @@ pub trait Actions {
     fn shuffle_and_top(&mut self, side: Side) -> Option<PrintId>;
     fn lose_credits(&mut self, side: Side, amount: i16) -> i16;
     fn remove_from_game(&mut self) -> Result;
+    fn return_to_hand(&mut self) -> Result;
     fn mark_used(&mut self) -> Result;
+    fn change_virus(&mut self, amount: i16) -> Result;
     fn add_run_strength(&mut self, amount: i16) -> Result;
     fn remember_encountered_ice(&mut self) -> Result;
     fn return_encountered_ice(&mut self) -> Result;
     fn prevent_access(&mut self) -> Result;
     fn skip_next_subroutines(&mut self, count: u8) -> Result;
-    /// After nested effects have resolved, repeat this instruction.
-    fn repeat(&mut self);
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -247,6 +257,7 @@ impl Choice {
 pub struct Branch {
     pub label: Label,
     pub price: Price,
+    pub ability_payment: bool,
     pub resolve: Handler,
 }
 
@@ -255,8 +266,15 @@ impl Branch {
         Self {
             label,
             price: Price::default(),
+            ability_payment: false,
             resolve,
         }
+    }
+
+    /// This source is using an ability, so eligible recurring credits apply.
+    pub fn paying_ability(mut self, amount: i16) -> Self {
+        self.ability_payment = true;
+        self.paying(Price::credits(amount))
     }
 
     pub fn paying(mut self, price: Price) -> Self {

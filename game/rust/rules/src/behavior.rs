@@ -1,11 +1,7 @@
 //! Bridge from an authenticated, physical source into the card API.
 //! Each choice follows the normal action, payment and trigger pipeline.
-use crate::{
-    Action, Effect, Event, Game, Piece, Result, Side, Uid, definition, effects::Task, pay, run,
-};
-use trace7_cards::behavior::{
-    Actions, Branch, Context, Damage, DamageReport, Decision, Price, Stats,
-};
+use crate::{Action, Effect, Event, Game, Piece, Result, Side, Uid, definition, pay, run};
+use trace7_cards::behavior::{Actions, Branch, Context, Damage, Decision, Stats};
 use trace7_catalog::Scope;
 
 impl Game {
@@ -39,6 +35,8 @@ impl Game {
             .ok_or("Unrecognized card instruction")?;
         let facts = Context {
             stats: self.stats(),
+            viruses: piece.virus,
+            can_jack_out: self.run.as_ref().is_some_and(|r| !r.no_jack_out),
             advancement: if event == Event::Scored {
                 piece.scored_advancement
             } else {
@@ -71,7 +69,7 @@ impl Game {
         };
         choice.side == Side::Corp
             && [choice.yes, choice.no].iter().all(|branch| {
-                matches!(branch.label, Label::Preview(_)) && self.can_pay(choice.side, branch.price)
+                matches!(branch.label, Label::Preview(_)) && self.can_pay(choice.side, uid, branch)
             })
     }
 
@@ -100,7 +98,7 @@ impl Game {
         match self.decision_for(uid, event) {
             Ok(Decision::Choose(choice)) => {
                 for yes in [true, false] {
-                    if self.can_pay(choice.side, choice.branch(yes).price) {
+                    if self.can_pay(choice.side, uid, choice.branch(yes)) {
                         out.push(Action::Answer(yes));
                     }
                 }
@@ -115,12 +113,13 @@ impl Game {
         }
     }
 
-    fn can_pay(&self, side: Side, price: Price) -> bool {
+    fn can_pay(&self, side: Side, uid: Uid, branch: &Branch) -> bool {
+        let price = branch.price;
         let player = self.player(side);
-        let credits = if side == Side::Runner {
-            pay::ordinary(self)
-        } else {
-            player.credits
+        let credits = match side {
+            Side::Corp => player.credits,
+            Side::Runner if branch.ability_payment => pay::ability(self, uid),
+            Side::Runner => pay::ordinary(self),
         };
         price.credits >= 0 && credits >= price.credits && player.clicks >= price.clicks
     }
@@ -139,7 +138,6 @@ impl Game {
             source,
             owner,
             event,
-            before: self.queue.len(),
             facts,
             game: self,
         };
@@ -151,8 +149,8 @@ impl Game {
             (Decision::Choose(choice), None) => {
                 let side = choice.side;
                 match (
-                    context.game.can_pay(side, choice.yes.price),
-                    context.game.can_pay(side, choice.no.price),
+                    context.game.can_pay(side, source, &choice.yes),
+                    context.game.can_pay(side, source, &choice.no),
                 ) {
                     (true, true) => context.game.ask(side, owner, source, effect),
                     (false, true) => context.commit(side, &choice.no),
@@ -173,20 +171,21 @@ struct Resolution<'a> {
     source: Uid,
     owner: Side,
     event: Event,
-    before: usize,
     facts: Context,
 }
 
 impl Resolution<'_> {
     fn commit(&mut self, side: Side, branch: &Branch) -> Result<()> {
         let price = branch.price;
-        if !self.game.can_pay(side, price) {
+        if !self.game.can_pay(side, self.source, branch) {
             return Err("Choice is no longer affordable");
         }
-        if side == Side::Runner {
-            pay::debit(self.game, price.credits)?;
-        } else {
-            self.game.pay(side, price.credits)?;
+        match side {
+            Side::Corp => self.game.pay(side, price.credits)?,
+            Side::Runner if branch.ability_payment => {
+                pay::ability_pay(self.game, self.source, price.credits)?
+            }
+            Side::Runner => pay::debit(self.game, price.credits)?,
         }
         self.game.spend(side, price.clicks)?;
         (branch.resolve)(self)
@@ -226,8 +225,26 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
-    fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
-        self.game.deal_damage(amount, kind)
+    fn damage(&mut self, amount: usize, kind: Damage) -> Result<()> {
+        self.game.damage_from(self.source, amount, kind)
+    }
+
+    fn damage_and_repeat_on_hit(
+        &mut self,
+        amount: usize,
+        kind: Damage,
+        named: crate::PrintId,
+    ) -> Result<()> {
+        self.game.offer_damage(
+            Some(self.source),
+            amount,
+            kind,
+            crate::prevention::After::Repeat {
+                event: self.event,
+                owner: self.owner,
+                named,
+            },
+        )
     }
 
     fn reveal_source(&mut self) -> Result<()> {
@@ -294,74 +311,94 @@ impl Actions for Resolution<'_> {
                 cards.iter().filter(|p| p.id == source.id).count()
             })
         };
-        let n = match what {
-            Hq => game.corp.hand.len(),
-            FaceupArchiveTypes => game
-                .corp
-                .discard
-                .iter()
-                .filter(|p| p.faceup)
-                .fold(0u16, |mask, p| mask | (1 << p.id.card().kind as u8))
-                .count_ones() as usize,
-            FaceupAgendas => game
-                .corp
-                .discard
-                .iter()
-                .filter(|p| p.faceup && p.id.card().kind == trace7_catalog::Kind::Agenda)
-                .count(),
-            RunnerAgendas => game.runner.scored.len(),
-            LastStolenPoints => return game.last_stolen_points,
-            ScoredCopies(side) => copies(&game.player(side).scored),
-            RootedRemotes => game
-                .servers
-                .iter()
-                .filter(|s| !run::central(&s.id) && !s.root.is_empty())
-                .count(),
-            AdvancedCards => game.installed().filter(|p| p.advancement > 0).count(),
-            ProtectingIce => game
-                .servers
-                .iter()
-                .find(|s| s.root.iter().any(|p| p.uid == self.source))
-                .map_or(0, |s| s.ice.len()),
-            RezzedIce => game
-                .servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .filter(|p| p.rezzed)
-                .count(),
-            RezzedSubtype(subtype) => game
-                .installed()
-                .filter(|p| p.rezzed && p.id.card().has_subtype(subtype))
-                .count(),
-            Connections => game
-                .rig
-                .iter()
-                .filter(|p| {
-                    p.faceup
-                        && p.id.card().kind == trace7_catalog::Kind::Resource
-                        && p.id.card().has_subtype("connection")
-                })
-                .count(),
-            GripLimit => game.hand_limit(Side::Runner),
-            RunnerClicks => return i16::from(game.runner.clicks),
-            UnusedMemory => {
-                return (crate::runner::max_memory(game) - crate::runner::memory(game)).max(0);
-            }
-            DoublesInHeap => game
-                .runner
-                .discard
-                .iter()
-                .filter(|p| p.id.card().has_subtype("double"))
-                .count(),
-            CopiesInHeap => copies(&game.runner.discard),
-        };
+        let n =
+            match what {
+                Hq => game.corp.hand.len(),
+                FaceupArchiveTypes => game
+                    .corp
+                    .discard
+                    .iter()
+                    .filter(|p| p.faceup)
+                    .fold(0u16, |mask, p| mask | (1 << p.id.card().kind as u8))
+                    .count_ones() as usize,
+                FaceupAgendas => game
+                    .corp
+                    .discard
+                    .iter()
+                    .filter(|p| p.faceup && p.id.card().kind == trace7_catalog::Kind::Agenda)
+                    .count(),
+                RunnerAgendas => game.runner.scored.len(),
+                LastStolenPoints => return game.last_stolen_points,
+                ScoredCopies(side) => copies(&game.player(side).scored),
+                DistinctScoredTitles(side) => game
+                    .player(side)
+                    .scored
+                    .iter()
+                    .map(|p| p.id.card().title.as_str())
+                    .collect::<std::collections::HashSet<_>>()
+                    .len(),
+                RootedRemotes => game
+                    .servers
+                    .iter()
+                    .filter(|s| !run::central(&s.id) && !s.root.is_empty())
+                    .count(),
+                AdvancedCards => game.installed().filter(|p| p.advancement > 0).count(),
+                ProtectsCentral => usize::from(game.servers.iter().any(|s| {
+                    crate::run::central(&s.id) && s.ice.iter().any(|p| p.uid == self.source)
+                })),
+                InstalledRunnerSubtype(subtype) => game
+                    .rig
+                    .iter()
+                    .filter(|p| p.faceup && p.id.card().has_subtype(subtype))
+                    .count(),
+                ProtectingIce => game
+                    .servers
+                    .iter()
+                    .find(|s| s.root.iter().any(|p| p.uid == self.source))
+                    .map_or(0, |s| s.ice.len()),
+                RezzedIce | RezzedIceOf(_) => game
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .filter(|p| {
+                        p.rezzed
+                            && match what {
+                                RezzedIceOf(subtype) => p.id.card().has_subtype(subtype),
+                                _ => true,
+                            }
+                    })
+                    .count(),
+                RezzedSubtype(subtype) => game
+                    .installed()
+                    .filter(|p| p.rezzed && p.id.card().has_subtype(subtype))
+                    .count(),
+                Connections => game
+                    .rig
+                    .iter()
+                    .filter(|p| {
+                        p.faceup
+                            && p.id.card().kind == trace7_catalog::Kind::Resource
+                            && p.id.card().has_subtype("connection")
+                    })
+                    .count(),
+                GripLimit => game.hand_limit(Side::Runner),
+                RunnerClicks => return i16::from(game.runner.clicks),
+                UnusedMemory => {
+                    return (crate::runner::max_memory(game) - crate::runner::memory(game)).max(0);
+                }
+                DoublesInHeap => game
+                    .runner
+                    .discard
+                    .iter()
+                    .filter(|p| p.id.card().has_subtype("double"))
+                    .count(),
+                CopiesInHeap => copies(&game.runner.discard),
+            };
         n as i16
     }
 
     fn gain(&mut self, side: Side, amount: i16) -> Result<()> {
-        let balance = &mut self.game.player_mut(side).credits;
-        *balance = balance.checked_add(amount).ok_or("Credit limit")?;
-        Ok(())
+        self.game.gain(side, amount)
     }
 
     fn change_next_clicks(&mut self, delta: i16) -> Result<()> {
@@ -387,6 +424,37 @@ impl Actions for Resolution<'_> {
 
     fn shuffle_hq_into_rd(&mut self) {
         self.game.shuffle_hand_back(Side::Corp);
+    }
+
+    fn trash_resource_subtypes(&mut self, subtypes: &[&str]) -> Result<()> {
+        let targets: Vec<_> = self
+            .game
+            .rig
+            .iter()
+            .filter(|p| {
+                p.faceup
+                    && p.id.card().kind == crate::Kind::Resource
+                    && subtypes.iter().any(|s| p.id.card().has_subtype(s))
+            })
+            .map(|p| p.uid)
+            .collect();
+        for uid in targets {
+            self.game.trash_by(Side::Corp, uid)?;
+        }
+        Ok(())
+    }
+
+    fn forfeit_self(&mut self) -> Result<()> {
+        self.game.forfeit(self.source)
+    }
+
+    fn mark_scored_this_turn(&mut self, pending: bool) -> Result<()> {
+        let serial = self.game.serial;
+        self.game
+            .piece_mut(self.source)
+            .ok_or("Missing scored agenda")?
+            .scored_turn = pending.then_some(serial);
+        Ok(())
     }
 
     fn shuffle_from_score(&mut self) -> Result<()> {
@@ -459,10 +527,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn lose_credits(&mut self, side: Side, amount: i16) -> i16 {
-        let pool = &mut self.game.player_mut(side).credits;
-        let lost = amount.clamp(0, *pool);
-        *pool -= lost;
-        lost
+        self.game.lose_credits(side, amount)
     }
 
     fn mark_used(&mut self) -> Result<()> {
@@ -473,6 +538,16 @@ impl Actions for Resolution<'_> {
             .used = Some(serial);
         Ok(())
     }
+    fn change_virus(&mut self, amount: i16) -> Result<()> {
+        let p = self.game.piece_mut(self.source).ok_or("Missing source")?;
+        p.virus = p
+            .virus
+            .checked_add(amount)
+            .filter(|n| *n >= 0)
+            .ok_or("Invalid virus counter payment")?;
+        Ok(())
+    }
+
     fn add_run_strength(&mut self, amount: i16) -> Result<()> {
         let run = self.game.run.as_mut().ok_or("Missing run")?;
         run.breaks.strengthen(self.source, amount)
@@ -512,6 +587,14 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
+    fn return_to_hand(&mut self) -> Result<()> {
+        let mut card = self.detach()?;
+        card.faceup = false;
+        self.game.rotate(&mut card);
+        self.game.player_mut(card.id.card().side).hand.push(card);
+        Ok(())
+    }
+
     fn remove_from_game(&mut self) -> Result<()> {
         let piece = self.detach()?;
         self.game
@@ -519,21 +602,5 @@ impl Actions for Resolution<'_> {
             .removed
             .push(piece);
         Ok(())
-    }
-
-    fn repeat(&mut self) {
-        // Nested effects finish before returning to this instruction.
-        if self.game.winner.is_none() {
-            self.game.queue.insert(
-                self.before,
-                Task::Apply {
-                    owner: self.owner,
-                    source: self.source,
-                    subject: None,
-                    event: Some(self.event),
-                    effect: Effect::Resolve(self.event),
-                },
-            );
-        }
     }
 }

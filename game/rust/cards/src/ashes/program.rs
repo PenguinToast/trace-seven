@@ -2,7 +2,50 @@ use crate::ability::PassCoverage;
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+fn installed_now(p: &dyn crate::ice::Strength) -> Option<&'static str> {
+    (!p.installed_this_turn()).then_some("Only on the turn this card was installed.")
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "euler",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 2, 2, 1, 1)),
+            alternate_break: Some(crate::ice::Alternate {
+                class: Class::CodeGate,
+                credits: 0,
+                requires: installed_now,
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "penrose",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),
+            modifiers: &[Modifier::StealthPump(3)],
+            alternate_break: Some(crate::ice::Alternate {
+                class: Class::Barrier,
+                credits: 1,
+                requires: installed_now,
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "odore",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 2, u8::MAX, 3, 3)),
+            alternate_break: Some(crate::ice::Alternate {
+                class: Class::Sentry,
+                credits: 0,
+                requires: |p| {
+                    (p.virtual_resources() < 3).then_some("Requires 3 installed virtual resources.")
+                },
+            }),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "afterimage",
         &Definition {

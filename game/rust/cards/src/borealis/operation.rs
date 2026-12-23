@@ -1,5 +1,6 @@
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
 use crate::orders::Rule;
+use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 
 const SHIPMENT: u8 = 4;
@@ -8,7 +9,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "distributed_tracing",
         &Definition {
-            requires: &[Condition::StoleLastTurn],
+            requires: &[Condition::StoleLastTurn(
+                "Play only if the Runner stole an agenda during their last turn.",
+            )],
             play: &[Effect::Tag(1)],
             ..Definition::EMPTY
         },
@@ -23,6 +26,24 @@ pub(crate) const CARDS: crate::Definitions = &[
                     game.damage(4, Damage::Meat)
                 })
             })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "extract",
+        &Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Side::Corp),
+                optional: true,
+                focus: false,
+                prompt: "Trash a card for 3 more credits?",
+                destination: Destination::TrashFor(3),
+                ..Pick::trash(|_| true)
+            })),
+            play: &[
+                Effect::Gain(6),
+                selection(Selection::Installed { margin: 0 }),
+            ],
             ..Definition::EMPTY
         },
     ),

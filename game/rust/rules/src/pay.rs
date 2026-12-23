@@ -23,6 +23,12 @@ pub(crate) fn pay_trace(g: &mut Game, n: i16) -> Result<()> {
 pub fn ordinary(g: &Game) -> i16 {
     available(g, Purpose::Ordinary)
 }
+pub fn remove_tag(g: &Game) -> i16 {
+    available(g, Purpose::RemoveTag)
+}
+pub(crate) fn pay_remove_tag(g: &mut Game, cost: i16) -> Result<()> {
+    charge(g, Purpose::RemoveTag, cost)
+}
 pub fn trash(g: &Game) -> i16 {
     available(g, Purpose::Trash)
 }
@@ -63,6 +69,14 @@ pub fn install_pay(g: &mut Game, id: crate::PrintId, n: i16) -> Result<()> {
 }
 
 fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
+    if let Some(pending) = &g.prevention {
+        return pending
+            .price(g, action)
+            .map(|(uid, n)| (Purpose::Ability(uid), n));
+    }
+    if *action == Action::RemoveTag {
+        return Some((Purpose::RemoveTag, 2));
+    }
     if let Some((uid, n)) = super::run::stealth_cost(g, action) {
         return Some((Purpose::Stealth(uid), n));
     }
@@ -78,7 +92,8 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
         Action::Encounter(
             Choice::FullBreak { uid, cost, .. }
             | Choice::Pump { uid, cost, .. }
-            | Choice::Break { uid, cost, .. },
+            | Choice::Break { uid, cost, .. }
+            | Choice::Alternate { uid, cost },
         ) => Some((Purpose::Ability(uid), cost)),
         Action::Encounter(Choice::CreditBreak(cost) | Choice::Pay(cost)) => {
             Some((Purpose::Ordinary, cost))
@@ -90,7 +105,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
         }
         Action::Ability { uid, index } => {
             match definition(g.piece(uid)?.id)?.abilities.get(index)?.cost {
-                Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
+                Cost::Pay(cost) | Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
                 _ => None,
             }
         }
@@ -102,7 +117,13 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
             let Decision::Choose(choice) = g.decision_for(prompt.source, event).ok()? else {
                 return None;
             };
-            Some((Purpose::Ordinary, choice.branch(yes).price.credits))
+            let branch = choice.branch(yes);
+            let purpose = if branch.ability_payment {
+                Purpose::Ability(prompt.source)
+            } else {
+                Purpose::Ordinary
+            };
+            Some((purpose, branch.price.credits))
         }
         _ => None,
     }
@@ -328,16 +349,23 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     }
     if g.funding.is_none()
         && !matches!(purpose, Purpose::Stealth(_))
-        && (purpose != Purpose::Trash || g.runner.resolving.is_empty())
+        && !g.runner.resolving.iter().any(|p| p.credits > 0)
         && g.runner.identity.credits == 0
         && !g.rig.iter().any(|p| p.faceup && p.credits > 0)
     {
         let paid = g.run.as_ref().map_or(0, |r| r.credits.min(cost));
-        g.pay(Runner, cost - paid)?;
-        if let Some(r) = &mut g.run {
+        // Match the order of the full payment path: temporary credits are
+        // spent before the personal credit pool, after checking both.
+        if paid > 0
+            && let Some(r) = &mut g.run
+        {
+            if cost - paid > g.runner.credits {
+                return Err(INVALID);
+            }
             r.credits -= paid;
+            g.record_payment(Runner, crate::Pool::Run, paid);
         }
-        return Ok(());
+        return g.pay(Runner, cost - paid);
     }
     let sources = accounts(g, purpose).collect::<Vec<_>>();
     let used = match &g.funding {
@@ -363,10 +391,14 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
             continue;
         }
         match a.source {
-            Source::Run => g.run.as_mut().ok_or(INVALID)?.credits -= n,
+            Source::Run => {
+                g.run.as_mut().ok_or(INVALID)?.credits -= n;
+                g.record_payment(Runner, crate::Pool::Run, n);
+            }
             Source::Pool => g.pay(Runner, n)?,
             Source::Card(uid) => {
                 g.piece_mut(uid).ok_or(INVALID)?.spend_hosted_credits(n)?;
+                g.record_payment(Runner, crate::Pool::Hosted, n);
                 if a.empty && n == a.total {
                     emptied.push(uid)
                 }

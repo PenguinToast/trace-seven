@@ -35,7 +35,15 @@ fn clicks(n: u8) -> Message {
 fn price(cost: Cost) -> Message {
     match cost {
         Cost::Click(n) => clicks(n),
-        Cost::ClickPower(n) | Cost::Power(n) => number("{0} power", n),
+        Cost::Power(n) => number("{0} power", n),
+        Cost::ClickPower(n) => {
+            let key = if n == 1 {
+                "{n} power counter"
+            } else {
+                "{n} power counters"
+            };
+            plus(clicks(1), counter(key, n))
+        }
         Cost::ClickAgenda(n) => plus(clicks(1), price(Cost::Agenda(n))),
         Cost::ClickRemoveTag => plus(clicks(1), price(Cost::RemoveTag)),
         Cost::ClickThenPay(n) => plus(clicks(1), number("{0}₡", n)),
@@ -50,7 +58,14 @@ fn price(cost: Cost) -> Message {
             nested("Spend {0}", counter(key, n))
         }
         Cost::ClickAndTrash(n) => plus(clicks(n), msg("Trash this card")),
-        Cost::ClickAdvance(n) => plus(clicks(1), number("Spend {0} advancement counters", n)),
+        Cost::ClickAdvance(n) => {
+            let key = if n == 1 {
+                "{n} advancement counter"
+            } else {
+                "{n} advancement counters"
+            };
+            plus(clicks(1), counter(key, n))
+        }
         Cost::TrashAndAdvance(0) => msg("Trash this card"),
         Cost::TrashAndAdvance(n) => {
             let key = if n == 1 {
@@ -104,6 +119,9 @@ impl Terms {
             .cost
             .map(render)
             .unwrap_or_else(|| price(ability.cost));
+        if matches!(ability.cost, Cost::ClickAdvance(_)) && quote.cost.is_some() {
+            cost = plus(clicks(1), cost);
+        }
         if let Some(extra) = ability.extra {
             let additional = render(extra.label);
             cost = match ability.cost {
@@ -149,7 +167,7 @@ impl Terms {
         if self.quote.credit_gain {
             fields["creditGain"] = true.into();
         }
-        if let Cost::Pay(n) = cost {
+        if let (Cost::Pay(n), Some(Quick::Pay)) = (cost, self.quote.quick) {
             fields["boardPrice"] = json!({"credits":n});
         }
         if matches!(self.quote.quick, Some(Quick::Trash)) {
@@ -202,7 +220,9 @@ impl Terms {
             Cost::Click(1) if ability.single_click && terms.get("boardPrice").is_none() => {
                 row["singleClick"] = true.into()
             }
-            Cost::ClickPower(_) => row["clickCost"] = 1.into(),
+            Cost::ClickPower(_) if print.card().kind == Kind::Identity => {
+                row["clickCost"] = 1.into()
+            }
             _ => (),
         }
         match (self.quote.quick, ability.cost) {
@@ -238,19 +258,18 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece) -> Value {
         && let Some(r) = &g.run
         && let Some(ice) = r.ice
     {
-        let eligible: Vec<_> = r
-            .subs
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| (!s.broken && !s.fired).then_some(i))
-            .collect();
         row["breakCount"] = count.into();
         let cost = &row["terms"]["cost"];
-        row["breakQuote"] = json!({
-            "ice":g.uid(ice),"eligible":eligible,"boost":0,"price":0,
-            "per":count, "max":usize::from(count).min(eligible.len()).min(run::break_limit(g,r)),
-            "otherCostMessage":cost, "otherCost":cost["key"],
-        });
+        row["breakQuote"] = encounter::quote(
+            g,
+            r,
+            p.uid,
+            json!({
+                "ice":g.uid(ice),"boost":0,"price":0,"per":count,
+                "otherCostMessage":cost, "otherCost":cost["key"],
+            }),
+            usize::from(count),
+        );
     }
     row
 }

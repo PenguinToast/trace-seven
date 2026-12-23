@@ -164,6 +164,32 @@ for (const [card, ...answers] of [
     [a => a.id === card, ...answers])
 }
 
+// Continue through private picks, not just the first offer. A second
+// printed virus, for example, leaves the first copy in the heap until
+// the Runner decides whether to collect one or both.
+const choose = id => a => a.id === id
+for (const [card, ...answers] of [
+  ['deja_vu', choose('leech'), choose('botulus')],
+  ['deja_vu', choose('botulus'), a => a.mode === 'decline'],
+  ['express_delivery', choose('unity')],
+  ['reboot_express_delivery', choose('cleaver'), choose('unity')],
+  ['special_order', choose('carmen')],
+  ['networking', a => a.answer === true],
+  ['uninstall', choose('akamatsu_mem_chip')],
+  ['career_fair', choose('telework_contract')],
+  ['modded', choose('cleaver')],
+]) {
+  fromPosition({
+    id:'event-' + card, title:card, side:'runner', clicks:4,
+    target:{kind:'steal',card:'offworld_office',server:'remote1'},
+    corp:{identity:'the_syndicate_profit_over_principle', credits:5, hand:['hedge_fund'], deck:['hedge_fund']},
+    runner:{identity:'the_catalyst_convention_breaker', credits:8, tags:1,
+      hand:[card,'cleaver','unity','telework_contract','daily_casts'],
+      discard:['leech','sure_gamble','botulus'], deck:['unity','carmen','cleaver','sure_gamble','jailbreak','unity']},
+    servers:[], rig:['akamatsu_mem_chip','mayfly'],
+  }, [choose(card), ...answers])
+}
+
 // Existing authored positions begin in the action phase. Compare hidden
 // copy identities, solver-only progress and the first legal commands.
 for (const id of ['cover-charge', 'change-of-address', 'late-edition', 'third-from-the-top',

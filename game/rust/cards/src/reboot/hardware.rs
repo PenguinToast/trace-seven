@@ -3,6 +3,10 @@ use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_muresh_bodysuit",
+        &crate::historical::hardware::first_meat_prevention::<2>(),
+    ),
+    (
         "reboot_brain_cage",
         &Definition {
             modifiers: &[Modifier::MaxHand(4)],

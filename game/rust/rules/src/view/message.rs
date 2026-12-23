@@ -91,6 +91,10 @@ impl Message {
                 nested(key, arg.map_or_else(|| msg(inner), |n| number(inner, n)))
             }
             Text::Number(key, n) => number(key, n),
+            Text::Count(key, n) => Message {
+                text: key.replace("{n}", &n.to_string()),
+                fields: json!({"key":key,"args":{"n":n}}),
+            },
             Text::Numbers(key, a, b) => Message {
                 text: key
                     .replace("{0}", &a.to_string())

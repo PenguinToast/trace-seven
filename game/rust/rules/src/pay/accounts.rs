@@ -8,6 +8,7 @@ use trace7_cards::bonuses::Spend;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Purpose {
     Ordinary,
+    RemoveTag,
     Trash,
     Ability(Uid),
     Stealth(Uid),
@@ -69,6 +70,7 @@ impl Account {
         if let Some(recurring) = definition.bonuses.recurring {
             let spend = match purpose {
                 Purpose::Trace => Spend::Trace,
+                Purpose::RemoveTag => Spend::RemoveTag,
                 Purpose::PlayEvent => Spend::PlayEvent,
                 Purpose::Install(id) => Spend::Install(id),
                 Purpose::Ability(_) | Purpose::Stealth(_) => Spend::Ability(target?),
@@ -120,6 +122,16 @@ impl Account {
 }
 
 pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Account> + '_ {
+    // A nested prevention choice still resolves the same fired row. Check
+    // its window, independently of the actor's current prompt.
+    let blocked = g.run.as_ref()
+        .filter(|r| matches!(r.phase, crate::run::Window::Fire | crate::run::Window::IceToll))
+        .and_then(|r| r.ice)
+        .and_then(|id| g.piece(id))
+        .and_then(|p| definition(p.id))
+        .is_some_and(|d| d.modifiers.iter().any(|m| {
+            matches!(m, BlocksSubSpending { threat } if g.runner.points.max(g.corp.points) >= *threat)
+        }));
     let stealth = matches!(purpose, Purpose::Stealth(_));
     let target = match purpose {
         Purpose::Ability(uid) | Purpose::Stealth(uid) => g.piece(uid).map(|p| p.id),
@@ -130,11 +142,19 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
     let event = g
         .run
         .as_ref()
-        .and_then(|r| r.source)
-        .filter(|_| purpose == Purpose::Trash)
-        .and_then(|uid| g.runner.resolving.iter().find(|p| p.uid == uid))
-        .filter(|p| {
-            p.credits > 0 && definition(p.id).is_some_and(|d| d.modifiers.contains(&TrashBudget))
+        .filter(|_| !stealth)
+        .and_then(|r| {
+            r.funded_event(g).or_else(|| {
+                if purpose != Purpose::Trash {
+                    return None;
+                }
+                let uid = r.source?;
+                g.runner.resolving.iter().find(|p| {
+                    p.uid == uid
+                        && p.credits > 0
+                        && definition(p.id).is_some_and(|d| d.modifiers.contains(&TrashBudget))
+                })
+            })
         })
         .map(|p| Account::new(Source::Card(p.uid), p.credits));
     (!stealth && run > 0)
@@ -147,6 +167,7 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
                 .filter_map(move |p| Account::card(p, purpose, target, g.run.is_some())),
         )
         .chain((!stealth && own > 0).then(|| Account::new(Source::Pool, own)))
+        .take(if blocked { 0 } else { usize::MAX })
 }
 
 fn needs_stealth(g: &Game) -> bool {

@@ -7,20 +7,24 @@ use serde::{Deserialize, Serialize};
 use trace7_cards::{Effect, Event, effects};
 
 mod batch;
-pub(crate) use batch::{Batch, limit as break_limit};
+pub(crate) use batch::Batch;
 mod breach;
 mod breakers;
 mod encounter;
 mod events;
+mod limits;
+pub use limits::BreakLimits;
 mod routes;
 mod strength;
 #[cfg(test)]
 mod tests;
 mod toll;
+pub(crate) use breach::complete_steal;
 pub(crate) use breach::viewed_access;
 pub use breach::{access_visible, finish_access};
 pub(crate) use breakers::{BreakPlan, break_plan};
 pub use breakers::{breaker, pump_options};
+pub(crate) use encounter::after_damage;
 pub use encounter::live_subroutines;
 pub(crate) use events::finish;
 use events::{resolve, success};
@@ -54,6 +58,7 @@ pub enum Window {
     CostCards,
     TrashProgram,
     SelectTrash,
+    Pick(trace7_cards::ice::Pick),
     Install,
     InstallAt,
     Enter,
@@ -61,6 +66,8 @@ pub enum Window {
     Fire,
     IceToll,
     EncounterToll,
+    CorpContinue,
+    PayOrTrash,
     AvoidTag,
     LeaveIce,
     JackOutOrDamage(u8),
@@ -121,9 +128,12 @@ pub enum Choice {
     FullBreak { uid: Uid, cost: i16, boost: i16 },
     Pump { uid: Uid, cost: i16, amount: i16 },
     Break { uid: Uid, cost: i16, count: u8 },
+    Alternate { uid: Uid, cost: i16 },
     ClickBreak(u8),
     CreditBreak(i16),
     TakeDamage(u8),
+    CoreDamage,
+    TrashOwn,
     TrashToDraw { uid: Uid, count: u8 },
     Sub(usize),
     Done,
@@ -148,6 +158,8 @@ pub enum Choice {
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Sub {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub granted: bool,
     pub broken: bool,
     pub fired: bool,
     pub by: Option<Uid>,
@@ -185,6 +197,7 @@ pub struct Run {
     pub stolen: bool,
     pub focus: Option<Uid>,
     pub locked: bool,
+    pub(crate) no_jack_out: bool,
     pub ice_strength: Vec<(Uid, i16)>,
     #[serde(default)]
     pub passed_tag: bool,
@@ -198,7 +211,8 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     grip: Option<breach::Payment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    trash: Option<trace7_cards::ice::Trash>,
+    pub(crate) trash: Option<trace7_cards::ice::Trash>,
+    trash_limit_reached: bool,
     pub(crate) install_source: trace7_cards::ice::InstallFrom,
     pub(crate) installing: Option<Uid>,
     spec: trace7_cards::Run,
@@ -209,6 +223,8 @@ pub struct Run {
     pub(crate) breaks: breakers::History,
     used_breakers: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) activated: Vec<Uid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     passed_ice: Vec<Uid>,
     #[serde(default)]
     pub stealth: i16,
@@ -216,6 +232,7 @@ pub struct Run {
     pub passed: usize,
     #[serde(default)]
     broke_subroutine: bool,
+    pub(crate) clicks_to_break: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) full_break_triggered: bool,
     #[serde(default)]
@@ -232,6 +249,19 @@ pub struct Run {
 }
 
 impl Run {
+    /// An event's credits are hosted on the public source. Bad publicity
+    /// is a separate account and is spent first by automatic payments.
+    pub(crate) fn funded_event<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+        if self.spec.credits == 0 || self.phase == Window::RunEnd {
+            return None;
+        }
+        let source = self.source?;
+        g.runner
+            .resolving
+            .iter()
+            .find(|p| p.uid == source && p.credits > 0)
+    }
+
     fn open(&mut self, phase: Window) {
         self.phase = phase;
         self.focus = None;
@@ -248,6 +278,28 @@ impl Run {
 fn active(g: &Game) -> Result<&Run> {
     g.run.as_ref().ok_or("Missing run")
 }
+fn jack_out(g: &mut Game) -> Result<()> {
+    g.queue.push(crate::effects::Task::CheckJackOut);
+    g.scored_reactions(crate::Event::JackOutAttempt, false)
+}
+
+pub(crate) fn check_jack_out(g: &mut Game) -> Result<()> {
+    if active(g)?.no_jack_out {
+        // A prevented jack out resumes the suspended run. It does not
+        // count as the Runner voluntarily taking the other offered cost.
+        return match active(g)?.phase {
+            Window::JackOut => apply(g, Action::Continue),
+            Window::LeaveIce => apply(g, Action::Answer(false)),
+            Window::JackOutOrDamage(_) => encounter::continue_firing(g),
+            _ => Err("Unexpected jack out"),
+        };
+    }
+    // Allow damage and its prevention choices to finish before triggering
+    // the end of this run, preserving the live run in a saved prompt.
+    g.queue.push(crate::effects::Task::CompleteJackOut);
+    g.scored_reactions(crate::Event::JackedOut, false)
+}
+
 fn current(g: &mut Game) -> Result<&mut Run> {
     g.run.as_mut().ok_or("Missing run")
 }
@@ -283,7 +335,7 @@ pub fn combined_movement(g: &Game) -> bool {
         && g.side == Side::Runner
         && g.run
             .as_ref()
-            .is_some_and(|r| r.phase == Window::Movement && !r.manual)
+            .is_some_and(|r| r.phase == Window::Movement && !r.manual && !r.no_jack_out)
 }
 
 pub fn start(
@@ -299,6 +351,21 @@ pub fn start(
     if !crate::runner::targets(g, spec.target).any(|id| id == server) {
         return Err("Invalid run target");
     }
+    let mut credits = i16::from(g.bad_pub);
+    if spec.credits > 0 {
+        if let Some(event) = g
+            .runner
+            .resolving
+            .iter_mut()
+            .find(|p| Some(p.uid) == source)
+        {
+            event.credits = spec.credits;
+        } else {
+            credits = credits
+                .checked_add(spec.credits)
+                .ok_or("Run credit limit")?;
+        }
+    }
     g.ran.push(server.to_owned());
     g.phase = Phase::Run;
     g.side = Side::Runner;
@@ -309,7 +376,7 @@ pub fn start(
         position,
         spec,
         phase: Window::Initiation,
-        credits: spec.credits + i16::from(g.bad_pub),
+        credits,
         ice: None,
         successful: false,
         subs: Vec::new(),
@@ -320,6 +387,7 @@ pub fn start(
         stolen: false,
         focus: None,
         locked: false,
+        no_jack_out: false,
         ice_strength: Vec::new(),
         passed_tag: false,
         manual: g.manual_windows[Side::Runner as usize],
@@ -328,6 +396,7 @@ pub fn start(
         early: None,
         grip: None,
         trash: None,
+        trash_limit_reached: false,
         install_source: trace7_cards::ice::InstallFrom::Hq,
         installing: None,
         boosts: Vec::new(),
@@ -335,10 +404,12 @@ pub fn start(
         breaking: None,
         breaks: breakers::History::default(),
         used_breakers: Vec::new(),
+        activated: Vec::new(),
         passed_ice: Vec::new(),
         stealth: 0,
         passed: 0,
         broke_subroutine: false,
+        clicks_to_break: false,
         full_break_triggered: false,
         bypassed: None,
         single_access: false,
@@ -386,9 +457,13 @@ impl Game {
             .iter()
             .flat_map(|s| &s.root)
             .filter(|source| source.rezzed && !self.suppressed(source.uid))
+            .chain(&self.corp.scored)
             .filter_map(|source| definition(source.id))
             .flat_map(|d| d.modifiers)
             .fold(printed, |price, modifier| match modifier {
+                trace7_cards::Modifier::StealTaxPerAdvancement(n) => {
+                    price.saturating_add(n.saturating_mul(p.advancement))
+                }
                 trace7_cards::Modifier::StealTax(n) => price.saturating_add(*n),
                 _ => price,
             })
@@ -449,8 +524,8 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
             out.extend([Action::Answer(true), Action::Answer(false)])
         }
         CostCards => toll::options(g, run, out),
-        Install | InstallAt | SelectTrash => encounter::targets(g, run, out),
-        Break => breakers::rows(run, out),
+        Install | InstallAt | SelectTrash | Pick(_) => encounter::targets(g, run, out),
+        Break => breakers::rows(g, run, out),
         SelectAccess | Access | GripCost => breach::options(g, run, out),
         Success | RunEnd | ApproachOrder => {
             out.extend(run.pending.iter().map(|t| Encounter(Choice::Order(t.uid))))
@@ -479,6 +554,11 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
             current(g)?.early = Some((source, answer));
             a = Action::Continue;
         }
+    }
+    if let Encounter(Choice::FullBreak { uid, .. }) = a
+        && batch::split_full(g, uid)?
+    {
+        return Ok(());
     }
     if crate::pay::reserve(g, &a) {
         return Ok(());
@@ -532,7 +612,7 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
             });
             Ok(())
         }
-        (JackOut, Encounter(Choice::JackOut)) => finish(g),
+        (JackOut, Encounter(Choice::JackOut)) => jack_out(g),
         (ApproachCost | ApproachOrder | CorpToll | CostCards, a) => toll::apply(g, a),
         (SelectAccess | Access, Encounter(choice)) => breach::apply(g, choice),
         (GripCost, Action::Select(uid)) => breach::select(g, uid),
@@ -564,6 +644,9 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
         Movement => {
             let r = current(g)?;
             r.open(JackOut);
+            if r.no_jack_out {
+                return apply(g, Action::Continue);
+            }
             if let Some(onward) = r.moving.take() {
                 return apply(
                     g,
@@ -588,6 +671,9 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
     }
     match instruction {
         Effect::LockAccess => current(g)?.locked = true,
+        Effect::IcePick(pick) => encounter::pick(g, source, pick)?,
+        Effect::SpendOr { clicks, penalty } => encounter::offer_clicks(g, source, clicks, penalty)?,
+        Effect::PreventJackOut => current(g)?.no_jack_out = true,
         Effect::PayOr { credits, penalty } => {
             encounter::offer_payment(g, source, credits, penalty)?;
         }

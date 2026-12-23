@@ -15,6 +15,7 @@ pub trait Facts {
     fn can_charge(&self) -> bool;
     fn unused_memory(&self) -> i16;
     fn ice_passed(&self) -> usize;
+    fn protecting_ice(&self) -> usize;
     fn archives_flipped(&self) -> usize;
     fn archives_empty(&self) -> bool;
     fn has_unrezzed_ice(&self) -> bool;

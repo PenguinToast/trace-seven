@@ -66,7 +66,7 @@ grant to those projections. Signed choices are issued only for live play.
   legal choices in a fresh position. Community attempts pin a published
   edition to the solver. Fifteen of the 54 bundled puzzles currently
   admit a complete solution through the native socket checks.
-* Registry coverage currently includes 788 of 2,709 prints across all editions,
+* Registry coverage currently includes 969 of 2,709 prints across all editions,
   including all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
   All 112 compatible pairings of these lists open, including Advanced Anarch.
   The 21 distinct campaign setups and nine guided lesson openings pass the
@@ -129,14 +129,20 @@ cross-server synchronization exists.
 
 ### Native checkpoint format
 
-[The timeline](server/src/native/matches/timeline/storage.rs) saves game
-state, private timing, the actor's choice and the [event facts](server/src/native/matches/events.rs)
-needed to explain each decision. For example, an access can disclose a
-print to the Runner alone. The original quote and any selected group keep
-their decision-time references even when the target leaves play.
-[Seat boards](server/src/native/matches/board.rs), spectator views, log
-lines, receipts and replays are derived on demand. None of the boards,
-action menus or signed choice keys are part of a native step.
+[The timeline](server/src/native/matches/timeline/storage.rs) records the
+authoritative game, timing settings, timestamp, actor, command and its
+arguments. A small [resolution journal](rules/src/activity.rs) captures
+actual draws and credit transactions. Milling also shrinks a deck, and
+paying and gaining the same amount can leave the balance unchanged.
+
+[Seat boards](server/src/native/matches/board.rs), spectator views, action
+captions, logs, receipts and replays are derived on demand. Resolve
+references against the authenticated parent while the targets are still
+present. Apply [visibility](server/src/native/matches/events.rs) at the
+historical step. Learning a card later cannot unmask an earlier access.
+Frames omit rendered boards, disclosures, captions, menus and signed
+choice keys. The separate seek offsets are rebuildable log and event
+counts for each player. They have no effect on game rules or visibility.
 
 [Serde](live/src/manual/save.rs) encodes typed state as named CBOR maps.
 [The frame codec](live/src/manual/save/step.rs) stores the opening as a
@@ -153,10 +159,11 @@ The HMAC binds the match, seed, formats, step, type, length and body.
 A patch also authenticates the exact parent signature. The decoder checks
 these before expansion and enforces 2 MiB limits on the body, decompressed
 patch and resulting position. A seek fetches the chain in one bounded SQL
-query. It only deserializes the requested game. Log pages authenticate
-the branch and materialize the opening, requested boards and immediate
-context. The [playback stream](server/src/native/matches/playback/stream.rs)
-retains only the previous board while making a v3 replay. It enforces the
+query. A cold seek decodes the requested game and its immediate parent.
+At a checkpoint, fetch the parent and its bounded patch chain too.
+Log pages authenticate the branch and materialize the opening, requested
+boards and immediate context. The [playback stream](server/src/native/matches/playback/stream.rs)
+reuses the previous game and its projections while making a v3 replay. It enforces the
 32 MiB expanded size limit during traversal.
 Discarded experimental Rust formats have no reader. Start new native
 games when switching from a build that wrote those tables.

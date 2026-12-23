@@ -90,6 +90,7 @@ pub(crate) const fn breaker(class: Class, pump_cost: i16, pump: Pump) -> Breaker
         payment: crate::ice::BreakPayment::Credits,
         break_cost: 1,
         break_count: 1,
+        fixed_batch: false,
         pump_cost,
         pump,
         trash_after_run: false,

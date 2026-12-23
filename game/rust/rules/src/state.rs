@@ -15,6 +15,17 @@ impl Piece {
         Ok(())
     }
 
+    pub(crate) fn spend_power(&mut self, count: u8) -> Result<()> {
+        if self.power < i16::from(count) {
+            return Err("Insufficient power counters");
+        }
+        self.power -= i16::from(count);
+        if count > 0 {
+            self.power_spent = self.power == 0;
+        }
+        Ok(())
+    }
+
     pub(crate) fn spend_advancement(&mut self, count: u8) -> Result<()> {
         if self.advancement < i16::from(count) {
             return Err("Insufficient advancement counters");
@@ -63,8 +74,10 @@ impl Player {
                 rezzed: false,
                 advancement: 0,
                 scored_advancement: 0,
+                scored_turn: None,
                 advancement_spent: false,
                 credit_spent: false,
+                power_spent: false,
                 agenda: 0,
                 credits: 0,
                 power: 0,
@@ -165,8 +178,10 @@ impl Game {
     pub fn unmet_requirement(&self, d: &cards::Definition) -> Option<cards::Condition> {
         use cards::Condition;
         d.requires.iter().copied().find(|c| !match *c {
+            Condition::BadPublicity => self.bad_pub > 0,
             Condition::StoleThisTurn => self.stolen_this_turn,
             Condition::ScoredThisTurn => self.scored_this_turn,
+            Condition::CanForfeit => !self.corp.scored.is_empty(),
             Condition::ResourceInstalledLastTurn => self
                 .runner_state
                 .installed_resource
@@ -174,7 +189,7 @@ impl Game {
             Condition::AccessedLastTurn => self
                 .accessed_turn
                 .is_some_and(|turn| turn.checked_add(1) == Some(self.serial)),
-            Condition::StoleLastTurn => self.stolen_last_turn,
+            Condition::StoleLastTurn(_) => self.stolen_last_turn,
             Condition::FirstAction => !self.acted,
             Condition::AllCentrals => ["hq", "rd", "archives"]
                 .iter()
@@ -231,6 +246,7 @@ impl Game {
         };
         let mut next = 0;
         Ok(Self {
+            activity: None,
             repeats: corp
                 .copies
                 .iter()
@@ -261,6 +277,7 @@ impl Game {
             run_timing: None,
             manual_funding: [false; 2],
             funding: None,
+            prevention: None,
             run: None,
             winner: None,
             reason: None,
@@ -288,6 +305,7 @@ impl Game {
             last_stolen_points: 0,
             central_extra_access: 0,
             stolen_this_turn: false,
+            purged: false,
             trashed_corp_this_turn: false,
             interference_last_turn: false,
             random_index: 0,
@@ -524,6 +542,9 @@ impl Game {
             return Ok(());
         }
         let n = count.min(self.player(seat).deck.len());
+        if let Some(activity) = &mut self.activity {
+            activity.drawn[seat as usize] += n as u64;
+        }
         let next = self.next_handle;
         self.next_handle += n as u64;
         let p = self.player_mut(seat);
@@ -533,12 +554,30 @@ impl Game {
         }
         Ok(())
     }
+    /// A card effect may also specify a negative gain.
+    pub(crate) fn gain(&mut self, side: Side, amount: i16) -> Result<()> {
+        let credits = &mut self.player_mut(side).credits;
+        *credits = credits.checked_add(amount).ok_or("Credit limit")?;
+        self.record_gain(side, amount);
+        Ok(())
+    }
+
+    /// Loss, unlike payment, is limited to the credits on hand.
+    pub(crate) fn lose_credits(&mut self, side: Side, amount: i16) -> i16 {
+        let credits = &mut self.player_mut(side).credits;
+        let lost = amount.clamp(0, *credits);
+        *credits -= lost;
+        self.record_gain(side, -lost);
+        lost
+    }
+
     pub fn pay(&mut self, side: Side, cost: i16) -> Result<()> {
         let p = self.player_mut(side);
         if cost < 0 || cost > p.credits {
             return Err("Insufficient credits");
         }
         p.credits -= cost;
+        self.record_payment(side, Pool::Credits, cost);
         Ok(())
     }
     pub fn spend(&mut self, side: Side, clicks: u8) -> Result<()> {
@@ -571,15 +610,16 @@ impl Game {
         self.reason = Some(reason.to_string());
         self.phase = Phase::Finished;
         self.funding = None;
+        self.prevention = None;
         self.prompt = None;
         self.start_answer = None;
         self.queue.clear();
     }
     pub fn damage(&mut self, amount: usize, kind: Damage) -> Result<()> {
-        self.deal_damage(amount, kind).map(drop)
+        self.offer_damage(None, amount, kind, crate::prevention::After::Continue)
     }
 
-    pub(crate) fn deal_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
+    pub(crate) fn suffer_damage(&mut self, amount: usize, kind: Damage) -> Result<DamageReport> {
         let core = kind == Damage::Core;
         let mut report = DamageReport::default();
         // Lethal damage ends the game before sampling any cards, revealing
@@ -655,8 +695,10 @@ impl Game {
         p.host = None;
         p.credits = 0;
         p.credit_spent = false;
+        p.power_spent = false;
         p.clear_advancement();
         p.scored_advancement = 0;
+        p.scored_turn = None;
         p.agenda = 0;
         p.power = 0;
         p.virus = 0;
@@ -704,20 +746,30 @@ impl Game {
     }
 
     pub(crate) fn trash_by(&mut self, actor: Side, uid: Uid) -> Result<()> {
-        self.trash_card(Some(actor), uid, true)
+        self.trash_card(Some(actor), uid, true, false)
+    }
+
+    pub(crate) fn trash_as_cost(&mut self, uid: Uid) -> Result<()> {
+        self.trash_card(Some(Side::Runner), uid, true, true)
     }
 
     pub fn trash(&mut self, uid: Uid) -> Result<()> {
-        self.trash_card(None, uid, true)
+        self.trash_card(None, uid, true, false)
     }
 
     /// Replacement and bulk trash do not expose an unrezzed Corp card.
     /// A trash during access instead carries its own disclosure.
     pub(crate) fn trash_installed(&mut self, actor: Option<Side>, uid: Uid) -> Result<()> {
-        self.trash_card(actor, uid, false)
+        self.trash_card(actor, uid, false, false)
     }
 
-    fn trash_card(&mut self, actor: Option<Side>, uid: Uid, reveal: bool) -> Result<()> {
+    fn trash_card(
+        &mut self,
+        actor: Option<Side>,
+        uid: Uid,
+        reveal: bool,
+        paid: bool,
+    ) -> Result<()> {
         let objective = actor.and_then(|side| self.trash_target(side, uid));
         if self.rig.iter().any(|p| p.uid == uid && p.faceup) {
             self.trigger(uid, Event::TrashedFromRig)?;
@@ -730,7 +782,10 @@ impl Game {
             if !self.stolen_this_turn && !self.trashed_corp_this_turn {
                 self.trigger(self.corp.identity.uid, Event::FirstInterference)?;
             }
-            self.trashed_corp_this_turn = true;
+            if !self.trashed_corp_this_turn {
+                runner::notify(self, Event::FirstCorpCardTrashedByRunner)?;
+                self.trashed_corp_this_turn = true;
+            }
             if rezzed {
                 self.trigger(uid, Event::TrashedRezzedByRunner)?;
             }
@@ -741,9 +796,14 @@ impl Game {
             .iter()
             .chain(&self.runner.deck)
             .any(|p| p.uid == uid);
-        if actor == Some(Side::Runner) && self.rig.iter().any(|p| p.uid == uid) {
-            self.runner_state.trashed_own = Some(self.serial);
-        }
+        let installed = self
+            .rig
+            .iter()
+            .find(|p| p.uid == uid)
+            .map(|p| p.id.card().kind);
+        let first_own = actor == Some(Side::Runner)
+            && installed.is_some()
+            && self.runner_state.trashed_own.replace(self.serial) != Some(self.serial);
         let Some(mut p) = self.leave_play(uid)? else {
             return Ok(());
         };
@@ -755,6 +815,10 @@ impl Game {
         p.faceup = reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner;
         p.rezzed = false;
         self.player_mut(p.id.card().side).discard.push(p);
+        let paid = paid && installed.is_some();
+        if first_own || installed == Some(Kind::Program) || paid {
+            runner::installed_trash(self, installed == Some(Kind::Program), first_own, paid)?;
+        }
         if grip_or_stack {
             runner::trashed(self, self.runner.discard.len() - 1)?;
         }

@@ -1,11 +1,14 @@
-use crate::behavior::{Count, Damage, Decision, when};
+use crate::behavior::{
+    Branch, Choice, Count, Damage, Decision, Label as Answer, Price, Prompt, when,
+};
+use crate::selection::{GripInstall, ToGrip};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "amped_up",
         &Definition {
-            play: &[Effect::GainClicks(3), Effect::Damage(Damage::Core, 1)],
+            play: &[Effect::GainClicks(3), Effect::DamageCost(Damage::Core, 1)],
             ..Definition::EMPTY
         },
     ),
@@ -37,11 +40,28 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "career_fair",
+        &Definition {
+            play: &[Effect::Runner(RunnerEffect::DiscountInstall {
+                cards: GripInstall::Resources,
+                amount: 3,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "day_job",
         &Definition {
             extra_play_clicks: 3,
             ai: &[Hint::credits(10)],
             play: &[Effect::Gain(10)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "deja_vu",
+        &Definition {
+            play: &[Effect::ToGrip(ToGrip::Heap { first_virus: None })],
             ..Definition::EMPTY
         },
     ),
@@ -89,6 +109,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Apply(|g| g.gain(Side::Runner, g.count(Count::CopiesInHeap)))
                 }),
             ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "express_delivery",
+        &Definition {
+            play: &[Effect::ToGrip(ToGrip::Top { count: 4, max: 1 })],
             ..Definition::EMPTY
         },
     ),
@@ -146,10 +173,54 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "levy_ar_lab_access",
+        &Definition {
+            triggers: &[
+                on(Event::Played, Effect::ShuffleHandAndDiscard),
+                on(Event::Played, Effect::Draw(5)),
+                when(Event::Played, |_| Decision::Apply(|g| g.remove_from_game())),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "lucky_find",
         &Definition {
             ai: &[Hint::credits(9)],
             play: &[Effect::Gain(9)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "modded",
+        &Definition {
+            play: &[Effect::Runner(RunnerEffect::DiscountInstall {
+                cards: GripInstall::Equipment,
+                amount: 3,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "networking",
+        &Definition {
+            triggers: &[
+                on(
+                    Event::Played,
+                    Effect::Runner(RunnerEffect::Response(Response::RemoveTags(1))),
+                ),
+                when(Event::Played, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key("Return a card to the grip")),
+                        yes: Branch::new(Answer::AnswerWith(Number("{0}₡", 1)), |g| {
+                            g.return_to_hand()
+                        })
+                        .paying(Price::credits(1)),
+                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -197,12 +268,40 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "special_order",
+        &Definition {
+            play: &[Effect::ToGrip(ToGrip::Breaker)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "stimhack",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                credits: 9,
+                ..Run::ANY
+            })],
+            triggers: &[on(Event::OwnRunEnded, Effect::DamageCost(Damage::Core, 1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "the_makers_eye",
         &Definition {
             play: &[Effect::StartRun(Run {
                 target: Target::Rd,
                 extra_access: AccessCount::Extra(2),
                 ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "uninstall",
+        &Definition {
+            play: &[Effect::ToGrip(ToGrip::Installed {
+                max: 1,
+                optional: false,
             })],
             ..Definition::EMPTY
         },

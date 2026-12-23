@@ -1,6 +1,6 @@
 use crate::{Effect, behavior::Damage};
 
-const CORE_COST: &[Effect] = &[Effect::Damage(Damage::Core, 1)];
+const CORE_COST: &[Effect] = &[Effect::DamageCost(Damage::Core, 1)];
 
 mod agenda;
 mod asset;

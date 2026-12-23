@@ -94,11 +94,21 @@ impl Seat<'_> {
             Requirement::Untagged => msg("The Runner must be untagged."),
             Requirement::Tagged => msg("The Runner must be tagged."),
             Requirement::DuringRun => msg("Only during a run."),
+            Requirement::OncePerRun if self.view["run"].is_null() => msg("Only during a run."),
+            Requirement::OncePerRun => msg("once per run"),
+            Requirement::AdvancementTarget(
+                trace7_live::manual::cards::orders::Placement::Installed,
+            ) => msg("No eligible installed card"),
+            Requirement::AdvancementTarget(
+                trace7_live::manual::cards::orders::Placement::AdvanceableIce,
+            ) => msg("No eligible ice"),
+            Requirement::AdvancementTarget(_) => msg("No eligible cards"),
             Requirement::Archives | Requirement::Rd => msg("No eligible cards"),
             Requirement::OtherServer => msg("Only during a run on another server."),
             Requirement::CanCharge => msg("Requires an installed card with a power counter."),
             Requirement::CanSwap if self.view["run"].is_null() => msg("Only during a run."),
             Requirement::CanSwap => msg("No legal swap with HQ."),
+            Requirement::HeapProgram => msg("No eligible program"),
             Requirement::Heap | Requirement::Stack => {
                 let zone = if requirement == Requirement::Heap {
                     "Heap"
@@ -167,6 +177,26 @@ impl Seat<'_> {
                     return Some(
                         json!({"key":"Requires ice with strength {0} or less.","args":{"0":maximum}}),
                     );
+                }
+            }
+            Some(ability @ (Encounter::Derez(class) | Encounter::Bypass(class))) => {
+                let ice = self.encountered_ice()?;
+                let (_, id) = printed(ice)?;
+                if class
+                    .subtype()
+                    .is_some_and(|kind| !id.card().has_subtype(kind))
+                {
+                    return Some(msg("Wrong ice subtype."));
+                }
+                if matches!(ability, Encounter::Bypass(_))
+                    && definition(id)?.modifiers.contains(&Modifier::NoBypass)
+                {
+                    return Some(msg("Cannot bypass this ice."));
+                }
+                if matches!(ability, Encounter::Derez(_))
+                    && piece["strength"].as_i64()? < ice["strength"].as_i64()?
+                {
+                    return Some(amount("Requires strength {0}.", ice["strength"].as_u64()?));
                 }
             }
             Some(Encounter::Weaken(_)) | None => {}
@@ -239,6 +269,7 @@ impl Seat<'_> {
                 a,
                 print,
                 trace7_live::manual::cards::ability::Counters {
+                    runner_resource: self.game.installed_resource(),
                     credits: counter(piece, "credit"),
                     viruses: counter(piece, "virus"),
                     power: counter(piece, "power"),

@@ -4,8 +4,15 @@ use crate::{Action, Game, Piece, Side, corp_extra, definition, pay};
 use trace7_cards::{Ability, Cost, ability::Requirement};
 
 impl Game {
+    pub fn installed_resource(&self) -> bool {
+        self.rig
+            .iter()
+            .any(|p| p.faceup && p.id.card().kind == crate::Kind::Resource)
+    }
+
     pub(crate) fn ability_counters(&self, p: &Piece) -> trace7_cards::ability::Counters {
         trace7_cards::ability::Counters {
+            runner_resource: self.installed_resource(),
             credits: p.credits,
             viruses: p.virus,
             installed_hq: self.installed_hq,
@@ -23,6 +30,17 @@ impl Game {
             Requirement::Untagged => self.runner.tags == 0,
             Requirement::Tagged => self.runner.tags > 0,
             Requirement::DuringRun => self.run.is_some(),
+            Requirement::OncePerRun => self
+                .run
+                .as_ref()
+                .is_some_and(|r| !r.activated.contains(&source.uid)),
+            Requirement::AdvancementTarget(target) => {
+                (target != trace7_cards::orders::Placement::AdvanceableIce
+                    && self.manual_windows[Side::Corp as usize])
+                    || corp_extra::orders::placement_targets(self, target)
+                        .next()
+                        .is_some()
+            }
             Requirement::Archives => {
                 !self.corp.discard.is_empty() || self.manual_windows[Side::Corp as usize]
             }
@@ -30,6 +48,7 @@ impl Game {
                 !self.corp.deck.is_empty() || self.manual_windows[Side::Corp as usize]
             }
             Requirement::Heap => !self.runner.discard.is_empty(),
+            Requirement::HeapProgram => crate::runner::heap_programs(self).next().is_some(),
             Requirement::Stack => !self.runner.deck.is_empty(),
             Requirement::CanCharge => self.rig.iter().any(|p| p.power > 0),
             Requirement::CanSwap => corp_extra::selection::swappable(self).next().is_some(),
@@ -66,6 +85,7 @@ impl Game {
                 source.advancement >= i16::from(n)
             }
             (Side::Corp, Cost::RemoveTag) => self.runner.tags > 0,
+            (Side::Runner, Cost::Power(n)) => source.power >= i16::from(n),
             (Side::Runner, Cost::Pay(n) | Cost::TrashAndPay(n)) => {
                 n == 0 || (n > 0 && n <= pay::ability(self, source.uid))
             }
@@ -101,6 +121,47 @@ mod tests {
         Action, Phase, Side,
         test_support::{install, restore, table},
     };
+
+    #[test]
+    fn scoring_an_advanced_asset_spends_the_counters_without_scoring_an_agenda() {
+        let mut g = table();
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.corp.clicks = 3;
+        let uid = install(&mut g, "false_flag");
+        let score = Action::Ability { uid, index: 0 };
+        g.piece_mut(uid).unwrap().advancement = 6;
+        assert!(!g.actions().contains(&score));
+        g.piece_mut(uid).unwrap().advancement = 7;
+        let mut g = restore(&g);
+        g.apply(score).unwrap();
+        assert_eq!(g.corp.points, 3);
+        assert_eq!(g.corp.scored[0].uid, uid);
+        assert_eq!(g.corp.scored[0].advancement, 0);
+        assert!(!g.scored_this_turn);
+    }
+
+    #[test]
+    fn first_double_discount_does_not_stack_and_survives_restore() {
+        let mut g = table();
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.corp.clicks = 3;
+        let double = crate::id("blue_level_clearance").unwrap();
+        g.corp.hand[0].id = double;
+        assert_eq!(g.play_clicks(double), 2);
+        install(&mut g, "synchrocyclotron");
+        install(&mut g, "synchrocyclotron");
+        assert_eq!(g.play_clicks(double), 1);
+        let action = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a,Action::Play{uid,..} if *uid==g.corp.hand[0].uid))
+            .unwrap();
+        g.apply(action).unwrap();
+        assert_eq!(g.corp.clicks, 2);
+        assert_eq!(restore(&g).play_clicks(double), 2);
+    }
 
     #[test]
     fn cashing_out_uses_the_counters_before_the_card_leaves_play() {

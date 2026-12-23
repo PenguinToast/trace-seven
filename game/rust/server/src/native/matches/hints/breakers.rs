@@ -12,11 +12,12 @@ enum Interface {
     Credits(i16),
 }
 
-fn power(n: u8) -> Value {
-    let key = if n == 1 {
-        "{n} power counter"
-    } else {
-        "{n} power counters"
+fn counter(kind: &str, n: u8) -> Value {
+    let key = match (kind, n) {
+        ("virus", 1) => "{n} virus counter",
+        ("virus", _) => "{n} virus counters",
+        (_, 1) => "{n} power counter",
+        _ => "{n} power counters",
     };
     json!({"key":key,"args":{"n":n}})
 }
@@ -63,22 +64,32 @@ impl Seat<'_> {
             return Some(msg("No subroutines left to break."));
         }
         let (_, print) = printed(ice)?;
-        let limit = definition(print)?.modifiers.iter().any(|m| match m {
-            Modifier::OnlyFracter => {
-                printed(piece).is_some_and(|(_, id)| !id.card().has_subtype("fracter"))
-            }
-            Modifier::LimitHqBreaks(n) => {
-                self.view["run"]["server"] == "hq"
-                    && subs.iter().filter(|s| s["broken"] == true).count() >= usize::from(*n)
-            }
-            _ => false,
-        });
-        limit.then(||json!({"key":"@join","args":{"0":{"key":"@card","args":{"0":print.card().title}},"1":msg("This card can’t break the remaining printed subroutines."),"separator":"\n"}}))
+        let (handle, _) = printed(piece)?;
+        let ice = self.game.run.as_ref()?.ice?;
+        let source = self
+            .game
+            .rig
+            .iter()
+            .chain(self.game.piece(ice))
+            .find(|p| self.game.handle(p) == handle)?;
+        let limits = self.game.break_limits(source.uid);
+        let reason = limits.reason?;
+        if !limits.cite_ice {
+            return Some(msg(reason));
+        }
+        Some(
+            json!({"key":"@join","args":{"0":{"key":"@card","args":{"0":print.card().title}},"1":msg(reason),"separator":"\n"}}),
+        )
     }
 
     // The Runner may pay the ice directly. A program must match the
     // subtype and strength before its quoted credit cost matters.
-    fn break_reason(&self, piece: &Value, ability: Interface) -> Option<(Value, Option<String>)> {
+    fn break_reason(
+        &self,
+        piece: &Value,
+        ability: Interface,
+        requirement: Option<&'static str>,
+    ) -> Option<(Value, Option<String>)> {
         let blocked = |message| Some((message, None));
         if self.phase != "encounter-ice" {
             return blocked(if self.view["run"]["phase"] == "encounter-ice" {
@@ -114,12 +125,17 @@ impl Seat<'_> {
         if let Some(message) = self.break_restriction(piece, ice) {
             return blocked(message);
         }
+        if let Some(reason) = requirement {
+            return blocked(msg(reason));
+        }
         let gap = |message| Some((message, self.priority.then(|| slot.to_owned())));
         if let Interface::Program(b) = ability {
-            if let BreakPayment::Power(n) = b.payment
-                && piece["counters"]["power"].as_u64().unwrap_or(0) < u64::from(n)
+            if let Some((kind, n)) = b.payment.counter()
+                && piece["counters"][kind].as_u64().unwrap_or(0) < u64::from(n)
             {
-                return gap(json!({"key":"Requires {0} on this card.", "args":{"0":power(n)}}));
+                return gap(
+                    json!({"key":"Requires {0} on this card.", "args":{"0":counter(kind, n)}}),
+                );
             }
             let strength = ice["strength"].as_i64()?.max(0) as u64;
             if strength > piece["strength"].as_u64()? {
@@ -150,13 +166,17 @@ impl Seat<'_> {
     }
 
     fn break_offer(&mut self, slot: &str, piece: &Value, ability: Interface) {
-        if rows(&self.view["actions"])
-            .iter()
-            .any(|a| a["card"] == slot && a["breakCount"].is_number())
-        {
-            return;
-        }
-        let Some((reason, encounter)) = self.break_reason(piece, ability) else {
+        self.interface_offer(slot, piece, ability, None);
+    }
+
+    fn interface_offer(
+        &mut self,
+        slot: &str,
+        piece: &Value,
+        ability: Interface,
+        requirement: Option<&'static str>,
+    ) {
+        let Some((reason, encounter)) = self.break_reason(piece, ability, requirement) else {
             return;
         };
         let count = match ability {
@@ -166,7 +186,7 @@ impl Seat<'_> {
         };
         let effect = if count == u64::from(u8::MAX) {
             msg("Break any number")
-        } else if count > 1 {
+        } else if count > 1 && !matches!(ability, Interface::Program(b) if b.fixed_batch) {
             amount("Break up to {0}", count)
         } else {
             amount("Break {0}", count)
@@ -176,7 +196,11 @@ impl Seat<'_> {
             Interface::Program(Breaker {
                 payment: BreakPayment::Power(n),
                 ..
-            }) => power(n),
+            }) => counter("power", n),
+            Interface::Program(Breaker {
+                payment: BreakPayment::Virus(n),
+                ..
+            }) => counter("virus", n),
             Interface::Program(Breaker {
                 payment: BreakPayment::TrashSelf,
                 ..
@@ -214,13 +238,24 @@ impl Seat<'_> {
         };
         let price = b.pump_cost.max(0) as u64;
         let boost = match b.pump {
-            Pump::Fixed(n) => n.max(0) as u64,
+            Pump::Fixed(n) | Pump::Power(n) | Pump::Virus(n) => n.max(0) as u64,
             Pump::Icebreakers => rows(&self.view["rig"])
                 .iter()
                 .filter(|p| printed(p).is_some_and(|(_, id)| id.card().has_subtype("icebreaker")))
                 .count() as u64,
         };
-        self.break_offer(slot, piece, Interface::Program(b));
+        if let Some((alternate, requirement)) = self
+            .game
+            .rig
+            .iter()
+            .find(|p| p.id == print && self.game.handle(p) == slot)
+            .and_then(|p| self.game.alternate_break(p))
+        {
+            self.interface_offer(slot, piece, Interface::Program(alternate), requirement);
+        }
+        if b.break_count > 0 {
+            self.break_offer(slot, piece, Interface::Program(b));
+        }
         if boost == 0 {
             return;
         }
@@ -234,7 +269,19 @@ impl Seat<'_> {
         // "movement" also covers the separate decision to jack out.
         let closed = matches!(self.phase, "choice" | "action" | "access")
             || self.phase == "movement" && menu.iter().any(|a| a["kind"] == "jack-out");
-        let reason = if !closed
+        let counter = b.pump.counter().map(|kind| {
+            let key = if kind == "power" {
+                "{n} power counter"
+            } else {
+                "{n} virus counter"
+            };
+            (kind, json!({"key":key,"args":{"n":1}}))
+        });
+        let reason = if let Some((kind, ref cost)) = counter
+            && piece["counters"][kind].as_u64().unwrap_or(0) == 0
+        {
+            json!({"key":"Requires {0} on this card.", "args":{"0":cost}})
+        } else if !closed
             && let Some(available) = self.ability_credits(piece)
             && available < price
         {
@@ -244,7 +291,7 @@ impl Seat<'_> {
         } else {
             return;
         };
-        let mut terms = json!({"effect":amount("+{0} strength", boost),"cost":credits(price)});
+        let mut terms = json!({"effect":amount("+{0} strength", boost),"cost":counter.map_or_else(||credits(price),|(_,c)|c)});
         if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
             let lasts = !self.view["run"].is_null()
                 && definition(print)

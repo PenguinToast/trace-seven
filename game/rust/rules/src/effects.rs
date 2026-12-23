@@ -2,10 +2,12 @@
 //! a Rust return address, a function pointer, or the order of a registry.
 use super::*;
 use Side::{Corp, Runner};
+mod grip;
 mod picks;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
+    Prevent(Box<prevention::Pending>),
     TraceBids {
         source: Uid,
         bid: cards::trace::Bid,
@@ -32,6 +34,9 @@ pub enum Task {
         source: Uid,
         amount: i16,
     },
+    CompleteSteal(Uid),
+    CheckJackOut,
+    CompleteJackOut,
     MandatoryDraw,
     EndTurn,
     CheckMission,
@@ -65,6 +70,11 @@ impl Prompt {
     /// Hidden choices, trash costs and optional targets retain their menus.
     pub(super) fn forced_target(&self, g: &Game) -> bool {
         use cards::{CorpEffect, Orders, Selection};
+        if let Effect::Corp(CorpEffect::Forfeit { .. }) = self.effect {
+            // Review a loss, including a sole option, until the player
+            // has begun to order a group and the last target is forced.
+            return !g.selected.is_empty();
+        }
         if let Effect::Corp(CorpEffect::SelectCards(Selection::Installed { .. })) = self.effect {
             return crate::corp_extra::selection::target(g, self.source)
                 .is_some_and(|target| target.purpose != "trash");
@@ -72,13 +82,22 @@ impl Prompt {
         matches!(
             self.effect,
             Effect::AdvancePrevious(_)
+                | Effect::ToGrip(cards::selection::ToGrip::Installed {
+                    optional: false,
+                    ..
+                })
                 | Effect::Corp(
                     CorpEffect::Orders(
                         Orders::Recover(_)
                             | Orders::Place(_)
+                            | Orders::PlaceOn { .. }
                             | Orders::Distribute(_)
                             | Orders::AdvanceLocal
-                    ) | CorpEffect::SelectCards(Selection::AdvanceRoot)
+                    ) | CorpEffect::SelectCards(Selection::AdvanceRoot | Selection::ReturnTop)
+                        | CorpEffect::ToHq(cards::orders::Search::Recover)
+                        | CorpEffect::ReturnToGrip(_)
+                        | CorpEffect::ShuffleFromHand(_)
+                        | CorpEffect::RepeatScore { optional: false }
                 )
         )
     }
@@ -100,6 +119,10 @@ impl Game {
         self.queue.push(Task::FinishPlay { owner, source });
         self.effects(owner, source, rule.play)?;
         self.trigger(source, Event::Played)?;
+        if owner == Runner && !self.runner_state.event_played {
+            self.runner_state.event_played = true;
+            runner::notify(self, Event::FirstEventPlayed)?;
+        }
         // Last queued, first resolved. Reactions to a cost can suspend the
         // play, and fatal damage cancels it before any benefits are granted.
         self.effects(owner, source, rule.pay_extra)
@@ -182,6 +205,7 @@ impl Game {
                 .retain(|s| !s.root.is_empty() || !s.ice.is_empty() || run::central(&s.id));
             if self.winner.is_some()
                 || self.funding.is_some()
+                || self.prevention.is_some()
                 || self.prompt.is_some()
                 || self.runner_pending.is_some()
                 || self.phase == Phase::Replace
@@ -194,10 +218,13 @@ impl Game {
                 match task {
                     // The matching trigger list was exhausted or invalidated.
                     Task::Scheduled(_) => (),
+                    Task::Prevent(pending) => self.continue_prevention(*pending)?,
                     Task::FinishPlay { owner, source } => {
                         let player = self.player_mut(owner);
                         if let Some(i) = player.resolving.iter().position(|p| p.uid == source) {
-                            let card = player.resolving.remove(i);
+                            let mut card = player.resolving.remove(i);
+                            card.credits = 0;
+                            card.credit_spent = false;
                             // Terminal ends the entire action phase after the
                             // operation and all of its choices have resolved.
                             let terminal = card.id.card().has_subtype("terminal");
@@ -220,7 +247,17 @@ impl Game {
                         ..
                     } => self.order_triggers(event, sources, observers)?,
                     Task::TraceBids { source, bid } => crate::trace::offer(self, source, bid)?,
-                    Task::MandatoryDraw => self.draw(Corp, 1)?,
+                    Task::CompleteSteal(uid) => run::complete_steal(self, uid)?,
+                    Task::CheckJackOut => run::check_jack_out(self)?,
+                    Task::CompleteJackOut => run::finish(self)?,
+                    Task::MandatoryDraw => {
+                        self.draw(Corp, 1)?;
+                        if self.winner.is_none()
+                            && let Some(activity) = &mut self.activity
+                        {
+                            activity.mandatory_draw = true;
+                        }
+                    }
                     Task::CheckMission => self.resolve_mission(),
                     Task::CorpAction => self.trigger_rezzed_roots(Event::CorpAction)?,
                     Task::EndTurn => {
@@ -297,7 +334,7 @@ impl Game {
     fn eligible_previous(&self) -> impl Iterator<Item = &Piece> {
         self.servers
             .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .flat_map(|s| s.ice.iter().chain(&s.root))
             .chain(&self.rig)
             .filter(|p| p.installed != self.serial)
     }
@@ -306,6 +343,7 @@ impl Game {
             return;
         };
         match prompt.effect {
+            Effect::ToGrip(rule) => grip::options(self, rule, out),
             Effect::Trace(_) => {
                 out.extend((0..=crate::trace::budget(self, self.side)).map(Action::Bid))
             }
@@ -352,7 +390,7 @@ impl Game {
     fn instruction(&mut self, owner: Side, source: Uid, effect: Effect) -> Result<()> {
         let missing = "Missing effect source";
         match effect {
-            Effect::Gain(n) => self.player_mut(owner).credits += n,
+            Effect::Gain(n) => self.gain(owner, n)?,
             Effect::GainClicks(n) => self.gain_clicks(owner, n)?,
             Effect::Draw(n) => self.draw(owner, n.into())?,
             Effect::DrawTogether(n) => self.draw_together(n.into())?,
@@ -374,6 +412,20 @@ impl Game {
                 }
             }
             Effect::ShuffleHandBack => self.shuffle_hand_back(owner),
+            Effect::ShuffleHandAndDiscard => {
+                let player = self.player_mut(owner);
+                for p in &mut player.discard {
+                    p.faceup = false;
+                }
+                player.hand.append(&mut player.discard);
+                self.shuffle_hand_back(owner);
+            }
+            Effect::ToGrip(rule) => grip::begin(self, source, rule)?,
+            Effect::ReturnInstalled(uid) => {
+                if self.rig.iter().any(|p| p.uid == uid) {
+                    self.return_to_hand(uid)?;
+                }
+            }
             Effect::TrashHand => self.trash_hand(owner)?,
             Effect::LoseClick => {
                 self.player_mut(owner).clicks = self.player(owner).clicks.saturating_sub(1)
@@ -388,7 +440,7 @@ impl Game {
                 };
                 p.spend_hosted_credits(taken)?;
                 let empty = p.credits == 0;
-                self.player_mut(owner).credits += taken;
+                self.gain(owner, taken)?;
                 // The last installment trashes the source even when
                 // another instruction already removed all its credits.
                 if empty {
@@ -416,7 +468,18 @@ impl Game {
                     self.ask(Corp, owner, source, effect)?;
                 }
             }
-            Effect::Damage(kind, n) => self.damage(n.into(), kind)?,
+            Effect::Damage(kind, n) => self.damage_from(source, n.into(), kind)?,
+            Effect::DamageCost(kind, n) => self.damage_cost(n.into(), kind)?,
+            Effect::CyberneticDamage(kind, n) => {
+                if !self.rig.iter().any(|p| {
+                    p.faceup
+                        && definition(p.id).is_some_and(|d| {
+                            d.modifiers.contains(&cards::Modifier::ProtectCybernetics)
+                        })
+                }) {
+                    self.damage_from(source, n.into(), kind)?;
+                }
+            }
             Effect::GainOrDraw { chooser, .. } => self.ask(chooser, owner, source, effect)?,
             Effect::Tag(n) => self.tag(n)?,
             Effect::Trace(bid) => crate::trace::begin(self, source, bid)?,
@@ -439,6 +502,9 @@ impl Game {
             Effect::EndUnlessPay { .. }
             | Effect::PayIfAbleOrEndRun(_)
             | Effect::LockAccess
+            | Effect::IcePick(_)
+            | Effect::SpendOr { .. }
+            | Effect::PreventJackOut
             | Effect::PayOr { .. }
             | Effect::EndUnlessTagged(_)
             | Effect::EndForCreditsAndTrash { .. } => run::effect(self, source, effect)?,
@@ -472,6 +538,7 @@ impl Game {
         self.phase = resume;
         self.side = priority;
         match (effect, a) {
+            (Effect::ToGrip(rule), action) => grip::resolve(self, source, rule, action)?,
             (Effect::Trace(bid), Action::Bid(n)) => {
                 crate::trace::commit(self, source, bid, respondent, n)?
             }
@@ -516,7 +583,7 @@ impl Game {
             }
             (Effect::GainOrDraw { credits, cards, .. }, Action::Answer(gain)) => {
                 if gain {
-                    self.player_mut(owner).credits += credits;
+                    self.gain(owner, credits)?;
                 } else {
                     self.draw(owner, cards.into())?;
                 }

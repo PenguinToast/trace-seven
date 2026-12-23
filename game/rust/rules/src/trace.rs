@@ -102,7 +102,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
             _ => None,
         })
         .fold(0, i16::saturating_add);
-    g.corp.credits = g.corp.credits.saturating_add(income);
+    g.gain(Corp, income.min(i16::MAX - g.corp.credits))?;
     let strength = i32::from(bid.base) + i32::from(corp);
     let link = i32::from(link(g, bid)) + i32::from(n);
     if strength <= link {

@@ -1,14 +1,143 @@
 use crate::behavior::Damage;
 use crate::bonuses::{Bonuses, Changes, Spend};
+use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::shared::prelude::*;
 use trace7_catalog::Kind;
 
+pub(crate) const fn first_meat_prevention<const N: usize>() -> Definition {
+    Definition {
+        prevention: Some(|f| {
+            (f.kind == Damage::Meat && f.first).then_some(Prevention {
+                limit: N,
+                cost: PreventionCost::Free,
+                choice: crate::prevention::Choice::Automatic,
+            })
+        }),
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "clone_chip",
+        &Definition {
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::InstallProgramFromHeap)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Install a program from the heap"))
+                },
+            )
+            .requires(Requirement::HeapProgram)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "q_coherence_chip",
+        &Definition {
+            modifiers: &[Modifier::Memory(1)],
+            triggers: &[on(Event::InstalledProgramTrashed, Effect::TrashSelf)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "astrolabe",
+        &Definition {
+            ai: &[Hint::ExtraDraw],
+            modifiers: &[Modifier::Memory(1)],
+            reactions: &[Reaction::new(Event::RemoteCreated, |g| {
+                OrderHint::draw(g, Side::Runner, 1)
+            })],
+            triggers: &[on(Event::RemoteCreated, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "daredevil",
+        &Definition {
+            ai: &[Hint::ExtraDraw],
+            modifiers: &[Modifier::Memory(2)],
+            reactions: &[
+                Reaction::new(Event::RunStarted, |g| OrderHint::draw(g, Side::Runner, 2))
+                    .only_if(|g| !g.used() && g.protecting_ice() >= 2),
+            ],
+            triggers: &[crate::behavior::when(Event::RunStarted, |_| {
+                crate::behavior::Decision::Apply(|g| {
+                    g.mark_used()?;
+                    g.queue(&[Effect::Draw(2)])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    ("muresh_bodysuit", &first_meat_prevention::<1>()),
+    (
+        "plascrete_carapace",
+        &Definition {
+            triggers: &[on(
+                Event::Installed,
+                Effect::Runner(crate::RunnerEffect::Power(4)),
+            )],
+            prevention: Some(|f| {
+                (f.kind == Damage::Meat && f.power > 0)
+                    .then_some(Prevention::amount(f.power as usize, PreventionCost::Power))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "feedback_filter",
+        &Definition {
+            prevention: Some(|f| match f.kind {
+                Damage::Net if f.funds >= 3 => Some(Prevention::amount(
+                    (f.funds / 3) as usize,
+                    PreventionCost::Credits(3),
+                )),
+                Damage::Core => Some(Prevention::amount(2, PreventionCost::Trash)),
+                _ => None,
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "heartbeat",
+        &Definition {
+            modifiers: &[Modifier::Memory(1)],
+            prevention: Some(|_| Some(Prevention::confirm(1, PreventionCost::TrashInstalled))),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ramujan_reliant_550_bmi",
+        &Definition {
+            prevention: Some(|f| {
+                matches!(f.kind, Damage::Net | Damage::Core)
+                    .then_some(Prevention::amount(f.copies, PreventionCost::TrashAndMill))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "recon_drone",
+        &Definition {
+            prevention: Some(|f| {
+                f.access.then_some(Prevention::amount(
+                    f.funds.max(0) as usize,
+                    PreventionCost::TrashAndCredits(1),
+                ))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "brain_cage",
         &Definition {
             modifiers: &[Modifier::MaxHand(3)],
-            triggers: &[on(Event::Installed, Effect::Damage(Damage::Core, 1))],
+            triggers: &[on(
+                Event::Installed,
+                Effect::CyberneticDamage(Damage::Core, 1),
+            )],
             ..Definition::EMPTY
         },
     ),
@@ -108,7 +237,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 trash_cost: -1,
                 ..Changes::default()
             }),
-            triggers: &[on(Event::Installed, Effect::Damage(Damage::Core, 1))],
+            triggers: &[on(
+                Event::Installed,
+                Effect::CyberneticDamage(Damage::Core, 1),
+            )],
             ..Definition::EMPTY
         },
     ),

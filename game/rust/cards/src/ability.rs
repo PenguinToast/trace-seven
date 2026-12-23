@@ -63,10 +63,13 @@ pub enum Requirement {
     Untagged,
     Tagged,
     DuringRun,
+    OncePerRun,
+    AdvancementTarget(crate::orders::Placement),
     Archives,
     Rd,
     OtherServer,
     Heap,
+    HeapProgram,
     Stack,
     CanCharge,
     CanSwap,
@@ -90,6 +93,8 @@ pub enum Encounter {
     Break { count: u8, host_only: bool },
     Weaken(i16),
     TrashIce { maximum: i16 },
+    Bypass(crate::Class),
+    Derez(crate::Class),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -236,6 +241,7 @@ pub(crate) const fn cash_out(
 /// Only facts that can be shown to the player inspecting this ability.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Counters {
+    pub runner_resource: bool,
     pub credits: i16,
     pub viruses: i16,
     pub installed_hq: bool,
@@ -253,6 +259,7 @@ pub enum Text {
     Join(&'static Self, &'static Self),
     Nested(&'static str, &'static str, Option<i32>),
     Number(&'static str, i32),
+    Count(&'static str, i32),
     Signed(&'static str, i32),
     Numbers(&'static str, i32, i32),
     Source(&'static str),

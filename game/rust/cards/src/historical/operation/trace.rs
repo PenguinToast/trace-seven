@@ -47,7 +47,9 @@ pub(super) const THREAT_LEVEL_ALPHA: Definition = Definition {
 pub(crate) const fn midseason_replacements<const BASE: i16>() -> Definition {
     const {
         Definition {
-            requires: &[Condition::StoleLastTurn],
+            requires: &[Condition::StoleLastTurn(
+                "Play only if the Runner stole an agenda during their last turn.",
+            )],
             trace: Some(&Trace {
                 on_success: Some(|margin| {
                     Ok(Effect::Tag(u8::try_from(margin).map_err(|_| "Tag limit")?))
@@ -151,7 +153,7 @@ pub(crate) const fn snatch_and_grab<const BASE: i16>() -> Definition {
 pub(super) const ENFORCING_LOYALTY: Definition = Definition {
     trace: Some(&Trace::new(3, Key("Trash"), &[INSTALLED])),
     order_rule: Some(&Rule::Target(Pick {
-        include_corp: true,
+        owner: None,
         ..Pick::trash(|t| {
             !t.faceup || t.card.faction.starts_with("neutral") || t.card.faction != t.runner_faction
         })

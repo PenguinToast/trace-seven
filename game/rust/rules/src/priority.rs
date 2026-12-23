@@ -142,6 +142,18 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 .any(|s| s.ice.is_empty() && s.root.iter().any(|q| q.uid == p.uid)),
         server: site.map(|s| s.id.as_str()),
         at_server: site.is_some_and(|s| s.root.iter().chain(&s.ice).any(|q| p.uid == q.uid)),
+        early_advance: name == "start-window"
+            && g.active == Side::Corp
+            && g.servers.iter().flat_map(|s| &s.root).any(|p| {
+                p.rezzed && definition(p.id).is_some_and(|d| d.timing.uses_advancement_at_start)
+            }),
+        root_occupied: site.is_some_and(|s| !s.root.is_empty()),
+        can_advance_ice: name == "approach-ice"
+            && g.run
+                .as_ref()
+                .and_then(|r| r.ice)
+                .and_then(|uid| g.piece(uid))
+                .is_some_and(|p| p.rezzed && g.advanceable(p)),
         occupied: site.is_some_and(|s| !s.root.is_empty() || !s.ice.is_empty()),
         has_ice_ahead: g.run.as_ref().is_some_and(|r| r.position > 0),
         hq: g.corp.hand.len(),

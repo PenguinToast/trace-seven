@@ -3,20 +3,38 @@
 //! only the preceding frame, including across SQL page boundaries.
 use super::super::{events::Events, store::database};
 use super::{
-    ARCHIVE, Decision, Frame, ManualMatch, Match, Point, Result, SIDES, Side, Timing, board,
+    ARCHIVE, Command, Decision, Frame, ManualMatch, Match, Point, Result, SIDES, Side, Timing,
+    board,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_postgres::{Row, Transaction};
-use trace7_live::manual::MAX_DELTAS;
+use trace7_live::manual::{Activity, MAX_DELTAS};
 
-/// Only historical information that is absent from the game itself.
+/// A stored action is interpreted against its actual parent, even across
+/// a checkpoint or rewind. No offer, label, card reference or board is saved.
 #[derive(Serialize, Deserialize)]
-struct Facts {
+struct Played<C = Command> {
+    by: Side,
+    command: C,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Facts<C = Command, A = Activity> {
     at: u64,
     timing: Timing,
-    decision: Option<Decision>,
-    events: Events,
+    decision: Option<Played<C>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    activity: Option<A>,
+    seek: Offsets,
+}
+
+/// Rebuildable prefix sums. A random seek needs the offsets without
+/// walking to the deal. Never used for legality or access control.
+#[derive(Serialize, Deserialize)]
+struct Offsets {
+    logs: [u64; 2],
+    events: [u64; 2],
 }
 
 pub(super) enum Mode {
@@ -32,24 +50,16 @@ fn boards(game: &ManualMatch) -> [Value; 2] {
     SIDES.map(|s| board::view(game, s))
 }
 
-impl Facts {
-    fn project(self, game: &ManualMatch, frame: Frame, mut views: [Value; 2]) -> Point {
+impl Point {
+    fn project(&mut self, game: &ManualMatch, events: Events) {
         let (actor, kind) = action(self.decision.as_ref());
-        for (side, view) in SIDES.into_iter().zip(&mut views) {
-            let label = self
+        for (side, view) in SIDES.into_iter().zip(&mut self.views) {
+            let caption = self
                 .decision
                 .as_ref()
                 .map(|d| d.caption(side))
                 .unwrap_or_default();
-            self.events.project(game, side, actor, kind, label, view);
-        }
-        Point {
-            parent: frame.parent().map_or(-1, |r| r as i32),
-            frame,
-            timing: self.timing,
-            at: self.at,
-            decision: self.decision,
-            views,
+            events.project(game, side, actor, kind, caption, view);
         }
     }
 }
@@ -77,11 +87,28 @@ impl Match {
         }
         let views = boards(game);
         let (actor, kind) = action(decision.as_ref());
+        let activity = game.trusted_game().activity();
+        let events = Events::derive(
+            game,
+            actor,
+            kind,
+            previous.map(|p| &p.views),
+            &views,
+            activity,
+        );
+        let at = self.activity();
         let facts = Facts {
-            at: self.activity(),
-            timing,
-            events: Events::capture(game, actor, kind, previous.map(|p| &p.views), &views),
-            decision,
+            at,
+            timing: timing.clone(),
+            decision: decision.as_ref().map(|d| Played {
+                by: d.by,
+                command: &d.command,
+            }),
+            activity: (!activity.is_empty()).then_some(activity),
+            seek: Offsets {
+                logs: events.log,
+                events: events.counts,
+            },
         };
         let (bytes, frame) = self
             .binding(self.head)
@@ -93,7 +120,16 @@ impl Match {
         )
         .await
         .map_err(database)?;
-        Ok(facts.project(game, frame, views))
+        let mut point = Point {
+            frame,
+            parent,
+            at,
+            timing,
+            decision,
+            views,
+        };
+        point.project(game, events);
+        Ok(point)
     }
 
     pub(super) fn open(&self, row: &Row, base: Option<&Frame>) -> Result<Frame> {
@@ -113,18 +149,71 @@ impl Match {
         Ok(frame)
     }
 
-    pub(super) fn read(&self, frame: Frame, mode: Mode) -> Result<(ManualMatch, Point)> {
+    /// Reuse a just-projected predecessor for streaming reads. A cold seek
+    /// only decodes two games. No historical command is ever executed.
+    pub(super) fn read(
+        &self,
+        frame: Frame,
+        base: Option<&Frame>,
+        cached: Option<&(ManualMatch, Point)>,
+        mode: Mode,
+    ) -> Result<(ManualMatch, Point)> {
         let rev = frame.step() as i32;
+        if base.map(Frame::step) != frame.parent() {
+            return Err(ARCHIVE.into());
+        }
         let binding = self.binding(rev);
         let (game, facts): (_, Facts) = match mode {
             Mode::Playback => binding.read_step(&frame),
             Mode::Resume => binding.resume_step(&frame),
         }
         .map_err(|_| ARCHIVE)?;
-        if facts.decision.is_none() != (rev == 0) {
-            return Err(ARCHIVE.into());
-        }
-        let point = facts.project(&game, frame, boards(&game));
+        let cold;
+        let prior = if let Some(base) = base {
+            if let Some((previous, point)) = cached.filter(|(_, p)| p.frame.step() == base.step()) {
+                Some((previous, &point.views))
+            } else {
+                let (previous, _): (_, serde::de::IgnoredAny) = self
+                    .binding(base.step() as i32)
+                    .read_step(base)
+                    .map_err(|_| ARCHIVE)?;
+                cold = (boards(&previous), previous);
+                Some((&cold.1, &cold.0))
+            }
+        } else {
+            None
+        };
+        let decision = match (facts.decision, prior) {
+            (None, None) if rev == 0 => None,
+            (Some(played), Some((before, views))) if rev > 0 => {
+                let state = before.trusted_game();
+                let mut decision = played.command.describe(played.by, before, views, None)?;
+                decision.finish(&game, state.random_index, state.player(played.by).credits);
+                Some(decision)
+            }
+            _ => return Err(ARCHIVE.into()),
+        };
+        let (actor, kind) = action(decision.as_ref());
+        let views = boards(&game);
+        let mut events = Events::derive(
+            &game,
+            actor,
+            kind,
+            prior.map(|(_, v)| v),
+            &views,
+            &facts.activity.unwrap_or_default(),
+        );
+        events.log = facts.seek.logs;
+        events.counts = facts.seek.events;
+        let mut point = Point {
+            parent: frame.parent().map_or(-1, |id| id as i32),
+            frame,
+            timing: facts.timing,
+            at: facts.at,
+            decision,
+            views,
+        };
+        point.project(&game, events);
         Ok((game, point))
     }
 
@@ -158,7 +247,7 @@ impl Match {
         &self,
         tx: &Transaction<'_>,
         path: &[(i32, i32)],
-        mut visit: impl FnMut(usize, Frame) -> Result<()>,
+        mut visit: impl FnMut(usize, Frame, Option<&Frame>) -> Result<()>,
     ) -> Result<()> {
         let mut base: Option<Frame> = None;
         let mut index = 0;
@@ -179,8 +268,8 @@ impl Match {
                 {
                     return Err(ARCHIVE.into());
                 }
-                base = Some(frame.clone());
-                visit(index, frame)?;
+                visit(index, frame.clone(), base.as_ref())?;
+                base = Some(frame);
                 index += 1;
             }
         }
@@ -202,17 +291,26 @@ impl Match {
                  SELECT s.rev,s.parent,s.frame,c.depth+1
                  FROM chain c JOIN native_steps s ON s.id=$1 AND s.rev=c.parent
                  WHERE c.parent>=0 AND c.parent<c.rev AND c.depth<$3
-                   AND substring(c.frame FROM 1 FOR 4)=$4::bytea
+                   AND (c.depth=0 OR substring(c.frame FROM 1 FOR 4)=$4::bytea)
              ) SELECT rev,parent,frame FROM chain ORDER BY depth DESC",
-                &[&self.id, &rev, &(MAX_DELTAS as i32), &Frame::DELTA_PREFIX],
+                &[
+                    &self.id,
+                    &rev,
+                    &(MAX_DELTAS as i32 + 1),
+                    &Frame::DELTA_PREFIX,
+                ],
             )
             .await
             .map_err(database)?;
+        // At a full checkpoint also fetch its parent and, when necessary,
+        // the bounded patch chain that authenticates that parent.
+        let (head, parents) = rows.split_last().ok_or(ARCHIVE)?;
         let mut base = None;
-        for row in &rows {
+        for row in parents {
             base = Some(self.open(row, base.as_ref())?);
         }
-        let (mut game, mut point) = self.read(base.ok_or(ARCHIVE)?, Mode::Resume)?;
+        let frame = self.open(head, base.as_ref())?;
+        let (mut game, mut point) = self.read(frame, base.as_ref(), None, Mode::Resume)?;
         if rev == self.head
             && let Some(pending) = &self.pending_timing
         {

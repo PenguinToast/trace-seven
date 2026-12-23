@@ -2,6 +2,125 @@ use super::*;
 use trace7_cards::Subroutine;
 
 #[test]
+fn installed_trash_respects_chooser_and_a_shared_encounter_limit() {
+    let mut g = table();
+    install(&mut g, "sorocaban_blade");
+    let resource = install(&mut g, "daily_casts");
+    let hardware = install(&mut g, "pennyshaver");
+    let program = install(&mut g, "cleaver");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::SelectTrash);
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.actions(), [Action::Select(resource)]);
+    let mut g = restore(&g);
+    g.apply(Action::Select(resource)).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert!(g.rig.iter().any(|p| p.uid == hardware));
+    assert!(g.rig.iter().any(|p| p.uid == program));
+
+    let mut g = table();
+    install(&mut g, "lab_dog");
+    let hardware = install(&mut g, "pennyshaver");
+    install(&mut g, "cleaver");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::SelectTrash);
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.actions(), [Action::Select(hardware)]);
+    g.apply(Action::Select(hardware)).unwrap();
+    assert_eq!(g.corp.discard.last().unwrap().id, id("lab_dog").unwrap());
+}
+
+#[test]
+fn conditional_rows_see_tags_given_by_the_previous_row() {
+    let mut g = table();
+    install(&mut g, "hydra");
+    let grip = g.runner.hand.len();
+    let before = g.corp.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..12 {
+        if g.run.is_none() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    assert!(g.run.is_none());
+    assert_eq!(g.runner.hand.len(), grip);
+    assert_eq!(g.runner.tags, 1);
+    assert_eq!(g.corp.credits, before + 5);
+}
+
+#[test]
+fn threat_prevents_spending_only_while_firing_even_with_bad_publicity() {
+    let mut g = table();
+    install(&mut g, "attini");
+    g.bad_pub = 3;
+    g.corp.points = 3;
+    let grip = g.runner.hand.len();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(available(&g), 15);
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.runner.hand.len(), grip - 3);
+    assert_eq!(available(&g), 15);
+}
+
+#[test]
+fn click_tolls_resume_at_priority_on_entry_and_next_row_after_firing() {
+    let mut g = table();
+    install(&mut g, "jaguarundi");
+    g.corp.points = 4;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterToll);
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Spend(1))).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+    assert_eq!(g.runner.tags, 0);
+    assert_eq!(g.runner.clicks, 2);
+    let mut g = table();
+    install(&mut g, "pulse");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::IceToll);
+    assert_eq!(g.runner.credits, 11);
+    g.apply(Encounter(Choice::Spend(1))).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert_eq!(g.runner.clicks, 2);
+}
+
+#[test]
+fn repeat_demand_rechecks_payment_after_the_selected_target_leaves_play() {
+    let mut g = table();
+    let source = install(&mut g, "fairchild_1_0");
+    let target = install(&mut g, "magnum_opus");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::PayOrTrash);
+    assert_eq!(
+        g.actions(),
+        [Encounter(Choice::Pay(1)), Encounter(Choice::TrashOwn)]
+    );
+    g.apply(Encounter(Choice::TrashOwn)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(target)]);
+    g.apply(Action::Select(target)).unwrap();
+    assert_eq!(active(&g).unwrap().ice, Some(source));
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert!(g.rig.is_empty());
+    assert_eq!(g.runner.credits, 11);
+}
+
+#[test]
+fn losing_jack_out_survives_the_source_leaving_play() {
+    let mut g = table();
+    let inner = install(&mut g, "ice_wall");
+    install(&mut g, "whirlpool");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    let mut g = restore(&g);
+    assert!(active(&g).unwrap().no_jack_out);
+    pass(&mut g, Window::ApproachIce);
+    assert_eq!(active(&g).unwrap().ice, Some(inner));
+}
+
+#[test]
 fn run_strength_grants_snapshot_even_unrezzed_ice_but_skip_later_installs() {
     let mut g = table();
     let inner = install(&mut g, "ice_wall");

@@ -3,6 +3,23 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "empiricist",
+        &Definition {
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[
+                    Effect::Draw(1),
+                    Effect::IcePick(crate::ice::Pick::ReturnToDeck),
+                ]),
+                Subroutine::Resolve(&[
+                    Effect::Damage(crate::behavior::Damage::Net, 1),
+                    Effect::Tag(1),
+                ]),
+                Subroutine::Damage(Hit::net(2)),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "bumi_1_0",
         &Definition {
             triggers: &[on(
@@ -76,10 +93,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Only ice on {0}"
                     }
                 }),
-                ..ice(&[
-                    Subroutine::OptionalInstall(InstallFrom::Hq),
-                    Subroutine::EndRun,
-                ])
+                ..ice(&[Subroutine::Install(InstallFrom::Hq), Subroutine::EndRun])
             }),
             ..Definition::EMPTY
         },

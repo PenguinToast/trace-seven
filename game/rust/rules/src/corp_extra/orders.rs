@@ -27,6 +27,21 @@ fn installed(g: &Game) -> impl Iterator<Item = &Piece> {
     g.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice))
 }
 
+/// Paid agenda abilities can place counters on either player's installed
+/// cards. Check exactly the same pool for both the offer and the action.
+pub(crate) fn placement_targets(
+    g: &Game,
+    target: trace7_cards::orders::Placement,
+) -> impl Iterator<Item = &Piece> {
+    use trace7_cards::orders::Placement::*;
+    installed(g).chain(&g.rig).filter(move |p| match target {
+        Installed => true,
+        Advanceable => g.advanceable(p),
+        AdvanceableIce => p.id.card().kind == crate::Kind::Ice && g.advanceable(p),
+        PreviouslyInstalled => p.installed != g.serial && g.advanceable(p),
+    })
+}
+
 fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
     definition(g.piece(source)?.id)?.order_rule
 }
@@ -121,6 +136,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .filter(|p| p.id.card().points == Some(n))
                 .map(|p| Select(p.uid)),
         ),
+        PlaceOn { target, .. } => out.extend(placement_targets(g, target).map(|p| Select(p.uid))),
         Place(_) | Distribute(_) => out.extend(
             installed(g)
                 .filter(|p| matches!(order, Place(_)) || g.advanceable(p))
@@ -296,7 +312,7 @@ pub(super) fn apply(
             g.piece_mut(source).ok_or(missing)?.used = Some(g.serial);
             g.piece_mut(uid).ok_or(missing)?.advancement += amount;
         }
-        (Place(n), Some(Select(uid))) => {
+        (Place(n) | PlaceOn { count: n, .. }, Some(Select(uid))) => {
             g.piece_mut(uid).ok_or(missing)?.advancement += i16::from(n)
         }
         (Distribute(n), Some(Select(uid))) => {
@@ -357,7 +373,7 @@ pub(super) fn apply(
         (Reveal(gain), Some(Answer(true))) => {
             let print = g.piece(source).ok_or(missing)?.id;
             g.revealed.push(print);
-            g.corp.credits += gain;
+            g.gain(Corp, gain)?;
         }
         (_, None) => return ask(g, source, order),
         (_, Some(Answer(false))) => {}

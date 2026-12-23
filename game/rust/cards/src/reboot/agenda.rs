@@ -6,6 +6,41 @@ use crate::trace::{Bid, Trace};
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_firmware_updates",
+        &crate::historical::agenda::firmware::<5>(),
+    ),
+    (
+        "reboot_utopia_fragment",
+        &crate::historical::agenda::utopia::<3>(),
+    ),
+    (
+        "reboot_labyrinthine_servers",
+        &crate::historical::agenda::labyrinthine::<5>(),
+    ),
+    (
+        "reboot_ancestral_imager",
+        &Definition {
+            triggers: &[on(Event::JackedOut, Effect::Damage(Damage::Net, 2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_astroscript_pilot_program",
+        &crate::historical::agenda::astro::<true>(),
+    ),
+    (
+        "reboot_encrypted_portals",
+        &crate::historical::agenda::portals::<1, 2>(),
+    ),
+    (
+        "reboot_superior_cyberwalls",
+        &crate::historical::agenda::cyberwalls::<2, 1>(),
+    ),
+    (
+        "reboot_sentinel_defense_program",
+        &crate::historical::agenda::sentinel::<2>(),
+    ),
+    (
         "reboot_armed_intimidation",
         &Definition {
             triggers: &[when(Event::Scored, |_| {
@@ -20,6 +55,27 @@ pub(super) const CARDS: crate::Definitions = &[
             })],
             ..Definition::EMPTY
         },
+    ),
+    (
+        "reboot_breaking_news",
+        &crate::historical::agenda::breaking_news::<1>(),
+    ),
+    (
+        "reboot_character_assassination",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::TrashResources {
+                    count: 2,
+                    optional: true,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_the_cleaners",
+        &crate::historical::agenda::cleaners::<2>(),
     ),
     (
         "reboot_braintrust",
@@ -163,6 +219,7 @@ pub(super) const CARDS: crate::Definitions = &[
             triggers: &[on(
                 Event::Scored,
                 Effect::Corp(CorpEffect::ToHq(Search::Many {
+                    reveal: false,
                     count: 2,
                     optional: true,
                 })),

@@ -1,11 +1,33 @@
-use crate::behavior::{Count, Decision, when};
+use crate::behavior::Damage;
+use crate::behavior::{Branch, Choice, Count, Decision, Label as SelectionLabel, Prompt, when};
 use crate::bonuses::{Bonuses, Spend};
 use crate::ice::BreakPayment;
 use crate::limits::{TurnLimit, Usage};
+use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::shared::prelude::*;
+
+const fn escape(class: Class) -> crate::Ability {
+    encounter(Cost::TrashAndPay(0), Encounter::Bypass(class), |_| Offer {
+        badge: Badge::Hidden,
+        ..Offer::new(Key("Bypass"))
+    })
+}
 
 fn central_only(target: &dyn crate::BreakTarget) -> Option<&'static str> {
     (!target.central()).then_some("Central server only.")
+}
+
+const fn memory_breaker(class: Class) -> Definition {
+    Definition {
+        strength: Some(|p| p.unused_memory()),
+        breaker: Some(fixed(class, 2, 1, 0, 0)),
+        alternate_break: Some(crate::ice::Alternate {
+            class: Class::Barrier,
+            credits: 2,
+            requires: |_| None,
+        }),
+        ..Definition::EMPTY
+    }
 }
 
 const fn disposable(class: Class) -> Definition {
@@ -37,6 +59,176 @@ const fn cerberus(class: Class) -> Definition {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "abagnale",
+        &Definition {
+            breaker: Some(fixed(Class::CodeGate, 1, 1, 2, 2)),
+            abilities: &[escape(Class::CodeGate)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "demara",
+        &Definition {
+            breaker: Some(fixed(Class::Barrier, 2, 2, 2, 3)),
+            abilities: &[escape(Class::Barrier)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lustig",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 1, 1, 3, 5)),
+            abilities: &[escape(Class::Sentry)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "flashbang",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 0, 0, 1, 1)),
+            abilities: &[encounter(
+                Cost::Pay(6),
+                Encounter::Derez(Class::Sentry),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    cost: Some(Number("Pay {0}₡", 6)),
+                    ..Offer::new(Key("Derez"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "net_shield",
+        &Definition {
+            prevention: Some(|f| {
+                (f.kind == Damage::Net && f.first && f.funds >= 1)
+                    .then_some(Prevention::confirm(1, PreventionCost::Credits(1)))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "savant",
+        &Definition {
+            strength: Some(|p| p.unused_memory()),
+            breaker: Some(Breaker {
+                fixed_batch: true,
+                ..fixed(Class::CodeGate, 2, 2, 0, 0)
+            }),
+            alternate_break: Some(crate::ice::Alternate {
+                class: Class::Sentry,
+                credits: 2,
+                requires: |_| None,
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    ("sage", &memory_breaker(Class::CodeGate)),
+    ("adept", &memory_breaker(Class::Sentry)),
+    (
+        "crypsis",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 1, 1, 1, 1)),
+            abilities: &[click(&[Effect::AddVirus(1)], |_| Offer {
+                stores: Some("virus"),
+                ..Offer::new(Key("Place 1 virus counter here."))
+            })],
+            triggers: &[when(Event::EncounterEndedAfterBreak, |p| {
+                if p.viruses == 0 {
+                    return Decision::Apply(|g| g.trash_source());
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(
+                        SelectionLabel::Mode {
+                            id: "virus",
+                            label: Key("Spend virus counter"),
+                            terms: None,
+                        },
+                        |g| g.change_virus(-1),
+                    ),
+                    no: Branch::new(
+                        SelectionLabel::Mode {
+                            id: "trash",
+                            label: Source("Trash {0}"),
+                            terms: None,
+                        },
+                        |g| g.trash_source(),
+                    ),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "darwin",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 2, 1, 0, 0)),
+            strength: Some(|p| p.viruses()),
+            triggers: &[when(Event::TurnStarted, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(crate::ability::Text::Join(
+                        &Number("Pay {0}₡", 1),
+                        &Key("Place 1 virus counter here."),
+                    )),
+                    yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(1))
+                        .paying_ability(1),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "god_of_war",
+        &Definition {
+            breaker: Some(Breaker {
+                payment: BreakPayment::Virus(1),
+                ..fixed(Class::Any, 0, 1, 2, 1)
+            }),
+            triggers: &[when(Event::TurnStarted, |_| {
+                use crate::ability::Text;
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Text::Join(
+                        &Key("Take 1 tag"),
+                        &Text::Count("{n} virus counters", 2),
+                    )),
+                    yes: Branch::new(SelectionLabel::Answer, |g| {
+                        g.tag(1)?;
+                        g.change_virus(2)
+                    }),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "deus_x",
+        &Definition {
+            breaker: Some(Breaker {
+                payment: BreakPayment::TrashSelf,
+                ..fixed(Class::Ap, 0, u8::MAX, 0, 0)
+            }),
+            prevention: Some(DEUS_X),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sharpshooter",
+        &Definition {
+            breaker: Some(Breaker {
+                payment: BreakPayment::TrashSelf,
+                ..fixed(Class::Destroyer, 0, u8::MAX, 1, 2)
+            }),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "alias",
         &Definition {
@@ -455,3 +647,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
 ];
+
+const DEUS_X: crate::prevention::Rule = |f| {
+    (f.kind == Damage::Net).then_some(Prevention {
+        limit: f.remaining,
+        cost: PreventionCost::Trash,
+        choice: crate::prevention::Choice::TrashAmount,
+    })
+};

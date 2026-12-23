@@ -69,6 +69,9 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         let serial = g.serial;
         g.piece_mut(uid).ok_or("Missing ability source")?.used = Some(serial);
     }
+    if ability.requirement == Some(trace7_cards::ability::Requirement::OncePerRun) {
+        g.run.as_mut().ok_or("Missing run")?.activated.push(uid);
+    }
     let source = g.piece(uid).ok_or("Missing ability source")?;
     let cash_out = ability.cash_out_effect(g.ability_counters(source));
     match ability.cost {
@@ -114,17 +117,29 @@ impl Game {
         ) {
             p.virus = 0;
         }
+        if !std::mem::replace(&mut self.purged, true) {
+            self.scored_reactions(Event::Purged, false)?;
+        }
         crate::runner::notify(self, Event::Purged)
     }
 }
 
+fn resource(p: &Piece) -> bool {
+    p.faceup && p.id.card().kind == Kind::Resource
+}
+
 fn targets(g: &Game, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
     let choices: &[Piece] = match effect {
-        TrashFromHand | DiscardAny | ShuffleFromHand(_) | ShuffleAnyFromHand => &g.corp.hand,
-        OptionalAgendaCounter => &g.corp.scored,
+        TrashFromHand
+        | DiscardAny
+        | ShuffleFromHand(_)
+        | ShuffleUpToFromHand(_)
+        | RedrawFromHand => &g.corp.hand,
+        ReturnToGrip(_) => &g.rig,
+        OptionalAgendaCounter | Forfeit { .. } => &g.corp.scored,
         Recycle(_) | BottomFromArchives(_) | OptionalRecover => &g.corp.discard,
         ToHq(s) if s.from_archives() => &g.corp.discard,
-        OptionalTrashResource | OptionalTrashTrojan => &g.rig,
+        OptionalTrashResource | OptionalTrashTrojan | TrashResources { .. } => &g.rig,
         RevealNonAgenda | ToHq(_) => &g.corp.deck,
         _ => &[],
     };
@@ -132,6 +147,7 @@ fn targets(g: &Game, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
         !g.selected.contains(&p.uid)
             && match effect {
                 OptionalTrashResource => p.id.card().kind == Kind::Resource,
+                TrashResources { .. } => resource(p),
                 OptionalTrashTrojan => {
                     p.id.card().kind == Kind::Program && p.id.card().has_subtype("trojan")
                 }
@@ -139,6 +155,17 @@ fn targets(g: &Game, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
                 ToHq(Search::Agenda) | OptionalAgendaCounter => p.id.card().kind == Kind::Agenda,
                 _ => true,
             }
+    })
+}
+
+fn score_abilities(g: &Game, source: Uid) -> impl Iterator<Item = Uid> {
+    let excluded = g.piece(source).map(|p| p.id);
+    g.corp.scored.iter().filter_map(move |p| {
+        // An agenda copying another score may not copy its own print,
+        // even if a second physical copy of it is in the score area.
+        let rule = definition(p.id)?;
+        (Some(p.id) != excluded && rule.triggers.iter().any(|t| t.on == Event::Scored))
+            .then_some(p.uid)
     })
 }
 
@@ -151,6 +178,13 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         Orders(rule) => return orders::options(g, source, rule, out),
         SelectCards(rule) => return selection::options(g, source, rule, out),
+        RepeatScore { optional } => {
+            out.extend(score_abilities(g, source).map(Action::Select));
+            if optional {
+                out.push(Action::Answer(false));
+            }
+            return;
+        }
         OptionalDerez | DerezToLockBioroids => {
             out.extend(derez_targets(g, source).map(|p| Action::Select(p.uid)));
             out.push(Action::Answer(false));
@@ -180,8 +214,17 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
     } else {
         out.extend(targets(g, effect).map(|p| Action::Select(p.uid)));
     }
-    if !matches!(effect, TrashFromHand | ShuffleFromHand(_))
-        && !matches!(effect, ToHq(search) if !search.optional(g.pool_version))
+    if !matches!(
+        effect,
+        TrashFromHand
+            | Forfeit { .. }
+            | ShuffleFromHand(_)
+            | ReturnToGrip(_)
+            | TrashResources {
+                optional: false,
+                ..
+            }
+    ) && !matches!(effect, ToHq(search) if !search.optional(g.pool_version))
     {
         out.push(Action::Answer(false));
     }
@@ -191,8 +234,16 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
 /// A single ordinary target has no group, even when it uses the same move.
 pub(crate) fn group_limit(g: &Game, effect: CorpEffect) -> Option<usize> {
     Some(match effect {
-        DiscardAny | ShuffleAnyFromHand => g.corp.hand.len(),
-        ShuffleFromHand(n) => g.corp.hand.len().min(usize::from(n)),
+        DiscardAny | ShuffleUpToFromHand(None) | RedrawFromHand => g.corp.hand.len(),
+        ReturnToGrip(n) => g.rig.len().min(usize::from(n)),
+        Forfeit { count, .. } if count > 1 => g.corp.scored.len().min(usize::from(count)),
+        TrashResources { count, .. } if count > 1 => g
+            .rig
+            .iter()
+            .filter(|p| resource(p))
+            .take(usize::from(count))
+            .count(),
+        ShuffleFromHand(n) | ShuffleUpToFromHand(Some(n)) => g.corp.hand.len().min(usize::from(n)),
         ToHq(Search::Many { count, .. }) => g.corp.deck.len().min(usize::from(count)),
         BottomFromArchives(1) => return None,
         Recycle(n) | BottomFromArchives(n) => g.corp.discard.len().min(usize::from(n)),
@@ -204,14 +255,16 @@ pub(crate) fn group_limit(g: &Game, effect: CorpEffect) -> Option<usize> {
 /// because each move to a private zone generates a fresh handle.
 fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece>) {
     let search = effect == RevealNonAgenda || matches!(effect, ToHq(s) if !s.from_archives());
-    let direct = effect == ToHq(Search::Unrestricted) || g.pool_version < 5;
+    let direct =
+        matches!(effect, ToHq(Search::Unrestricted | Search::Agenda)) || g.pool_version < 5;
     if search && !direct {
         g.shuffle(Corp);
     }
     for mut p in found {
         if matches!(
             effect,
-            RevealNonAgenda | ToHq(Search::Reveal | Search::Agenda)
+            RevealNonAgenda
+                | ToHq(Search::Reveal | Search::Agenda | Search::Many { reveal: true, .. })
         ) {
             g.revealed.push(p.id);
         }
@@ -229,7 +282,10 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece
 /// of hidden movements to the other seat. Empty optional recycling still shuffles.
 fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) -> Result<()> {
     let limit = match effect {
-        TrashFromHand | BottomFromArchives(1) => 1,
+        TrashFromHand
+        | BottomFromArchives(1)
+        | TrashResources { count: 1, .. }
+        | Forfeit { count: 1, .. } => 1,
         _ => group_limit(g, effect).ok_or("Expected grouped Corp instruction")?,
     };
     let done = match answer {
@@ -244,6 +300,32 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
     if !done && g.selected.len() < limit && targets(g, effect).next().is_some() {
         return g.ask(Corp, Corp, source, Effect::Corp(effect));
     }
+    if let Forfeit {
+        count,
+        repeat_on_full,
+    } = effect
+    {
+        let chosen = std::mem::take(&mut g.selected);
+        // The queue is a stack. All forfeiture reactions resolve before
+        // the list of surviving printed score abilities is offered.
+        if repeat_on_full && chosen.len() == usize::from(count) {
+            g.effects(
+                Corp,
+                source,
+                &[Effect::Corp(RepeatScore { optional: false })],
+            )?;
+        }
+        return g.forfeit_group(&chosen);
+    }
+    if matches!(effect, ReturnToGrip(_)) {
+        return g.return_selected(Corp, source);
+    }
+    if matches!(effect, TrashResources { .. }) {
+        for uid in std::mem::take(&mut g.selected) {
+            g.trash_installed(Some(Corp), uid)?;
+        }
+        return Ok(());
+    }
     if matches!(effect, ToHq(_)) {
         // Move the chosen physical copies together. Neither player receives
         // information about the next card before the final selection.
@@ -254,7 +336,13 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         to_hq(g, effect, found);
         return Ok(());
     }
-    let shuffle = matches!(effect, ShuffleFromHand(_) | Recycle(_) | ShuffleAnyFromHand);
+    let redraw = effect == RedrawFromHand;
+    let count = g.selected.len();
+    let shuffle = redraw
+        || matches!(
+            effect,
+            ShuffleFromHand(_) | Recycle(_) | ShuffleUpToFromHand(_)
+        );
     for uid in std::mem::take(&mut g.selected) {
         let mut p = g.take(uid)?;
         p.faceup = false;
@@ -270,6 +358,9 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
     }
     if shuffle {
         g.shuffle(Corp);
+    }
+    if redraw && count > 0 {
+        g.draw(Corp, count)?;
     }
     Ok(())
 }
@@ -318,7 +409,9 @@ pub(crate) fn apply(
                 }
             }
         }
-        LoseRunnerCredits(n) => g.runner.credits = (g.runner.credits - n).max(0),
+        LoseRunnerCredits(n) => {
+            g.lose_credits(crate::Side::Runner, n);
+        }
         OptionalTagForCredits {
             minimum,
             credits,
@@ -360,6 +453,15 @@ pub(crate) fn apply(
                     .advancement += i16::from(count);
             }
         }
+        RepeatScore { .. } => {
+            if answer.is_none() && score_abilities(g, source).next().is_some() {
+                return g.ask(Corp, Corp, source, Effect::Corp(effect));
+            }
+            if let Some(Action::Select(uid)) = answer {
+                // Only this ability resolves. No new score or points event.
+                g.trigger(uid, Event::Scored)?;
+            }
+        }
         OptionalAgendaCounter => {
             if answer.is_none() && targets(g, effect).next().is_some() {
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
@@ -369,10 +471,14 @@ pub(crate) fn apply(
             }
         }
         TrashFromHand
+        | Forfeit { .. }
         | DiscardAny
         | Recycle(_)
         | ShuffleFromHand(_)
-        | ShuffleAnyFromHand
+        | ShuffleUpToFromHand(_)
+        | RedrawFromHand
+        | ReturnToGrip(_)
+        | TrashResources { .. }
         | BottomFromArchives(_)
         | ToHq(Search::Many { .. }) => {
             return group(g, source, effect, answer);

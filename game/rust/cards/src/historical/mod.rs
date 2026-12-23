@@ -1,9 +1,9 @@
 pub(crate) mod agenda;
 mod asset;
 mod event;
-mod hardware;
+pub(crate) mod hardware;
 mod ice;
-mod identity;
+pub(crate) mod identity;
 pub(crate) mod operation;
 mod program;
 mod resource;

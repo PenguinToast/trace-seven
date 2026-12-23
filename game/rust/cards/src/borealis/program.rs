@@ -4,6 +4,15 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "propeller",
+        &Definition {
+            breaker: Some(breaker(Class::Barrier, 0, Pump::Power(2))),
+            reactions: &[Reaction::fixed(Event::Installed)],
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(4)))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "abaasy",
         &Definition {
             turn_limits: &[TurnLimit::new("Grip exchange", Usage::Source)],

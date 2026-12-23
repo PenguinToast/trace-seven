@@ -98,7 +98,7 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
     match e {
         DigitalOrLink { link, gain } => {
             if g.runner.identity.id.card().has_subtype("digital") || super::link(g) >= link {
-                g.runner.credits += gain;
+                g.gain(crate::Side::Runner, gain)?;
             }
             Ok(())
         }
@@ -281,7 +281,7 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
         }
         (Offer(Response::PowerSabotage(n)), Choice::Accept) => {
             let p = g.piece_mut(uid).ok_or(INVALID)?;
-            p.power -= 1;
+            p.spend_power(1)?;
             if p.power == 0 {
                 g.trash_by(Runner, uid)?;
             }

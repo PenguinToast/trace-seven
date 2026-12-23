@@ -5,6 +5,35 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "demolisher",
+        &Definition {
+            turn_limits: &[TurnLimit::new(
+                "Trash refund",
+                Usage::CorpCardTrashedByRunner,
+            )],
+            modifiers: &[Modifier::Memory(1)],
+            bonuses: crate::bonuses::Bonuses::continuous(|_| crate::bonuses::Changes {
+                trash_cost: -1,
+                ..Default::default()
+            }),
+            reactions: &[Reaction::fixed(Event::FirstCorpCardTrashedByRunner)],
+            triggers: &[on(Event::FirstCorpCardTrashedByRunner, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "aniccam",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Draw on event trash", Usage::EventTrashed)],
+            modifiers: &[Modifier::Memory(1)],
+            reactions: &[Reaction::new(Event::FirstEventTrashed, |g| {
+                OrderHint::draw(g, Side::Runner, 1)
+            })],
+            triggers: &[on(Event::FirstEventTrashed, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "supercorridor",
         &Definition {
             modifiers: &[Modifier::Memory(2), Modifier::MaxHand(1)],

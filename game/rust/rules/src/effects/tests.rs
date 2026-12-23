@@ -231,3 +231,112 @@ fn trace_uses_the_win_margin_and_skips_empty_pools() {
     assert_eq!(g.runner.tags, 6);
     assert_eq!(g.corp.clicks, 1);
 }
+
+#[test]
+fn saved_heap_pair_keeps_the_first_virus_in_place_until_commit() {
+    let mut g = table();
+    let copies = ["leech", "botulus", "sure_gamble"].map(|name| {
+        let mut piece = g.runner.deck.pop().unwrap();
+        piece.id = id(name).unwrap();
+        piece.faceup = true;
+        let uid = piece.uid;
+        g.runner.discard.push(piece);
+        uid
+    });
+    let play = printed(&mut g, "deja_vu");
+    g.apply(play).unwrap();
+    g.apply(Action::Select(copies[0])).unwrap();
+    assert_eq!(g.runner.discard.len(), 3);
+    assert_eq!(
+        g.actions(),
+        [Action::Select(copies[1]), Action::Answer(false)]
+    );
+    let mut saved = restore(&g);
+    assert!(saved.apply(Action::Select(copies[0])).is_err());
+    assert!(saved.apply(Action::Select(copies[2])).is_err());
+    saved.apply(Action::Select(copies[1])).unwrap();
+    assert_eq!(
+        saved
+            .runner
+            .hand
+            .iter()
+            .skip(4)
+            .map(|p| p.uid)
+            .collect::<Vec<_>>(),
+        copies[..2]
+    );
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.runner.hand.last().unwrap().uid, copies[0]);
+    assert_eq!(g.runner.discard[0].uid, copies[1]);
+}
+
+#[test]
+fn shuffle_redraw_keeps_pending_cards_private_until_the_batch_finishes() {
+    let mut g = table();
+    operation(&mut g, "special_report");
+    let first = g.corp.hand[0].uid;
+    let second = g.corp.hand[1].uid;
+    let original = g.corp.hand[0].handle;
+    g.apply(Action::Select(first)).unwrap();
+    assert_eq!(g.corp.hand[0].handle, original);
+    let mut saved = restore(&g);
+    assert!(saved.apply_picks(vec![first]).is_err());
+    saved.apply_picks(vec![second]).unwrap();
+    assert_eq!(saved.corp.hand.len(), 4);
+    assert_eq!(saved.corp.deck.len(), 7);
+    assert_ne!(saved.piece(first).unwrap().handle, original);
+    assert!(saved.selected.is_empty());
+    assert!(saved.corp.resolving.is_empty());
+}
+
+#[test]
+fn returning_an_installed_host_and_child_never_trashes_the_selected_child() {
+    let mut g = table();
+    let host = install(&mut g, "akamatsu_mem_chip");
+    let child = install(&mut g, "leech");
+    g.piece_mut(child).unwrap().host = Some(host);
+    g.runner.tags = 1;
+    operation(&mut g, "self_growth_program");
+    let mut g = restore(&g);
+    g.apply_picks(vec![host, child]).unwrap();
+    assert!(g.rig.is_empty());
+    assert!(g.runner.discard.is_empty());
+    assert_eq!(g.runner.hand.len(), 7);
+    assert!(g.runner.hand.iter().all(|p| p.host.is_none()));
+}
+
+#[test]
+fn shuffle_and_redraw_defers_removing_the_played_event_through_draw_choices() {
+    let mut g = table();
+    install(&mut g, "the_class_act");
+    let mut discarded = g.runner.deck.pop().unwrap();
+    discarded.faceup = true;
+    g.runner.discard.push(discarded);
+    let play = printed(&mut g, "levy_ar_lab_access");
+    g.apply(play).unwrap();
+    assert_eq!(g.runner.resolving.len(), 1);
+    assert!(g.runner.hand.is_empty() && g.runner.discard.is_empty() && g.runner.removed.is_empty());
+    let mut g = restore(&g);
+    g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
+    assert_eq!(g.runner.hand.len(), 5);
+    assert!(g.runner.discard.is_empty());
+    assert_eq!(g.runner.removed[0].id.name(), "levy_ar_lab_access");
+}
+
+#[test]
+fn a_failed_run_still_charges_the_source_after_a_restore() {
+    let mut g = table();
+    let event = printed(&mut g, "stimhack");
+    g.apply(event).unwrap();
+    g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+        .unwrap();
+    assert_eq!(crate::pay::ordinary(&g), 21);
+    let mut g = restore(&g);
+    run::finish(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.core, 1);
+    assert_eq!(g.runner.hand.len(), 3);
+    assert_eq!(g.runner.discard.len(), 2);
+    assert!(g.runner.resolving.is_empty());
+    assert_eq!(crate::pay::ordinary(&g), 12);
+}

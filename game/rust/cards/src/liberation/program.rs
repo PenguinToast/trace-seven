@@ -34,6 +34,20 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "slap_vandal",
+        &Definition {
+            breaker: Some(Breaker {
+                payment: crate::ice::BreakPayment::OncePerEncounter,
+                ..fixed(Class::Any, 1, 1, 0, 0)
+            }),
+            breaker_target: Some(|target| {
+                (!target.on_host()).then_some("Only on the ice hosting this card.")
+            }),
+            modifiers: &[Modifier::HostIce],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "shibboleth",
         &Definition {
             breaker: Some(fixed(Class::CodeGate, 1, 1, 2, 2)),

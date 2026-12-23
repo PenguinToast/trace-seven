@@ -4,6 +4,64 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "pulse",
+        &Definition {
+            triggers: &[on(
+                Event::RezzedAgainstThisServer,
+                Effect::LoseClicks(Side::Runner, 1),
+            )],
+            ice: Some(ice(&[
+                Subroutine::Dynamic(crate::ice::Risk::Credits, |p| {
+                    Some(Effect::Corp(CorpEffect::LoseRunnerCredits(
+                        p.rezzed_subtype("harmonic"),
+                    )))
+                }),
+                Subroutine::Dynamic(crate::ice::Risk::EndUnless, |_| {
+                    Some(Effect::SpendOr {
+                        clicks: 1,
+                        penalty: crate::ice::Penalty::EndRun,
+                    })
+                }),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "vampyronassa",
+        &Definition {
+            amount: Some(&crate::orders::Amount {
+                play_cost: false,
+                confirm_zero: false,
+                numeric: true,
+                prompt: |_| Some(Key("How many cards?")),
+                purpose: "draw",
+                limit: |_| 2,
+                preferred: |_, _| 0,
+                quote: |_, n| crate::orders::Quote {
+                    label: Some(Key(match n {
+                        0 => "None",
+                        1 => "Draw 1",
+                        _ => "Draw 2",
+                    })),
+                    pay: None,
+                    remove_tags: 0,
+                    then: if n == 0 {
+                        smallvec::SmallVec::new()
+                    } else {
+                        smallvec::smallvec![Effect::Draw(n as u8)]
+                    },
+                },
+            }),
+            ice: Some(ice(&[
+                Subroutine::LoseCredits(2),
+                Subroutine::Gain(2),
+                Subroutine::Damage(Hit::net(2)),
+                Subroutine::Resolve(&[order(Orders::ChooseAmount)]),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "echo",
         &Definition {
             triggers: &[crate::on_print(Event::CardRezzed, |id| {

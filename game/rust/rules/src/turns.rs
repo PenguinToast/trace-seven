@@ -94,6 +94,9 @@ impl Game {
         {
             return pending.actions();
         }
+        if let Some(pending) = &self.prevention {
+            return pending.actions(self);
+        }
         let mut out = Vec::new();
         match self.phase {
             Phase::Finished => {}
@@ -206,6 +209,17 @@ impl Game {
                 [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
                     runner::forced(self, *uid)
                 }
+                [Action::Select(_)] if self.phase == Phase::Run => {
+                    self.run.as_ref().is_some_and(|r| {
+                        matches!(
+                            r.phase,
+                            run::Window::Pick(
+                                trace7_cards::ice::Pick::RemoveHeap
+                                    | trace7_cards::ice::Pick::Advance
+                            )
+                        )
+                    })
+                }
                 [Action::Select(_)] => self.prompt.is_some_and(|p| p.forced_target(self)),
                 [
                     Action::Install {
@@ -230,6 +244,9 @@ impl Game {
         }
         if self.phase != Phase::Run && pay::reserve(self, &action) {
             return Ok(());
+        }
+        if self.prevention.is_some() {
+            return self.answer_prevention(action);
         }
         if self.phase == Phase::Choice {
             return self.respond(action);
@@ -282,11 +299,18 @@ impl Game {
                 if seat == Corp {
                     self.side = Runner;
                 } else {
-                    let setup = crate::bonus::printed(&self.runner.identity);
-                    self.bad_pub = self
-                        .bad_pub
-                        .checked_add(setup.starting_bad_pub)
-                        .ok_or("Bad publicity limit")?;
+                    // Both identities apply their setup instructions once,
+                    // after both seats have finished their opening choices.
+                    for side in [Corp, Runner] {
+                        let setup = crate::bonus::printed(&self.player(side).identity);
+                        if setup.starting_credits != 0 {
+                            self.gain(side, setup.starting_credits)?;
+                        }
+                        self.bad_pub = self
+                            .bad_pub
+                            .checked_add(setup.starting_bad_pub)
+                            .ok_or("Bad publicity limit")?;
+                    }
                     self.begin_turn(Corp)?;
                 }
             }
@@ -294,6 +318,9 @@ impl Game {
             Action::EndTurn => {
                 self.player_mut(seat).clicks = 0;
                 self.discard_step()?;
+                if seat == Corp {
+                    self.scored_reactions(Event::ScoredActionPhaseEnded, true)?;
+                }
             }
             Action::Discard(uid) => {
                 self.selected.push(uid);
@@ -304,7 +331,7 @@ impl Game {
                 // Suspend any draw selection at the following response window.
                 self.after_action()?;
                 if action == Action::Credit {
-                    self.player_mut(seat).credits += 1;
+                    self.gain(seat, 1)?;
                     if seat == Runner {
                         self.trigger_rezzed_roots(Event::RunnerCreditAction)?;
                     }
@@ -315,6 +342,13 @@ impl Game {
                         1
                     };
                     self.draw(seat, n)?;
+                    if seat == Corp
+                        && self.winner.is_none()
+                        && runner::bonuses(self).any(|m| m == cards::Modifier::RevealBasicCorpDraw)
+                        && let Some(p) = self.corp.hand.last()
+                    {
+                        self.revealed.push(p.id);
+                    }
                 }
             }
             Action::Run(server) => {
@@ -368,9 +402,14 @@ impl Game {
         self.successful.clear();
         self.ran.clear();
         self.runner_state.damage_hits = 0;
+        self.runner_state.damage_attempts = 0;
+        self.runner_state.ice_rezzed = false;
+        self.runner_state.event_played = false;
+        self.runner_state.event_trashed = false;
         self.breached.clear();
         self.archives_revealed.clear();
         self.stolen_this_turn = false;
+        self.purged = false;
         self.stolen_points = 0;
         self.trashed_corp_this_turn = false;
         let base = if seat == Corp {
@@ -403,7 +442,7 @@ impl Game {
                     self.corp_start_triggers()?;
                     self.resolve_start_answer()?;
                 } else {
-                    self.queue_stolen_triggers(Event::TurnStarted);
+                    self.queue_corp_observers();
                     runner::start(self)?;
                 }
             }
@@ -424,6 +463,7 @@ impl Game {
                     for uid in scored.into_iter().rev() {
                         self.trigger(uid, Event::DiscardEnded)?;
                     }
+                    self.scored_reactions(Event::ScoredTurnEnded, true)?;
                     if self.corp.discard.iter().any(|p| !p.faceup) {
                         self.trigger(self.corp.identity.uid, Event::EndWithFacedownArchives)?;
                     }

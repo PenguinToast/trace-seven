@@ -6,12 +6,14 @@ mod paid;
 pub mod resource;
 pub use paid::{ability_price, is_paid, paid_abilities, resolve_paid};
 mod depths;
+pub(crate) use depths::heap_programs;
 pub use depths::{After, Mode, Modes, programs, rd_access};
 pub(crate) use depths::{after, mode_warning};
 mod reactions;
 mod returns;
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{after_break, interrupt, trashed};
+pub(crate) use reactions::{ice_rezzed, installed_trash};
 pub use returns::AfterInstall;
 pub(crate) use returns::discount;
 mod routes;
@@ -43,6 +45,17 @@ pub struct State {
     pub(crate) first_core: Option<u32>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) damage_hits: u8,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) damage_attempts: u8,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) ice_rezzed: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) event_played: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) event_trashed: bool,
+    /// A heap install may still need a host or replacement choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) heap_install: Option<Uid>,
     pub(crate) first_trash: Option<(u32, Vec<Uid>)>,
     /// Explicit one-shot request, consumed only after selecting a host.
     pub review_programs: bool,
@@ -50,7 +63,7 @@ pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub played_run: Option<u32>,
     /// Applies only while selecting the install, a host, or program replacements.
-    install_discount: i16,
+    pub(crate) install_discount: i16,
     /// A UI preselection is a hint, never authority to spend a program.
     pub program_target: Option<(Uid, Uid)>,
     /// Persistent program-install stop, independent of manual timing.
@@ -78,6 +91,9 @@ pub enum Pending {
     ProgramSearch {
         source: Uid,
     },
+    HeapProgram {
+        source: Uid,
+    },
     Charge {
         source: Uid,
         optional: bool,
@@ -102,6 +118,8 @@ pub enum Pending {
         source: Uid,
         amount: i16,
         after_install: AfterInstall,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cards: Option<trace7_cards::selection::GripInstall>,
     },
     Mark {
         source: Uid,
@@ -213,7 +231,7 @@ fn active(g: &Game) -> impl Iterator<Item = &Piece> {
     std::iter::once(&g.runner.identity).chain(g.rig.iter().filter(|p| p.faceup))
 }
 
-fn bonuses(g: &Game) -> impl Iterator<Item = Modifier> + '_ {
+pub(crate) fn bonuses(g: &Game) -> impl Iterator<Item = Modifier> + '_ {
     active(g).flat_map(modifiers).copied()
 }
 
@@ -253,7 +271,7 @@ pub fn basic_draw(g: &mut Game) -> Result<usize> {
     };
     if genetics(g, count) {
         let reward = g.runner_bonuses().map(|b| b.basic_draw_reward).sum::<i16>();
-        g.runner.credits = g.runner.credits.checked_add(reward).ok_or("Credit limit")?;
+        g.gain(Runner, reward)?;
     }
     g.runner_state.basic_draws = count;
     g.runner_state.drew = Some(g.serial);
@@ -290,7 +308,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             | Pending::Virus { .. }
             | Pending::Grip { .. }
             | Pending::Swap { .. } => reactions::options(g, pending, out),
-            Pending::ProgramSearch { .. }
+            Pending::HeapProgram { .. }
+            | Pending::ProgramSearch { .. }
             | Pending::Charge { .. }
             | Pending::ChargeInstalled { .. }
             | Pending::AccessPower { .. }
@@ -323,7 +342,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
     }
     out.extend(g.servers.iter().map(|s| Action::Run(s.id.clone())));
-    if g.runner.tags > 0 && g.runner.credits >= 2 {
+    if g.runner.tags > 0 && crate::pay::remove_tag(g) >= 2 {
         out.push(Action::RemoveTag);
     }
     for p in active(g) {
@@ -349,7 +368,7 @@ pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
             | Pending::Return { .. }
             | Pending::Host { .. },
         ) => true,
-        Some(Pending::Discount { .. }) => g
+        Some(Pending::Discount { .. } | Pending::HeapProgram { .. }) => g
             .piece(uid)
             .is_some_and(|p| cost(g, p) == 0 && conflicts(g, p).next().is_none()),
         _ => false,
@@ -357,8 +376,8 @@ pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
 }
 
 pub fn paid(g: &Game, out: &mut Vec<Action>) {
-    run::pump_options(g, out);
     paid_abilities(g, out);
+    run::pump_options(g, out);
 }
 
 /// A run whose activation can be interrupted while paying an additional
@@ -416,8 +435,11 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         return Err(INVALID);
     }
     g.spend(Runner, ability.cost.clicks().ok_or(INVALID)?)?;
-    let serial = g.serial;
-    g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
+    // A repeatable action may share a source with a once-per-turn ability.
+    if ability.once {
+        let serial = g.serial;
+        g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
+    }
     // Put the continuation below all cost reactions. In particular a
     // core hit can interrupt the activation before a run target is chosen.
     g.effects(Runner, uid, ability.effects())?;
@@ -425,10 +447,10 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         g.effects(Runner, uid, extra.effects)?;
     }
     match ability.cost {
-        Cost::ClickAndTrash(_) => g.trash_by(Runner, uid)?,
+        Cost::ClickAndTrash(_) => g.trash_as_cost(uid)?,
         Cost::ClickPower(n) => {
             let p = g.piece_mut(uid).ok_or(INVALID)?;
-            p.power -= i16::from(n);
+            p.spend_power(n)?;
             if p.power == 0 {
                 g.trigger(uid, Event::Emptied)?;
             }
@@ -462,7 +484,8 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             | Pending::Virus { .. }
             | Pending::Grip { .. }
             | Pending::Swap { .. } => reactions::resume(g, pending, choice),
-            Pending::ProgramSearch { .. }
+            Pending::HeapProgram { .. }
+            | Pending::ProgramSearch { .. }
             | Pending::Charge { .. }
             | Pending::ChargeInstalled { .. }
             | Pending::AccessPower { .. }
@@ -479,9 +502,9 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         } => play(g, *uid, *cost, false),
         Action::Ability { uid, index } if is_paid(g, *uid, *index) => resolve_paid(g, *uid, *index),
         Action::Ability { uid, index } => use_ability(g, *uid, *index),
-        Action::RemoveTag if g.runner.tags > 0 && g.runner.credits >= 2 => {
+        Action::RemoveTag if g.runner.tags > 0 && crate::pay::remove_tag(g) >= 2 => {
             g.spend(Runner, 1)?;
-            g.pay(Runner, 2)?;
+            crate::pay::pay_remove_tag(g, 2)?;
             g.runner.tags -= 1;
             g.after_action()
         }
@@ -496,8 +519,12 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::TopFromHeap => resource::recover(g, uid, true),
         RunnerEffect::Charge { optional } => depths::charge(g, uid, optional),
         RunnerEffect::SearchProgram => depths::search(g, uid),
+        RunnerEffect::InstallProgramFromHeap => depths::install_from_heap(g, uid),
+        RunnerEffect::DiscountInstall { cards, amount } => {
+            returns::offer_install(g, uid, amount, AfterInstall::Done, Some(cards))
+        }
         RunnerEffect::InstallThenCharge(amount) => {
-            returns::offer_install(g, uid, amount, AfterInstall::Charge)
+            returns::offer_install(g, uid, amount, AfterInstall::Charge, None)
         }
         RunnerEffect::ExtraAccessForPower => depths::access(g, uid, 1),
         RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
@@ -554,8 +581,8 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::SwapIce => reactions::swap(g, uid),
         RunnerEffect::CashInVirus(rate) => {
             let gain = p.virus.checked_mul(rate).ok_or(INVALID)?;
-            g.trash_by(Runner, uid)?;
-            g.effects(Runner, uid, &[Effect::Gain(gain)])
+            g.effects(Runner, uid, &[Effect::Gain(gain)])?;
+            g.trash_as_cost(uid)
         }
         RunnerEffect::DerezHostAt(threshold) => {
             if p.virus >= i16::from(threshold)

@@ -3,13 +3,40 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "akhet",
+        &Definition {
+            advanceable: true,
+            strength: Some(|p| if p.advancement() >= 3 { 3 } else { 0 }),
+            modifiers: &[Modifier::LimitPrintedBreaks {
+                limit: 1,
+                advancement: 3,
+            }],
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[Effect::Gain(1), Effect::IcePick(crate::ice::Pick::Advance)]),
+                Subroutine::EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gold_farmer",
+        &Definition {
+            triggers: &[on(
+                Event::EachPrintedBreak,
+                Effect::Corp(CorpEffect::LoseRunnerCredits(1)),
+            )],
+            ice: Some(ice(&[crate::ice::pay_end(3), crate::ice::pay_end(3)])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "drafter",
         &Definition {
             ice: Some(ice(&[
                 Subroutine::Resolve(&[Effect::Corp(CorpEffect::ToHq(
                     crate::orders::Search::OptionalArchives,
                 ))]),
-                Subroutine::OptionalInstall(crate::ice::InstallFrom::FreeFromHqOrArchives),
+                Subroutine::Install(crate::ice::InstallFrom::FreeFromHqOrArchives),
             ])),
             ..Definition::EMPTY
         },

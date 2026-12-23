@@ -123,18 +123,24 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Corp(CorpEffect::ChangePower(1)),
             )],
             abilities: &[
-                action(Cost::ClickPower(1), &[Effect::Gain(3)], |_| {
-                    Offer::new(Number("Gain {0}₡", 3))
+                action(Cost::ClickPower(1), &[Effect::Gain(3)], |_| Offer {
+                    badge: Badge::Verb(Number("Gain {0}", 3)),
+                    cue: Some("credits"),
+                    ..Offer::gain(3)
                 })
                 .mode("gain", 0),
                 action(
                     Cost::ClickPower(5),
                     &[Effect::Gain(6), order(Orders::ReturnResource)],
-                    |_| Offer {
-                        detail: Some(Key(
-                            "Put an installed resource on top of the Runner’s stack.",
-                        )),
-                        ..Offer::new(Number("Gain {0}₡", 6))
+                    |p| Offer {
+                        badge: Badge::Verb(Number("Gain {0}", 6)),
+                        cue: Some("return"),
+                        detail: Some(Key(if p.runner_resource {
+                            "Put an installed resource on top of the Runner’s stack."
+                        } else {
+                            "No installed resource to return"
+                        })),
+                        ..Offer::gain(6)
                     },
                 )
                 .mode("return-resource", 1),

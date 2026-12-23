@@ -39,6 +39,20 @@ impl Strength for Context<'_> {
     fn icebreakers(&self) -> i16 {
         breakers::amount(self.game, Pump::Icebreakers)
     }
+    fn virtual_resources(&self) -> usize {
+        self.game
+            .rig
+            .iter()
+            .filter(|p| {
+                p.faceup
+                    && p.id.card().kind == crate::Kind::Resource
+                    && p.id.card().has_subtype("virtual")
+            })
+            .count()
+    }
+    fn unused_memory(&self) -> i16 {
+        (crate::runner::max_memory(self.game) - crate::runner::memory(self.game)).max(0)
+    }
     fn heap_subtype(&self, subtype: &str) -> i16 {
         self.game
             .runner
@@ -84,6 +98,9 @@ impl Strength for Context<'_> {
     }
     fn tags(&self) -> i16 {
         i16::from(self.game.runner.tags)
+    }
+    fn broke_with_clicks(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|r| r.clicks_to_break)
     }
     fn threat(&self) -> i16 {
         self.game.runner.points.max(self.game.corp.points)
@@ -150,11 +167,27 @@ pub(crate) fn with_sources(
     card: &Piece,
     mut observe: impl FnMut(Source<'_>, i16),
 ) -> Option<i16> {
-    let mut total = card.id.card().strength?;
     let rule = definition(card.id)?;
+    // A variable-strength breaker can have no numeric printed value.
+    // Its live strength still participates in encounters.
+    let mut total = match card.id.card().strength {
+        Some(base) => base,
+        None if rule.strength.is_some() => 0,
+        None => return None,
+    };
     if rule.ice.is_some()
         && let Some(site) = (Context { game: g, card }).server()
     {
+        for source in &g.corp.scored {
+            for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
+                if let Modifier::IceStrengthOf(subtype, n) = modifier
+                    && card.id.card().has_subtype(subtype)
+                {
+                    total += *n;
+                    observe(Source::Card(source.id), *n);
+                }
+            }
+        }
         for source in site.root.iter().filter(|p| p.rezzed) {
             for modifier in definition(source.id)?.modifiers {
                 if let Modifier::IceStrengthHere(n) = modifier {

@@ -2,7 +2,56 @@ use crate::behavior::{Decision, when};
 use crate::bonuses::{Bonuses, Spend};
 use crate::shared::prelude::*;
 
+pub(crate) const fn grndl(credits: i16) -> Definition {
+    Definition {
+        bonuses: Bonuses {
+            starting_credits: credits,
+            starting_bad_pub: 1,
+            ..Bonuses::NONE
+        },
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "exile_streethawk",
+        &Definition {
+            ai: &[Hint::ExtraDraw],
+            reactions: &[Reaction::new(Event::HeapProgramInstalled, |g| {
+                OrderHint::draw(g, Side::Runner, 1)
+            })],
+            triggers: &[on(Event::HeapProgramInstalled, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reina_roja_freedom_fighter",
+        &Definition {
+            modifiers: &[Modifier::FirstIceRezTax(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "los_data_hijacker",
+        &Definition {
+            reactions: &[Reaction::fixed(Event::FirstIceRezzed)],
+            triggers: &[on(Event::FirstIceRezzed, Effect::Gain(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "maxx_maximum_punk_rock",
+        &Definition {
+            ai: &[Hint::ExtraDraw],
+            triggers: &[
+                on(Event::TurnStarted, Effect::TrashStack(2)),
+                on(Event::TurnStarted, Effect::Draw(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    ("grndl_power_unleashed", &grndl(5)),
     (
         "andromeda_dispossessed_ristie",
         &Definition {

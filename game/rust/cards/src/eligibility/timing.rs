@@ -22,6 +22,9 @@ pub struct Window<'a> {
     pub advancement: i16,
     pub corp_credits: i16,
     pub unprotected_root: bool,
+    pub early_advance: bool,
+    pub root_occupied: bool,
+    pub can_advance_ice: bool,
     pub server: Option<&'a str>,
     pub at_server: bool,
     pub occupied: bool,
@@ -48,6 +51,7 @@ pub struct Timing {
     /// A hidden root may change the next approach. Preserve the same
     /// paid window for every hidden card in an eligible public pool.
     pub before_approach: bool,
+    pub uses_advancement_at_start: bool,
     /// A concealed global defense can matter before an agenda is stolen.
     pub before_steal: bool,
     pub smart_stop: Option<Stop>,
@@ -67,6 +71,7 @@ pub struct Timing {
 impl Timing {
     pub const DEFAULT: Self = Self {
         before_approach: false,
+        uses_advancement_at_start: false,
         before_steal: false,
         smart_stop: None,
         smart_rez: None,

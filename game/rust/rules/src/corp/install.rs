@@ -234,7 +234,15 @@ impl Game {
             self.servers.push(Server::new(server.clone()));
             // The server is reserved exactly once, before the incoming
             // (unrezzed) card becomes part of it.
+            // Simultaneous triggers use the same active-player order as
+            // rez windows. Replacement choices settle before either queue.
+            if self.active == Corp {
+                runner::notify(self, Event::RemoteCreated)?;
+            }
             self.trigger_rezzed_roots(Event::RemoteCreated)?;
+            if self.active == Runner {
+                runner::notify(self, Event::RemoteCreated)?;
+            }
         }
         let incoming = self.piece(uid).ok_or("Unknown install")?.id.card();
         let site = self.server(&server).ok_or("Unknown server")?;

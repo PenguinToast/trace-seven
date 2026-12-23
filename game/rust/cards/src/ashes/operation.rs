@@ -11,12 +11,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::Played, |_| Decision::Name {
                 hint: Naming::Side(Side::Runner),
                 historical: false,
-                then: |game, named| {
-                    if game.deal_damage(1, Damage::Net)?.hit(named) {
-                        game.repeat();
-                    }
-                    Ok(())
-                },
+                then: |game, named| game.damage_and_repeat_on_hit(1, Damage::Net, named),
             })],
 
             ..Definition::EMPTY

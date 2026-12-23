@@ -1,5 +1,5 @@
 use crate::ability::{PassCoverage, cash_out};
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, paid_trigger, when};
 use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
@@ -28,6 +28,79 @@ const fn earn<const CLICKS: u8, const AMOUNT: u8>() -> Definition {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "breached_dome",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[
+                on(Event::Accessed, Effect::Damage(Damage::Meat, 1)),
+                on(Event::Accessed, Effect::TrashStack(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ghost_branch",
+        &Definition {
+            advanceable: true,
+            triggers: &[when(Event::AccessedInstalled, |g| {
+                if g.advancement == 0 && g.skip_ineffective {
+                    Decision::Done
+                } else {
+                    paid_trigger(Side::Corp, 0, |g| {
+                        g.tag(u8::try_from(g.context().advancement).map_err(|_| "Tag limit")?)
+                    })
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "project_junebug",
+        &Definition {
+            advanceable: true,
+            triggers: &[when(Event::AccessedInstalled, |g| {
+                if g.advancement == 0 && g.skip_ineffective {
+                    Decision::Done
+                } else {
+                    paid_trigger(Side::Corp, 1, |g| {
+                        g.damage(2 * g.context().advancement, Damage::Net)
+                    })
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "news_team",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[when(Event::Accessed, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Choose one effect")),
+                    yes: Branch::new(Label::Choice(Key("Take 2 tags")), |g| g.tag(2)),
+                    no: Branch::new(
+                        Label::Choice(crate::ability::Text::Count("{n} agenda point", -1)),
+                        |g| g.add_to_score(Side::Runner, -1),
+                    ),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "snare",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[when(Event::AccessedOutsideArchives, |_| {
+                paid_trigger(Side::Corp, 4, |g| {
+                    g.queue(&[Effect::Tag(1), Effect::Damage(Damage::Net, 3)])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "aryabhata_tech",
         &Definition {
             triggers: &[
@@ -44,6 +117,20 @@ pub(crate) const CARDS: crate::Definitions = &[
         "cybernetics_court",
         &Definition {
             modifiers: &[Modifier::MaxHand(4)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "echo_chamber",
+        &Definition {
+            abilities: &[action(
+                Cost::Click(3),
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer::new(Key("Score")),
+            )],
+            triggers: &[when(Event::Activated, |_| {
+                Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
+            })],
             ..Definition::EMPTY
         },
     ),
@@ -69,13 +156,58 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "false_flag",
+        &Definition {
+            advanceable: true,
+            abilities: &[action(
+                Cost::ClickAdvance(7),
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer::new(Key("Score")),
+            )],
+            triggers: &[
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| g.add_to_score(Side::Corp, 3))
+                }),
+                when(Event::Accessed, |_| {
+                    Decision::Apply(|g| {
+                        let count = u8::try_from(g.context().advancement / 2)
+                            .map_err(|_| "Too many tags")?;
+                        g.tag(count)
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gene_splicer",
+        &Definition {
+            advanceable: true,
+            abilities: &[action(
+                Cost::ClickAdvance(3),
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer::new(Key("Score")),
+            )],
+            triggers: &[
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
+                }),
+                when(Event::Accessed, |_| {
+                    Decision::Apply(|g| g.damage(g.context().advancement, Damage::Net))
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "haas_arcology_ai",
         &Definition {
             advanceable: true,
             modifiers: &[Modifier::AdvanceUnrezzedOnly],
             abilities: &[
-                action(Cost::ClickAdvance(1), &[Effect::GainClicks(2)], |_| {
-                    Offer::new(Key("Gain 2 clicks"))
+                action(Cost::ClickAdvance(1), &[Effect::GainClicks(2)], |_| Offer {
+                    cost: Some(Number("Spend {0} advancement counters", 1)),
+                    ..Offer::new(Key("Gain 2 clicks"))
                 })
                 .once(),
             ],
@@ -265,7 +397,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: &[
                 action(Cost::TrashAndAdvance(1), &[Effect::Gain(5)], |_| {
                     Offer::new(Number("Gain {0} credits", 5))
-                }),
+                })
+                .ordered(0),
                 action(Cost::TrashAndAdvance(2), &[Effect::Gain(8)], |_| {
                     Offer::new(Number("Gain {0} credits", 8))
                 })

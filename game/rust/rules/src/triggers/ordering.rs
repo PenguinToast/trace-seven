@@ -41,6 +41,14 @@ impl Facts for Context<'_> {
         crate::runner::max_memory(self.game) - crate::runner::memory(self.game)
     }
 
+    fn protecting_ice(&self) -> usize {
+        self.game
+            .run
+            .as_ref()
+            .and_then(|r| self.game.server(&r.server))
+            .map_or(0, |s| s.ice.len())
+    }
+
     fn ice_passed(&self) -> usize {
         self.game.run.as_ref().map_or(0, |run| run.passed)
     }
@@ -83,10 +91,7 @@ impl Facts for Context<'_> {
     }
 
     fn has_resource(&self) -> bool {
-        self.game
-            .rig
-            .iter()
-            .any(|p| p.id.card().kind == crate::Kind::Resource)
+        self.game.installed_resource()
     }
 
     fn host_rezzed(&self) -> bool {

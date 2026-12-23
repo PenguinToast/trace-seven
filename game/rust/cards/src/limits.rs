@@ -29,6 +29,7 @@ pub enum Usage {
     Tag,
     CoreDamage,
     StealOrTrash,
+    Purge,
     SuccessfulRun,
     RunStarted,
     DoubleOperation,
@@ -38,4 +39,7 @@ pub enum Usage {
     GripOrStackTrash,
     RunnerDraw,
     BasicDraw,
+    EventPlayed,
+    EventTrashed,
+    CorpCardTrashedByRunner,
 }

@@ -407,3 +407,247 @@ fn agenda_counter_granted_by_another_card_can_win_immediately() {
     assert_eq!(g.corp.points, 7);
     assert_eq!(g.winner, Some(Corp));
 }
+
+#[test]
+fn forfeits_remove_the_entire_group_before_paying_out() {
+    let mut g = board();
+    let bounty = score(&mut g, "posted_bounty", 3);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!((g.runner.tags, g.bad_pub), (1, 1));
+    assert_eq!(g.corp.points, 0);
+    assert!(g.corp.removed.iter().any(|p| p.uid == bounty));
+
+    let a = score(&mut g, "greenmail", 5);
+    let b = score(&mut g, "greenmail", 5);
+    assert!(g.forfeit_group(&[a, a]).is_err());
+    assert_eq!(g.corp.scored.len(), 2);
+    let credits = g.corp.credits;
+    g.forfeit_group(&[a, b]).unwrap();
+    assert!(g.corp.scored.is_empty());
+    assert_eq!(g.corp.points, 0);
+    g.settle().unwrap();
+    assert_eq!(g.corp.credits, credits + 8);
+}
+
+#[test]
+fn stolen_endorsement_and_sales_team_are_both_corp_income() {
+    let mut g = board();
+    let ssl = stolen(&mut g, "ssl_endorsement");
+    let team = score(&mut g, "corporate_sales_team", 4);
+    let credits = g.corp.credits;
+    start(&mut g, Runner);
+    assert_eq!(g.corp.credits, credits + 1);
+    assert_eq!(g.piece(ssl).unwrap().credits, 9);
+    start(&mut g, Corp);
+    assert!(g.trigger_order().contains(&team));
+    assert!(g.trigger_order().contains(&ssl));
+    g.apply(Action::Select(ssl)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.credits, credits + 5);
+    assert_eq!(g.piece(team).unwrap().credits, 8);
+    assert_eq!(g.piece(ssl).unwrap().credits, 6);
+}
+
+#[test]
+fn action_end_and_turn_end_are_distinct_one_time_windows() {
+    let mut g = board();
+    let witch = score(&mut g, "witch_hunt", 5);
+    score(&mut g, "breaking_news", 2);
+    assert_eq!((g.runner.tags, g.bad_pub), (2, 1));
+    let mut g = restore(&g);
+    g.phase = Phase::Action;
+    g.corp.clicks = 0;
+    g.apply(Action::EndTurn).unwrap();
+    assert_eq!(g.runner.tags, 3);
+    assert_eq!(g.piece(witch).unwrap().scored_turn, None);
+    assert_eq!(g.phase, Phase::End);
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.runner.tags, 1);
+    assert_eq!(g.active, Runner);
+    start(&mut g, Corp);
+    g.phase = Phase::End;
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.runner.tags, 1);
+}
+
+#[test]
+fn scored_damage_modifiers_distinguish_a_batch_from_a_single_point() {
+    use trace7_cards::behavior::Damage;
+    let mut g = board();
+    score(&mut g, "the_cleaners", 5);
+    score(&mut g, "sentinel_defense_program", 4);
+    let grip = g.runner.hand.len();
+    g.damage(1, Damage::Meat).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), grip - 2);
+    g.damage(2, Damage::Core).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.hand.len(), grip - 5);
+}
+
+#[test]
+fn a_purge_before_scoring_consumes_the_bonus_for_that_entire_turn() {
+    let mut g = board();
+    g.purge().unwrap();
+    let credits = g.corp.credits;
+    score(&mut g, "cyberdex_sandbox", 4);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.credits, credits);
+    start(&mut g, Runner);
+    g.purge().unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.corp.credits, credits + 4);
+    let mut g = restore(&g);
+    g.purge().unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.corp.credits, credits + 4);
+}
+
+#[test]
+fn house_of_knives_is_once_per_copy_per_run_after_restore() {
+    let mut g = board();
+    let uid = score(&mut g, "house_of_knives", 3);
+    let second = score(&mut g, "house_of_knives", 3);
+    let knife = |uid| Action::Ability { uid, index: 0 };
+    assert!(!g.actions().contains(&knife(uid)));
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Continue).unwrap();
+    let grip = g.runner.hand.len();
+    g.apply(knife(uid)).unwrap();
+    let restored = restore(&g);
+    assert_eq!(restored.runner.hand.len(), grip - 1);
+    assert_eq!(restored.piece(uid).unwrap().agenda, 2);
+    assert!(!restored.requirement_met(
+        restored.piece(uid).unwrap(),
+        trace7_cards::ability::Requirement::OncePerRun
+    ));
+    assert!(restored.requirement_met(
+        restored.piece(second).unwrap(),
+        trace7_cards::ability::Requirement::OncePerRun
+    ));
+}
+
+#[test]
+fn obokata_waits_for_the_full_cost_before_any_points() {
+    use crate::run::{Choice, Window};
+    let mut g = table();
+    g.corp.deck[0].id = id("obokata_protocol").unwrap();
+    g.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..24 {
+        if g.run.as_ref().is_some_and(|r| r.phase == Window::Access) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let steal = Action::Encounter(Choice::Steal);
+    assert!(g.actions().contains(&steal));
+    let mut short = restore(&g);
+    short.runner.hand.truncate(3);
+    assert!(!short.actions().contains(&steal));
+    assert!(short.apply(steal.clone()).is_err());
+    assert_eq!(short.runner.hand.len(), 3);
+    assert_eq!(short.runner.points, 0);
+    g.runner.hand.truncate(4);
+    g.apply(steal).unwrap();
+    assert!(g.runner.hand.is_empty());
+    assert_eq!(g.runner.discard.len(), 4);
+    assert_eq!(g.runner.points, 3);
+    assert!(g.winner.is_none());
+}
+
+#[test]
+fn strengthening_counts_only_rezzed_ice_but_keeps_working_for_later_rezzes() {
+    let mut g = board();
+    let first = install(&mut g, "palisade");
+    let late = install(&mut g, "palisade");
+    g.piece_mut(late).unwrap().rezzed = false;
+    let before = crate::run::strength(&g, first).unwrap();
+    let credits = g.corp.credits;
+    score(&mut g, "superior_cyberwalls", 4);
+    assert_eq!(g.corp.credits, credits + 1);
+    g.piece_mut(late).unwrap().rezzed = true;
+    assert_eq!(crate::run::strength(&g, first), Some(before + 1));
+    assert_eq!(crate::run::strength(&g, late), Some(before + 1));
+    let physical = id("professional_contacts").unwrap();
+    let virtual_card = id("data_folding").unwrap();
+    let old = crate::runner::printed_cost(&g, physical);
+    let virtual_price = crate::runner::printed_cost(&g, virtual_card);
+    score(&mut g, "water_monopoly", 5);
+    assert_eq!(crate::runner::printed_cost(&g, physical), old + 1);
+    assert_eq!(crate::runner::printed_cost(&g, virtual_card), virtual_price);
+}
+
+#[test]
+fn advancement_abilities_share_the_target_check_and_preserve_reboot_restrictions() {
+    for (print, target_count) in [
+        ("astroscript_pilot_program", 2),
+        ("reboot_astroscript_pilot_program", 1),
+        ("remastered_edition", 3),
+    ] {
+        let mut g = board();
+        let uid = score(&mut g, print, 4);
+        let fresh = install(&mut g, "hostile_takeover");
+        g.piece_mut(fresh).unwrap().installed = g.serial;
+        let prior = install(&mut g, "hostile_takeover");
+        let rig = install(&mut g, "data_folding");
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        assert_eq!(g.actions().len(), target_count, "{print}");
+        assert_eq!(
+            g.actions().contains(&Action::Select(fresh)),
+            target_count > 1
+        );
+        assert_eq!(g.actions().contains(&Action::Select(rig)), target_count > 2);
+        g.apply(Action::Select(prior)).unwrap();
+        assert_eq!(g.piece(prior).unwrap().advancement, 1);
+        assert_eq!(g.piece(uid).unwrap().agenda, 0);
+    }
+}
+
+#[test]
+fn paper_trail_resolves_only_after_a_successful_trace() {
+    let mut g = board();
+    let protected = install(&mut g, "data_folding");
+    let target = install(&mut g, "professional_contacts");
+    score(&mut g, "paper_trail", 4);
+    g.apply(Action::Bid(0)).unwrap();
+    let mut stopped = restore(&g);
+    stopped.apply(Action::Bid(6)).unwrap();
+    assert_eq!(stopped.rig.len(), 2);
+    g.apply(Action::Bid(0)).unwrap();
+    assert_eq!(g.rig.len(), 1);
+    assert_eq!(g.rig[0].uid, protected);
+    assert!(g.runner.discard.iter().any(|p| p.uid == target));
+}
+
+#[test]
+fn voluntary_jack_out_and_normal_run_end_have_different_consequences() {
+    let mut g = board();
+    score(&mut g, "ancestral_imager", 3);
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    let defense = install(&mut g, "palisade");
+    g.piece_mut(defense).unwrap().rezzed = false;
+    g.apply(Action::Run("hq".into())).unwrap();
+    let leave = Action::Encounter(crate::run::Choice::JackOut);
+    for _ in 0..32 {
+        if g.actions().contains(&leave) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let mut stopped = restore(&g);
+    let grip = g.runner.hand.len();
+    crate::run::finish(&mut stopped).unwrap();
+    stopped.settle().unwrap();
+    assert_eq!(stopped.runner.hand.len(), grip);
+    g.apply(leave).unwrap();
+    assert_eq!(g.runner.hand.len(), grip - 1);
+}

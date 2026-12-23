@@ -75,6 +75,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ubiquitous_vig",
         &Definition {
+            timing: crate::eligibility::Timing {
+                uses_advancement_at_start: true,
+                ..crate::eligibility::Timing::DEFAULT
+            },
             advanceable: true,
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Apply(|g| {

@@ -1,9 +1,56 @@
+use crate::behavior::Damage;
 use crate::behavior::{Decision, when};
 use crate::bonuses::{Bonuses, Changes, Spend};
 use crate::limits::{TurnLimit, Usage};
+use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "chrome_parlor",
+        &Definition {
+            modifiers: &[Modifier::ProtectCybernetics],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "crash_space",
+        &Definition {
+            bonuses: Bonuses::recurring(2, |purpose| matches!(purpose, Spend::RemoveTag)),
+            prevention: Some(|f| {
+                (f.kind == Damage::Meat).then_some(Prevention::amount(3, PreventionCost::Trash))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bio_modeled_network",
+        &Definition {
+            prevention: Some(|f| {
+                (f.kind == Damage::Net && f.remaining > 1)
+                    .then(|| Prevention::confirm(f.remaining - 1, PreventionCost::Trash))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "biometric_spoofing",
+        &Definition {
+            prevention: Some(|_| Some(Prevention::confirm(2, PreventionCost::Trash))),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "caldera",
+        &Definition {
+            prevention: Some(|f| {
+                (matches!(f.kind, Damage::Net | Damage::Core) && f.funds >= 3).then_some(
+                    Prevention::amount((f.funds / 3) as usize, PreventionCost::Credits(3)),
+                )
+            }),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "akshara_sareen",
         &Definition {
@@ -114,6 +161,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "corporate_defector",
+        &Definition {
+            modifiers: &[Modifier::RevealBasicCorpDraw],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "drug_dealer",
         &Definition {
             triggers: &[
@@ -189,6 +243,31 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::TurnStarted, Effect::Gain(2)),
                 on(Event::TurnStarted, Effect::LoseClick),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "investigative_journalism",
+        &Definition {
+            requires: &[Condition::BadPublicity],
+            abilities: &[action(
+                Cost::ClickAndTrash(4),
+                &[Effect::BadPublicity(1)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("{0} bad publicity", 1))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "john_masanori",
+        &Definition {
+            triggers: &[
+                on(Event::FirstSuccessfulRun, Effect::Draw(1)),
+                on(Event::FirstFailedRun, Effect::Tag(1)),
             ],
             ..Definition::EMPTY
         },
@@ -273,6 +352,40 @@ pub(crate) const CARDS: crate::Definitions = &[
         "synthetic_blood",
         &Definition {
             triggers: &[on(Event::GeneticsDamage, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tech_trader",
+        &Definition {
+            triggers: &[on(Event::PaidTrash, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "wasteland",
+        &Definition {
+            triggers: &[on(Event::FirstTrashedOwn, Effect::Gain(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "temple_of_the_liberated_mind",
+        &Definition {
+            abilities: &[
+                click(&[Effect::Runner(RunnerEffect::Power(1))], |_| Offer {
+                    label: Label::Brief,
+                    ..Offer::new(Key("+1 power"))
+                })
+                .mode("power", 0),
+                action(Cost::Power(1), &[Effect::GainClicks(1)], |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Gain 1 click"))
+                })
+                .requires(Requirement::OwnTurn)
+                .once()
+                .mode("gain-click", 1),
+            ],
             ..Definition::EMPTY
         },
     ),

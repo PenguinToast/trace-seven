@@ -143,12 +143,12 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
             }
         }
     } else {
-        install_runner(g, p, &mut row);
+        install_runner(g, p, &mut row, true);
     }
     row
 }
 
-pub(super) fn install_runner(g: &Game, p: &Piece, row: &mut Value) {
+fn install_runner(g: &Game, p: &Piece, row: &mut Value, direct: bool) {
     let replaces = runner::conflicts(g, p)
         .map(|q| Value::from(q.id.card().title.as_str()))
         .collect::<Vec<_>>();
@@ -156,19 +156,20 @@ pub(super) fn install_runner(g: &Game, p: &Piece, row: &mut Value) {
         row["replaces"] = Value::Array(replaces);
     }
     if p.id.card().kind == Kind::Program {
-        let targets = runner::replacement_options(g, p, &[])
-            .map(|q| Value::from(g.handle(q)))
-            .collect::<Vec<_>>();
-        if !targets.is_empty() {
-            row["programTargets"] = Value::Array(targets);
-            row["programInstall"] = if runner::needs_memory(g, p, &[]) {
-                "required"
-            } else {
-                "optional"
-            }
-            .into();
+        let mut targets = runner::replacement_options(g, p, &[]).peekable();
+        let available = targets.peek().is_some();
+        if runner::needs_memory(g, p, &[]) {
+            row["programInstall"] = "required".into();
+        } else if available {
+            row["programInstall"] = "optional".into();
         }
-        if definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce)) {
+        // An install picked during another effect has its own replacement
+        // step. Only a direct play can name a replacement up front.
+        if direct && available {
+            row["programTargets"] =
+                Value::Array(targets.map(|q| Value::from(g.handle(q))).collect());
+        }
+        if direct && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce)) {
             row["iceHosts"] = Value::Array(
                 g.servers
                     .iter()
@@ -183,7 +184,7 @@ pub(super) fn install_runner(g: &Game, p: &Piece, row: &mut Value) {
 /// definite only if no replacement or credit allocation can change it.
 pub(super) fn pick_install(g: &Game, p: &Piece) -> Value {
     let mut row = select(g, p, "install");
-    install_runner(g, p, &mut row);
+    install_runner(g, p, &mut row, false);
     let cost = runner::cost(g, p);
     if p.id.card().kind == Kind::Program {
         let review = runner::needs_memory(g, p, &[]);
@@ -224,6 +225,11 @@ pub(super) fn answer(yes: bool) -> Value {
 }
 
 pub fn action(g: &Game, a: &Action) -> Value {
+    if let Some(batch) = &g.prevention
+        && g.funding.is_none()
+    {
+        return prevention::action(g, batch, a);
+    }
     let mut row = offer(g, a);
     if g.phase == Phase::Start {
         if *a == Action::Continue && g.can_keep_turn_pass() {
@@ -262,6 +268,7 @@ fn offer(g: &Game, a: &Action) -> Value {
     };
     match a {
         Funding(amount) => funding::offer(g, *amount),
+        Prevent(_) => Value::Null,
         CorpChoice(choice) => corp::choice(g, choice),
         Keep => msg("Keep hand").action("keep"),
         Mulligan => msg("Redraw hand").action("mulligan"),

@@ -23,6 +23,17 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "corporate_hospitality",
+        &Definition {
+            play: &[
+                Effect::Gain(6),
+                Effect::Draw(2),
+                Effect::Corp(CorpEffect::ToHq(crate::orders::Search::Recover)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "mindscaping",
         &Definition {
             triggers: &[when(Event::Played, mindscaping)],

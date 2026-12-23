@@ -3,6 +3,7 @@
 use super::{Choice, INVALID, Pending, choose_run, finish, install, reactions::interrupt};
 use crate::{Action, Game, Kind, Piece, Result, Side, Side::Runner, Uid, effects::Task};
 use serde::{Deserialize, Serialize};
+use trace7_cards::selection::GripInstall;
 
 /// The continuation belongs to the instruction offering the discount.
 /// It must survive the choice and run after any installation triggers.
@@ -27,14 +28,16 @@ pub(super) fn start(g: &mut Game, source: Uid, owner: Side) -> Result<()> {
     Ok(())
 }
 
-fn can_install(g: &Game, p: &Piece) -> bool {
-    hardware_or_program(p)
-        && install::eligible(g, p)
-        && install::cost(g, p) <= crate::pay::install(g, p.id)
+fn can_install(g: &Game, p: &Piece, cards: Option<GripInstall>) -> bool {
+    let eligible = match cards {
+        Some(GripInstall::Resources) => p.id.card().kind == Kind::Resource,
+        Some(GripInstall::Equipment) | None => hardware_or_program(p),
+    };
+    eligible && install::eligible(g, p) && install::cost(g, p) <= crate::pay::install(g, p.id)
 }
 
 pub(crate) fn discount(g: &mut Game, source: Uid, amount: i16) -> Result<()> {
-    offer_install(g, source, amount, AfterInstall::Done)
+    offer_install(g, source, amount, AfterInstall::Done, None)
 }
 
 pub(super) fn offer_install(
@@ -42,15 +45,17 @@ pub(super) fn offer_install(
     source: Uid,
     amount: i16,
     after_install: AfterInstall,
+    cards: Option<GripInstall>,
 ) -> Result<()> {
     g.runner_state.install_discount = amount;
-    if g.runner.hand.iter().any(|p| can_install(g, p)) {
+    if g.runner.hand.iter().any(|p| can_install(g, p, cards)) {
         interrupt(
             g,
             Pending::Discount {
                 source,
                 amount,
                 after_install,
+                cards,
             },
         )?;
     } else {
@@ -77,8 +82,17 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 .flat_map(|s| s.ice.iter().chain(&s.root))
                 .map(pick),
         ),
-        Pending::Discount { .. } => {
-            out.extend(g.runner.hand.iter().filter(|p| can_install(g, p)).map(pick))
+        Pending::Discount { cards, .. } => {
+            out.extend(
+                g.runner
+                    .hand
+                    .iter()
+                    .filter(|p| can_install(g, p, *cards))
+                    .map(pick),
+            );
+            if cards.is_some_and(|rule| rule.optional(g.pool_version)) {
+                out.push(Action::Runner(Choice::Pass));
+            }
         }
         _ => {}
     }
@@ -105,8 +119,18 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         }
         (
             Pending::Discount {
+                cards: Some(rule), ..
+            },
+            Choice::Pass,
+        ) if rule.optional(g.pool_version) => {
+            g.runner_state.install_discount = 0;
+            finish(g)
+        }
+        (
+            Pending::Discount {
                 source,
                 after_install,
+                cards,
                 ..
             },
             Choice::Pick(uid),
@@ -115,7 +139,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 .runner
                 .hand
                 .iter()
-                .position(|p| p.uid == *uid && can_install(g, p))
+                .position(|p| p.uid == *uid && can_install(g, p, cards))
                 .ok_or(INVALID)?;
             if matches!(after_install, AfterInstall::Charge) {
                 g.queue

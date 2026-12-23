@@ -15,6 +15,7 @@ impl Game {
     /// can submit a prefix only if the prompt permits declining the rest.
     pub fn picks_remaining(&self) -> Option<usize> {
         match self.prompt?.effect {
+            Effect::ToGrip(rule) => grip::remaining(self, rule),
             Effect::SelectRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;
                 Some(self.free_ice_targets().take(left).count())
@@ -73,6 +74,10 @@ impl Game {
         let chosen = std::mem::take(&mut self.selected);
         // Free group rezzes waive credits and additional costs. Flip all
         // copies in selection order before observing the first rez.
+        let first = chosen
+            .first()
+            .copied()
+            .filter(|_| !self.runner_state.ice_rezzed);
         for &id in &chosen {
             self.activate(id)?;
         }
@@ -81,7 +86,7 @@ impl Game {
         for seat in [self.active.other(), self.active] {
             for &id in chosen.iter().rev() {
                 if seat == Runner {
-                    runner::notify(self, Event::IceRezzed)?;
+                    runner::ice_rezzed(self, first == Some(id))?;
                 } else if self.piece(id).is_some_and(|p| p.rezzed) {
                     self.rez_triggers(id)?;
                 }
@@ -96,6 +101,89 @@ mod tests {
     use super::*;
     use crate::test_support::{install, restore, table};
     use crate::view::view;
+
+    fn operation(print: &str) -> (Game, Action) {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 3;
+        g.corp.credits = 10;
+        let print = id(print).unwrap();
+        g.corp.hand[0].id = print;
+        let action = Action::Play {
+            uid: g.corp.hand[0].uid,
+            cost: print.card().cost.unwrap_or_default(),
+        };
+        (g, action)
+    }
+
+    fn scored(g: &mut Game, print: &str) -> Uid {
+        let mut agenda = g.corp.deck.pop().unwrap();
+        agenda.id = id(print).unwrap();
+        agenda.faceup = true;
+        let uid = agenda.uid;
+        g.corp.points += agenda.score_points(Corp).unwrap();
+        g.corp.scored.push(agenda);
+        uid
+    }
+
+    #[test]
+    fn original_forfeit_is_a_cost_and_repeats_only_the_surviving_ability() {
+        let (mut g, play) = operation("24_7_news_cycle");
+        g.manual_windows = [false; 2];
+        assert!(!g.actions().contains(&play));
+        let sacrifice = scored(&mut g, "bifrost_array");
+        let survivor = scored(&mut g, "hostile_takeover");
+        g.apply(play).unwrap();
+        assert_eq!(g.picks_remaining(), None);
+        let mut g = restore(&g);
+        let credits = g.corp.credits;
+        g.apply(Action::Select(sacrifice)).unwrap();
+        assert_eq!(g.corp.scored.len(), 1);
+        assert_eq!(g.corp.scored[0].uid, survivor);
+        assert_eq!(g.corp.points, 1);
+        assert_eq!(g.corp.credits, credits + 7);
+        assert!(!g.scored_this_turn);
+    }
+
+    #[test]
+    fn reboot_forfeits_available_cards_and_resumes_a_partial_order_before_repeating() {
+        for n in [0, 2, 4] {
+            let (mut g, play) = operation("reboot_24_7_news_cycle");
+            g.manual_windows = [false; 2];
+            let ids: Vec<_> = (0..n)
+                .map(|i| {
+                    scored(
+                        &mut g,
+                        if i + 1 == n {
+                            "reboot_breaking_news"
+                        } else {
+                            "domestic_sleepers"
+                        },
+                    )
+                })
+                .collect();
+            g.apply(play).unwrap();
+            if n == 2 {
+                assert_eq!(g.picks_remaining(), Some(2));
+                g.apply_picks(ids).unwrap();
+            } else if n == 4 {
+                assert_eq!(g.picks_remaining(), Some(3));
+                assert!(g.apply_picks(ids[..2].to_vec()).is_err());
+                g.apply(Action::Select(ids[0])).unwrap();
+                g = restore(&g);
+                assert_eq!(g.corp.scored.len(), n);
+                assert_eq!(g.picks_remaining(), Some(2));
+                g.apply_picks(ids[1..3].to_vec()).unwrap();
+                assert_eq!(g.corp.scored[0].uid, ids[3]);
+            }
+            assert_eq!(g.corp.removed.len(), n.min(3));
+            assert_eq!(g.corp.scored.len(), usize::from(n == 4));
+            assert_eq!(g.runner.tags, u8::from(n == 4));
+            assert!(!g.scored_this_turn);
+        }
+    }
 
     fn free_rez() -> (Game, [Uid; 3]) {
         let mut g = table();
@@ -171,18 +259,44 @@ mod tests {
     }
 
     #[test]
-    fn mandatory_search_cannot_submit_a_prefix_and_private_copies_stay_distinct() {
+    fn private_stack_selection_restores_the_first_pick_without_advancing_the_stack() {
         let mut g = table();
-        g.active = Corp;
-        g.side = Corp;
-        g.phase = Phase::Action;
-        g.corp.clicks = 3;
-        let print = id("reboot_aggressive_negotiation").unwrap();
-        g.corp.hand[0].id = print;
-        let action = Action::Play {
-            uid: g.corp.hand[0].uid,
+        let print = id("reboot_express_delivery").unwrap();
+        g.runner.hand[0].id = print;
+        let [first, second, outside] = [4, 1, 6].map(|i| g.runner.deck[i].uid);
+        g.runner.deck[4].id = id("corroder").unwrap();
+        g.apply(Action::Play {
+            uid: g.runner.hand[0].uid,
             cost: print.card().cost.unwrap_or_default(),
-        };
+        })
+        .unwrap();
+        assert_eq!(g.picks_remaining(), Some(2));
+        assert_eq!(g.actions().len(), 6);
+        assert!(g.apply_picks(vec![second, outside]).is_err());
+        let random = g.random_index;
+        let hand = g.runner.hand.len();
+        g.apply(Action::Select(first)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.runner.hand.len(), hand);
+        assert_eq!(g.runner.deck[4].uid, first);
+        assert_eq!(g.random_index, random);
+        assert!(!g.actions().contains(&Action::Select(outside)));
+        assert!(!g.actions().contains(&Action::Select(first)));
+        let own = view(&g, Runner, &g.actions());
+        assert_eq!(own["pickProgress"]["picked"][0], g.uid(first));
+        let other = view(&g, Corp, &[]);
+        assert!(other.get("pickProgress").is_none());
+        assert!(!other.to_string().contains("corroder"));
+        g.apply_picks(vec![second]).unwrap();
+        assert_eq!(g.runner.hand.len(), hand + 2);
+        assert_eq!(g.runner.hand[hand].id.name(), "corroder");
+        assert!(g.random_index > random);
+        assert!(g.selected.is_empty());
+    }
+
+    #[test]
+    fn mandatory_search_cannot_submit_a_prefix_and_private_copies_stay_distinct() {
+        let (mut g, action) = operation("reboot_aggressive_negotiation");
         assert!(!g.actions().contains(&action));
         g.scored_this_turn = true;
         g.apply(action).unwrap();

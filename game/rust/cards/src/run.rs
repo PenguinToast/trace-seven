@@ -11,6 +11,7 @@ pub trait BreakTarget {
     fn innermost(&self) -> bool;
     fn marked(&self) -> bool;
     fn protects_host_server(&self) -> bool;
+    fn on_host(&self) -> bool;
     fn broke_other_ice(&self) -> bool;
 }
 

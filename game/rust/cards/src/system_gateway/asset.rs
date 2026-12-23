@@ -8,6 +8,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "clearinghouse",
         &Definition {
             timing: Timing {
+                uses_advancement_at_start: true,
                 threatens_start: Some(|w| w.advancement > 0),
                 ..Timing::DEFAULT
             },

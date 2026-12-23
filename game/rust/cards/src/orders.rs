@@ -4,6 +4,15 @@ use crate::{CorpEffect, Effect, ability::Text};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Kind;
 
+/// Which installed cards can receive a printed advancement effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Placement {
+    Installed,
+    Advanceable,
+    PreviouslyInstalled,
+    AdvanceableIce,
+}
+
 #[derive(Debug)]
 pub enum Rule {
     AdvanceLocal {
@@ -124,6 +133,10 @@ pub struct Quote {
 pub enum Orders {
     DerezWithSource,
     Place(u8),
+    PlaceOn {
+        count: u8,
+        target: Placement,
+    },
     Distribute(u8),
     Recover(i16),
     InstallFrom(Origin),
@@ -159,18 +172,26 @@ pub enum Origin {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Search {
     Archives,
+    Recover,
     OptionalArchives,
     Deck,
     Agenda,
     Reveal,
     Any,
     Unrestricted,
-    Many { count: u8, optional: bool },
+    Many {
+        count: u8,
+        optional: bool,
+        reveal: bool,
+    },
 }
 
 impl Search {
     pub fn from_archives(self) -> bool {
-        matches!(self, Self::Archives | Self::OptionalArchives)
+        matches!(
+            self,
+            Self::Archives | Self::OptionalArchives | Self::Recover
+        )
     }
 
     pub fn optional(self, pool_version: u8) -> bool {

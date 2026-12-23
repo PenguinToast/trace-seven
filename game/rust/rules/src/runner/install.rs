@@ -69,6 +69,13 @@ fn quote(g: &Game, id: PrintId) -> (i16, i16) {
         return ((card.cost.unwrap_or_default() - discount).max(0), 0);
     }
     let mut value = card.cost.unwrap_or_default() - g.runner_state.install_discount;
+    if card.kind == Kind::Resource && !card.has_subtype("virtual") {
+        for modifier in g.corp.scored.iter().flat_map(modifiers) {
+            if let Modifier::PhysicalResourceTax(n) = modifier {
+                value += *n;
+            }
+        }
+    }
     let mut per_breaker = 0;
     if let Some(d) = definition(id) {
         for &m in d.modifiers {
@@ -308,7 +315,12 @@ pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
         (Some(Pending::Host { incoming }), Action::Runner(Choice::Host(_))) => incoming,
         (Some(Pending::Searched { found, .. }), Action::Runner(Choice::Install(true))) => found,
         (
-            Some(Pending::ProgramSearch { .. } | Pending::Grip { .. } | Pending::Discount { .. }),
+            Some(
+                Pending::ProgramSearch { .. }
+                | Pending::HeapProgram { .. }
+                | Pending::Grip { .. }
+                | Pending::Discount { .. },
+            ),
             Action::Runner(Choice::Pick(uid)),
         ) => g.piece(*uid)?,
         (

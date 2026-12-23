@@ -174,6 +174,14 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
             });
         }
     }
+    if let Some(source) = run.source.and_then(|uid| g.piece(uid))
+        && g.matches_trigger(source, Event::OwnRunEnded)
+    {
+        pending.push(Trigger {
+            uid: source.uid,
+            event: RunEvent::Emit(Event::OwnRunEnded),
+        });
+    }
     if income > 0
         && let Some(uid) = run.source
     {
@@ -186,9 +194,7 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
     if run.index > 0 {
         g.accessed_turn = Some(g.serial);
     }
-    if !successful {
-        g.failed_run = Some(g.serial);
-    }
+    let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
     let run = current(g)?;
     run.open(Window::RunEnd);
     run.credits = 0;
@@ -196,6 +202,9 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
     run.weakened = 0;
     run.replace_pending(pending);
     g.side = Side::Runner;
+    if first_failure {
+        crate::runner::notify(g, Event::FirstFailedRun)?;
+    }
     Ok(())
 }
 

@@ -44,6 +44,22 @@ const fn double_bioroid(rows: &'static [Subroutine]) -> Definition {
 const CORE: Subroutine = Damage(Hit::core(1));
 const TAGGED_END: Subroutine = EndIf(|g| g.tags > 0);
 const TRASH_PROGRAM: Subroutine = Trash(TrashTarget::PROGRAM);
+const TRASH_RESOURCE: Subroutine = Trash(TrashTarget::RESOURCE);
+const TRASH_HARDWARE: Subroutine = Trash(TrashTarget::HARDWARE);
+const TRASH_OWN: Subroutine = Trash(TrashTarget::OWN);
+const TRASH_OWN_PROGRAM: Subroutine = Trash(TrashTarget::RUNNER_PROGRAM);
+const STOP: Effect = Effect::Corp(CorpEffect::EndRun);
+const MOVE_INSTALLED: Subroutine = Resolve(&[selection(Selection::Installed { margin: 0 })]);
+const GAIN_AND_END: Subroutine = Resolve(&[Effect::Gain(2), STOP]);
+
+use crate::ice::{Pick as TargetCard, Risk};
+
+const fn zed<const DAMAGE: u8>() -> Subroutine {
+    Dynamic(Risk::Core(DAMAGE), |p| {
+        p.broke_with_clicks()
+            .then_some(Effect::Damage(Core, DAMAGE))
+    })
+}
 
 const fn variable(instruction: Subroutine, label: Text, count: RowCount) -> Definition {
     Definition {
@@ -98,6 +114,13 @@ const fn trace_end<const BASE: i16>() -> Subroutine {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "bailiff",
+        &Definition {
+            triggers: &[on(Event::EachBreak, Effect::Gain(1))],
+            ..printed(&[EndRun])
+        },
+    ),
     ("hunter", &printed(&[trace_tag::<3>()])),
     ("shadow", &armored(&[Gain(2), trace_tag::<3>()])),
     (
@@ -184,6 +207,271 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
     ("heimdall_1_0", &bioroid(&[CORE, EndRun, EndRun])),
     ("viktor_1_0", &bioroid(&[CORE, EndRun])),
+    ("zed_1_0", &bioroid(&[zed::<1>(), zed::<1>()])),
+    (
+        "zed_2_0",
+        &double_bioroid(&[TRASH_HARDWARE, TRASH_HARDWARE, zed::<2>()]),
+    ),
+    ("markus_1_0", &bioroid(&[TRASH_OWN, EndRun])),
+    (
+        "owl",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                prompt: "Program",
+                detail: Some("Top of stack"),
+                purpose: "",
+                destination: crate::selection::Destination::Stack,
+                ..crate::selection::Target::trash(|t| {
+                    t.faceup && t.card.kind == trace7_catalog::Kind::Program
+                })
+            })),
+            ..printed(&[MOVE_INSTALLED])
+        },
+    ),
+    (
+        "sandman",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                prompt: "Return an installed card to the grip",
+                purpose: "",
+                destination: crate::selection::Destination::Grip,
+                ..crate::selection::Target::trash(|_| true)
+            })),
+            ..printed(&[MOVE_INSTALLED; 2])
+        },
+    ),
+    ("fairchild_1_0", &bioroid(&[PayOrTrash(1); 2])),
+    (
+        "fairchild_2_0",
+        &double_bioroid(&[PayOrTrash(2), PayOrTrash(2), CORE]),
+    ),
+    (
+        "fairchild_3_0",
+        &Definition {
+            ice: Some(Ice {
+                break_clicks: 3,
+                break_count: 3,
+                ..ice(&[PayOrTrash(3), PayOrTrash(3), CoreOrEnd])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "crick",
+        &Definition {
+            strength: Some(|p| {
+                if p.server_name() == Some("archives") {
+                    3
+                } else {
+                    0
+                }
+            }),
+            ..printed(&[Install(InstallFrom::Archives)])
+        },
+    ),
+    (
+        "minelayer",
+        &printed(&[Install(InstallFrom::FreeIceFromHq)]),
+    ),
+    (
+        "turing",
+        &Definition {
+            strength: Some(|p| if p.protects_remote() { 3 } else { 0 }),
+            modifiers: &[Modifier::NoAiBreak(0)],
+            ..printed(&[Dynamic(Risk::EndUnless, |_| {
+                Some(Effect::SpendOr {
+                    clicks: 3,
+                    penalty: Penalty::EndRun,
+                })
+            })])
+        },
+    ),
+    (
+        "tsurugi",
+        &printed(&[
+            CorpPayToContinue(1),
+            Damage(Hit::net(1)),
+            Damage(Hit::net(1)),
+            Damage(Hit::net(1)),
+        ]),
+    ),
+    (
+        "whirlpool",
+        &printed(&[Resolve(&[Effect::PreventJackOut, Effect::TrashSelf])]),
+    ),
+    (
+        "tyrant",
+        &Definition {
+            advanceable: true,
+            modifiers: &[Modifier::AdvanceRezzedOnly],
+            ..repeated_end(|p| p.advancement() as usize)
+        },
+    ),
+    (
+        "woodcutter",
+        &Definition {
+            advanceable: true,
+            modifiers: &[Modifier::AdvanceRezzedOnly],
+            ..variable(
+                Damage(Hit::net(1)),
+                Key("Do 1 net damage"),
+                RowCount::Before(|p| p.advancement() as usize),
+            )
+        },
+    ),
+    ("tribunal", &printed(&[TRASH_OWN; 3])),
+    (
+        "machicolation_a",
+        &printed(&[
+            TRASH_PROGRAM,
+            TRASH_PROGRAM,
+            TRASH_HARDWARE,
+            Resolve(&[Effect::Corp(CorpEffect::LoseRunnerCredits(3)), STOP]),
+        ]),
+    ),
+    (
+        "machicolation_b",
+        &printed(&[
+            TRASH_RESOURCE,
+            TRASH_RESOURCE,
+            Damage(Hit::net(1)),
+            Resolve(&[Effect::LoseClicks(Side::Runner, 1), STOP]),
+        ]),
+    ),
+    (
+        "weir",
+        &printed(&[
+            LoseClicks(1),
+            Resolve(&[Effect::IcePick(TargetCard::TrashGrip)]),
+        ]),
+    ),
+    (
+        "hailstorm",
+        &printed(&[Resolve(&[Effect::IcePick(TargetCard::RemoveHeap)]), EndRun]),
+    ),
+    (
+        "tapestry",
+        &printed(&[
+            LoseClicks(1),
+            Resolve(&[Effect::OptionalDraw(1)]),
+            Resolve(&[Effect::IcePick(TargetCard::TopFromHq)]),
+        ]),
+    ),
+    (
+        "lab_dog",
+        &printed(&[Trash(TrashTarget {
+            chooser: Side::Runner,
+            trash_source: true,
+            ..TrashTarget::HARDWARE
+        })]),
+    ),
+    (
+        "swordsman",
+        &Definition {
+            modifiers: &[Modifier::NoAiBreak(0)],
+            ..printed(&[
+                Trash(TrashTarget {
+                    target: crate::ice::TrashTarget::AiProgram,
+                    ..TrashTarget::PROGRAM
+                }),
+                Damage(Hit::net(1)),
+            ])
+        },
+    ),
+    (
+        "conundrum",
+        &Definition {
+            strength: Some(|p| if p.installed_subtype("ai") > 0 { 3 } else { 0 }),
+            ..printed(&[TRASH_OWN_PROGRAM, LoseClicks(1), EndRun])
+        },
+    ),
+    (
+        "bulwark",
+        &Definition {
+            triggers: &[
+                on(Event::Rezzed, Effect::BadPublicity(1)),
+                when(Event::Encountered, |_| {
+                    Decision::Apply(|g| {
+                        if g.count(Count::InstalledRunnerSubtype("ai")) > 0 {
+                            g.gain(Side::Corp, 2)?;
+                        }
+                        Ok(())
+                    })
+                }),
+            ],
+            ..printed(&[TRASH_OWN_PROGRAM, GAIN_AND_END, GAIN_AND_END])
+        },
+    ),
+    (
+        "universal_connectivity_fee",
+        &Definition {
+            triggers: &[when(Event::Subroutine, |_| {
+                Decision::Apply(|g| {
+                    let tagged = g.context().stats.tags > 0;
+                    let amount = if tagged {
+                        g.context().stats.runner_credits
+                    } else {
+                        1
+                    };
+                    g.lose_credits(Side::Runner, amount);
+                    if tagged {
+                        g.trash_source()?;
+                    }
+                    Ok(())
+                })
+            })],
+            ..printed(&[OnFire(Risk::Credits)])
+        },
+    ),
+    (
+        "hydra",
+        &printed(&[
+            Dynamic(Risk::DamageOrTag(3), |p| {
+                Some(if p.tagged() {
+                    Effect::Damage(Net, 3)
+                } else {
+                    Effect::Tag(1)
+                })
+            }),
+            Dynamic(Risk::CreditsOrTag, |p| {
+                Some(if p.tagged() {
+                    Effect::Gain(5)
+                } else {
+                    Effect::Tag(1)
+                })
+            }),
+            Dynamic(Risk::EndOrTag, |p| {
+                Some(if p.tagged() { STOP } else { Effect::Tag(1) })
+            }),
+        ]),
+    ),
+    (
+        "mausolus",
+        &Definition {
+            advanceable: true,
+            triggers: &[when(Event::Subroutine, |_| {
+                Decision::Apply(|g| {
+                    if g.context().advancement >= 3 {
+                        g.queue(&[Effect::Tag(1), STOP])
+                    } else {
+                        g.tag(1)
+                    }
+                })
+            })],
+            ..printed(&[
+                Dynamic(Risk::None, |p| {
+                    Some(Effect::Gain(if p.advancement() >= 3 { 3 } else { 1 }))
+                }),
+                Dynamic(Risk::Damage(1), |p| {
+                    Some(Effect::Damage(
+                        Net,
+                        if p.advancement() >= 3 { 3 } else { 1 },
+                    ))
+                }),
+                OnFire(Risk::ConditionalEndAndTag),
+            ])
+        },
+    ),
     ("rototurret", &printed(&[TRASH_PROGRAM, EndRun])),
     ("neural_katana", &printed(&[Damage(Hit::net(3))])),
     ("wall_of_thorns", &printed(&[Damage(Hit::net(2)), EndRun])),
@@ -453,7 +741,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "next_opal",
         &variable(
-            OptionalInstall(InstallFrom::Hq),
+            Install(InstallFrom::Hq),
             Key("You may install 1 card from HQ."),
             RowCount::Before(|p| p.rezzed_subtype("next") as usize),
         ),

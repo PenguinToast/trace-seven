@@ -119,7 +119,7 @@ impl Game {
                     .flat_map(|s| s.root.iter().chain(&s.ice))
                     .filter(|p| p.rezzed),
             )
-            .chain(&self.corp.scored)
+            .chain(self.corp_scored_observers())
             .filter(|p| self.matches_trigger(p, Event::TurnStarted))
     }
 
@@ -128,14 +128,22 @@ impl Game {
         self.order_triggers(Event::TurnStarted, sources, Vec::new())
     }
 
-    // Active stolen cards still belong to the Corp. Match them now but
-    // let the active Runner finish their own reactions before ordering.
-    pub(super) fn queue_stolen_triggers(&mut self, event: Event) {
+    fn corp_scored_observers(&self) -> impl Iterator<Item = &Piece> {
+        self.corp.scored.iter().chain(
+            self.runner
+                .scored
+                .iter()
+                .filter(|p| p.score_active(Side::Runner)),
+        )
+    }
+
+    // Capture all Corp-controlled observers together, wherever the agenda
+    // was scored. They are ordered only after the active Runner has resolved.
+    pub(super) fn queue_corp_observers(&mut self) {
+        let event = Event::OpponentTurnStarted;
         let sources: Vec<_> = self
-            .runner
-            .scored
-            .iter()
-            .filter(|p| p.score_active(Side::Runner) && self.matches_trigger(p, event))
+            .corp_scored_observers()
+            .filter(|p| self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
         if !sources.is_empty() {

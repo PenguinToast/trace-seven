@@ -1,7 +1,8 @@
 //! Adjust the public score as soon as a card joins the score area or
 //! its agenda counters change, before later reactions can resolve.
 use crate::{Game, Piece, Result, Side, definition};
-use trace7_cards::behavior::{ScoreEntry, Scoring};
+use trace7_cards::behavior::{Damage, ScoreEntry, Scoring};
+use trace7_cards::{Event, Modifier};
 
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,68 @@ impl Piece {
 }
 
 impl Game {
+    pub(crate) fn extra_damage(&self, kind: Damage) -> usize {
+        if kind != Damage::Meat {
+            return 0;
+        }
+        self.corp
+            .scored
+            .iter()
+            .filter_map(|p| definition(p.id))
+            .flat_map(|d| d.modifiers)
+            .filter_map(|m| match m {
+                Modifier::MeatDamageBonus(n) => Some(usize::from(*n)),
+                _ => None,
+            })
+            .sum()
+    }
+
+    pub(crate) fn after_damage(&mut self, kind: Damage) -> Result<()> {
+        if kind == Damage::Core {
+            self.scored_reactions(Event::CoreDamageSuffered, false)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn scored_reactions(&mut self, event: Event, this_turn: bool) -> Result<()> {
+        let sources = self
+            .corp
+            .scored
+            .iter()
+            .filter(|p| !this_turn || p.scored_turn == Some(self.serial))
+            .filter(|p| self.matches_trigger(p, event))
+            .map(|p| p.uid)
+            .collect();
+        self.order_triggers(event, sources, Vec::new())
+    }
+
+    pub(crate) fn forfeit(&mut self, uid: crate::Uid) -> Result<()> {
+        self.forfeit_group(&[uid])
+    }
+
+    /// Check every physical copy before moving any of them. Reactions see
+    /// the updated score and the whole group already removed from play.
+    pub(crate) fn forfeit_group(&mut self, uids: &[crate::Uid]) -> Result<()> {
+        let Some(&first) = uids.first() else {
+            return Ok(());
+        };
+        let side = self.score_owner(first).ok_or("Missing forfeited card")?;
+        for (i, &uid) in uids.iter().enumerate() {
+            if self.score_owner(uid) != Some(side) || uids[..i].contains(&uid) {
+                return Err("Invalid forfeiture");
+            }
+        }
+        for &uid in uids {
+            let mut p = self.take_scored(side, uid)?;
+            p.faceup = true;
+            self.player_mut(p.id.card().side).removed.push(p);
+        }
+        for &uid in uids.iter().rev() {
+            self.trigger(uid, crate::Event::Forfeited)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn score_owner(&self, uid: crate::Uid) -> Option<Side> {
         [Side::Corp, Side::Runner]
             .into_iter()
@@ -61,9 +124,11 @@ impl Game {
         owner.points -= p.score_points(side).ok_or("Missing score value")?;
         p.score_value = None;
         p.scored_advancement = 0;
+        p.scored_turn = None;
         p.agenda = 0;
         p.credits = 0;
         p.power = 0;
+        p.power_spent = false;
         p.clear_advancement();
         p.used = None;
         p.rezzed = false;

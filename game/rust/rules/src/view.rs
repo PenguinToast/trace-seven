@@ -9,6 +9,7 @@ mod encounter;
 mod funding;
 mod message;
 mod pending;
+mod prevention;
 #[cfg(test)]
 mod tests;
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Side, Uid, card, definition, run, runner};
@@ -120,6 +121,9 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     {
         v["runSource"] = json!({"id":p.id.name(),"uid":g.handle(p)});
     }
+    if let Some(batch) = &g.prevention {
+        v["incomingDamage"] = prevention::incoming(g, seat, batch);
+    }
     pending::reaction(g, seat, &mut v);
     if g.winner.is_none() {
         let turns = g.kept_turns(seat);
@@ -138,6 +142,8 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     } else if seat == g.side {
         if let Some(pending) = &g.funding {
             funding::prompt(g, pending, &mut v);
+        } else if let Some(batch) = &g.prevention {
+            prevention::prompt(&b, batch, &mut v);
         } else {
             b.decision(&mut v);
         }

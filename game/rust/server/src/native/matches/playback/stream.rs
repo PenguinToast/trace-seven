@@ -102,6 +102,7 @@ impl<'a> Stream<'a> {
             rev,
             at,
             label,
+            message,
             view,
             kind,
             by,
@@ -136,7 +137,7 @@ impl<'a> Stream<'a> {
         {
             group.movement(actor)
         } else {
-            playback_move(actor, self.selected, &kind, &label)
+            playback_move(actor, self.selected, &kind, &label, message)
         };
         seat(&view["decision"])?;
         self.position(Position {

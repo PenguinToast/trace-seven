@@ -1,8 +1,26 @@
 use crate::behavior::{Count, Decision, when};
+use crate::selection::ToGrip;
 use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     ("reboot_build_script", &super::refill::<2, 2>()),
+    (
+        "reboot_express_delivery",
+        &Definition {
+            play: &[Effect::ToGrip(ToGrip::Top { count: 6, max: 2 })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_uninstall",
+        &Definition {
+            play: &[Effect::ToGrip(ToGrip::Installed {
+                max: 2,
+                optional: true,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "reboot_day_job",
         &Definition {

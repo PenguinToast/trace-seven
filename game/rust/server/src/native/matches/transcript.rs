@@ -41,7 +41,11 @@ pub(super) fn lines(
     let discarded = before.discarded;
     match kind {
         "credit" => log.push(format!("{player} gains 1 credit")),
-        "draw" => log.push(draw(player, before.drawn[actor as usize].max(1))),
+        "draw" => {
+            if before.drawn[actor as usize] > 0 {
+                log.push(draw(player, before.drawn[actor as usize]));
+            }
+        }
         "keep" => log.push(format!("{player} keeps their hand")),
         "mulligan" => {
             log.push(format!("{player} takes a mulligan"));
@@ -158,11 +162,10 @@ mod tests {
                 })
                 .unwrap_or(0);
             let kind = menu[pick]["kind"].as_str().unwrap();
+            game.begin_recording();
             game.apply(actor, game.revision(), pick).unwrap();
-            let boards = SIDES.map(|viewer| board::view(&game, viewer));
-            let events = Events::capture(&game, actor, kind, Some(&previous), &boards);
-            // Replay has no menu or prior boards. An independently restored
-            // decision must retain the original disclosure and log offsets.
+            // Recreate visibility from the authenticated game, with only
+            // the unobservable activity of this resolution recorded alongside it.
             let binding = Binding {
                 key: &[1; 32],
                 id: "rd",
@@ -170,8 +173,15 @@ mod tests {
                 formats: ["starter"; 2],
                 step: game.revision() as u32,
             };
-            let (_, frame) = binding.save_step(&game, &events, None).unwrap();
-            let (restored, events) = binding.read_step::<Events>(&frame).unwrap();
+            let (_, frame) = binding
+                .save_step(&game, game.trusted_game().activity(), None)
+                .unwrap();
+            let (restored, activity) = binding
+                .read_step::<trace7_live::manual::Activity>(&frame)
+                .unwrap();
+            let boards = SIDES.map(|seat| board::view(&restored, seat));
+            let events =
+                Events::derive(&restored, actor, kind, Some(&previous), &boards, &activity);
             let mut next = SIDES.map(|viewer| board::view(&restored, viewer));
             for viewer in SIDES {
                 let i = viewer as usize;

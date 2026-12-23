@@ -157,12 +157,26 @@ pub(super) fn access(g: &mut Game, source: Uid, cost: u8) -> Result<()> {
     Ok(())
 }
 
+fn eligible_program(g: &Game, p: &Piece) -> bool {
+    p.id.card().kind == Kind::Program
+        && install::eligible(g, p)
+        && install::cost(g, p) <= pay::install(g, p.id)
+}
+
 pub fn programs(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.runner.deck.iter().filter(|p| {
-        p.id.card().kind == Kind::Program
-            && install::eligible(g, p)
-            && install::cost(g, p) <= pay::install(g, p.id)
-    })
+    g.runner.deck.iter().filter(|p| eligible_program(g, p))
+}
+
+pub(crate) fn heap_programs(g: &Game) -> impl Iterator<Item = &Piece> {
+    g.runner.discard.iter().filter(|p| eligible_program(g, p))
+}
+
+pub(super) fn install_from_heap(g: &mut Game, source: Uid) -> Result<()> {
+    // Costs and their reactions may have changed the public candidate pool.
+    if heap_programs(g).next().is_none() {
+        return Ok(());
+    }
+    interrupt(g, Pending::HeapProgram { source })
 }
 
 pub(super) fn search(g: &mut Game, source: Uid) -> Result<()> {
@@ -173,6 +187,7 @@ pub(super) fn search(g: &mut Game, source: Uid) -> Result<()> {
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     let pick = |p: &Piece| Action::Runner(Choice::Pick(p.uid));
     match pending {
+        Pending::HeapProgram { .. } => out.extend(heap_programs(g).map(pick)),
         Pending::ProgramSearch { .. } => {
             let mut eligible = programs(g).collect::<Vec<_>>();
             eligible.sort_by_key(|p| p.id.name());
@@ -205,6 +220,14 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
 
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
+        (Pending::HeapProgram { .. }, Choice::Pick(uid)) => {
+            if !heap_programs(g).any(|p| p.uid == *uid) {
+                return Err(INVALID);
+            }
+            let piece = g.take(*uid)?;
+            g.runner_state.heap_install = Some(*uid);
+            install::begin(g, piece)
+        }
         (Pending::ProgramSearch { .. }, Choice::Pick(uid)) => {
             // Set aside the selected program and shuffle before determining
             // installation costs or running any install/draw triggers.
@@ -231,10 +254,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::AccessPower { source, cost }, Choice::Confirm(yes)) => {
             if *yes {
                 let p = g.piece_mut(source).ok_or(INVALID)?;
-                if p.power < i16::from(cost) {
-                    return Err(INVALID);
-                }
-                p.power -= i16::from(cost);
+                p.spend_power(cost)?;
                 run::extra_access(g, 1)?;
             }
             finish(g)

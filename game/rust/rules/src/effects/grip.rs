@@ -1,0 +1,155 @@
+//! Runner selections returning physical cards to the grip. Only expose
+//! sorted copies when looking at the stack, never their positions.
+use super::*;
+use cards::selection::ToGrip::{self, *};
+
+fn candidates(g: &Game, rule: ToGrip) -> impl Iterator<Item = &Piece> {
+    let cards = match rule {
+        Heap { .. } => &g.runner.discard,
+        Installed { .. } => &g.rig,
+        Top { .. } | Breaker => &g.runner.deck,
+    };
+    let limit = if let Top { count, .. } = rule {
+        usize::from(count)
+    } else {
+        cards.len()
+    };
+    cards.iter().take(limit).filter(move |p| {
+        !g.selected.contains(&p.uid)
+            && match rule {
+                Heap {
+                    first_virus: Some(first),
+                } => p.uid != first && p.id.card().has_subtype("virus"),
+                Installed { .. } => {
+                    p.faceup && matches!(p.id.card().kind, Kind::Program | Kind::Hardware)
+                }
+                Breaker => {
+                    p.id.card().kind == Kind::Program && p.id.card().has_subtype("icebreaker")
+                }
+                Top { .. } | Heap { first_virus: None } => true,
+            }
+    })
+}
+
+pub(super) fn remaining(g: &Game, rule: ToGrip) -> Option<usize> {
+    let (max, _) = rule.group()?;
+    let left = max.checked_sub(g.selected.len())?;
+    Some(candidates(g, rule).take(left).count())
+}
+
+pub(super) fn options(g: &Game, rule: ToGrip, out: &mut Vec<Action>) {
+    let mut cards: Vec<_> = candidates(g, rule).collect();
+    if matches!(rule, Top { .. } | Breaker) {
+        cards.sort_by_key(|p| p.id.name());
+    }
+    out.extend(cards.into_iter().map(|p| Action::Select(p.uid)));
+    if rule.optional() {
+        out.push(Action::Answer(false));
+    }
+}
+
+pub(super) fn begin(g: &mut Game, source: Uid, rule: ToGrip) -> Result<()> {
+    if candidates(g, rule).next().is_some() {
+        g.ask(Runner, Runner, source, Effect::ToGrip(rule))
+    } else {
+        // "No cards" is still a completed search or recovery.
+        finish(g, source, rule)
+    }
+}
+
+pub(super) fn resolve(g: &mut Game, source: Uid, rule: ToGrip, action: Action) -> Result<()> {
+    let selected = match action {
+        Action::Select(uid) if candidates(g, rule).any(|p| p.uid == uid) => uid,
+        Action::Answer(false) if rule.optional() => return finish(g, source, rule),
+        _ => return Err("Invalid card for the grip"),
+    };
+    if rule == (Heap { first_virus: None })
+        && g.piece(selected)
+            .is_some_and(|p| p.id.card().has_subtype("virus"))
+    {
+        return begin(
+            g,
+            source,
+            Heap {
+                first_virus: Some(selected),
+            },
+        );
+    }
+    g.selected.push(selected);
+    if remaining(g, rule).is_some_and(|n| n > 0) {
+        return begin(g, source, rule);
+    }
+    finish(g, source, rule)
+}
+
+fn add(g: &mut Game, mut p: Piece) {
+    p.faceup = false;
+    g.rotate(&mut p);
+    g.runner.hand.push(p);
+}
+
+fn finish(g: &mut Game, source: Uid, rule: ToGrip) -> Result<()> {
+    if matches!(rule, Installed { .. }) {
+        return g.return_selected(Runner, source);
+    }
+    if let Heap {
+        first_virus: Some(first),
+    } = rule
+    {
+        if !g
+            .runner
+            .discard
+            .iter()
+            .any(|p| p.uid == first && p.id.card().has_subtype("virus"))
+        {
+            return Err("Missing first virus");
+        }
+        let p = g.take(first)?;
+        add(g, p);
+    }
+    let chosen = std::mem::take(&mut g.selected);
+    if rule == Breaker {
+        let found = chosen.first().map(|&uid| g.take(uid)).transpose()?;
+        if let Some(p) = &found {
+            g.revealed.push(p.id);
+        }
+        g.shuffle(Runner);
+        if let Some(p) = found {
+            add(g, p);
+        }
+    } else {
+        for uid in chosen {
+            let p = g.take(uid)?;
+            add(g, p);
+        }
+        if matches!(rule, Top { .. }) {
+            g.shuffle(Runner);
+        }
+    }
+    Ok(())
+}
+
+impl Game {
+    /// The selected child must leave before any of its hosts. Defer each
+    /// uninstall so triggered effects can resolve before the next one.
+    pub(crate) fn return_selected(&mut self, owner: Side, source: Uid) -> Result<()> {
+        let mut picked = std::mem::take(&mut self.selected);
+        if let [host, child] = picked.as_slice() {
+            let mut current = *child;
+            for _ in 0..self.rig.len() {
+                let Some(parent) = self.piece(current).and_then(|p| p.host) else {
+                    break;
+                };
+                if parent == *host {
+                    picked.swap(0, 1);
+                    break;
+                }
+                current = parent;
+            }
+        }
+        for uid in picked.into_iter().rev() {
+            self.enqueue(owner, source, None, &[Effect::ReturnInstalled(uid)]);
+        }
+        Ok(())
+    }
+}

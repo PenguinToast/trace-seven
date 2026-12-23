@@ -1,6 +1,101 @@
+use crate::ice::{Trash, TrashTarget};
 use crate::shared::prelude::*;
 
+const fn trash_once(target: Trash) -> Subroutine {
+    Subroutine::Trash(Trash {
+        once: true,
+        ..target
+    })
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "attini",
+        &Definition {
+            modifiers: &[Modifier::BlocksSubSpending { threat: 3 }],
+            ice: Some(ice(&[Subroutine::PayOr {
+                credits: 2,
+                penalty: crate::ice::Penalty::NetDamage(1),
+            }; 3])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "jaguarundi",
+        &Definition {
+            triggers: &[crate::behavior::when(Event::Encountered, |ctx| {
+                use crate::behavior::Decision;
+                if ctx.stats.threat < 4 {
+                    return Decision::Done;
+                }
+                Decision::Apply(|g| {
+                    g.queue(&[Effect::SpendOr {
+                        clicks: 1,
+                        penalty: crate::ice::Penalty::Tag,
+                    }])
+                })
+            })],
+            ice: Some(ice(&[
+                Subroutine::Tag(1),
+                Subroutine::Damage(crate::ice::Hit {
+                    minimum_tags: 1,
+                    ..crate::ice::Hit::core(1)
+                }),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hammer",
+        &Definition {
+            modifiers: &[Modifier::LimitExceptSubtype {
+                limit: 1,
+                subtype: "killer",
+            }],
+            ice: Some(ice(&[
+                Subroutine::Tag(1),
+                Subroutine::Trash(Trash {
+                    target: TrashTarget::ResourceOrHardware,
+                    ..Trash::INSTALLED
+                }),
+                Subroutine::Trash(Trash {
+                    target: TrashTarget::NonSpecialistProgram,
+                    ..Trash::INSTALLED
+                }),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sorocaban_blade",
+        &Definition {
+            ice: Some(ice(&[
+                trash_once(Trash::RESOURCE),
+                trash_once(Trash::HARDWARE),
+                trash_once(Trash::PROGRAM),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "logjam",
+        &Definition {
+            advanceable: true,
+            strength: Some(|p| p.advancement()),
+            triggers: &[crate::behavior::when(Event::Rezzed, |_| {
+                crate::behavior::Decision::Apply(|g| {
+                    let count = g.count(crate::behavior::Count::FaceupArchiveTypes) as u8;
+                    g.queue(&[Effect::AddAdvancement(1 + count)])
+                })
+            })],
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[Effect::Gain(2), Effect::Corp(CorpEffect::EndRun)]),
+                Subroutine::EndRun,
+                Subroutine::EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "phoneutria",
         &Definition {

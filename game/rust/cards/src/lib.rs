@@ -15,6 +15,7 @@ pub mod ice;
 pub mod limits;
 pub mod modes;
 pub mod orders;
+pub mod prevention;
 pub mod reactions;
 mod reboot;
 mod registry;
@@ -85,11 +86,13 @@ pub struct Definition {
     pub amount: Option<&'static orders::Amount>,
     pub requirement: Option<fn(behavior::Stats) -> i16>,
     pub bonuses: bonuses::Bonuses,
+    pub prevention: Option<prevention::Rule>,
     pub strength: Option<fn(&dyn ice::Strength) -> i16>,
     pub scoring: Option<&'static behavior::Scoring>,
     /// Printed credit cost to steal this agenda, including a winning steal.
     pub steal_fee: i16,
     pub steal_clicks: u8,
+    pub steal_net: u8,
     /// Paid after credits and before the card becomes active.
     pub pay_extra: &'static [Effect],
     pub extra_play_clicks: u8,
@@ -103,10 +106,21 @@ pub struct Definition {
     pub trace: Option<&'static trace::Trace>,
     pub breaker: Option<Breaker>,
     pub breaker_target: Option<run::Restriction>,
+    pub alternate_break: Option<ice::Alternate>,
     pub advanceable: bool,
 }
 
 impl Definition {
+    /// Printed permission to advance a non-agenda can depend on its rez state.
+    pub fn advanceable(&self, rezzed: bool) -> bool {
+        let incompatible = if rezzed {
+            Modifier::AdvanceUnrezzedOnly
+        } else {
+            Modifier::AdvanceRezzedOnly
+        };
+        self.advanceable && !self.modifiers.contains(&incompatible)
+    }
+
     pub const EMPTY: Self = Self {
         prompt_alias: None,
         identity_caption: None,
@@ -121,10 +135,12 @@ impl Definition {
         amount: None,
         requirement: None,
         bonuses: bonuses::Bonuses::NONE,
+        prevention: None,
         strength: None,
         scoring: None,
         steal_fee: 0,
         steal_clicks: 0,
+        steal_net: 0,
         pay_extra: &[],
         extra_play_clicks: 0,
         play: &[],
@@ -137,6 +153,7 @@ impl Definition {
         trace: None,
         breaker: None,
         breaker_target: None,
+        alternate_break: None,
         advanceable: false,
     };
 }
@@ -149,10 +166,12 @@ pub fn steal_fee(id: PrintId) -> i16 {
 /// with no useful targets can still be played, subject to a warning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Condition {
+    BadPublicity,
     AccessedLastTurn,
     ResourceInstalledLastTurn,
     ScoredThisTurn,
-    StoleLastTurn,
+    CanForfeit,
+    StoleLastTurn(&'static str),
     AllCentrals,
     FirstAction,
     OtherCardInHq,
@@ -195,6 +214,7 @@ pub enum Event {
     RunnerCreditAction,
     GeneticsDamage,
     TrashedFromRig,
+    PaidTrash,
     OpponentTurnStarted,
     FirstRunStarted,
     FirstInterference,
@@ -204,18 +224,25 @@ pub enum Event {
     InstallationTurnEnded,
     FirstCore,
     FirstGripOrStackTrash,
+    FirstTrashedOwn,
+    FirstEventPlayed,
+    FirstEventTrashed,
+    FirstCorpCardTrashedByRunner,
+    InstalledProgramTrashed,
     FirstFullBreak,
     FirstRdRun,
     RdBreach,
     RdMultiAccess,
     ArchivesFlipped,
     FirstSuccessfulRun,
+    FirstFailedRun,
     TurnEndsWithEqualHands,
     PassedIce,
     Subroutine,
     PassedWithoutDecoder,
     AgendaScored,
     IceRezzed,
+    FirstIceRezzed,
     /// A rezzed root card's own server is being attacked.
     ApproachIce,
     RunStarted,
@@ -229,8 +256,14 @@ pub enum Event {
     SuccessfulRun,
     /// A run's source can react even after leaving play to pay its cost.
     OwnRunSuccessful,
+    OwnRunEnded,
     SuccessfulCentral,
     DiscardEnded,
+    ScoredTurnEnded,
+    JackedOut,
+    JackOutAttempt,
+    ScoredActionPhaseEnded,
+    CoreDamageSuffered,
     Forfeited,
     SuccessfulRdEnded,
     AccessedInstalled,
@@ -241,7 +274,10 @@ pub enum Event {
     Encountered,
     EncounterEndedAfterBreak,
     Break,
+    EachBreak,
+    EachPrintedBreak,
     FirstProgramInstalled,
+    HeapProgramInstalled,
     VirusInstalled,
     FirstAccessTrash,
     GripOrDeckTrash,
@@ -325,9 +361,13 @@ impl Definition {
 pub enum Modifier {
     TraceStrengthHere(i16),
     IceStrengthHere(i16),
+    StealTaxPerAdvancement(i16),
+    IceStrengthOf(&'static str, i16),
+    PhysicalResourceTax(i16),
     IgnoreFirstTraceLink,
     IncomePerTraceCredits(i16),
     IceRezDiscountPerAgendaCounter(i16),
+    MeatDamageBonus(u8),
     RequirementPerScoredCopy(i16),
     MaxRunnerHand(i16),
     InstalledTrashCost(i16),
@@ -372,18 +412,22 @@ pub enum Modifier {
     RunEventPumpDiscount(i16),
     EventDiscount(i16),
     MaxHand(i16),
+    ProtectCybernetics,
     Link(i16),
     BasicDraw(u8),
     RepeatGenetics,
     StealTax(i16),
     FirstDoubleDiscount,
+    RevealBasicCorpDraw,
     AdvanceUnrezzedOnly,
+    AdvanceRezzedOnly,
     FirstHardwareOrProgramDiscount(i16),
     MemoryPerPoint,
     HandPerPoint,
     Memory(i16),
     FirstBreachHq(u8),
     IceRezTax(i16),
+    FirstIceRezTax(i16),
     IceSubtypeRezTax(Class, i16),
     RemoveOnUninstall,
     ExtraBreach(Target, u8),
@@ -395,6 +439,18 @@ pub enum Modifier {
     HostIce,
     BreakWithCredits(i16),
     LimitHqBreaks(u8),
+    LimitPrintedBreaks {
+        limit: u8,
+        advancement: u8,
+    },
+    LimitExceptSubtype {
+        limit: u8,
+        subtype: &'static str,
+    },
+    NoAiBreak(u8),
+    BlocksSubSpending {
+        threat: i16,
+    },
     AgendaPerExcess(i16),
     CannotScoreOnInstallTurn,
     OnlyFracter,
@@ -443,6 +499,7 @@ mod tests {
                     || !d.modifiers.is_empty()
                     || d.bonuses.changes.is_some()
                     || d.bonuses.recurring.is_some()
+                    || d.prevention.is_some()
                     || d.advanceable
                     || d.ice.is_some()
                     || d.breaker.is_some(),

@@ -6,7 +6,7 @@ mod stream;
 mod tape;
 pub(super) use stream::Stream;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use trace7_live::manual::{PrintId, Side, TriggerPlan};
@@ -16,13 +16,14 @@ pub(super) struct Step {
     pub rev: i32,
     pub at: u64,
     pub label: String,
+    pub message: Option<Value>,
     pub view: Value,
     pub kind: String,
     pub by: Option<Side>,
     pub group: Option<Group>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 struct CardRef {
     id: PrintId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -33,11 +34,21 @@ struct CardRef {
 
 /// An ordered list of authenticated public references from the acting
 /// seat's *previous* board. Cards may already be gone in the new position.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone)]
 pub(super) struct Group {
     targets: Vec<CardRef>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    credits: Option<u32>,
+    action: GroupAction,
+}
+
+#[derive(Clone)]
+enum GroupAction {
+    Collect(u32),
+    Order,
+    Select {
+        verb: String,
+        source: Option<CardRef>,
+        purpose: Option<String>,
+    },
 }
 
 impl Group {
@@ -45,6 +56,41 @@ impl Group {
         view: &Value,
         offers: impl Iterator<Item = Value>,
         plan: TriggerPlan,
+    ) -> Result<Self, &'static str> {
+        let action = match plan {
+            TriggerPlan::Collect => GroupAction::Collect(0),
+            TriggerPlan::Order => GroupAction::Order,
+        };
+        Self::from_offers(view, offers, action)
+    }
+
+    pub(super) fn selection(
+        view: &Value,
+        offers: impl Iterator<Item = Value>,
+    ) -> Result<Self, &'static str> {
+        let mut offers = offers.peekable();
+        let verb = view["pickGroup"]["commit"]
+            .as_str()
+            .ok_or(INVALID)?
+            .to_owned();
+        let purpose = offers.peek().ok_or(INVALID)?["pickPurpose"]
+            .as_str()
+            .map(str::to_owned);
+        Self::from_offers(
+            view,
+            offers,
+            GroupAction::Select {
+                verb,
+                source: None,
+                purpose,
+            },
+        )
+    }
+
+    fn from_offers(
+        view: &Value,
+        offers: impl Iterator<Item = Value>,
+        mut action: GroupAction,
     ) -> Result<Self, &'static str> {
         fn index<'a>(card: &'a Value, visible: &mut HashMap<&'a str, &'a Value>) {
             if let Some(pile) = card.as_array() {
@@ -74,22 +120,31 @@ impl Group {
             }
         }
         index(&view["rig"], &mut visible);
-        let mut targets = Vec::new();
-        let mut credits = (plan == TriggerPlan::Collect).then_some(0u32);
-        for offer in offers {
-            let face = offer["card"].as_str().and_then(|uid| visible.get(uid));
+        // A search or a resolving operation can reveal a print without
+        // making that particular copy trackable on the actor's board.
+        let reference = |key: &Value, print: &Value| -> Result<CardRef, &'static str> {
+            let face = key.as_str().and_then(|uid| visible.get(uid));
             let id = face
                 .and_then(|p| p["id"].as_str())
-                .or_else(|| offer["id"].as_str())
+                .or_else(|| print.as_str())
                 .ok_or(INVALID)?
                 .parse()
                 .map_err(|_| INVALID)?;
-            targets.push(CardRef {
+            Ok(CardRef {
                 id,
                 uid: face.and_then(|p| p["uid"].as_str()).map(str::to_owned),
                 face: face.and_then(|p| p["face"].as_u64()).filter(|n| *n != 0),
-            });
-            if let Some(total) = &mut credits {
+            })
+        };
+        if let GroupAction::Select { source, .. } = &mut action
+            && let Some(focus) = view.get("focus").filter(|v| v.is_object())
+        {
+            *source = Some(reference(&focus["uid"], &focus["id"])?);
+        }
+        let mut targets = Vec::new();
+        for offer in offers {
+            targets.push(reference(&offer["card"], &offer["id"])?);
+            if let GroupAction::Collect(total) = &mut action {
                 let n = offer["triggerIncome"]
                     .as_u64()
                     .and_then(|n| u32::try_from(n).ok())
@@ -101,21 +156,22 @@ impl Group {
         if targets.is_empty() {
             return Err(INVALID);
         }
-        Ok(Self { targets, credits })
+        Ok(Self { targets, action })
     }
 
     pub(super) fn kind(&self) -> &'static str {
-        if self.credits.is_some() {
-            "collect"
-        } else {
-            "order"
+        match self.action {
+            GroupAction::Collect(_) => "collect",
+            GroupAction::Order => "order",
+            GroupAction::Select { .. } => "select",
         }
     }
 
     pub(super) fn caption(&self) -> String {
-        let (prefix, separator) = match self.credits {
-            Some(n) => (format!("Collect {n}₡"), ", "),
-            None => ("Resolve in order".to_owned(), " → "),
+        let (prefix, separator) = match &self.action {
+            GroupAction::Collect(n) => (format!("Collect {n}₡"), ", "),
+            GroupAction::Order => ("Resolve in order".to_owned(), " → "),
+            GroupAction::Select { verb, .. } => (verb.clone(), ", "),
         };
         let titles = self
             .targets
@@ -126,9 +182,10 @@ impl Group {
     }
 
     pub(super) fn message(&self) -> Value {
-        let (prefix, separator) = match self.credits {
-            Some(n) => (json!({"key":"Collect {0}₡","args":{"0":n}}), ", "),
-            None => (json!({"key":"Resolve in order"}), " → "),
+        let (prefix, separator) = match &self.action {
+            GroupAction::Collect(n) => (json!({"key":"Collect {0}₡","args":{"0":n}}), ", "),
+            GroupAction::Order => (json!({"key":"Resolve in order"}), " → "),
+            GroupAction::Select { verb, .. } => (json!({"key":verb}), ", "),
         };
         let mut names = json!({"key":"@join","args":{"separator":separator}});
         for (i, target) in self.targets.iter().enumerate() {
@@ -139,9 +196,25 @@ impl Group {
     }
 
     fn movement(&self, actor: &str) -> Value {
-        match self.credits {
-            Some(n) => json!({"kind":"collect","actor":actor,"credits":n,"targets":self.targets}),
-            None => json!({"kind":"order","actor":actor,"deck":false,"targets":self.targets}),
+        match &self.action {
+            GroupAction::Collect(n) => {
+                json!({"kind":"collect","actor":actor,"credits":n,"targets":self.targets})
+            }
+            GroupAction::Order => {
+                json!({"kind":"order","actor":actor,"deck":false,"targets":self.targets})
+            }
+            GroupAction::Select {
+                source, purpose, ..
+            } => {
+                let mut mov = json!({"kind":"select","actor":actor,"targets":self.targets});
+                if let Some(s) = source {
+                    mov["source"] = json!(s);
+                }
+                if let Some(p) = purpose {
+                    mov["purpose"] = json!(p);
+                }
+                mov
+            }
         }
     }
 }
@@ -636,7 +709,13 @@ fn log(frame: &Value, steps: Vec<Position>) -> Result<Value, String> {
     Ok(page)
 }
 
-fn playback_move(actor: &str, side: &str, kind: &str, label: &str) -> Value {
+fn playback_move(
+    actor: &str,
+    side: &str,
+    kind: &str,
+    label: &str,
+    message: Option<Value>,
+) -> Value {
     if actor != side && side != "omni" {
         return json!({"kind":"private","actor":actor});
     }
@@ -647,7 +726,9 @@ fn playback_move(actor: &str, side: &str, kind: &str, label: &str) -> Value {
         }
         // A label doesn't prove the exact target, host, or price of a more
         // complex action. Retain its caption without inventing those facts.
-        _ => json!({"kind":"legacy","actor":actor,"message":literal(label)}),
+        _ => {
+            json!({"kind":"legacy","actor":actor,"message":message.unwrap_or_else(||literal(label))})
+        }
     }
 }
 
@@ -690,6 +771,7 @@ mod tests {
                     rev: 0,
                     at: 100,
                     label: String::new(),
+                    message: None,
                     view: opening,
                     kind: String::new(),
                     by: None,
@@ -699,6 +781,7 @@ mod tests {
                     rev: 1,
                     at: 101,
                     label: "Draw".into(),
+                    message: None,
                     view: first,
                     kind: "draw".into(),
                     by: Some(Side::Runner),
@@ -708,6 +791,7 @@ mod tests {
                     rev: 4,
                     at: 104,
                     label: "hidden choice".into(),
+                    message: None,
                     view: last,
                     kind: "select".into(),
                     by: Some(Side::Runner),

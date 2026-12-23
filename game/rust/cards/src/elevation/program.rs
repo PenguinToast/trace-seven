@@ -2,6 +2,15 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "hantu",
+        &Definition {
+            breaker: Some(breaker(Class::Sentry, 0, Pump::Virus(2))),
+            reactions: &[Reaction::fixed(Event::Installed)],
+            triggers: &[on(Event::Installed, Effect::AddVirus(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "azimat",
         &Definition {
             modifiers: &[Modifier::TrashCredits(2)],

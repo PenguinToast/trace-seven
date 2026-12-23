@@ -1,10 +1,46 @@
-use crate::behavior::{Actions, Count, Damage, Decision, Scoring, when};
+use crate::behavior::{
+    Actions, Branch, Choice, Count, Damage, Decision, Label, Prompt, Scoring, when,
+};
 use crate::eligibility::{Timing, Window};
+use crate::limits::{TurnLimit, Usage};
 use crate::orders::Rule;
 use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    ("remastered_edition", &Definition {
+        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1)))],
+        timing: Timing {
+            smart_stop: Some(|w| w.early_advance || w.can_advance_ice || (w.name == "approach-server" && w.root_occupied)),
+            ..Timing::DEFAULT
+        },
+        abilities: &[action(
+            Cost::Agenda(1),
+            &[order(Orders::PlaceOn { count: 1, target: crate::orders::Placement::Installed })],
+            |_| Offer {
+                badge: Badge::Verb(Number("Place {0}", 1)),
+                ..Offer::new(Key("Place 1 advancement counter on an installed card"))
+            },
+        ).requires(Requirement::AdvancementTarget(crate::orders::Placement::Installed))],
+        ..Definition::EMPTY
+    }),
+    ("cyberdex_sandbox", &Definition {
+        scoring: Some(&Scoring::CORP_EFFECT),
+        turn_limits: &[TurnLimit::new("Purge bonus", Usage::Purge)],
+        reactions: &[Reaction::new(Event::Purged, |g| {
+            (!g.observes(crate::reactions::Change::AgendaOpCredit)).then_some(OrderHint::FIXED)
+        })],
+        triggers: &[
+            when(Event::Scored, |_| Decision::Choose(Choice {
+                side: Side::Corp,
+                prompt: Prompt::Message(Key("Purge virus counters?")),
+                yes: Branch::new(Label::Purpose("purge"), |g| g.queue(&[Effect::Corp(CorpEffect::Purge)])),
+                no: Branch::new(Label::Purpose("purge"), |_| Ok(())),
+            })),
+            on(Event::Purged, Effect::Gain(4)),
+        ],
+        ..Definition::EMPTY
+    }),
     (
         "sting",
         &Definition {
@@ -47,11 +83,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..Scoring::DEFAULT
             }),
             // The last counter can win the game before another trigger resolves.
-            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+            reactions: &[Reaction::new(Event::OpponentTurnStarted, |g| {
                 (g.agenda() > 1).then_some(OrderHint::FIXED)
             })
             .only_if(|g| g.stolen())],
-            triggers: &[when(Event::TurnStarted, |_| {
+            triggers: &[when(Event::OpponentTurnStarted, |_| {
                 Decision::Apply(|g| g.remove_agenda_counters(Side::Runner, 1))
             })],
             ..Definition::EMPTY

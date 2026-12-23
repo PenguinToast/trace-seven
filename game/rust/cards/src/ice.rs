@@ -4,7 +4,7 @@ use crate::{
     behavior::{Damage, DamageReport, Stats},
 };
 use serde::{Deserialize, Serialize};
-use trace7_catalog::Kind;
+use trace7_catalog::{Kind, Side};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Ice {
@@ -31,6 +31,8 @@ pub trait Strength {
     fn used_this_turn(&self) -> bool;
     fn core(&self) -> i16;
     fn icebreakers(&self) -> i16;
+    fn virtual_resources(&self) -> usize;
+    fn unused_memory(&self) -> i16;
     fn heap_subtype(&self, subtype: &str) -> i16;
     fn protects_remote(&self) -> bool;
     fn only_ice(&self) -> bool;
@@ -42,6 +44,7 @@ pub trait Strength {
     fn hand(&self) -> usize;
     fn tagged(&self) -> bool;
     fn tags(&self) -> i16;
+    fn broke_with_clicks(&self) -> bool;
     fn threat(&self) -> i16;
     fn grip(&self) -> i16;
     fn programs(&self) -> i16;
@@ -142,9 +145,15 @@ pub enum Subroutine {
         penalty: Penalty,
     },
     MandatoryPayment(i16),
+    CorpPayToContinue(i16),
+    PayOrTrash(i16),
+    CoreOrEnd,
     RunnerGain(i16),
     /// Card-owned dynamic effects publish only their static risk.
     OnFire(Risk),
+    /// The effect and the preview can depend on different facts. Evaluate
+    /// the printed instruction only when the unbroken row actually fires.
+    Dynamic(Risk, fn(&dyn Strength) -> Option<Effect>),
     Strengthen(i16),
     Damage(Hit),
     InstallIceInward,
@@ -156,7 +165,7 @@ pub enum Subroutine {
     OptionalAdvance,
     TrashThisIce,
     Resolve(&'static [Effect]),
-    OptionalInstall(InstallFrom),
+    Install(InstallFrom),
     PreventStealTrash,
     Gain(i16),
     LoseCredits(i16),
@@ -180,6 +189,14 @@ pub enum Risk {
     Credits,
     Damage(u8),
     DamageAndTagsPerTag,
+    Tag,
+    DamageOrTag(u8),
+    CreditsOrTag,
+    EndOrTag,
+    ConditionalEndAndTag,
+    Core(u8),
+    EndRun,
+    EndUnless,
 }
 
 pub const fn pay_end(credits: i16) -> Subroutine {
@@ -236,12 +253,19 @@ pub struct Trash {
     pub target: TrashTarget,
     pub or_end_run: bool,
     pub gain: i16,
+    pub chooser: Side,
+    pub trash_source: bool,
+    pub once: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrashTarget {
     Installed,
     Program,
+    AiProgram,
+    Resource,
+    Hardware,
+    ResourceOrHardware,
     NonSpecialistProgram,
 }
 
@@ -250,17 +274,46 @@ impl Trash {
         target: TrashTarget::Installed,
         or_end_run: false,
         gain: 0,
+        chooser: Side::Corp,
+        trash_source: false,
+        once: false,
     };
     pub const PROGRAM: Self = Self {
         target: TrashTarget::Program,
         ..Self::INSTALLED
     };
-    pub const PROMPT: &'static str = "Trash an installed Runner card";
+    pub const HARDWARE: Self = Self {
+        target: TrashTarget::Hardware,
+        ..Self::INSTALLED
+    };
+    pub const RESOURCE: Self = Self {
+        target: TrashTarget::Resource,
+        ..Self::INSTALLED
+    };
+    pub const RUNNER_PROGRAM: Self = Self {
+        chooser: Side::Runner,
+        ..Self::PROGRAM
+    };
+    pub const OWN: Self = Self {
+        chooser: Side::Runner,
+        ..Self::INSTALLED
+    };
+
+    pub fn prompt(self) -> &'static str {
+        match (self.chooser, self.target) {
+            (Side::Runner, TrashTarget::Program) | (_, TrashTarget::AiProgram) => "Trash a program",
+            _ => "Trash an installed Runner card",
+        }
+    }
 
     pub fn accepts(self, card: &trace7_catalog::Card) -> bool {
         match self.target {
             TrashTarget::Installed => true,
             TrashTarget::Program => card.kind == Kind::Program,
+            TrashTarget::Resource => card.kind == Kind::Resource,
+            TrashTarget::Hardware => card.kind == Kind::Hardware,
+            TrashTarget::ResourceOrHardware => matches!(card.kind, Kind::Resource | Kind::Hardware),
+            TrashTarget::AiProgram => card.kind == Kind::Program && card.has_subtype("ai"),
             TrashTarget::NonSpecialistProgram => {
                 card.kind == Kind::Program
                     && !["fracter", "killer", "decoder"]
@@ -272,19 +325,55 @@ impl Trash {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pick {
+    TrashGrip,
+    RemoveHeap,
+    Advance,
+    TopFromHq,
+    ReturnToDeck,
+    ShuffleIntoDeck,
+}
+
+impl Pick {
+    pub fn prompt(self) -> &'static str {
+        match self {
+            Self::TrashGrip => "Trash a card from the grip",
+            Self::RemoveHeap => "Remove a card in the heap from the game",
+            Self::Advance => "Place 1 advancement counter",
+            Self::TopFromHq => "Top of R&D",
+            Self::ReturnToDeck => "Return an HQ card to the top of R&D",
+            Self::ShuffleIntoDeck => "Shuffle a card into R&D",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InstallFrom {
     Hq,
     HqOrArchives,
+    HqOrArchivesNamed,
     FreeFromHqOrArchives,
+    Archives,
+    FreeIceFromHq,
 }
 
 impl InstallFrom {
     pub const fn prompt(self) -> &'static str {
         match self {
-            Self::Hq | Self::FreeFromHqOrArchives => "Install a card",
-            Self::HqOrArchives => "Install from HQ or Archives?",
+            Self::HqOrArchivesNamed => "Install from HQ or Archives?",
+            Self::FreeIceFromHq => "Install ice",
+            _ => "Install a card",
         }
     }
+}
+
+/// An additional repeatable interface. Its eligibility is checked at
+/// every payment boundary, independently of the ordinary printed batch.
+#[derive(Clone, Copy, Debug)]
+pub struct Alternate {
+    pub class: Class,
+    pub credits: i16,
+    pub requires: fn(&dyn Strength) -> Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,6 +383,9 @@ pub struct Breaker {
     pub payment: BreakPayment,
     pub break_cost: i16,
     pub break_count: u8,
+    /// The activation must break exactly this many subroutines if possible.
+    #[serde(default)]
+    pub fixed_batch: bool,
     pub pump_cost: i16,
     pub pump: Pump,
     pub trash_after_run: bool,
@@ -305,7 +397,19 @@ pub enum BreakPayment {
     #[default]
     Credits,
     Power(u8),
+    Virus(u8),
+    OncePerEncounter,
     TrashSelf,
+}
+
+impl BreakPayment {
+    pub fn counter(self) -> Option<(&'static str, u8)> {
+        match self {
+            Self::Power(n) => Some(("power", n)),
+            Self::Virus(n) => Some(("virus", n)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -314,6 +418,8 @@ pub enum Class {
     CodeGate,
     Sentry,
     Tracer,
+    Ap,
+    Destroyer,
     Any,
 }
 
@@ -324,6 +430,8 @@ impl Class {
             Self::Barrier => Some("barrier"),
             Self::Sentry => Some("sentry"),
             Self::Tracer => Some("tracer"),
+            Self::Ap => Some("ap"),
+            Self::Destroyer => Some("destroyer"),
             Self::CodeGate => Some("code gate"),
         }
     }
@@ -332,5 +440,17 @@ impl Class {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pump {
     Fixed(i16),
+    Power(i16),
+    Virus(i16),
     Icebreakers,
+}
+
+impl Pump {
+    pub fn counter(self) -> Option<&'static str> {
+        match self {
+            Self::Power(_) => Some("power"),
+            Self::Virus(_) => Some("virus"),
+            Self::Fixed(_) | Self::Icebreakers => None,
+        }
+    }
 }

@@ -13,11 +13,16 @@ node --experimental-strip-types rust/cards/reboot.mjs
 ```
 
 [The catalog comparison](rules/sweep.mjs) asks the compiled Rust registry
-for every supported print. It compares both seats in a prepared position
-and after a matching play, score, ability or run where available. Pass a
-card type or print ID on the command line to narrow the comparison.
-A match covers the choices reached in that fixture. Use the scripted
-comparison for later choices, interaction tests and alternative outcomes.
+for every supported print. It compares both seats in prepared positions
+and after a matching play, score, ability or run where available. The
+variants include an empty and occupied rig, varied decks, alternate
+ability modes, counters on installed cards, accesses and firing ice.
+Pass a card type or print ID to narrow the comparison.
+
+The 969-print snapshot matched 8,832 seat views in these fixtures. A
+separate 151 scripted scenarios matched 2,292 views. Each match covers
+the choices actually reached. Check new branches and card interactions
+explicitly before treating a rule as complete.
 
 Reboot shares a definition only when the TypeScript registry shares it
 and it has no edition-dependent rules. [The registry check](cards/reboot.mjs)
@@ -150,7 +155,11 @@ An invalid transition must leave the original game intact. The
 new optional and required fields, substitution and forks after mulligans.
 Signed frames contain game state and historical facts. [The timeline
 test](server/src/native/matches/timeline/tests.rs) compares the original
-seat and spectator projections to random reads on both sides of a rewind.
+seat and spectator projections, menus, decisions and localized captions
+to random reads across checkpoints and on both sides of a rewind.
+An off-board target comes from the command and its parent position.
+The [activity tests](rules/src/activity.rs) distinguish drawing from other
+deck changes and paying costs from losing credits.
 
 Use the [socket and restart checks](README.md#native-checkpoint-format)
 for server or persistence changes. The [benchmark](PERFORMANCE.md) compares

@@ -87,10 +87,7 @@ impl Game {
     }
     pub(crate) fn advanceable(&self, p: &Piece) -> bool {
         p.id.card().kind == Kind::Agenda
-            || definition(p.id).is_some_and(|d| {
-                d.advanceable
-                    && !(p.rezzed && d.modifiers.contains(&cards::Modifier::AdvanceUnrezzedOnly))
-            })
+            || definition(p.id).is_some_and(|d| d.advanceable(p.rezzed))
     }
     pub fn requirement(&self, p: &Piece) -> i16 {
         let base = p.id.card().advancement.unwrap_or_default();
@@ -136,17 +133,14 @@ impl Game {
         }
     }
     pub(crate) fn rig_ice_rez_tax(&self, ice: &Piece) -> i16 {
-        self.rig
-            .iter()
-            .filter(|p| p.faceup)
-            .filter_map(|p| definition(p.id))
-            .flat_map(|d| d.modifiers)
+        runner::bonuses(self)
             .filter_map(|m| match m {
-                cards::Modifier::IceRezTax(n) => Some(*n),
+                cards::Modifier::FirstIceRezTax(n) if !self.runner_state.ice_rezzed => Some(n),
+                cards::Modifier::IceRezTax(n) => Some(n),
                 cards::Modifier::IceSubtypeRezTax(class, n)
                     if class.subtype().is_none_or(|t| ice.id.card().has_subtype(t)) =>
                 {
-                    Some(*n)
+                    Some(n)
                 }
                 _ => None,
             })
@@ -187,13 +181,14 @@ impl Game {
     }
     pub fn rez(&mut self, uid: Uid, cost: i16) -> Result<()> {
         self.pay(Corp, cost)?;
+        let first = !self.runner_state.ice_rezzed;
         let ice = self.activate(uid)? == Kind::Ice;
         if ice && self.active == Corp {
-            runner::notify(self, Event::IceRezzed)?;
+            runner::ice_rezzed(self, first)?;
         }
         self.rez_triggers(uid)?;
         if ice && self.active == Runner {
-            runner::notify(self, Event::IceRezzed)?;
+            runner::ice_rezzed(self, first)?;
         }
         Ok(())
     }
@@ -206,6 +201,9 @@ impl Game {
         }
         p.rezzed = true;
         let print = p.id;
+        if print.card().kind == Kind::Ice {
+            self.runner_state.ice_rezzed = true;
+        }
         if print.card().unique {
             let older: Vec<_> = self
                 .installed()
@@ -364,7 +362,9 @@ impl Game {
                     }
                     Cost::ClickPower(n) => {
                         self.spend(Corp, 1)?;
-                        self.piece_mut(uid).ok_or("Missing source")?.power -= i16::from(n);
+                        self.piece_mut(uid)
+                            .ok_or("Missing source")?
+                            .spend_power(n)?;
                     }
                     Cost::ClickThenPay(_) => self.spend(Corp, 1)?,
                     Cost::Click(count) => {

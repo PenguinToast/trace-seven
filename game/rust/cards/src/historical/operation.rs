@@ -2,10 +2,49 @@ pub(crate) mod trace;
 
 use crate::behavior::{Count, Damage, Decision, Naming, when};
 use crate::orders::{Rule, Search};
-use crate::selection::Target as Pick;
+use crate::selection::{Destination, Target as Pick};
 use crate::shared::prelude::*;
 
+const PICK: Effect = selection(Selection::Installed { margin: 0 });
+
+pub(crate) const fn back_channels<const PER: i16>() -> Definition {
+    const {
+        Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Side::Corp),
+                remote_root: true,
+                destination: Destination::AdvancementCredits {
+                    per: PER,
+                    trash: true,
+                },
+                ..Pick::trash(|_| true)
+            })),
+            play: &[PICK],
+            ..Definition::EMPTY
+        }
+    }
+}
+
+pub(crate) const fn freelancer(count: u8) -> CorpEffect {
+    CorpEffect::TrashResources {
+        count,
+        optional: true,
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "24_7_news_cycle",
+        &Definition {
+            requires: &[Condition::CanForfeit],
+            pay_extra: &[Effect::Corp(CorpEffect::Forfeit {
+                count: 1,
+                repeat_on_full: false,
+            })],
+            play: &[Effect::Corp(CorpEffect::RepeatScore { optional: false })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "aggressive_negotiation",
         &Definition {
@@ -47,6 +86,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
+    ("back_channels", &back_channels::<3>()),
     (
         "beanstalk_royalties",
         &Definition {
@@ -110,6 +150,23 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "commercialization",
+        &Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                prompt: "Choose ice",
+                purpose: "",
+                owner: Some(Side::Corp),
+                destination: Destination::AdvancementCredits {
+                    per: 1,
+                    trash: false,
+                },
+                ..Pick::trash(|t| t.card.kind == trace7_catalog::Kind::Ice)
+            })),
+            play: &[PICK],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "corporate_shuffle",
         &Definition {
             play: &[Effect::ShuffleHandBack, Effect::Draw(5)],
@@ -164,6 +221,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
     ("foxfire", &trace::FOXFIRE),
     (
+        "freelancer",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            play: &[Effect::Corp(freelancer(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "game_changer",
         &Definition {
             triggers: &[when(Event::Played, |_| {
@@ -193,12 +258,33 @@ pub(crate) const CARDS: crate::Definitions = &[
     ("hatchet_job", &trace::HATCHET_JOB),
     ("hellion_alpha_test", &trace::hellion_alpha_test::<2>()),
     (
+        "heritage_committee",
+        &Definition {
+            play: &[Effect::Draw(3), selection(Selection::ReturnTop)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "high_profile_target",
         &Definition {
             requires: &[Condition::RunnerTagged],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| g.damage(usize::from(g.context().stats.tags) * 2, Damage::Meat))
             })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hunter_seeker",
+        &Definition {
+            requires: &[Condition::StoleLastTurn(
+                "Requires an agenda stolen last turn.",
+            )],
+            order_rule: Some(&Rule::Target(Pick {
+                owner: None,
+                ..Pick::trash(|_| true)
+            })),
+            play: &[PICK],
             ..Definition::EMPTY
         },
     ),
@@ -280,12 +366,37 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     ("power_grid_overload", &trace::POWER_GRID_OVERLOAD),
+    (
+        "product_recall",
+        &Definition {
+            order_rule: Some(&Rule::Target(Pick {
+                owner: Some(Side::Corp),
+                destination: Destination::TrashForCost,
+                ..Pick::trash(|t| {
+                    t.rezzed
+                        && matches!(
+                            t.card.kind,
+                            trace7_catalog::Kind::Asset | trace7_catalog::Kind::Upgrade
+                        )
+                })
+            })),
+            play: &[PICK],
+            ..Definition::EMPTY
+        },
+    ),
     ("punitive_counterstrike", &trace::PUNITIVE_COUNTERSTRIKE),
     (
         "restructure",
         &Definition {
             ai: &[Hint::credits(15)],
             play: &[Effect::Gain(15)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rework",
+        &Definition {
+            play: &[Effect::Corp(CorpEffect::ShuffleFromHand(1))],
             ..Definition::EMPTY
         },
     ),
@@ -298,7 +409,22 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     ("sea_source", &trace::SEA_SOURCE),
+    (
+        "self_growth_program",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            play: &[Effect::Corp(CorpEffect::ReturnToGrip(2))],
+            ..Definition::EMPTY
+        },
+    ),
     ("snatch_and_grab", &trace::snatch_and_grab::<3>()),
+    (
+        "special_report",
+        &Definition {
+            play: &[Effect::Corp(CorpEffect::RedrawFromHand)],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "stock_buy_back",
         &Definition {

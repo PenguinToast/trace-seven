@@ -12,6 +12,10 @@ pub enum Effect {
     /// Choose the next source of a simultaneous event.
     Order(Event),
     Damage(behavior::Damage, u8),
+    /// Suffered as a cost, outside the prevention window.
+    DamageCost(behavior::Damage, u8),
+    /// Installation damage subject to protection from cybernetics.
+    CyberneticDamage(behavior::Damage, u8),
     /// The Runner selects one of the top n+1 cards before drawing n.
     BottomBeforeDraw(u16),
     Gain(i16),
@@ -45,12 +49,21 @@ pub enum Effect {
     EndUnlessTagged(u8),
     PayIfAbleOrEndRun(i16),
     LockAccess,
+    IcePick(crate::ice::Pick),
+    SpendOr {
+        clicks: u8,
+        penalty: crate::ice::Penalty,
+    },
+    PreventJackOut,
     PayOr {
         credits: i16,
         penalty: crate::ice::Penalty,
     },
     StartRun(Run),
     SearchIcebreaker,
+    ToGrip(crate::selection::ToGrip),
+    ReturnInstalled(u32),
+    ShuffleHandAndDiscard,
     AddVirus(u8),
     AddVirusToTarget {
         target: u32,
@@ -124,8 +137,22 @@ pub enum CorpEffect {
     ToHq(crate::orders::Search),
     TrashFromHand,
     ShuffleFromHand(u8),
-    ShuffleAnyFromHand,
+    ShuffleUpToFromHand(Option<u8>),
+    RedrawFromHand,
+    ReturnToGrip(u8),
     OptionalAgendaCounter,
+    /// A payment before play, or a grouped instruction during resolution.
+    Forfeit {
+        count: u8,
+        repeat_on_full: bool,
+    },
+    RepeatScore {
+        optional: bool,
+    },
+    TrashResources {
+        count: u8,
+        optional: bool,
+    },
     DiscardAny,
     Recycle(u8),
     /// Return cards from Archives to the bottom of R&D in chosen order.
@@ -156,7 +183,12 @@ pub enum RunnerEffect {
         optional: bool,
     },
     InstallThenCharge(i16),
+    DiscountInstall {
+        cards: crate::selection::GripInstall,
+        amount: i16,
+    },
     SearchProgram,
+    InstallProgramFromHeap,
     ExtraAccessForPower,
     ExtraMultiAccess,
     ChooseModes,

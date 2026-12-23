@@ -88,9 +88,10 @@ mod tests {
                 _ => (Action::Continue, "continue"),
             };
             let i = game.menu(actor).iter().position(|a| *a == action).unwrap();
+            game.begin_recording();
             game.apply(actor, game.revision(), i).unwrap();
-            let boards = SIDES.map(|s| board::view(&game, s));
-            let events = Events::capture(&game, actor, kind, Some(&prior), &boards);
+            // Recreate visibility from the authenticated game, with only
+            // the unobservable activity of this resolution recorded alongside it.
             let binding = Binding {
                 key: &[1; 32],
                 id: "archive-reveal",
@@ -98,8 +99,14 @@ mod tests {
                 formats: ["puzzle"; 2],
                 step: game.revision() as u32,
             };
-            let (_, frame) = binding.save_step(&game, &events, None).unwrap();
-            let (restored, events) = binding.read_step::<Events>(&frame).unwrap();
+            let (_, frame) = binding
+                .save_step(&game, game.trusted_game().activity(), None)
+                .unwrap();
+            let (restored, activity) = binding
+                .read_step::<trace7_live::manual::Activity>(&frame)
+                .unwrap();
+            let boards = SIDES.map(|seat| board::view(&restored, seat));
+            let events = Events::derive(&restored, actor, kind, Some(&prior), &boards, &activity);
             prior = SIDES.map(|s| {
                 let mut view = board::view(&restored, s);
                 events.project(&restored, s, actor, kind, String::new(), &mut view);

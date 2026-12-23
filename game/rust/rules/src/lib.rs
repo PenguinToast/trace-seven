@@ -3,12 +3,15 @@
 pub use trace7_cards as cards;
 #[cfg(test)]
 mod access;
+mod activity;
+pub use activity::{Activity, Pool, Transaction};
 mod behavior;
 mod bonus;
 mod corp;
 mod eligibility;
 pub mod mission;
 pub mod pay;
+mod prevention;
 pub mod priority;
 pub mod puzzle;
 pub mod run;
@@ -60,11 +63,16 @@ pub struct Piece {
     pub advancement: i16,
     #[serde(default, skip_serializing_if = "is_default")]
     pub scored_advancement: i16,
+    /// Set by an actual score ability, including replayed score text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scored_turn: Option<u32>,
     /// Spending the last counter leaves a public zero until the card moves.
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) advancement_spent: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) credit_spent: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) power_spent: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub agenda: i16,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -163,10 +171,14 @@ pub enum Action {
     Runner(runner::Choice),
     Encounter(run::Choice),
     Funding(i16),
+    Prevent(usize),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Game {
+    /// Transient facts belong to the action record, never to a checkpoint.
+    #[serde(skip)]
+    activity: Option<Activity>,
     pub corp: Player,
     pub runner: Player,
     pub rig: Vec<Piece>,
@@ -201,6 +213,8 @@ pub struct Game {
     pub manual_funding: [bool; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub funding: Option<Box<pay::Pending>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) prevention: Option<Box<prevention::Pending>>,
     pub bad_pub: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub played_double: Option<u32>,
@@ -243,6 +257,8 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "is_default")]
     pub central_extra_access: u16,
     pub stolen_this_turn: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub purged: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub trashed_corp_this_turn: bool,
     #[serde(default, skip_serializing_if = "is_default")]

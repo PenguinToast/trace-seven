@@ -24,6 +24,22 @@ fn advance(g: &mut Game) {
 }
 
 #[test]
+fn adding_power_does_not_spend_the_once_per_turn_paid_ability() {
+    let mut g = table();
+    let uid = install(&mut g, "temple_of_the_liberated_mind");
+    let gain = Action::Ability { uid, index: 1 };
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert!(g.actions().contains(&gain));
+    let mut g = restore(&g);
+    g.apply(gain.clone()).unwrap();
+    assert_eq!(g.runner.clicks, 4);
+    assert_eq!(g.piece(uid).unwrap().power, 0);
+    g.piece_mut(uid).unwrap().power = 1;
+    g.side = Runner;
+    assert!(!g.actions().contains(&gain));
+}
+
+#[test]
 fn two_click_draws_spend_counters_and_trash_the_source_on_the_last_payment() {
     let mut g = table();
     let uid = install(&mut g, "dr_nuka_vrolyck");

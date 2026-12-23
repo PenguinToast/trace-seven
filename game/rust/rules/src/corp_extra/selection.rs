@@ -73,11 +73,11 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
     match effect {
         Installed { margin } => {
             if let Some(target) = target(g, source) {
-                out.extend(
-                    g.installed()
-                        .filter(|p| eligible(g, target, p, margin))
-                        .map(|p| Action::Select(p.uid)),
-                );
+                let start = out.len();
+                out.extend(installed(g, target, margin).map(|p| Action::Select(p.uid)));
+                if target.optional && out.len() > start {
+                    out.push(Action::Answer(false));
+                }
             }
         }
         InstallInOtherRemote(uid) => {
@@ -135,9 +135,9 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 out.extend(site.root.iter().map(|p| Action::Select(p.uid)));
             }
         }
-        TopOfDeck | TrashForNet(_) => {
+        TopOfDeck | ReturnTop | TrashForNet(_) => {
             out.extend(g.corp.hand.iter().map(|p| Action::Select(p.uid)));
-            if effect != TopOfDeck {
+            if matches!(effect, TrashForNet(_)) {
                 out.push(Action::Answer(false));
             }
         }
@@ -149,15 +149,34 @@ pub(crate) fn target(g: &Game, source: Uid) -> Option<&'static Target> {
     definition(g.piece(source)?.id)?.target()
 }
 
-fn eligible(g: &Game, rule: &Target, p: &Piece, margin: i32) -> bool {
-    let card = p.id.card();
-    (rule.include_corp || card.side == Runner)
-        && (rule.eligible)(Candidate {
-            card,
-            faceup: p.faceup,
-            runner_faction: &g.runner.identity.id.card().faction,
-            margin,
-            tags: g.runner.tags,
+fn installed<'a>(g: &'a Game, target: &'a Target, margin: i32) -> impl Iterator<Item = &'a Piece> {
+    // Follow the published target order. Each server contributes ice first.
+    g.rig
+        .iter()
+        .chain(g.servers.iter().flat_map(move |s| {
+            let ice = if target.remote_root {
+                &[][..]
+            } else {
+                &s.ice[..]
+            };
+            let root = if target.remote_root && run::central(&s.id) {
+                &[][..]
+            } else {
+                &s.root[..]
+            };
+            ice.iter().chain(root)
+        }))
+        .filter(move |p| {
+            let card = p.id.card();
+            target.owner.is_none_or(|s| s == card.side)
+                && (target.eligible)(Candidate {
+                    card,
+                    rezzed: p.rezzed,
+                    faceup: p.faceup,
+                    runner_faction: &g.runner.identity.id.card().faction,
+                    margin,
+                    tags: g.runner.tags,
+                })
         })
 }
 
@@ -249,14 +268,26 @@ pub(super) fn apply(
         }
         (Installed { margin }, Some(Select(uid))) => {
             let target = target(g, source).ok_or("Missing target rule")?;
-            if !g
-                .installed()
-                .any(|p| p.uid == uid && eligible(g, target, p, margin))
-            {
-                return Err("Invalid installed target");
-            }
+            let p = installed(g, target, margin)
+                .find(|p| p.uid == uid)
+                .ok_or("Invalid installed target")?;
             match target.destination {
                 Destination::Trash => g.trash_installed(Some(Corp), uid)?,
+                Destination::TrashFor(_) | Destination::TrashForCost => {
+                    let income = match target.destination {
+                        Destination::TrashFor(n) => n,
+                        _ => g.trash_cost(p).unwrap_or(0),
+                    };
+                    g.effects(Corp, source, &[Effect::Gain(income)])?;
+                    g.trash_installed(Some(Corp), uid)?;
+                }
+                Destination::AdvancementCredits { per, trash } => {
+                    let n = per.checked_mul(p.advancement).ok_or("Credit limit")?;
+                    g.gain(Corp, n)?;
+                    if trash {
+                        g.trash_installed(Some(Corp), uid)?;
+                    }
+                }
                 Destination::TrashUnlessTag => g.ask(Runner, Corp, uid, rule(TagToPreventTrash))?,
                 Destination::Stack => {
                     if let Some(mut piece) = g.leave_play(uid)? {
@@ -290,7 +321,7 @@ pub(super) fn apply(
         }
         (JackOut { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
         (JackOut { .. }, Some(Answer(true))) => run::finish(g),
-        (TopOfDeck, Some(Select(uid))) => {
+        (TopOfDeck | ReturnTop, Some(Select(uid))) => {
             let mut p = g.take(uid)?;
             g.rotate(&mut p);
             g.corp.deck.insert(0, p);
@@ -304,7 +335,7 @@ pub(super) fn apply(
                 .last_mut()
                 .ok_or("Missing discarded card")?
                 .faceup = false;
-            g.damage(n.into(), trace7_cards::behavior::Damage::Net)
+            g.damage_from(source, n.into(), trace7_cards::behavior::Damage::Net)
         }
         (AdvanceRoot, Some(Select(uid))) => {
             g.piece_mut(uid)

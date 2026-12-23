@@ -18,6 +18,64 @@ fn counters<const N: i16>(_: &crate::behavior::Context) -> Decision {
     Decision::Apply(|g| g.add_agenda_counters(Corp, N))
 }
 
+macro_rules! strengthen {
+    ($name:ident, $subtype:literal) => {
+        pub(crate) const fn $name<const STRENGTH: i16, const CREDITS: i16>() -> Definition {
+            Definition {
+                modifiers: const { &[Modifier::IceStrengthOf($subtype, STRENGTH)] },
+                triggers: const {
+                    &[when(Event::Scored, |_| {
+                        Decision::Apply(|g| {
+                            g.gain(Corp, CREDITS * g.count(Count::RezzedIceOf($subtype)))
+                        })
+                    })]
+                },
+                ..Definition::EMPTY
+            }
+        }
+    };
+}
+strengthen!(portals, "code gate");
+strengthen!(cyberwalls, "barrier");
+
+pub(crate) const fn sentinel<const N: u8>() -> Definition {
+    Definition {
+        triggers: const {
+            &[on(
+                Event::CoreDamageSuffered,
+                Effect::Damage(Damage::Net, N),
+            )]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn cleaners<const BONUS: u8>() -> Definition {
+    Definition {
+        modifiers: const { &[Modifier::MeatDamageBonus(BONUS)] },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
+    Definition {
+        triggers: const {
+            &[
+                when(Event::Scored, |_| {
+                    Decision::Apply(|g| {
+                        g.mark_scored_this_turn(true)?;
+                        g.tag(TAGS)
+                    })
+                }),
+                when(Event::ScoredTurnEnded, |_| {
+                    Decision::Apply(|g| g.remove_tags(TAGS.min(g.context().stats.tags)))
+                }),
+            ]
+        },
+        ..Definition::EMPTY
+    }
+}
+
 fn optional(prompt: &'static str, yes: Handler, no: Handler) -> Decision {
     Decision::Choose(Choice {
         side: Corp,
@@ -77,7 +135,270 @@ pub(crate) const fn hades_fragment<const COUNT: u8>() -> Definition {
     }
 }
 
+pub(crate) const fn astro<const OLDER: bool>() -> Definition {
+    use crate::orders::Placement;
+    const fn target(older: bool) -> Placement {
+        if older {
+            Placement::PreviouslyInstalled
+        } else {
+            Placement::Advanceable
+        }
+    }
+    Definition {
+        triggers: const { &[when(Event::Scored, counters::<1>)] },
+        timing: Timing {
+            smart_stop: Some(|w| w.early_advance),
+            ..Timing::DEFAULT
+        },
+        abilities: const {
+            &[action(
+                Cost::Agenda(1),
+                const {
+                    &[order(Orders::PlaceOn {
+                        count: 1,
+                        target: target(OLDER),
+                    })]
+                },
+                |_| Offer {
+                    badge: Badge::Verb(Key("Advance")),
+                    ..Offer::new(Key("Place 1 advancement counter"))
+                },
+            )
+            .requires(Requirement::AdvancementTarget(target(OLDER)))]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn utopia<const RATE: i16>() -> Definition {
+    Definition {
+        modifiers: const { &[Modifier::StealTaxPerAdvancement(RATE)] },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn firmware<const COUNT: i16>() -> Definition {
+    use crate::orders::Placement::AdvanceableIce;
+    Definition {
+        triggers: const { &[when(Event::Scored, counters::<COUNT>)] },
+        abilities: const {
+            &[action(
+                Cost::Agenda(1),
+                const {
+                    &[order(Orders::PlaceOn {
+                        count: 1,
+                        target: AdvanceableIce,
+                    })]
+                },
+                |_| Offer {
+                    badge: Badge::Verb(Key("Advance ice")),
+                    ..Offer::new(Key("Advance ice"))
+                },
+            )
+            .once()
+            .requires(Requirement::AdvancementTarget(AdvanceableIce))]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn labyrinthine<const POWER: i16>() -> Definition {
+    Definition {
+        reactions: const { &[Reaction::when(Event::JackOutAttempt, |g| g.power() > 0)] },
+        triggers: const {
+            &[
+                on(Event::Scored, Effect::Corp(CorpEffect::ChangePower(POWER))),
+                when(Event::JackOutAttempt, |ctx| {
+                    if !ctx.can_jack_out {
+                        return Decision::Done;
+                    }
+                    Decision::Choose(Choice {
+                        side: Corp,
+                        prompt: Prompt::Message(Key("Prevent jack out?")),
+                        yes: Branch::new(Label::AnswerWith(Key("Spend 1 power counter")), |g| {
+                            g.queue(&[
+                                Effect::Corp(CorpEffect::ChangePower(-1)),
+                                Effect::PreventJackOut,
+                            ])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ]
+        },
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    ("firmware_updates", &firmware::<3>()),
+    ("utopia_fragment", &utopia::<2>()),
+    ("labyrinthine_servers", &labyrinthine::<2>()),
+    (
+        "ancestral_imager",
+        &Definition {
+            triggers: &[on(Event::JackedOut, Effect::Damage(Damage::Net, 1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "paper_trail",
+        &Definition {
+            trace: Some(&Trace::new(
+                6,
+                Key("Trash all connections and jobs"),
+                &[Effect::Resolve(Event::Activated)],
+            )),
+            triggers: &[
+                on(Event::Scored, Effect::Trace(Bid::ABILITY)),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| g.trash_resource_subtypes(&["connection", "job"]))
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "obokata_protocol",
+        &Definition {
+            steal_net: 4,
+            ..Definition::EMPTY
+        },
+    ),
+    ("encrypted_portals", &portals::<1, 1>()),
+    ("superior_cyberwalls", &cyberwalls::<1, 1>()),
+    (
+        "water_monopoly",
+        &Definition {
+            modifiers: &[Modifier::PhysicalResourceTax(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("astroscript_pilot_program", &astro::<false>()),
+    (
+        "house_of_knives",
+        &Definition {
+            triggers: &[when(Event::Scored, counters::<3>)],
+            timing: Timing {
+                smart_stop: Some(|w| w.name == "approach-server"),
+                ..Timing::DEFAULT
+            },
+            abilities: &[
+                action(Cost::Agenda(1), &[Effect::Damage(Damage::Net, 1)], |_| {
+                    Offer {
+                        badge: Badge::Verb(Key("1 net damage")),
+                        ..Offer::new(Key("1 net damage"))
+                    }
+                })
+                .requires(Requirement::OncePerRun),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ssl_endorsement",
+        &Definition {
+            scoring: Some(&Scoring {
+                active: |_, _| true,
+                ..Scoring::CORP_EFFECT
+            }),
+            reactions: &[Reaction::when(Event::TurnStarted, |g| g.credits() > 0)],
+            triggers: &[
+                on(Event::Scored, Effect::Load(9)),
+                on(Event::Stolen, Effect::Load(9)),
+                when(Event::TurnStarted, |_| {
+                    Decision::Choose(Choice {
+                        side: Corp,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(Label::AnswerWith(Number("Take {0}₡", 3)), |g| {
+                            g.queue(&[Effect::Take(3)])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "graft",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::ToHq(Search::Many {
+                    count: 3,
+                    optional: true,
+                    reveal: true,
+                })),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "corporate_sales_team",
+        &Definition {
+            reactions: &[
+                Reaction::when(Event::TurnStarted, |g| g.credits() > 0),
+                Reaction::when(Event::OpponentTurnStarted, |g| g.credits() > 0),
+            ],
+            triggers: &[
+                on(Event::Scored, Effect::Load(10)),
+                on(Event::TurnStarted, Effect::Take(1)),
+                on(Event::OpponentTurnStarted, Effect::Take(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "voting_machine_initiative",
+        &Definition {
+            reactions: &[Reaction::when(Event::OpponentTurnStarted, |g| {
+                g.agenda() > 0
+            })],
+            triggers: &[
+                when(Event::Scored, counters::<3>),
+                when(Event::OpponentTurnStarted, |_| {
+                    Decision::Choose(Choice {
+                        side: Corp,
+                        prompt: Prompt::Source,
+                        yes: Branch::new(Label::AnswerWith(Key("Spend 1 agenda counter")), |g| {
+                            g.remove_agenda_counters(Corp, 1)?;
+                            g.queue(&[Effect::LoseClicks(Runner, 1)])
+                        }),
+                        no: Branch::new(Label::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bifrost_array",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::RepeatScore { optional: true }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    ("the_cleaners", &cleaners::<1>()),
+    ("breaking_news", &breaking_news::<2>()),
+    ("sentinel_defense_program", &sentinel::<1>()),
+    (
+        "viral_weaponization",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, |_| {
+                    Decision::Apply(|g| g.mark_scored_this_turn(true))
+                }),
+                when(Event::ScoredTurnEnded, |_| {
+                    Decision::Apply(|g| g.damage(g.context().stats.grip, Damage::Net))
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "net_quarantine",
         &Definition {
@@ -98,6 +419,23 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     // Core set and Genesis.
+    (
+        "posted_bounty",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Choose(Choice {
+                    side: Corp,
+                    prompt: Prompt::Message(Key("Forfeit this agenda")),
+                    yes: Branch::new(Label::Purpose("forfeit"), |g| {
+                        g.queue(&[Effect::Tag(1), Effect::BadPublicity(1)])?;
+                        g.forfeit_self()
+                    }),
+                    no: Branch::new(Label::Purpose("forfeit"), |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "restructured_datapool",
         &Definition {
@@ -277,6 +615,19 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     // Creation and Control and Spin.
+    (
+        "character_assassination",
+        &Definition {
+            triggers: &[on(
+                Event::Scored,
+                Effect::Corp(CorpEffect::TrashResources {
+                    count: 1,
+                    optional: false,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "efficiency_committee",
         &Definition {
@@ -627,6 +978,25 @@ pub(crate) const CARDS: crate::Definitions = &[
                 },
             }),
             triggers: &[on(Event::Scored, order(Orders::ChooseAmount))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "next_wave_2",
+        &Definition {
+            triggers: &[
+                when(Event::Scored, |_| {
+                    Decision::Apply(|g| {
+                        if g.count(Count::RezzedSubtype("next")) > 0 {
+                            g.queue(&[Effect::Resolve(Event::Activated)])?;
+                        }
+                        Ok(())
+                    })
+                }),
+                when(Event::Activated, |_| {
+                    optional("1 core damage", |g| g.damage(1, Damage::Core), |_| Ok(()))
+                }),
+            ],
             ..Definition::EMPTY
         },
     ),

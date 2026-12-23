@@ -14,6 +14,45 @@ fn loaded(g: &mut Game, card: &str, n: i16) -> Uid {
 }
 
 #[test]
+fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
+    let mut g = table();
+    g.bad_pub = 2;
+    let card = &mut g.runner.hand[0];
+    card.id = crate::id("overclock").unwrap();
+    let event = card.uid;
+    g.apply(Action::Play {
+        uid: event,
+        cost: 1,
+    })
+    .unwrap();
+    g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+        .unwrap();
+    let sources = accounts(&g, Purpose::Ordinary)
+        .map(|a| (a.source, a.total))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        sources,
+        [
+            (Source::Run, 2),
+            (Source::Card(event), 5),
+            (Source::Pool, 11)
+        ]
+    );
+    let mut g = restore(&g);
+    debit(&mut g, 4).unwrap();
+    assert_eq!(g.runner.credits, 11);
+    assert_eq!(g.run.as_ref().unwrap().credits, 0);
+    assert_eq!(g.piece(event).unwrap().credits, 3);
+    let board = view::view(&g, Corp, &g.actions());
+    assert_eq!(board["run"]["credits"], 3);
+    assert_eq!(board["runner"]["other"][0]["counters"]["credit"], 3);
+    run::finish(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.discard[0].credits, 0);
+    assert_eq!(ordinary(&g), 11);
+}
+
+#[test]
 fn stealth_and_trash_costs_keep_their_restrictions() {
     let mut g = table();
     g.runner.credits = 1;

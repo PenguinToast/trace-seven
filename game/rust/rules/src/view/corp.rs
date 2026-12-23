@@ -22,9 +22,17 @@ pub(super) fn prompt(
             "Take a tag to prevent trashing {0}?",
             source.map_or_else(|| msg("this card"), |p| printed(p.id)),
         ),
-        SelectCards(Installed { .. }) => msg(source
-            .and_then(|p| definition(p.id)?.target())
-            .map_or("Choose a card", |t| t.prompt)),
+        SelectCards(Installed { .. }) => {
+            let Some(target) = source.and_then(|p| definition(p.id)?.target()) else {
+                return msg("Choose a card");
+            };
+            let prompt = msg(target.prompt);
+            if let Some(detail) = target.detail {
+                prompt.join(" · ", msg(detail))
+            } else {
+                prompt
+            }
+        }
         SelectCards(SwapApproached) => {
             let Some(trace7_cards::orders::Rule::ReplaceIce {
                 prompt, hint: note, ..
@@ -89,6 +97,7 @@ pub(super) fn prompt(
         SelectCards(TrashForNet(n)) => msg(&format!("Trash a card from HQ to do {n} net damage")),
         SelectCards(AdvanceRoot) => msg("Advance a card in this root"),
         SelectCards(TopOfDeck) => msg("Put on top of R&D"),
+        SelectCards(ReturnTop) => msg("Top of R&D"),
         OptionalTrashResource => msg("Trash a resource?"),
         DerezToLockBioroids => msg("Derez a card to prevent bioroid click breaks"),
         OptionalDerez => msg("Derez a card"),
@@ -98,12 +107,17 @@ pub(super) fn prompt(
         },
         OptionalTrashTrojan => msg("Trash an installed Runner card"),
         OptionalRecover => msg("Return a card from Archives to HQ?"),
-        ToHq(trace7_cards::orders::Search::Many { .. }) => {
-            pending::pick_group(g, v, "To HQ");
-            msg("Add a card to HQ")
+        ToHq(trace7_cards::orders::Search::Many { reveal, .. }) => {
+            pending::pick_group(g, v, if reveal { "Add" } else { "To HQ" });
+            msg(if reveal {
+                "Add to HQ"
+            } else {
+                "Add a card to HQ"
+            })
         }
         ToHq(search) => msg(match search {
             trace7_cards::orders::Search::OptionalArchives => "Return an Archives card to HQ",
+            trace7_cards::orders::Search::Recover => "Return a card to HQ",
             trace7_cards::orders::Search::Reveal => "Search for a card to reveal",
             trace7_cards::orders::Search::Any | trace7_cards::orders::Search::Unrestricted => {
                 "Add to HQ"
@@ -138,15 +152,34 @@ pub(super) fn prompt(
                 usize::from(n).min(g.corp.hand.len()) as i64,
             )
         }
-        ShuffleAnyFromHand => {
-            hint("You can choose cards you just drew, too.");
+        ReturnToGrip(_) => {
+            pending::pick_group(g, v, "Return");
+            msg("Return an installed card to the grip")
+        }
+        ShuffleUpToFromHand(_) | RedrawFromHand => {
+            if effect == ShuffleUpToFromHand(None) {
+                hint("You can choose cards you just drew, too.");
+            }
             pending::pick_group(g, v, "Shuffle");
             number(
                 "Shuffle up to {0} from HQ into R&D",
-                g.corp.hand.len() as i32,
+                crate::corp_extra::group_limit(g, effect).unwrap_or_default() as i64,
             )
         }
         OptionalAgendaCounter => msg("Agenda counter"),
+        Forfeit { count, .. } => {
+            if count > 1 {
+                pending::pick_group(g, v, "Forfeit");
+            }
+            msg("Forfeit an agenda")
+        }
+        RepeatScore { .. } => msg("Choose an agenda"),
+        TrashResources { count, .. } => {
+            if count > 1 {
+                pending::pick_group(g, v, "Trash");
+            }
+            msg("Trash a resource")
+        }
         Recycle(n) => {
             pending::pick_group(g, v, "Shuffle");
             number(
@@ -301,6 +334,15 @@ fn instruction(
             }
         }
         Place(_) => msg("Place 1 advancement counter"),
+        PlaceOn {
+            target: trace7_cards::orders::Placement::AdvanceableIce,
+            ..
+        } => msg("Advance ice"),
+        PlaceOn {
+            target: trace7_cards::orders::Placement::PreviouslyInstalled,
+            count: 1,
+        } => msg("Place 1 advancement counter"),
+        PlaceOn { count, .. } => number("Place {0} advancement counters", count),
         InstallFrom(_) | Recover(_) => install_prompt(source),
         DestinationFor { .. } => msg("Choose a server"),
         DerezWithSource => nested("Derez {0} and another card?", name()),

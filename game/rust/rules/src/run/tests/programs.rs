@@ -437,3 +437,376 @@ fn sacrificing_a_breaker_commits_cost_before_the_row_prompt() {
     assert!(active(&g).unwrap().subs[1].broken);
     assert!(!active(&g).unwrap().subs[0].broken);
 }
+
+#[test]
+fn break_reactions_can_stop_the_next_payment_without_undoing_the_first() {
+    for (budget, expected) in [(2, 1), (4, 2)] {
+        let mut g = table();
+        install(&mut g, "gold_farmer");
+        let program = install(&mut g, "corroder");
+        g.runner.credits = budget;
+        encounter(&mut g, "hq");
+        let all = full(&g, program).unwrap();
+        g.apply(all).unwrap();
+        let g = restore(&g);
+        assert_eq!(
+            active(&g).unwrap().subs.iter().filter(|s| s.broken).count(),
+            expected
+        );
+        assert_eq!(g.runner.credits, 0);
+    }
+}
+
+#[test]
+fn breaking_two_printed_rows_costs_both_losses_but_granted_rows_are_exempt() {
+    let mut g = table();
+    let ice = install(&mut g, "gold_farmer");
+    let program = install(&mut g, "tycoon");
+    encounter(&mut g, "hq");
+    let before = g.runner.credits;
+    let mut paid = restore(&g);
+    paid.apply(full(&g, program).unwrap()).unwrap();
+    assert_eq!(paid.runner.credits, before - 3);
+
+    current(&mut g).unwrap().subs.push(Sub {
+        granted: true,
+        ..Sub::default()
+    });
+    let use_once = Encounter(Choice::Break {
+        uid: program,
+        cost: 1,
+        count: 2,
+    });
+    g.apply_break(use_once, &g.uid(ice), vec![1, 2]).unwrap();
+    assert_eq!(g.runner.credits, before - 2);
+    assert!(!active(&g).unwrap().subs[0].broken);
+}
+
+#[test]
+fn an_ice_income_trigger_uses_the_broken_row_and_not_the_pump() {
+    let mut g = table();
+    install(&mut g, "bailiff");
+    let program = install(&mut g, "corroder");
+    encounter(&mut g, "hq");
+    let before = g.corp.credits;
+    g.apply(Encounter(Choice::Pump {
+        uid: program,
+        cost: 1,
+        amount: 1,
+    }))
+    .unwrap();
+    assert_eq!(g.corp.credits, before);
+    let all = full(&g, program).unwrap();
+    g.apply(all).unwrap();
+    assert_eq!(g.corp.credits, before + 1);
+}
+
+#[test]
+fn subtype_protection_blocks_only_breaks_and_their_combined_plans() {
+    let mut g = table();
+    install(&mut g, "swordsman");
+    let ai = install(&mut g, "mayfly");
+    let killer = install(&mut g, "mimic");
+    encounter(&mut g, "hq");
+    let pump = Encounter(Choice::Pump {
+        uid: ai,
+        cost: 1,
+        amount: 1,
+    });
+    assert!(action(&g, &pump).get("breakQuote").is_none());
+    g.apply(pump).unwrap();
+    assert!(full(&g, ai).is_none());
+    assert!(full(&g, killer).is_some());
+}
+
+#[test]
+fn printed_selection_limits_leave_granted_rows_available() {
+    let mut g = table();
+    let ice = install(&mut g, "afshar");
+    let program = install(&mut g, "buzzsaw");
+    encounter(&mut g, "hq");
+    current(&mut g).unwrap().subs.push(Sub {
+        granted: true,
+        ..Sub::default()
+    });
+    let activation = Encounter(Choice::Break {
+        uid: program,
+        cost: 1,
+        count: 2,
+    });
+    let quote = action(&g, &activation);
+    assert_eq!(quote["breakQuote"]["nativeLimit"], 1);
+    assert_eq!(quote["breakQuote"]["native"], serde_json::json!([0, 1]));
+    assert!(
+        g.apply_break(activation.clone(), &g.uid(ice), vec![0, 1])
+            .is_err()
+    );
+    g.apply(activation).unwrap();
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Encounter(Choice::Sub(0))));
+    g.apply(Encounter(Choice::Sub(2))).unwrap();
+    assert_eq!(g.break_limits(program).total, 0);
+}
+
+#[test]
+fn per_ice_and_per_encounter_limits_apply_to_the_physical_copy() {
+    let mut g = table();
+    let host = install(&mut g, "enigma");
+    let first = install(&mut g, "slap_vandal");
+    let second = install(&mut g, "slap_vandal");
+    g.piece_mut(first).unwrap().host = Some(host);
+    g.piece_mut(second).unwrap().host = Some(host);
+    encounter(&mut g, "hq");
+    let one = Encounter(Choice::Break {
+        uid: first,
+        cost: 1,
+        count: 1,
+    });
+    let two = Encounter(Choice::Break {
+        uid: second,
+        cost: 1,
+        count: 1,
+    });
+    g.apply_break(one.clone(), &g.uid(host), vec![0]).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&one));
+    assert!(g.actions().contains(&two));
+    g.apply(two).unwrap();
+    assert_eq!(g.runner.credits, 10);
+}
+
+#[test]
+fn bypass_uses_the_printed_subtype_and_preserves_the_old_window() {
+    let mut g = table();
+    let host = install(&mut g, "enigma");
+    let right = install(&mut g, "abagnale");
+    let wrong = install(&mut g, "demara");
+    encounter(&mut g, "hq");
+    assert!(!g.actions().contains(&Action::Ability {
+        uid: wrong,
+        index: 0
+    }));
+    g.apply(Action::Ability {
+        uid: right,
+        index: 0,
+    })
+    .unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == right));
+    let mut g = restore(&g);
+    assert_eq!(active(&g).unwrap().phase, Window::Displaced);
+    assert_eq!(active(&g).unwrap().bypassed, Some(host));
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.runner.clicks, 3);
+    assert_eq!(active(&g).unwrap().passed, 1);
+}
+
+#[test]
+fn counter_pump_plans_spend_exactly_the_required_balance() {
+    for (ice, print, kind, n) in [
+        ("hadrians_wall", "propeller", "power", 4),
+        ("hammer", "hantu", "virus", 1),
+    ] {
+        let mut g = table();
+        let ice = install(&mut g, ice);
+        let program = install(&mut g, print);
+        g.trigger(program, Event::Installed).unwrap();
+        g.settle().unwrap();
+        encounter(&mut g, "hq");
+        let pump = Encounter(Choice::Pump {
+            uid: program,
+            cost: 0,
+            amount: 2,
+        });
+        let expected = serde_json::json!({"type":kind,"count":n});
+        let shortcut = full(&g, program).unwrap();
+        assert_eq!(action(&g, &shortcut)["counterBoost"], expected);
+        assert_eq!(action(&g, &pump)["breakQuote"]["counterBoost"], expected);
+        let mut all = restore(&g);
+        all.apply(shortcut).unwrap();
+        assert!(active(&all).unwrap().subs.iter().all(|s| s.broken));
+        g.apply_break(pump, &g.uid(ice), vec![0]).unwrap();
+        assert_eq!(g.runner.credits, 11);
+        let p = g.piece(program).unwrap();
+        assert_eq!(p.power + p.virus, if kind == "virus" { 1 } else { 0 });
+        assert!(active(&g).unwrap().subs[0].broken);
+        assert!(!active(&g).unwrap().subs[1].broken);
+    }
+}
+
+#[test]
+fn ordinary_and_discounted_breaks_remain_distinct_across_restore() {
+    let mut g = table();
+    let ice = install(&mut g, "enigma");
+    let uid = install(&mut g, "euler");
+    let serial = g.serial;
+    g.piece_mut(uid).unwrap().installed = serial;
+    encounter(&mut g, "hq");
+    let ordinary = Encounter(Choice::Break {
+        uid,
+        cost: 2,
+        count: 2,
+    });
+    let free = Encounter(Choice::Alternate { uid, cost: 0 });
+    assert!(g.actions().contains(&ordinary));
+    assert!(g.actions().contains(&free));
+    assert!(action(&g, &ordinary).get("breakQuote").is_none());
+    assert!(g.apply_break(ordinary, &g.uid(ice), vec![1]).is_err());
+    let all = full(&g, uid).unwrap();
+    assert_eq!(action(&g, &all)["creditCost"], 0);
+    g.apply_break(free.clone(), &g.uid(ice), vec![1]).unwrap();
+    let mut g = restore(&g);
+    g.apply(free).unwrap();
+    assert_eq!(g.runner.credits, 12);
+}
+
+#[test]
+fn hammer_ignores_killer_breaks_when_counting_the_shared_other_allowance() {
+    let mut g = table();
+    let host = install(&mut g, "hammer");
+    let killer = install(&mut g, "alias");
+    let ai = install(&mut g, "mayfly");
+    let another = install(&mut g, "crypsis");
+    encounter(&mut g, "hq");
+    for uid in [killer, ai] {
+        let pump = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a,Encounter(Choice::Pump{uid:key,..}) if *key==uid))
+            .unwrap();
+        let row = if uid == killer { 0 } else { 1 };
+        g.apply_break(pump, &g.uid(host), vec![row]).unwrap();
+    }
+    assert_eq!(g.break_limits(another).total, 0);
+    assert!(full(&g, killer).is_some());
+}
+
+#[test]
+fn turn_start_growth_accepts_restricted_ability_credits_after_restore() {
+    for funded in [false, true] {
+        let mut g = table();
+        let uid = install(&mut g, "darwin");
+        let host = install(&mut g, "cloak");
+        g.runner.credits = 0;
+        g.piece_mut(host).unwrap().credits = i16::from(funded);
+        g.trigger(uid, trace7_cards::Event::TurnStarted).unwrap();
+        g.settle().unwrap();
+        if funded {
+            assert!(g.actions().contains(&Action::Answer(true)));
+            let mut declined = restore(&g);
+            declined.apply(Action::Answer(false)).unwrap();
+            assert_eq!(declined.piece(host).unwrap().credits, 1);
+            assert_eq!(strength(&declined, uid), Some(0));
+            g = restore(&g);
+            g.apply(Action::Answer(true)).unwrap();
+        } else {
+            assert!(g.prompt.is_none());
+        }
+        assert_eq!(strength(&g, uid), Some(i16::from(funded)));
+        assert_eq!(g.piece(host).unwrap().credits, 0);
+        assert_eq!(g.runner.credits, 0);
+    }
+}
+
+#[test]
+fn encounter_upkeep_belongs_only_to_the_copy_that_broke() {
+    for counters in [0, 1] {
+        let mut g = table();
+        install(&mut g, "ice_wall");
+        let used = install(&mut g, "crypsis");
+        let other = install(&mut g, "crypsis");
+        g.piece_mut(used).unwrap().virus = counters;
+        encounter(&mut g, "hq");
+        g.apply(full(&g, used).unwrap()).unwrap();
+        while g.prompt.is_none() && g.run.as_ref().is_some_and(|r| r.phase != Window::Movement) {
+            g.apply(Continue).unwrap();
+        }
+        if counters > 0 {
+            let accept = Action::Answer(true);
+            assert_eq!(action(&g, &accept)["mode"], "virus");
+            let mut decline = restore(&g);
+            decline.apply(Action::Answer(false)).unwrap();
+            assert!(decline.runner.discard.iter().any(|p| p.uid == used));
+            g = restore(&g);
+            g.apply(accept).unwrap();
+            assert_eq!(g.piece(used).unwrap().virus, 0);
+            assert!(g.rig.iter().any(|p| p.uid == used));
+        } else {
+            assert!(g.runner.discard.iter().any(|p| p.uid == used));
+        }
+        assert!(g.rig.iter().any(|p| p.uid == other));
+    }
+}
+
+#[test]
+fn exact_batch_enforces_a_pair_unless_only_one_target_remains() {
+    let mut g = table();
+    let ice = install(&mut g, "enigma");
+    let uid = install(&mut g, "savant");
+    let pair = Encounter(Choice::Break {
+        uid,
+        cost: 2,
+        count: 2,
+    });
+    encounter(&mut g, "hq");
+    assert_eq!(action(&g, &pair)["breakQuote"]["fixedBatch"], true);
+    assert!(g.apply_break(pair.clone(), &g.uid(ice), vec![1]).is_err());
+    let mut legacy = g.clone();
+    legacy.pool_version = 5;
+    legacy
+        .apply_break(pair.clone(), &legacy.uid(ice), vec![1])
+        .unwrap();
+    assert!(!active(&legacy).unwrap().subs[0].broken);
+    legacy.pool_version = g.pool_version;
+    legacy
+        .apply_break(pair.clone(), &legacy.uid(ice), vec![0])
+        .unwrap();
+    assert!(active(&legacy).unwrap().subs.iter().all(|s| s.broken));
+    let mut direct = g.clone();
+    direct
+        .apply_break(pair.clone(), &g.uid(ice), vec![0, 1])
+        .unwrap();
+    g.apply(pair).unwrap();
+    g = restore(&g);
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    for game in [direct, g] {
+        assert_eq!(game.runner.credits, 10);
+        assert!(
+            active(&game)
+                .unwrap()
+                .subs
+                .iter()
+                .all(|s| s.by == Some(uid))
+        );
+    }
+}
+
+#[test]
+fn virus_paid_breaks_pay_only_for_selected_rows_after_tag_trigger() {
+    let mut g = table();
+    let ice = install(&mut g, "rototurret");
+    let uid = install(&mut g, "god_of_war");
+    g.trigger(uid, trace7_cards::Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.tags, 1);
+    encounter(&mut g, "hq");
+    let all = full(&g, uid).unwrap();
+    assert_eq!(action(&g, &all)["breakCounter"]["count"], 2);
+    let mut quick = restore(&g);
+    quick.apply(all).unwrap();
+    assert_eq!(quick.piece(uid).unwrap().virus, 0);
+    let first = Encounter(Choice::Break {
+        uid,
+        cost: 0,
+        count: 1,
+    });
+    assert_eq!(
+        action(&g, &first)["breakQuote"]["breakCounter"]["type"],
+        "virus"
+    );
+    g.apply_break(first, &g.uid(ice), vec![1]).unwrap();
+    assert_eq!(g.runner.credits, 12);
+    assert_eq!(g.piece(uid).unwrap().virus, 1);
+    assert!(!active(&g).unwrap().subs[0].broken);
+}

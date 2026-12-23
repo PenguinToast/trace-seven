@@ -77,4 +77,5 @@ ${rows(conditional)}
 const target = new URL('./src/reboot/inherited.rs', import.meta.url)
 if (process.argv.includes('--write')) writeFileSync(target, data)
 else assert.equal(readFileSync(target, 'utf8'), data, 'Reboot rules changed. Regenerate with --write.')
-console.log(`${shared.length} shared, ${conditional.length} print-dependent and ${separate.size} explicit Reboot rules`)
+console.log(`TypeScript has ${shared.length} shared, ${conditional.length} print-dependent and ${separate.size} explicit Reboot rules`)
+console.log(`Rust defines ${implemented.size} exact Reboot prints and inherits shared rules only for implemented base designs`)

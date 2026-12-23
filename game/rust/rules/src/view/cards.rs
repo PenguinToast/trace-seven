@@ -49,11 +49,24 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         },
         NetUnlessJackOut(n) => json!({"damage":n}),
         MandatoryPayment(n) => json!({"end":"conditional","creditLoss":n}),
+        CorpPayToContinue(_) => json!({"end":"conditional"}),
+        PayOrTrash(_) => json!({"credit":true,"trash":true}),
+        CoreOrEnd => json!({"damage":1,"end":"conditional"}),
         RunnerGain(n) => json!({"safeToFire":true,"runnerGain":n}),
-        OnFire(Risk::None) => return result,
-        OnFire(Risk::Credits) => json!({"credit":true}),
-        OnFire(Risk::DamageAndTagsPerTag) => json!({"damagePerTag":true,"tag":true}),
-        OnFire(Risk::Damage(n)) => json!({"damage":n}),
+        OnFire(risk) | Dynamic(risk, _) => match risk {
+            Risk::None => return result,
+            Risk::Credits => json!({"credit":true}),
+            Risk::DamageAndTagsPerTag => json!({"damagePerTag":true,"tag":true}),
+            Risk::Damage(n) => json!({"damage":n}),
+            Risk::Core(n) => json!({"core":true,"damage":n}),
+            Risk::DamageOrTag(n) => json!({"damage":n,"tag":true}),
+            Risk::CreditsOrTag => json!({"credit":true,"tag":true}),
+            Risk::EndOrTag => json!({"end":"run","tag":true}),
+            Risk::Tag => json!({"tag":true}),
+            Risk::ConditionalEndAndTag => json!({"end":"conditional","tag":true}),
+            Risk::EndRun => json!({"end":"run"}),
+            Risk::EndUnless => json!({"end":"unless"}),
+        },
         Resolve(_) | Trace(_) => {
             let (effects, end) = match sub {
                 Resolve(effects) => (effects, "run"),
@@ -65,6 +78,14 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
                 use trace7_cards::{CorpEffect, Effect};
                 match effect {
                     Effect::Gain(_) => risk["credit"] = true.into(),
+                    Effect::Corp(CorpEffect::SelectCards(trace7_cards::Selection::Installed {
+                        ..
+                    })) if definition(id).and_then(|d| d.target()).is_some_and(|t| {
+                        matches!(t.destination, trace7_cards::selection::Destination::Grip)
+                    }) =>
+                    {
+                        risk["returnToGrip"] = true.into();
+                    }
                     Effect::Corp(CorpEffect::EndRun) => risk["end"] = end.into(),
                     Effect::Damage(kind, n) => {
                         risk["damage"] = (*n).into();
@@ -111,10 +132,19 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
             if rule.gain > 0 {
                 risk["credit"] = true.into();
             }
+            if rule.trash_source {
+                risk["selfTrash"] = true.into();
+            }
             risk
         }
-        OptionalInstall(InstallFrom::Hq) => json!({"installFrom":"hq"}),
-        OptionalInstall(InstallFrom::HqOrArchives | InstallFrom::FreeFromHqOrArchives) => {
+        Install(InstallFrom::Hq) => json!({"installFrom":"hq"}),
+        Install(InstallFrom::Archives) => json!({"installFrom":"archives","installRequired":true}),
+        Install(InstallFrom::FreeIceFromHq) => json!({"installFrom":"hq","iceOnly":"outer"}),
+        Install(
+            InstallFrom::HqOrArchives
+            | InstallFrom::HqOrArchivesNamed
+            | InstallFrom::FreeFromHqOrArchives,
+        ) => {
             json!({"installFrom":"hqArchives"})
         }
         PreventStealTrash => json!({"noSteal":true}),
@@ -122,7 +152,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
     result
 }
 
-fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
+pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
     use trace7_cards::limits::Usage;
     let mut rows = Vec::new();
     for limit in definition(p.id)?.turn_limits {
@@ -133,6 +163,7 @@ fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
             Usage::Source => p.used == Some(g.serial),
             Usage::Tag => g.received_tag,
             Usage::CoreDamage => g.runner_state.first_core == Some(g.serial),
+            Usage::Purge => g.purged,
             Usage::StealOrTrash => g.stolen_this_turn || g.trashed_corp_this_turn,
             Usage::SuccessfulRun => !g.successful.is_empty(),
             Usage::RunStarted => !g.ran.is_empty(),
@@ -146,6 +177,9 @@ fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
                 .as_ref()
                 .is_some_and(|(turn, _)| *turn == g.serial),
             Usage::RunnerDraw => g.runner_state.draw_turn == Some(g.serial),
+            Usage::EventPlayed => g.runner_state.event_played,
+            Usage::EventTrashed => g.runner_state.event_trashed,
+            Usage::CorpCardTrashedByRunner => g.trashed_corp_this_turn,
             Usage::BasicDraw => g.runner_state.drew == Some(g.serial),
         };
         rows.push(json!({"label":limit.label,"used":used}));
@@ -181,6 +215,9 @@ impl Board<'_> {
         }
         if p.advancement != 0 || p.advancement_spent {
             f["counters"]["advancement"] = p.advancement.into();
+        }
+        if p.power_spent && p.power == 0 {
+            f["counters"]["power"] = 0.into();
         }
         if p.credit_spent && p.credits == 0 {
             f["counters"]["credit"] = 0.into();
@@ -253,9 +290,13 @@ impl Board<'_> {
             } else {
                 Side::Runner
             };
-            let active = definition(p.id)
-                .and_then(|d| d.scoring?.score_effect)
-                .map_or_else(|| p.agenda > 0 && p.score_active(side), |area| side == area);
+            let active = match definition(p.id).and_then(|d| d.scoring) {
+                Some(s) if s.pending_this_turn => {
+                    side == Side::Corp && p.scored_turn == Some(g.serial)
+                }
+                Some(s) if s.score_effect.is_some() => s.score_effect == Some(side),
+                _ => p.agenda > 0 && p.score_active(side),
+            };
             if active || p.agenda > 0 {
                 f["scoreEffect"] = active.into();
             }

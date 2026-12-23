@@ -7,6 +7,7 @@ pub use trace7_rules::{
     Action, Card, Game, Kind, Phase, PrintId, Side, TriggerPlan, card, cards, id, priority,
     runner::printed_cost, view::ability_terms,
 };
+pub use trace7_rules::{Activity, Pool, Transaction};
 use trace7_rules::{Deck, definition};
 
 /// Read-only balances for seat-visible prices. Payment and eligible sources
@@ -75,6 +76,11 @@ pub fn board(game: &ManualMatch, seat: Side) -> Value {
 }
 
 impl ManualMatch {
+    /// Record the chosen action and any automatic steps as one unit.
+    pub fn begin_recording(&mut self) {
+        self.game.begin_recording();
+    }
+
     fn parse_pair(bytes: &[u8]) -> Result<[Deck; 2], String> {
         let [left, right]: [&RawValue; 2] =
             serde_json::from_slice(bytes).map_err(|_| "Expected [corp, runner]")?;

@@ -24,9 +24,9 @@ enum Submission<'a> {
 enum Plan {
     #[default]
     Single,
-    #[serde(skip)]
     KeepTurnPass,
     Discards(Vec<String>),
+    #[serde(skip)]
     Picks(Vec<u32>),
     Review(Option<String>),
     Install(Vec<String>),
@@ -229,8 +229,8 @@ impl<'a> Request<'a> {
                     if kind != TriggerPlan::Collect || indices.is_empty() || indices.len() > left {
                         return Err(INVALID.into());
                     }
-                    // Persist physical references only. Menu indices and
-                    // signed keys are valid solely for this one decision.
+                    // Bind each authenticated action to its physical copy.
+                    // The actor's own prior board supplies replay references.
                     let mut picks = Vec::with_capacity(indices.len());
                     for i in indices {
                         let Action::Select(uid) = menu[i] else {
@@ -278,37 +278,37 @@ impl From<usize> for Choice {
     }
 }
 
-/// Private historical terms. The original quote can include a target
-/// that was moved or masked while resolving the choice. Neither an offer
-/// index nor a signed browser capability belongs in the recording.
+/// Authenticated command, in terms of physical cards and explicit arguments.
+/// Labels and display modes are projections of the pre-move state.
 #[derive(Serialize, Deserialize)]
 pub(super) struct Selected {
-    action: Action,
+    pub action: Action,
     #[serde(default, skip_serializing_if = "Plan::single")]
     plan: Plan,
-    pub kind: String,
-    pub quote: String,
 }
 
 impl Plan {
     fn single(&self) -> bool {
-        // Only the pass itself belongs in the recording. Future consent
-        // is a private preference held by the seat.
-        matches!(self, Self::Single | Self::KeepTurnPass)
+        matches!(self, Self::Single)
     }
 }
 
 impl Choice {
-    pub(super) fn selected(&self, action: &Action, offer: &Value) -> Result<Selected> {
-        if self.group().is_some() {
+    pub(super) fn selected(&self, action: &Action) -> Result<Selected> {
+        if self.group().is_some() || self.picks().is_some() {
             return Err(INVALID.into());
         }
         Ok(Selected {
             action: action.clone(),
             plan: self.plan.clone(),
-            kind: offer["kind"].as_str().ok_or(INVALID)?.to_owned(),
-            quote: offer["label"].as_str().ok_or(INVALID)?.to_owned(),
         })
+    }
+
+    pub(super) fn picks(&self) -> Option<&[u32]> {
+        match &self.plan {
+            Plan::Picks(ids) => Some(ids),
+            _ => None,
+        }
     }
 
     pub(super) fn group(&self) -> Option<(&[usize], TriggerPlan)> {

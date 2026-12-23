@@ -11,7 +11,7 @@ use super::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Frame, Phase};
+use trace7_live::manual::{Action, Frame, Phase, TriggerPlan};
 
 pub(super) enum Input<'a> {
     Move(super::plan::Choice),
@@ -30,18 +30,38 @@ pub(super) struct Point {
     pub views: [Value; 2],
 }
 
+/// Only intent and explicit arguments go into a native frame. The parent
+/// position supplies the public/private names, costs and historical handles.
 #[derive(Serialize, Deserialize)]
+enum Command {
+    Move(super::plan::Selected),
+    Picks(Vec<u32>),
+    Order(Vec<Action>),
+    Collect(Vec<Action>),
+    Concede,
+    CancelOrder,
+    Preference(String),
+    Imported(String),
+}
+
+/// Transient materialization. Derive before mutating the live position,
+/// or from its authenticated parent on a historical read.
 pub(super) struct Decision {
     pub by: Side,
+    command: Command,
     turn: u32,
     phase: String,
     choice: Chosen,
     reversible: bool,
 }
 
-#[derive(Serialize, Deserialize)]
 enum Chosen {
-    Move(super::plan::Selected),
+    Move {
+        kind: String,
+        label: String,
+        message: Option<Value>,
+        early: bool,
+    },
     Group(playback::Group),
     Concede,
     CancelOrder,
@@ -50,35 +70,116 @@ enum Chosen {
     Pass,
 }
 
-impl Chosen {
-    // The authenticated game keeps any queued choice for its controller.
-    // An intervening pass never owns that answer, even if it later resolves.
-    fn after_start(self, game: &ManualMatch, early: bool) -> Self {
-        match &self {
-            Self::Move(m)
-                if m.kind == "continue"
-                    || (early && game.trusted_game().queued_start().is_some()) =>
-            {
-                Self::Pass
-            }
-            _ => self,
+impl Command {
+    fn select(choice: &super::plan::Choice, menu: &[Action]) -> Result<Self> {
+        if let Some(picks) = choice.picks() {
+            return Ok(Self::Picks(picks.to_vec()));
         }
+        if let Some((indices, plan)) = choice.group() {
+            let actions = indices
+                .iter()
+                .map(|&i| menu.get(i).cloned().ok_or(INVALID))
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            return Ok(match plan {
+                TriggerPlan::Order => Self::Order(actions),
+                TriggerPlan::Collect => Self::Collect(actions),
+            });
+        }
+        Ok(Self::Move(
+            choice.selected(menu.get(choice.index).ok_or(INVALID)?)?,
+        ))
+    }
+
+    fn describe(
+        self,
+        by: Side,
+        before: &ManualMatch,
+        views: &[Value; 2],
+        offer: Option<&Value>,
+    ) -> Result<Decision> {
+        let state = before.trusted_game();
+        let render = |action: &Action| trace7_live::manual::view::action(state, action);
+        let prior = &views[by as usize];
+        let choice = match &self {
+            Self::Move(selected) => {
+                let projected;
+                let row = if let Some(offer) = offer {
+                    offer
+                } else {
+                    projected = render(&selected.action);
+                    &projected
+                };
+                Chosen::Move {
+                    kind: row["kind"].as_str().ok_or(ARCHIVE)?.into(),
+                    label: row["label"].as_str().ok_or(ARCHIVE)?.into(),
+                    message: row.get("labelMessage").cloned(),
+                    early: row["earlyAnswer"] == true,
+                }
+            }
+            Self::Picks(picks) => {
+                let offers = picks.iter().map(|&uid| render(&Action::Select(uid)));
+                Chosen::Group(playback::Group::selection(prior, offers)?)
+            }
+            Self::Order(actions) | Self::Collect(actions) => {
+                let plan = if matches!(self, Self::Order(_)) {
+                    TriggerPlan::Order
+                } else {
+                    TriggerPlan::Collect
+                };
+                Chosen::Group(playback::Group::capture(
+                    prior,
+                    actions.iter().map(render),
+                    plan,
+                )?)
+            }
+            Self::Concede => Chosen::Concede,
+            Self::CancelOrder => Chosen::CancelOrder,
+            Self::Preference(_) => Chosen::Preference,
+            Self::Imported(kind) => Chosen::Imported(kind.clone()),
+        };
+        Ok(Decision {
+            by,
+            command: self,
+            turn: state.turn,
+            phase: state.phase_name().into(),
+            choice,
+            reversible: false,
+        })
     }
 }
 
 impl Decision {
+    /// A queued answer is private until resolved. The persisted command
+    /// remains intact even when the public history only shows a pass.
+    fn finish(&mut self, game: &ManualMatch, chance: u64, before: i16) {
+        let state = game.trusted_game();
+        if self.phase == Phase::Start.name()
+            && let Chosen::Move { kind, early, .. } = &self.choice
+            && (kind == "continue" || (*early && state.queued_start().is_some()))
+        {
+            self.choice = Chosen::Pass;
+        }
+        self.reversible = matches!(&self.choice, Chosen::Move {kind,..} if kind=="credit")
+            && state.winner.is_none()
+            && state.turn == self.turn
+            && state.random_index == chance
+            && state.player(self.by).credits == before.saturating_add(1)
+            && matches!(state.phase_name(), "response" | "action");
+    }
+
     pub(super) fn imported(by: Side, turn: u32, phase: &str, kind: &str) -> Self {
         Self {
             by,
             turn,
             phase: phase.to_owned(),
+            command: Command::Imported(kind.to_owned()),
             choice: Chosen::Imported(kind.to_owned()),
             reversible: false,
         }
     }
     fn kind(&self) -> &str {
         match &self.choice {
-            Chosen::Move(m) => &m.kind,
+            Chosen::Move { kind, .. } => kind,
             Chosen::Group(group) => group.kind(),
             Chosen::Concede => "concede",
             Chosen::CancelOrder => "cancel-order",
@@ -90,7 +191,7 @@ impl Decision {
     fn caption(&self, viewer: Side) -> String {
         if self.by == viewer || matches!(self.choice, Chosen::Concede) {
             return match &self.choice {
-                Chosen::Move(m) => m.quote.clone(),
+                Chosen::Move { label, .. } => label.clone(),
                 Chosen::Group(group) => group.caption(),
                 Chosen::Concede => "Concede".into(),
                 Chosen::CancelOrder => "Stop planned order".into(),
@@ -114,12 +215,20 @@ impl Decision {
         }
         .into()
     }
+    fn actor_message(&self) -> Option<Value> {
+        match &self.choice {
+            Chosen::Move { message, .. } => message.clone(),
+            Chosen::Group(group) => Some(group.message()),
+            _ => None,
+        }
+    }
+
     fn info(&self, parent: i32, viewer: Side) -> Value {
         let label = self.caption(viewer);
-        let message = match &self.choice {
-            Chosen::Group(group) if viewer == self.by => group.message(),
-            _ => json!({"key":label}),
-        };
+        let message = (viewer == self.by)
+            .then(|| self.actor_message())
+            .flatten()
+            .unwrap_or_else(|| json!({"key":label}));
         json!({"rev":parent,"turn":self.turn,"phase":self.phase,"side":self.by,"label":label,
             "labelMessage":message})
     }
@@ -148,76 +257,48 @@ impl Match {
         side: Side,
         input: Input<'_>,
     ) -> Result<Point> {
+        game.begin_recording();
         let state = game.trusted_game();
         let chance = state.random_index;
-        let turn = state.turn;
-        let phase = state.phase_name().to_owned();
         let before = state.player(side).credits;
         let mut timing = previous.timing.committed();
         self.pending_timing = None;
-        let chosen = match input {
+        let command = match &input {
+            Input::Move(choice) => Command::select(choice, game.menu(side))?,
+            Input::Concede => Command::Concede,
+            Input::CancelOrder => Command::CancelOrder,
+            Input::Preference(key) => Command::Preference((*key).into()),
+        };
+        let offer = if let Input::Move(choice) = &input {
+            Some(trace7_live::manual::view::action(
+                state,
+                game.menu(side).get(choice.index).ok_or(INVALID)?,
+            ))
+        } else {
+            None
+        };
+        let mut decision = command.describe(side, game, &previous.views, offer.as_ref())?;
+        match input {
             Input::Move(choice) => {
-                let start = state.phase == Phase::Start;
-                let action = game.menu(side).get(choice.index).ok_or(INVALID)?;
                 let progress = self.follow(game, side, &choice)?;
-                let option = trace7_live::manual::view::action(state, action);
-                // Resolve every authenticated menu index against the same
-                // board, before the first payout can move a physical copy.
-                let selected = if let Some((indices, plan)) = choice.group() {
-                    let offers = indices.iter().map(|&i| {
-                        game.menu(side)
-                            .get(i)
-                            .map_or(Value::Null, |a| trace7_live::manual::view::action(state, a))
-                    });
-                    let plan =
-                        playback::Group::capture(&previous.views[side as usize], offers, plan)?;
-                    Chosen::Group(plan)
-                } else {
-                    Chosen::Move(choice.selected(action, &option)?)
-                };
                 timing.configure(game);
-                choice.apply(game, side, &option).map_err(|_| INVALID)?;
+                choice
+                    .apply(game, side, offer.as_ref().ok_or(INVALID)?)
+                    .map_err(|_| INVALID)?;
                 timing.settle(game)?;
                 self.completed(progress, game)?;
-                if start {
-                    selected.after_start(game, option["earlyAnswer"] == true)
-                } else {
-                    selected
-                }
             }
-            Input::Concede => {
-                game.concede(side)?;
-                Chosen::Concede
-            }
-            Input::CancelOrder => {
-                game.cancel_order(side)?;
-                Chosen::CancelOrder
-            }
+            Input::Concede => game.concede(side)?,
+            Input::CancelOrder => game.cancel_order(side)?,
             Input::Preference(key) => {
                 timing.change(tx, self, side, key).await?;
                 if self.option("lesson").is_string() {
                     self.leave_guide();
                 }
                 timing.reconfigure(game, key);
-                Chosen::Preference
             }
-        };
-        let state = game.trusted_game();
-        // Grant unilateral undo only for a plain public gain. Unknown
-        // disclosures and all opposing decisions require both seats' consent.
-        let reversible = matches!(&chosen, Chosen::Move(m) if m.kind == "credit")
-            && state.winner.is_none()
-            && state.turn == turn
-            && state.random_index == chance
-            && state.player(side).credits == before + 1
-            && matches!(state.phase_name(), "response" | "action");
-        let decision = Decision {
-            by: side,
-            turn,
-            phase,
-            choice: chosen,
-            reversible,
-        };
+        }
+        decision.finish(game, chance, before);
         self.bump()?;
         let parent = std::mem::replace(&mut self.head, self.revision);
         if self.option("puzzle").is_string()
@@ -347,14 +428,16 @@ impl Match {
             .then(|| playback::Stream::new(op, p, brief))
             .transpose()?;
         let mut puzzle_turn = None;
-        self.visit_branch(tx, &path, |index, frame| {
+        let mut last = None;
+        self.visit_branch(tx, &path, |index, frame, parent| {
             // Keep the opening, the preceding board and the requested
             // decisions. Every omitted link is still authenticated.
             let rev = frame.step() as i32;
             if rev != 0 && !page.contains(&index) {
                 return Ok(());
             }
-            let (game, point) = self.read(frame, storage::Mode::Playback)?;
+            let (game, mut point) =
+                self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
             if let Some(out) = &mut stream {
                 let mut view = super::perspective::project(&point.views, perspective)?;
                 if perspective == "omni" {
@@ -384,16 +467,21 @@ impl Match {
                     })
                     .unwrap_or_default();
                 let by = point.decision.as_ref().map(|d| d.by);
-                let group = point.decision.and_then(|d| match d.choice {
-                    Chosen::Group(group) if perspective == "omni" || perspective == d.by.name() => {
-                        Some(group)
+                let (group, message) = match point.decision.take() {
+                    Some(d) if perspective == "omni" || perspective == d.by.name() => {
+                        match d.choice {
+                            Chosen::Group(group) => (Some(group), None),
+                            Chosen::Move { message, .. } => (None, message),
+                            _ => (None, None),
+                        }
                     }
-                    _ => None,
-                });
+                    _ => (None, None),
+                };
                 out.push(playback::Step {
                     rev,
                     at: point.at,
                     label,
+                    message,
                     view,
                     kind,
                     by,
@@ -417,6 +505,7 @@ impl Match {
                     )?);
                 }
             }
+            last = Some((game, point));
             Ok(())
         })
         .await?;
@@ -480,7 +569,7 @@ impl Match {
             .ok_or("Choose an earlier decision on this timeline")?;
         // A valid position may belong to a discarded future. Checking only
         // the requested target cannot establish membership in this branch.
-        self.visit_branch(tx, &path, |_, _| Ok(())).await?;
+        self.visit_branch(tx, &path, |_, _, _| Ok(())).await?;
         let count = path.len() - index;
         self.bump()?;
         if !approved

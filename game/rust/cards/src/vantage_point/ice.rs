@@ -4,6 +4,48 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "ansel_2_0",
+        &Definition {
+            ice: Some(Ice {
+                break_clicks: 2,
+                break_count: 2,
+                ..ice(&[
+                    Trash(crate::ice::Trash::INSTALLED),
+                    Resolve(&[Effect::IcePick(crate::ice::Pick::RemoveHeap)]),
+                    Install(crate::ice::InstallFrom::HqOrArchives),
+                    EndRun,
+                ])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sleipnir",
+        &Definition {
+            ice: Some(ice(&[
+                Resolve(&[Effect::OptionalDraw(1)]),
+                Resolve(&[Effect::IcePick(crate::ice::Pick::ShuffleIntoDeck)]),
+                EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "grubber",
+        &Definition {
+            triggers: &[when(Event::Rezzed, |_| {
+                Decision::Apply(|g| {
+                    if g.count(Count::ProtectsCentral) > 0 {
+                        g.queue(&[Effect::BadPublicity(1)])?;
+                    }
+                    Ok(())
+                })
+            })],
+            ice: Some(ice(&[pay_end(3), pay_end(3)])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "lionsmane",
         &Definition {
             ice: Some(ice(&[

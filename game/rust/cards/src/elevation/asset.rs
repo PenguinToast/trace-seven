@@ -22,6 +22,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "idiosyncresis",
         &Definition {
+            timing: crate::eligibility::Timing {
+                uses_advancement_at_start: true,
+                ..crate::eligibility::Timing::DEFAULT
+            },
             advanceable: true,
             triggers: &[when(Event::TurnStarted, |c| {
                 let n = c.advancement as i32;

@@ -71,6 +71,20 @@ pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
     queue(g, pending)
 }
 
+/// One physical rez is one simultaneous window, including first-rez cards.
+pub(crate) fn ice_rezzed(g: &mut Game, first: bool) -> Result<()> {
+    if !first {
+        return notify(g, Event::IceRezzed);
+    }
+    let pending = active(g)
+        .filter_map(|p| {
+            Trigger::new(g, p, Event::IceRezzed, None)
+                .or_else(|| Trigger::new(g, p, Event::FirstIceRezzed, None))
+        })
+        .collect();
+    queue(g, pending)
+}
+
 pub fn notify(g: &mut Game, event: Event) -> Result<()> {
     let pending = active(g)
         .filter_map(|p| Trigger::new(g, p, event, None))
@@ -113,17 +127,42 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>) -> Result<()> {
 pub(super) fn installed(g: &mut Game, uid: Uid, first_program: bool) -> Result<()> {
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
     let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
-    if !first_program && !virus {
+    let from_heap = g.runner_state.heap_install.take() == Some(uid);
+    if !first_program && !virus && !from_heap {
         return g.trigger(uid, Event::Installed);
     }
     let mut pending = Vec::new();
     pending.extend(Trigger::new(g, p, Event::Installed, Some(uid)));
     for q in active(g) {
+        if from_heap {
+            pending.extend(Trigger::new(g, q, Event::HeapProgramInstalled, Some(uid)));
+        }
         if first_program {
             pending.extend(Trigger::new(g, q, Event::FirstProgramInstalled, Some(uid)));
         }
         if virus {
             pending.extend(Trigger::new(g, q, Event::VirusInstalled, Some(uid)));
+        }
+    }
+    queue(g, pending)
+}
+
+pub(crate) fn installed_trash(
+    g: &mut Game,
+    program: bool,
+    first_own: bool,
+    paid: bool,
+) -> Result<()> {
+    let mut pending = Vec::new();
+    for p in active(g) {
+        if program {
+            pending.extend(Trigger::new(g, p, Event::InstalledProgramTrashed, None));
+        }
+        if first_own {
+            pending.extend(Trigger::new(g, p, Event::FirstTrashedOwn, None));
+        }
+        if paid {
+            pending.extend(Trigger::new(g, p, Event::PaidTrash, None));
         }
     }
     queue(g, pending)
@@ -148,6 +187,12 @@ pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
     let mut pending = Vec::new();
     for (index, p) in g.runner.discard[start..].iter().enumerate() {
         pending.extend(Trigger::new(g, p, Event::GripOrDeckTrash, None));
+        if !g.runner_state.event_trashed && p.id.card().kind == crate::Kind::Event {
+            g.runner_state.event_trashed = true;
+            pending.extend(
+                active(g).filter_map(|p| Trigger::new(g, p, Event::FirstEventTrashed, None)),
+            );
+        }
         if first && index == 0 {
             pending.extend(
                 active(g).filter_map(|p| Trigger::new(g, p, Event::FirstGripOrStackTrash, None)),

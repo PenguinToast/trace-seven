@@ -1,17 +1,63 @@
-use crate::behavior::{Damage, Decision, when};
+use crate::behavior::{Count, Damage, Decision, when};
 use crate::historical::operation::trace;
 use crate::orders::Search;
 use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_retrospective",
+        &Definition {
+            ai: &[Hint::credits(7)],
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    g.gain(
+                        Side::Corp,
+                        7 + g.count(Count::DistinctScoredTitles(Side::Corp)),
+                    )
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_24_7_news_cycle",
+        &Definition {
+            // A partial forfeit still resolves, but cannot repeat a score.
+            play: &[Effect::Corp(CorpEffect::Forfeit {
+                count: 3,
+                repeat_on_full: true,
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "reboot_aggressive_negotiation",
         &Definition {
             requires: &[Condition::ScoredThisTurn],
             play: &[Effect::Corp(CorpEffect::ToHq(Search::Many {
+                reveal: false,
                 count: 2,
                 optional: false,
             }))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_back_channels",
+        &crate::historical::operation::back_channels::<4>(),
+    ),
+    (
+        "reboot_freelancer",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            play: &[Effect::Corp(crate::historical::operation::freelancer(4))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_rework",
+        &Definition {
+            play: &[Effect::Corp(CorpEffect::ShuffleUpToFromHand(Some(3)))],
             ..Definition::EMPTY
         },
     ),

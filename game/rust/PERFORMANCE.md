@@ -19,6 +19,11 @@ env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experi
 
 ### Local paired Starter games
 
+The paired measurements below used the first parent-delta writer. They
+predate the change to storing commands and draw and payment events. A cold
+seek now needs the parent position to derive decision captions and changes.
+See [the journal comparison](#commands-and-historical-visibility) below for the later build.
+
 Each mode used six process pairs with two signed WebSocket clients per server
 and a disposable PostgreSQL schema. The reference is the TypeScript game on
 Bun. Rust runs the independent rules in the release server. Fresh openings
@@ -109,6 +114,37 @@ single transaction took a median of 172 µs and a p95 of 243 µs. Each read
 started without a decoded parent. This is a warm local database measurement.
 The test checked both seat views, public visibility, menus, decision facts,
 and recovery on both sides of the fork.
+
+### Commands and historical visibility
+
+A second release run used the 969-print engine and the command journal.
+It used the same six-pair protocol per mode and fresh Starter deals.
+Local compilation overlapped the run. Compare the two servers within
+each row pair. The absolute times are sensitive to machine load.
+
+| Timing | Server | Ready | Opening resume | First move | Warm ack | Warm delivery | Warm p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Smart | TypeScript | 47.991 | 42.188 | 34.882 | 13.383 | 13.513 | 55.649 |
+| Smart | Rust | 17.481 | 36.179 | 19.377 | 7.265 | 8.231 | 32.455 |
+| Manual | TypeScript | 25.921 | 37.106 | 22.345 | 7.990 | 8.091 | 27.830 |
+| Manual | Rust | 4.216 | 18.497 | 8.337 | 3.899 | 4.439 | 24.978 |
+
+Warm delivery was 1.64× faster with Smart timing and 1.82× faster with
+manual timing. Both clients recovered their menus and boards, and the
+downloaded replays matched the live positions.
+
+| Timing | Server | Restart | Recovery | Log | Replay | Frame bytes | Table bytes | Total with indexes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Smart | TypeScript | 1423.885 | 78.930 | 46.535 | 86.306 | 71,476 | 131,072 | 147,456 |
+| Smart | Rust | 123.693 | 26.874 | 5.643 | 23.739 | 26,331 | 95,573 | 111,957 |
+| Manual | TypeScript | 1041.846 | 59.214 | 34.131 | 44.951 | 53,306 | 114,688 | 131,072 |
+| Manual | Rust | 121.382 | 21.934 | 3.649 | 19.249 | 24,370 | 87,381 | 103,765 |
+
+The Rust move histories used 63.2% fewer frame bytes in Smart and 54.3%
+fewer in manual. The PostgreSQL step relations used 24.1% and 20.8% less
+space including indexes. Each comparison includes all 102 rows. These
+samples measure the whole path and cannot isolate the cost of a serializer
+from the effects of the server, game engine or database access pattern.
 
 ### Incremental checks
 

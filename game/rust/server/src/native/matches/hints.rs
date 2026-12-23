@@ -48,6 +48,7 @@ fn requirement(c: Condition) -> Option<Value> {
     Some(match c {
         Condition::StoleThisTurn => msg("Play only if you stole an agenda this turn."),
         Condition::ScoredThisTurn => msg("Score an agenda this turn first."),
+        Condition::CanForfeit => msg("Forfeit an agenda"),
         Condition::ResourceInstalledLastTurn => {
             msg("The Runner must have installed a resource last turn.")
         }
@@ -58,9 +59,7 @@ fn requirement(c: Condition) -> Option<Value> {
         Condition::AllCentrals => {
             msg("Requires a successful run on each central server this turn.")
         }
-        Condition::StoleLastTurn => {
-            msg("Play only if the Runner stole an agenda during their last turn.")
-        }
+        Condition::StoleLastTurn(reason) => msg(reason),
         Condition::OtherCardInHq => msg("Not enough cards in HQ."),
         Condition::HardwareOrProgramInstalled => {
             msg("Requires an installed program or piece of hardware.")
@@ -69,6 +68,7 @@ fn requirement(c: Condition) -> Option<Value> {
             msg("Play only if the Runner made a successful run during their last turn.")
         }
         Condition::RunnerTagged => msg("The Runner must be tagged."),
+        Condition::BadPublicity => amount("{0} bad publicity", 1),
         Condition::CreditsBelow(10) => msg("Requires fewer than 10 credits."),
         Condition::CreditsBelow(_) => return None,
         Condition::RanLastTurn(reason) | Condition::MinimumTags(_, reason) => msg(reason),
@@ -306,10 +306,7 @@ impl Seat<'_> {
         {
             self.rez(slot, c, server, index);
         }
-        if (c.kind == Kind::Agenda
-            || rule.advanceable
-                && (piece["facedown"] == true
-                    || !rule.modifiers.contains(&Modifier::AdvanceUnrezzedOnly)))
+        if (c.kind == Kind::Agenda || rule.advanceable(piece["facedown"] != true))
             && !self.offered(slot, &["advance"])
             && let Some(reason) = self.click_reason(Some(1), 1)
         {
@@ -373,8 +370,10 @@ impl Seat<'_> {
                 && let Some(reason) = self.view.get("pickHintMessage")
             {
                 let mut terms = basic("Steal", 0, (q.fee > 0).then_some(q.fee as u64));
-                if q.clicks > 0 {
-                    let price = if q.clicks == 1 {
+                if q.clicks > 0 || q.net > 0 {
+                    let price = if q.net > 0 {
+                        amount("{0} net damage", q.net.into())
+                    } else if q.clicks == 1 {
                         msg("spend 1 click")
                     } else {
                         amount("spend {0} clicks", q.clicks.into())

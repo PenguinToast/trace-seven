@@ -34,7 +34,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Cost::ClickAgenda(1),
                 &[
                     Effect::Draw(4),
-                    Effect::Corp(CorpEffect::ShuffleAnyFromHand),
+                    Effect::Corp(CorpEffect::ShuffleUpToFromHand(None)),
                 ],
                 |_| Offer {
                     detail: Some(Key("Shuffle any number of cards from HQ into R&D.")),

@@ -20,11 +20,19 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 TurnStarted => Some("turnStart"),
                 DiscardEnded | TurnEndsWithEqualHands | InstallationTurnEnded => Some("turnEnd"),
                 RunStarted | FirstRdRun => Some("runStart"),
-                GripOrDeckTrash | FirstGripOrStackTrash => Some("trash"),
-                Installed | VirusInstalled => Some("install"),
+                GripOrDeckTrash
+                | FirstGripOrStackTrash
+                | PaidTrash
+                | FirstTrashedOwn
+                | FirstEventTrashed
+                | FirstCorpCardTrashedByRunner
+                | InstalledProgramTrashed => Some("trash"),
+                FirstEventPlayed => Some("played"),
+                Installed | VirusInstalled | HeapProgramInstalled => Some("install"),
                 Scored => Some("score"),
                 Stolen => Some("steal"),
-                IceRezzed => Some("rez"),
+                IceRezzed | FirstIceRezzed => Some("rez"),
+                RemoteCreated => Some("install"),
                 RdBreach => Some("breach"),
                 RdMultiAccess => Some("accessCount"),
                 ArchivesFlipped => Some("archivesFlipped"),
@@ -53,7 +61,10 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             } else if matches!(
                 g.runner_pending,
                 Some(
-                    Pending::Grip { .. } | Pending::Discount { .. } | Pending::ProgramSearch { .. }
+                    Pending::Grip { .. }
+                        | Pending::Discount { .. }
+                        | Pending::HeapProgram { .. }
+                        | Pending::ProgramSearch { .. }
                 )
             ) {
                 let mut row = actions::pick_install(g, p);
@@ -67,10 +78,18 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
         }
         Choice::Pass => {
             let search = matches!(g.runner_pending, Some(Pending::ProgramSearch { .. }));
-            let mut row = msg(if search { "Shuffle only" } else { "Decline" }).action("choice");
+            let discount = matches!(g.runner_pending, Some(Pending::Discount { .. }));
+            let mut row = msg(if search {
+                "Shuffle only"
+            } else if discount {
+                "Skip install"
+            } else {
+                "Decline"
+            })
+            .action("choice");
             row["mode"] = "decline".into();
             row["defaultDecline"] = (!search).into();
-            if search || matches!(g.runner_pending, Some(Pending::Grip { .. })) {
+            if search || discount || matches!(g.runner_pending, Some(Pending::Grip { .. })) {
                 row["pickPurpose"] = "install".into();
             }
             row
@@ -156,12 +175,15 @@ impl Board<'_> {
                 (msg("Return a card to the grip"), None)
             }
             Pending::OptionalRun { source } => (msg("Run a server?"), g.piece(*source)),
-            Pending::Discount { amount, .. } => {
-                let hint = number("Costs shown include the {0}₡ discount.", *amount);
-                v["pickHint"] = hint.text.into();
-                v["pickHintMessage"] = hint.fields;
-                (msg("Choose a card to install"), None)
-            }
+            Pending::Discount {
+                source,
+                amount,
+                cards,
+                ..
+            } => (
+                resource::install_prompt(v, *amount),
+                cards.and_then(|_| g.piece(*source)),
+            ),
             Pending::Modes(progress) => (modes::prompt(g, *progress, v), g.piece(progress.source)),
             Pending::AccessPower { source, cost } => (
                 msg(if *cost == 0 {
@@ -179,6 +201,7 @@ impl Board<'_> {
                 );
                 (q, g.piece(*source))
             }
+            Pending::HeapProgram { source } => (msg("Choose a card to install"), g.piece(*source)),
             Pending::ProgramSearch { source } => {
                 if runner::programs(g).next().is_none() {
                     let hint = msg("No card can be installed now");

@@ -39,11 +39,14 @@ pub struct StealQuote {
     pub fee: i16,
     pub available: i16,
     pub clicks: u8,
+    pub net: u8,
 }
 
 impl StealQuote {
     fn payable(&self, g: &Game) -> bool {
-        self.fee <= self.available && self.clicks <= g.runner.clicks
+        self.fee <= self.available
+            && self.clicks <= g.runner.clicks
+            && usize::from(self.net) <= g.runner.hand.len()
     }
 }
 
@@ -56,11 +59,20 @@ impl Game {
         }
     }
 
+    pub(crate) fn steal_net(&self, p: &Piece) -> u8 {
+        if self.suppressed(p.uid) {
+            0
+        } else {
+            definition(p.id).map_or(0, |d| d.steal_net)
+        }
+    }
+
     fn steal_quote(&self, p: &Piece) -> StealQuote {
         StealQuote {
             fee: self.steal_fee(p),
             available: available(self),
             clicks: self.steal_clicks(p),
+            net: self.steal_net(p),
         }
     }
 
@@ -253,7 +265,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
         if quote.payable(g) {
             out.push(Encounter(Choice::Steal));
         }
-        if quote.fee > 0 || quote.clicks > 0 {
+        if quote.fee > 0 || quote.clicks > 0 || quote.net > 0 {
             out.push(Encounter(Choice::Leave));
         }
     } else {
@@ -317,21 +329,25 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         let p = g.piece(uid).ok_or("Missing agenda")?;
         let fee = g.steal_fee(p);
         let clicks = g.steal_clicks(p);
+        let net = g.steal_net(p);
         payment(g, fee)?;
         if clicks > 0 {
             g.spend(Side::Runner, clicks)?;
         }
+        if net > 0 {
+            // The unpreventable cost can still trigger a damage reaction.
+            // Keep the card under access until those choices resolve.
+            g.queue.push(crate::effects::Task::CompleteSteal(uid));
+            return g.damage_cost(usize::from(net), trace7_cards::behavior::Damage::Net);
+        }
+        return complete_steal(g, uid);
     }
     finish_access(g, uid)?;
     match choice {
         Choice::TrashToDraw { uid: source, count } => {
-            g.trash_by(Side::Runner, source)?;
+            g.trash_as_cost(source)?;
             g.effects(Side::Runner, source, &[Effect::Draw(count)])?;
             trash(g, uid)
-        }
-        Choice::Steal => {
-            current(g)?.stolen = true;
-            g.steal(uid)
         }
         Choice::Leave => Ok(()),
         Choice::Trash(cost) => {
@@ -340,6 +356,12 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         }
         _ => Err("Invalid access action"),
     }
+}
+
+pub(crate) fn complete_steal(g: &mut Game, uid: Uid) -> Result<()> {
+    finish_access(g, uid)?;
+    current(g)?.stolen = true;
+    g.steal(uid)
 }
 
 pub(super) fn select(g: &mut Game, uid: Uid) -> Result<()> {

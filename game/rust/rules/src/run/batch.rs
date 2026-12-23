@@ -24,11 +24,51 @@ pub(crate) struct Batch {
     rows: Vec<usize>,
 }
 
-pub(crate) fn limit(g: &Game, r: &Run) -> usize {
-    r.ice
-        .and_then(|uid| g.piece(uid))
-        .and_then(|p| definition(p.id))
-        .map_or(0, |text| breakers::printed_limit(r, text.modifiers))
+fn activation(g: &Game, uid: Uid, cost: i16, count: u8) -> Result<Choice> {
+    let p = g.piece(uid).ok_or(INVALID)?;
+    Ok(if g.preferred_break(p).is_some() {
+        Choice::Alternate { uid, cost }
+    } else {
+        Choice::Break { uid, cost, count }
+    })
+}
+
+fn reacts(g: &Game, ice: Uid) -> bool {
+    g.piece(ice).is_some_and(|p| {
+        g.matches_trigger(p, Event::EachBreak) || g.matches_trigger(p, Event::EachPrintedBreak)
+    })
+}
+
+/// Reach the same payment boundaries as a manual break when an earlier
+/// activation can change the credits available for the following one.
+pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
+    let r = active(g)?;
+    let ice = r.ice.ok_or(INVALID)?;
+    let b = breaker(g, g.piece(uid).ok_or(INVALID)?.id).ok_or(INVALID)?;
+    if !reacts(g, ice) && b.pump.counter().is_none() {
+        return Ok(false);
+    }
+    let plan = break_plan(g, uid).ok_or(INVALID)?;
+    let activation = if plan.times > 0 {
+        Choice::Pump {
+            uid,
+            cost: b.pump_cost,
+            amount: breakers::amount(g, b.pump),
+        }
+    } else {
+        activation(g, uid, plan.price, plan.per)?
+    };
+    let rows = r
+        .subs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| breakers::live(s).then_some(i))
+        .collect();
+    let action = Action::Encounter(activation);
+    let batch = Batch::new(g, &action, &g.uid(ice), rows)?;
+    apply(g, action)?;
+    batch.finish(g)?;
+    Ok(true)
 }
 
 impl Batch {
@@ -45,7 +85,6 @@ impl Batch {
             || run.phase != Window::EncounterIce
             || g.uid(ice) != target
             || rows.is_empty()
-            || rows.len() > limit(g, run)
             || rows.windows(2).any(|pair| pair[0] >= pair[1])
             || rows
                 .iter()
@@ -65,8 +104,29 @@ impl Batch {
                 (uid, plan.max)
             }
             Action::Encounter(Choice::Break { uid, .. }) => {
+                let p = g.piece(uid).ok_or(INVALID)?;
+                if g.preferred_break(p).is_some() {
+                    return Err(INVALID);
+                }
                 let plan = break_plan(g, uid).filter(|p| p.times == 0).ok_or(INVALID)?;
+                if breaker(g, p.id).is_some_and(|b| b.fixed_batch)
+                    && rows.len() != plan.max
+                    && !rows.len().is_multiple_of(usize::from(plan.per))
+                {
+                    return Err(INVALID);
+                }
                 (uid, plan.max)
+            }
+            Action::Encounter(Choice::Alternate { uid, cost }) => {
+                // Both primary and alternate may match a dual-subtype ice.
+                // The alternate always buys a single row at its own price.
+                let available = crate::pay::ability(g, uid);
+                (
+                    uid,
+                    available
+                        .checked_div(cost)
+                        .map_or(usize::MAX, |n| n as usize),
+                )
             }
             Action::Encounter(Choice::CreditBreak(cost)) => (
                 ice,
@@ -90,7 +150,7 @@ impl Batch {
             }
             _ => return Err(INVALID),
         };
-        if rows.len() > max {
+        if rows.len() > max || !g.break_limits(source).permits(run, &rows) {
             return Err(INVALID);
         }
         rows.reverse();
@@ -141,17 +201,23 @@ impl Batch {
                 } else {
                     // Never fall through to FullBreak, even when all rows
                     // are affordable. Only the selected indices are signed.
-                    self.activation = Action::Encounter(Choice::Break {
-                        uid: self.source,
-                        cost: pumps.price,
-                        count: pumps.per,
-                    });
+                    self.activation =
+                        Action::Encounter(activation(g, self.source, pumps.price, pumps.per)?);
                     self.pumps = None;
                 }
             } else if r.phase == Window::Break {
                 while active(g)?.phase == Window::Break {
                     let choice = self.rows.pop().map_or(Choice::Done, Choice::Sub);
                     apply(g, Action::Encounter(choice))?;
+                }
+                // A mandatory final row is applied without a second prompt.
+                let run = active(g)?;
+                if self
+                    .rows
+                    .last()
+                    .is_some_and(|i| run.subs[*i].broken && run.subs[*i].by == Some(self.source))
+                {
+                    self.rows.pop();
                 }
             } else {
                 // A lone remaining row is broken automatically.
@@ -167,7 +233,14 @@ impl Batch {
             if self.rows.is_empty() {
                 return Ok(());
             }
-            if !g.actions().contains(&self.activation) {
+            if reacts(g, self.ice) {
+                g.settle()?;
+                // A paid activation stands even if its consequence makes
+                // the next one impossible. Do not charge the stale quote.
+                if !g.actions().contains(&self.activation) {
+                    return Ok(());
+                }
+            } else if !g.actions().contains(&self.activation) {
                 return Err(INVALID);
             }
             apply(g, self.activation.clone())?;

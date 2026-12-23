@@ -13,7 +13,7 @@ use tokio_postgres::Client;
 #[test]
 fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
     use super::super::{board, events::Events, plan::Choice, playback};
-    use super::{Chosen, Decision};
+    use super::Command;
     use trace7_live::manual::{Action, Binding, Phase, Side::*};
 
     let mut game = ManualMatch::from_puzzle(&json!({
@@ -55,17 +55,13 @@ fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
         .iter()
         .position(|a| a["mode"] == "rd" && a["earlyAnswer"] == true)
         .unwrap();
-    let selected = Choice::from(i)
-        .selected(&game.menu(Corp)[i], &rows[i])
-        .unwrap();
+    let before = game.clone();
+    let command = Command::select(&Choice::from(i), game.menu(Corp)).unwrap();
+    let mut decision = command.describe(Corp, &before, &opened, None).unwrap();
+    game.begin_recording();
     game.apply(Corp, game.revision(), i).unwrap();
-    let decision = Decision {
-        by: Corp,
-        turn: game.trusted_game().turn,
-        phase: "start-window".into(),
-        choice: Chosen::Move(selected).after_start(&game, true),
-        reversible: false,
-    };
+    let state = before.trusted_game();
+    decision.finish(&game, state.random_index, state.corp.credits);
     assert_eq!(decision.kind(), "pass");
     let queued = SIDES.map(|s| board::view(&game, s));
     assert_eq!(queued[0]["earlyChoice"]["state"], "queued");
@@ -95,14 +91,17 @@ fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
         formats: ["puzzle"; 2],
         step: game.revision() as u32,
     };
-    let (_, frame) = binding.save_step(&game, &decision, None).unwrap();
-    let (mut game, decision) = binding.resume_step::<Decision>(&frame).unwrap();
+    let (_, frame) = binding.save_step(&game, &decision.command, None).unwrap();
+    let (mut game, command) = binding.resume_step::<Command>(&frame).unwrap();
+    let mut decision = command.describe(Corp, &before, &opened, None).unwrap();
+    decision.finish(&game, state.random_index, state.corp.credits);
     assert_eq!(decision.kind(), "pass");
     let i = game
         .menu(Runner)
         .iter()
         .position(|a| *a == Action::Continue)
         .unwrap();
+    game.begin_recording();
     game.apply(Runner, game.revision(), i).unwrap();
     let after = SIDES.map(|s| board::view(&game, s));
     let events = Events::capture(&game, Runner, "pass", Some(&queued), &after);
@@ -145,7 +144,14 @@ impl Original {
                 SIDES.map(|s| game.menu(s)),
                 point.parent,
                 point.at,
-                &point.decision,
+                point.decision.as_ref().map(|d| {
+                    (
+                        &d.command,
+                        d.by,
+                        d.reversible,
+                        SIDES.map(|seat| d.info(point.parent, seat)),
+                    )
+                }),
                 &point.timing,
             ))
             .unwrap(),

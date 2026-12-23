@@ -8,6 +8,16 @@ fn hint(v: &mut Value, m: Message) {
     v["pickHintMessage"] = m.fields;
 }
 
+pub(super) fn install_prompt(v: &mut Value, discount: i16) -> Message {
+    if discount > 0 {
+        hint(
+            v,
+            number("Costs shown include the {0}₡ discount.", discount),
+        );
+    }
+    msg("Choose a card to install")
+}
+
 pub(super) fn question<'a>(
     g: &'a Game,
     p: &Pending,
@@ -57,7 +67,7 @@ pub(super) fn question<'a>(
             );
             msg("Trash one of these cards")
         }
-        Install => return (msg("Choose a card to install"), None),
+        Install => return (install_prompt(v, g.runner_state.install_discount), None),
         _ => msg("Choose one effect"),
     };
     (msg, source)

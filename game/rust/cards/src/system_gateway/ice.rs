@@ -9,7 +9,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 break_clicks: 1,
                 ..ice(&[
                     Subroutine::Trash(Trash::INSTALLED),
-                    Subroutine::OptionalInstall(InstallFrom::HqOrArchives),
+                    Subroutine::Install(InstallFrom::HqOrArchivesNamed),
                     Subroutine::PreventStealTrash,
                 ])
             }),

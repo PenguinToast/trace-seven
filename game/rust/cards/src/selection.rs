@@ -3,10 +3,52 @@ use crate::{CorpEffect, Effect};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
+/// A grip install offered by an event. Other discounts use their own
+/// continuation and keep the default equipment selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GripInstall {
+    Resources,
+    Equipment,
+}
+
+impl GripInstall {
+    pub fn optional(self, pool_version: u8) -> bool {
+        self == Self::Equipment && pool_version < 6
+    }
+}
+
+/// Distinct zones imply distinct visibility, ordering and shuffle rules.
+/// The optional heap pair is committed together after the second answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ToGrip {
+    Heap { first_virus: Option<u32> },
+    Top { count: u8, max: u8 },
+    Breaker,
+    Installed { max: u8, optional: bool },
+}
+
+impl ToGrip {
+    pub fn group(self) -> Option<(usize, &'static str)> {
+        match self {
+            Self::Top { max, .. } if max > 1 => Some((max.into(), "Select")),
+            Self::Installed { max, .. } if max > 1 => Some((max.into(), "Return")),
+            _ => None,
+        }
+    }
+
+    pub fn optional(self) -> bool {
+        matches!(
+            self,
+            Self::Heap { .. } | Self::Breaker | Self::Installed { optional: true, .. }
+        )
+    }
+}
+
 /// A printed predicate receives only the card being evaluated and the
 /// public terms of the choice. The winning margin is captured in the task.
 pub struct Candidate<'a> {
     pub card: &'a trace7_catalog::Card,
+    pub rezzed: bool,
     pub faceup: bool,
     pub runner_faction: &'a str,
     pub margin: i32,
@@ -16,6 +58,9 @@ pub struct Candidate<'a> {
 #[derive(Debug, Clone, Copy)]
 pub enum Destination {
     Trash,
+    TrashFor(i16),
+    TrashForCost,
+    AdvancementCredits { per: i16, trash: bool },
     TrashUnlessTag,
     Grip,
     Stack,
@@ -25,9 +70,13 @@ pub enum Destination {
 #[derive(Debug)]
 pub struct Target {
     pub prompt: &'static str,
+    /// Optional second localized phrase joined to the target prompt.
+    pub detail: Option<&'static str>,
     pub purpose: &'static str,
     pub focus: bool,
-    pub include_corp: bool,
+    pub owner: Option<trace7_catalog::Side>,
+    pub optional: bool,
+    pub remote_root: bool,
     pub eligible: fn(Candidate<'_>) -> bool,
     pub destination: Destination,
 }
@@ -36,9 +85,12 @@ impl Target {
     pub const fn trash(eligible: fn(Candidate<'_>) -> bool) -> Self {
         Self {
             prompt: "Trash",
+            detail: None,
             purpose: "trash",
             focus: true,
-            include_corp: false,
+            owner: Some(trace7_catalog::Side::Runner),
+            optional: false,
+            remote_root: false,
             eligible,
             destination: Destination::Trash,
         }
@@ -137,6 +189,7 @@ pub enum Selection {
     TrashForNet(u8),
     AdvanceRoot,
     TopOfDeck,
+    ReturnTop,
     Installed {
         margin: i32,
     },

@@ -22,6 +22,7 @@ pub struct Changes {
 pub struct Bonuses {
     pub changes: Option<fn(Facts) -> Changes>,
     pub opening_hand: usize,
+    pub starting_credits: i16,
     pub starting_bad_pub: u8,
     pub recurring: Option<Recurring>,
 }
@@ -30,6 +31,7 @@ impl Bonuses {
     pub const NONE: Self = Self {
         changes: None,
         opening_hand: 0,
+        starting_credits: 0,
         starting_bad_pub: 0,
         recurring: None,
     };
@@ -62,4 +64,5 @@ pub enum Spend {
     Install(trace7_catalog::PrintId),
     PlayEvent,
     Trace,
+    RemoveTag,
 }

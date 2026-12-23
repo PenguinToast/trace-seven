@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn opening_size_applies_to_both_deals_but_starting_bad_publicity_only_once() {
-        let open = |identity| {
+        let open = |corp, runner| {
             let deck = |name, card| crate::Deck {
                 identity: id(name).unwrap(),
                 format: "starter".into(),
@@ -129,24 +129,33 @@ mod tests {
             };
             let mut g = Game::new(
                 "production-rules",
-                [
-                    deck("the_syndicate_profit_over_principle", "hedge_fund"),
-                    deck(identity, "sure_gamble"),
-                ],
+                [deck(corp, "hedge_fund"), deck(runner, "sure_gamble")],
             )
             .unwrap();
             g.apply(Action::Keep).unwrap();
             g
         };
-        let mut g = open("andromeda_dispossessed_ristie");
+        let base = "the_syndicate_profit_over_principle";
+        let mut g = open(base, "andromeda_dispossessed_ristie");
         assert_eq!(g.runner.hand.len(), 9);
         g.apply(Action::Mulligan).unwrap();
         assert_eq!(g.runner.hand.len(), 9);
         assert_eq!(runner::link(&g), 1);
-        let mut g = open("valencia_estevez_the_angel_of_cayambe");
+        let valencia = "valencia_estevez_the_angel_of_cayambe";
+        let mut g = open(base, valencia);
         assert_eq!(g.bad_pub, 0);
         g.apply(Action::Mulligan).unwrap();
         assert_eq!(restore(&g).bad_pub, 1);
+        for (identity, credits) in [
+            ("grndl_power_unleashed", 10),
+            ("reboot_grndl_power_unleashed", 12),
+        ] {
+            let mut g = open(identity, valencia);
+            assert_eq!((g.corp.credits, g.bad_pub), (5, 0));
+            g.apply(Action::Mulligan).unwrap();
+            let g = restore(&g);
+            assert_eq!((g.corp.credits, g.bad_pub), (credits, 2));
+        }
     }
 
     #[test]
@@ -344,5 +353,30 @@ mod tests {
         assert_eq!(pay::stealth(&g, fracter), 0);
         assert_eq!(pay::ability(&g, fracter), 2);
         assert_eq!(pay::stealth(&g, decoder), 1);
+    }
+    #[test]
+    fn the_first_ice_rez_observers_follow_the_occurrence_and_not_the_physical_copy() {
+        for (identity, credit_gain, tax) in [
+            ("reina_roja_freedom_fighter", 0, 1),
+            ("los_data_hijacker", 2, 0),
+        ] {
+            let mut g = table();
+            g.runner.identity.id = id(identity).unwrap();
+            let ice = install(&mut g, "ice_wall");
+            g.piece_mut(ice).unwrap().rezzed = false;
+            let credits = g.runner.credits;
+            assert_eq!(g.ice_rez_tax(g.piece(ice).unwrap()), tax);
+            g.rez(ice, 0).unwrap();
+            g.settle().unwrap();
+            assert_eq!(g.runner.credits, credits + credit_gain);
+            let mut g = restore(&g);
+            g.piece_mut(ice).unwrap().rezzed = false;
+            assert_eq!(g.ice_rez_tax(g.piece(ice).unwrap()), 0);
+            g.rez(ice, 0).unwrap();
+            g.settle().unwrap();
+            assert_eq!(g.runner.credits, credits + credit_gain);
+            g.begin_turn(crate::Side::Corp).unwrap();
+            assert_eq!(g.ice_rez_tax(g.piece(ice).unwrap()), tax);
+        }
     }
 }
