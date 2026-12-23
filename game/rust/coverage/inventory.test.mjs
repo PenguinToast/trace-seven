@@ -1,11 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { inventory } from './inventory.mjs'
-import { registrationSignature, review, signature } from './review.mjs'
+import { registrationSignature, review, rustTest, signature } from './review.mjs'
 
 function scenarios(file, line) {
   return inventory({ select: (path, ts) => path === file && (!ts || ts === file + ':' + line) }).scenarios
 }
+
+test('an opponent opening covers the exact actions for each solver seat', () => {
+  const rows = scenarios('tests/server/puzzles.test.ts', 248)
+  for (const [side, actions] of [
+    ['runner', ['run', 'continue', 'choice']],
+    ['corp', ['rez', 'continue', 'advance', 'score']],
+  ]) {
+    const sequence = rows.filter(row => row.params.side === side && row.params.kind)
+    assert.deepEqual(sequence.map(row => row.params.kind), actions)
+    assert(sequence.every(row => !row.unresolved && row.assertions.length === 1))
+  }
+})
+
+test('isolated database coverage requires the matching test lane', () => {
+  const storage = 'server/src/native/receipts.rs::receipt_eviction_prunes_at_most_one_batch_and_respects_owner_boundaries'
+  const ordinary = 'formats/tests/admission.rs::the_fifth_three_pointer_is_only_illegal_in_startup'
+  assert(!rustTest(storage))
+  assert(rustTest(storage, 'postgres'))
+  assert(rustTest(ordinary))
+  assert(!rustTest(ordinary, 'postgres'))
+})
 
 test('dynamic matrices pin each title and every choice on its path', () => {
   const rows = scenarios('tests/matches/rigPrograms.test.ts', 16)

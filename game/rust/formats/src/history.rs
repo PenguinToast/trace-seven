@@ -188,3 +188,6 @@ impl Edition {
         HISTORY.reboot.base.get(id).copied().unwrap_or(id)
     }
 }
+
+#[cfg(test)]
+mod tests;

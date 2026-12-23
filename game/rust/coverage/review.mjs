@@ -21,7 +21,7 @@ const currentRules = new Map([
 // Locate an actual native test declaration, not a Rust helper or the subject
 // print. Compilation and execution remain the job of the Cargo test workflow.
 const native = new Map()
-export function rustTest(target) {
+export function rustTest(target, lane) {
   const parsed = /^([\w-]+\/(?:src|tests)\/(?:[\w-]+\/)*[\w-]+\.rs)::(\w+)$/.exec(target)
   if (!parsed) return false
   const [, path, name] = parsed
@@ -32,12 +32,15 @@ export function rustTest(target) {
     const regex = /^([ \t]*#\[(?:tokio::)?test(?:\([^\n]*\))?\](?:\s|\/\/[^\n]*|#\[[^\n]*?\])*)(?:pub(?:\(\w+\))?\s+)?(?:async\s+)?fn\s+(\w+)\s*\(/gm
     const tests = new Map()
     for (const match of code.matchAll(regex)) {
-      if (match[1].includes('#[ignore')) continue
-      tests.set(match[2], (tests.get(match[2]) ?? 0) + 1)
+      const attrs = match[1]
+      const isolated = path.startsWith('server/src/') && attrs.includes('#[ignore = "requires checkout-local PostgreSQL"]')
+      if (attrs.includes('#[ignore') && !isolated) continue
+      const key = (isolated ? 'postgres:' : '') + match[2]
+      tests.set(key, (tests.get(key) ?? 0) + 1)
     }
     native.set(path, tests)
   }
-  return native.get(path).get(name) === 1
+  return native.get(path).get((lane === 'postgres' ? 'postgres:' : '') + name) === 1
 }
 
 function locate(row, assertion) {
@@ -99,8 +102,10 @@ function validate(rows, mapping, origin, resolve, claimed) {
   if (rust && reason) reject('choose Rust tests or a reviewed reason')
   if (change !== undefined && (!rust || typeof change !== 'string' || !change.trim()))
     reject('document the intended migration and supply its Rust regression test')
+  if (mapping.lane !== undefined && (mapping.lane !== 'postgres' || !rust))
+    reject('the postgres lane requires a native isolated database test')
   if (Array.isArray(rust) && rust.length) {
-    for (const target of rust) if (!resolve(target)) reject('missing or ambiguous native #[test] ' + target)
+    for (const target of rust) if (!resolve(target, mapping.lane)) reject('missing or ambiguous native #[test] ' + target)
   } else if (rust || !['incorrect', 'obsolete', 'frontend'].includes(reason?.kind) ||
     typeof reason.detail !== 'string' || !reason.detail.trim()) reject('missing Rust test or reviewed reason')
   if (!Array.isArray(assertions)) reject('list every checked assertion')

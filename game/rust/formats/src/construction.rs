@@ -1,4 +1,5 @@
 //! Deck construction regressions from tests/engine/auditDeckbuilding.test.ts.
+mod current;
 use super::*;
 
 fn unlimited() -> Rules<'static> {
@@ -70,7 +71,13 @@ fn spent(deck: &Deck<'_>) -> u32 {
         .iter()
         .map(|(id, &n)| {
             rules
-                .influence(deck, rules.card(id).unwrap(), n.into(), home, home.id)
+                .influence(
+                    deck,
+                    rules.card(id).unwrap(),
+                    n.into(),
+                    home,
+                    printed::identity(home.id, home.id),
+                )
                 .unwrap()
         })
         .sum()
@@ -131,7 +138,7 @@ fn printed_limits_allow_the_last_copy_and_reject_an_extra() {
                 other => panic!("{other}: {id}"),
             };
             let mut deck = build(home, &[(id, n)], None);
-            assert_eq!(card.copy_limit(home, home), n, "{id}");
+            assert_eq!(card.copy_limit(printed::identity(home, home)), n, "{id}");
             deck.cards.insert(id.into(), n + 1);
             assert!(!CATALOG.accepts(&deck), "{id}");
         }

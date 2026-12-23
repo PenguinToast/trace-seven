@@ -1,3 +1,4 @@
+import { serverCases } from './server.mjs'
 import { recovery, registrations } from './recovery.mjs'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -13,8 +14,11 @@ export const root = fileURLToPath(new URL('../../', import.meta.url))
 export const folder = root + 'rust/target/test-coverage/'
 export const maps = root + 'rust/coverage/maps/'
 export const mapFiles = readdirSync(maps).filter(f => f.endsWith('.json')).sort()
-export const isolated = ['engine', 'rulings', 'matches', 'ai', 'heist', 'story']
-export const safeSuite = file => isolated.some(dir => file.startsWith('tests/' + dir + '/'))
+export const isolated = ['engine', 'rulings', 'matches', 'ai', 'heist', 'story', 'puzzles', 'ui']
+// Suite paths are explicit because server and media tests own local sockets.
+const standalone = new Set(['formatHistory', 'formats', 'historyLegality', 'rebootLegality', 'server/puzzleTurnHistory']
+  .map(name => 'tests/' + name + '.test.ts'))
+export const safeSuite = file => standalone.has(file) || isolated.some(dir => file.startsWith('tests/' + dir + '/'))
 export function mappedSuites() {
   return new Set(mapFiles.flatMap(name => JSON.parse(readFileSync(maps + name)).map(m => m.ts.split(':')[0]))
     .filter(safeSuite))
@@ -48,6 +52,7 @@ const requiredEngine = new Set([
 // A newly added registration in any of these families must fail closed.
 export function required(file) {
   if (!file.endsWith('.test.ts')) return false
+  if (file.split('/').length === 2) return true
   if (file.startsWith('tests/matches/')) return true
   if (!file.startsWith('tests/engine/')) return false
   const name = file.slice('tests/engine/'.length, -'.test.ts'.length)
@@ -68,6 +73,7 @@ export function inventory({ prepare, select, observed }) {
     const code = readFileSync(root + file, 'utf8')
     const result = source(file, code, exports)
     if (file === recovery) registrations(code, result.sites, JSON.parse(readFileSync(root + 'tests/recovery/cases.json')))
+    else if (suite && file.startsWith('tests/server/') && !safeSuite(file)) serverCases(file, code, result.sites)
     hashes.set(file, result.plan.hash)
     for (const at of result.dispatchers) dispatchers.add(at)
     exports.set(file, result.exports)

@@ -23,6 +23,7 @@ to repeat it locally.
 | Required group | Test registrations | Scenarios | Assertion variants |
 | --- | ---: | ---: | ---: |
 | Match scenarios | 1,041 | 25,023 | 71,042 |
+| Deck construction, format history and Reboot | 20 | 14,707 | 19,314 |
 | Engine card audits | 900 | 7,439 | 32,365 |
 | Engine outcomes | 188 | 1,218 | 3,292 |
 | Additional audits and card outcomes | 155 | 4,762 | 10,592 |
@@ -60,8 +61,8 @@ the individual mappings and the strict check unchanged.
 ## Generated scenarios
 
 ```sh
-node rust/coverage/collect.mjs engine matches rulings ai heist story
-node rust/coverage/report.mjs --observed --json tests/engine tests/matches tests/rulings tests/ai tests/heist tests/story > rust/target/test-coverage/observed.json
+node rust/coverage/collect.mjs root engine matches rulings ai heist story puzzles ui tests/server/puzzleTurnHistory.test.ts
+node rust/coverage/report.mjs --observed --json > rust/target/test-coverage/observed.json
 ```
 
 The default report parses source without loading test modules. The optional
@@ -75,9 +76,15 @@ and numeric loops. For frozen continuations it reads the reviewed
 The sample index identifies both the owner check and the continuation check.
 It never opens saved positions.
 
-Only the six explicitly listed DB-free suites can be observed, individually
-or as directories. The collector runs one file per process with an empty
-environment and Node permissions restricting reads to public test inputs
+The collector accepts the database-free suites and specific files listed in
+`inventory.mjs`. Server tests that require sockets or databases stay in the
+static inventory. For those tests `server.mjs` identifies explicit inputs
+and ordered actions, including the distinct opening sequences for the two
+puzzle seats. A traversal over data-dependent results requires the native
+test to check the entire sequence. Its length is unknown at inventory time.
+
+The collector runs one file per process with an empty environment except
+for the current commit ID for server fixtures. Node permissions restrict reads to public test inputs
 and implementation files, writes to the generated observation folder, and
 network, workers and child processes disabled. Run only trusted repository
 tests. Observations record registered names, assertion locations and loop
@@ -118,8 +125,8 @@ It loads the physical copies and context for supported scenarios, opens a
 native frame, answers the restored question and checks the resulting state
 and follow-up offers against the reference. Run it with
 `cargo test --locked -p trace7-live --features checkpoint --test recovery frozen::`
-from `game/rust`. Seven complete histories and 531 partial snapshots have
-native continuations. The other 1,301 partial snapshots still need coverage.
+from `game/rust`. Seven complete histories and 813 partial snapshots have
+native continuations. The other 1,019 partial snapshots still need coverage.
 One batch of 167 positions includes 121 isolated decisions, five cold
 trigger prompts and 41 encounter forks. They exercise 585 moves, including
 private choices and the exact copies selected after a restore. Another 53
@@ -140,6 +147,27 @@ the meaning of each answer even if the order of its menu has changed.
 [Interrupted abilities](maps/frozen-interrupts.json) and [rez
 payments](maps/frozen-rez.json) add 14 more positions across 29 answers.
 These check the exact cards offered and paid, including selected agendas.
+The [printed instruction cases](maps/frozen-staged.json) exercise 303
+inputs on 122 positions. [Inline rules](maps/frozen-yielding.json) yield
+46 first questions. [Reactions](maps/frozen-responses.json) and [temporary
+modifiers](maps/frozen-designations.json) cover another 46 positions. These
+tests resume a physical source at a reviewed instruction boundary after
+earlier costs and draws. They check payments and targets, the exact board
+after each answer and what the players could see. To verify these fixtures
+against the original receipts, run
+`node --experimental-strip-types rust/live/tests/recovery/isolated.mjs --check`
+from `game/`. The Rust tests themselves run without Node.
+A further 17 [branch and encounter cases](maps/frozen-physical.json)
+identify moved cards by their original physical copy even after a change
+of public handle. [Run settlements](maps/frozen-running.json) add 15 inline
+effects. Two [card-only receipts](maps/frozen-card-only.json) check the
+post-forfeit rez price and an explicit zero power purchase.
+[Prior choices](maps/frozen-nested.json) route 20 saved positions to an
+inner question without changing their starting board. Fourteen
+[interrupted settlements](maps/frozen-accepted.json) check the remaining
+instructions after a prior choice or draw. In particular, a trashed source
+must stay in the discard pile and produce no second trash event.
+
 Decoding an old frame alone does not qualify as a continuation test. The
 test fixtures grant no additional permissions to import live games.
 
@@ -171,6 +199,11 @@ from the older and current Pelangi menus.
   means only the empty parameter set. Use a number for a line in this TS
   file, `"23:5"` for a column, or `"tests/matches/driver.ts:43"` for an
   observed helper. Explicitly list every assertion, including helper checks.
+* Use `"lane": "postgres"` only for isolated server tests explicitly marked
+  `#[ignore = "requires checkout-local PostgreSQL"]`. Run those separately
+  through `./postgres run` with `--ignored` and include the passing results
+  alongside the ordinary test output when verifying a combined Cargo log.
+  An ignored entry alone supplies no passing evidence.
 * For one site registering different titles with the same checks, replace
   `title` and `params` with `"variants": [{"title": "…", "params": [{"id": "…"}]}, …]`.
   List each registration explicitly. The complete group is checked before

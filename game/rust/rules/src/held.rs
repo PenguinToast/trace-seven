@@ -91,7 +91,11 @@ mod tests {
     use crate::{Action, Deck, Event, Phase, id, test_support::restore, view::view};
 
     fn opening(runner: &str, format: &str) -> Game {
-        let deck = |identity: &str, print: &str| Deck {
+        deal(runner, format, format)
+    }
+
+    fn deal(runner: &str, corp_format: &str, runner_format: &str) -> Game {
+        let deck = |identity: &str, print: &str, format: &str| Deck {
             identity: id(identity).unwrap(),
             format: format.into(),
             copies: vec![id(print).unwrap(); 12],
@@ -99,11 +103,62 @@ mod tests {
         Game::new(
             "production-rules",
             [
-                deck("the_syndicate_profit_over_principle", "hedge_fund"),
-                deck(runner, "sure_gamble"),
+                deck(
+                    "the_syndicate_profit_over_principle",
+                    "hedge_fund",
+                    corp_format,
+                ),
+                deck(runner, "sure_gamble", runner_format),
             ],
         )
         .unwrap()
+    }
+
+    #[test]
+    fn restored_agreed_edition_limits_names_and_defenses_but_mixed_decks_keep_their_pools_private()
+    {
+        let format = "history:standard-rebellion_without_rehearsal:standard_ban_list_24_12";
+        let runner = "the_catalyst_convention_breaker";
+        let agreed = opening(runner, format);
+        let restored = restore(&agreed);
+        let scope = restored.pool_scope().unwrap();
+        let banned = id("corporate_grant").unwrap();
+        assert_eq!(scope.format(), Some(format));
+        assert!(scope.has(id("hedge_fund").unwrap()));
+        assert!(!scope.has(banned));
+        assert!(!scope.defense(banned, id("weyland_consortium_built_to_last").unwrap()));
+        assert_eq!(
+            scope.public_prints(),
+            agreed.pool_scope().unwrap().public_prints()
+        );
+
+        let mixed = deal(runner, "system_gateway", format);
+        let scope = restore(&mixed).pool_scope().unwrap();
+        assert_eq!(scope.format(), Some("unlimited"));
+        let public = trace7_catalog::Scope::new(scope.version(), Some("unlimited")).unwrap();
+        assert_eq!(scope.public_prints(), public.public_prints());
+    }
+
+    #[test]
+    fn opening_before_the_fourth_directive_provides_just_the_three_available_prints() {
+        let mut g = opening(
+            "adam_compulsive_hacker",
+            "history:standard-data_and_destiny:",
+        );
+        assert!(!g.pool_scope().unwrap().has(id("find_the_truth").unwrap()));
+        g.apply(Action::Keep).unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Keep).unwrap();
+        let mut rig = g.rig.iter().map(|p| p.id.name()).collect::<Vec<_>>();
+        rig.sort_unstable();
+        assert_eq!(
+            rig,
+            [
+                "always_be_running",
+                "neutralize_all_threats",
+                "safety_first"
+            ]
+        );
     }
 
     #[test]

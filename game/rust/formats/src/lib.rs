@@ -5,6 +5,7 @@ mod construction;
 mod data;
 mod deck;
 mod history;
+mod printed;
 
 use data::{Card, Current, Template};
 pub use deck::{Deck, Quantities, Registration};
@@ -15,18 +16,21 @@ use std::{
 };
 
 impl Card<'_> {
-    fn copy_limit(&self, original: &str, print: &str) -> u8 {
-        match (original, print) {
-            ("ampere_cybernetics_for_anyone" | "nova_initiumia_catalyst_impetus", _) => {
-                self.copies.min(1)
-            }
-            (_, "reboot_gandiva_therapeutics_tailored_security")
-                if self.kind == "agenda" && self.points == Some(2) =>
-            {
-                self.copies.min(2)
-            }
-            _ => self.copies,
+    fn copy_limit(&self, rules: printed::Identity) -> u8 {
+        if rules.singleton {
+            self.copies.min(1)
+        } else if self.kind == "agenda" && self.points == Some(2) {
+            self.copies
+                .min(rules.two_point_limit.unwrap_or(self.copies))
+        } else {
+            self.copies
         }
+    }
+
+    fn belongs_to(&self, faction: &str) -> bool {
+        self.collaboration
+            .as_ref()
+            .map_or(self.faction == faction, |pair| pair.contains(&faction))
     }
 
     fn outside(&self, faction: &str) -> bool {
@@ -145,35 +149,54 @@ impl Rules<'_> {
                 .map(|(_, &n)| u32::from(n))
                 .sum()
         };
-        match card.id {
-            "mumba_temple" => total(&|p| p.kind == "ice") <= 15,
-            "museum_of_history" => total(&|_| true) >= 50,
-            "pad_factory" => deck.cards.get("pad_campaign").is_some_and(|&n| n >= 3),
-            "mumbad_virtual_tour" => total(&|p| p.kind == "asset") >= 7,
-            _ => total(&|p| p.faction == card.faction && !p.subtypes.contains(&"alliance")) >= 6,
+        use printed::Discount::*;
+        match printed::alliance(card.id) {
+            AtMost(kind, cap) => total(&|p| p.kind == kind) <= cap,
+            AtLeast(kind, min) => total(&|p| p.kind == kind) >= min,
+            Size(min) => total(&|_| true) >= min,
+            Copies(id, min) => deck.cards.get(id).is_some_and(|&n| n >= min),
+            NonAllianceInFaction(min) => {
+                total(&|p| p.faction == card.faction && !p.subtypes.contains(&"alliance")) >= min
+            }
         }
     }
 
+    fn import_cost(
+        &self,
+        deck: &Deck<'_>,
+        card: &Card<'_>,
+        copies: u32,
+        home: &Card<'static>,
+        rules: printed::Identity,
+    ) -> Option<u32> {
+        if rules
+            .excluded_faction
+            .is_some_and(|name| card.belongs_to(name))
+        {
+            return None;
+        }
+        self.influence(deck, card, copies, home, rules)
+    }
+
+    // Influence is still meaningful in a draft containing an excluded faction.
     fn influence(
         &self,
         deck: &Deck<'_>,
         card: &Card<'_>,
         copies: u32,
         home: &Card<'static>,
-        original: &str,
+        rules: printed::Identity,
     ) -> Option<u32> {
         if !card.outside(home.faction) {
             return Some(0);
         }
         match card.influence {
             Some(cost) if cost > 0 && !self.discounted(deck, card) => {
-                let free = u32::from(
-                    original == "the_professor_keeper_of_knowledge" && card.kind == "program",
-                );
+                let free = u32::from(rules.free_first_program && card.kind == "program");
                 Some(cost * copies.saturating_sub(free))
             }
             Some(_) => Some(0),
-            None if original == "ampere_cybernetics_for_anyone" && card.kind == "agenda" => Some(0),
+            None if rules.faction_agendas.is_some() && card.kind == "agenda" => Some(0),
             None => None,
         }
     }
@@ -193,8 +216,7 @@ impl Rules<'_> {
             .edition
             .as_ref()
             .map_or(identity.id, |edition| edition.original(identity.id));
-        let ampere = original == "ampere_cybernetics_for_anyone";
-        let biotics = original == "custom_biotics_engineered_for_success";
+        let rules = printed::identity(identity.id, original);
         let mut factions = HashMap::<&str, u8>::new();
         let (mut size, mut influence, mut points, mut big) = (0u32, 0u32, 0u32, 0u32);
         for (design, &copies) in &deck.cards {
@@ -206,12 +228,7 @@ impl Rules<'_> {
                 || card.kind == "identity"
                 || !self.eligible(card)
                 || copies == 0
-                || copies > card.copy_limit(original, identity.id)
-                || (biotics
-                    && card
-                        .collaboration
-                        .as_ref()
-                        .map_or(card.faction == "jinteki", |pair| pair.contains(&"jinteki")))
+                || copies > card.copy_limit(rules)
             {
                 return false;
             }
@@ -226,14 +243,17 @@ impl Rules<'_> {
             if agenda && card.points.is_some_and(|value| value >= 3) {
                 big += n
             }
-            let Some(cost) = self.influence(deck, card, n, identity, original) else {
+            let Some(cost) = self.import_cost(deck, card, n, identity, rules) else {
                 return false;
             };
             influence += cost;
-            if ampere && agenda && !card.faction.starts_with("neutral_") {
+            if let Some(maximum) = rules.faction_agendas
+                && agenda
+                && !card.faction.starts_with("neutral_")
+            {
                 let count = factions.entry(card.faction).or_default();
                 *count += 1;
-                if *count > 2 {
+                if *count > maximum {
                     return false;
                 }
             }
@@ -253,9 +273,13 @@ impl Rules<'_> {
         if cap.is_some_and(|limit| big > limit) {
             return false;
         }
-        let required = 2 * (size.max(40) / 5) + 2;
+        let required = required_agenda_points(size);
         (required..=required + 1).contains(&points)
     }
+}
+
+fn required_agenda_points(size: u32) -> u32 {
+    2 * (size.max(40) / 5) + 2
 }
 
 impl Catalog {
