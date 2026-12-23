@@ -39,7 +39,7 @@ export function projectOrigin(origin: LogOrigin, viewer: Viewer, caption = false
   if ('entry' in origin) {
     const event = origin.entry.events?.[viewer]
     const at = origin.entry[viewer]
-    if (event && (!caption || !at)) return { kind: 'event', event }
+    if (typeof event === 'string' || (event && (!caption || !at))) return { kind: 'event', event }
     if (!at) throw Error('Missing local cause reference')
     return { kind: 'entry', at }
   }
@@ -54,7 +54,7 @@ function projectCard(origin: PrivateCard, viewer: Viewer, caption: boolean): Car
   if (played && (played.id !== origin.visible.id || played.uid !== origin.visible.uid))
     return origin.visible
   const playEvent = origin.play?.events?.[viewer]
-  if (!caption && playEvent) return { ...origin.visible, playEvent }
+  if (typeof playEvent === 'string' || (!caption && playEvent)) return { ...origin.visible, playEvent }
   const playAt = origin.play?.[viewer]
   if (playAt) return { ...origin.visible, playAt }
   return origin.visible

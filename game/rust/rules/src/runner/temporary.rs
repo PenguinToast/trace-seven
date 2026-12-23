@@ -1,0 +1,202 @@
+//! Programs that remain installed temporarily, and programs used during a run.
+//! Both follow the physical copy across the install/payment continuations.
+use super::{Choice, INVALID, Pending, finish, install, interrupt, modifiers};
+use crate::{Action, Game, Kind, Piece, Result, Side::Runner, Uid};
+use serde::{Deserialize, Serialize};
+use trace7_cards::Modifier;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProgramPrompt {
+    ChoosePile,
+    Stack,
+    Heap,
+    Grip,
+    Used,
+}
+
+impl Game {
+    pub fn install_for_run(&self, source: Uid) -> bool {
+        self.run.as_ref().is_some_and(|r| r.source == Some(source))
+    }
+
+    pub(crate) fn record_program_use(&mut self, uid: Uid) {
+        let Some(event) = self
+            .run
+            .as_ref()
+            .and_then(|r| r.source)
+            .and_then(|id| self.piece(id))
+        else {
+            return;
+        };
+        if modifiers(event).contains(&Modifier::TrackProgramUse)
+            && self
+                .rig
+                .iter()
+                .any(|p| p.uid == uid && p.id.card().kind == Kind::Program)
+            && let Some(run) = &mut self.run
+            && !run.marked_programs.contains(&uid)
+        {
+            run.marked_programs.push(uid);
+        }
+    }
+}
+
+fn targets(g: &Game, prompt: ProgramPrompt) -> impl Iterator<Item = &Piece> {
+    use ProgramPrompt::*;
+    let cards: &[Piece] = match prompt {
+        Grip => &g.runner.hand,
+        Stack => &g.runner.deck,
+        Heap if !g.heap_locked() => &g.runner.discard,
+        Used => &g.rig,
+        _ => &[],
+    };
+    cards.iter().filter(move |p| {
+        p.id.card().kind == Kind::Program
+            && match prompt {
+                Used => {
+                    p.faceup
+                        && g.run
+                            .as_ref()
+                            .is_some_and(|r| r.marked_programs.contains(&p.uid))
+                }
+                _ => install::eligible_free(g, p),
+            }
+    })
+}
+
+pub(super) fn offer(g: &mut Game, source: Uid, prompt: ProgramPrompt) -> Result<()> {
+    use ProgramPrompt::*;
+    if prompt != ChoosePile && targets(g, prompt).next().is_none() {
+        if prompt == Stack {
+            g.shuffle(Runner);
+        }
+        return Ok(());
+    }
+    if matches!(prompt, Grip | Heap | Stack) {
+        g.runner_state.free_install = true;
+    }
+    interrupt(g, Pending::Temporary { source, prompt })
+}
+
+pub(super) fn options(g: &Game, source: Uid, prompt: ProgramPrompt, out: &mut Vec<Action>) {
+    use ProgramPrompt::*;
+    if prompt == ChoosePile {
+        out.extend([0, 1].map(|n| Action::Runner(Choice::Amount(n))));
+        if g.install_for_run(source) {
+            out.push(Action::Runner(Choice::Amount(2)));
+        }
+        return;
+    }
+    let mut cards: Vec<_> = targets(g, prompt).collect();
+    if matches!(prompt, Stack | Heap) {
+        cards.sort_by_key(|p| p.id.name());
+    }
+    out.extend(
+        cards
+            .into_iter()
+            .map(|p| Action::Runner(Choice::Pick(p.uid))),
+    );
+    if matches!(prompt, Stack | Grip) || (prompt == Heap && g.install_for_run(source)) {
+        out.push(Action::Runner(Choice::Pass));
+    }
+}
+
+pub(super) fn apply(
+    g: &mut Game,
+    source: Uid,
+    prompt: ProgramPrompt,
+    choice: &Choice,
+) -> Result<()> {
+    use ProgramPrompt::*;
+    finish(g)?;
+    match (prompt, choice) {
+        (ChoosePile, Choice::Amount(0)) => {
+            super::search_stack(g, super::After::SearchForTurn(source))
+        }
+        (ChoosePile, Choice::Amount(1)) => offer(g, source, Heap),
+        (ChoosePile, Choice::Amount(2)) if g.install_for_run(source) => Ok(()),
+        (Grip | Stack | Heap, Choice::Pass) if prompt != Heap || g.install_for_run(source) => {
+            g.runner_state.free_install = false;
+            if prompt == Stack {
+                g.shuffle(Runner);
+            }
+            Ok(())
+        }
+        (_, Choice::Pick(uid)) if targets(g, prompt).any(|p| p.uid == *uid) => {
+            let uid = *uid;
+            if prompt == Used {
+                return g.trash_as_cost(uid);
+            }
+            if prompt == Grip || g.install_for_run(source) {
+                g.run.as_mut().ok_or(INVALID)?.marked_programs.push(uid);
+            } else {
+                g.runner_state.return_programs.push((source, uid));
+                g.runner_state.delayed.push(source);
+            }
+            if prompt != Stack {
+                return super::install_free_from(g, uid, prompt == Heap);
+            }
+            let mut card = g.take(uid)?;
+            card.faceup = true;
+            g.shuffle(Runner);
+            g.runner_state.return_to = Some((g.phase, g.side));
+            install::begin(g, card, crate::Location::Deck)
+        }
+        _ => Err(INVALID),
+    }
+}
+
+pub(super) fn return_program(g: &mut Game, source: Uid) -> Result<()> {
+    let Some(&(_, uid)) = g
+        .runner_state
+        .return_programs
+        .iter()
+        .find(|&&(s, _)| s == source)
+    else {
+        return Ok(());
+    };
+    g.runner_state
+        .return_programs
+        .retain(|&(_, target)| target != uid);
+    if g.rig.iter().any(|p| p.uid == uid)
+        && let Some(mut card) = g.leave_play(uid)?
+    {
+        g.rotate(&mut card);
+        card.faceup = false;
+        g.runner.deck.insert(0, card);
+    }
+    Ok(())
+}
+
+pub(super) fn return_run_program(g: &mut Game) -> Result<()> {
+    let run = g.run.as_ref().ok_or(INVALID)?;
+    let target = g
+        .rig
+        .iter()
+        .find(|p| run.marked_programs.contains(&p.uid))
+        .map(|p| p.uid);
+    if let Some(uid) = target
+        && let Some(mut card) = g.leave_play(uid)?
+    {
+        g.rotate(&mut card);
+        card.faceup = false;
+        g.runner.deck.push(card);
+    }
+    Ok(())
+}
+
+pub(super) fn trash_programs(g: &mut Game) -> Result<()> {
+    let run = g.run.as_ref().ok_or(INVALID)?;
+    let ids: Vec<_> = g
+        .rig
+        .iter()
+        .filter(|p| run.marked_programs.contains(&p.uid))
+        .map(|p| p.uid)
+        .collect();
+    for uid in ids {
+        if g.rig.iter().any(|p| p.uid == uid) {
+            g.trash_by(Runner, uid)?;
+        }
+    }
+    Ok(())
+}

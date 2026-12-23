@@ -89,14 +89,18 @@ fn validate(op: &str, winner: bool, expired: bool) -> Result<()> {
     Ok(())
 }
 
-pub(in crate::native) async fn read(tx: &Transaction<'_>, op: &str, p: &Value) -> Result<Value> {
+pub(in crate::native) async fn read(
+    tx: &Transaction<'_>,
+    op: &str,
+    p: &Value,
+) -> Result<super::Update> {
     let id = identifier(&p["match"]).ok_or(INVALID)?;
     let Some(row) = tx
         .query_opt("SELECT data FROM native_matches WHERE id=$1", &[&id])
         .await
         .map_err(database)?
     else {
-        return legacy_board(tx, id, op, p).await;
+        return legacy_board(tx, id, op, p).await.map(super::super::reply);
     };
     let Json(mut m): Json<Match> = row.try_get(0).map_err(database)?;
     if m.id != id {
@@ -106,18 +110,21 @@ pub(in crate::native) async fn read(tx: &Transaction<'_>, op: &str, p: &Value) -
     validate(
         op,
         m.winner.is_some(),
-        !m.active(at)
-            || m.option("replayExpired") == true
-            || m.option("replayExpiresAt")
-                .as_u64()
-                .is_some_and(|t| t <= at),
+        !m.active(at) || m.recording_retired(at),
     )?;
     match op {
         "adminSpectate" | "adminUpdate" => {
             let (game, point) = m.position(tx, m.head).await?;
-            m.observer(&game, &point, "omni", None)
+            Ok(super::Update {
+                board: Some(m.delivery(&game, &point, super::super::delivery::Audience::Admin)),
+                value: m.observer(&game, &point, "omni", None)?,
+                ..Default::default()
+            })
         }
-        "adminLog" => m.spectator_log(tx, "omni", p).await,
+        "adminLog" => m
+            .spectator_log(tx, "omni", p)
+            .await
+            .map(super::super::reply),
         "adminReplay" => {
             let mut path = Path {
                 branch: m.branch,
@@ -139,7 +146,16 @@ pub(in crate::native) async fn read(tx: &Transaction<'_>, op: &str, p: &Value) -
                 brief["archivedBranch"] = true.into();
             }
             path.stamp(&mut brief);
-            m.read_steps(tx, path.side, op, p, "omni", &brief).await
+            m.read_steps(
+                tx,
+                path.side,
+                op,
+                p,
+                super::super::grants::View::Full,
+                &brief,
+            )
+            .await
+            .map(super::super::reply)
         }
         _ => Err(INVALID.into()),
     }

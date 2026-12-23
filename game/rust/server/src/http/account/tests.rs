@@ -56,7 +56,7 @@ fn duplicates_and_untrusted_digest_lookalikes_do_not_grant_a_session() {
         .unwrap();
     let access = public().socket(req.headers(), ORIGIN);
     assert!(access.session.is_none() && access.guest.is_none() && access.cookie.is_empty());
-    assert_eq!(serde_json::to_string(&access).unwrap(), "{}");
+    assert!(access.operation.is_none());
     for name in ["__Host-netrunner", GUEST] {
         assert!(token(&format!("{name}={}", "a".repeat(64)), name).is_none());
         assert!(token(&format!("{name}={}=", "a".repeat(42)), name).is_none());

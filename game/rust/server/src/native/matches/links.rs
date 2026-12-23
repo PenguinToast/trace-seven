@@ -1,8 +1,8 @@
 //! A link grants one perspective on one completed branch. The viewer's
 //! identity, seat, or request fields can never extend that grant.
 use super::{
-    Identity, Match, Result, SIDES, Side, Transaction, UNAVAILABLE, Update, random, reply,
-    store::database,
+    Identity, Match, Result, SIDES, Side, Transaction, UNAVAILABLE, Update, grants::Access, random,
+    reply, store::database,
 };
 use crate::native::commands::identifier;
 use serde_json::{Value, json};
@@ -37,14 +37,9 @@ impl Match {
         })
     }
 
-    fn link_allowed(&self, side: Side, perspective: &str, shared: bool) -> bool {
-        perspective == side.name()
-            || (shared && self.option("room").is_null() && self.owner(side.other()) == "AI")
-    }
-
     // Called under the match row lock. Compare against the grant observed
     // by the sharing dialog before rotating, publishing or revoking a key.
-    fn set_link(&mut self, side: Side, p: &Value, shared: bool) -> Result<Value> {
+    fn set_link(&mut self, side: Side, p: &Value, access: Access) -> Result<Value> {
         let old = self.replay_link(side, &p["branch"])?;
         if p.get("key") != Some(&old["key"]) {
             return Err(CHANGED.into());
@@ -69,9 +64,9 @@ impl Match {
         if p.get("revoke").is_some() || !p["guests"].is_boolean() {
             return Err("Invalid request".into());
         }
-        if !self.link_allowed(side, perspective, shared) {
-            return Err("You can only link your own view of this match.".into());
-        }
+        access
+            .link(&p["perspective"])
+            .map_err(|_| "You can only link your own view of this match.")?;
         if old["perspective"] == perspective && old["guests"] == p["guests"] {
             return Ok(old.clone());
         }
@@ -84,19 +79,9 @@ impl Match {
         // An opponent cannot consent to an uninformed rewind once a
         // private recording has been published. Revoking it cannot undo that.
         if self.option("room").is_string() {
-            self.settings.insert("replayRevealed".into(), true.into());
+            self.replay_revealed = true;
         }
         Ok(link)
-    }
-
-    async fn shareable(&self, tx: &Transaction<'_>) -> Result<bool> {
-        if !self.is_heist() {
-            return Ok(self.option("room").is_null());
-        }
-        let (opening, _) = self.position(tx, 0).await?;
-        let mut brief = Value::Null;
-        self.add_heist(&mut brief, &opening);
-        Ok(brief["shared"] == true)
     }
 }
 
@@ -124,22 +109,23 @@ async fn linked(tx: &Transaction<'_>, signed_in: bool, id: &str, p: &Value) -> R
         })
         .ok_or(CLOSED)?;
     let grant = &grants[side.name()];
-    let perspective = grant["perspective"].as_str().ok_or(CLOSED)?;
-    if !m.link_allowed(side, perspective, m.shareable(tx).await?) {
-        return Err(CLOSED.into());
-    }
+    let view = m
+        .recording_access(tx, side)
+        .await?
+        .link(&grant["perspective"])
+        .map_err(|_| CLOSED)?;
     if !signed_in && grant["guests"] != true {
         return Err("Sign in to watch this replay.".into());
     }
     // Only the format negotiation is shared. In particular stats requested
     // by a seated owner never become part of the linked recording.
-    let mut request = json!({"perspective":perspective});
+    let mut request = json!({"perspective":view.name()});
     for key in ["formatVersion", "compression", "legacyMove"] {
         if let Some(v) = p.get(key) {
             request[key] = v.clone();
         }
     }
-    m.history(tx, side, "replay", &request).await
+    m.read_recording(tx, side, "replay", &request, view).await
 }
 
 pub(super) async fn handle(
@@ -153,24 +139,21 @@ pub(super) async fn handle(
         return linked(tx, who.user.is_some(), id, p).await.map(reply);
     }
     let mut m = Match::load(tx, id, &who.owner, op == "setReplayLink").await?;
-    let side = m.seat(&who.owner)?;
-    if who.user.is_none() && m.owner(side.other()) != "AI" {
-        return Err(UNAVAILABLE.into());
-    }
+    let side = m.player(&who.owner, who.user.is_some())?;
     let current = m.replay_link(side, &p["branch"])?;
     if op == "replayLink" {
         return Ok(reply(current.clone()));
     }
-    let already = m.option("replayRevealed") == true;
-    let shared = m.shareable(tx).await?;
-    let value = m.set_link(side, p, shared)?;
+    let already = m.replay_revealed;
+    let access = m.recording_access(tx, side).await?;
+    let value = m.set_link(side, p, access)?;
     let (game, point) = m.position(tx, m.head).await?;
     m.check_recording()?;
     m.persist(tx).await?;
     let mut update = m.publish(&game, &point, value, false);
-    if already == (m.option("replayRevealed") == true) {
+    if already == m.replay_revealed {
         update.private = true;
-        update.notifications.retain(|(id, _)| *id == who.owner);
+        update.notifications.retain(|n| matches!(n, crate::native::delivery::Notice::Seat {owner,..} if *owner == who.owner));
     }
     Ok(update)
 }

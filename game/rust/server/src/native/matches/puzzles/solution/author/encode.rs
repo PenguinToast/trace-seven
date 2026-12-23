@@ -52,7 +52,7 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
     } else if a["mode"].is_number() && (!v["traceBid"].is_null() || !v["psiBid"].is_null()) {
         json!({"kind":"bid","contest":if v["psiBid"].is_null(){"trace"}else{"psi"},"source":focus(),"credits":a["mode"]})
     } else if a["mode"].is_number() && !v["funding"].is_null() {
-        let s = super::super::payment_source(v)?;
+        let s = super::super::payment::unassigned(v).next()?;
         json!({"kind":"pay","account":s["kind"],"source":visible(&s["uid"]),"credits":a["mode"]})
     } else if a["pickPurpose"] == "run" && a["mode"].is_string() {
         json!({"kind":"run","server":a["mode"]})

@@ -1,0 +1,12 @@
+[package]
+name = "trace7-view"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+trace7-rules = { path = "../rules" }
+trace7-heist = { path = "../heist" }
+trace7-cards = { path = "../cards" }
+trace7-catalog = { path = "../catalog" }
+serde_json = "1"

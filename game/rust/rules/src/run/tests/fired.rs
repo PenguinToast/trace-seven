@@ -2,8 +2,124 @@ use super::*;
 use trace7_cards::ice::CopyScope;
 
 #[test]
+fn the_firing_shows_the_capped_loss_and_excludes_the_identity_reward() {
+    use crate::run::cascade::Change;
+    let mut g = table();
+    g.corp.identity.id = id("gamenet_where_dreams_are_real").unwrap();
+    g.runner.credits = 1;
+    install(&mut g, "whitespace");
+    let before = g.corp.credits;
+    g.begin_recording();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    let rows = &g.cascades().next().unwrap().rows;
+    assert!(matches!(
+        rows[0].effects.as_slice(),
+        [Change::Credits {
+            side: Runner,
+            before: 1,
+            after: 0
+        }]
+    ));
+    assert!(matches!(rows[1].effects.as_slice(), [Change::EndRun]));
+    assert_eq!(g.corp.credits, before + 1);
+}
+
+#[test]
+fn a_granted_operation_keeps_its_own_receipt_and_contributes_to_the_firing() {
+    use crate::run::cascade::Change;
+    let mut g = table();
+    g.corp.credits = 10;
+    install(&mut g, "reboot_dark_pool");
+    g.begin_recording();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Fire);
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    let chosen = g.corp.deck[0].uid;
+    g.apply(Action::Select(chosen)).unwrap();
+    let rows = &g.cascades().next().unwrap().rows;
+    assert!(matches!(
+        rows[0].effects.as_slice(),
+        [
+            Change::Credits {
+                side: Corp,
+                before: 10,
+                after: 5
+            },
+            Change::Credits {
+                side: Corp,
+                before: 5,
+                after: 14
+            }
+        ]
+    ));
+    assert!(g.activity().events.iter().any(|entry| matches!(
+        entry.origin.cause, crate::Cause::Play(card) if card.uid == chosen
+    )));
+}
+
+#[test]
+fn damage_prevention_stays_with_the_hit_and_the_interrupt_keeps_its_payout() {
+    use crate::run::cascade::{Change, Prevented, Status};
+    let mut g = table();
+    install(&mut g, "prana_condenser");
+    install(&mut g, "tithe");
+    let before = g.corp.credits;
+    g.begin_recording();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Fire);
+    let paused = g.cascades().next().unwrap();
+    assert_eq!(paused.rows[0].status, Status::Resolving);
+    assert_eq!(paused.rows[1].status, Status::Live);
+    let first = paused.firing.unwrap();
+    assert_eq!(paused.rows[0].receipt, Some(first.id));
+    assert!(
+        g.activity().events.iter().any(
+            |e| e.id == first.id && matches!(e.fact, crate::Occurrence::Fired { index: 0, .. })
+        )
+    );
+    let mut restored = restore(&g);
+    restored.begin_recording();
+    assert!(
+        restored
+            .pending_receipts()
+            .any(|r| r == crate::Receipt::Event(first.id))
+    );
+    restored.apply(Action::Answer(true)).unwrap();
+    let done = restored.cascades().next().unwrap();
+    assert!(done.complete && done.seq == paused.seq);
+    let second = done.firing.unwrap();
+    assert_ne!(first.id, second.id);
+    assert_eq!(done.rows[0].receipt, Some(first.id));
+    assert_eq!(done.rows[1].receipt, Some(second.id));
+    assert!(
+        restored
+            .activity()
+            .events
+            .iter()
+            .any(|e| e.id == second.id
+                && matches!(e.fact, crate::Occurrence::Fired { index: 1, .. }))
+    );
+    assert!(done.rows[0].effects.is_empty());
+    assert!(matches!(
+        done.rows[0].prevented.as_slice(),
+        [Prevented::Damage { source, amount: 1, kind: crate::DamageType::Net }]
+            if source.name() == "prana_condenser"
+    ));
+    assert!(matches!(
+        done.rows[1].effects.as_slice(),
+        [Change::Credits {side: Corp, before: a, after: b}] if *a == before + 3 && *b == before + 4
+    ));
+}
+
+#[test]
 fn copied_trace_keeps_the_encounter_and_uses_the_selected_source() {
     let mut g = table();
+    g.begin_recording();
     let target = install(&mut g, "hunter");
     let hidden = install(&mut g, "ice_wall");
     g.piece_mut(hidden).unwrap().rezzed = false;
@@ -15,16 +131,58 @@ fn copied_trace_keeps_the_encounter_and_uses_the_selected_source() {
     let mut g = restore(&g);
     assert_eq!(active(&g).unwrap().ice, Some(outer));
     assert_eq!(active(&g).unwrap().focus, Some(target));
+    g.begin_recording();
     g.apply(Encounter(Choice::Sub(0))).unwrap();
     let mut g = restore(&g);
     assert_eq!(g.prompt.unwrap().source, target);
+    let before = crate::view::view(&g, Corp, &[]);
+    let pair = before["cascades"].as_array().unwrap();
+    assert_eq!(pair[0]["ice"]["uid"], g.uid(outer));
+    assert_eq!(pair[1]["ice"]["uid"], g.uid(target));
+    assert_eq!(pair[1]["standalone"], true);
+    for c in pair {
+        assert_eq!(c["complete"], false);
+        assert_eq!(c["rows"][0]["status"], "resolving");
+    }
+    g.begin_recording();
     g.apply(Action::Bid(0)).unwrap();
     g.apply(Action::Bid(0)).unwrap();
     assert_eq!(g.runner.tags, 1);
+    let after = crate::view::view(&g, Runner, &[]);
+    for (i, c) in after["cascades"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(c["seq"], pair[1 - i]["seq"]);
+        assert_eq!(c["complete"], true);
+        assert_eq!(c["rows"][0]["status"], "fired");
+    }
+    assert_eq!(
+        after["cascades"][0]["rows"][0]["effects"][0]["kind"],
+        "tags"
+    );
+    assert!(after["cascades"][1]["rows"][0].get("effects").is_none());
+    g.begin_recording();
+    assert!(g.cascades().next().is_none());
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
     pass(&mut g, Window::EncounterIce);
     assert_eq!(active(&g).unwrap().ice, Some(target));
     assert!(!active(&g).unwrap().subs[0].fired);
+}
+
+/// tests/ai/historicalCorp.test.ts:323 · An earlier pool keeps its mandatory Wormhole targets for existing action histories.
+#[test]
+fn closed_wormhole_loops_terminate_even_when_the_original_pool_is_pinned() {
+    for pool in [6, 7] {
+        let mut g = table();
+        g.pool_version = pool;
+        install(&mut g, "wormhole");
+        install(&mut g, "wormhole");
+        let first = g.server_mut("hq").unwrap().ice.pop().unwrap();
+        g.server_mut("rd").unwrap().ice.push(first);
+        g.apply(Action::Run("rd".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let mut g = restore(&g);
+        pass(&mut g, Window::Movement);
+        assert_eq!(g.pool_version, pool);
+    }
 }
 
 #[test]
@@ -79,6 +237,34 @@ fn next_encounter_skips_unrezzed_ice_and_checks_for_a_full_break() {
         g.apply(Continue).unwrap();
         g.apply(Continue).unwrap();
         assert_eq!(g.runner.hand.len(), hand - 3);
+    }
+}
+
+/// tests/engine/auditIceTriggers.test.ts:509 · Seraph keeps the quoted tag choice across a reload even when prevention removes the middle option.
+#[test]
+fn seraph_preserves_the_tag_decision_and_checks_prevention_for_every_pool() {
+    use trace7_cards::ice::Alternative;
+    for pool in [5, 6] {
+        let mut g = table();
+        g.pool_version = pool;
+        install(&mut g, "seraph");
+        install(&mut g, "guru_davinder");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let menu = g.actions();
+        let net = Encounter(Choice::Alternative(Alternative::PayNet(2)));
+        assert!(!menu.contains(&net));
+        let tag = menu
+            .into_iter()
+            .find(|a| *a == Encounter(Choice::Alternative(Alternative::PayTags(1))))
+            .unwrap();
+        let signature = serde_json::to_vec(&g.offer_terms(&tag)).unwrap();
+        let remaining = (g.runner.credits, g.runner.hand.len());
+        let mut g = restore(&g);
+        assert_eq!(signature, serde_json::to_vec(&g.offer_terms(&tag)).unwrap());
+        g.apply(tag).unwrap();
+        assert_eq!(g.runner.tags, 1);
+        assert_eq!((g.runner.credits, g.runner.hand.len()), remaining);
     }
 }
 
@@ -358,12 +544,20 @@ fn an_access_encounter_never_mints_a_public_link_to_the_card_in_rd() {
         assert_eq!(board["run"]["temporaryIce"]["uid"], board["run"]["ice"]);
         assert_ne!(board["run"]["ice"], original);
     }
+    g.begin_recording();
     pass(&mut g, Window::Access);
     assert_eq!(g.runner.hand.len(), grip - 2);
     assert_eq!(active(&g).unwrap().access, Some(physical));
     assert_eq!(active(&g).unwrap().passed, 0);
     assert_eq!(g.uid(physical), original);
     assert!(g.piece(copy).is_none());
+    for side in [Corp, Runner] {
+        let board = crate::view::view(&g, side, &[]);
+        let cascade = &board["cascades"][0];
+        assert_eq!(cascade["ice"]["uid"], "encounter-2-0");
+        assert_eq!(cascade["rows"][0]["effects"][0]["amount"], 2);
+        assert!(!cascade.to_string().contains(&original));
+    }
 }
 
 #[test]
@@ -490,6 +684,29 @@ fn declared_ice_subtypes_survive_restoration_and_expire_on_derez() {
 }
 
 #[test]
+fn confirming_a_firing_after_its_grant_leaves_keeps_the_chosen_instruction() {
+    use crate::corp_extra::orders::Choice::Subroutine;
+
+    let mut g = table();
+    let ice = install(&mut g, "eli_1_0");
+    let warden = install(&mut g, "warden_fatuma");
+    install(&mut g, "zato_city_grid");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(Action::CorpChoice(Subroutine(0))).unwrap();
+    let clicks = g.runner.clicks;
+
+    // Removing the prefix makes the first live row "End the run".
+    // The confirmation still refers to the selected loss of a click.
+    g.derez(warden).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == ice));
+    assert_eq!(g.runner.clicks, clicks - 1);
+    assert!(g.run.is_some());
+}
+
+#[test]
 fn a_separate_firing_resumes_the_same_encounter_after_the_bid() {
     let mut g = table();
     let hunter = install(&mut g, "hunter");
@@ -523,4 +740,43 @@ fn first_run_can_bring_ice_from_another_server_before_the_first_approach() {
     assert_eq!(active(&g).unwrap().ice, Some(ice));
     assert!(g.server("hq").unwrap().ice.is_empty());
     assert_eq!(g.server("rd").unwrap().ice[0].uid, ice);
+}
+
+#[test]
+fn copied_defense_retains_its_trace_template_after_the_donor_is_derezzed() {
+    let mut g = table();
+    let donor = install(&mut g, "hunter");
+    let print = g.piece(donor).unwrap().id;
+    let source = install(&mut g, "loki");
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..16 {
+        if g.phase == crate::Phase::Choice {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    g.apply(Action::Select(donor)).unwrap();
+    g.derez(donor).unwrap();
+    let mut g = restore(&g);
+    assert!(g.ice_has_type(g.piece(source).unwrap(), "sentry"));
+    let run = active(&g).unwrap();
+    assert_eq!(run.subs.len(), 2);
+    assert!(run.subs[0].granted && !run.subs[1].granted);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, source);
+    g.apply(Action::Bid(0)).unwrap();
+    let mut g = restore(&g);
+    let Some(crate::Effect::Trace(bid)) = g.prompt.map(|p| p.effect) else {
+        panic!("missing Runner bid")
+    };
+    assert_eq!(
+        bid.row,
+        Some(trace7_cards::ice::Template::Printed(print, 0))
+    );
+    g.apply(Action::Bid(0)).unwrap();
+    assert_eq!(g.runner.tags, 1);
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.run.is_none());
 }

@@ -1,12 +1,11 @@
 //! Trace Seven HTTP and WebSocket server. Run in the game directory.
 mod activity;
-mod bridge;
+mod app;
 mod http;
-#[cfg(feature = "native")]
 mod native;
 mod ws;
 
-use crate::bridge::Worker;
+use crate::app::Application;
 use crate::http::{Router, empty};
 use crate::ws::Sockets;
 use hyper::{server::conn::http1, service::service_fn};
@@ -42,7 +41,6 @@ async fn interrupted() -> io::Result<()> {
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let network = Network::from_env()?;
-    #[cfg(feature = "native")]
     if native::import_cli(network.public()).await? {
         return Ok(());
     }
@@ -54,9 +52,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sockets = Arc::new(Sockets::new(network.public()));
     let listener = TcpListener::bind((network.host(), port)).await?;
     let local = listener.local_addr()?;
-    let mut worker = Worker::start(sockets.clone(), network.public_origins())?;
+    let mut application = Application::start(sockets.clone(), network.public_origins());
     let router = Arc::new(Router::new(
-        worker.app.clone(),
+        application.app.clone(),
         assets,
         sockets.clone(),
         network,
@@ -65,10 +63,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let signal = interrupted();
     tokio::pin!(signal);
     tokio::select! {
-        status = &mut worker.ready => {
+        status = &mut application.ready => {
             if status.is_err() {
-                worker.task.await??;
-                return Err("Game worker failed to start".into());
+                application.task.await??;
+                return Err("Game service failed to start".into());
             }
         }
         result = &mut signal => return Ok(result?),
@@ -80,9 +78,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         tokio::select! {
             result = &mut signal => { result?; break; }
-            result = &mut worker.task => {
+            result = &mut application.task => {
                 result??;
-                return Err("Game worker stopped unexpectedly".into());
+                return Err("Game service stopped unexpectedly".into());
             }
             Some(_) = clients.join_next() => {}
             accepted = listener.accept() => {
@@ -121,10 +119,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     sockets.stop();
     let _ = stop.send(true);
     timeout(Duration::from_secs(6), async {
-        worker.app.stop().await;
-        // Accepted commands complete before the worker closes the peers
+        application.app.stop().await;
+        // Accepted commands complete before the game service closes the peers
         // with 1012 and releases its PostgreSQL session locks.
-        worker.task.await??;
+        application.task.await??;
         sockets.shutdown().await;
         while clients.join_next().await.is_some() {}
         Ok::<_, io::Error>(())

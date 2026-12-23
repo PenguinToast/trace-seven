@@ -1,9 +1,8 @@
-import type { GameSocket, Request } from './server/channel.ts'
+import type { IncomingMessage } from 'node:http'
 import { DatabaseError } from 'pg'
 import { lostSession } from './server/primary.ts'
 import { annotateCommand, annotateStep, traceException, traceMatch, traceOwner, traceRequest, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
-import { Worker } from 'node:worker_threads'
 import { playerRewards } from './server/rewards.ts'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -54,8 +53,7 @@ import { opponentDelay } from './server/opponentDelay.ts'
 import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomPresence, type RoomProfile, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, missingReceipt, report, type Rejection } from './server/validation.ts'
 
-if (process.env.TRACE7_WORKER !== '1' && !process.versions.bun)
-  throw Error('Start the game server with ./play or npm start.')
+if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
 const port = Number(process.env.PORT || 4310)
 const multiActive = process.env.GAME_MULTI_ACTIVE === '1'
 if (process.env.GAME_WRITER_SOCKET) throw Error('Remove the legacy game socket and set GAME_MULTI_ACTIVE=1 for replicated play.')
@@ -64,7 +62,7 @@ let stopRuntime: (() => Promise<void>) | undefined
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 if (process.env.DB) throw Error('Set DATABASE_URL to the PostgreSQL database and unset DB.')
-const connections = new Map<GameSocket, PlayerConnection>()
+const connections = new Map<WebSocket, PlayerConnection>()
 const pointers = pointerRelay(connections, { budget, sendEncoded, socketActive })
 // Session locks, presence and revocation subscriptions belong together.
 // Let Kubernetes start a clean process. A normal drain could acknowledge
@@ -88,7 +86,7 @@ const pendingCompaction = new Map<string, number>()
 
 // The role in hello controls the interface only. Check membership after
 // session validation in the transaction that reads or changes private data.
-async function adminAccess(ws: GameSocket, c: PlayerConnection) {
+async function adminAccess(ws: WebSocket, c: PlayerConnection) {
   if (c.user && await isAdmin(db, c.owner)) return true
   delete c.adminWatch
   send(ws, { role: 'player' })
@@ -131,7 +129,7 @@ function scheduleRoomActivity() {
     await roomsChanged()
   })
 }
-async function roomsChanged(initial?: GameSocket, starting?: string, roomChat?: string[], event?: ChatEvent) {
+async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: string[], event?: ChatEvent) {
   const players = [...connections].filter(([, c]) => c.user && (!roomChat || roomChat.includes(c.owner))).map(([ws]) => ws)
   if (!players.length) {
     if (!roomChat) trackedRoomOwners = []
@@ -185,7 +183,7 @@ async function roomsChanged(initial?: GameSocket, starting?: string, roomChat?: 
     return all
   })
 }
-async function sendLobbyChat(recipients: Iterable<GameSocket>) {
+async function sendLobbyChat(recipients: Iterable<WebSocket>) {
   const chat = await readLobbyChat(db)
   for (const ws of recipients) {
     const player = connections.get(ws)
@@ -198,7 +196,7 @@ async function lobbyChatChanged() {
 }
 // Exchange an authorized waiting-room subscription for a deal-specific
 // viewing grant. Live chat then follows the board subscription.
-async function sendSpectatorRoom(recipients: Iterable<GameSocket>, key: string, seatedOwner?: string) {
+async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string, seatedOwner?: string) {
   const seated = new Set(seatedOwner ? [seatedOwner] : [])
   const room = await store.spectatorRoom(key)
   const match = room?.match && roomViewing(room) !== 'off' ? await store.get('matches', room.match) : undefined
@@ -310,7 +308,6 @@ async function playBot(turn: BotTurn) {
 
 const requests = budget(120, 10)
 const refreshes = budget(12, 1)
-const nativeDatabase = process.env.TRACE7_WORKER === '1' ? await import('./server/nativeDatabase.ts') : undefined
 const commands = {
   db, store, quota, schedule, reportBug: (owner: string, fields: Record<string, unknown>) =>
     submitBugReport(db, owner, fields, bugReportEmailEnabled),
@@ -322,7 +319,7 @@ const commands = {
 
 // Initialize the reader before binding, publishing this release or serving /healthz.
 const archive = await archiveClient(telemetry.gameplay)
-async function archiveMessage(ws: GameSocket, op: ArchiveOperation, id: string, wire: string,
+async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, wire: string,
   connection: PlayerConnection): Promise<CommandOutcome> {
   const identity = auth.socket(ws)
   if (!identity) {
@@ -361,7 +358,7 @@ async function archiveMessage(ws: GameSocket, op: ArchiveOperation, id: string, 
   }
 }
 
-async function message(ws: GameSocket, req: Request, raw: string, p: unknown) {
+async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unknown) {
   const started = performance.now()
   let operation: MeasuredCommand = 'invalid'
   let outcome: CommandOutcome = 'disconnected'
@@ -423,29 +420,6 @@ async function message(ws: GameSocket, req: Request, raw: string, p: unknown) {
       outcome = await archiveMessage(ws, command.op, id, raw, connection)
       return
     }
-    if (command.access === 'read' && !command.admin && nativeDatabase?.supports(command.op)) {
-      const identity = auth.socket(ws)
-      if (!identity) return
-      const op = command.op
-      const reply = await traceStep('ws.dispatch', () => nativeDatabase.read(identity, op, p, commands.pushPublicKey))
-      if (reply.status === 'error') throw Error('Database read failed')
-      if (identity !== auth.socket(ws)) return
-      if (reply.status === 'session') {
-        annotateCommand({ rejection: 'session' })
-        outcome = 'rejected'
-        ws.close(4001, 'Session changed')
-        return
-      }
-      if (reply.status === 'invalid') throw new Invalid(reply.reason)
-      if (reply.status === 'ok' || reply.status === 'wire') {
-        traceSync('ws.reply', () => reply.status === 'wire'
-          ? sendEncoded(ws, reply.raw, Buffer.byteLength(reply.raw))
-          : send(ws, { id, value: reply.value }))
-        outcome = 'ok'
-        return
-      }
-      // Unsupported connection settings use the existing database client.
-    }
     if (command.access === 'read') {
       const read = await store.read(async () => {
         if (!(await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws)) return
@@ -475,25 +449,6 @@ async function message(ws: GameSocket, req: Request, raw: string, p: unknown) {
     const hash = digest(raw)
     const start = command.op === 'solo' || command.op === 'room' || command.op === 'rematch'
     const identity = auth.socket(ws)
-    const recovering = p.connectionId !== undefined && p.connectionId !== connection.connectionId
-    if (nativeDatabase?.writes(command.op)) {
-      check(identity, 'Seat disconnected', 'session')
-      const op = command.op
-      const receipt = { id, hash, recovering, channel: cluster.channel, publisher: cluster.publisher }
-      const result = await traceStep('db.transaction', () =>
-        nativeDatabase.write(identity, op, p, receipt, () => auth.socket(ws) === identity))
-      if (result === 'session') ws.close(4001, 'Session changed')
-      check(result !== 'session', 'Seat disconnected', 'session')
-      if (result) {
-        if (result === 'committed') {
-          const update = op === 'opponentSteps' && identifier(p.match) ? { match: p.match, seats: [o] } : {}
-          await traceStep('ws.publish', () => publishCommitted(update))
-        }
-        traceSync('ws.reply', () => send(ws, { id, value: null }))
-        outcome = 'ok'
-        return
-      }
-    }
     // A rematch might be a multiplayer vote. Keep the live socket
     // requirement for votes until dispatch identifies a solo deal.
     let finishStart = start && command.op !== 'rematch'
@@ -531,6 +486,7 @@ async function message(ws: GameSocket, req: Request, raw: string, p: unknown) {
       // A missing receipt can mean the original never arrived, rolled back,
       // or committed long enough ago to be pruned. Only retry writes with
       // an independent start guard or a locked board transition.
+      const recovering = p.connectionId !== undefined && p.connectionId !== connection.connectionId
       if (recovering) {
         check(identity && retryConnectionId(p.connectionId, identity, start) &&
           (start || command.op === 'move' || command.op === 'opponentNext' || command.op === 'rewind' || command.op === 'answer' || command.op === 'abandonHeist'),
@@ -690,9 +646,10 @@ const compactCheck = setInterval(() => {
   }
   if (!ids.length) return
   try {
-    const worker = compactor = new Worker(new URL('./server/compactionWorker.ts', import.meta.url), { name: 'trace7-compaction' })
-    worker.once('exit', () => { compactor = undefined })
-    worker.on('error', () => { console.warn('Recording cleanup interrupted.'); void worker.terminate() })
+    const options = { name: 'trace7-compaction', smol: true }
+    const worker = compactor = new Worker(new URL('./server/compactionWorker.ts', import.meta.url).href, options)
+    worker.addEventListener('close', () => { compactor = undefined })
+    worker.onerror = () => { console.warn('Recording cleanup interrupted.'); worker.terminate() }
     worker.postMessage(ids)
   } catch (error) { report(error) }
 }, 60_000).unref()

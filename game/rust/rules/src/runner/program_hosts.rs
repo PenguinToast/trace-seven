@@ -40,7 +40,7 @@ pub(super) fn resolve(
         incoming.faceup = true;
         incoming.host = host;
         g.runner_state.free_install = true;
-        return install::begin(g, incoming);
+        return install::begin(g, incoming, crate::Location::Hand);
     }
     if let Some(mut p) = g.leave_play(target)? {
         g.rotate(&mut p);
@@ -67,7 +67,7 @@ fn pile(g: &Game, area: Area) -> &[Piece] {
 
 /// Quote against the actual destination. Programs requiring their own
 /// ice host are installed through the usual target and memory choices.
-pub(crate) fn proposed(g: &Game, source: Uid, p: &Piece) -> Option<Piece> {
+pub fn proposed(g: &Game, source: Uid, p: &Piece) -> Option<Piece> {
     if p.id.card().kind != Kind::Program {
         return None;
     }
@@ -154,10 +154,11 @@ pub(super) fn search_resume(
             if area == Area::Heap {
                 g.runner_state.heap_install = Some(*uid);
             }
+            let from = g.location_before_move(*uid);
             let mut target = g.take(*uid)?;
             target.faceup = true;
             target.host = host;
-            install::begin(g, target)
+            install::begin(g, target, from)
         }
         _ => Err(INVALID),
     }
@@ -221,7 +222,7 @@ fn legal(g: &Game, incoming: &Piece, host: &Piece) -> Option<ProgramHost> {
         .filter(|p| p.host == Some(host.uid))
         .enumerate()
     {
-        if i + 1 >= rules.slots {
+        if i + 1 >= rules.slots || (rules.distinct && p.id == incoming.id) {
             return None;
         }
         memory += p.id.card().memory.unwrap_or_default();
@@ -276,7 +277,7 @@ impl Game {
     }
 }
 
-pub(crate) fn destinations<'a>(
+pub fn destinations<'a>(
     g: &'a Game,
     p: &'a Piece,
 ) -> impl Iterator<Item = (&'a Piece, ProgramHost)> {
@@ -289,7 +290,7 @@ pub(crate) fn destinations<'a>(
         .filter_map(move |host| Some((host, legal(g, p, host)?)))
 }
 
-pub(crate) fn choices<'a>(
+pub fn choices<'a>(
     g: &'a Game,
     p: &'a Piece,
     extra: i16,

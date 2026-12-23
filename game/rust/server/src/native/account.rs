@@ -7,6 +7,7 @@ pub(in crate::native) mod heist;
 pub(super) mod mail;
 mod profile;
 pub(in crate::native) use profile::heist_progress;
+pub(super) use profile::visible_portrait;
 mod seats;
 #[cfg(test)]
 mod tests;

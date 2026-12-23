@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
 import { termsOffer, type BoardPrice } from '../../engine/actionTerms.ts'
@@ -110,7 +111,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     // Unseen access targets share a card back. The projected option gives
     // each one a public location for the preview and accessible name.
     const prompt = only.pickPurpose === 'access' && !f.id && !only.id ? actionMessage(only)
-      : v.promptMessage ?? (v.prompt ? msg('@legacy', v.prompt) : actionMessage(only))
+      : decisionPrompt(v) ?? actionMessage(only)
     const note = install ? { note: install.hint, noteMessage: install.hintMessage }
       : describe(joinMessages([dialog ? msg('Review replacement') : badgeMessage, prompt]))
     // Keep an expiring boost on Inspect even when the tile picks a target.

@@ -12,15 +12,11 @@ function fingerprint({ endpoint, keys }: PushDevice) {
   return digest(JSON.stringify([endpoint, keys.p256dh, keys.auth]))
 }
 
-export function joinPushDevice(owner: string, session: string | undefined, p: Fields) {
-  check(session && p.accountId === storageId(owner), 'Your session changed. Sign in again.')
-  const subscription = p.subscription === undefined ? undefined : parsePushDevice(p.subscription)
-  return { subscription, device: subscription && fingerprint(subscription) }
-}
-
 export async function joinPushSettings(db: pg.Client, op: 'joinPushStatus' | 'setJoinPush',
   owner: string, session: string | undefined, p: Fields) {
-  const { subscription, device } = joinPushDevice(owner, session, p)
+  check(session && p.accountId === storageId(owner), 'Your session changed. Sign in again.')
+  const subscription = p.subscription === undefined ? undefined : parsePushDevice(p.subscription)
+  const device = subscription && fingerprint(subscription)
   if (op === 'setJoinPush') check(typeof p.enabled === 'boolean')
   if (op === 'joinPushStatus' || !p.enabled) {
     // Explicit opt-out also works after browser permission was revoked.

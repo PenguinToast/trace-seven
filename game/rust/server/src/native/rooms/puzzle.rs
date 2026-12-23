@@ -54,6 +54,7 @@ pub(super) async fn open(tx: &Transaction<'_>, player: Seat, p: &Value) -> Resul
     let title = definition["title"].as_str().ok_or(UNKNOWN)?.to_owned();
     options["puzzleDefinition"] = definition;
     let deal = SoloDeal {
+        opening: crate::native::matches::Opening::Puzzle,
         side,
         deck: lists[side.name()].take(),
         enemy: lists[side.other().name()].take(),

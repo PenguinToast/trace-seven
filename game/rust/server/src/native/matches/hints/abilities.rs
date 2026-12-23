@@ -72,7 +72,13 @@ impl Seat<'_> {
             .find(|p| p.id == print && self.game.handle(p) == slot)
     }
 
-    fn source_requirement(&self, slot: &str, print: PrintId, a: &Ability) -> Option<Value> {
+    fn source_requirement(
+        &self,
+        slot: &str,
+        piece: &Value,
+        print: PrintId,
+        a: &Ability,
+    ) -> Option<Value> {
         if !a.once && a.requirement.is_none() && a.extra.is_none() {
             return None;
         }
@@ -93,13 +99,26 @@ impl Seat<'_> {
             Requirement::AllCentrals => {
                 msg("Requires a successful run on each central server this turn.")
             }
+            Requirement::OwnTagged | Requirement::OwnRun
+                if self.game.active != print.card().side =>
+            {
+                msg("Only during your turn.")
+            }
+            Requirement::OwnTagged => msg("The Runner must be tagged."),
+            Requirement::OwnRun => msg("Only during a run."),
             Requirement::OwnTurn => msg("Only during your turn."),
             Requirement::ProgramInGrip(_) => {
                 json!({"key":"{0} is empty.","args":{"0":msg("Grip")}})
             }
             Requirement::CopyInGrip => msg("Requires a copy in your grip."),
             Requirement::FaceupHostedCopy => msg("Requires a faceup hosted copy."),
-            Requirement::HostedPile => msg("Requires a hosted card."),
+            Requirement::HeldCards(_) => msg("Requires a hosted card."),
+            Requirement::GripProgram => msg("No eligible program"),
+            Requirement::GripEquipment => msg("No eligible hardware or program in your grip."),
+            Requirement::ReadyHostedProgram => msg("No card can be installed now"),
+            Requirement::HostedEquipment | Requirement::HostedPile => {
+                msg("Requires a hosted card.")
+            }
             Requirement::InstallHostedProgram => msg("No eligible installed card"),
             Requirement::MoveHost => msg("No eligible ice"),
             Requirement::RehostTrojan => {
@@ -135,10 +154,15 @@ impl Seat<'_> {
             Requirement::Untagged => msg("The Runner must be untagged."),
             Requirement::Tagged => msg("The Runner must be tagged."),
             Requirement::BreakerProgram => msg("No eligible program"),
-            Requirement::Icebreaker => msg("No eligible installed card"),
+            Requirement::Icebreaker | Requirement::OtherInstalled => {
+                msg("No eligible installed card")
+            }
+            Requirement::SuccessfulCentral => msg("Successful run"),
             Requirement::SuccessfulHq => msg("Requires a successful run on HQ this turn."),
+            Requirement::SuccessfulRd => msg("Requires a successful run on R&D this turn."),
             Requirement::BoardTarget => msg(definition(print)?.board_target?.unavailable),
             Requirement::SufferedMeat => msg("Only after suffering damage"),
+            Requirement::AfterDamage => msg("Only after suffering damage"),
             Requirement::DamagedByCorp => msg("Requires damage from a Corp card"),
             Requirement::DuringRun => msg("Only during a run."),
             Requirement::AnotherIce => msg("Requires another piece of ice."),
@@ -147,6 +171,15 @@ impl Seat<'_> {
                     msg(&crate::native::matches::language::server_label(server))
                 } else {
                     msg("Only during a run.")
+                }
+            }
+            Requirement::RevealFromHqDuringRun(n) => {
+                if self.game.run.is_none() {
+                    msg("Only during a run.")
+                } else if let Some(reason) = missing_counter(piece, Cost::Power(n)) {
+                    reason
+                } else {
+                    msg("HQ is empty.")
                 }
             }
             Requirement::DuringOtherRun => msg("Only during a run on another server."),
@@ -159,6 +192,9 @@ impl Seat<'_> {
                 } else {
                     msg("No eligible program")
                 }
+            }
+            Requirement::UnusedEquipmentInstall(_) => {
+                msg("No eligible hardware or program in your grip.")
             }
             Requirement::GripInstall(_, _) => msg("No card can be installed now"),
             Requirement::BrokenSubroutine => msg("Requires a broken subroutine on this ice."),
@@ -240,6 +276,8 @@ impl Seat<'_> {
             Requirement::SpendableAgenda => msg("No agenda counters"),
             Requirement::RunnerScoredCard => msg("Forfeit an agenda"),
             Requirement::RecoverFaction => msg("No eligible card"),
+            Requirement::ForfeitableAgenda => msg("Forfeit an agenda"),
+            Requirement::RunnerBelow(n) => amount("Runner needs fewer than {0}₡.", n as u64),
             Requirement::ForfeitToReplay => msg("No eligible cards"),
             Requirement::UnrezzedCard => msg("No eligible cards"),
             Requirement::HeapProgram => msg("No eligible program"),
@@ -269,7 +307,7 @@ impl Seat<'_> {
         {
             return Some(json!({
                 "key":"{0} · Abilities disabled {1}",
-                "args":{"0":{"key":"@card","args":{"0":source.card().title}},
+                "args":{"0":view::printed_title(source),
                         "1":msg("while this run targets this server")}
             }));
         }
@@ -280,7 +318,7 @@ impl Seat<'_> {
             if let Some(reason) = self.click_reason(None, n.into()) {
                 return Some(reason);
             }
-        } else if !self.view["window"].is_string() {
+        } else if self.paid_window().is_none() {
             return Some(msg("Requires priority in a paid ability window."));
         }
         if a.encounter().is_some() && self.phase != "encounter-ice" {
@@ -338,6 +376,9 @@ impl Seat<'_> {
                             .and_then(|p| self.game.declared_class(p));
                         class.accepts(declared, accepts)
                     }
+                    Some(Encounter::PerRow(cost)) => {
+                        accepts(cost.class(definition(print)?.breaker?.class))
+                    }
                     _ => accepts(definition(print)?.breaker?.class),
                 };
                 if !permitted {
@@ -371,6 +412,7 @@ impl Seat<'_> {
                     return Some(reason);
                 }
             }
+            Some(Encounter::TrashToDerez { .. }) => {}
             Some(Encounter::DerezAfterFullBreak) => {
                 if !self.game.all_subroutines_broken() {
                     return Some(msg("Break all subroutines"));
@@ -486,7 +528,7 @@ impl Seat<'_> {
             }
             _ => {}
         }
-        if let Some(reason) = self.source_requirement(slot, print, a) {
+        if let Some(reason) = self.source_requirement(slot, piece, print, a) {
             return Some(reason);
         }
         match a.cost {
@@ -517,11 +559,13 @@ impl Seat<'_> {
         };
         let counters = self.game.ability_counters(source);
         for a in d.abilities {
-            if matches!(a.cost, Cost::Expend { .. }) {
+            if !a.usable(print.card().side, print.card().side)
+                || matches!(a.cost, Cost::Expend { .. })
+            {
                 continue;
             }
             let mode = view::ability_mode(a);
-            if rows(&self.view["actions"]).iter().any(|row| {
+            if self.menu().iter().any(|row| {
                 row["card"] == slot
                     && row["kind"] == "ability"
                     && row["abilityMode"].as_str() == mode.map(|(name, _)| name)

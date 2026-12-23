@@ -1,6 +1,7 @@
 //! Validate the envelope before dispatch. The account, mutation and receipt
 //! live in one transaction. Only committed updates reach subscriptions.
 use super::{Identity, State, Update, account, admin, matches, puzzles, receipts, reports, rooms};
+use matches::opponent::{Choice, Mode, Offer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -130,8 +131,10 @@ pub(super) async fn read_snapshot(
     if !account::valid(&tx, client.identity).await {
         return Err(Error::Expired);
     }
-    let update = handle(&tx, client, op, p, false).await?;
+    let mut update = handle(&tx, client, op, p, false).await?;
     tx.commit().await?;
+    // A profile edit may have committed after the repeatable-read snapshot.
+    state.portraits.attach(&*db, &mut update).await?;
     if !account::valid(&*db, client.identity).await {
         return Err(Error::Expired);
     }
@@ -202,10 +205,6 @@ async fn handle(
         "unfollow" | "followLobby" | "playSpeed" => Ok(Update::default()),
         "spectate" => matches::spectator::watch(tx, client.identity, p)
             .await
-            .map(|value| Update {
-                value,
-                ..Default::default()
-            })
             .map_err(Error::Message),
         "closeViewing" => matches::spectator::close(tx, client.identity, p)
             .await
@@ -231,32 +230,99 @@ async fn authorize_write(tx: &Transaction<'_>, who: &Identity) -> Result<()> {
     Ok(())
 }
 
+async fn commit(tx: Transaction<'_>) -> Result<()> {
+    #[cfg(feature = "native-metrics")]
+    let started = super::metrics::observe::start();
+    let result = tx.commit().await;
+    #[cfg(feature = "native-metrics")]
+    super::metrics::observe::commit(started, result.is_err());
+    result.map_err(Error::from)
+}
+
+/// Bound both concurrent snapshots and active planners independently of
+/// the PostgreSQL pool. Thinking may take much longer than the snapshot.
+async fn prepare_opponent(
+    state: &State,
+    client: &Client<'_>,
+    id: &str,
+    revision: Option<i32>,
+    mode: Mode,
+) -> Result<Option<Choice>> {
+    static PLANNERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let _slot = PLANNERS.acquire().await.map_err(|_| Error::internal())?;
+    if client.disconnected.load(Ordering::Acquire) {
+        return Err(Error::Expired);
+    }
+    let offer = {
+        let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
+        let tx = db
+            .build_transaction()
+            .read_only(true)
+            .isolation_level(IsolationLevel::RepeatableRead)
+            .start()
+            .await?;
+        if !account::valid(&tx, client.identity).await {
+            return Err(Error::Expired);
+        }
+        let offer = Offer::read(&tx, client.identity, id, revision, mode)
+            .await
+            .map_err(Error::Message)?;
+        tx.commit().await?;
+        offer
+    };
+    let Some(offer) = offer else { return Ok(None) };
+    if client.disconnected.load(Ordering::Acquire) {
+        return Err(Error::Expired);
+    }
+    // Keep the task-local metrics context while handing off the executor's
+    // other work. Single-threaded test runtimes have no worker to hand off.
+    let choice = match tokio::runtime::Handle::current().runtime_flavor() {
+        tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(|| offer.plan()),
+        _ => offer.plan(),
+    };
+    Ok(Some(choice))
+}
+
 pub(super) async fn opponent(
     state: &State,
     client: Client<'_>,
     id: &str,
     revision: i32,
 ) -> Result<Option<Update>> {
-    let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
-    let tx = db.transaction().await?;
-    authorize_write(&tx, client.identity).await?;
-    if client.disconnected.load(Ordering::Acquire) {
-        return Err(Error::Expired);
+    // A same-revision settings update may leave the bot to move. Replan
+    // once on the new offer. A different revision has its own delivery.
+    for _ in 0..2 {
+        let Some(choice) =
+            prepare_opponent(state, &client, id, Some(revision), Mode::Timer).await?
+        else {
+            return Ok(None);
+        };
+        let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
+        let tx = db.transaction().await?;
+        authorize_write(&tx, client.identity).await?;
+        if client.disconnected.load(Ordering::Acquire) {
+            return Err(Error::Expired);
+        }
+        let Some(update) = choice
+            .apply(&tx, client.identity)
+            .await
+            .map_err(Error::Message)?
+        else {
+            tx.rollback().await?;
+            continue;
+        };
+        if client.disconnected.load(Ordering::Acquire)
+            || !account::valid(&tx, client.identity).await
+        {
+            return Err(Error::Expired);
+        }
+        if let Some(cluster) = &state.cluster {
+            cluster.publish(&tx, &update).await?;
+        }
+        commit(tx).await?;
+        return Ok(Some(update));
     }
-    let Some(update) = matches::opponent(&tx, id, &client.identity.owner, revision)
-        .await
-        .map_err(Error::Message)?
-    else {
-        return Ok(None);
-    };
-    if client.disconnected.load(Ordering::Acquire) || !account::valid(&tx, client.identity).await {
-        return Err(Error::Expired);
-    }
-    if let Some(cluster) = &state.cluster {
-        cluster.publish(&tx, &update).await?;
-    }
-    tx.commit().await?;
-    Ok(Some(update))
+    Ok(None)
 }
 
 pub(super) async fn dispatch(
@@ -338,6 +404,19 @@ pub(super) async fn dispatch(
     {
         return read_snapshot(state, &client, op, p).await;
     }
+    // Prepare before any write lock. A previous receipt below still wins
+    // over every planning outcome, including stale boards and failed plans.
+    let planned = if op == "opponentNext" {
+        Some(match identifier(&p["match"]) {
+            Some(board) => {
+                let revision = p["revision"].as_i64().and_then(|n| i32::try_from(n).ok());
+                prepare_opponent(state, &client, board, revision, Mode::Next).await
+            }
+            None => Err("Table unavailable".into()),
+        })
+    } else {
+        None
+    };
     let mut db = state.games.acquire().await.map_err(|_| Error::internal())?;
     let tx = db.transaction().await?;
     authorize_write(&tx, who).await?;
@@ -347,6 +426,8 @@ pub(super) async fn dispatch(
     let hash = format!("{:x}", Sha256::digest(data));
     let draft = matches!(op, "savePuzzleDraft" | "publishPuzzle");
     if let Some(value) = receipts::previous(&tx, who, id, &hash).await? {
+        #[cfg(feature = "native-metrics")]
+        super::metrics::observe::replayed();
         let value = if op == "setJoinPush" {
             handle(&tx, &client, "joinPushStatus", p, false)
                 .await?
@@ -408,7 +489,12 @@ pub(super) async fn dispatch(
     if start {
         receipts::claim(&tx, owner, id).await?;
     }
-    let result = handle(&tx, &client, op, p, recovering).await?;
+    let mut result = match planned {
+        Some(plan) => Choice::step(plan?, &tx, who)
+            .await
+            .map_err(Error::Message)?,
+        None => handle(&tx, &client, op, p, recovering).await?,
+    };
     if recovering && !start {
         let board = identifier(&p["match"]).ok_or(receipts::MISSING)?;
         let rev = p["revision"].as_i64().ok_or(receipts::MISSING)?;
@@ -454,6 +540,7 @@ pub(super) async fn dispatch(
         };
         receipts::save(&tx, owner, id, &hash, value, guest).await?;
     }
+    state.portraits.attach(&tx, &mut result).await?;
     if (!start && op != "move" && client.disconnected.load(Ordering::Acquire))
         || !account::valid(&tx, who).await
     {
@@ -464,7 +551,7 @@ pub(super) async fn dispatch(
     if let Some(cluster) = &state.cluster {
         cluster.publish(&tx, &result).await?;
     }
-    tx.commit().await?;
+    commit(tx).await?;
     if op == "reportBug" {
         account::mail::reports::committed();
     }

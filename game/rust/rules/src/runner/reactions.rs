@@ -2,24 +2,45 @@
 //! counter prompt can suspend an opponent's action or an access. Both the
 //! interrupted window and any unchosen sources must survive a checkpoint.
 use super::{Choice, INVALID, Pending, active, ask, finish, install};
-use crate::{Action, Effect, Event, Game, Piece, Result, Side::Runner, Uid, effects::Task};
+use crate::{
+    Action, Effect, Event, EventRef, Game, Piece, Result, Side::Runner, Uid, effects::Task,
+};
 use serde::{Deserialize, Serialize};
 use trace7_cards::behavior::Damage;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Trigger {
+    pub(crate) binding: crate::triggers::Binding,
     pub source: Uid,
-    pub(crate) event: Event,
-    target: Option<Uid>,
-    /// The visible subset of a suspended Smart order is frozen until a
-    /// choice. Availability is checked again before the next offer.
+    pub event: Event,
+    pub(crate) target: Option<Uid>,
+    /// Simultaneous triggers can have distinct causes. Retain the event
+    /// for this reaction while the player resolves its siblings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) parent: Option<EventRef>,
+    /// A subset frozen by an older checkpoint. Newly created orders
+    /// contain every matched source until the player resolves one.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) deferred: bool,
+    pub deferred: bool,
 }
 
 impl Trigger {
+    /// Distinguish repeated instructions without disclosing the identity
+    /// of a concealed target through an order caption or queued preview.
+    pub fn public_subject<'g>(&self, g: &'g Game) -> Option<&'g Piece> {
+        self.binding.part()?;
+        g.public_piece(self.target?)
+    }
+
+    pub(crate) fn order(&self) -> Choice {
+        match self.binding.part() {
+            Some(id) => Choice::OrderPart(self.source, id),
+            None => Choice::Order(self.source),
+        }
+    }
+
     fn new(g: &Game, p: &Piece, event: Event, target: Option<Uid>) -> Option<Self> {
-        if !g.matches_trigger(p, event) {
+        if !g.matches_subject(p, event, target) {
             return None;
         }
         // A printed subject can make a reaction ineligible. Do not offer
@@ -33,9 +54,11 @@ impl Trigger {
             return None;
         }
         Some(Self {
+            binding: Default::default(),
             source: p.uid,
             event,
             target,
+            parent: None,
             deferred: false,
         })
     }
@@ -44,7 +67,27 @@ impl Trigger {
         if self.event == Event::FirstFullBreak {
             g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
         }
-        g.trigger_on(self.source, self.event, self.target)
+        g.during_event(self.parent, |g| {
+            g.trigger_on(self.source, self.event, self.target)
+        })
+    }
+}
+
+impl Game {
+    pub(crate) fn pending_trigger_receipts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
+        let pending = self.runner_pending.as_ref();
+        let reveal = match pending {
+            Some(Pending::Searched { reveal, .. }) => *reveal,
+            _ => None,
+        };
+        let triggers = match pending {
+            Some(Pending::Order { remaining }) => remaining.as_slice(),
+            _ => &[],
+        };
+        reveal
+            .into_iter()
+            .chain(triggers.iter().filter_map(|t| t.parent))
+            .flat_map(EventRef::receipts)
     }
 }
 
@@ -133,6 +176,9 @@ pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
         let mut add = |event| pending.extend(Trigger::new(g, p, event, None));
         if g.active == Runner {
             add(Event::DiscardEnded);
+            if g.trashed_corp_this_turn {
+                add(Event::TurnEndedAfterTrash);
+            }
             if g.runner.hand.len() == g.corp.hand.len() {
                 add(Event::TurnEndsWithEqualHands);
             }
@@ -239,20 +285,36 @@ pub(crate) fn access_left(g: &mut Game, uid: Uid) -> Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn access_trash(g: &mut Game, uid: Uid, priced: bool) -> Result<()> {
+pub(crate) fn access_trash(g: &mut Game, uid: Uid, priced: bool, central: bool) -> Result<()> {
     let first = g.runner_state.access_trash.replace(g.serial) != Some(g.serial);
+    let first_central =
+        central && g.runner_state.central_access_trash.replace(g.serial) != Some(g.serial);
     let mut pending = Vec::new();
     for p in active(g) {
         pending.extend(Trigger::new(g, p, Event::AccessTrash, Some(uid)));
+        if first_central {
+            pending.extend(Trigger::new(
+                g,
+                p,
+                Event::FirstCentralAccessTrash,
+                Some(uid),
+            ));
+        }
         if first && priced {
             pending.extend(Trigger::new(g, p, Event::FirstPricedAccessTrash, Some(uid)));
         }
-        if first && p.uid == g.runner.identity.uid && p.used != Some(g.serial) {
+        if first && p.used != Some(g.serial) {
             pending.extend(Trigger::new(g, p, Event::FirstAccessTrash, Some(uid)));
         }
     }
-    if pending.iter().any(|t| t.event == Event::FirstAccessTrash) {
-        g.runner.identity.used = Some(g.serial);
+    let serial = g.serial;
+    for t in pending
+        .iter()
+        .filter(|t| t.event == Event::FirstAccessTrash)
+    {
+        if let Some(p) = g.piece_mut(t.source) {
+            p.used = Some(serial);
+        }
     }
     queue(g, pending)
 }
@@ -307,17 +369,76 @@ pub(crate) fn passed_ice(
             pending.extend(bind(Event::FirstBrokenOuterPassed));
         }
         pending.extend(special.and_then(bind));
+        if crate::run::at_pass::central_at_depth(g, ice) {
+            pending.extend(bind(Event::PassedRezzedAtCentralDepth));
+        }
         if encountered {
             pending.extend(bind(Event::PassedIce));
         }
+    }
+    if let Some(source) = g
+        .run
+        .as_ref()
+        .and_then(|r| r.source)
+        .and_then(|uid| g.piece(uid))
+        && let Some(t) = Trigger::new(g, source, Event::OwnPassInReach, Some(ice))
+        && crate::run::instructions::in_reach(g, ice).is_some()
+    {
+        pending.push(t);
     }
     queue(g, pending)
 }
 
 pub(crate) fn notify_on(g: &mut Game, event: Event, subject: Option<Uid>) -> Result<()> {
-    let mut pending: Vec<_> = active(g)
-        .filter_map(|p| Trigger::new(g, p, event, subject))
-        .collect();
+    let mut pending = Vec::new();
+    let mut split = false;
+    for p in active(g) {
+        let Some(trigger) = Trigger::new(g, p, event, subject) else {
+            continue;
+        };
+        if event == Event::TurnStarted {
+            let parts = g.split_start(p);
+            if !parts.is_empty() {
+                split |= parts.len() > 1;
+                pending.extend(parts.iter().map(|part| Trigger {
+                    event: part.event,
+                    ..trigger
+                }));
+                continue;
+            }
+        }
+        pending.push(trigger);
+    }
+    if split {
+        g.separate_turn_triggers(Runner);
+    }
+    if event == Event::Purged {
+        pending.extend(
+            g.hosted
+                .iter()
+                .filter(|p| p.faceup && p.id.card().side == Runner)
+                .filter_map(|p| Trigger::new(g, p, event, subject)),
+        );
+    }
+    if event == Event::HqAccessCount
+        && !g.runner.discard.is_empty()
+        && let Some(source) = g
+            .run
+            .as_ref()
+            .filter(|r| crate::run::remaining(g) > 0 && r.server == "hq")
+            .and_then(|r| r.source)
+            .and_then(|uid| g.piece(uid))
+    {
+        pending.extend(Trigger::new(g, source, Event::OwnHqAccessCount, None));
+    }
+    if event == Event::TurnStarted && !g.heap_locked() {
+        pending.extend(
+            g.runner
+                .discard
+                .iter()
+                .filter_map(|p| Trigger::new(g, p, Event::StartFromHeap, None)),
+        );
+    }
     if event == Event::TurnStarted && g.runner.credits == 0 && !g.heap_locked() {
         pending.extend(
             g.runner
@@ -332,6 +453,23 @@ pub(crate) fn notify_on(g: &mut Game, event: Event, subject: Option<Uid>) -> Res
                 .discard
                 .iter()
                 .filter_map(|p| Trigger::new(g, p, Event::ScoreFromHeap, subject)),
+        );
+    }
+    if event == Event::EncounteredIce
+        && let Some(p) = g
+            .run
+            .as_ref()
+            .and_then(|r| r.source)
+            .and_then(|uid| g.piece(uid))
+    {
+        pending.extend(Trigger::new(g, p, Event::OwnEncounter, subject));
+        if g.run.as_ref().is_some_and(|r| r.encounters == 1) {
+            pending.extend(Trigger::new(g, p, Event::OwnFirstEncounter, subject));
+        }
+    }
+    if event == Event::EncounteredIce && g.run.as_ref().is_some_and(|r| r.encounters == 1) {
+        pending.extend(
+            active(g).filter_map(|p| Trigger::new(g, p, Event::FirstEncounterThisRun, subject)),
         );
     }
     if event == Event::EncounteredIce && !g.heap_locked() {
@@ -432,6 +570,8 @@ pub(super) fn installed(
     uid: Uid,
     first_of_kind: bool,
     first_install: bool,
+    fee: i16,
+    receipt: Option<EventRef>,
 ) -> Result<()> {
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
     let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
@@ -455,7 +595,11 @@ pub(super) fn installed(
         && g.active == Runner
         && g.runner_state.grip_program.replace(g.serial) != Some(g.serial);
     let technology = super::install::technology(p.id);
-    if !technology
+    let free = fee == 0 && !g.runner.deck.is_empty();
+    let paid_print = p.id.card().cost.unwrap_or_default() > 0 && !g.runner_state.delayed.is_empty();
+    if !paid_print
+        && !free
+        && !technology
         && !equipment
         && !from_heap
         && !companion
@@ -464,12 +608,27 @@ pub(super) fn installed(
         && p.host.is_none()
         && g.chosen_type != Some(p.id.card().kind)
     {
-        return g.trigger(uid, Event::Installed);
+        return g.during_event(receipt, |g| g.trigger(uid, Event::Installed));
     }
+    // Only the installed copy's own opening balance belongs to its install.
+    // Keep the link on that trigger across simultaneous choices and saves.
+    let own = |event| {
+        Trigger::new(g, p, event, Some(uid)).map(|t| Trigger {
+            parent: receipt,
+            ..t
+        })
+    };
     let mut pending = Vec::new();
-    pending.extend(Trigger::new(g, p, Event::Installed, Some(uid)));
+    pending.extend(own(Event::Installed));
+    if paid_print {
+        for &source in &g.runner_state.delayed {
+            if let Some(q) = g.piece(source) {
+                pending.extend(Trigger::new(g, q, Event::NonzeroCostInstall, Some(uid)));
+            }
+        }
+    }
     if from_heap {
-        pending.extend(Trigger::new(g, p, Event::InstalledSelfFromHeap, Some(uid)));
+        pending.extend(own(Event::InstalledSelfFromHeap));
     }
     if let Some(sponsor) = sponsor.and_then(|(source, _)| g.piece(source)) {
         pending.extend(Trigger::new(g, sponsor, Event::SponsoredInstall, Some(uid)));
@@ -477,6 +636,9 @@ pub(super) fn installed(
     let mobile =
         p.id.card().has_subtype("caissa") && super::hosting::targets(g, uid).next().is_some();
     for q in active(g) {
+        if free {
+            pending.extend(Trigger::new(g, q, Event::ZeroCreditInstall, Some(uid)));
+        }
         if p.host == Some(q.uid) {
             pending.extend(Trigger::new(g, q, Event::HostedCardInstalled, Some(uid)));
             if p.id.card().kind == crate::Kind::Program {
@@ -566,13 +728,14 @@ pub(crate) fn after_first_event(g: &mut Game, source: Uid) {
 }
 
 pub(crate) fn played(g: &mut Game, source: Uid) -> Result<()> {
+    g.named_runner_card(source)?;
     if g.chosen_type == Some(crate::Kind::Event) {
         g.first_identity_trigger(Event::MatchingRunnerCard, Some(source))?;
     }
-    let first_run = g
+    let run_event = g
         .piece(source)
-        .is_some_and(|p| p.id.card().has_subtype("run"))
-        && g.runner_state.played_run.replace(g.serial) != Some(g.serial);
+        .is_some_and(|p| p.id.card().has_subtype("run"));
+    let first_run = run_event && g.runner_state.played_run.replace(g.serial) != Some(g.serial);
     if first_run {
         g.scored_reactions(Event::FirstRunOrBreaker, false)?;
     }
@@ -585,6 +748,7 @@ pub(crate) fn played(g: &mut Game, source: Uid) -> Result<()> {
         &[
             first.then_some(Event::FirstEventPlayed),
             first_run.then_some(Event::FirstRunEventPlayed),
+            run_event.then_some(Event::RunEventPlayed),
         ],
     )
 }
@@ -610,10 +774,19 @@ pub(crate) fn observe(g: &mut Game, events: &[Option<Event>]) -> Result<()> {
 /// The whole damage or trash batch moves before any reaction can
 /// interrupt it. Trigger order is the order the physical cards moved.
 pub(crate) fn trashed(g: &mut Game, start: usize) -> Result<()> {
-    trash_reactions(g, start, None)
+    trash_reactions(g, start, TrashBatch::Cards(Some(Runner), &[]))
 }
 
-pub(crate) fn trash_reactions(g: &mut Game, start: usize, damage: Option<Damage>) -> Result<()> {
+pub(crate) enum TrashBatch<'a> {
+    Cards(Option<crate::Side>, &'a [(Uid, EventRef)]),
+    Damage(Damage, Option<EventRef>),
+}
+
+pub(crate) fn trash_reactions(g: &mut Game, start: usize, batch: TrashBatch<'_>) -> Result<()> {
+    let (damage, hit) = match batch {
+        TrashBatch::Damage(kind, event) => (Some(kind), event),
+        TrashBatch::Cards(_, _) => (None, None),
+    };
     if g.can_replace_heap() {
         g.runner_state
             .heap_targets
@@ -647,7 +820,15 @@ pub(crate) fn trash_reactions(g: &mut Game, start: usize, damage: Option<Damage>
     // A once-per-batch observer follows the first card, not the entire batch.
     let mut pending = Vec::new();
     for (index, p) in g.runner.discard[start..].iter().enumerate() {
+        let before = pending.len();
         pending.extend(Trigger::new(g, p, Event::GripOrDeckTrash, None));
+        if matches!(batch, TrashBatch::Cards(Some(Runner), _))
+            && p.id.card().kind == crate::Kind::Hardware
+        {
+            pending.extend(active(g).filter_map(|observer| {
+                Trigger::new(g, observer, Event::RunnerTrashedHardware, Some(p.uid))
+            }));
+        }
         if matches!(
             p.id.card().kind,
             crate::Kind::Hardware | crate::Kind::Program
@@ -672,6 +853,18 @@ pub(crate) fn trash_reactions(g: &mut Game, start: usize, damage: Option<Damage>
                 active(g).filter_map(|p| Trigger::new(g, p, Event::FirstGripOrStackTrash, None)),
             );
         }
+        if let TrashBatch::Cards(_, movements) = batch
+            && pending.len() != before
+        {
+            // A temporary copy can be removed instead of reaching the heap.
+            // Match the physical card, never a shifted position in the pile.
+            let movement = movements
+                .iter()
+                .find_map(|&(uid, entry)| (uid == p.uid).then_some(entry));
+            for trigger in &mut pending[before..] {
+                trigger.parent = movement;
+            }
+        }
     }
     // The damage occurrence follows the trash occurrences, in active-card
     // order. Previously resolving a trash response could skip this choice.
@@ -684,6 +877,9 @@ pub(crate) fn trash_reactions(g: &mut Game, start: usize, damage: Option<Damage>
             if genetics {
                 pending.extend(Trigger::new(g, source, Event::GeneticsDamage, None));
             }
+        }
+        for trigger in &mut pending {
+            trigger.parent = hit;
         }
     }
     queue(g, pending)
@@ -709,6 +905,15 @@ pub(crate) fn enforce_hosts(g: &mut Game) -> Result<bool> {
     if g.is_tagged() {
         pending.extend(active(g).filter_map(|p| Trigger::new(g, p, Event::WhileTagged, None)));
     }
+    // Pool accounting is only needed for boards with an active observer.
+    let mut full = None;
+    for p in active(g) {
+        if let Some(t) = Trigger::new(g, p, Event::MemoryFull, Some(p.uid))
+            && *full.get_or_insert_with(|| super::unused_memory(g) <= 0)
+        {
+            pending.push(t);
+        }
+    }
     if pending.is_empty() {
         return Ok(false);
     }
@@ -717,22 +922,25 @@ pub(crate) fn enforce_hosts(g: &mut Game) -> Result<bool> {
 }
 
 impl Game {
-    /// A Quick Archives selection may only order the trigger that will
-    /// actually replace this target, never a pending unrelated reaction.
-    pub fn archives_replacement_source(&self, action: &Action, target: Uid) -> Option<Uid> {
-        let Action::Runner(Choice::Order(source)) = action else {
-            return None;
-        };
+    pub fn ordered_runner_trigger(&self, choice: &Choice) -> Option<&Trigger> {
         let Pending::Order { remaining } = self.runner_pending.as_ref()? else {
             return None;
         };
-        remaining.iter().find_map(|t| {
-            (!t.deferred
-                && t.source == *source
-                && t.target == Some(target)
-                && matches!(t.event, Event::BeforeArchivesAccess | Event::AgendaAccessed))
-            .then_some(t.source)
-        })
+        remaining
+            .iter()
+            .find(|t| !t.deferred && t.order() == *choice)
+    }
+
+    /// A Quick Archives selection may only order the trigger that will
+    /// actually replace this target, never a pending unrelated reaction.
+    pub fn archives_replacement_source(&self, action: &Action, target: Uid) -> Option<Uid> {
+        let Action::Runner(choice) = action else {
+            return None;
+        };
+        let t = self.ordered_runner_trigger(choice)?;
+        (t.target == Some(target)
+            && matches!(t.event, Event::BeforeArchivesAccess | Event::AgendaAccessed))
+        .then_some(t.source)
     }
 }
 
@@ -790,13 +998,27 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
                 .target
                 .is_some_and(|target| g.before_archives_access(target).any(|uid| uid == e.source));
         }
-        if matches!(e.event, Event::OwnRunStarted | Event::OwnFirstMatchingBreak) {
+        if matches!(
+            e.event,
+            Event::OwnRunStarted
+                | Event::OwnEncounter
+                | Event::OwnFirstEncounter
+                | Event::OwnFirstMatchingBreak
+                | Event::OwnPassInReach
+                | Event::OwnHqAccessCount
+        ) {
             return g.run.as_ref().is_some_and(|r| r.source == Some(e.source));
         }
         if matches!(
             e.event,
-            Event::DelayedTurnEnd | Event::DelayedAgendaAccess | Event::ChosenIceRezzed
+            Event::DelayedTurnEnd
+                | Event::NonzeroCostInstall
+                | Event::DelayedAgendaAccess
+                | Event::ChosenIceRezzed
         ) {
+            return true;
+        }
+        if e.event == Event::Purged && g.hosted.iter().any(|p| p.faceup && p.uid == e.source) {
             return true;
         }
         if e.event == Event::HostThreshold {
@@ -815,6 +1037,7 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
                 | Event::EncounterFromHeap
                 | Event::ThreeSuccessesFromHeap
                 | Event::ScoreFromHeap
+                | Event::StartFromHeap
                 | Event::BrokeAtStartFromHeap
         ) {
             g.runner.discard.iter().any(|p| p.uid == e.source)
@@ -825,43 +1048,43 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
     if pending.is_empty() {
         return Ok(());
     }
-    let manual = g.manual_windows[Runner as usize];
-    for t in &mut pending {
-        t.deferred = !manual && !g.trigger_available(t.source, t.event);
+    // Legacy suspended prompts may carry a frozen subset. On a new
+    // boundary start again with the complete matched group.
+    for trigger in &mut pending {
+        trigger.deferred = false;
     }
-    let ready = pending.iter().filter(|t| !t.deferred);
-    if let Some(uid) = g.scheduled(Runner, ready.clone().map(|t| t.source)) {
-        let i = pending
+    g.bind_instructions(&mut pending, |t| t.source, |t| &mut t.binding)?;
+    if let Some(id) = g.scheduled(Runner, pending.iter().map(|t| t.binding.id)) {
+        let index = pending
             .iter()
-            .position(|t| !t.deferred && t.source == uid)
+            .position(|t| t.binding.id == id)
             .ok_or(INVALID)?;
-        return take(g, pending, i, false);
+        return take(g, pending, index, false);
     }
-    if pending.len() > 1 && !manual && interchangeable(g, &pending, pending[0].source) {
+    if pending.len() == 1 {
         return take(g, pending, 0, false);
     }
-    if manual && pending.len() > 1 {
-        return interrupt(g, Pending::Order { remaining: pending });
-    }
-    let next = if ready.clone().nth(1).is_some() {
-        let Some(next) = g.automatic_first(ready.map(|t| g.order_hint(t.source, t.event))) else {
-            return interrupt(g, Pending::Order { remaining: pending });
-        };
-        next
-    } else {
-        0
-    };
-    let index = pending
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| !t.deferred)
-        .nth(next)
-        .map_or(0, |(i, _)| i);
-    take(g, pending, index, false)
+    interrupt(g, Pending::Order { remaining: pending })
 }
 
 fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize, selected: bool) -> Result<()> {
+    // A joint decline is explicit in the following Archives prompt. It
+    // applies only to genuinely identical offers on the same visible card.
+    let joint_decline = archive_skip_target(g, &pending).is_some_and(|target| {
+        pending.iter().all(|t| !t.deferred)
+            && g.identical_sources(
+                Runner,
+                Some(target),
+                &pending.iter().map(|t| t.source).collect::<Vec<_>>(),
+            )
+    });
     let chosen = pending.remove(index);
+    if joint_decline {
+        g.queue.push(Task::ArchiveAlternates(
+            pending.iter().map(|t| t.source).collect(),
+        ));
+        return chosen.resolve(g);
+    }
     if chosen.event == Event::TurnStarted {
         g.note_turn_trigger(Runner, chosen.source, selected)?;
     }
@@ -998,15 +1221,59 @@ fn same_heap_print(g: &Game, next: &Trigger, id: crate::PrintId) -> bool {
 }
 
 fn interchangeable(g: &Game, remaining: &[Trigger], uid: Uid) -> bool {
-    g.pool_version >= 6
-        && !remaining.is_empty()
-        && !g.manual_windows[Runner as usize]
+    !remaining.is_empty()
         && g.piece(uid)
             .is_some_and(|p| remaining.iter().all(|t| same_heap_print(g, t, p.id)))
 }
 
 pub(super) fn can_skip_copies(g: &Game, uid: Uid) -> bool {
     matches!(g.queue.last(), Some(Task::RunnerTriggers(next)) if interchangeable(g, next, uid))
+}
+
+fn archive_skip_target(g: &Game, remaining: &[Trigger]) -> Option<Uid> {
+    let target = remaining.first()?.target?;
+    (remaining
+        .iter()
+        .all(|t| t.event == Event::BeforeArchivesAccess && t.target == Some(target))
+        && g.corp.discard.iter().any(|p| p.uid == target && p.faceup))
+    .then_some(target)
+}
+
+impl Game {
+    pub fn archives_order_focus(&self) -> Option<Uid> {
+        let Pending::Order { remaining } = self.runner_pending.as_ref()? else {
+            return None;
+        };
+        let target = archive_skip_target(self, remaining)?;
+        remaining
+            .iter()
+            .enumerate()
+            .any(|(i, t)| {
+                !t.deferred
+                    && self.piece(t.source).is_some_and(|p| {
+                        remaining[..i].iter().any(|other| {
+                            !other.deferred
+                                && self.piece(other.source).is_some_and(|o| o.id == p.id)
+                        })
+                    })
+            })
+            .then_some(target)
+    }
+
+    pub fn archives_alternates(&self, target: Uid) -> (bool, Vec<Uid>) {
+        match self.queue.last() {
+            Some(Task::ArchiveAlternates(ids)) => (true, ids.clone()),
+            Some(Task::RunnerTriggers(remaining)) => (
+                false,
+                remaining
+                    .iter()
+                    .filter(|t| t.event == Event::BeforeArchivesAccess && t.target == Some(target))
+                    .map(|t| t.source)
+                    .collect(),
+            ),
+            _ => (false, vec![]),
+        }
+    }
 }
 
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
@@ -1016,22 +1283,28 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 remaining
                     .iter()
                     .filter(|t| !t.deferred)
-                    .map(|t| Action::Runner(Choice::Order(t.source))),
+                    .map(|t| Action::Runner(t.order())),
             );
-            if g.pool_version >= 6 && !g.manual_windows[Runner as usize] {
-                let mut seen = Vec::new();
-                let mut offered = Vec::new();
-                for t in remaining
-                    .iter()
-                    .filter(|t| t.event == Event::EncounterFromHeap && !t.deferred)
-                {
-                    let Some(p) = g.piece(t.source) else { continue };
-                    if seen.contains(&p.id) && !offered.contains(&p.id) {
-                        offered.push(p.id);
-                        out.push(Action::Runner(Choice::SkipEncounterCopies(t.source)));
-                    }
-                    seen.push(p.id);
+            let archives = archive_skip_target(g, remaining).is_some();
+            let mut seen = Vec::new();
+            let mut offered = Vec::new();
+            for t in remaining
+                .iter()
+                .filter(|t| (archives || t.event == Event::EncounterFromHeap) && !t.deferred)
+            {
+                let Some(p) = g.piece(t.source) else { continue };
+                if archives && !g.may_decline_archives(p.id) {
+                    continue;
                 }
+                if seen.contains(&p.id) && !offered.contains(&p.id) {
+                    offered.push(p.id);
+                    out.push(Action::Runner(if archives {
+                        Choice::SkipArchiveCopies(t.source)
+                    } else {
+                        Choice::SkipEncounterCopies(t.source)
+                    }));
+                }
+                seen.push(p.id);
             }
         }
         Pending::Mark { .. }
@@ -1121,10 +1394,16 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)?;
             triggers(g, remaining)
         }
-        (Pending::Order { remaining }, Choice::Order(source)) => {
+        (Pending::Order { mut remaining }, Choice::SkipArchiveCopies(source)) => {
+            let id = g.piece(*source).ok_or(INVALID)?.id;
+            remaining.retain(|t| t.deferred || g.piece(t.source).is_none_or(|p| p.id != id));
+            finish(g)?;
+            triggers(g, remaining)
+        }
+        (Pending::Order { remaining }, Choice::Order(_) | Choice::OrderPart(..)) => {
             let index = remaining
                 .iter()
-                .position(|t| !t.deferred && t.source == *source)
+                .position(|t| !t.deferred && t.order() == *choice)
                 .ok_or(INVALID)?;
             finish(g)?;
             take(g, remaining, index, true)
@@ -1161,7 +1440,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             g.runner_state.check_grip |= g.runner.hand.is_empty();
             g.runner_state.from_grip = Some(incoming.uid);
             incoming.faceup = true;
-            install::begin(g, incoming)
+            install::begin(g, incoming, crate::Location::Hand)
         }
         (
             Pending::Swap {

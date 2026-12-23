@@ -1,32 +1,70 @@
 //! A trace can suspend the current turn, effect queue or firing sequence.
 //! Both bids use the ordinary payment flow, including manual allocation.
 use crate::{
-    Game, Result,
+    Game, PrintId, Result,
     Side::{self, Corp, Runner},
-    Uid, definition, pay, runner,
+    Source, Uid, definition, pay, runner,
 };
+use serde::{Deserialize, Serialize};
 use trace7_cards::{
     Effect, Modifier,
-    ice::Subroutine,
+    ice::{Subroutine, Template},
     trace::{Bid, Trace},
 };
 
-pub(super) fn rule(g: &Game, source: Uid, bid: Bid) -> Option<&'static Trace> {
-    let d = definition(g.piece(source)?.id)?;
-    match bid.row {
-        None => d.trace,
-        Some(i) => {
-            let ice = d.ice?;
-            let instruction = if usize::from(i) == ice.subs.len() {
-                ice.extra?.instruction
-            } else {
-                *ice.subs.get(usize::from(i))?
-            };
-            match instruction {
+pub fn rule(g: &Game, source: Uid, bid: Bid) -> Option<&'static Trace> {
+    Terms::capture(g, source, bid)?.rule()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Terms {
+    Ability(PrintId),
+    Row(Template),
+}
+
+impl Terms {
+    fn capture(g: &Game, source: Uid, bid: Bid) -> Option<Self> {
+        Some(match bid.row {
+            Some(row) => Self::Row(row),
+            None => Self::Ability(g.instruction_print(source)?),
+        })
+    }
+
+    fn rule(self) -> Option<&'static Trace> {
+        match self {
+            Self::Ability(print) => definition(print)?.trace,
+            Self::Row(row) => match row.lookup()?.instruction {
                 Subroutine::Trace(trace) => Some(trace),
                 _ => None,
-            }
+            },
         }
+    }
+}
+
+/// Capture the final totals before any success reaction. The printed
+/// template may belong to another card, or disappear when the ice moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Resolution {
+    pub source: Source,
+    pub anonymous: bool,
+    terms: Terms,
+    pub base: i16,
+    pub link: i16,
+    pub corp: i16,
+    pub runner: i16,
+}
+
+impl Resolution {
+    pub fn strength(self) -> i32 {
+        i32::from(self.base) + i32::from(self.corp)
+    }
+
+    pub fn resistance(self) -> i32 {
+        i32::from(self.link) + i32::from(self.runner)
+    }
+
+    pub fn rule(self) -> Option<&'static Trace> {
+        self.terms.rule()
     }
 }
 
@@ -53,7 +91,7 @@ fn agenda_modifiers(g: &Game) -> impl Iterator<Item = &'static Modifier> + '_ {
         .flat_map(|d| d.modifiers)
 }
 
-pub(super) fn link(g: &Game, bid: Bid) -> i16 {
+pub fn link(g: &Game, bid: Bid) -> i16 {
     if bid.ignore_link { 0 } else { runner::link(g) }
 }
 
@@ -102,7 +140,7 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
 
 /// Before-trace reactions update the pending contest itself. Its source,
 /// origin and modifiers stay intact through both a pause and a restore.
-pub(super) fn pending(g: &Game) -> Option<i16> {
+pub fn pending(g: &Game) -> Option<i16> {
     g.queue.iter().rev().find_map(|task| match task {
         crate::effects::Task::TraceBids { bid, .. } => Some(bid.base),
         _ => None,
@@ -152,7 +190,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
     if side == Corp {
         return pay::corp::Bill::Trace(source, bid).pay(g, n);
     }
-    pay::pay_trace(g, n)?;
+    g.pay_for(crate::PaymentReason::Trace, |g| pay::pay_trace(g, n))?;
     g.corp_demand(n);
     // The payment can increase the Corp's available bid in a reversed trace.
     let income: Vec<_> = g
@@ -182,15 +220,22 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
 }
 
 fn resolve(g: &mut Game, source: Uid, bid: Bid, corp: i16, runner: i16) -> Result<()> {
-    let trace = rule(g, source, bid).ok_or("Missing trace")?;
-    let owner = g
-        .piece(source)
-        .ok_or("Missing trace source")?
-        .id
-        .card()
-        .side;
-    let strength = i32::from(bid.base) + i32::from(corp);
-    let link = i32::from(link(g, bid)) + i32::from(runner);
+    let p = g.piece(source).ok_or("Missing trace source")?;
+    let owner = p.id.card().side;
+    let result = Resolution {
+        source: Source::from(p),
+        anonymous: g.anonymous_contest(p),
+        terms: Terms::capture(g, source, bid).ok_or("Missing trace source")?,
+        base: bid.base,
+        link: link(g, bid),
+        corp,
+        runner,
+    };
+    let trace = result.rule().ok_or("Missing trace")?;
+    g.record_occurrence(crate::Occurrence::Trace(result));
+    g.observed.event(crate::observation::RunEvent::Bid);
+    let strength = result.strength();
+    let link = result.resistance();
     let extra = trace.repeat_at.is_some_and(|n| strength >= i32::from(n));
     if strength <= link {
         return g.effects(

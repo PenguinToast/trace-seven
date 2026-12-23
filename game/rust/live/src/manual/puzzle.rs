@@ -1,11 +1,12 @@
 //! The caller supplies an authenticated puzzle definition from the catalog.
 //! Authored positions bypass constructed deck validation and shuffled openings.
 use super::{ManualMatch, Side, Value};
+use serde::Deserialize;
 use serde_json::json;
 use trace7_rules::puzzle::Position;
 
 fn parse(definition: &Value) -> Result<Position, String> {
-    serde_json::from_value(definition.clone()).map_err(|_| "Unsupported puzzle setup".into())
+    Position::deserialize(definition).map_err(|_| "Unsupported puzzle setup".into())
 }
 
 pub fn decks(definition: &Value) -> Result<Value, String> {
@@ -26,5 +27,9 @@ pub fn decks(definition: &Value) -> Result<Value, String> {
 impl ManualMatch {
     pub fn from_puzzle(definition: &Value) -> Result<Self, String> {
         Ok(Self::opened(parse(definition)?.open()?))
+    }
+
+    pub fn from_recorded_puzzle(definition: &Value) -> Result<Self, String> {
+        Ok(Self::opened(parse(definition)?.open_recording()?))
     }
 }

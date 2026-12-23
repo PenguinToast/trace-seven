@@ -116,6 +116,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "see_how_they_run",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::CoreInsteadOfNet,
                 Key("Do 1 net damage"),
                 Key("Do 1 core damage"),
                 &[Effect::Damage(Damage::Net, 1)],
@@ -250,6 +251,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fujii_asset_retrieval",
         &Definition {
+            ai: &[crate::ai::Hint::OnStealDamage {
+                base: 2,
+                per_corp_copy: false,
+            }],
             triggers: &[
                 on(
                     Event::Scored,

@@ -1,10 +1,9 @@
 import { preventsDamageCost } from './requirements.ts'
 import { additionalCost } from './actionTerms.ts'
-import { nativeAccess } from './native.ts'
 import {
-  advance, archivesSafety, centralAccess, mandatory, nativeOrder, nativePool, outcome,
+  advance, archivesSafety, centralAccess, mandatory, outcome,
   quota, stealTerms, trashTerms, type AccessKind,
-} from './nativeAccess.ts'
+} from './accessPlan.ts'
 import { ask, abilityFlow, reply, domainQuestion, mechanic, positionAt } from './effects.ts'
 import { cards } from '../catalog.ts'
 import { catalogKey, opaque, cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
@@ -217,7 +216,6 @@ function accessPool(breach: Breach, limited: Piece | undefined, restored: boolea
   const archives = server === 'archives'
   const pile = archives ? g.corp.discard : remaining <= 0 ? [] :
     server === 'hq' ? g.corp.hand : server === 'rd' ? g.corp.deck : []
-  if (nativeAccess) return nativePool(breach, limited, restored, pile, archives && continuingArchivesPicks(g))
   const flexible = !r.flags.accessPenalty && !restored && !limited && !r.flags.accessLimit && !r.flags.singleAccess
   const smart = archives && flexible && !individualOrder && !g.manualTiming('runner')
   const legacy = flexible && !!individualOrder && !g.manualWindows.runner
@@ -261,7 +259,6 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const hidden = server === 'archives' ? [] : eligible
   if (server === 'rd' && g.mod('accessBottom')) hidden.reverse()
   const candidates = { breach, visible, hidden, limited, shortcuts, automatic }
-  if (nativeAccess) return { ...candidates, ...nativeOrder(breach, visible, hidden, !!limited, independent, keepPicks) }
   const accessed = r.accessed - breach.start
   // A reduction applies to the whole breach. Keep every eligible root and
   // pile choice available until only the skipped cards remain.

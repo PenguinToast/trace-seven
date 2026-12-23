@@ -39,14 +39,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Host a copy from your grip faceup"))
                 })
                 .requires(Requirement::CopyInGrip)
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 encounter(
                     Cost::Pay(1),
                     Encounter::PerRow(crate::ability::AdditionalCost::FlipHostedCopy),
                     |_| Offer::new(Key("Break any number")),
                 )
                 .requires(Requirement::FaceupHostedCopy)
-                .ordered(1),
+                .ordered(1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },

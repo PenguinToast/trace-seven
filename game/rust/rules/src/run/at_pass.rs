@@ -80,8 +80,37 @@ fn quote(g: &Game, ice: Uid) -> Option<i16> {
     })
 }
 
+fn at_depth(g: &Game) -> impl Iterator<Item = Uid> + '_ {
+    let index = g.run.as_ref().and_then(|run| run.position.checked_sub(1));
+    g.servers
+        .iter()
+        .filter(|s| super::central(&s.id))
+        .filter_map(move |s| s.ice.get(index?).map(|card| card.uid))
+}
+
+pub(crate) fn central_at_depth(g: &Game, ice: Uid) -> bool {
+    installed(g, ice).is_some_and(|p| p.rezzed) && at_depth(g).next().is_some()
+}
+
 pub(crate) fn begin(g: &mut Game, source: Uid, ice: Uid, offer: Passing) -> Result<()> {
     let side = match offer {
+        TrashToReapproach
+            if at_depth(g).next().is_none() || !g.rig.iter().any(|p| p.uid == source) =>
+        {
+            return Ok(());
+        }
+        Reapproach => {
+            let Some(site) = g
+                .servers
+                .iter()
+                .find(|s| s.ice.iter().any(|p| p.uid == ice))
+            else {
+                return Ok(());
+            };
+            let destination = site.id.clone();
+            current(g)?.server = destination;
+            return super::reroute::repeat(g, source, ice, false);
+        }
         SwapOnce => {
             let serial = g.serial;
             let Some(p) = g.rig.iter_mut().find(|p| p.uid == source) else {
@@ -126,7 +155,10 @@ fn other_ice(g: &Game, ice: Uid) -> impl Iterator<Item = Uid> + '_ {
 }
 
 pub(crate) fn options(g: &Game, ice: Uid, offer: Passing, out: &mut Vec<Action>) {
-    if offer == SwapOnce {
+    if offer == TrashToReapproach {
+        out.extend(at_depth(g).map(Action::Select));
+        out.push(Action::Answer(false));
+    } else if offer == SwapOnce {
         out.extend(other_ice(g, ice).map(Action::Select));
         out.push(Action::Answer(false));
     } else if offer == FollowCopy {
@@ -144,7 +176,21 @@ pub(crate) fn answer(
     action: Action,
 ) -> Result<()> {
     match (offer, action) {
-        (SwapOnce | MillForFired | TrashForCopy | TrashToForceRez, Action::Answer(false)) => Ok(()),
+        (TrashToReapproach, Action::Select(target)) if at_depth(g).any(|id| id == target) => {
+            g.effects(
+                Runner,
+                source,
+                &[Effect::OnPass {
+                    ice: target,
+                    offer: Reapproach,
+                }],
+            )?;
+            g.trash_as_cost(source)
+        }
+        (
+            SwapOnce | MillForFired | TrashForCopy | TrashToForceRez | TrashToReapproach,
+            Action::Answer(false),
+        ) => Ok(()),
         (SwapOnce, Action::Select(uid)) if other_ice(g, ice).any(|q| q == uid) => {
             runner::exchange(g, ice, uid)
         }

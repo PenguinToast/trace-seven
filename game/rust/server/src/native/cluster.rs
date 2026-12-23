@@ -1,6 +1,6 @@
 //! Ordered, post-commit hints between replicas. A notification identifies
 //! work to repeat. A recipient still has to prove ownership or viewing rights.
-use super::{State, Update, account, audience, commands, registry};
+use super::{State, Update, account, audience, commands, delivery::Notice, registry};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::HashSet, io, sync::OnceLock};
@@ -56,7 +56,7 @@ pub(super) struct Change {
     #[serde(skip_serializing)]
     presence_only: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    portrait_owner: Option<String>,
+    pub portrait_owner: Option<String>,
 }
 
 impl Change {
@@ -69,15 +69,17 @@ impl Change {
             rooms: u.refresh_lobby,
             ..Self::default()
         };
-        for (owner, message) in &u.notifications {
-            if owner.is_empty() {
-                change.lobby_chat |= message["lobbyChat"] == true;
-            } else if let Some(game) = commands::identifier(&message["snapshot"]["brief"]["id"]) {
-                change.game = Some(game.into());
-                change.seats.push(owner.clone());
-                if u.private {
-                    change.private_to = Some(owner.clone());
+        for notice in &u.notifications {
+            match notice {
+                Notice::LobbyChat => change.lobby_chat = true,
+                Notice::Seat { owner, snapshot } if commands::valid_id(&snapshot.board.id) => {
+                    change.game = Some(snapshot.board.id.clone());
+                    change.seats.push(owner.clone());
+                    if u.private {
+                        change.private_to = Some(owner.clone());
+                    }
                 }
+                Notice::Seat { .. } => {}
             }
         }
         Some(change)
@@ -117,7 +119,10 @@ impl Change {
         } else if !change.seats.is_empty() || change.private_to.is_some() {
             return None;
         }
-        if change.portrait_owner.as_deref().is_some_and(account::token) {
+        if let Some(owner) = &change.portrait_owner {
+            if !account::token(owner) {
+                return None;
+            }
             change.rooms = true;
         }
         (change.game.is_some() || change.rooms || change.lobby_chat).then_some(change)

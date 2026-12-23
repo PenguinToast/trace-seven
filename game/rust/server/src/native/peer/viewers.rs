@@ -5,14 +5,14 @@ use crate::native::{
     audience::{self, Event, Table},
     commands,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 impl Peer {
     pub(super) async fn subscriptions(&mut self, closing: bool) -> bool {
         let mut next = Vec::new();
         if !closing {
-            if let Some(room) = &self.waiting_table {
-                next.push(room.clone());
+            if let Some((room, _)) = &self.waiting {
+                next.push(room.table.clone());
             }
             if let Some(subscription) = &self.following
                 && subscription["admin"] != true
@@ -38,32 +38,25 @@ impl Peer {
         if n.owner == self.identity.owner
             && n.side.is_some()
             && n.joined
-            && self.waiting_table.as_ref() == Some(&n.table)
-            && let Some(feed) = &self.waiting
+            && let Some((room, _)) = &self.waiting
+            && room.table == n.table
         {
-            self.waiting_room(json!({"id":feed["id"],"lines":[],"closed":true}), None);
+            self.waiting_room(json!({"id":room.address,"lines":[],"closed":true}), None);
         }
     }
 
-    pub(super) async fn viewers(&mut self, event: &Event, lobby: &Value) -> bool {
+    pub(super) async fn viewers(&mut self, event: &Event, member: Option<&str>) -> bool {
         let n = &event.change;
         let chat = !n.sync && n.owner != self.identity.owner;
-        let member_rooms = || {
-            lobby["rooms"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|r| r["side"].is_string())
-        };
+
         match &n.table {
             Table::Room(_) if chat => {
-                if let Some(id) = member_rooms()
-                    .filter(|r| r["match"].is_null())
-                    .filter_map(|r| r["id"].as_str())
-                    .find(|id| Table::room(id) == n.table)
-                {
+                if let Some(id) = member {
                     self.state.send(self.id, &event.message(id));
-                } else if self.waiting_table.as_ref() == Some(&n.table)
+                } else if self
+                    .waiting
+                    .as_ref()
+                    .is_some_and(|(room, _)| room.table == n.table)
                     && let Some(address) = self.client().waiting
                 {
                     // Always echo this viewer's own address, including
@@ -72,7 +65,7 @@ impl Peer {
                 }
             }
             Table::Game(id) => {
-                if member_rooms().any(|r| r["match"] == *id) || self.watching.as_ref() == Some(id) {
+                if member == Some(id.as_str()) || self.watching.as_ref() == Some(id) {
                     return self.refresh_seat(id, chat.then_some(event)).await;
                 } else if chat
                     && let Some(frame) = &self.following
@@ -84,7 +77,12 @@ impl Peer {
                     match commands::read_snapshot(&self.state, &self.client(), "spectate", frame)
                         .await
                     {
-                        Ok(update) if update.value["allowSpectatorChat"] == true => {
+                        Ok(update)
+                            if update
+                                .board
+                                .as_ref()
+                                .is_some_and(|board| board.id == *id && board.spectator_chat) =>
+                        {
                             self.state.send(self.id, &event.message(id))
                         }
                         Ok(_) => {}

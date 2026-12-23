@@ -5,6 +5,79 @@ use crate::{
 };
 
 mod hosts;
+mod reboot_tools;
+
+#[test]
+fn trashing_another_card_is_required_only_when_the_full_price_is_unaffordable() {
+    for (funds, optional) in [(3, false), (5, true)] {
+        let mut g = table();
+        let source = install(&mut g, "patchwork");
+        let sacrifice = g.runner.hand[1].uid;
+        g.runner.credits = funds;
+        let target = play(&mut g, "sure_gamble");
+        let skip = Action::Runner(Choice::Pass);
+        assert_eq!(g.actions().contains(&skip), optional);
+        assert!(!g.actions().contains(&Action::Runner(Choice::Pick(target))));
+        let mut restored = restore(&g);
+        restored
+            .apply(Action::Runner(Choice::Pick(sacrifice)))
+            .unwrap();
+        assert_eq!(restored.runner.credits, funds - 3 + 9);
+        assert!(restored.runner.discard.iter().any(|p| p.uid == sacrifice));
+        assert_eq!(restored.piece(source).unwrap().used, Some(restored.serial));
+        if optional {
+            g.apply(skip).unwrap();
+            assert_eq!(g.runner.credits, 9);
+            assert!(g.runner.hand.iter().any(|p| p.uid == sacrifice));
+            assert_ne!(g.piece(source).unwrap().used, Some(g.serial));
+        }
+    }
+}
+
+#[test]
+fn a_discounted_install_carries_its_sacrifice_through_the_reaction_queue() {
+    let mut g = table();
+    let source = install(&mut g, "patchwork");
+    g.runner.credits = 1;
+    let sacrifice = g.runner.hand[1].uid;
+    let target = play(&mut g, "daily_casts");
+    assert!(!g.actions().contains(&Action::Runner(Choice::Pass)));
+    g.apply(Action::Runner(Choice::Pick(sacrifice))).unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert!(g.rig.iter().any(|p| p.uid == target));
+    assert_eq!(g.piece(source).unwrap().used, Some(g.serial));
+}
+
+#[test]
+fn variable_install_prices_retain_discounts_and_survive_restoration() {
+    for (name, rate) in [("angel_arena", 1), ("reboot_angel_arena", 2)] {
+        let mut g = table();
+        g.runner.credits = 2;
+        g.runner_state.install_discount = 2;
+        let uid = play(&mut g, name);
+        let choice = |n| Action::Runner(Choice::Amount(n));
+        assert!(g.actions().contains(&choice(4)));
+        assert!(!g.actions().contains(&choice(5)));
+        let mut restored = restore(&g);
+        restored.apply(choice(4)).unwrap();
+        assert_eq!(restored.runner.credits, 0);
+        assert_eq!(restored.piece(uid).unwrap().power, 4 * rate);
+        g.apply(choice(2)).unwrap();
+        assert_eq!(g.runner.credits, 2);
+        assert_eq!(g.piece(uid).unwrap().power, 2 * rate);
+    }
+}
+
+#[test]
+fn zero_counter_installation_keeps_only_cards_without_a_depletion_trigger() {
+    for (name, remains) in [("angel_arena", false), ("bug_out_bag", true)] {
+        let mut g = table();
+        let uid = play(&mut g, name);
+        g.apply(Action::Runner(Choice::Amount(0))).unwrap();
+        assert_eq!(g.rig.iter().any(|p| p.uid == uid), remains);
+        assert_eq!(g.runner.discard.iter().any(|p| p.uid == uid), !remains);
+    }
+}
 
 #[test]
 fn empty_grip_is_observed_once_after_a_batch_and_resets_on_the_next_turn() {
@@ -24,6 +97,54 @@ fn empty_grip_is_observed_once_after_a_batch_and_resets_on_the_next_turn() {
     g.settle().unwrap();
     assert_eq!(g.runner.hand.len(), 1);
     assert_eq!(g.piece(uid).unwrap().power, 2);
+}
+
+#[test]
+fn hosted_install_pays_before_selection_and_observes_the_discarded_event_on_every_catalog() {
+    for pool in [6, 7] {
+        let mut g = table();
+        g.pool_version = pool;
+        g.runner.credits = 30;
+        let host = install(&mut g, "street_peddler");
+        let [console, event, spare] = ["aniccam", "sure_gamble", "daily_casts"].map(|name| {
+            let uid = g.runner.deck[0].uid;
+            g.runner.deck[0].id = id(name).unwrap();
+            g.host_hidden(host, uid).unwrap();
+            uid
+        });
+        g.runner.deck[0].id = id("wildcat_strike").unwrap();
+        let draw = g.runner.deck[0].uid;
+        g.phase = Phase::Response;
+        g.apply(Action::Ability {
+            uid: host,
+            index: 0,
+        })
+        .unwrap();
+        let mut g = restore(&g);
+        assert!(g.runner.discard.iter().any(|p| p.uid == host));
+        let other = crate::view::view(&g, Side::Corp, &[]);
+        assert!(
+            other["runner"]["other"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|p| p.get("id").is_none())
+        );
+        for uid in [console, event, spare] {
+            assert!(
+                g.hosted
+                    .iter()
+                    .any(|p| p.uid == uid && p.host.is_none() && !p.faceup)
+            );
+        }
+        g.apply(Action::Runner(Choice::Pick(console))).unwrap();
+        assert!(g.rig.iter().any(|p| p.uid == console));
+        assert_eq!(g.runner.credits, 28);
+        for uid in [event, spare] {
+            assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+        }
+        assert_eq!(g.runner.hand.last().unwrap().uid, draw);
+    }
 }
 
 #[test]
@@ -253,6 +374,11 @@ fn genetics_counts_damage_instances_across_a_saved_checkpoint() {
 
 #[test]
 fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_extra_click() {
+    fn revealed(g: &Game, seat: Side) -> Option<Uid> {
+        let board = crate::visibility::Board { g, seat };
+        assert!(board.revealed_search(Side::Corp).is_none());
+        board.revealed_search(Runner).map(|p| p.uid)
+    }
     let mut g = table();
     install(&mut g, "dzmz_optimizer");
     g.successful.push("archives".into());
@@ -261,6 +387,7 @@ fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_ex
         p.id = id(name).unwrap();
         ids.push(p.uid);
     }
+    g.begin_recording();
     let event = play(&mut g, "mutual_favor");
     assert_eq!(
         g.actions(),
@@ -273,14 +400,35 @@ fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_ex
     );
     assert!(g.runner.discard.is_empty());
     assert_eq!(g.runner.resolving[0].uid, event);
+    assert_eq!(revealed(&g, Side::Corp), None);
     let random = g.random_index;
     g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Runner(Choice::Reveal(ids[2]))).unwrap();
+    let reveal = g
+        .activity()
+        .events
+        .iter()
+        .find(|entry| matches!(entry.fact, crate::Occurrence::Reveal { .. }))
+        .unwrap()
+        .id;
     assert!(g.random_index > random);
     let random = g.random_index;
     let credits = g.runner.credits;
     let old_handle = g.piece(ids[2]).unwrap().handle;
     g = restore(&g);
+    assert!(
+        g.pending_receipts()
+            .any(|key| key == crate::Receipt::Event(reveal))
+    );
+    for seat in [Side::Corp, Runner] {
+        assert_eq!(revealed(&g, seat), Some(ids[2]));
+    }
+    let other = g.observe(Runner, &g.actions()).unwrap().runner.other;
+    assert_eq!(
+        other.last().unwrap().uid,
+        g.handle(g.piece(ids[2]).unwrap())
+    );
     assert_eq!(
         g.actions(),
         vec![
@@ -289,9 +437,14 @@ fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_ex
         ]
     );
     let mut declined = g.clone();
+    declined.begin_recording();
     declined
         .apply(Action::Runner(Choice::Install(false)))
         .unwrap();
+    assert!(declined.activity().events.iter().any(|entry| {
+        matches!(entry.fact, crate::Occurrence::ToHand { card, revealed: true, .. } if card.uid == ids[2])
+            && entry.parent == Some(reveal)
+    }));
     assert!(
         declined
             .runner
@@ -300,7 +453,9 @@ fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_ex
             .any(|p| p.uid == ids[2] && !p.faceup)
     );
     assert_eq!(declined.runner.credits, credits);
+    assert_eq!(revealed(&declined, Side::Corp), None);
     g.apply(Action::Runner(Choice::Install(true))).unwrap();
+    assert_eq!(revealed(&g, Side::Corp), None);
     assert_eq!(g.runner.discard[0].uid, event);
     assert!(g.runner.resolving.is_empty());
     let program = g.rig.last().unwrap();
@@ -406,13 +561,24 @@ fn hardware_loss_interrupts_other_seat_until_a_minimal_set_is_committed() {
 
 #[test]
 fn virus_install_orders_survive_interrupt_and_derez_only_after_the_third_counter() {
+    use crate::{CounterKind, Occurrence};
     for own_first in [false, true] {
         let mut g = table();
         let ice = install(&mut g, "palisade");
         let resource = install(&mut g, "cookbook");
         let program = play(&mut g, "tranquilizer");
         g = restore(&g);
+        g.begin_recording();
         g.apply(Action::Runner(Choice::Host(ice))).unwrap();
+        let install_id = g
+            .activity()
+            .events
+            .iter()
+            .find(|e| matches!(e.fact, Occurrence::Installed { card, .. } if card.uid == program))
+            .unwrap()
+            .id;
+        let mut g = restore(&g);
+        g.begin_recording();
         let first = if own_first { program } else { resource };
         assert_eq!(
             g.actions(),
@@ -423,8 +589,33 @@ fn virus_install_orders_survive_interrupt_and_derez_only_after_the_third_counter
         );
         g.apply(Action::Runner(Choice::Order(first))).unwrap();
         assert_eq!(g.piece(program).unwrap().virus, i16::from(own_first));
+        let load = |g: &Game| {
+            g.activity()
+                .events
+                .iter()
+                .filter_map(|e| match e.fact {
+                    Occurrence::Counter {
+                        card,
+                        kind: CounterKind::Virus,
+                        delta: 1,
+                        ..
+                    } if card.uid == program => Some(e.parent == Some(install_id)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(load(&g), vec![true; usize::from(own_first)]);
         g = restore(&g);
+        g.begin_recording();
         g.apply(Action::Runner(Choice::Confirm(true))).unwrap();
+        // Cookbook adds its own virus, even when Tranquilizer's
+        // opening counter was deferred until after the confirmation.
+        let expected = if own_first {
+            vec![false]
+        } else {
+            vec![false, true]
+        };
+        assert_eq!(load(&g), expected);
         assert_eq!(g.piece(program).unwrap().virus, 2);
         assert!(g.piece(ice).unwrap().rezzed);
         assert_eq!(g.phase, Phase::Response);
@@ -565,6 +756,34 @@ fn single_program_review_survives_host_choice_then_expires() {
 }
 
 #[test]
+fn an_older_targeted_marketing_menu_and_defenses_cannot_expand_on_restore() {
+    let mut current = table();
+    operation(&mut current, "targeted_marketing");
+    let added = Action::Name(id("emp_device").unwrap());
+    assert!(current.actions().contains(&added));
+    assert_eq!(restore(&current).pool_version, crate::CURRENT_CARD_POOL);
+    let mut earlier = table();
+    earlier.pool_version = 3;
+    operation(&mut earlier, "targeted_marketing");
+    let before = earlier.actions();
+    let mut branch = restore(&earlier);
+    assert_eq!(branch.actions(), before);
+    assert!(!before.contains(&added));
+    let pool = branch.pool_scope().unwrap();
+    assert!(!pool.subtypes().contains(&"subsidiary"));
+    let later = id("ben_musashi").unwrap();
+    assert!(!pool.has(later));
+    assert!(!pool.defense(later, branch.corp.identity.id));
+    assert!(pool.root_price() < 100);
+    branch.pool_version = 255;
+    assert!(
+        branch
+            .bind_recording("production-rules", ["starter"; 2])
+            .is_err()
+    );
+}
+
+#[test]
 fn damage_trash_draw_resolves_before_the_next_name_is_requested() {
     let mut g = table();
     let print = id("steelskin_scarring").unwrap();
@@ -632,7 +851,18 @@ fn retained_breakers_fund_the_install_after_program_replacement() {
     let others: Vec<_> = (0..3).map(|_| install(&mut g, "fermenter")).collect();
     let print = id("principia").unwrap();
     g.runner.credits = print.card().cost.unwrap() - 1;
-    play(&mut g, "principia");
+    g.begin_recording();
+    let incoming = play(&mut g, "principia");
+    let mut g = restore(&g);
+    g.begin_recording();
+    // Installation reveals the incoming copy before memory is available.
+    // Both seats see it out of the grip, without activating another breaker.
+    for side in [Runner, Side::Corp] {
+        let v = crate::view::view(&g, side, &[]);
+        assert_eq!(v["runner"]["other"][0]["uid"], g.uid(incoming));
+        assert_eq!(v["runner"]["other"][0]["id"], "principia");
+    }
+    assert!(!g.rig.iter().any(|p| p.uid == incoming));
     assert!(
         !g.actions()
             .contains(&Action::Runner(Choice::Replace(breaker)))
@@ -640,6 +870,10 @@ fn retained_breakers_fund_the_install_after_program_replacement() {
     assert!(g.apply(Action::Runner(Choice::Replace(breaker))).is_err());
     g.apply(Action::Runner(Choice::Replace(others[1]))).unwrap();
     g.apply(Action::Runner(Choice::Keep)).unwrap();
+    assert!(g.activity().events.iter().any(|entry| {
+        matches!(entry.fact, crate::Occurrence::Trash { card, .. } if card.uid == others[1])
+            && entry.origin.cause == crate::Cause::Rule(crate::Rule::Install)
+    }));
     assert_eq!(g.runner.credits, 0);
     assert!(g.rig.iter().any(|p| p.uid == breaker));
 }
@@ -839,10 +1073,13 @@ fn first_draw_selection_resumes_at_turn_end_and_remains_private() {
     let choices = g.actions();
     assert_eq!(choices.len(), 5);
     let private = crate::view::view(&g, Runner, &choices);
-    assert_eq!(private["pickHint"], "Draw the other 4 cards.");
+    assert_eq!(
+        private["pickHintMessage"],
+        serde_json::json!({"key":"Draw the other {0} cards.","args":{"0":4}})
+    );
     let public = crate::view::view(&g, Side::Corp, &[]);
     assert!(public["actions"].as_array().unwrap().is_empty());
-    assert!(public.get("pickHint").is_none());
+    assert!(public.get("pickHintMessage").is_none());
     let chosen = g.runner.deck[1].uid;
     g.apply(Action::Select(chosen)).unwrap();
     assert_eq!(g.runner.deck.last().unwrap().uid, chosen);
@@ -1376,4 +1613,180 @@ fn successive_heap_installs_increase_only_the_heap_price() {
     assert!(g.actions().contains(&action(heap[1], price + 1)));
     assert!(!g.actions().contains(&action(heap[1], price)));
     assert!(g.actions().contains(&action(grip, price)));
+}
+
+#[test]
+fn identity_change_rechecks_the_pinned_pool_and_preserves_lingering_protection() {
+    let mut g = table();
+    let old = id("andromeda_dispossessed_ristie").unwrap();
+    let next = id("gabriel_santiago_consummate_professional").unwrap();
+    g.runner.identity.id = old;
+    g.runner.identity.power = 2;
+    g.runner.identity.used = Some(g.serial);
+    let previous = g.runner.identity.uid;
+    g.runner_state.prevent_damage = true;
+    g.runner_state.tag_shield = Some((g.serial, 1));
+    let event = play(&mut g, "rebirth");
+    let mut g = restore(&g);
+    let menu = g.actions();
+    assert!(menu.contains(&Action::Name(next)));
+    assert!(menu.iter().all(|a| matches!(a, Action::Name(card)
+        if *card != old && card.card().faction == old.card().faction
+            && card.card().kind == Kind::Identity && !card.name().starts_with("boris"))));
+    let invalid = Action::Name(id("noise_hacker_extraordinaire").unwrap());
+    assert!(g.apply(invalid).is_err());
+    assert_eq!(g.runner.identity.uid, previous);
+    g.apply(Action::Name(next)).unwrap();
+    let g = restore(&g);
+    assert_ne!(g.runner.identity.uid, previous);
+    assert_eq!(g.runner.identity.id, next);
+    assert_eq!(g.runner.identity.power, 0);
+    assert!(g.runner.identity.used.is_none());
+    assert!(g.runner_state.prevent_damage);
+    assert_eq!(g.runner_state.tag_shield, Some((g.serial, 1)));
+    assert!(g.runner.removed.iter().any(|p| p.uid == event));
+    assert!(g.runner.resolving.is_empty());
+}
+
+#[test]
+fn a_singleton_faction_still_plays_and_removes_identity_change() {
+    for identity in [
+        "adam_compulsive_hacker",
+        "apex_invasive_predator",
+        "sunny_lebeau_security_specialist",
+    ] {
+        let mut g = table();
+        g.runner.identity.id = id(identity).unwrap();
+        let before = crate::Source::from(&g.runner.identity);
+        let event = play(&mut g, "rebirth");
+        assert!(g.prompt.is_none());
+        assert_eq!(crate::Source::from(&g.runner.identity), before);
+        assert!(g.runner.removed.iter().any(|p| p.uid == event));
+    }
+}
+
+#[test]
+fn stakeout_reveals_top_five_but_offers_only_unclaimed_copies() {
+    let mut g = table();
+    g.runner.credits = 1;
+    let names = [
+        "dirty_laundry",
+        "sure_gamble",
+        "jailbreak",
+        "cleaver",
+        "cleaver",
+        "jailbreak",
+    ];
+    let mut top = Vec::new();
+    for (card, name) in g.runner.deck.iter_mut().zip(names) {
+        card.id = id(name).unwrap();
+        top.push(card.uid);
+    }
+    g.begin_recording();
+    let event = play(&mut g, "reboot_stakeout");
+    let ids = names[..5].iter().map(|name| id(name).unwrap()).collect();
+    let expected = crate::Occurrence::Reveal {
+        side: Runner,
+        ids,
+        from: Some(crate::Location::Deck),
+        by_source: true,
+    };
+    assert!(
+        g.activity()
+            .events
+            .iter()
+            .any(|entry| entry.fact == expected)
+    );
+    assert_eq!(g.runner.resolving[0].uid, event);
+    for i in [0, 2] {
+        assert!(g.runner.hand.iter().any(|p| p.uid == top[i]));
+    }
+    assert!(g.runner.deck.iter().any(|p| p.uid == top[5]));
+    assert_eq!(
+        g.actions(),
+        [
+            Action::Runner(Choice::Reveal(top[3])),
+            Action::Runner(Choice::Reveal(top[4])),
+            Action::Runner(Choice::Reveal(top[1])),
+            Action::Runner(Choice::Decline),
+        ]
+    );
+    let random = g.random_index;
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Choice::Reveal(top[4]))).unwrap();
+    assert!(g.runner.hand.iter().any(|p| p.uid == top[4]));
+    assert!(g.runner.deck.iter().any(|p| p.uid == top[3]));
+    assert_eq!(g.runner.credits, 0);
+    assert!(g.random_index > random);
+    assert!(g.runner.discard.iter().any(|p| p.uid == event));
+}
+
+#[test]
+fn stakeout_funds_before_moving_each_copy_and_stops_on_decline() {
+    let mut g = table();
+    let wallet = install(&mut g, "net_mercur");
+    g.piece_mut(wallet).unwrap().credits = 1;
+    g.manual_funding[Runner as usize] = true;
+    let credits = g.runner.credits;
+    let top: Vec<_> = g.runner.deck.iter().map(|p| p.uid).collect();
+    let source = play(&mut g, "reboot_stakeout");
+    let random = g.random_index;
+    g.apply(Action::Runner(Choice::Reveal(top[3]))).unwrap();
+    assert!(g.funding.is_some());
+    assert!(g.runner.deck.iter().any(|p| p.uid == top[3]));
+    let mut g = restore(&g);
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(g.piece(wallet).unwrap().credits, 0);
+    assert_eq!(g.random_index, random);
+    assert!(g.runner.hand.iter().any(|p| p.uid == top[3]));
+    assert_eq!(
+        g.actions(),
+        [
+            Action::Runner(Choice::Reveal(top[0])),
+            Action::Runner(Choice::Reveal(top[1])),
+            Action::Runner(Choice::Reveal(top[2])),
+            Action::Runner(Choice::Reveal(top[4])),
+            Action::Runner(Choice::Decline),
+        ]
+    );
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Choice::Decline)).unwrap();
+    assert!(g.random_index > random);
+    assert_eq!(g.runner.credits, credits);
+    assert!(g.runner.discard.iter().any(|p| p.uid == source));
+}
+
+#[test]
+fn announced_pool_controls_complete_image_even_for_absent_cards() {
+    for (format, announced) in [
+        ("standard", true),
+        ("open", true),
+        ("unlimited", true),
+        ("standard", false),
+    ] {
+        let mut g = table();
+        g.formats = [format.into(), format.into()];
+        g.announced = announced;
+        g.runner.points = 3;
+        g.successful_last_turn = true;
+        g.corp.credits = 12;
+        let grip = g.runner.hand.len();
+        let hedge = id("hedge_fund").unwrap();
+        assert!(g.runner.hand.iter().all(|p| p.id != hedge));
+        operation(&mut g, "complete_image");
+        let mut g = restore(&g);
+        let menu = g.actions();
+        let offers = |print| menu.contains(&Action::Name(id(print).unwrap()));
+        assert_eq!(offers("bellona"), format != "standard" || !announced);
+        assert_eq!(offers("emp_device"), format == "unlimited");
+        let illegal = Action::Name(id("bellona").unwrap());
+        if !offers("bellona") {
+            assert!(g.apply(illegal).is_err());
+            assert_eq!(g.actions(), menu);
+        }
+        g.apply(Action::Name(hedge)).unwrap();
+        assert_eq!(g.runner.hand.len(), grip - 1);
+        assert_eq!(g.corp.clicks, 0);
+    }
 }

@@ -1,61 +1,45 @@
 //! The two players' checked snapshots must agree on an installation's
 //! handle. No card names, faces, controls or arbitrary payloads may cross.
-use super::{commands::identifier, now};
+use super::{commands::identifier, delivery::Board, now};
 use serde_json::{Value, json};
 use std::collections::HashSet;
+use trace7_live::manual::{Game, Side};
 
-struct Board {
-    game: String,
-    revision: u64,
+pub(super) struct Targets {
     expires: u64,
-    side: Option<&'static str>,
+    seat: Option<Side>,
     cards: HashSet<String>,
     servers: HashSet<String>,
 }
 
-impl Board {
-    fn from_snapshot(snapshot: &Value) -> Option<Self> {
-        let brief = &snapshot["brief"];
-        if snapshot["livePointers"] != true
-            || (!brief["room"].is_string() && !snapshot["spectator"].is_object())
-            || !brief["winner"].is_null()
-            || brief["openExpired"] == true
-        {
-            return None;
+impl Targets {
+    pub(super) fn installed(g: &Game, seat: Option<Side>, expires: Option<u64>) -> Self {
+        // Match the public top-level installations. Hosted cards, private
+        // zones and overlays are never addressable, even by a full viewer.
+        let mut cards: HashSet<_> = g
+            .rig
+            .iter()
+            .filter(|p| p.host.is_none())
+            .map(|p| g.handle(p))
+            .collect();
+        let mut servers = HashSet::with_capacity(g.servers.len());
+        for server in &g.servers {
+            servers.insert(server.id.clone());
+            cards.extend(
+                server
+                    .root
+                    .iter()
+                    .filter(|p| p.host.is_none())
+                    .chain(&server.ice)
+                    .map(|p| g.handle(p)),
+            );
         }
-        let view = &snapshot["view"];
-        let mut board = Self {
-            game: identifier(&brief["id"])?.to_owned(),
-            revision: brief["revision"].as_u64()?,
-            expires: brief["openExpiresAt"].as_u64().unwrap_or(u64::MAX),
-            side: if snapshot["spectator"].is_object() {
-                None
-            } else {
-                Some(match brief["side"].as_str()? {
-                    "corp" => "corp",
-                    "runner" => "runner",
-                    _ => return None,
-                })
-            },
-            cards: HashSet::new(),
-            servers: HashSet::new(),
-        };
-        let mut cards = |list: &Value| {
-            for card in list.as_array().into_iter().flatten() {
-                if let Some(uid) = card["uid"].as_str() {
-                    board.cards.insert(uid.to_owned());
-                }
-            }
-        };
-        cards(&view["rig"]);
-        for server in view["servers"].as_array().into_iter().flatten() {
-            if let Some(id) = server["id"].as_str() {
-                board.servers.insert(id.to_owned());
-            }
-            cards(&server["ice"]);
-            cards(&server["root"]);
+        Self {
+            expires: expires.unwrap_or(u64::MAX),
+            seat,
+            cards,
+            servers,
         }
-        Some(board)
     }
 
     fn visible(&self, target: &Value) -> bool {
@@ -80,23 +64,21 @@ pub(super) struct Grant {
 }
 
 impl Grant {
-    pub fn authorize(&mut self, snapshot: &Value) {
-        self.board = Board::from_snapshot(snapshot);
+    pub fn authorize(&mut self, board: &Board) {
+        self.board = board.pointers.is_some().then(|| board.clone());
     }
     pub fn revoke(&mut self) {
         self.board = None;
     }
     pub fn invalidate_game(&mut self, game: &str) {
-        if self.board.as_ref().is_some_and(|b| b.game == game) {
+        if self.board.as_ref().is_some_and(|b| b.id == game) {
             self.revoke();
         }
     }
-    pub fn invalidate(&mut self, snapshot: &Value) {
+    pub fn invalidate(&mut self, board: &Board) {
         if let Some(b) = &self.board
-            && snapshot["brief"]["id"] == b.game
-            && snapshot["brief"]["revision"]
-                .as_u64()
-                .is_none_or(|r| r > b.revision)
+            && board.id == b.id
+            && board.revision > b.revision
         {
             self.revoke();
         }
@@ -108,17 +90,18 @@ impl Grant {
 
     fn active(&self, frame: &Value) -> Option<&Board> {
         let b = self.board.as_ref()?;
-        (self.watching.as_ref() == Some(&b.game)
-            && frame["match"] == b.game
+        let targets = b.pointers.as_deref()?;
+        (self.watching.as_ref() == Some(&b.id)
+            && frame["match"] == b.id
             && frame["revision"] == b.revision
-            && now() < b.expires
-            && b.visible(frame.get("target")?))
+            && now() < targets.expires
+            && targets.visible(frame.get("target")?))
         .then_some(b)
     }
 
     pub fn project(&self, frame: &Value) -> Option<Value> {
         let board = self.active(frame)?;
-        let side = board.side?;
+        let side = board.pointers.as_ref()?.seat?;
         let target = &frame["target"];
         let percent = |n: &Value| n.as_u64().filter(|p| *p <= 100);
         let point = if target.is_null() {
@@ -126,12 +109,18 @@ impl Grant {
         } else {
             json!({"kind":target["kind"], "id":target["id"], "x":percent(&target["x"])?,"y":percent(&target["y"])?})
         };
-        Some(json!({"match":board.game,"revision":board.revision,"side":side,"target":point}))
+        Some(json!({"match":board.id,"revision":board.revision,"side":side,"target":point}))
     }
 
     pub fn receives(&self, pointer: &Value) -> bool {
-        self.active(pointer)
-            .is_some_and(|board| board.side != pointer["side"].as_str())
+        self.active(pointer).is_some_and(|board| {
+            board
+                .pointers
+                .as_ref()
+                .and_then(|p| p.seat)
+                .map(|s| s.name())
+                != pointer["side"].as_str()
+        })
     }
 }
 
@@ -141,26 +130,35 @@ mod tests {
 
     #[test]
     fn relay_requires_a_common_live_handle_and_omits_private_fields() {
-        let seat = |side: &str, card: &str| {
+        let board = |seat, card: &str, revision| Board {
+            id: "game".into(),
+            revision,
+            room: true,
+            finished: false,
+            spectator_chat: false,
+            opponent: None,
+            portraits: None,
+            pointers: Some(std::sync::Arc::new(Targets {
+                seat,
+                expires: u64::MAX,
+                cards: HashSet::from([card.to_owned()]),
+                servers: HashSet::new(),
+            })),
+        };
+        let seat = |side, card: &str| {
             let mut g = Grant::default();
-            g.authorize(&json!({"livePointers":true, "brief":{"id":"game","room":"a","revision":1,"side":side},
-                "view":{"rig":[{"uid":card}]}}));
+            g.authorize(&board(side, card, 1));
             g.watch(&json!("game"));
             g
         };
-        let from = seat("runner", "a");
-        let mut to = seat("corp", "a");
+        let from = seat(Some(Side::Runner), "a");
+        let mut to = seat(Some(Side::Corp), "a");
         let frame = json!({"match":"game","revision":1,"side":"corp","target":{"kind":"card","id":"a","secret":"private","x":1,"y":2}});
         let point = from.project(&frame).unwrap();
         assert_eq!(point["side"], "runner");
         assert!(point["target"].get("secret").is_none());
         assert!(to.receives(&point));
-        let mut observer = Grant::default();
-        observer.authorize(
-            &json!({"livePointers":true, "spectator":{"corp":"A","runner":"B"},
-            "brief":{"id":"game","revision":1,"side":"runner"}, "view":{"rig":[{"uid":"a"}]}}),
-        );
-        observer.watch(&json!("game"));
+        let mut observer = seat(None, "a");
         assert!(observer.receives(&point));
         assert!(observer.project(&frame).is_none());
         // A remote policy change can withdraw the grant at the same
@@ -169,8 +167,8 @@ mod tests {
         assert!(observer.receives(&point));
         observer.invalidate_game("game");
         assert!(!observer.receives(&point));
-        assert!(!seat("corp", "b").receives(&point));
-        to.invalidate(&json!({"brief":{"id":"game","revision":2}}));
+        assert!(!seat(Some(Side::Corp), "b").receives(&point));
+        to.invalidate(&board(Some(Side::Corp), "b", 2));
         assert!(!to.receives(&point));
     }
 }

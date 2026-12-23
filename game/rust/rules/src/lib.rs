@@ -5,20 +5,25 @@ pub use trace7_cards as cards;
 mod access;
 mod activity;
 pub use activity::{
-    Activity, Cause, CounterKind, DamageType, JournalEntry, Location, Occurrence, Origin, Pool,
-    Rule, ScoreExit, Source, Transaction,
+    Activity, Cause, ClickChange, CounterKind, DamageType, EventId, EventRef, ForcedPrompt,
+    JournalEntry, Location, ModifierChange, Occurrence, Origin, PaymentReason, Pool, Receipt, Rule,
+    ScoreExit, Source, Transaction,
 };
 mod behavior;
 mod bonus;
-mod corp;
+pub mod corp;
 mod current;
+mod disclosure;
 mod eligibility;
 pub mod heist;
 mod held;
+mod interchangeable;
 mod lockdown;
 pub mod mission;
+mod outcome;
+pub use outcome::{Finish, Outcome};
 pub mod pay;
-mod prevention;
+pub mod prevention;
 pub mod priority;
 pub mod puzzle;
 pub mod run;
@@ -27,12 +32,23 @@ pub use runner::resource;
 pub mod setup;
 mod state;
 mod triggers;
-pub use triggers::TriggerPlan;
-mod psi;
+pub use triggers::{InstructionId, TriggerPlan};
+pub mod psi;
 mod start;
-mod trace;
+pub mod terms;
+pub mod trace;
 mod turn_pass;
 mod turns;
+pub use terms::{ActionTerms, BoundTarget, ClickTarget, ClickTerms, GripFollow, GripPump};
+pub mod observation;
+pub mod visibility;
+
+// The unit fixtures build private game states and verify both resulting
+// wire projections. Compile the adapter only in the test harness.
+#[cfg(test)]
+mod projection_tests;
+#[cfg(test)]
+#[path = "../../view/src/view/mod.rs"]
 pub mod view;
 pub use corp::Replacement;
 pub mod corp_extra;
@@ -41,10 +57,16 @@ pub mod effects;
 pub(crate) mod test_support;
 use serde::{Deserialize, Serialize};
 pub use trace7_cards::{Effect, Event, definition};
-pub use trace7_catalog::{Card, Kind, PrintId, Side, card, id};
+pub use trace7_catalog::{
+    CURRENT_CARD_POOL, Card, Kind, LAST_UNVERSIONED_POOL, PrintId, Side, card, id,
+};
 use trace7_chance::Chance;
 pub type Uid = u32;
 pub type Result<T> = std::result::Result<T, &'static str>;
+
+/// Edition written on exported solution lines. Existing recordings retain
+/// their metadata, while any game being played uses the current rules.
+pub const CURRENT_TIMING: u8 = 11;
 
 // Most copies are in a deck or hand. Omit inactive counters and flags
 // without changing named-field compatibility for individual cards.
@@ -52,7 +74,7 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     value == &T::default()
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Piece {
     #[serde(default, skip_serializing_if = "is_default")]
     pub created: bool,
@@ -61,6 +83,8 @@ pub struct Piece {
     pub handle: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score_value: Option<i16>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) hosted_points: i16,
     #[serde(default, skip_serializing_if = "is_default")]
     pub host: Option<Uid>,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -76,18 +100,22 @@ pub struct Piece {
     pub advancement: i16,
     #[serde(default, skip_serializing_if = "is_default")]
     pub scored_advancement: i16,
+    /// Excess above the modified requirement at score time. A preceding
+    /// reaction can change that requirement before this ability resolves.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub scored_excess: i16,
     /// Set by an actual score ability, including replayed score text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scored_turn: Option<u32>,
     /// Spending the last counter leaves a public zero until the card moves.
     #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) advancement_spent: bool,
+    pub advancement_spent: bool,
     #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) credit_spent: i16,
+    pub credit_spent: i16,
     #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) empty_credit_counter: bool,
+    pub empty_credit_counter: bool,
     #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) power_spent: bool,
+    pub power_spent: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub agenda: i16,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -104,12 +132,10 @@ pub struct Piece {
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) advanced: u32,
     #[serde(default, skip_serializing_if = "is_default")]
-    pub cannot_score: Option<u32>,
-    #[serde(default, skip_serializing_if = "is_default")]
     pub used: Option<u32>,
     /// Independent from a paid or optional ability on the same copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) first_advanced: Option<u32>,
+    pub first_advanced: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -157,6 +183,7 @@ pub enum Phase {
 #[serde(rename_all = "camelCase")]
 pub enum Action {
     Bid(i16),
+    Deposit(i16),
     Keep,
     Mulligan,
     Continue,
@@ -182,6 +209,7 @@ pub enum Action {
     Trash(Uid),
     Ability {
         uid: Uid,
+        /// Stable ID on the source's effective print, independent of display order.
         index: usize,
     },
     Run(String),
@@ -199,14 +227,20 @@ pub enum Action {
     RaidPayout(trace7_heist::Payload),
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct InstallLock {
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub this_turn_only: bool,
-    pub target: Uid,
-    // A played card declares its public restriction for the current turn.
-    // Once the source leaves play, its new private handle is not disclosed.
+/// A public declaration keeps its original handle, even after the source
+/// moves to a private zone. Only an installation can be a specific target.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct ScoreLock {
+    pub target: Option<Uid>,
     pub declaration: Option<Source>,
+    pub scope: ScoreScope,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScoreScope {
+    Score,
+    ScoreAndRez,
+    ScoreAndRezUntilCorp,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -239,6 +273,11 @@ pub struct Game {
     pub goal: i16,
     pub winner: Option<Side>,
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<Box<Outcome>>,
+    // Score-area transfers update both totals before testing either win.
+    #[serde(skip)]
+    crossings: [Option<Box<Outcome>>; 2],
     #[serde(default)]
     pub runner_state: runner::State,
     /// Once per game per title. The associated steal restriction ends with the turn.
@@ -246,28 +285,28 @@ pub struct Game {
     pub(crate) protected_titles: Vec<(PrintId, u32)>,
     /// Persistent choices are attached to a physical scored copy, not a title.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) chosen_servers: Vec<(Uid, String)>,
+    pub chosen_servers: Vec<(Uid, String)>,
     /// Sources of first subroutines, in order of activation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) prefix_order: Vec<Uid>,
     /// A rez declaration links physical cards, never their printed titles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) rez_marks: Vec<(Uid, Uid)>,
+    pub rez_marks: Vec<(Uid, Uid)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) ice_types: Vec<(Uid, u8)>,
+    pub ice_types: Vec<(Uid, u8)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) flipped_archives: Vec<Uid>,
+    pub flipped_archives: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) named_cards: Vec<(Uid, PrintId)>,
+    pub named_cards: Vec<(Uid, PrintId)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) chosen_type: Option<Kind>,
+    pub chosen_type: Option<Kind>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) deferred_derezzes: Vec<corp::temporary::DelayedDerez>,
+    pub deferred_derezzes: Vec<corp::temporary::DelayedDerez>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) locked_until_corp: Vec<InstallLock>,
+    pub score_locks: Vec<ScoreLock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) repeats: Option<Vec<corp::history::Repeat>>,
-    pub(crate) operation_played: bool,
+    pub operation_played: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) operation_window: bool,
     /// Reevaluate each declared boost independently against the source.
@@ -276,23 +315,23 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) revealed_access: Option<Uid>,
     pub(crate) different_action: bool,
-    pub(crate) secret_server: Option<cards::Central>,
+    pub secret_server: Option<cards::Central>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) secret_face: Option<u8>,
+    pub secret_face: Option<u8>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub installed_hq: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) installed_roots: Vec<String>,
+    pub installed_roots: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) advanced_roots: Vec<String>,
     #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) removed_tag: bool,
+    pub removed_tag: bool,
     #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) agenda_op_credit: bool,
+    pub agenda_op_credit: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) corp_income: bool,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub(crate) psi_played: bool,
+    #[serde(default)]
+    pub(crate) observed: observation::events::History,
     #[serde(default, skip_serializing_if = "is_default")]
     pub installed_ice: bool,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -308,10 +347,10 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub funding: Option<Box<pay::Pending>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) prevention: Option<Box<prevention::Pending>>,
+    pub prevention: Option<Box<prevention::Pending>>,
     pub bad_pub: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) current: Option<current::Active>,
+    pub current: Option<current::Active>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) drew_corp: bool,
     /// Per-card adjustment already included in runner.points. Keep it only
@@ -326,6 +365,10 @@ pub struct Game {
     pub(crate) draw_replacements: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub played_double: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) played_mandate: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) play_rewards: Vec<PrintId>,
     #[serde(default)]
     pub scored_points: i16,
     #[serde(default)]
@@ -334,8 +377,6 @@ pub struct Game {
     pub next_clicks: i16,
     #[serde(default)]
     pub bioroid_lock: Option<u32>,
-    #[serde(default)]
-    pub scoring_blocked: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub advance_blocked: bool,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -357,9 +398,13 @@ pub struct Game {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failed_run: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) advancement_blocked: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessed_turn: Option<u32>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub scored_this_turn: bool,
+    #[serde(default)]
+    pub(crate) scored_older_agenda: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub stolen_points: i16,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -380,13 +425,29 @@ pub struct Game {
     #[serde(skip)]
     pub chance: Option<Chance>,
     pub random_index: u64,
+    /// Monotonic within a line of play. Unlike the random cursor this only
+    /// changes when a player can learn previously hidden information.
+    #[serde(default, skip_serializing_if = "is_default")]
+    disclosure: u64,
+    /// The already identified card in the current selection. Never a
+    /// persistent exception for a copy returned to a deck.
+    #[serde(skip)]
+    known_pick: Option<Uid>,
     #[serde(skip)]
     handles: std::sync::Arc<Handles>,
     next_handle: u64,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    next_row: u64,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    next_instruction: u64,
     pub generation: u64,
     pub next_remote: u16,
     pub prompt: Option<effects::Prompt>,
     pub formats: [String; 2],
+    /// Only a room announces a restriction for both decks. A solo match
+    /// can have the same two registration labels without that restriction.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) announced: bool,
     pub pool_version: u8,
     queue: activity::Stack,
     #[serde(default, skip_serializing_if = "Option::is_none")]

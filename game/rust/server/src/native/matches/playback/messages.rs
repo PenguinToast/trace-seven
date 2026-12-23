@@ -140,7 +140,23 @@ fn captions(value: &mut Value) -> Result<()> {
 fn ordinal<'a>(entries: &'a Value, count: Option<u64>, at: &Value) -> Option<&'a Value> {
     let rows = entries.as_array()?;
     let offset = count?.checked_sub(at.as_u64()?)?;
-    rows.get(rows.len().checked_sub(offset as usize + 1)?)
+    rows.get(
+        rows.len()
+            .checked_sub(usize::try_from(offset).ok()?)?
+            .checked_sub(1)?,
+    )
+}
+
+// Opaque event IDs survive omissions and rewinds. Only a legacy event
+// without an ID can be addressed by an ordinal. Never resolve an absent
+// or ambiguous reference using the position of another visible card.
+fn event<'a>(entries: &'a Value, count: Option<u64>, reference: &Value) -> Option<&'a Value> {
+    if let Some(id) = reference.as_str() {
+        let mut matches = entries.as_array()?.iter().filter(|e| e["eventId"] == id);
+        let found = matches.next()?;
+        return (!id.is_empty() && matches.next().is_none()).then_some(found);
+    }
+    ordinal(entries, count, reference).filter(|e| e.get("eventId").is_none())
 }
 
 // Links are meaningful only in their own audience's window. A missing
@@ -178,8 +194,11 @@ fn links(view: &mut Value) -> Result<()> {
     let mut resources = view.get_mut("resources").map(Value::take);
     if let Some(rows) = resources.as_mut().and_then(Value::as_array_mut) {
         for row in rows {
+            if row.get("via").is_none() {
+                continue;
+            }
             let cause = if row["cause"]["kind"] == "event" {
-                ordinal(&view["events"], count, &row["cause"]["event"]).map(|e| &e["cause"])
+                event(&view["events"], count, &row["cause"]["event"]).map(|e| &e["cause"])
             } else if let Some(cause) = row.get("cause") {
                 Some(cause)
             } else if row["fundingEvent"].is_null() {

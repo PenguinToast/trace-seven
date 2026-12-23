@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import { catalogKey, opaque, joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
 import { board, earlyChoicePass, isCardPick, runDestination, runWarning } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
@@ -165,7 +166,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const pointer = !chosen && earlyChoicePass(v)
     ? choosingSite ? chooseSite() : ready.length ? msg('Abilities on highlighted cards') : undefined
     : opportunity?.cue ?? (choosingSite
-    ? chosen || !v.prompt
+    ? chosen || !decisionPrompt(v)
       ? chosen && !menu.rootHosts.size && menu.primary.some(a => a.kind === 'expend')
         ? msg('Install at a server or expend from HQ.')
         : chooseSite()

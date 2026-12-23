@@ -4,12 +4,15 @@ use super::*;
 
 pub(super) fn begin(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<()> {
     let count = count.min(u8::try_from(g.corp.deck.len()).unwrap_or(u8::MAX));
-    let cards = g.corp.deck.iter().take(usize::from(count)).map(|p| p.id);
-    g.looks[side as usize].extend(cards.map(|id| (Corp, id)));
+    look(g, side, count);
     next(g, source, side, count)
 }
 
-fn next(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<()> {
+pub(crate) fn look(g: &mut Game, side: Side, count: u8) {
+    g.look_at_top(side, Corp, count.into(), true);
+}
+
+pub(crate) fn next(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<()> {
     if g.selected.len() + 1 < usize::from(count) {
         let owner = g
             .piece(source)
@@ -79,7 +82,7 @@ pub(super) fn inspect_stack(g: &mut Game, source: Uid, n: u16) -> Result<()> {
     if count == 0 {
         return Ok(());
     }
-    g.looks[Corp as usize].extend(g.runner.deck[..count].iter().map(|p| (Runner, p.id)));
+    g.look_at_top(Corp, Runner, count, false);
     g.ask(
         Corp,
         Corp,
@@ -97,13 +100,22 @@ pub(super) fn trash_stack(g: &mut Game, source: Uid, n: u16, uid: Uid) -> Result
         .filter(|p| p.uid != uid)
         .map(|p| p.uid)
         .collect();
-    g.queue.push(Task::OrderAfterTrash { source, remaining });
+    g.queue.push(Task::OrderAfterTrash {
+        source,
+        remaining,
+        runner: false,
+    });
     g.trash_by(Corp, uid)
 }
 
-pub(super) fn resume_stack(g: &mut Game, source: Uid, remaining: &[Uid]) -> Result<()> {
+pub(super) fn resume_stack(
+    g: &mut Game,
+    source: Uid,
+    remaining: &[Uid],
+    runner: bool,
+) -> Result<()> {
     // A trash reaction can draw or shuffle. Never let a stale order reveal
-    // cards outside the prefix the Corp inspected before that reaction.
+    // cards outside the prefix the player inspected before that reaction.
     if remaining.len() <= 1
         || !g
             .runner
@@ -116,7 +128,18 @@ pub(super) fn resume_stack(g: &mut Game, source: Uid, remaining: &[Uid]) -> Resu
         return Ok(());
     }
     let count = u16::try_from(remaining.len()).map_err(|_| "Invalid stack order")?;
-    g.ask(Corp, Corp, source, Effect::OrderStack(count))
+    if runner {
+        super::pile::begin(
+            g,
+            source,
+            cards::selection::RunnerPile::OrderPrefix {
+                count: u8::try_from(count).map_err(|_| "Invalid stack order")?,
+                bottom: false,
+            },
+        )
+    } else {
+        g.ask(Corp, Corp, source, Effect::OrderStack(count))
+    }
 }
 
 pub(super) fn order_stack(
@@ -138,5 +161,74 @@ pub(super) fn order_stack(
     } else {
         g.selected.clear();
         Ok(())
+    }
+}
+
+use trace7_cards::selection::Sift;
+
+pub(super) fn sift(g: &mut Game, source: Uid, count: u8, step: Sift) -> Result<()> {
+    let count = count.min(u8::try_from(g.corp.deck.len()).unwrap_or(u8::MAX));
+    if count == 0 {
+        return Ok(());
+    }
+    if step == Sift::Trash {
+        look(g, Corp, count);
+    }
+    g.ask(Corp, Corp, source, Effect::SiftRd { count, step })
+}
+
+pub(super) fn sift_select(
+    g: &mut Game,
+    source: Uid,
+    count: u8,
+    step: Sift,
+    uid: Uid,
+) -> Result<()> {
+    let top = g
+        .corp
+        .deck
+        .get(..usize::from(count))
+        .ok_or("Missing cards in R&D")?;
+    let index = top
+        .iter()
+        .position(|p| p.uid == uid)
+        .ok_or("Missing R&D target")?;
+    let print = top[index].id;
+    match step {
+        Sift::Trash => {
+            g.effects(
+                Corp,
+                source,
+                &[Effect::SiftRd {
+                    count: count - 1,
+                    step: Sift::Recover(print),
+                }],
+            )?;
+            g.trash_installed(Some(Corp), uid)
+        }
+        Sift::Recover(trashed) => {
+            let card = g.corp.deck.remove(index);
+            g.give_to_hand(card, crate::Location::Deck);
+            sift(
+                g,
+                source,
+                count - 1,
+                Sift::Arrange {
+                    trashed,
+                    added: print,
+                },
+            )
+        }
+        Sift::Arrange { .. } => {
+            // Preserve the original positions while the player orders the
+            // remaining cards. Manual timing also confirms the last card.
+            g.selected.push(uid);
+            if g.selected.len() < top.len() {
+                return sift(g, source, count, step);
+            }
+            arrange(&mut g.corp.deck[..usize::from(count)], &g.selected)?;
+            g.selected.clear();
+            Ok(())
+        }
     }
 }

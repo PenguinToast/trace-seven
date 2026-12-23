@@ -36,8 +36,8 @@ pub(crate) fn public_question(text: Text, yes: Handler) -> Decision {
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::Message(text),
-        yes: Branch::new(Label::Preview("Yes"), yes),
-        no: Branch::new(Label::Preview("No"), |_| Ok(())),
+        yes: Branch::new(Label::Preview(crate::ability::Text::Key("Yes")), yes),
+        no: Branch::new(Label::Preview(crate::ability::Text::Key("No")), |_| Ok(())),
     })
 }
 

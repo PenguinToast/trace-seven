@@ -2,11 +2,11 @@
 //! nor credits supplied by the run itself can fund them. Never store menu
 //! prices in a pending instruction. Requote after the source is paid.
 use super::*;
-use crate::{pay, runner};
+use crate::{PrintId, pay, runner};
 use trace7_cards::Modifier;
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Price {
+pub struct Price {
     pub credits: i16,
     pub clicks: u8,
 }
@@ -19,15 +19,24 @@ impl Price {
         u16::from(g.runner.clicks) >= u16::from(self.clicks) + u16::from(basic)
             && (self.credits == 0 || self.credits <= pay::ordinary(g))
     }
-    pub fn pay(self, g: &mut Game) -> Result<()> {
+    pub(crate) fn pay(self, g: &mut Game, server: &str, basic: bool) -> Result<()> {
         if !self.can_pay(g, false) {
             return Err("Unpaid run cost");
+        }
+        // Record each physical toll independently of the event or ability
+        // that started the run. A credit debit can itself fire a reaction.
+        let mut clicks = Vec::new();
+        if self.clicks > 0 {
+            let site = g.server(server).ok_or("Missing server")?;
+            clicks.extend(charges(g, site, basic).filter_map(|(card, price)| {
+                (price.clicks > 0).then_some((crate::Source::from(card), price.clicks))
+            }));
         }
         if self.credits > 0 {
             pay::debit(g, self.credits)?;
         }
-        if self.clicks > 0 {
-            g.spend(Side::Runner, self.clicks)?;
+        for (source, n) in clicks {
+            g.spend_from(Side::Runner, n, Some(source))?;
         }
         Ok(())
     }
@@ -37,11 +46,19 @@ impl Price {
     }
 }
 
-pub(crate) fn sources<'a>(
+pub fn sources<'a>(
     g: &'a Game,
     site: &'a crate::Server,
     basic: bool,
 ) -> impl Iterator<Item = (crate::PrintId, Price)> + 'a {
+    charges(g, site, basic).map(|(p, cost)| (p.id, cost))
+}
+
+fn charges<'a>(
+    g: &'a Game,
+    site: &'a crate::Server,
+    basic: bool,
+) -> impl Iterator<Item = (&'a crate::Piece, Price)> + 'a {
     let identity = &g.corp.identity;
     let identity_fees = definition(identity.id)
         .into_iter()
@@ -58,7 +75,7 @@ pub(crate) fn sources<'a>(
                 return None;
             };
             (credits > 0 && !g.suppressed(identity.uid))
-                .then_some((identity.id, Price { credits, clicks: 0 }))
+                .then_some((identity, Price { credits, clicks: 0 }))
         });
     let current = g.current(Side::Corp).and_then(|p| {
         let mut price = Price::default();
@@ -75,7 +92,7 @@ pub(crate) fn sources<'a>(
                 _ => {}
             }
         }
-        (!price.free()).then_some((p.id, price))
+        (!price.free()).then_some((p, price))
     });
     identity_fees
         .chain(
@@ -100,33 +117,80 @@ pub(crate) fn sources<'a>(
                             });
                         }
                     }
-                    (!price.free()).then_some((p.id, price))
+                    (!price.free()).then_some((p, price))
                 }),
         )
         .chain(current)
 }
 
-pub(crate) fn restricted(g: &Game, site: &crate::Server) -> bool {
-    if g.ran.is_empty()
-        && !central(&site.id)
-        && g.corp_sources().any(|p| {
-            definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::FirstRunCentralOnly))
-        })
-    {
-        return true;
+pub(crate) fn score_toll(g: &Game, site: &crate::Server) -> Option<Uid> {
+    if g.successful.servers().iter().any(|s| s == "hq") {
+        return None;
     }
-    site.root.iter().any(|p| {
-        p.rezzed
-            && !g.suppressed(p.uid)
-            && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::NoRunHere))
-    })
+    site.root
+        .iter()
+        .rfind(|p| {
+            p.rezzed
+                && !g.suppressed(p.uid)
+                && definition(p.id).is_some_and(|d| {
+                    d.modifiers
+                        .contains(&Modifier::TrashScoreUnlessSuccessfulHq)
+                })
+        })
+        .map(|p| p.uid)
 }
 
-pub(crate) fn quote(g: &Game, site: &crate::Server) -> Price {
+/// A prohibition is independent of a payable toll. Source prints come
+/// exclusively from public, active cards, never unrezzed root slots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunWarning {
+    AlreadyRan,
+    NoMoreRuns,
+    NeedAgenda(PrintId),
+    FirstCentral(PrintId),
+    NeedHq(PrintId),
+    NoProtectedServer,
+    NoAffordableServer,
+}
+
+pub fn prohibition(g: &Game, site: &crate::Server) -> Option<RunWarning> {
+    if g.runner_state.blocked_servers.contains(&site.id) {
+        return Some(RunWarning::AlreadyRan);
+    }
+    if g.runner_state.runs_blocked {
+        return Some(RunWarning::NoMoreRuns);
+    }
+    if !central(&site.id) && !g.ran.servers().iter().any(|s| central(s)) {
+        let first = g.ran.is_empty();
+        if let Some(p) = g.corp_sources().find(|p| {
+            definition(p.id).is_some_and(|d| {
+                d.modifiers.contains(&Modifier::CentralRunBeforeRemote)
+                    || first && d.modifiers.contains(&Modifier::FirstRunCentralOnly)
+            })
+        }) {
+            return Some(RunWarning::FirstCentral(p.id));
+        }
+    }
+    if g.runner.scored.is_empty()
+        && let Some(owner) = score_toll(g, site)
+    {
+        return g.piece(owner).map(|p| RunWarning::NeedAgenda(p.id));
+    }
+    site.root
+        .iter()
+        .find(|p| {
+            p.rezzed
+                && !g.suppressed(p.uid)
+                && definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::NoRunHere))
+        })
+        .map(|p| RunWarning::NeedHq(p.id))
+}
+
+pub fn quote(g: &Game, site: &crate::Server) -> Price {
     total(g, site, false)
 }
 
-pub(crate) fn basic(g: &Game, site: &crate::Server) -> Price {
+pub fn basic(g: &Game, site: &crate::Server) -> Price {
     total(g, site, true)
 }
 

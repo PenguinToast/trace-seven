@@ -39,6 +39,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mutual_favor",
         &Definition {
+            ai: &[Hint::Setup(crate::ai::Setup::BreakerSearch)],
             play: &[Effect::SearchIcebreaker],
             ..Definition::EMPTY
         },
@@ -86,6 +87,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "wildcat_strike",
         &Definition {
+            ai: &[Hint::Setup(crate::ai::Setup::CreditsOrCards)],
             play: &[Effect::GainOrDraw {
                 chooser: Side::Corp,
                 credits: 6,

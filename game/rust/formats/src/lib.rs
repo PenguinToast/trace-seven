@@ -1,33 +1,16 @@
 //! Deck admission shared by the server and the standalone controller.
 //! Historical lists are loaded only for an edition or Unlimited submission.
+mod data;
 mod deck;
 mod history;
 
-pub use deck::{Deck, Quantities};
+use data::{Card, Current, Template};
+pub use deck::{Deck, Quantities, Registration};
 use history::{Charges, Edition};
-use serde::Deserialize;
-use std::{borrow::Cow, collections::HashMap, sync::LazyLock};
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Card<'a> {
-    id: &'a str,
-    #[serde(borrow)]
-    title: Cow<'a, str>,
-    side: &'a str,
-    #[serde(rename = "type")]
-    kind: &'a str,
-    faction: &'a str,
-    set: &'a str,
-    subtypes: Vec<&'a str>,
-    collaboration: Option<Vec<&'a str>>,
-    formats: Vec<&'a str>,
-    copies: u8,
-    points: Option<u32>,
-    min_size: u32,
-    limit: Option<u32>,
-    influence: Option<u32>,
-}
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::LazyLock,
+};
 
 impl Card<'_> {
     fn outside(&self, faction: &str) -> bool {
@@ -38,50 +21,22 @@ impl Card<'_> {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct BanList<'a> {
-    #[serde(borrow)]
-    banned: Vec<&'a str>,
-    max_big_agendas: Option<u32>,
-}
-
 struct Catalog {
     cards: HashMap<&'static str, Card<'static>>,
-    templates: HashMap<&'static str, Deck<'static>>,
-    limits: HashMap<&'static str, BanList<'static>>,
+    templates: BTreeMap<&'static str, Template<'static>>,
+    limits: BTreeMap<&'static str, u32>,
 }
 
 static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
-    let source: Vec<Card> =
-        serde_json::from_slice(include_bytes!("../../../data/cards.json")).expect("card catalog");
-    let templates = serde_json::from_slice(include_bytes!("../../../data/decks.json"))
-        .expect("starter decklists");
-    let limits: HashMap<&str, BanList> =
-        serde_json::from_slice(include_bytes!("../../../data/banLists.json"))
-            .expect("current balance lists");
-    let mut cards: HashMap<_, _> = source.into_iter().map(|card| (card.id, card)).collect();
-    // The source flags describe the pool before bans. Remove a banned
-    // design only from the affected format, including identity bans.
-    for (format, list) in &limits {
-        for design in &list.banned {
-            if let Some(card) = cards.get_mut(design) {
-                card.formats.retain(|name| name != format);
-            }
-        }
-    }
+    let data: Current =
+        postcard::from_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/current.bin")))
+            .expect("compiled card catalog");
     Catalog {
-        cards,
-        templates,
-        limits,
+        cards: data.cards.into_iter().map(|p| (p.id, p)).collect(),
+        templates: data.templates,
+        limits: data.limits,
     }
 });
-
-/// Accept exactly one submitted Deck. Unsupported formats, ambiguous input
-/// and malformed lists cannot grant admission.
-pub fn valid(bytes: &[u8]) -> bool {
-    manual_deck(bytes).is_some()
-}
 
 /// Profiles may contain unfinished drafts. Validate named cards and editions
 /// against the server's catalog without enforcing game admission rules.
@@ -139,12 +94,6 @@ impl PublicEdition {
             .or_else(|| history::additional(name))
             .is_some_and(|print| self.0.eligible(print))
     }
-}
-
-/// Interpret a registration once, including the exact format and list.
-/// The live game separately requires an executable definition for every print.
-pub fn manual_deck(bytes: &[u8]) -> Option<Deck<'_>> {
-    deck::decode(bytes).filter(|deck| deck.named() && CATALOG.accepts(deck))
 }
 
 struct Rules<'a> {
@@ -270,7 +219,7 @@ impl Rules<'_> {
             .catalog
             .limits
             .get(self.format)
-            .and_then(|list| list.max_big_agendas)
+            .copied()
             .or_else(|| list.and_then(|list| list.max_big_agendas));
         if cap.is_some_and(|limit| big > limit) {
             return false;
@@ -289,7 +238,12 @@ impl Catalog {
                     .templates
                     .get(format!("{format}-{side}").as_str())
                     .is_some_and(|list| {
-                        list.identity == deck.identity && list.cards == deck.cards
+                        list.identity == deck.identity.as_ref()
+                            && list.cards.len() == deck.cards.len()
+                            && list
+                                .cards
+                                .iter()
+                                .all(|(&id, copies)| deck.cards.get(id) == Some(copies))
                     });
             }
             "system_gateway" | "core" | "startup" | "standard" | "open" => None,

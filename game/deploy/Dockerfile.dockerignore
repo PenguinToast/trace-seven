@@ -1,6 +1,22 @@
 **
 !game/package.json
 !game/package-lock.json
+# Sources only. Keep local Cargo targets and generated diagnostics outside the context.
+!game/rust/Cargo.lock
+!game/rust/Cargo.toml
+!game/rust/asset-config.ts
+!game/rust/*/Cargo.toml
+!game/rust/*/build.rs
+!game/rust/*/src/**/*.rs
+!game/rust/*/src/**/*.sql
+!game/rust/*/src/**/*.json
+!game/rust/entropy/chance/Cargo.toml
+!game/rust/entropy/chance/src/**/*.rs
+!game/rust/archive/packedKeys.json
+!game/rust/assets/browser.json
+!game/rust/database/native.sql
+!game/rust/database/sql/*.sql
+!game/rust/database/sql/ledger.tsv
 !game/tsconfig.json
 !game/*.ts
 game/league.ts
@@ -15,6 +31,7 @@ game/league.ts
 !game/deploy/Dockerfile
 !game/deploy/Dockerfile.dockerignore
 !game/deploy/check-packaging.mjs
+!game/deploy/check-native.mjs
 !game/deploy/stage-files.mjs
 !game/ai/**/*.ts
 !game/heist/**/*.ts

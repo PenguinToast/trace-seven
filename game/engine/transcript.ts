@@ -1,5 +1,5 @@
 import { StatTracker } from './statChanges.ts'
-import type { CardAction, EffectEvent, StatChange, View } from '../types.ts'
+import type { CardAction, EffectEvent, EventRef as SeatEventRef, StatChange, View } from '../types.ts'
 import type { Match } from './match.ts'
 import type { CardTitle } from './messages.ts'
 import { cardOrigin, originAction, projectOrigin, ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
@@ -9,11 +9,11 @@ import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts
 import { accessOrigin } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
 
-// The event numbers and invocation identify one public effect. The
+// The event references and invocation identify one public effect. The
 // top-level positions are display anchors, also used by pre-event saves.
 // Never publish another viewer's positions.
 export type EventRef = Readonly<Record<Viewer, number> & {
-  events?: Record<Viewer, number>
+  events?: Record<Viewer, SeatEventRef>
   action?: CardAction
 }>
 export type GainReceipt = { at: EventRef; activation?: 'credit' | 'system' } | 'refund'
@@ -302,7 +302,8 @@ export class Transcript {
       // Immediate cleanup shares the play. Paused plays may have a more
       // recent effect of their own, even with intervening nested triggers.
       const play = playEntry?.events?.[history.viewer]
-      const immediate = play ? play > history.previousEvents : playAt && playAt > history.previous
+      const immediate = typeof play === 'string' ? !this.resolutions?.has(event.uid)
+        : play ? play > history.previousEvents : playAt && playAt > history.previous
       const resolution = immediate ? playEntry : this.resolutions?.get(event.uid) ?? playEntry
       const ownerEvent = resolution?.events?.[history.viewer]
       const owner = !immediate && resolution?.[history.viewer]

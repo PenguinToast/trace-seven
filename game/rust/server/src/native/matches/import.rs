@@ -91,7 +91,14 @@ struct Step {
     decision: Option<Decision>,
 }
 
-fn verify(rows: Vec<Row>, seed: &str, decks: &[u8], head: i32, id: &str) -> Result<Vec<Step>> {
+fn verify(
+    rows: Vec<Row>,
+    seed: &str,
+    decks: &[u8],
+    head: i32,
+    id: &str,
+    pool: Option<u8>,
+) -> Result<Vec<Step>> {
     let mut history = MatchHistory::new();
     for row in &rows {
         history
@@ -101,7 +108,7 @@ fn verify(rows: Vec<Row>, seed: &str, decks: &[u8], head: i32, id: &str) -> Resu
     if history.head().map_err(|_| ARCHIVE)?.revision() != head {
         return Err(ARCHIVE.into());
     }
-    let games = ManualMatch::import(&history, seed, decks, id).map_err(|_| UNSUPPORTED)?;
+    let games = ManualMatch::import(&history, seed, decks, id, pool).map_err(|_| UNSUPPORTED)?;
     if games.len() != history.len() {
         return Err(ARCHIVE.into());
     }
@@ -159,12 +166,9 @@ fn eligible(m: &Match, owners: [&str; 2]) -> bool {
         && owners[0] != owners[1]
         && SIDES.into_iter().all(|side| {
             let owner = owners[side as usize];
-            owner != "AI"
-                && !owner.is_empty()
-                && owner == m.owner(side)
-                && m.seats[side.name()]["account"] == true
+            owner != "AI" && !owner.is_empty() && owner == m.owner(side) && m.seats[side].account
         })
-        && m.deck(Side::Corp)["format"] == m.deck(Side::Runner)["format"]
+        && m.deck(Side::Corp).format == m.deck(Side::Runner).format
         && [
             "lesson",
             "story",
@@ -177,17 +181,17 @@ fn eligible(m: &Match, owners: [&str; 2]) -> bool {
             "runId",
             "campaign",
             "mission",
-            "nextAction",
             "playbackOnly",
-            "grantedView",
-            "replayRevealed",
             "replayLinks",
         ]
         .iter()
         .all(|k| m.option(k).is_null())
-        && ["votes", "shares"]
-            .iter()
-            .all(|k| m.option(k).is_null() || m.option(k).as_array().is_some_and(Vec::is_empty))
+        && m.next_action.is_none()
+        && m.granted_view.is_none()
+        && !m.replay_revealed
+        && !m.replay_expired
+        && m.votes.is_empty()
+        && m.shares.is_empty()
 }
 
 async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
@@ -200,6 +204,15 @@ async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
         .map_err(database)?
         .ok_or(UNSUPPORTED)?;
     let saved: Value = serde_json::from_str(row.get("data")).map_err(|_| ARCHIVE)?;
+    let pool = saved
+        .get("cardPoolVersion")
+        .map(|value| {
+            value
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .ok_or(ARCHIVE)
+        })
+        .transpose()?;
     let mut m: Match = serde_json::from_value(saved.clone()).map_err(|_| UNSUPPORTED)?;
     if m.id != id || !eligible(&m, [row.get("c"), row.get("r")]) {
         return Err(UNSUPPORTED.into());
@@ -221,14 +234,14 @@ async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
     let decks = serde_json::to_vec(&SIDES.map(|s| m.deck(s))).map_err(|_| ARCHIVE)?;
     let seed = m.seed.clone();
     let head = m.head;
-    let steps = tokio::task::spawn_blocking(move || verify(rows, &seed, &decks, head, &id))
+    let steps = tokio::task::spawn_blocking(move || verify(rows, &seed, &decks, head, &id, pool))
         .await
         .map_err(|_| ARCHIVE)??;
     let state = steps.last().ok_or(ARCHIVE)?.game.trusted_game();
     if state.winner.is_some()
-        || m.score["turn"] != state.turn
-        || m.score["corp"] != state.corp.points
-        || m.score["runner"] != state.runner.points
+        || m.score.turn != state.turn
+        || m.score.corp != state.corp.points
+        || m.score.runner != state.runner.points
     {
         return Err(UNSUPPORTED.into());
     }
@@ -243,17 +256,17 @@ async fn transfer(tx: &Transaction<'_>, id: &str) -> Result<()> {
         if let Some(at) = step.at {
             m.last_active_at = Some(at);
         }
-        previous = Some(
-            m.record(
+        let point = m
+            .record(
                 tx,
                 &step.game,
                 step.parent,
                 step.decision,
-                previous.as_ref(),
+                previous.as_ref().map(|(point, slots)| (point, slots)),
                 super::Timing::manual(),
             )
-            .await?,
-        );
+            .await?;
+        previous = Some((point, super::events::Slots::capture(&step.game)));
     }
     Ok(())
 }

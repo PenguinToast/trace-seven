@@ -63,6 +63,7 @@ pub(crate) const fn midseason_replacements<const BASE: i16>() -> Definition {
 }
 
 pub(super) const PUNITIVE_COUNTERSTRIKE: Definition = Definition {
+    ai: &[crate::ai::Hint::TraceDamagePerStolenPoint],
     trace: Some(&Trace::new(
         5,
         Opaque("{0} damage", "X"),

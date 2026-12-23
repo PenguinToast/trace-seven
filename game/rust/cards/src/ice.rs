@@ -37,7 +37,22 @@ pub struct Assignment {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct BypassQuote {
+    pub counters: i16,
+    pub spend: bool,
+    pub remove: bool,
+}
+
+/// Only opt in where declining the prompt has no other effect.
+#[derive(Clone, Copy, Debug)]
+pub enum JointDecline {
+    Plain,
+    Quoted(fn(BypassQuote) -> crate::ability::Text),
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Bypass {
+    pub decline: Option<JointDecline>,
     pub subtypes: &'static [&'static str],
     pub target: BypassTarget,
     pub once: bool,
@@ -179,6 +194,10 @@ pub enum RowCount {
 
 #[derive(Clone, Copy, Debug)]
 pub enum RowLabel {
+    /// A granted arrow retains the template that supplied it, even when
+    /// copied again after the card granting it has left play.
+    GrantedBy(trace7_catalog::PrintId, crate::ability::Text),
+    Borrowed(Template),
     Printed(usize),
     Copied(usize),
     Granted(crate::ability::Text),
@@ -188,6 +207,57 @@ pub enum RowLabel {
 pub struct Row {
     pub label: RowLabel,
     pub instruction: Subroutine,
+}
+
+/// Stable references to the immutable templates, never a live card index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Template {
+    Printed(trace7_catalog::PrintId, u16),
+    Generated(trace7_catalog::PrintId),
+    Granted(trace7_catalog::PrintId),
+}
+
+impl Template {
+    pub fn print(self) -> trace7_catalog::PrintId {
+        match self {
+            Self::Printed(id, _) | Self::Generated(id) | Self::Granted(id) => id,
+        }
+    }
+
+    pub fn lookup(self) -> Option<Row> {
+        let d = crate::definition(self.print())?;
+        Some(match self {
+            Self::Printed(_, i) => Row {
+                label: RowLabel::Copied(i.into()),
+                instruction: *d.ice?.subs.get(usize::from(i))?,
+            },
+            Self::Generated(_) => {
+                let extra = d.ice?.extra?;
+                Row {
+                    label: RowLabel::Granted(extra.label),
+                    instruction: extra.instruction,
+                }
+            }
+            Self::Granted(_) => d.granted?,
+        })
+    }
+
+    pub fn capture(print: trace7_catalog::PrintId, label: RowLabel) -> Option<Self> {
+        Some(match label {
+            RowLabel::Printed(i) | RowLabel::Copied(i) => Self::Printed(print, i.try_into().ok()?),
+            RowLabel::Granted(_) => Self::Generated(print),
+            RowLabel::GrantedBy(from, _) => Self::Granted(from),
+            RowLabel::Borrowed(template) => template,
+        })
+    }
+
+    /// Keep the original template when the physical row has moved or vanished.
+    pub fn borrowed(self) -> Option<Row> {
+        Some(Row {
+            label: RowLabel::Borrowed(self),
+            instruction: self.lookup()?.instruction,
+        })
+    }
 }
 
 impl Ice {
@@ -384,6 +454,7 @@ pub enum Risk {
     Tag,
     DamageOrTag(u8),
     DamageAndSelfTrash(u8),
+    TrashAndSelfTrash,
     SelfTrash,
     CreditsOrTag,
     EndOrTag,
@@ -568,7 +639,7 @@ impl TrashTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pick {
     TrashGrip,
-    RemoveHeap,
+    RemoveHeap { announce: bool },
     Advance,
     TopFromHq,
     ReturnToDeck,
@@ -579,7 +650,7 @@ impl Pick {
     pub fn prompt(self) -> &'static str {
         match self {
             Self::TrashGrip => "Trash a card from the grip",
-            Self::RemoveHeap => "Remove a card in the heap from the game",
+            Self::RemoveHeap { .. } => "Remove a card in the heap from the game",
             Self::Advance => "Place 1 advancement counter",
             Self::TopFromHq => "Top of R&D",
             Self::ReturnToDeck => "Return an HQ card to the top of R&D",

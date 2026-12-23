@@ -2,7 +2,6 @@
 //! all cost reactions and play triggers. Keep X in the queued instruction,
 //! so nested operations and saved prompts don't share a scratch register.
 use super::*;
-use crate::effects::Task;
 
 pub(super) fn pay(g: &mut Game, source: Uid, answer: Option<Action>) -> Result<()> {
     let Some(Action::Select(uid)) = answer else {
@@ -18,27 +17,16 @@ pub(super) fn pay(g: &mut Game, source: Uid, answer: Option<Action>) -> Result<(
         .iter()
         .find(|p| p.uid == uid)
         .ok_or("Missing agenda")?;
-    let value = card.score_points(Corp, g.pool_version).unwrap_or_default();
+    let value = card.score_points(Corp).unwrap_or_default();
     let requirement = g.requirement(card);
-    for task in g.queue.iter_mut().rev() {
-        let Task::Apply {
-            source: copy,
-            effect: Effect::Corp(instruction),
-            ..
-        } = task
-        else {
-            continue;
-        };
-        if *copy == source {
-            match instruction {
-                RemovePublicityForCredits(amount) => *amount = value,
-                AdvanceTimes {
-                    target: None,
-                    count,
-                } => *count = requirement,
-                _ => continue,
-            }
-            break;
+    for effect in g.pending_play(source)? {
+        match effect {
+            Effect::Corp(RemovePublicityForCredits(amount)) => *amount = value,
+            Effect::Corp(AdvanceTimes {
+                target: None,
+                count,
+            }) => *count = requirement,
+            _ => (),
         }
     }
     g.forfeit(uid)
@@ -101,7 +89,7 @@ mod tests {
         card.faceup = true;
         card.agenda = counters;
         let uid = card.uid;
-        g.corp.points += card.score_points(Corp, g.pool_version).unwrap();
+        g.corp.points += card.score_points(Corp).unwrap();
         g.corp.scored.push(card);
         uid
     }

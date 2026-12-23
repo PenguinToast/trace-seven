@@ -283,18 +283,26 @@ pub(super) async fn inspect(
             info["watchKey"] = data.get::<_, Option<String>>(0).ok_or(UNAVAILABLE)?.into();
         }
     }
-    Ok(reply(info))
+    Ok(Update {
+        preview: (!seated && room.game.is_none()).then(|| key.to_owned()),
+        ..reply(info)
+    })
 }
 
 pub async fn lobby(
     db: &(impl GenericClient + Sync),
     identity: &Identity,
     public_origins: &[String],
-) -> Result<Value> {
+    table: Option<&crate::native::audience::Table>,
+) -> Result<(Value, Option<String>)> {
+    use crate::native::audience::Table;
     let mut games = matches::lobby(db, &identity.owner).await?;
     if identity.user.is_none() {
         games.retain(|g| g["room"].is_null());
-        return Ok(json!({"games":games,"rooms":[],"publicOrigins":public_origins}));
+        return Ok((
+            json!({"games":games,"rooms":[],"publicOrigins":public_origins}),
+            None,
+        ));
     }
     let mut rooms = Vec::new();
     let rows = db.query(
@@ -312,12 +320,25 @@ pub async fn lobby(
         }
         rooms.push(room);
     }
+    // Resolve the member's address from the same checked directory read.
+    // A masked invitation or public listing can never act as a seat.
+    let address = table.and_then(|table| {
+        rooms
+            .iter()
+            .filter(|room| room.side(&identity.owner).is_some())
+            .find_map(|room| match (table, &room.game) {
+                (Table::Room(_), None) if Table::room(&room.id) == *table => Some(room.id.clone()),
+                (Table::Game(id), Some(game)) if id == game => Some(game.clone()),
+                _ => None,
+            })
+    });
     let profiles = refresh(db, &mut rooms).await?;
     let directory: Vec<_> = rooms
         .iter()
         .map(|room| room.info(&identity.owner, None, &profiles))
         .collect();
-    Ok(
+    Ok((
         json!({"games":games,"rooms":directory,"rewards":rewards(db,&identity.owner).await?,"publicOrigins":public_origins}),
-    )
+        address,
+    ))
 }

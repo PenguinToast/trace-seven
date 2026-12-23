@@ -1,6 +1,4 @@
 import type { Option } from './api.ts'
-import { nativeActions } from './native.ts'
-import { nativeShortcut } from './nativeActions.ts'
 import { clicks, counter } from './logMessages.ts'
 import type { CounterCost, DamageType } from '../types.ts'
 import { creditMessage, joinMessages, labeled, msg, named, opaque, type Message } from './messages.ts'
@@ -155,7 +153,6 @@ function withPayment(terms: AbilityTerms, clicks: number, payment?: Message): Ac
 // A complete price authorizes a deliberate tap, never a repeat. Explicit
 // printed shortcuts carry their own limits and mode-specific behavior.
 export function boardShortcut(o: Option, count: number, granted: boolean, shared: boolean, printed: boolean) {
-  if (nativeActions) return nativeShortcut(o, count, granted, shared, printed)
   if (granted || shared) return
   if (printed) return 'printed'
   if (o.terms?.boardPrice && o.kind === 'ability' && count === 1 && !o.playWarning &&

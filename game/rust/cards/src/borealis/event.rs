@@ -3,6 +3,13 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "spark_of_inspiration",
+        &Definition {
+            play: &[Effect::Runner(crate::RunnerEffect::ReserveToProgram(10))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "deep_dive",
         &Definition {
             requires: &[Condition::AllCentrals],
@@ -140,6 +147,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "steelskin_scarring",
         &Definition {
+            modifiers: &[crate::Modifier::GripTrashReward { gain: 0, draw: 2 }],
             play: &[Effect::Draw(3)],
             triggers: &[on(
                 Event::GripOrDeckTrash,

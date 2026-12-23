@@ -1,8 +1,9 @@
 //! A cue selects a legal option from the current acting seat's view. It
 //! never retains a capability, a copy handle, or a position in a menu.
 use super::super::{Side, board};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use trace7_live::manual::observation::{Card, Observation, Offer, Row};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -29,14 +30,14 @@ pub(super) struct Step {
     feedback: Option<Value>,
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 enum Actor {
     Learner,
     Opponent,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Selector {
     kind: Option<String>,
@@ -51,28 +52,29 @@ struct Selector {
     pick_purpose: Option<String>,
 }
 
+fn print(card: &Card) -> Option<&'static str> {
+    card.id.map(|id| id.name())
+}
+
 impl Selector {
-    fn matches(&self, v: &Value, a: &Value) -> bool {
-        let eq = |expected: &Option<String>, actual: &Value| {
-            expected.as_ref().is_none_or(|s| actual == s)
+    fn matches(&self, v: &Observation, a: &Offer) -> bool {
+        let eq = |expected: &Option<String>, actual: Option<&str>| {
+            expected.as_deref().is_none_or(|s| actual == Some(s))
         };
-        eq(&self.kind, &a["kind"])
-            && eq(&self.id, &a["id"])
-            && eq(&self.server, &a["server"])
-            && eq(&self.focus, &v["focus"]["id"])
-            && eq(&self.phase, &v["phase"])
-            && eq(&self.run_server, &v["run"]["server"])
-            && eq(&self.mode, &a["mode"])
-            && eq(&self.pick_purpose, &a["pickPurpose"])
-            && self.answer.is_none_or(|yes| a["answer"] == yes)
-            && self
-                .access
-                .as_ref()
-                .is_none_or(|intent| a["access"] == *intent && a["accessSource"].is_null())
+        eq(&self.kind, Some(a.kind))
+            && eq(&self.id, a.id.map(|i| i.name()))
+            && eq(&self.server, a.server.as_deref())
+            && eq(&self.focus, v.focus.as_ref().and_then(print))
+            && eq(&self.phase, Some(v.phase))
+            && eq(&self.run_server, v.run.as_ref().map(|r| r.server.as_str()))
+            && eq(&self.mode, a.mode.as_deref())
+            && eq(&self.pick_purpose, a.pick_purpose)
+            && self.answer.is_none_or(|yes| a.answer == Some(yes))
+            && (self.access.is_none() || (!a.access_source && eq(&self.access, a.access)))
     }
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Alternative {
     Credit,
@@ -106,46 +108,49 @@ struct Note {
     text: String,
 }
 
-fn archive_subs(v: &Value) -> Option<&[Value]> {
-    let server = v["servers"]
-        .as_array()?
-        .iter()
-        .find(|s| s["id"] == "archives")?;
-    let ice = server["ice"]
-        .as_array()?
-        .iter()
-        .find(|card| card["uid"] == v["run"]["ice"])?;
-    ice["subs"].as_array().map(Vec::as_slice)
+fn archive_subs(v: &Observation) -> Option<&[Row]> {
+    let run = v.run.as_ref().filter(|r| r.server == "archives")?;
+    Some(&run.ice.as_ref()?.subs)
 }
 
 impl Note {
-    fn applies(&self, v: &Value) -> bool {
-        let clicks = &v["runner"]["clicks"];
+    fn applies(&self, v: &Observation) -> bool {
+        let clicks = v.runner.clicks;
         match self.when {
-            When::NoAdvance => !v["servers"].as_array().into_iter().flatten().any(|site| {
-                site["root"].as_array().into_iter().flatten().any(|face| {
-                    face["id"] == "offworld_office"
-                        && face["counters"]["advancement"].as_u64().unwrap_or(0) > 0
-                })
+            When::NoAdvance => !v.servers.iter().flat_map(|s| &s.root).any(|face| {
+                print(face) == Some("offworld_office") && face.counters.advancement > 0
             }),
             When::LastClick => clicks == 1,
-            When::Retry => v["run"].is_null(),
-            When::NoClicks => !v["run"].is_null() && clicks == 0,
-            When::Partial => {
-                archive_subs(v).is_some_and(|rows| rows.iter().any(|r| r["broken"] == true))
-            }
+            When::Retry => v.run.is_none(),
+            When::NoClicks => v.run.is_some() && clicks == 0,
+            When::Partial => archive_subs(v).is_some_and(|rows| rows.iter().any(|r| r.broken)),
             When::Both | When::Damage | When::Credit => {
                 let Some([damage, credit, ..]) = archive_subs(v) else {
                     return false;
                 };
-                (damage["fired"] == true) == !matches!(self.when, When::Credit)
-                    && (credit["fired"] == true) == !matches!(self.when, When::Damage)
+                damage.fired != matches!(self.when, When::Credit)
+                    && credit.fired != matches!(self.when, When::Damage)
             }
         }
     }
 }
 
 impl Step {
+    /// Only authored controls are part of a saved exercise's identity.
+    /// A translation or wording change must leave the walkthrough usable.
+    pub fn contract(&self) -> impl Serialize + '_ {
+        (
+            &self.actor,
+            &self.pick,
+            self.prelude,
+            &self.reveal,
+            &self.allow,
+            &self.repeat_on,
+            &self.keep,
+            self.practice,
+        )
+    }
+
     pub fn side(&self, learner: Side) -> Side {
         if self.actor == Actor::Learner {
             learner
@@ -154,37 +159,55 @@ impl Step {
         }
     }
 
-    pub fn target(&self, v: &Value) -> Option<usize> {
-        if v["decision"] != v["side"] || !v["winner"].is_null() {
-            return None;
-        }
-        v["actions"].as_array()?.iter().position(|a| {
-            if self.allow == Some(Alternative::RetryArchives) && v["run"].is_null() {
-                a["kind"] == "run" && a["server"] == "archives"
+    pub fn target(&self, v: &Observation) -> Option<usize> {
+        v.offers.iter().position(|a| {
+            if self.allow == Some(Alternative::RetryArchives) && v.run.is_none() {
+                a.kind == "run" && a.server.as_deref() == Some("archives")
             } else {
                 self.pick.matches(v, a)
             }
         })
     }
 
-    pub fn accepts(&self, v: &Value, a: &Value) -> bool {
-        let clicks = v["runner"]["clicks"].as_u64().unwrap_or(0);
+    pub fn accepts(&self, v: &Observation, a: &Offer) -> bool {
+        let clicks = v.runner.clicks;
+        let id = a.id.map(|id| id.name());
         self.allow.as_ref().is_some_and(|alt| match alt {
-            Alternative::Credit => a["kind"] == "credit",
-            Alternative::ExtraCredit => a["kind"] == "credit" && clicks > 1,
-            Alternative::RetryArchives => a["kind"] == "continue" && clicks > 0,
+            Alternative::Credit => a.kind == "credit",
+            Alternative::ExtraCredit => a.kind == "credit" && clicks > 1,
+            Alternative::RetryArchives => a.kind == "continue" && clicks > 0,
             Alternative::PartialBreak => {
-                a["kind"] == "continue" || (a["id"] == "carmen" && !a["breakQuote"].is_null())
+                a.kind == "continue" || (id == Some("carmen") && a.break_quote)
             }
-            Alternative::UseConduit => a["kind"] == "ability" && a["id"] == "conduit",
-            Alternative::Decline => a["answer"] == false,
-            Alternative::Draw => a["mode"] == "draw",
-            Alternative::Damage => a["kind"] == "play" && a["id"] == "end_of_the_line",
+            Alternative::UseConduit => a.kind == "ability" && id == Some("conduit"),
+            Alternative::Decline => a.answer == Some(false),
+            Alternative::Draw => a.mode.as_deref() == Some("draw"),
+            Alternative::Damage => a.kind == "play" && id == Some("end_of_the_line"),
         })
     }
 
-    pub fn instruction(&self, v: &Value, steps: &[Self], pos: usize) -> Option<Value> {
-        let index = self.target(v)?;
+    pub fn instruction(
+        &self,
+        v: &Observation,
+        visible: impl Iterator<Item = (usize, String)>,
+        steps: &[Self],
+        pos: usize,
+    ) -> Option<Value> {
+        // The learner may see only a subset of the engine's legal choices.
+        // Each signed key is paired with the offer that produced it.
+        let target = self.target(v)?;
+        let mut primary = None;
+        let mut alternatives = Vec::new();
+        for (i, key) in visible {
+            let offer = v.offers.get(i)?;
+            if self.accepts(v, offer) {
+                alternatives.push(key.clone());
+            }
+            if i == target {
+                primary = Some(key);
+            }
+        }
+        let primary = primary?;
         let note = self.notes.iter().find(|n| n.applies(v));
         let title = note
             .and_then(|n| n.title.as_ref())
@@ -195,19 +218,14 @@ impl Step {
                 .filter(|s| s.actor == Actor::Learner && (self.prelude || !s.prelude))
                 .count()
         };
-        let mut out = json!({"key":v["actions"][index]["key"],"title":title,"text":text,"practice":self.practice,
+        let mut out = json!({"key":primary,"title":title,"text":text,"practice":self.practice,
             "feedback":self.feedback,"topic":self.topic,"reading":self.reading,
             "number":count(&steps[..=pos]),"total":count(steps)});
         if !self.keep.is_empty() {
             out["keep"] = json!(self.keep);
         }
         if self.allow.is_some() {
-            out["alternatives"] = v["actions"]
-                .as_array()?
-                .iter()
-                .filter(|a| self.accepts(v, a))
-                .map(|a| a["key"].clone())
-                .collect();
+            out["alternatives"] = json!(alternatives);
         }
         board::omit_nulls(&mut out);
         Some(out)

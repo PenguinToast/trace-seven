@@ -10,6 +10,15 @@ const HIT: u8 = 4;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "mutually_assured_destruction",
+        &Definition {
+            play: &[Effect::Corp(CorpEffect::Batch(
+                crate::orders::Batch::TrashForTags,
+            ))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "big_deal",
         &Definition {
             play: &[order(Orders::PlaceOn {
@@ -50,7 +59,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "backroom_machinations",
         &Definition {
-            requires: &[Condition::RunnerTagged],
+            pay_requires: &[Condition::RemovableTag],
             pay_extra: &[Effect::RemoveTags(1)],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
@@ -106,12 +115,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 damage: HIT,
                 spend: TAG_COST,
             }],
-            requires: &[Condition::RunnerTagged],
+            pay_requires: &[Condition::RemovableTag],
+            pay_extra: &[Effect::RemoveTags(TAG_COST)],
             triggers: &[when(Event::Played, |_| {
-                Decision::Apply(|game| {
-                    game.remove_tags(TAG_COST)?;
-                    game.damage(HIT.into(), Damage::Meat)
-                })
+                Decision::Apply(|game| game.damage(HIT.into(), Damage::Meat))
             })],
             ..Definition::EMPTY
         },

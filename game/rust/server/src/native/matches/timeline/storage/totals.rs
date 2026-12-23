@@ -72,14 +72,14 @@ impl Totals {
         for entry in activity.events {
             match entry.fact {
                 Occurrence::Turn { turn: n, .. } => turn = n,
-                Occurrence::Draw { side, count }
+                Occurrence::Draw { side, cards }
                     if turn > 0
                         && !matches!(
                             entry.origin.cause,
                             Cause::Rule(Rule::Mulligan | Rule::Setup)
                         ) =>
                 {
-                    self.seats[side as usize].draws += count
+                    self.seats[side as usize].draws += cards.len() as u64
                 }
                 Occurrence::Credits(t) if t.is_payment() => {
                     let paid = u64::from(t.delta.unsigned_abs());
@@ -94,10 +94,12 @@ impl Totals {
                 Occurrence::Scored { card, side, .. } if card.print.card().points.is_some() => {
                     self.seats[side as usize].agendas += 1
                 }
-                Occurrence::Installed(card) => {
+                Occurrence::Installed { card, .. } => {
                     self.seats[card.print.card().side as usize].installs += 1
                 }
-                Occurrence::Played(card) => self.seats[card.print.card().side as usize].plays += 1,
+                Occurrence::Played { card, .. } => {
+                    self.seats[card.print.card().side as usize].plays += 1
+                }
                 Occurrence::Broken { indices, .. } => self.broken += indices.len(),
                 Occurrence::Fired { .. } => self.fired += 1,
                 _ => (),

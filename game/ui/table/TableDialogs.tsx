@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import { ArchivesExit } from '../cards/ArchivesExit.ts'
 import { cardLabel, title as originalTitle } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
@@ -230,9 +231,10 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const result = receipts?.findLast(r => r.award || r.blockedSteal)
   // A host search can ask for a second, different title in the same grid.
   const hostSearch = picks && picks.items.every(({ a }) => a.pickPurpose === 'host' && a.pickByTitle)
+  const prompt = decisionPrompt(v)
   const pickerKey = v.pickSteps ? 'steps/' + b.id
     : v.archivesQuote ? 'archives/' + controls.board.timeline
-    : hostSearch ? [b.id, b.branch, 'host', v.prompt].join('/') : decisionId
+    : hostSearch ? [b.id, b.branch, 'host', JSON.stringify(prompt)].join('/') : decisionId
   const { signature } = controls.decision
   const focus = popup === 'readCard' ? controls.board.reading
     : popup === 'offerCard' ? picks?.items[0]?.face : controls.decision.focus
@@ -295,7 +297,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
               read={detail => inspect({ ...zone, detail })} />
           ) : eligible?.size ? (
             <>
-              <p>{v.prompt ? richText(v.promptMessage ? translate(v.promptMessage) : v.prompt) : t('Available cards')}</p>
+              <p>{prompt ? richText(translate(prompt)) : t('Available cards')}</p>
               <div className="pile eligible">{[...eligible].map(card)}</div>
               {v[zone.discard!].discard.length > eligible.size && (
                 <>

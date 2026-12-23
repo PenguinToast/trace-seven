@@ -7,22 +7,24 @@ use crate::{
     wire::{self, Budget, MAX_SAFE, NAMES},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::rc::Rc;
 
-#[derive(Serialize, Deserialize)]
-pub struct Header<'a> {
-    pub base: Option<u32>,
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
+struct Header<'a> {
+    base: Option<u32>,
     #[serde(borrow)]
-    pub build: Option<&'a str>,
-    pub offer: Option<[u8; 16]>,
-    pub reversible: bool,
-    pub hash: [u8; 32],
-    pub has_caption: bool,
+    build: Option<&'a str>,
+    offer: Option<[u8; 16]>,
+    reversible: bool,
+    hash: [u8; 32],
+    has_caption: bool,
 }
 
-#[derive(Serialize, Deserialize)]
-pub enum Value<'a> {
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
+enum Value<'a> {
     Null,
     False,
     True,
@@ -33,19 +35,15 @@ pub enum Value<'a> {
     Object(u32),
 }
 
-#[derive(Serialize, Deserialize)]
-pub enum Patch {
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
+enum Patch {
     Same,
     Delete,
     Replace,
     // A fixed little-endian count lets the writer backfill after diffing.
     Fields([u8; 2]),
     Splice { at: i32, remove: u32, insert: u32 },
-}
-
-/// Append one infallible wire token, retaining the writer's allocation.
-pub fn append<T: Serialize + ?Sized>(out: &mut Vec<u8>, item: &T) {
-    *out = postcard::to_extend(item, std::mem::take(out)).expect("archive wire token");
 }
 
 /// Rebuild the logical v3 envelope for the existing delta and hash checks.
@@ -203,6 +201,10 @@ mod tests {
         wire::{MAX_DEPTH, MAX_ROW},
     };
     use serde_json::json;
+
+    fn append<T: serde::Serialize + ?Sized>(out: &mut Vec<u8>, item: &T) {
+        *out = postcard::to_extend(item, std::mem::take(out)).unwrap();
+    }
 
     fn header() -> Header<'static> {
         Header {

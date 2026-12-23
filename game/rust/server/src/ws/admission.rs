@@ -63,7 +63,7 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
 pub(super) enum Full {
     Queue,
     Archive,
-    Worker,
+    Service,
 }
 
 struct Ticket {
@@ -99,9 +99,9 @@ impl Pending {
         if behind_archive && self.behind >= 64 {
             return Err(Full::Archive);
         }
-        // Commit the reservation only if the worker can acknowledge it.
+        // Commit the reservation only if the game service accepted it.
         if !send() {
-            return Err(Full::Worker);
+            return Err(Full::Service);
         }
         self.queues.entry(id).or_default().push_back(Ticket {
             archive,
@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn pipelined_live_work_reserves_archive_capacity_until_completion() {
         let mut p = Pending::default();
-        assert_eq!(p.submit(33, true, || false), Err(Full::Worker));
+        assert_eq!(p.submit(33, true, || false), Err(Full::Service));
         assert!(!p.contains(33));
         for id in 1..=32 {
             p.submit(id, true, || true).unwrap();

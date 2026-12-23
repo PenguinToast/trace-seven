@@ -1,6 +1,6 @@
 //! Printed interrupts. Re-evaluate against current resources after each
 //! response, including when a game resumes in the middle of a damage batch.
-use crate::behavior::Damage;
+use crate::{Effect, behavior::Damage};
 
 pub type Rule = fn(Facts) -> Option<Offer>;
 #[derive(Clone, Copy)]
@@ -26,8 +26,8 @@ pub enum Cost {
     Power,
     TrashAndMill,
     TrashAndGrip,
-    TrashAndReset,
     TrashInstalled,
+    TrashProgram,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,20 +43,34 @@ pub struct Offer {
     pub limit: usize,
     pub cost: Cost,
     pub choice: Choice,
+    /// Printed consequences resolve after the payment and its reactions.
+    pub effects: &'static [Effect],
+    pub detail: Option<&'static str>,
 }
 impl Offer {
-    pub fn amount(limit: usize, cost: Cost) -> Self {
+    pub fn new(limit: usize, cost: Cost, choice: Choice) -> Self {
         Self {
             limit,
             cost,
-            choice: Choice::Amount,
+            choice,
+            effects: &[],
+            detail: None,
         }
     }
+    pub fn automatic(limit: usize) -> Self {
+        Self::new(limit, Cost::Free, Choice::Automatic)
+    }
+    pub fn amount(limit: usize, cost: Cost) -> Self {
+        Self::new(limit, cost, Choice::Amount)
+    }
     pub fn confirm(limit: usize, cost: Cost) -> Self {
+        Self::new(limit, cost, Choice::Confirm)
+    }
+    pub fn then(self, detail: &'static str, effects: &'static [Effect]) -> Self {
         Self {
-            limit,
-            cost,
-            choice: Choice::Confirm,
+            detail: Some(detail),
+            effects,
+            ..self
         }
     }
 }

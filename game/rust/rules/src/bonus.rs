@@ -17,6 +17,7 @@ pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses:
     match amount {
         Balance::Fixed(n) => n,
         Balance::Virus => game.viruses(source),
+        Balance::PerRunnerPoints(points) => game.runner.points.max(0) / i16::from(points.get()),
         Balance::RunnerLink => crate::runner::link(game),
         Balance::Remotes => game.servers.len().saturating_sub(3) as i16,
         Balance::IceProtecting(site) => game
@@ -28,7 +29,7 @@ pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses:
 }
 
 impl Game {
-    pub(crate) fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
+    pub fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
         std::iter::once(&self.runner.identity)
             .filter(|p| !self.suppressed(p.uid))
             .chain(
@@ -48,8 +49,23 @@ impl Game {
                         credits: self.runner.credits,
                     })
                 });
+                if let Some((types, amount)) = d.program_host.and_then(|r| r.hand_bonus)
+                    && types.iter().all(|kind| {
+                        self.rig.iter().any(|q| {
+                            q.faceup && q.host == Some(p.uid) && q.id.card().has_subtype(kind)
+                        })
+                    })
+                {
+                    changes.hand += amount;
+                }
                 for m in d.modifiers {
                     match *m {
+                        Modifier::FirstActionRunTrashDiscount(n)
+                            if self.runner_state.first_action_open
+                                && self.run.as_ref().is_some_and(|run| !run.off_run()) =>
+                        {
+                            changes.trash_cost -= n
+                        }
                         Modifier::Memory(n) => changes.memory += n,
                         Modifier::MaxHand(n) => changes.hand += n,
                         Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
@@ -89,10 +105,10 @@ impl Game {
             )
     }
 
-    pub(crate) fn corp_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
+    pub fn corp_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
         self.corp_sources()
             .filter_map(|p| {
-                let hand = definition(p.id)?
+                let hand = definition(self.ability_print(p))?
                     .modifiers
                     .iter()
                     .filter_map(|m| match m {
@@ -120,7 +136,7 @@ impl Game {
             )
     }
 
-    pub(crate) fn runner_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
+    pub fn runner_hand_sources(&self) -> impl Iterator<Item = (&Piece, i16)> {
         self.runner_sources(self.runner.hand.len())
             .map(|(p, b)| (p, b.hand))
             .chain(self.corp_sources().filter_map(|p| {
@@ -142,7 +158,7 @@ impl Game {
         self.runner_sources(self.runner.hand.len()).map(|(_, b)| b)
     }
 
-    pub(crate) fn trash_cost(&self, target: &Piece) -> Option<i16> {
+    pub fn trash_cost(&self, target: &Piece) -> Option<i16> {
         let mut printed = target.id.card().trash?;
         if target.id.card().kind == crate::Kind::Asset
             && let Some(run) = &self.run

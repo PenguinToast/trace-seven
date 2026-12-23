@@ -5,14 +5,17 @@ use serde::{Deserialize, Serialize};
 use trace7_cards::Modifier;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(crate) struct Active {
+pub struct Active {
     owner: Side,
-    pub(crate) source: Uid,
+    pub source: Uid,
+    /// Copy rules, never the physical title, owner, counters or identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copied: Option<crate::PrintId>,
     remove_on_expiry: bool,
 }
 
 impl Game {
-    pub(crate) fn current(&self, owner: Side) -> Option<&Piece> {
+    pub fn current(&self, owner: Side) -> Option<&Piece> {
         let active = self.current.filter(|c| c.owner == owner)?;
         self.player(owner)
             .resolving
@@ -24,20 +27,31 @@ impl Game {
         self.current.and_then(|c| self.current(c.owner)).into_iter()
     }
 
-    pub(crate) fn identity_suppressor(&self, seat: Side) -> Option<&Piece> {
-        self.current(seat.other()).filter(|p| {
-            definition(p.id)
-                .is_some_and(|rule| rule.modifiers.contains(&Modifier::BlankOpponentIdentity))
-        })
+    pub fn identity_suppressor(&self, seat: Side) -> Option<&Piece> {
+        self.runner
+            .resolving
+            .iter()
+            .find(|p| {
+                definition(p.id).is_some_and(|d| {
+                    d.modifiers
+                        .contains(&Modifier::BlankIdentitiesWhileResolving)
+                })
+            })
+            .or_else(|| {
+                self.current(seat.other()).filter(|p| {
+                    definition(p.id).is_some_and(|rule| {
+                        rule.modifiers.contains(&Modifier::BlankOpponentIdentity)
+                    })
+                })
+            })
     }
 
-    pub(crate) fn current_suppresses(&self, uid: Uid) -> bool {
-        let Some(active) = self.current else {
-            return false;
-        };
-        let seat = active.owner.other();
-        if self.player(seat).identity.uid == uid {
-            return self.identity_suppressor(seat).is_some();
+    pub fn current_suppresses(&self, uid: Uid) -> bool {
+        if self.corp.identity.uid == uid {
+            return self.identity_suppressor(Side::Corp).is_some();
+        }
+        if self.runner.identity.uid == uid {
+            return self.identity_suppressor(Side::Runner).is_some();
         }
         self.current_modifiers()
             .any(|m| m == Modifier::BlankUniqueNonRegion)
@@ -49,9 +63,39 @@ impl Game {
             })
     }
 
+    pub(crate) fn copy_scored_text(&mut self, source: Uid, target: Uid) -> Result<()> {
+        let print = self
+            .runner
+            .scored
+            .iter()
+            .find(|p| p.uid == target)
+            .ok_or("Missing scored card")?
+            .id;
+        let current = self
+            .current
+            .as_mut()
+            .filter(|c| c.owner == Side::Corp && c.source == source)
+            .ok_or("Missing Current")?;
+        current.copied = Some(print);
+        Ok(())
+    }
+
+    #[inline]
+    pub fn ability_print(&self, p: &Piece) -> crate::PrintId {
+        self.current
+            .filter(|c| c.source == p.uid)
+            .and_then(|c| c.copied)
+            .unwrap_or(p.id)
+    }
+
+    pub fn copied_agenda(&self) -> Option<&Piece> {
+        self.current?.copied?;
+        self.current(Side::Corp)
+    }
+
     pub(crate) fn current_modifiers(&self) -> impl Iterator<Item = Modifier> + '_ {
         self.currents()
-            .filter_map(|p| definition(p.id))
+            .filter_map(|p| definition(self.ability_print(p)))
             .flat_map(|d| d.modifiers)
             .copied()
     }
@@ -61,6 +105,19 @@ impl Game {
             Modifier::ExtraBadPublicity(extra) => n.saturating_add(extra),
             _ => n,
         })
+    }
+
+    pub(crate) fn named_runner_card(&mut self, uid: Uid) -> Result<()> {
+        let Some(source) = self.current(Side::Corp).map(|p| p.uid) else {
+            return Ok(());
+        };
+        if let Some(p) = self.piece(uid)
+            && p.faceup
+            && self.named_cards.contains(&(source, p.id))
+        {
+            self.trigger_on(source, Event::MatchingRunnerCard, Some(uid))?;
+        }
+        Ok(())
     }
 
     pub(crate) fn trigger_current(&mut self, owner: Side, event: Event) -> Result<()> {
@@ -128,6 +185,7 @@ impl Game {
             owner,
             source,
             remove_on_expiry,
+            copied: None,
         });
         Ok(())
     }
@@ -169,6 +227,60 @@ mod tests {
         g.play_card(card).unwrap();
         g.settle().unwrap();
         uid
+    }
+
+    #[test]
+    fn a_zero_credit_rez_still_trashes_a_card_but_a_free_rez_waives_the_tax() {
+        let mut g = table();
+        play(&mut g, "hacktivist_meeting");
+        let first = install(&mut g, "pad_campaign");
+        let second = install(&mut g, "ice_wall");
+        for uid in [first, second] {
+            g.piece_mut(uid).unwrap().rezzed = false;
+        }
+        let before = g.corp.hand.len();
+        g.begin_rez(first, 0).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.corp.hand.len(), before - 1);
+        assert!(g.piece(first).unwrap().rezzed);
+        g.begin_rez(second, 0).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.corp.hand.len(), before - 1);
+        let third = install(&mut g, "pad_campaign");
+        g.piece_mut(third).unwrap().rezzed = false;
+        g.corp.hand.clear();
+        assert!(g.rez_minimum(id("pad_campaign").unwrap(), 0).is_err());
+        g.rez(third, 0).unwrap();
+        assert!(g.piece(third).unwrap().rezzed);
+    }
+
+    #[test]
+    fn a_current_copies_the_selected_text_until_it_leaves_play() {
+        let mut g = table();
+        let mut card = g.corp.hand.pop().unwrap();
+        let uid = card.uid;
+        card.id = id("mandatory_upgrades").unwrap();
+        card.faceup = true;
+        g.runner.scored.push(card);
+        let current = play(&mut g, "media_blitz");
+        g.apply(Action::Select(uid)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.corp_clicks(), 4);
+        assert_eq!(g.piece(current).unwrap().id, id("media_blitz").unwrap());
+        for side in [Runner, Corp] {
+            assert_eq!(
+                view(&g, side, &[])["choices"][0]["valueMessage"]["args"]["0"],
+                "Mandatory Upgrades"
+            );
+        }
+        g.expire_current(Corp).unwrap();
+        assert_eq!(g.corp_clicks(), 3);
+        assert!(
+            g.corp
+                .discard
+                .iter()
+                .any(|p| p.uid == current && p.id == id("media_blitz").unwrap())
+        );
     }
 
     #[test]

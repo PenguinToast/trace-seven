@@ -3,10 +3,35 @@ use crate::behavior::{
 };
 use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
+use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit, Count, Menu, Progress};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "prana_condenser",
+        &Definition {
+            timing: Timing {
+                before_encounter: true,
+                smart_rez: Some(|w| w.name == "encounter-ice" && w.runner.faces_net_damage()),
+                ..Timing::DEFAULT
+            },
+            triggers: &[on(
+                Event::BeforeNetDamage,
+                selection(Selection::PreventNetForCredits(3)),
+            )],
+            abilities: &[crate::ability::cash_out(
+                Cost::ClickAndTrash(2),
+                |p| Effect::Damage(Damage::Net, p.power.clamp(0, 255) as u8),
+                |p| Offer {
+                    cost: Some(Key("Trash this card")),
+                    badge: Badge::Verb(Key("Trash")),
+                    ..Offer::new(Number("Deal {0} net damage", p.power.into()))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "vaporframe_fabricator",
         &Definition {
@@ -73,10 +98,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                     many: "Choose up to 3 different effects",
                 },
                 rows: &[
-                    ("draw", Benefit::Draw(1)),
-                    ("gain", Benefit::Credits(1)),
-                    ("advance", Benefit::AdvanceIce("Place 1 advancement on ice")),
-                    ("return", Benefit::ReturnSource),
+                    (ModeId::Draw, Benefit::Draw(1)),
+                    (ModeId::Gain, Benefit::Credits(1)),
+                    (
+                        ModeId::Advance,
+                        Benefit::AdvanceIce("Place 1 advancement on ice"),
+                    ),
+                    (ModeId::Return, Benefit::ReturnSource),
                 ],
                 install: None,
             })),
@@ -205,7 +233,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cerebral_overwriter",
         &Definition {
+            ai: &[crate::ai::Hint::AccessDamage {
+                cost: 3,
+                base: 0,
+                per_advance: 1,
+                installed_only: true,
+            }],
             advanceable: true,
+            timing: Timing::ADVANCED_AMBUSH,
             triggers: &[when(Event::AccessedInstalled, overwriter)],
             ..Definition::EMPTY
         },
@@ -240,10 +275,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
 ];
 
-fn overwriter(source: &Context) -> Decision {
-    if source.advancement == 0 && source.skip_ineffective {
-        return Decision::Done;
-    }
+fn overwriter(_: &Context) -> Decision {
     paid_trigger(Side::Corp, 3, |game| {
         game.damage(game.context().advancement, Damage::Core)
     })

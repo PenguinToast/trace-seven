@@ -81,15 +81,19 @@ impl Match {
         let shares: Vec<_> = SIDES
             .into_iter()
             .filter(|&s| {
-                self.seats[s.name()]["account"] == true
-                    && rows.iter().any(|r| r.get::<_, &str>(0) == self.owner(s))
+                self.seats[s].account && rows.iter().any(|r| r.get::<_, &str>(0) == self.owner(s))
             })
             .collect();
-        if let [side] = shares.as_slice() {
-            self.settings
-                .insert("grantedView".into(), side.name().into());
-        }
-        self.settings.insert("shares".into(), json!(shares));
+        self.granted_view = match shares.as_slice() {
+            [side] => Some(*side),
+            _ => None,
+        };
+        self.shares = super::Votes::try_from(
+            shares
+                .into_iter()
+                .map(super::lifecycle::room_side)
+                .collect::<Vec<_>>(),
+        )?;
         Ok(())
     }
 
@@ -118,6 +122,10 @@ impl Match {
         let Some(row) = tx.query_opt(&sql, &[&id, &owner]).await.map_err(database)? else {
             return Ok(None);
         };
+        Self::owned(&row, id, owner).map(Some)
+    }
+
+    pub(super) fn owned(row: &tokio_postgres::Row, id: &str, owner: &str) -> Result<Self> {
         let Json(mut m): Json<Self> = row.try_get(0).map_err(database)?;
         m.close_vote(now());
         if m.id != id {
@@ -125,22 +133,21 @@ impl Match {
         }
         m.seat(owner)?;
         m.check_recording()?;
-        Ok(Some(m))
+        Ok(m)
     }
 
     // A finished result remains visible in matchHistory after recording
     // access expires. Only report that distinction to an authorized seat.
     pub(super) fn check_recording(&self) -> Result<()> {
         let time = now();
+        if self.open_expired(time) && self.guest_expires_at.is_none_or(|end| end > time) {
+            return Err("This unfinished match expired. Start a new match to play again.".into());
+        }
         if !self.active(time) {
             return Err(UNAVAILABLE.into());
         }
         if self.winner.is_some() {
-            playback::check_deadline(
-                self.option("replayExpired") == true,
-                self.option("replayExpiresAt").as_u64(),
-                time,
-            )?;
+            playback::check_deadline(self.replay_expired, self.replay_expires_at, time)?;
         }
         Ok(())
     }
@@ -330,7 +337,7 @@ async fn retained_result_cannot_reopen_an_expired_recording() {
         for id in ["deadline", "pruned"] {
             let mut data = json!({"id":id,"seed":"private","title":"Finished","at":1,
                 "revision":3,"branch":0,"head":3,"score":{},"winner":"runner",
-                "seats":{"runner":{"owner":"seat"},"corp":{"owner":"AI"}}});
+                "seats":{"runner":{"owner":"seat","account":true,"name":"Player"},"corp":{"owner":"AI","name":"AI","account":false}}});
             if id == "deadline" {
                 data["replayExpiresAt"] = json!(1);
             } else {

@@ -172,6 +172,12 @@ test('Adjacent removals keep their own projected source, including anonymous and
     { ...removal, id: undefined, cause: first },
   ], view)
   assert.deepEqual(groups.map(g => [g.source, g.ids.length]), [[first, 1], [next, 1], [undefined, 2]])
+  const batch = publicPileBatches([
+    { ...removal, eventId: 'removal_first_id', cause: { ...first, playEvent: 'earlier_play_id' } },
+    { ...removal, eventId: 'removal_second_id', cause: { ...first, playEvent: 'earlier_play_id' } },
+    { ...removal, eventId: 'removal_third_id', cause: { ...first, playEvent: 'later_play_id_1' } },
+  ], view)
+  assert.deepEqual(batch.map(g => g.ids.length), [2, 1])
 })
 
 test('Ashen Epilogue shows the five public removals while the draw stays private', () => {

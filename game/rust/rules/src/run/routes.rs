@@ -77,10 +77,10 @@ fn approach_server(g: &mut Game) -> Result<()> {
     let identity = &g.corp.identity;
     let reaction = g
         .matches_trigger(identity, Event::ServerReached)
-        .then_some(Trigger {
-            uid: identity.uid,
-            event: RunEvent::Emit(Event::ServerReached),
-        });
+        .then_some(Trigger::new(
+            identity.uid,
+            RunEvent::Emit(Event::ServerReached),
+        ));
     let first = !active(g)?.approached_servers.contains(&site.id);
     let arrivals = site.root.iter().filter(|p| p.rezzed).filter_map(|p| {
         let event = if first && g.matches_trigger(p, Event::FirstApproachHere) {
@@ -90,10 +90,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
         } else {
             return None;
         };
-        Some(Trigger {
-            uid: p.uid,
-            event: RunEvent::Emit(event),
-        })
+        Some(Trigger::new(p.uid, RunEvent::Emit(event)))
     });
     let interceptors = g
         .servers
@@ -104,15 +101,9 @@ fn approach_server(g: &mut Game) -> Result<()> {
                 && g.matches_trigger(ice, Event::ServerReached)
                 && g.discounted_rez_cost(ice, 0).is_some()
         })
-        .map(|ice| Trigger {
-            uid: ice.uid,
-            event: RunEvent::Emit(Event::ServerReached),
-        });
+        .map(|ice| Trigger::new(ice.uid, RunEvent::Emit(Event::ServerReached)));
     let costs = toll::approach_offers(g, site)
-        .map(|(uid, _)| Trigger {
-            uid,
-            event: RunEvent::Emit(Event::ApproachServer),
-        })
+        .map(|(uid, _)| Trigger::new(uid, RunEvent::Emit(Event::ApproachServer)))
         .chain(arrivals)
         .chain(reaction)
         .chain(interceptors)
@@ -121,7 +112,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
         let id = site.id.clone();
         current(g)?.approached_servers.push(id);
     }
-    current(g)?.replace_pending(costs);
+    events::replace_pending(g, costs)?;
     if active(g)?.server == "hq"
         && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::ApproachHq))
     {
@@ -137,7 +128,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
-    pub(crate) fn breach_server(&self) -> &str {
+    pub fn breach_server(&self) -> &str {
         match self.breach_target {
             Some(target) => target.id(),
             None => &self.server,
@@ -153,7 +144,7 @@ impl Run {
         })
     }
 
-    pub(crate) fn redirect_rule(&self, g: &Game) -> Option<Redirect> {
+    pub fn redirect_rule(&self, g: &Game) -> Option<Redirect> {
         let source = g.piece(self.source?)?;
         let route = *definition(source.id)?.run_notes.redirect?;
         if matches!(
@@ -198,6 +189,18 @@ pub(super) fn destinations(choices: &[RedirectOption]) -> impl Iterator<Item = C
         .map(|c| Choice::Redirect(c.destination.target()))
 }
 
+/// A successful run can redirect the breach only. An approach payment
+/// is due on the attacked server even when an effect changes which cards are accessed.
+pub(crate) fn approach_target(g: &Game, r: &Run, server: &str) -> bool {
+    match redirect(g, r) {
+        Some((_, Redirect::Forced { to, .. })) => server == to.id(),
+        Some((_, Redirect::Optional { choices, .. })) => {
+            choices.iter().any(|c| server == c.destination.id())
+        }
+        None => server == r.server,
+    }
+}
+
 /// Only inspect potential destinations and visible root orientation when stopping priority.
 pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
     if r.source
@@ -214,6 +217,33 @@ pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
             .replacement(g)
             .map_or(server == r.server, |(to, _)| server == to.id()),
     }
+}
+
+/// Could this approach expose a card? Only zone sizes, potential routes
+/// and the public run source may affect this answer.
+pub(crate) fn may_access(g: &Game, r: &Run) -> bool {
+    let source = r.source.map_or(&[][..], |uid| modifiers(g, uid));
+    if source.contains(&Modifier::OtherRootAccess) {
+        return g
+            .servers
+            .iter()
+            .any(|s| s.id != r.server && !s.root.is_empty());
+    }
+    source.iter().any(|m| {
+        matches!(
+            m,
+            Modifier::ReplaceRevealTrash(_) | Modifier::ReplaceSabotage(_)
+        )
+    }) || g.servers.iter().any(|site| {
+        root_at_risk(g, r, &site.id)
+            && (!site.root.is_empty()
+                || match site.id.as_str() {
+                    "archives" => !g.corp.discard.is_empty(),
+                    "hq" => !g.corp.hand.is_empty(),
+                    "rd" => !g.corp.deck.is_empty(),
+                    _ => false,
+                })
+    })
 }
 
 /// A hidden card is a possible agenda without consulting its identity. A
@@ -263,7 +293,10 @@ pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
 pub(super) fn approach(g: &mut Game) -> Result<()> {
     let r = active(g)?;
     match redirect(g, r) {
-        Some((_, Redirect::Forced { to, .. })) => current(g)?.server = to.id().into(),
+        Some((_, Redirect::Forced { to, .. })) => {
+            current(g)?.server = to.id().into();
+            g.observed.event(crate::observation::RunEvent::Redirect);
+        }
         Some((
             source,
             Redirect::Optional {
@@ -287,14 +320,14 @@ pub(super) fn approach(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
-    pub(crate) fn bypass(&self, g: &Game) -> Option<Bypass> {
+    pub fn bypass(&self, g: &Game) -> Option<Bypass> {
         if self.phase != Window::Bypass {
             return None;
         }
         definition(g.piece(self.focus?)?.id)?.bypass
     }
 
-    pub(crate) fn per_row(&self, unit: i16) -> Option<i16> {
+    pub fn per_row(&self, unit: i16) -> Option<i16> {
         unit.checked_mul(i16::try_from(self.subs.len()).ok()?)
     }
 }
@@ -315,7 +348,7 @@ fn power_available(g: &Game, p: &Piece, ice: Uid, limit: i16) -> bool {
 }
 
 impl Run {
-    pub(crate) fn power_bypass(&self, g: &Game) -> Option<(bool, bool)> {
+    pub fn power_bypass(&self, g: &Game) -> Option<(bool, bool)> {
         let BypassCost::PowerOrRemove {
             max_strength,
             remove_at_threat,
@@ -328,18 +361,47 @@ impl Run {
     }
 }
 
-pub(super) fn bypass_modes(g: &Game, run: &Run, out: &mut Vec<Action>) -> bool {
-    let Some((spend, remove)) = run.power_bypass(g) else {
-        return false;
-    };
-    out.push(Action::Encounter(Choice::BypassDecline));
-    if spend {
-        out.push(Action::Encounter(Choice::BypassPower));
+impl Run {
+    pub fn bypass_hint(&self, g: &Game, p: &Piece) -> Option<trace7_cards::ability::Text> {
+        use trace7_cards::ice::{BypassQuote, JointDecline};
+        let rule = definition(p.id)?.bypass?;
+        let JointDecline::Quoted(label) = rule.decline? else {
+            return None;
+        };
+        let (spend, remove) = match rule.cost {
+            BypassCost::PowerOrRemove {
+                max_strength,
+                remove_at_threat,
+            } => (
+                power_available(g, p, self.ice?, max_strength),
+                g.stats().threat >= remove_at_threat,
+            ),
+            _ => (false, false),
+        };
+        Some(label(BypassQuote {
+            counters: p.power,
+            spend,
+            remove,
+        }))
     }
-    if remove {
-        out.push(Action::Encounter(Choice::BypassRemove));
+}
+
+pub(super) fn bypass_modes(g: &Game, run: &Run, out: &mut Vec<Action>) {
+    use Action::Encounter;
+    if run.focus.is_none() {
+        out.extend(run.pending.iter().map(|t| Encounter(t.order())));
+    } else if let Some((spend, remove)) = run.power_bypass(g) {
+        out.push(Encounter(Choice::BypassDecline));
+        if spend {
+            out.push(Encounter(Choice::BypassPower));
+        }
+        if remove {
+            out.push(Encounter(Choice::BypassRemove));
+        }
+    } else {
+        out.push(Action::Answer(true));
+        out.push(Action::Answer(false));
     }
-    true
 }
 
 fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
@@ -394,38 +456,140 @@ pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
         return Err("Cannot bypass this ice");
     }
     let r = current(g)?;
+    // Bypassing skips this encounter's reactions entirely.
+    r.trigger_parent = None;
+    if r.phase == Window::Bypass {
+        r.clear_pending();
+    }
     if !r.forced.is_empty() {
         return super::bypass_encounter(g, uid);
     }
     r.bypassed = Some(uid);
     r.movement(Some(uid));
     super::encounter::passed(g, uid)?;
-    g.trigger(uid, Event::PassedIce)?;
     super::delayed::end_encounter(g)?;
     crate::runner::bypassed(g)
 }
 
 pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
     let ice = g.piece(uid).ok_or("Missing encountered ice")?;
-    if !can_bypass(g, uid) {
+    let allowed = can_bypass(g, uid);
+    let mut sources = Vec::new();
+    for p in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
+        if allowed && eligible(g, ice, p) {
+            sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::EncounteredIce)));
+        }
+        if p.host == Some(uid) && g.matches_subject(p, Event::HostEncountered, Some(uid)) {
+            sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::HostEncountered)));
+        }
+    }
+    if sources.is_empty() {
         return Ok(false);
     }
-    // A declined copy cannot hide a later copy with a different price or target.
-    let prior = active(g)?.focus;
-    let start = prior
-        .and_then(|source| g.rig.iter().position(|p| p.uid == source))
-        .map_or(0, |i| i + 1);
-    let source = g.rig[start..]
-        .iter()
-        .find(|p| p.faceup && eligible(g, ice, p))
-        .map(|p| p.uid);
-    let Some(source) = source else {
-        return Ok(false);
-    };
-    let r = current(g)?;
-    r.open(Window::Bypass);
-    r.focus = Some(source);
+    events::replace_pending(g, sources)?;
+    next_bypass(g)?;
     Ok(true)
+}
+
+fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
+    let r = current(g)?;
+    let index = r
+        .pending
+        .iter()
+        .position(|t| t.order() == choice)
+        .ok_or("Missing bypass source")?;
+    let trigger = r.pending.remove(index);
+    r.open(Window::Bypass);
+    if matches!(trigger.event, RunEvent::Emit(Event::HostEncountered)) {
+        let ice = r.ice.ok_or("Missing encountered ice")?;
+        let parent = r.trigger_parent;
+        let hosted = trigger.uid;
+        let original = g.piece(ice).ok_or("Missing encountered ice")?;
+        // Only previously *ineligible* tools may join after this effect.
+        // A declined bypass must not be offered again in the same encounter.
+        let latent = g
+            .rig
+            .iter()
+            .filter(|p| {
+                p.faceup
+                    && !g.suppressed(p.uid)
+                    && definition(p.id).is_some_and(|d| d.bypass.is_some())
+                    && !eligible(g, original, p)
+            })
+            .map(|p| p.uid)
+            .collect();
+        g.queue
+            .push(crate::effects::Task::ResumeBypasses { ice, latent });
+        return g.during_event(parent, |g| {
+            g.trigger_on(hosted, Event::HostEncountered, Some(ice))
+        });
+    }
+    r.focus = Some(trigger.uid);
+    Ok(())
+}
+
+/// A host reaction can change the encountered ice's strength or trash it.
+/// Re-evaluate the live set before following another scheduled instruction.
+pub(crate) fn resume_bypasses(g: &mut Game, uid: Uid, latent: &[Uid]) -> Result<()> {
+    let Some(run) = g
+        .run
+        .as_ref()
+        .filter(|r| r.phase == Window::Bypass && r.ice == Some(uid))
+    else {
+        return Ok(());
+    };
+    let Some(ice) = g.piece(uid).filter(|p| p.rezzed) else {
+        let r = current(g)?;
+        r.clear_pending();
+        r.open(Window::Displaced);
+        return Ok(());
+    };
+    let allowed = can_bypass(g, uid);
+    let mut pending = Vec::new();
+    for p in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
+        let remaining = |event| {
+            run.pending
+                .iter()
+                .any(|t| t.uid == p.uid && matches!(t.event, RunEvent::Emit(e) if e == event))
+        };
+        if allowed
+            && (latent.contains(&p.uid) || remaining(Event::EncounteredIce))
+            && eligible(g, ice, p)
+        {
+            pending.push(Trigger::new(p.uid, RunEvent::Emit(Event::EncounteredIce)));
+        }
+        if p.host == Some(uid) && remaining(Event::HostEncountered) {
+            pending.push(Trigger::new(p.uid, RunEvent::Emit(Event::HostEncountered)));
+        }
+    }
+    if !run
+        .pending
+        .iter()
+        .map(|t| t.uid)
+        .eq(pending.iter().map(|t| t.uid))
+    {
+        events::replace_pending(g, pending)?;
+    }
+    next_bypass(g)
+}
+
+// Keep the pending slots separate from the currently quoted cost. A saved
+// order selects a copy before Smart can fold an indistinguishable group.
+fn next_bypass(g: &mut Game) -> Result<()> {
+    if let Some(source) = events::scheduled(g) {
+        return select_bypass(g, source);
+    }
+    let r = active(g)?;
+    let ice = r.ice.ok_or("Missing encountered ice")?;
+    let Some(first) = r.pending.first() else {
+        current(g)?.open(Window::EncounterIce);
+        return encounter::start_triggers(g, ice);
+    };
+    if r.pending.len() == 1 {
+        return select_bypass(g, first.order());
+    }
+    current(g)?.open(Window::Bypass);
+    Ok(())
 }
 
 pub(super) fn offer_access(g: &Game, run: &Run, p: &Piece) -> Option<Trigger> {
@@ -437,10 +601,7 @@ pub(super) fn offer_access(g: &Game, run: &Run, p: &Piece) -> Option<Trigger> {
         },
         _ => None,
     })?;
-    (crate::pay::stealth(g, p.uid) >= n).then_some(Trigger {
-        uid: p.uid,
-        event: RunEvent::BuyAccess(n),
-    })
+    (crate::pay::stealth(g, p.uid) >= n).then_some(Trigger::new(p.uid, RunEvent::BuyAccess(n)))
 }
 
 fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a {
@@ -463,6 +624,7 @@ pub(super) fn replace(g: &mut Game) -> Result<bool> {
         let mut candidates = other_root_ids(g, r);
         let targets = (candidates.next(), candidates.next());
         drop(candidates);
+        g.record_breach_replacement(source, None);
         let r = current(g)?;
         r.focus = Some(source);
         r.phase = Window::OtherRoot;
@@ -521,6 +683,7 @@ fn continue_breach(g: &mut Game) -> Result<()> {
         }
         if !g.archives_revealed.is_empty() {
             g.start_rule(crate::Rule::Access);
+            g.disclose();
             g.record_occurrence(crate::Occurrence::ArchivesRevealed);
             crate::runner::notify(g, Event::ArchivesFlipped)?;
         }
@@ -540,7 +703,19 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 .and_then(|route| route.choice(target))
                 .ok_or("Invalid destination")?;
             current(g)?.server = choice.destination.id().into();
+            g.observed.event(crate::observation::RunEvent::Redirect);
             approach_server(g)
+        }
+        (
+            Window::Bypass,
+            Action::Encounter(source @ (Choice::Order(_) | Choice::OrderPart(..))),
+        ) if r.focus.is_none() => select_bypass(g, source),
+        (Window::Bypass, Action::Encounter(Choice::SkipBypasses(source))) => {
+            let id = g.piece(source).ok_or("Missing bypass source")?.id;
+            let mut pending = std::mem::take(&mut current(g)?.pending);
+            pending.retain(|t| g.piece(t.uid).is_some_and(|p| p.id != id));
+            current(g)?.pending = pending;
+            next_bypass(g)
         }
         (Window::Bypass, Action::Encounter(Choice::BypassDecline)) => {
             apply(g, Action::Answer(false))
@@ -589,11 +764,8 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                     g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
                 }
                 pass_bypassed(g, uid)
-            } else if offer_bypass(g, uid)? {
-                Ok(())
             } else {
-                current(g)?.open(Window::EncounterIce);
-                encounter::start_triggers(g, uid)
+                next_bypass(g)
             }
         }
         (Window::AccessCost, Action::Answer(yes)) => {

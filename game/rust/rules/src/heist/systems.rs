@@ -7,12 +7,12 @@ use crate::{
     run::central,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use trace7_cards::{
     behavior::Damage,
     heist::{Boon, Design, Threat, design},
 };
-use trace7_heist::{Ice, Job, Route};
+use trace7_heist::{Ice, Job, Route, System};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Systems {
@@ -92,7 +92,7 @@ fn active(g: &Game, side: Side) -> impl Iterator<Item = Physical> + '_ {
     owned(g, side).filter(|p| p.active.is_some())
 }
 
-pub(crate) fn spent(g: &Game, print: PrintId) -> bool {
+pub fn spent(g: &Game, print: PrintId) -> bool {
     if print.card().side == Corp
         && definition(print)
             .and_then(|d| d.system)
@@ -391,42 +391,69 @@ pub(super) fn end_turn(g: &mut Game) -> Result<()> {
     })
 }
 
-pub(super) fn system_view(g: &Game) -> Value {
-    let mut out = json!({"runner":[],"corp":[],"used":[]});
+#[derive(Debug, Serialize)]
+pub struct ProbeView {
+    pub id: PrintId,
+    pub installed: bool,
+    pub live: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemsView<'a> {
+    pub runner: Vec<System>,
+    pub corp: Vec<System>,
+    pub used: Vec<System>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub end_credits: BTreeMap<System, i16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub express_server: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat_targets: Option<Vec<&'static str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub probe: Option<ProbeView>,
+}
+
+pub(super) fn system_view(g: &Game) -> SystemsView<'_> {
+    let mut out = SystemsView::default();
     for side in [Runner, Corp] {
         for p in active(g, side) {
-            let key = json!(p.text.system);
-            out[side.name()].as_array_mut().unwrap().push(key.clone());
+            let key = p.text.system;
             let used = spent(g, p.print);
             if used {
-                out["used"].as_array_mut().unwrap().push(key.clone());
+                out.used.push(key);
             }
             if side == Corp {
+                out.corp.push(key);
                 if g.active == Runner
                     && g.winner.is_none()
-                    && let Some(n) = payout(g, p.text.threat)
+                    && let Some(amount) = payout(g, p.text.threat)
                 {
-                    out["endCredits"][key.as_str().unwrap()] = n.into();
+                    out.end_credits.insert(key, amount);
                 }
                 continue;
             }
+            out.runner.push(key);
             match p.text.boon {
                 Boon::DifferentServers(_) if !used => {
-                    if let Some(site) = g.breached.first() {
-                        out["expressServer"] = site.clone().into();
-                    }
+                    out.express_server = g.breached.first().map(String::as_str);
                 }
                 Boon::RepeatCentral { .. } if !used => {
-                    let targets: Vec<_> = ["hq", "rd"]
-                        .into_iter()
-                        .filter(|&id| g.breached.iter().filter(|s| *s == id).count() == 1)
-                        .collect();
-                    out["repeatTargets"] = json!(targets);
+                    out.repeat_targets = Some(
+                        ["hq", "rd"]
+                            .into_iter()
+                            .filter(|&id| g.breached.iter().filter(|s| *s == id).count() == 1)
+                            .collect(),
+                    );
                 }
                 Boon::FailedProbe { .. } => {
-                    if let Some(host) = g.heist.as_ref().and_then(|h| h.systems.host) {
-                        let installed = patched(g, host);
-                        out["probe"] = json!({"id":host,"installed":installed,"live":installed&&!used&&probing(g)});
+                    if let Some(id) = g.heist.as_ref().and_then(|h| h.systems.host) {
+                        let installed = patched(g, id);
+                        out.probe = Some(ProbeView {
+                            id,
+                            installed,
+                            live: installed && !used && probing(g),
+                        });
                     }
                 }
                 _ => (),
@@ -532,11 +559,7 @@ mod tests {
         id,
         test_support::{install, restore, table},
     };
-    use trace7_heist::{
-        Attempt, Outcome,
-        System::{self, *},
-        opponent::Opponent,
-    };
+    use trace7_heist::{Attempt, Outcome, System::*, opponent::Opponent};
 
     fn raid(runner: &[System], corp: &[System]) -> Game {
         let mut g = table();
@@ -558,10 +581,7 @@ mod tests {
                 install(&mut g, design(key).print(side).name());
             }
         }
-        let loadout = serde_json::from_value(json!({
-            "runner":"criminal","signature":signature,"loot":[],"kitCount":0
-        }))
-        .unwrap();
+        let loadout = crate::heist::tests::starter_kit(signature, 0);
         let attempt =
             Attempt::new(route, loadout, Opponent::choose("systems", None, &[]), 1).unwrap();
         g.heist = Some(Raid::new(attempt, None));
@@ -588,8 +608,8 @@ mod tests {
         assert_eq!(enter(&mut g, "rd"), 0);
         let mut g = restore(&g);
         let v = system_view(&g);
-        assert_eq!(v["used"], json!(["switchboard", "express"]));
-        assert_eq!(v["repeatTargets"], json!(["rd"]));
+        assert_eq!(v.used, [Switchboard, Express]);
+        assert_eq!(v.repeat_targets.unwrap(), ["rd"]);
         assert_eq!(enter(&mut g, "rd"), 2);
         assert_eq!(enter(&mut g, "archives"), 0);
         assert_eq!(enter(&mut g, "archives"), 0);
@@ -615,10 +635,7 @@ mod tests {
         crate::run::start(&mut g, "rd", None, crate::cards::Run::ANY).unwrap();
         g.server_mut("hq").unwrap().root[0].rezzed = true;
         assert_eq!(g.corp.credits, before);
-        assert_eq!(
-            system_view(&g)["used"],
-            json!(["slipstream", "capacitor", "afterimage"])
-        );
+        assert_eq!(system_view(&g).used, [Slipstream, Capacitor, Afterimage]);
     }
 
     #[test]
@@ -637,7 +654,7 @@ mod tests {
         g.steal(next).unwrap();
         g.settle().unwrap();
         assert_eq!(g.runner.hand.len(), before);
-        assert_eq!(system_view(&g)["used"], json!(["backup"]));
+        assert_eq!(system_view(&g).used, [Backup]);
     }
 
     #[test]
@@ -650,15 +667,15 @@ mod tests {
         let hand = g.runner.hand.len();
         let pool = g.runner.credits;
         g.apply(crate::Action::Run("hq".into())).unwrap();
-        assert_eq!(system_view(&g)["probe"]["live"], false);
+        assert!(!system_view(&g).probe.unwrap().live);
         g.rez(ice, 0).unwrap();
         let mut g = restore(&g);
-        assert_eq!(system_view(&g)["probe"]["live"], true);
+        assert!(system_view(&g).probe.unwrap().live);
         crate::run::finish(&mut g).unwrap();
         g.settle().unwrap();
         assert_eq!(g.runner.credits, pool + 5);
         assert_eq!(g.runner.hand.len(), hand + 1);
-        assert_eq!(system_view(&g)["used"], json!(["probe"]));
+        assert_eq!(system_view(&g).used, [Probe]);
     }
 
     #[test]
@@ -667,11 +684,11 @@ mod tests {
         assert_eq!(g.hand_limit(Runner), 7);
         enter(&mut g, "hq");
         g.server_mut("hq").unwrap().root[1].rezzed = false;
-        let expected = json!({"switchboard":0,"index":1});
-        assert_eq!(system_view(&g)["endCredits"], expected);
+        let expected = BTreeMap::from([(Switchboard, 0), (Index, 1)]);
+        assert_eq!(system_view(&g).end_credits, expected);
         let (corp, runner) = (g.corp.credits, g.runner.credits);
         end_turn(&mut g).unwrap();
         assert_eq!((g.corp.credits - corp, g.runner.credits - runner), (1, 2));
-        assert_eq!(system_view(&g)["used"], json!(["haven"]));
+        assert_eq!(system_view(&g).used, [Haven]);
     }
 }

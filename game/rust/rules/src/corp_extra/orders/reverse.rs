@@ -13,7 +13,7 @@ pub(super) fn designs(front: PrintId) -> impl Iterator<Item = PrintId> {
         .filter_map(|name| trace7_catalog::id(name).ok())
 }
 
-pub(crate) fn chosen(g: &Game, front: PrintId) -> Option<PrintId> {
+pub fn chosen(g: &Game, front: PrintId) -> Option<PrintId> {
     let first = designs(front).next()?;
     g.named_cards
         .iter()

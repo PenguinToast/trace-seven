@@ -3,7 +3,7 @@
 use serde_json::Value;
 use tokio_postgres::{Error, Transaction};
 
-fn earned(heist: &Value) -> Vec<String> {
+pub fn overdrive_rewards(heist: &Value) -> Vec<String> {
     let Some(sites) = heist["sites"].as_array() else {
         return vec![];
     };
@@ -57,7 +57,7 @@ pub(super) async fn seed(db: &Transaction<'_>) -> Result<(), Error> {
               AND g.heist->>'security'='4' AND g.heist->>'job'='hq'
             ORDER BY id LIMIT 128"#,&[&after]).await?;
         for row in &rows {
-            let ids = earned(&row.try_get(2)?);
+            let ids = overdrive_rewards(&row.try_get(2)?);
             if !ids.is_empty() {
                 db.execute("INSERT INTO player_rewards (owner,id)
                       SELECT $1, id FROM unnest($2::text[]) AS t(id) ORDER BY id ON CONFLICT DO NOTHING",

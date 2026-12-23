@@ -2,10 +2,10 @@
 //! Each choice follows the normal action, payment and trigger pipeline.
 use crate::{Action, Effect, Event, Game, Piece, Result, Side, Uid, definition, pay, run};
 use trace7_cards::behavior::{Actions, Branch, Context, Damage, Decision, Stats};
-use trace7_catalog::Scope;
+use trace7_catalog::{Kind, PrintId};
 
 impl Game {
-    pub(crate) fn stats(&self) -> Stats {
+    pub fn stats(&self) -> Stats {
         Stats {
             archives: self.corp.discard.len(),
             corp_turn: self.active == Side::Corp,
@@ -21,6 +21,7 @@ impl Game {
             hq: self.corp.hand.len(),
             tags: self.effective_tags(),
             bad_pub: self.bad_pub,
+            runner_installed: self.rig.len(),
             corp_credits: self.corp.credits,
             runner_credits: self.runner.credits,
             runner_scored: self.runner.scored.len(),
@@ -42,11 +43,24 @@ impl Game {
         if piece.id.card().side != owner {
             return Err("Wrong card owner");
         }
-        let hook = definition(piece.id)
+        let print = if event == crate::Event::Subroutine {
+            self.instruction_print(uid).unwrap_or(piece.id)
+        } else {
+            self.ability_print(piece)
+        };
+        let hook = definition(print)
             .and_then(|card| card.callback(event))
             .ok_or("Unrecognized card instruction")?;
         let facts = Context {
-            pool_version: self.pool_version,
+            approach_bypass_cost: if event == Event::ApproachRezzedIce {
+                self.run
+                    .as_ref()
+                    .and_then(|r| run::strength(self, r.ice?))
+                    .map(|s| s.max(0))
+                    .filter(|&cost| cost <= crate::pay::ability(self, uid))
+            } else {
+                None
+            },
             encountered: self
                 .run
                 .as_ref()
@@ -79,9 +93,18 @@ impl Game {
                 piece.advancement
             }
             .max(0) as usize,
-            skip_ineffective: respondent.is_none() && !self.manual_windows[owner as usize],
             rezzed: piece.rezzed,
-            effective_purge: event == Event::Accessed && self.has_purge_effect(),
+            access_at_limit: matches!(event, Event::HqBreach | Event::RdBreach)
+                && self.run.as_ref().is_some_and(|r| {
+                    let size = match r.breach_server() {
+                        "hq" => self.corp.hand.len(),
+                        "rd" => self.corp.deck.len(),
+                        _ => return true,
+                    };
+                    r.one_other.is_some()
+                        || r.access_limit.is_some()
+                        || run::remaining(self) >= size
+                }),
             trace_base: if event == Event::BeforeTrace {
                 crate::trace::pending(self)
             } else {
@@ -94,7 +117,10 @@ impl Game {
         if let Some(seat) = respondent {
             let expected = match &decision {
                 Decision::Choose(choice) => choice.side,
-                Decision::Name { .. } | Decision::AssignServer => owner,
+                Decision::Name { .. }
+                | Decision::AssignServer
+                | Decision::CardType { .. }
+                | Decision::Identity { .. } => owner,
                 _ => return Err("No pending choice for this card"),
             };
             if expected != seat {
@@ -123,7 +149,7 @@ impl Game {
             })
     }
 
-    pub(crate) fn decision_for(&self, uid: Uid, event: Event) -> Result<Decision> {
+    pub fn decision_for(&self, uid: Uid, event: Event) -> Result<Decision> {
         let preview = match event {
             Event::ApproachIce => run::ice_preview(self) == Some(uid),
             Event::TurnStarted if self.prompt.is_none() => self
@@ -153,6 +179,22 @@ impl Game {
             .map(|(_, decision)| decision)
     }
 
+    fn identity_options(&self, eligible: fn(PrintId, PrintId) -> bool) -> Result<Vec<PrintId>> {
+        let pool = self.pool_scope().map_err(|_| "Unknown saved card pool")?;
+        let current = self.runner.identity.id;
+        Ok(pool
+            .all()
+            .iter()
+            .copied()
+            .filter(|&id| {
+                id.card().kind == Kind::Identity
+                    && id.card().side == Side::Runner
+                    && definition(id).is_some()
+                    && eligible(current, id)
+            })
+            .collect())
+    }
+
     pub(crate) fn card_options(&self, uid: Uid, event: Event, out: &mut Vec<Action>) {
         match self.decision_for(uid, event) {
             Ok(Decision::AssignServer) => {
@@ -167,17 +209,33 @@ impl Game {
                     }
                 }
             }
+            Ok(Decision::CardType { kinds, .. }) => out.extend(
+                (0..kinds.len() as i16)
+                    .map(|index| Action::Runner(crate::runner::Choice::Amount(index))),
+            ),
+            Ok(Decision::Identity { eligible, sort, .. }) => {
+                if let Ok(mut choices) = self.identity_options(eligible) {
+                    if sort {
+                        choices.sort_unstable_by_key(|id| id.name());
+                    }
+                    out.extend(choices.into_iter().map(Action::Name));
+                }
+            }
             Ok(Decision::Name {
                 hint, historical, ..
             }) => {
-                if let Ok(pool) = Scope::solo(self.pool_version, &self.formats[0], &self.formats[1])
-                {
-                    let except =
-                        matches!(hint, trace7_cards::behavior::Naming::ArchivesExceptSource)
-                            .then(|| self.piece(uid).map(|p| p.id))
-                            .flatten();
+                if let Ok(pool) = self.pool_scope() {
+                    use trace7_cards::behavior::Naming;
+                    let (choices, except) = match hint {
+                        Naming::Agenda => (pool.agendas(), None),
+                        Naming::ArchivesExceptSource => (
+                            pool.current_names(historical),
+                            self.piece(uid).map(|p| p.id),
+                        ),
+                        _ => (pool.nameable(historical), None),
+                    };
                     out.extend(
-                        pool.nameable(historical)
+                        choices
                             .iter()
                             .copied()
                             .filter(|id| Some(*id) != except)
@@ -219,12 +277,24 @@ impl Game {
         };
         match (decision, answer.map(|(_, action)| action)) {
             (Decision::Done, None) => Ok(()),
-            (Decision::AssignServer, None) => context.game.ask(owner, owner, source, effect),
+            (Decision::AssignServer | Decision::CardType { .. } | Decision::Name { .. }, None) => {
+                context.game.ask(owner, owner, source, effect)
+            }
+            (
+                Decision::CardType { kinds, then, .. },
+                Some(Action::Runner(crate::runner::Choice::Amount(index))),
+            ) => {
+                let kind = *kinds.get(index as usize).ok_or("Invalid card type")?;
+                then(&mut context, kind)
+            }
             (Decision::AssignServer, Some(Action::Runner(crate::runner::Choice::Assign(site)))) => {
                 if let Some(site) = site {
                     if context.game.server(&site).is_none() {
                         return Err("No such server");
                     }
+                    context
+                        .game
+                        .record_occurrence(crate::Occurrence::AssignedServer(site.clone()));
                     context
                         .game
                         .runner_state
@@ -238,7 +308,19 @@ impl Game {
                 Ok(())
             }
             (Decision::Apply(run), None) => run(&mut context),
-            (Decision::Name { .. }, None) => context.game.ask(owner, owner, source, effect),
+            (Decision::Identity { eligible, then, .. }, None) => {
+                if context.game.identity_options(eligible)?.is_empty() {
+                    then(&mut context, None)
+                } else {
+                    context.game.ask(owner, owner, source, effect)
+                }
+            }
+            (Decision::Identity { eligible, then, .. }, Some(Action::Name(id))) => {
+                if !context.game.identity_options(eligible)?.contains(&id) {
+                    return Err("Invalid identity");
+                }
+                then(&mut context, Some(id))
+            }
             (Decision::Name { then, .. }, Some(Action::Name(id))) => then(&mut context, id),
             (Decision::Choose(choice), None) => {
                 let side = choice.side;
@@ -380,6 +462,15 @@ impl Actions for Resolution<'_> {
         )
     }
 
+    fn offer_revealed_stack(
+        &mut self,
+        count: u8,
+        fee: i16,
+        free: fn(trace7_catalog::PrintId) -> bool,
+    ) -> Result<()> {
+        crate::runner::stack::offer(self.game, self.source, count, fee, free)
+    }
+
     fn create_events(&mut self, print: &str, count: u8) -> Result<()> {
         let id = trace7_catalog::id(print).map_err(|_| "Missing event design")?;
         for _ in 0..count {
@@ -392,6 +483,19 @@ impl Actions for Resolution<'_> {
         }
         Ok(())
     }
+    fn waive_next_steal(&mut self, id: trace7_catalog::PrintId) -> Result<()> {
+        let print = crate::Source::from(
+            self.game
+                .piece(self.source)
+                .ok_or("Missing naming source")?,
+        );
+        let waivers = &mut self.game.run.as_mut().ok_or("No active run")?.free_steals;
+        if waivers.iter().all(|&(named, _)| named != id) {
+            waivers.push((id, print));
+        }
+        Ok(())
+    }
+
     fn name_print(&mut self, id: trace7_catalog::PrintId) {
         self.game
             .named_cards
@@ -404,11 +508,33 @@ impl Actions for Resolution<'_> {
         p.runner_seen = true;
         let id = p.id;
         if self.owner == Side::Corp {
-            self.game.reveal_by_corp(id);
+            // Explicitly revealing a facedown card authorizes its printed
+            // name, without turning its physical slot into a public action.
+            if !p.rezzed && !p.faceup {
+                self.game.start_source(self.source, crate::Cause::PrintOnly);
+            }
+            let from = self.game.location_before_move(self.source);
+            self.game.reveal_one(Side::Corp, id, Some(from));
+            self.game.first_corp_reveal();
         } else {
-            self.game.revealed.push(id);
+            self.game.reveal_one(Side::Runner, id, None);
         }
         Ok(())
+    }
+
+    fn reveal_top(&mut self, side: Side) -> Option<(Uid, PrintId)> {
+        let card = self.game.player(side).deck.first()?;
+        let (uid, id) = (card.uid, card.id);
+        self.game
+            .reveal_group(side, vec![id], Some(crate::Location::Deck), true);
+        if side == Side::Corp {
+            self.game.first_corp_reveal();
+        }
+        Some((uid, id))
+    }
+
+    fn trash(&mut self, uid: Uid) -> Result<()> {
+        self.game.trash_by(self.owner, uid)
     }
 
     fn trash_source(&mut self) -> Result<()> {
@@ -416,13 +542,16 @@ impl Actions for Resolution<'_> {
     }
 
     fn trash_random_grip(&mut self) -> Result<()> {
+        self.trash_random_grip_by(self.owner)
+    }
+
+    fn trash_random_grip_by(&mut self, by: Side) -> Result<()> {
         let count = self.game.runner.hand.len();
         if count == 0 {
             return Err("Empty grip");
         }
         let index = self.game.random(count);
-        self.game
-            .trash_by(self.owner, self.game.runner.hand[index].uid)
+        self.game.trash_by(by, self.game.runner.hand[index].uid)
     }
 
     fn trash_attacked_root(&mut self) -> Result<()> {
@@ -438,10 +567,7 @@ impl Actions for Resolution<'_> {
             .filter(|p| self.owner != Side::Runner || !game.runner_trash_blocked(p))
             .map(|p| p.uid)
             .collect();
-        for uid in targets {
-            game.trash_installed(Some(self.owner), uid)?;
-        }
-        Ok(())
+        game.trash_corp_group(self.owner, targets, false)
     }
 
     fn unpreventable_tag(&mut self, count: u8) -> Result<()> {
@@ -477,6 +603,10 @@ impl Actions for Resolution<'_> {
         };
         let n =
             match what {
+                ClicksLostThisRun => game
+                    .run
+                    .as_ref()
+                    .map_or(0, |run| usize::from(run.click_lost)),
                 ClickGainsDuringRuns => usize::from(game.run_click_gains()),
                 SourcePower => return game.piece(self.source).map_or(0, |p| p.power),
                 SourceCredits => return game.piece(self.source).map_or(0, |p| p.credits),
@@ -608,7 +738,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn prevent_scoring_this_turn(&mut self) {
-        self.game.scoring_blocked = true;
+        self.game.block_scoring(self.source, None);
     }
 
     fn prevent_advance_this_turn(&mut self) {
@@ -619,8 +749,32 @@ impl Actions for Resolution<'_> {
         self.game.skip_discard = true;
     }
 
+    fn block_attacked_server(&mut self) -> Result<bool> {
+        let run = self.game.run.as_ref().ok_or("Missing run")?;
+        self.game
+            .runner_state
+            .blocked_servers
+            .push(run.server.clone());
+        Ok(run.successful)
+    }
+
+    fn shuffle_source_into_deck(&mut self) -> Result<()> {
+        let mut card = self.detach()?;
+        let owner = card.id.card().side;
+        card.faceup = false;
+        self.game.rotate(&mut card);
+        self.game.player_mut(owner).deck.insert(0, card);
+        self.game.shuffle(owner);
+        Ok(())
+    }
+
     fn shuffle_hq_into_rd(&mut self) {
         self.game.shuffle_hand_back(Side::Corp);
+    }
+
+    fn trash_runner_cards(&mut self, grip: bool, installed: fn(PrintId) -> bool) -> Result<()> {
+        crate::runner::protect::Batch::select(self.game, self.owner, grip, installed)
+            .offer(self.game)
     }
 
     fn trash_runner_type(&mut self, kind: crate::Kind, subtypes: &[&str]) -> Result<()> {
@@ -686,11 +840,11 @@ impl Actions for Resolution<'_> {
     }
 
     fn add_to_score(&mut self, side: Side, points: i16) -> Result<()> {
-        let from_archives = self.game.corp.discard.iter().any(|p| p.uid == self.source);
+        let from = self.game.location_before_move(self.source);
         let mut piece = self.detach()?;
         // Adding a card directly does not count as scoring or stealing.
         piece.score_value = Some(points);
-        self.game.add_to_score_area(piece, side, from_archives)
+        self.game.add_score_from(piece, side, Some(from))
     }
 
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
@@ -698,6 +852,18 @@ impl Actions for Resolution<'_> {
             return Err("Invalid agenda counters");
         }
         self.game.change_agenda_counters(self.source, side, count)
+    }
+
+    fn set_excess_counters(&mut self) -> Result<()> {
+        let piece = self
+            .game
+            .piece(self.source)
+            .ok_or("Missing scored agenda")?;
+        let amount = piece
+            .excess_counters()
+            .ok_or("Invalid excess advancement counters")?;
+        self.game
+            .change_agenda_counters(self.source, crate::Side::Corp, amount - piece.agenda)
     }
 
     fn add_counters_to_agendas(&mut self, side: Side, count: u8) -> Result<()> {
@@ -740,7 +906,7 @@ impl Actions for Resolution<'_> {
     fn runner_look(&mut self, owner: Side) -> Option<(Uid, trace7_catalog::PrintId)> {
         let top = self.game.player(owner).deck.first()?;
         let (uid, print) = (top.uid, top.id);
-        self.game.looks[Side::Runner as usize].push((owner, print));
+        self.game.look_at_top(Side::Runner, owner, 1, false);
         Some((uid, print))
     }
     fn shuffle_and_top(&mut self, side: Side) -> Option<trace7_catalog::PrintId> {
@@ -873,22 +1039,68 @@ impl Actions for Resolution<'_> {
 
     fn return_to_hand(&mut self) -> Result<()> {
         run::before_paid_trash(self.game, self.source);
-        let mut card = self.detach()?;
-        card.faceup = false;
-        self.game.rotate(&mut card);
-        self.game.player_mut(card.id.card().side).hand.push(card);
+        let from = self.game.location_before_move(self.source);
+        let card = self.detach()?;
+        self.game.give_to_hand(card, from);
         Ok(())
     }
 
     fn change_ice_strength(&mut self, delta: i16) -> Result<()> {
+        let uid = self
+            .game
+            .run
+            .as_ref()
+            .ok_or("No run in progress")?
+            .ice
+            .ok_or("No encountered ice")?;
+        let target = self.game.piece(uid).map(crate::Source::from);
+        let public = self
+            .game
+            .piece(self.source)
+            .filter(|p| p.faceup || p.rezzed)
+            .map(crate::Source::from);
+        let origin = self
+            .game
+            .queue
+            .origin()
+            .filter(|o| public.is_some() && o.cause.source() == public);
         let run = self.game.run.as_mut().ok_or("No run in progress")?;
-        let uid = run.ice.ok_or("No encountered ice")?;
         run.strengthen(uid, delta);
+        if let (Some(target), Some(origin)) = (target, origin) {
+            run.lasting_strength.push((target, origin, delta));
+        }
+        Ok(())
+    }
+
+    fn switch_identity(&mut self, id: PrintId) -> Result<()> {
+        let g = &mut self.game;
+        let next = g.create_copy(id)?;
+        // Ongoing damage protection, click losses and tag shields belong
+        // to the player. Only counters and uses on the old copy expire.
+        g.runner.identity = next;
+        g.record_occurrence(crate::Occurrence::IdentityChanged(crate::Source::from(
+            &g.runner.identity,
+        )));
         Ok(())
     }
 
     fn remove_from_game(&mut self) -> Result<()> {
+        let from = self.game.location_before_move(self.source);
+        let public = self
+            .game
+            .piece(self.source)
+            .is_some_and(|p| p.faceup || p.rezzed)
+            || (self.game.accessed_card() == Some(self.source)
+                && run::access_visible(self.game, Side::Corp));
         let piece = self.detach()?;
+        if !matches!(from, crate::Location::Resolving) {
+            self.game.record_occurrence(crate::Occurrence::Removed {
+                card: crate::Source::from(&piece),
+                from,
+                public,
+                announce: false,
+            });
+        }
         self.game
             .player_mut(piece.id.card().side)
             .removed

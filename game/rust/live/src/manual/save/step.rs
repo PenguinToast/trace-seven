@@ -1,7 +1,7 @@
 //! Version, decoded CBOR length, MAC, logical parent step, payload.
 //! Integers are big-endian u32. Both versions authenticate the parent
-//! step. A V3 zlib key is independently readable. A V4 patch additionally
-//! binds the exact parent MAC without repeating it on disk.
+//! step. An opening is an independently readable V3 zlib key. Subsequent
+//! positions are V4 patches bound to the exact parent MAC.
 use super::*;
 
 #[cfg(test)]
@@ -13,7 +13,11 @@ const RAW: u8 = 0;
 const DEFLATE: u8 = 1;
 const PREFIX: usize = HEADER + 4;
 const NO_PARENT: u32 = u32::MAX;
-pub const MAX_DELTAS: u32 = 16;
+
+/// Bound recovery work even for local games with no move quota. This covers
+/// the hosted limit of 4,000 decisions plus a final concession without any
+/// extra full frames. A longer local branch starts a fresh chain at the cap.
+pub const MAX_DELTAS: u32 = 4096;
 
 /// Private authenticated bytes, shared across a transaction. Never include
 /// them in annotations, projections or logs. A frame retains no ancestors.
@@ -26,12 +30,48 @@ struct Verified {
     depth: u32,
     scope: [u8; 32],
     signature: [u8; 32],
+    base_signature: Option<[u8; 32]>,
     raw: Vec<u8>,
 }
 
 impl Frame {
     /// Prefix for archive queries that walk only the physical delta chain.
     pub const DELTA_PREFIX: &'static [u8] = DELTA;
+
+    /// Maximum size of a single stored record, including its header.
+    pub const MAX_ENCODED_BYTES: usize = HEADER + MAX;
+
+    /// Retained bytes for cache budgeting. Each clone shares the same
+    /// allocation and its capacity, including the two Arc counters.
+    pub fn heap_size(&self) -> usize {
+        size_of::<Verified>() + 2 * size_of::<usize>() + self.0.raw.capacity()
+    }
+
+    /// Check the exact match, deal, formats, key and step before using a
+    /// cached frame. Storage still has to verify the row has not changed.
+    pub fn matches_scope(&self, binding: &Binding<'_>) -> bool {
+        self.step() == binding.step && bool::from(binding.frame_scope().ct_eq(&self.0.scope))
+    }
+
+    /// Authenticate a cached position against its current stored bytes.
+    /// Retaining the immediate base MAC lets us check the complete patch
+    /// without walking the branch or inflating its payload a second time.
+    pub fn matches_wire(&self, binding: &Binding<'_>, bytes: &[u8]) -> bool {
+        let Some((header, body)) = bytes.split_at_checked(HEADER) else {
+            return false;
+        };
+        let base = self.0.base_signature.as_ref();
+        let version = if base.is_some() { DELTA } else { KEY };
+        if body.len() > MAX
+            || &header[..4] != version
+            || !bool::from(self.0.signature.ct_eq(&header[8..]))
+            || !self.matches_scope(binding)
+        {
+            return false;
+        }
+        let signature = binding.signature(&header[4..8], body, base);
+        bool::from(self.0.signature.ct_eq(&signature))
+    }
 
     pub fn step(&self) -> u32 {
         self.0.step
@@ -56,10 +96,12 @@ fn key(raw: &[u8]) -> Result<Vec<u8>, Failure> {
     )
 }
 
-fn delta(parent: &Frame, raw: &[u8]) -> Result<Option<Vec<u8>>, Failure> {
+fn delta(parent: &Frame, raw: &[u8]) -> Result<Vec<u8>, Failure> {
     let patch = patch::encode(&parent.0.raw, raw);
-    if patch.len() >= raw.len() {
-        return Ok(None);
+    // Match the reader's bound on the expanded instruction stream, even
+    // when a large literal replacement would compress down to a few bytes.
+    if patch.len() > MAX {
+        return Err(Failure::Limit);
     }
     let mut bytes = vec![0; PREFIX];
     // Small patches are usually offsets and a few changed counters.
@@ -68,13 +110,13 @@ fn delta(parent: &Frame, raw: &[u8]) -> Result<Option<Vec<u8>>, Failure> {
         bytes.extend_from_slice(&(patch.len() as u32).to_be_bytes());
         bytes = compress(bytes, Compress::new(Compression::fast(), false), &patch)?;
         if bytes.len() < PREFIX + 1 + patch.len() {
-            return Ok(Some(bytes));
+            return Ok(bytes);
         }
         bytes.truncate(PREFIX);
     }
     bytes.push(RAW);
     bytes.extend_from_slice(&patch);
-    Ok(Some(bytes))
+    Ok(bytes)
 }
 
 fn apply(parent: &Frame, body: &[u8], len: usize) -> Result<Vec<u8>, Failure> {
@@ -105,29 +147,19 @@ impl Binding<'_> {
         Ok(())
     }
 
-    fn signature(&self, len: &[u8], body: &[u8], parent: Option<&Frame>) -> [u8; 32] {
+    fn signature(&self, len: &[u8], body: &[u8], base: Option<&[u8; 32]>) -> [u8; 32] {
         let [id, seed, corp, runner] = self.scope();
         let step = self.step.to_be_bytes();
-        match parent {
+        match base {
             None => tag(
                 self.key,
                 b"checkpoint",
                 &[KEY, id, seed, corp, runner, &step, len, body],
             ),
-            Some(frame) => tag(
+            Some(signature) => tag(
                 self.key,
                 b"checkpoint",
-                &[
-                    DELTA,
-                    id,
-                    seed,
-                    corp,
-                    runner,
-                    &step,
-                    len,
-                    body,
-                    &frame.0.signature,
-                ],
+                &[DELTA, id, seed, corp, runner, &step, len, body, signature],
             ),
         }
     }
@@ -145,51 +177,60 @@ impl Binding<'_> {
             depth: base.map_or(0, |f| f.0.depth + 1),
             scope: base.map_or_else(|| self.frame_scope(), |f| f.0.scope),
             signature,
+            base_signature: base.map(|f| f.0.signature),
             raw,
         }))
     }
 
-    /// Pass None for an opening. Keep the logical parent authenticated
-    /// even when we reset the physical chain.
+    /// Pass None for an opening. Save every child as a patch against its
+    /// actual parent until the recovery safety bound is reached.
     pub fn save_step<A: Serialize>(
         &self,
         game: &ManualMatch,
         annotation: &A,
         parent: Option<&Frame>,
     ) -> Result<(Vec<u8>, Frame), Failure> {
-        let raw = cbor(&snapshot(game, annotation))?;
-        self.seal(raw, parent)
+        self.save_periodic_step(game, annotation, parent, MAX_DELTAS)
     }
 
-    fn seal(&self, raw: Vec<u8>, parent: Option<&Frame>) -> Result<(Vec<u8>, Frame), Failure> {
+    /// Opt in to shorter chains when comparing storage and seek costs.
+    /// A limit of 16 permits 16 consecutive patches, then a full position.
+    /// A limit of zero writes independent positions throughout.
+    pub fn save_periodic_step<A: Serialize>(
+        &self,
+        game: &ManualMatch,
+        annotation: &A,
+        parent: Option<&Frame>,
+        max_deltas: u32,
+    ) -> Result<(Vec<u8>, Frame), Failure> {
+        if max_deltas > MAX_DELTAS {
+            return Err(Failure::Limit);
+        }
+        self.seal(cbor(&snapshot(game, annotation))?, parent, max_deltas)
+    }
+
+    fn seal(
+        &self,
+        raw: Vec<u8>,
+        parent: Option<&Frame>,
+        max_deltas: u32,
+    ) -> Result<(Vec<u8>, Frame), Failure> {
         if let Some(parent) = parent {
             self.check_parent(parent)?;
         }
-        let candidate = match parent {
-            Some(p) if p.0.depth < MAX_DELTAS => delta(p, &raw)?,
-            _ => None,
+        // Rewinds can skip many step IDs. Count only authenticated ancestors.
+        let base = parent.filter(|frame| frame.0.depth < max_deltas);
+        let mut out = match base {
+            Some(frame) => delta(frame, &raw)?,
+            None => key(&raw)?,
         };
-        // Avoid compressing the entire board on a normal small update.
-        // Compare both encodings for unusually large replacements.
-        let (mut out, base) = match candidate {
-            Some(bytes) if bytes.len() - HEADER <= raw.len() / 8 => (bytes, parent),
-            Some(bytes) => {
-                let full = key(&raw)?;
-                if full.len() <= bytes.len() {
-                    (full, None)
-                } else {
-                    (bytes, parent)
-                }
-            }
-            None => (key(&raw)?, None),
-        };
-        if out.len() > HEADER + MAX {
+        if out.len() > Frame::MAX_ENCODED_BYTES {
             return Err(Failure::Limit);
         }
         let parent = parent.map(Frame::step);
         out[HEADER..PREFIX].copy_from_slice(&parent.unwrap_or(NO_PARENT).to_be_bytes());
         let len = (raw.len() as u32).to_be_bytes();
-        let signature = self.signature(&len, &out[HEADER..], base);
+        let signature = self.signature(&len, &out[HEADER..], base.map(|f| &f.0.signature));
         out[..4].copy_from_slice(if base.is_some() { DELTA } else { KEY });
         out[4..8].copy_from_slice(&len);
         out[8..HEADER].copy_from_slice(&signature);
@@ -216,7 +257,7 @@ impl Binding<'_> {
             }
             _ => return Err(Failure::Unsupported),
         };
-        let signature = self.signature(&header[4..8], body, base);
+        let signature = self.signature(&header[4..8], body, base.map(|f| &f.0.signature));
         if !bool::from(signature.ct_eq(&header[8..])) {
             return Err(Failure::Corrupt);
         }
@@ -240,7 +281,7 @@ impl Binding<'_> {
         frame: &Frame,
         mode: Mode,
     ) -> Result<(ManualMatch, A), Failure> {
-        if self.step != frame.step() || !bool::from(self.frame_scope().ct_eq(&frame.0.scope)) {
+        if !frame.matches_scope(self) {
             return Err(Failure::Corrupt);
         }
         self.decode(&frame.0.raw, mode)

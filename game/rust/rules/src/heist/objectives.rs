@@ -189,7 +189,11 @@ impl Game {
         if let Some(raid) = &mut self.heist
             && let Some(server) = raid.breaching.take()
         {
+            let known = raid.scouted.len();
             raid.breached(&server, self.active, self.turn);
+            if raid.scouted.len() != known {
+                self.disclose();
+            }
         }
     }
 

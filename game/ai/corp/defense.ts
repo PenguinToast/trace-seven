@@ -19,19 +19,17 @@ export function rezPrice(a: Action, f?: Face) {
 
 export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 
-export function availableForfeits(x: Context) {
-  let available = x.v.corp.scored.filter(t => !cardHints[t.id!]?.noForfeit).length
-  for (const s of x.v.servers) for (const t of s.ice)
-    if (t.rezzed && !iceBlank(t) && cardHints[t.id!]?.replacesForfeit) available++
-  return available
-}
-
 // Free rezzes from a card effect use the offered choices. On an
 // ordinary approach, the Corp must also afford non-credit costs.
 export function canPayForIce(x: Context, ice: Face, forfeits = 0) {
   if (ice.rezzed) return true
   const rule = cardHints[ice.id!]
-  if (rule?.forfeitToRez) return availableForfeits(x) > forfeits
+  if (rule?.forfeitToRez) {
+    let available = x.v.corp.scored.filter(t => !cardHints[t.id!]?.noForfeit).length
+    for (const s of x.v.servers) for (const t of s.ice)
+      if (t.rezzed && !iceBlank(t) && cardHints[t.id!]?.replacesForfeit) available++
+    return available > forfeits
+  }
   const type = rule?.derezToRez
   return !type || x.v.servers.some(s => s.ice.some(t => t.rezzed && iceTypes(t).includes(type)))
 }

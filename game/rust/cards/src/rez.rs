@@ -14,6 +14,7 @@ pub enum Cost {
         requirement: &'static str,
     },
     BadPublicityOrTag,
+    ForfeitOrTrashHq(u8),
 }
 
 impl Cost {

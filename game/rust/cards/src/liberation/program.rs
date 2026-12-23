@@ -34,6 +34,22 @@ pub(crate) const CARDS: crate::Definitions = &[
             turn_limits: &[TurnLimit::new("Power counter bypass", Usage::Source)],
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
             bypass: Some(crate::ice::Bypass {
+                decline: Some(crate::ice::JointDecline::Quoted(|q| {
+                    use crate::ability::Text;
+                    if !q.spend {
+                        Text::Source("Remove {0} from the game to bypass this ice.")
+                    } else if q.counters == 1 {
+                        Text::Source(
+                            "Spend the last power counter to bypass this ice. Remove {0} from the game.",
+                        )
+                    } else if q.remove {
+                        Text::Source(
+                            "Spend 1 power counter or remove {0} from the game to bypass this ice.",
+                        )
+                    } else {
+                        Text::Key("Spend 1 power counter to bypass this ice.")
+                    }
+                })),
                 subtypes: &[],
                 target: crate::ice::BypassTarget::Any,
                 once: false,
@@ -59,10 +75,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             abilities: &[encounter(
                 Cost::Power(1),
-                Encounter::BreakType {
-                    class: crate::ability::BreakClasses::Fixed(Class::Barrier),
-                    count: u8::MAX,
-                },
+                Encounter::PerRow(crate::ability::AdditionalCost::Power(Class::Barrier)),
                 |_| Offer {
                     badge: Badge::Hidden,
                     ..Offer::new(Key("Break all"))
@@ -85,6 +98,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "heliamphora",
         &Definition {
+            decline_archives: true,
+            reactions: &[
+                Reaction::new(Event::BeforeArchivesAccess, |_| None).quoted(|_| {
+                    crate::reactions::Quote::text("Host this card instead of accessing it.")
+                }),
+            ],
             triggers: &[
                 crate::on_subject(Event::BeforeArchivesAccess, |target| {
                     Effect::OfferArchiveHost { target }
@@ -104,6 +123,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cupellation",
         &Definition {
+            decline_archives: true,
             modifiers: &[Modifier::HostAccess(1)],
             triggers: &[on(
                 Event::HqBreach,
@@ -138,6 +158,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::HostIce],
             triggers: &[on(Event::Purged, Effect::TrashSelf)],
             bypass: Some(crate::ice::Bypass {
+                decline: Some(crate::ice::JointDecline::Plain),
                 subtypes: &[],
                 target: crate::ice::BypassTarget::HostExcept(Class::Barrier),
                 once: false,
@@ -150,6 +171,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "audrey_v2",
         &Definition {
+            ai: &[crate::ai::Hint::TrashPayoff],
             triggers: &[on(Event::AccessTrash, Effect::AddVirus(1))],
             reactions: &[Reaction::fixed(Event::AccessTrash)],
             breaker: Some(Breaker {
@@ -261,6 +283,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "laser_pointer",
         &Definition {
             bypass: Some(crate::ice::Bypass {
+                decline: Some(crate::ice::JointDecline::Plain),
                 subtypes: &["ap", "destroyer", "observer"],
                 target: crate::ice::BypassTarget::Any,
                 once: false,
@@ -277,6 +300,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[on(Event::FullBreak, Effect::Runner(RunnerEffect::Power(1)))],
             reactions: &[Reaction::fixed(Event::FullBreak)],
             bypass: Some(crate::ice::Bypass {
+                decline: Some(crate::ice::JointDecline::Quoted(|_| {
+                    crate::ability::Text::Key("Spend 3 power counters to bypass this barrier.")
+                })),
                 subtypes: &["barrier"],
                 target: crate::ice::BypassTarget::Any,
                 once: false,

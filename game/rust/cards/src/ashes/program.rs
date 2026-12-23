@@ -55,6 +55,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pelangi",
         &Definition {
+            timing: crate::eligibility::Timing {
+                smart_stop: Some(|w| w.live_subroutine),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             turn_limits: &[TurnLimit::new("Add ice subtype", Usage::Source)],
             triggers: &[on(Event::Installed, Effect::AddVirus(2))],
             abilities: &[
@@ -138,6 +142,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Sentry, 1, 2, 0, 0)),
             modifiers: &[Modifier::StealthPump(2)],
             bypass: Some(crate::ice::Bypass {
+                decline: Some(crate::ice::JointDecline::Plain),
                 subtypes: &["sentry"],
                 target: crate::ice::BypassTarget::Any,
                 once: true,
@@ -186,6 +191,21 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "self_modifying_code",
         &Definition {
+            timing: crate::eligibility::Timing {
+                smart_stop: Some(|w| {
+                    w.runner.hidden_install_window(w.name)
+                        || (w.name == "approach-ice"
+                            && !w.passed_setup
+                            && w.runner.unrezzed_setup(w.uid, 2, 1))
+                }),
+                on_pass: Some(|w| {
+                    (w.name == "approach-ice"
+                        && !w.passed_setup
+                        && w.runner.unrezzed_setup(w.uid, 2, 1))
+                    .then_some(crate::eligibility::Pass::FirstSetup)
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             abilities: &[action(
                 Cost::TrashAndPay(2),
                 &[Effect::Runner(RunnerEffect::SearchProgram)],

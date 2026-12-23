@@ -70,6 +70,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "midnight_3_arcology",
         &Definition {
+            ai: &[crate::ai::Hint::ScoreDraw(3)],
             triggers: &[crate::behavior::when(Event::Scored, |_| {
                 crate::behavior::Decision::Apply(|g| {
                     g.skip_discard_this_turn();

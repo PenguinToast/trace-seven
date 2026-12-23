@@ -229,6 +229,18 @@ fn author_sample() -> Value {
 }
 
 #[test]
+fn author_starts_an_empty_line_at_current_timing_without_inventing_a_pool() {
+    let mut request = json!({"puzzle":author_sample()});
+    let empty = drafts::author_input(&request).unwrap();
+    assert_eq!(empty["solutionVersion"], drafts::TIMING);
+    assert!(empty.get("solutionPool").is_none());
+    request["puzzle"]["moves"] = json!([{"kind":"credit","actor":"corp"}]);
+    let old = drafts::author_input(&request).unwrap();
+    assert!(old.get("solutionVersion").is_none());
+    assert!(old.get("solutionPool").is_none());
+}
+
+#[test]
 fn author_replays_an_exact_prefix_and_rejects_a_stale_or_forged_win() {
     fn record(p: &Value, key: Option<&str>) -> Value {
         let mut request = json!({"mode":"record","puzzle":p,"includeLog":true});
@@ -272,6 +284,85 @@ fn author_replays_an_exact_prefix_and_rejects_a_stale_or_forged_win() {
     p["moves"][0]["credits"] = 999.into();
     assert!(super::super::matches::check_scripts(&p, true).is_err());
     assert_eq!(record(&p, None)["verified"], false);
+}
+
+#[test]
+fn an_old_recorded_install_offers_the_current_credit_split_to_either_actor() {
+    for capturing in [false, true] {
+        let mut p = author_sample();
+        let stored = if capturing { 3 } else { 1 };
+        p["active"] = json!("runner");
+        p["clicks"] = json!(3);
+        p["runner"]["hand"] = json!(["the_twinning"]);
+        p["runner"]["credits"] = json!(6);
+        p["rig"] = json!([{"id":"paladin_poemu","counters":{"credit":stored}}]);
+        p["timing"] = json!({});
+        p["intel"] = json!([]);
+        let request = json!({"mode":"record","capture":capturing});
+        let record = |p: &Value| super::super::matches::author_play(&request, p.clone()).unwrap();
+        if capturing {
+            let before = record(&p);
+            let offer = &before["offer"];
+            let install = offer["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["move"]["kind"] == "install")
+                .unwrap();
+            p["decisions"] = json!([{"at":offer["step"]["at"],"move":install["move"]}]);
+        } else {
+            p["side"] = json!("runner");
+            p["target"] = json!({"kind":"points"});
+            p["moves"] = json!([{"kind":"install","actor":"runner","card":{"id":"the_twinning"},"credits":3}]);
+        }
+        for version in [if capturing { 8 } else { 7 }, drafts::TIMING] {
+            p["solutionVersion"] = json!(version);
+            let result = record(&p);
+            assert!(result["error"].is_null(), "{}", result["error"]);
+            let board = &result["view"];
+            assert_eq!(board["runner"]["credits"], 6);
+            let sources = &board["funding"]["sources"];
+            assert_eq!(sources[0]["suggested"], stored);
+            assert_eq!(sources[1]["suggested"], 3 - stored);
+            if !capturing {
+                let mut line = p.clone();
+                line["moves"].as_array_mut().unwrap().push(json!({
+                    "kind":"pay","actor":"runner","account":"card","source":{"id":"paladin_poemu"},
+                    "credits":0,"remaining":[{"account":"pool","credits":3}]
+                }));
+                let paid = record(&line);
+                assert!(paid["error"].is_null(), "{}", paid["error"]);
+                assert_eq!(paid["view"]["runner"]["credits"], 3);
+
+                let zero = board["actions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|a| a["mode"] == 0)
+                    .unwrap();
+                let append = json!({"mode":"record","action":{"key":zero["key"],"plan":{
+                    "fundingPlan":[{"source":"pool","amount":3},{"source":sources[0]["uid"],"amount":0}]
+                }}});
+                let written = super::super::matches::author_play(&append, p.clone()).unwrap();
+                assert!(written["error"].is_null(), "{}", written["error"]);
+                assert_eq!(
+                    written["moves"][1]["remaining"],
+                    line["moves"][1]["remaining"]
+                );
+                assert_eq!(written["view"], paid["view"]);
+
+                for stale in [
+                    json!({"account":"run","credits":3}),
+                    json!({"account":"pool","credits":2}),
+                ] {
+                    line["moves"][1]["remaining"][0] = stale;
+                    let rejected = record(&line);
+                    assert!(rejected["error"].is_object());
+                    assert_eq!(rejected["view"], *board);
+                }
+            }
+        }
+    }
 }
 
 #[test]

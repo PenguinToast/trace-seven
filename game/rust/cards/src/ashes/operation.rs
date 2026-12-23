@@ -1,5 +1,6 @@
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Naming, Price, Prompt, when};
 use crate::orders::Rule;
+use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit as Mode, Count, Menu, Progress};
 use crate::selection::{Destination, Target as Pick};
 use crate::selection::{GripMatch, Inspection};
@@ -102,6 +103,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             triggers: &[on(Event::SuccessfulRun, Effect::Psi(None))],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::EndRun,
                 Key("Run continues"),
                 Key("End the run before access"),
                 &[],
@@ -180,11 +182,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 public_trigger: None,
                 count: Count::TwoDifferent,
                 rows: &[
-                    ("gain-2-credits", Mode::Credits(2)),
-                    ("draw-2-cards", Mode::Draw(2)),
-                    ("gain-1-click", Mode::Clicks(1)),
+                    (ModeId::GainCredits, Mode::Credits(2)),
+                    (ModeId::DrawCards, Mode::Draw(2)),
+                    (ModeId::GainClick, Mode::Clicks(1)),
                     (
-                        "install-a-non-agenda",
+                        ModeId::InstallNonAgenda,
                         Mode::Install {
                             label: "Install a non-agenda from HQ",
                             empty: "Nothing to install",
@@ -211,8 +213,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     "Choose once, then once per remote with ice and a card in its root",
                 ),
                 rows: &[
-                    ("gain-2-credits", Mode::Credits(2)),
-                    ("draw-2-cards", Mode::Draw(2)),
+                    (ModeId::GainCredits, Mode::Credits(2)),
+                    (ModeId::DrawCards, Mode::Draw(2)),
                 ],
                 install: None,
             })),

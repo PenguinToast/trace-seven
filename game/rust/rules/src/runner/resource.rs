@@ -63,7 +63,7 @@ fn sabotage(g: &mut Game, uid: Uid, amount: u8) -> Result<()> {
         return Ok(());
     }
     if g.corp.hand.is_empty() {
-        return discard(g, vec![], count);
+        return discard(g, uid, vec![], count);
     }
     ask(
         g,
@@ -75,7 +75,13 @@ fn sabotage(g: &mut Game, uid: Uid, amount: u8) -> Result<()> {
     )
 }
 
-fn discard(g: &mut Game, mut selected: Vec<Uid>, count: usize) -> Result<()> {
+fn discard(g: &mut Game, uid: Uid, mut selected: Vec<Uid>, count: usize) -> Result<()> {
+    let hq = selected.len();
+    let source = g
+        .piece(uid)
+        .filter(|p| p.faceup || p.uid == g.runner.identity.uid)
+        .map(|p| p.id);
+    let mut cards = Vec::new();
     selected.extend(
         g.corp
             .deck
@@ -85,11 +91,17 @@ fn discard(g: &mut Game, mut selected: Vec<Uid>, count: usize) -> Result<()> {
     );
     for uid in selected {
         let mut p = g.take(uid)?;
+        if g.activity.is_some() {
+            cards.push(p.id);
+        }
         // The Corp sees what was lost. The Runner sees only facedown copies.
         p.faceup = false;
         p.runner_seen = false;
         g.rotate(&mut p);
         g.discard_card(p);
+    }
+    if !cards.is_empty() {
+        g.record_occurrence(crate::Occurrence::Sabotage { source, hq, cards });
     }
     Ok(())
 }
@@ -119,7 +131,7 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
 
 /// While choosing a replacement, both players still see a successful run.
 /// Only the chooser receives the list of pending targets.
-pub(crate) fn replacing(g: &Game) -> bool {
+pub fn replacing(g: &Game) -> bool {
     let Some(Waiting::Resource(p)) = &g.runner_pending else {
         return false;
     };
@@ -140,6 +152,7 @@ pub(crate) fn replace(g: &mut Game) -> Result<bool> {
     for m in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
         match *m {
             Modifier::ReplaceSabotage(n) if r.server == "hq" => {
+                g.record_breach_replacement(uid, None);
                 sabotage(g, uid, n)?;
                 if g.runner_pending.is_none() {
                     run::finish(g)?;
@@ -147,12 +160,12 @@ pub(crate) fn replace(g: &mut Game) -> Result<bool> {
                 return Ok(true);
             }
             Modifier::ReplaceRevealTrash(n) if r.server == "rd" => {
+                g.record_breach_replacement(uid, None);
                 let count = usize::from(n).min(g.corp.deck.len());
                 if count == 0 {
                     run::finish(g)?;
                 } else {
-                    g.revealed
-                        .extend(g.corp.deck.iter().take(count).map(|p| p.id));
+                    g.reveal_top(Runner, Corp, count);
                     ask(g, uid, Question::Reveal(count))?;
                 }
                 return Ok(true);
@@ -257,9 +270,10 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
     if matches!(p.question, Question::Install)
         && let Choice::Card(target) = choice
     {
+        let from = g.location_before_move(target);
         let mut piece = g.take(target)?;
         piece.faceup = true;
-        return install::begin(g, piece);
+        return install::begin(g, piece, from);
     }
     finish(g)?;
     use Question::*;
@@ -274,7 +288,7 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
                     return ask(g, uid, Sabotage { amount, picked });
                 }
             }
-            discard(g, picked, amount)?;
+            discard(g, uid, picked, amount)?;
             if g.run.as_ref().is_some_and(|r| r.source == Some(uid)) {
                 run::finish(g)?;
             }

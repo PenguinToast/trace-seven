@@ -30,6 +30,28 @@ fn amount(n: i16) -> Action {
 }
 
 #[test]
+fn a_random_sample_keeps_physical_hq_copies_distinct_after_resuming() {
+    let mut g = table();
+    let size = g.corp.hand.len();
+    attempt(&mut g, "burner");
+    let [first, second, left] = g.selected[..] else {
+        panic!("missing HQ sample")
+    };
+    assert_eq!(g.actions().len(), 3);
+    g.apply(Action::Select(first)).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(second), Action::Select(left)]);
+    g.apply(Action::Select(second)).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.corp.hand.iter().any(|p| p.uid == left));
+    assert_eq!(g.corp.hand.len(), size - 2);
+    assert_eq!(g.corp.deck.first().unwrap().uid, second);
+    assert_eq!(g.corp.deck.last().unwrap().uid, first);
+    assert!(g.selected.is_empty());
+}
+
+#[test]
 fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
     let mut g = table();
     crate::test_support::install(&mut g, "pad_campaign");
@@ -90,10 +112,68 @@ fn off_run_steals_keep_the_actual_origin_even_while_the_attacked_server_is_archi
 }
 
 #[test]
+fn zero_replaces_hq_without_opening_a_breach_or_taking_a_card() {
+    for name in [
+        "account_siphon",
+        "diversion_of_funds",
+        "wanton_destruction",
+        "vamp",
+    ] {
+        let mut g = table();
+        g.serial = 7;
+        g.runner.identity.id = id("iain_stirling_retired_spook").unwrap();
+        g.runner.credits = 30;
+        g.corp.credits = 30;
+        g.corp.hand.truncate(1);
+        g.corp.hand[0].id = id("project_atlas").unwrap();
+        let agenda = g.corp.hand[0].uid;
+        let cost = id(name).unwrap().card().cost.unwrap_or(0);
+        attempt(&mut g, name);
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(amount(0)).unwrap();
+        assert_eq!(g.corp.credits, 30, "{name}");
+        assert_eq!(g.runner.credits, 30 - cost, "{name}");
+        assert_eq!(
+            g.runner.tags,
+            if name == "account_siphon" { 2 } else { 0 },
+            "{name}"
+        );
+        // The public action also pays the ordinary play click. Check the
+        // replacement's extra click cost independently from that action.
+        assert_eq!(
+            g.runner.clicks + 1,
+            if name == "diversion_of_funds" { 3 } else { 4 },
+            "{name}"
+        );
+        assert_eq!(g.corp.hand[0].uid, agenda);
+        assert_eq!(g.runner.points, 0);
+        assert!(g.breached.is_empty() && g.run.is_none(), "{name}");
+        assert_eq!(
+            g.activity()
+                .events
+                .iter()
+                .filter(|e| matches!(e.fact, crate::Occurrence::BreachReplaced { .. }))
+                .count(),
+            1,
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn choosing_zero_replaces_hq_but_declining_reaches_access() {
     let mut g = table();
     g.corp.credits = 3;
+    g.begin_recording();
     attempt(&mut g, "account_siphon");
+    let played = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Played { .. }))
+        .unwrap()
+        .origin;
     let mut saved = restore(&g);
     assert_eq!(
         saved.actions(),
@@ -109,15 +189,30 @@ fn choosing_zero_replaces_hq_but_declining_reaches_access() {
     assert_eq!(menu["actions"][0]["mode"], "breach");
     assert_eq!(menu["actions"][1]["amountOffer"]["value"], 3);
     assert_eq!(menu["actions"][1]["amountOffer"]["preferred"], true);
-    assert_eq!(menu["actions"][1]["label"], "Gain 6₡ · Take 2 tags");
+    assert_eq!(
+        menu["actions"][1]["labelMessage"],
+        serde_json::json!({"key":"@join","args":{"separator":" · ",
+            "0":{"key":"Gain {0}₡","args":{"0":6}},"1":{"key":"Take 2 tags"}
+        }})
+    );
     assert!(saved.apply(amount(4)).is_err());
     g.apply(Action::Answer(false)).unwrap();
     assert_eq!(g.run.as_ref().unwrap().phase, Window::Access);
     assert_eq!(g.breached, ["hq"]);
     assert_eq!(g.runner.tags, 0);
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::BreachReplaced { .. }))
+    );
     g.apply(Action::Encounter(Choice::Leave)).unwrap();
     let mut zero = restore(&saved);
+    zero.begin_recording();
     zero.apply(amount(0)).unwrap();
+    let mut replacements = zero.activity().events.iter().filter(|e| matches!(&e.fact, crate::Occurrence::BreachReplaced { server, target:None, .. } if server=="hq"));
+    assert_eq!(replacements.next().unwrap().origin, played);
+    assert!(replacements.next().is_none());
     assert_eq!(zero.runner.tags, 2);
     assert_eq!(zero.corp.credits, 3);
     assert!(zero.breached.is_empty());
@@ -147,7 +242,14 @@ fn a_private_install_can_replace_a_breach_after_declining_the_run_event() {
     g.apply(Action::Answer(false)).unwrap();
     let mut g = restore(&g);
     assert!(!view(&g, Corp, &[]).to_string().contains("utopia_shard"));
+    g.begin_recording();
     g.apply(Action::Answer(true)).unwrap();
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::BreachReplaced { .. }))
+    );
     assert!(g.rig.iter().any(|p| p.uid == copy));
     assert_eq!((g.runner.clicks, g.runner.credits), (clicks, credits));
     assert!(g.breached.is_empty());
@@ -273,4 +375,125 @@ fn hidden_hand_random_trash_is_reproducible_and_spends_only_the_pledged_clicks()
     }
     let ids = |g: &Game| g.corp.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
     assert_eq!(ids(&g), ids(&saved));
+}
+
+#[test]
+fn replacing_hq_recovers_the_chosen_copy_and_still_accesses_the_root() {
+    let mut g = table();
+    let root = crate::test_support::install(&mut g, "pad_campaign");
+    g.runner.discard = g.runner.deck.drain(..2).collect();
+    let recovered = g.runner.discard[1].uid;
+    attempt(&mut g, "rip_deal");
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.picks_remaining(), Some(1));
+    let mut g = restore(&g);
+    g.apply_picks(vec![recovered]).unwrap();
+    assert!(g.runner.hand.iter().any(|p| p.uid == recovered));
+    assert_eq!(g.accessed_card(), Some(root));
+    assert_eq!(g.run.as_ref().unwrap().hq_accessed, 0);
+}
+
+#[test]
+fn an_archive_replacement_consumes_one_slot_without_accessing_the_print() {
+    let mut g = table();
+    let defender = crate::test_support::install(&mut g, "tithe");
+    g.corp.discard = g.corp.deck.drain(..2).collect();
+    for p in &mut g.corp.discard {
+        p.id = id("tithe").unwrap();
+        p.faceup = true;
+    }
+    let target = g.corp.discard[0].uid;
+    let p = &mut g.runner.hand[0];
+    p.id = id("immolation_script").unwrap();
+    let play = Action::Play {
+        uid: p.uid,
+        cost: p.id.card().cost.unwrap_or_default(),
+    };
+    g.apply(play).unwrap();
+    let pick = Action::Encounter(Choice::Archives(target));
+    for _ in 0..16 {
+        if g.actions().contains(&pick) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    g.apply(pick.clone()).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(defender)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == target));
+    assert!(g.corp.discard.iter().any(|p| p.uid == defender));
+    assert!(!g.actions().contains(&pick));
+    assert_ne!(g.accessed_card(), Some(target));
+    assert!(
+        g.before_archives_access(g.corp.discard[1].uid)
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn dividing_hq_keeps_first_pile_private_and_preserves_the_chosen_order_on_restore() {
+    let mut g = table();
+    attempt(&mut g, "information_sifting");
+    let hand: Vec<_> = g.corp.hand.iter().map(|p| p.uid).collect();
+    assert_eq!(g.side, Corp);
+    assert!(!g.actions().contains(&Action::Answer(false)));
+    g.apply(Action::Select(hand[2])).unwrap();
+    let peer = view(&g, Runner, &[]);
+    assert!(peer.get("pickProgress").is_none());
+    assert!(peer.get("pickGroup").is_none());
+    let mut g = restore(&g);
+    g.apply(Action::Select(hand[0])).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.actions(), [amount(0), amount(1), amount(2), amount(3)]);
+    g.apply(amount(0)).unwrap();
+    assert_eq!(g.accessed_card(), Some(hand[2]));
+    let mut g = restore(&g);
+    g.apply(Action::Encounter(Choice::Leave)).unwrap();
+    assert_eq!(g.accessed_card(), Some(hand[0]));
+    g.apply(Action::Encounter(Choice::Leave)).unwrap();
+    assert!(g.accessed_card().is_none());
+    assert!(g.breached.is_empty());
+}
+
+#[test]
+fn purging_a_scored_condition_restores_only_the_point_it_subtracted() {
+    let mut g = table();
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("hostile_takeover").unwrap();
+    let uid = agenda.uid;
+    g.enter_score_area(agenda, Corp, false).unwrap();
+    let points = g.corp.points;
+    attempt(&mut g, "political_graffiti");
+    let source = g.prompt.unwrap().source;
+    g.apply(Action::Select(uid)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.corp.points, points - 1);
+    assert_eq!(g.piece(source).unwrap().host, Some(uid));
+    g.purge().unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.corp.points, points);
+    assert!(g.runner.discard.iter().any(|p| p.uid == source));
+}
+
+#[test]
+fn variable_event_payment_derezzes_only_an_affordable_target_after_committing_x() {
+    let mut g = table();
+    let cheap = crate::test_support::install(&mut g, "tithe");
+    let expensive = crate::test_support::install(&mut g, "palisade");
+    let price = g.piece(cheap).unwrap().id.card().cost.unwrap();
+    let credits = g.runner.credits;
+    attempt(&mut g, "brute_force_hack");
+    assert_eq!(g.runner.credits, credits);
+    let mut g = restore(&g);
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Amount(price),
+    ))
+    .unwrap();
+    assert_eq!(g.runner.credits, credits - price);
+    assert_eq!(g.actions(), [Action::Select(cheap)]);
+    g.apply(Action::Select(cheap)).unwrap();
+    assert!(!g.piece(cheap).unwrap().rezzed);
+    assert!(g.piece(expensive).unwrap().rezzed);
 }

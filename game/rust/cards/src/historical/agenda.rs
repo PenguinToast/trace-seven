@@ -2,6 +2,7 @@ use crate::behavior::{
     Actions, Branch, Choice, Count, Damage, Decision, Handler, Label, Prompt, Scoring, when,
 };
 use crate::eligibility::Timing;
+use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit::Labeled, Count as Modes, Menu, Progress};
 use crate::orders::{Amount, Benefit, Counter, Filter, Install, Quote, Rule, Search};
 use crate::selection::{Destination, Target as Pick};
@@ -171,7 +172,7 @@ pub(crate) const fn astro<const OLDER: bool>() -> Definition {
                     ..Offer::new(Key("Place 1 advancement counter"))
                 },
             )
-            .requires(Requirement::AdvancementTarget(target(OLDER)))]
+            .useful_when(Requirement::AdvancementTarget(target(OLDER)))]
         },
         ..Definition::EMPTY
     }
@@ -311,7 +312,7 @@ pub(crate) const fn helium<const LIMIT: u8>() -> Definition {
     }
 }
 
-pub(crate) const fn license<const COUNT: u8>() -> Definition {
+pub(crate) const fn license<const COUNT: u16>() -> Definition {
     const {
         Definition {
             order_rule: Some(&Rule::Install(Install {
@@ -467,6 +468,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[on(Event::FirstHqSuccess, Effect::Psi(None))],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::ChooseHq,
                 Key("Access"),
                 Key("Corp chooses the HQ cards"),
                 &[],
@@ -586,6 +588,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::RevealFromRd],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::StealUninstalled,
                 Key("Steal"),
                 Key("Can’t steal"),
                 &[],
@@ -601,9 +604,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&Rule::Modes(Menu {
                 count: Modes::One,
                 rows: &[
-                    ("draw", Labeled(Key("Draw"), &[Effect::Draw(1)])),
-                    ("gain", Labeled(Number("Gain {0}₡", 1), &[Effect::Gain(1)])),
-                    ("decline", Labeled(Key("Decline"), &[])),
+                    (ModeId::Draw, Labeled(Key("Draw"), &[Effect::Draw(1)])),
+                    (
+                        ModeId::Gain,
+                        Labeled(Number("Gain {0}₡", 1), &[Effect::Gain(1)]),
+                    ),
+                    (ModeId::Decline, Labeled(Key("Decline"), &[])),
                 ],
                 install: None,
                 public_trigger: Some(Event::FirstRunStarted),
@@ -726,6 +732,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "oaktown_renovation",
         &Definition {
+            ai: &[crate::ai::Hint::AdvanceIncome(2)],
             modifiers: &[Modifier::InstallFaceup],
             triggers: &[when(Event::Advanced, |_| {
                 Decision::Apply(|g| g.gain(Corp, if g.context().advancement >= 5 { 3 } else { 2 }))
@@ -749,6 +756,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "city_works_project",
         &Definition {
+            ai: &[crate::ai::Hint::AccessDamage {
+                cost: 0,
+                base: 2,
+                per_advance: 1,
+                installed_only: true,
+            }],
             modifiers: &[Modifier::InstallFaceup],
             scoring: Some(&Scoring {
                 overadvance: Some(1),
@@ -1045,7 +1058,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Search for a card to reveal"))
                 },
             )
-            .requires(Requirement::Rd)],
+            .useful_when(Requirement::Rd)],
             ..Definition::EMPTY
         },
     ),
@@ -1065,13 +1078,19 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Return an Archives card to HQ"))
                 },
             )
-            .requires(Requirement::Archives)],
+            .useful_when(Requirement::Archives)],
             ..Definition::EMPTY
         },
     ),
     (
         "fetal_ai",
         &Definition {
+            ai: &[crate::ai::Hint::AccessDamage {
+                cost: 0,
+                base: 2,
+                per_advance: 0,
+                installed_only: false,
+            }],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[on(
                 Event::AccessedOutsideArchives,
@@ -1169,7 +1188,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             scoring: Some(&Scoring {
                 points: |printed, n| printed + n,
-                legacy_stolen_active: true,
                 overadvance: Some(2),
                 ..Scoring::DEFAULT
             }),
@@ -1301,7 +1319,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "market_research",
         &Definition {
-            scoring: Some(&Scoring::CORP_COUNTER_BONUS),
+            scoring: Some(&Scoring::COUNTER_BONUS),
             triggers: &[when(Event::Scored, |c| {
                 if c.stats.tags > 0 {
                     counters::<1>(c)
@@ -1334,7 +1352,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "domestic_sleepers",
         &Definition {
-            scoring: Some(&Scoring::CORP_COUNTER_BONUS),
+            scoring: Some(&Scoring::COUNTER_BONUS),
             triggers: &[when(Event::Activated, counters::<1>)],
             abilities: &[action(
                 Cost::Click(3),

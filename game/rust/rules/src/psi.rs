@@ -7,7 +7,18 @@ use crate::{
 };
 use trace7_cards::{Effect, Modifier};
 
-pub(super) fn limit(g: &Game) -> i16 {
+/// Only a disclosed pair belongs in history. The sealed Corp amount
+/// lives solely in the private question until the Runner confirms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Resolution {
+    pub source: crate::Source,
+    pub anonymous: bool,
+    pub template: crate::PrintId,
+    pub corp: u8,
+    pub runner: u8,
+}
+
+pub fn limit(g: &Game) -> i16 {
     if runner::active(g)
         .any(|p| definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::NoSecretTwo)))
     {
@@ -17,7 +28,7 @@ pub(super) fn limit(g: &Game) -> i16 {
     }
 }
 
-pub(super) fn available(g: &Game, side: Side) -> i16 {
+pub fn available(g: &Game, side: Side) -> i16 {
     if side == Corp {
         g.corp.credits
     } else {
@@ -27,7 +38,7 @@ pub(super) fn available(g: &Game, side: Side) -> i16 {
 
 pub(super) fn offer(g: &mut Game, source: Uid, bid: Option<i16>) -> Result<()> {
     let side = if bid.is_some() { Runner } else { Corp };
-    let id = g.piece(source).ok_or("Missing psi source")?.id;
+    let id = g.instruction_print(source).ok_or("Missing psi source")?;
     if definition(id).and_then(|d| d.psi).is_none() {
         return Err("Missing psi terms");
     }
@@ -36,6 +47,16 @@ pub(super) fn offer(g: &mut Game, source: Uid, bid: Option<i16>) -> Result<()> {
     } else {
         g.ask(side, Corp, source, Effect::Psi(bid))
     }
+}
+
+/// The first bid remains private until both players commit. A Runner
+/// funding choice can then interrupt the contest after the Corp has paid.
+pub(super) fn collect_corp(g: &mut Game, bid: i16) -> Result<()> {
+    if !(0..=limit(g).min(available(g, Corp))).contains(&bid) {
+        return Err("Invalid sealed bid");
+    }
+    g.disclose();
+    g.pay_for(crate::PaymentReason::Psi, |g| g.pay(Corp, bid))
 }
 
 pub(super) fn commit(
@@ -61,15 +82,28 @@ pub(super) fn commit(
         }
         return Ok(());
     };
-    if !(0..=cap.min(available(g, Corp))).contains(&corp) {
-        return Err("Invalid sealed bid");
+    match g.funding.as_ref().and_then(|f| f.paid_corp_bid) {
+        Some(paid) if paid != corp => return Err("Invalid paid bid"),
+        Some(_) => (),
+        None => collect_corp(g, corp)?,
     }
-    let rule = definition(g.piece(source).ok_or("Missing psi source")?.id)
+    let template = g.instruction_print(source).ok_or("Missing psi source")?;
+    let rule = definition(template)
         .and_then(|d| d.psi)
         .ok_or("Missing psi terms")?;
-    g.pay(Corp, corp)?;
-    pay::demand(g, n)?;
-    let first = !std::mem::replace(&mut g.psi_played, true);
+    g.pay_for(crate::PaymentReason::Psi, |g| pay::demand(g, n))?;
+    let p = g.piece(source).ok_or("Missing psi source")?;
+    let reveal = Resolution {
+        source: crate::Source::from(p),
+        anonymous: g.anonymous_contest(p),
+        template,
+        corp: corp as u8,
+        runner: n as u8,
+    };
+    g.record_occurrence(crate::Occurrence::Psi(reveal));
+    let first = g
+        .observed
+        .reveal_psi(reveal.source.print, [reveal.corp, reveal.runner]);
     let income: Vec<_> = std::iter::once(&g.corp.identity)
         .chain(&g.corp.scored)
         .chain(g.installed().filter(|p| p.rezzed))

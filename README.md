@@ -6,7 +6,7 @@ An unofficial implementation of Null Signal Games’ Netrunner with an original 
 
 This migration branch launches the Rust server and engine by default. Install stable Rust, SQLite development headers, Node.js 22.13+, npm 10+ and PostgreSQL. Run `./play` from the repository root and open [Trace Seven](http://127.0.0.1:4310).
 
-The first launch uses npm to build the browser assets. The server runs without Node or Bun. Use `TRACE7_BACKEND=native-dev ./play` for faster incremental builds. See [native coverage](game/rust/README.md#native-server) for the current limits and supported decks. Native games have separate storage. To run the full TypeScript game on Node or reopen a game from that backend, use `TRACE7_BACKEND=rust ./play`.
+The first launch uses npm to build the browser assets. The server runs without Node or Bun. Use `TRACE7_BACKEND=native-dev ./play` for faster incremental builds. See [native coverage](game/rust/README.md#native-server) for the current limits and supported decks. Native games have separate storage.
 
 Local saves and generated builds stay out of Git. See [setup](game/README.md#start) and [backups](game/README.md#postgresql-and-backups) for details.
 

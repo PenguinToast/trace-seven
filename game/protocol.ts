@@ -15,9 +15,9 @@ export const movePrefix = {
   archives: 'archives/', reverseGroups: 'reverse-groups/',
 } as const
 // The server expands these shortcuts into ordinary, individually recorded moves.
-export type BoardPlan = MovePlan & {
+export type BoardPlan<Row = number> = MovePlan<Row> & {
   runServer?: string; iceHost?: string; rigHost?: string
-  gripBreak?: { ice?: string; subs: number[]; cards: string[] }
+  gripBreak?: { ice?: string; subs: Row[]; cards: string[] }
   archives?: { quote: string; picks: ArchivesPlan }
 }
 export function boardMoveKey(key: string, plan: BoardPlan) {

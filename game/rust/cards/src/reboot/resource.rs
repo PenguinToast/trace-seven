@@ -1,6 +1,174 @@
+use crate::bonuses::{Bonuses, Changes};
 use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
+    (
+        "reboot_neutralizing_agent",
+        &Definition {
+            modifiers: &[Modifier::TrashNamedOnAccess(1)],
+            triggers: &[
+                crate::behavior::when(Event::Installed, |_| crate::behavior::Decision::Name {
+                    hint: crate::behavior::Naming::Archives,
+                    historical: true,
+                    then: |g, id| {
+                        g.name_print(id);
+                        Ok(())
+                    },
+                }),
+                crate::behavior::when(Event::Activated, |_| {
+                    crate::behavior::Decision::Apply(|g| g.add_to_score(Side::Runner, 1))
+                }),
+            ],
+            abilities: &[action(
+                Cost::ClickPower(3),
+                &[Effect::Resolve(Event::Activated)],
+                |_| Offer {
+                    quick: Some(Quick::Spend),
+                    cost: Some(Number("{0} power", 3)),
+                    ..Offer::new(crate::ability::Text::Count("{n} agenda point", 1))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_calling_card",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                on(
+                    Event::Installed,
+                    Effect::Runner(RunnerEffect::DesignateServer),
+                ),
+                on(
+                    Event::TurnStarted,
+                    Effect::Runner(RunnerEffect::RunAtZeroPower(Run {
+                        gain_after_success: 6,
+                        ..Run::ANY
+                    })),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_vipaka",
+        &Definition {
+            modifiers: &[Modifier::BreakerStrengthOf("klesha", 1)],
+            triggers: &[on(
+                Event::ScoreFromHeap,
+                Effect::Runner(RunnerEffect::OfferReinstall),
+            )],
+            abilities: &[click(&[Effect::TrashSelf], |_| Offer {
+                badge: Badge::Verb(Key("Trash")),
+                ..Offer::new(Key("Trash this card"))
+            })
+            .usable_by(crate::ability::Activator::Corp)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_cartographer",
+        &Definition {
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(4)))],
+            abilities: &[action(
+                Cost::Click(3),
+                &[
+                    Effect::Gain(6),
+                    Effect::Runner(RunnerEffect::DrawPerPower { credit_change: -1 }),
+                    Effect::Runner(RunnerEffect::DepletePower(1)),
+                ],
+                |p| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(crate::ability::Text::GainAndDraw {
+                        credits: 6 - p.power,
+                        cards: p.power,
+                    })
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_karim_hamdan",
+        &Definition {
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::RunnerPile(crate::selection::RunnerPile::TrashEquipmentForDraw {
+                    cards: 1,
+                    credits: 1,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_zdnet_access",
+        &Definition {
+            ai: &[Hint::collect(3)],
+            triggers: &[
+                on(Event::Installed, Effect::Load(15)),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            abilities: &[collect::<3>()
+                .once()
+                .requires(Requirement::SuccessfulCentral)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_human_rights_riot",
+        &Definition {
+            ai: &[crate::ai::Hint::TrashPayoff],
+            triggers: &[
+                on(Event::FirstCentralAccessTrash, Effect::Gain(1)),
+                on(
+                    Event::FirstCentralAccessTrash,
+                    Effect::Corp(CorpEffect::TrashFromHand),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_lab_rat",
+        &Definition {
+            bonuses: Bonuses::continuous(|facts| Changes {
+                hand: -facts.power,
+                ..Changes::default()
+            }),
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(5))),
+                crate::behavior::when(Event::TurnStarted, |_| {
+                    crate::behavior::Decision::Apply(|g| {
+                        let last = g.context().power <= 1;
+                        let effects = [
+                            Effect::Runner(RunnerEffect::SpendPowerIfAny),
+                            Effect::Gain(2),
+                            Effect::TrashSelf,
+                        ];
+                        g.queue(&effects[..if last { 3 } else { 2 }])
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_snikr",
+        &Definition {
+            triggers: &[on(Event::TurnEndedAfterTrash, Effect::Draw(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_angel_arena",
+        &crate::historical::resource::power_arena::<2>(),
+    ),
+    (
+        "reboot_muertos_gang_member",
+        &crate::historical::resource::gang_member::<2>(),
+    ),
     (
         "reboot_tallie_perrault",
         &crate::historical::resource::report::<2>(),

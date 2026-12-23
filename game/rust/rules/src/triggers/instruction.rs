@@ -1,0 +1,72 @@
+//! Each instruction owns its identity for the lifetime of a simultaneous
+//! window, including while another question is above it on the stack.
+use crate::{Action, Event, Game, Result, Uid};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct InstructionId(u64);
+
+/// Preserve the ordinary card selection for an unambiguous source. When
+/// one card offers several instructions *every* part stays explicit, even
+/// after all its siblings resolve. Never reassign a part to another card.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Binding {
+    pub(crate) id: InstructionId,
+    split: bool,
+}
+
+impl Binding {
+    pub(crate) fn part(self) -> Option<InstructionId> {
+        self.split.then_some(self.id)
+    }
+}
+
+impl Game {
+    pub(crate) fn bind_instructions<T>(
+        &mut self,
+        group: &mut [T],
+        source: fn(&T) -> Uid,
+        binding: fn(&mut T) -> &mut Binding,
+    ) -> Result<()> {
+        if group.len() < 2 || binding(&mut group[0]).id != InstructionId::default() {
+            return Ok(());
+        }
+        let mut counts = std::collections::HashMap::with_capacity(group.len());
+        for t in group.iter() {
+            *counts.entry(source(t)).or_insert(0usize) += 1;
+        }
+        for t in group {
+            self.next_instruction = self
+                .next_instruction
+                .checked_add(1)
+                .ok_or("Too many triggers")?;
+            *binding(t) = Binding {
+                id: InstructionId(self.next_instruction),
+                split: counts[&source(t)] > 1,
+            };
+        }
+        Ok(())
+    }
+
+    /// Private signing and scheduling share the exact physical instruction
+    /// selected by the menu. No position, label or public card handle is a key.
+    pub(crate) fn order_binding(
+        &self,
+        action: &Action,
+    ) -> Option<(InstructionId, Uid, Option<Event>)> {
+        match action {
+            Action::Select(_)
+            | Action::CorpChoice(crate::corp_extra::orders::Choice::OrderPart(..)) => {
+                let t = self.ordered_instruction(action)?;
+                Some((t.binding.id, t.source, Some(t.event)))
+            }
+            Action::Runner(choice) => {
+                let t = self.ordered_runner_trigger(choice)?;
+                Some((t.binding.id, t.source, Some(t.event)))
+            }
+            Action::Encounter(choice) => self.run.as_ref()?.order_binding(choice),
+            _ => None,
+        }
+    }
+}

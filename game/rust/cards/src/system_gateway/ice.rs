@@ -1,6 +1,9 @@
 use crate::ice::{AfterDamage, Hit, InstallFrom, Trash};
 use crate::shared::prelude::*;
 
+const WHITESPACE_LOSS: i16 = 3;
+const WHITESPACE_RESERVE: i16 = 7;
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "ansel_1_0",
@@ -121,13 +124,17 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "whitespace",
         &Definition {
+            ai: &[Hint::PassWithLoss {
+                loss: WHITESPACE_LOSS,
+                reserve: WHITESPACE_RESERVE,
+            }],
             triggers: &[on(
                 Event::Subroutine,
-                Effect::Corp(CorpEffect::LoseRunnerCredits(3)),
+                Effect::Corp(CorpEffect::LoseRunnerCredits(WHITESPACE_LOSS)),
             )],
             ice: Some(ice(&[
                 Subroutine::OnFire(crate::ice::Risk::Credits),
-                Subroutine::EndIf(|g| g.runner_credits <= 6),
+                Subroutine::EndIf(|g| g.runner_credits < WHITESPACE_RESERVE),
             ])),
             ..Definition::EMPTY
         },

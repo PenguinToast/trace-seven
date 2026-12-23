@@ -1,7 +1,7 @@
 //! Between-click priority is an off-turn *decision*, unlike preparation
 //! for a future paid window. A live request races the active player's click
 //! under the same branch, head and seat lock as any other action.
-use super::super::{Input, Timing, signing_key};
+use super::super::{Input, Timing, signing_key, timing::Offer};
 use super::{Action, INVALID, ManualMatch, Match, Plan, Request, Result, Side, Submission};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::Value;
@@ -17,12 +17,7 @@ impl Match {
             && self.rewind.is_none()
     }
 
-    fn response_menu(
-        &self,
-        game: &ManualMatch,
-        timing: &Timing,
-        side: Side,
-    ) -> Option<Vec<(Action, Value)>> {
+    fn response_menu(&self, game: &ManualMatch, timing: &Timing, side: Side) -> Option<Game> {
         let state = game.trusted_game();
         if !self.can_respond()
             || !state.combined()
@@ -37,29 +32,22 @@ impl Match {
         preview.reopen_response(side).ok()?;
         preview.side = side;
         preview.passed = true;
-        Some(
-            preview
-                .actions()
-                .into_iter()
-                .filter(|a| *a != Action::Continue)
-                .map(|a| {
-                    let mut row = view::action(&preview, &a);
-                    row["key"] = self.response_key(&preview, &a, &row).into();
-                    (a, row)
-                })
-                .collect(),
-        )
+        Some(preview)
     }
 
-    fn response_key(&self, g: &Game, action: &Action, row: &Value) -> String {
-        let terms = serde_json::to_vec(&(
-            action,
-            &row["mode"],
-            &row["creditCost"],
-            &row["clickCost"],
-            &row["gripPump"],
-        ))
-        .expect("typed response terms");
+    fn responses(&self, preview: &Game) -> impl Iterator<Item = (Action, Offer, String)> {
+        preview
+            .actions()
+            .into_iter()
+            .filter(|a| *a != Action::Continue)
+            .map(|action| {
+                let offer = Offer::new(preview, &action);
+                let key = self.response_key(preview.side, offer);
+                (action, offer, key)
+            })
+    }
+
+    fn response_key(&self, side: Side, offer: Offer) -> String {
         let sig = tag(
             signing_key(),
             b"respond",
@@ -67,8 +55,8 @@ impl Match {
                 self.id.as_bytes(),
                 &self.branch.to_be_bytes(),
                 &self.head.to_be_bytes(),
-                g.side.name().as_bytes(),
-                &terms,
+                side.name().as_bytes(),
+                offer.bytes(),
             ],
         );
         format!("respond/{}.{}", self.head, URL_SAFE_NO_PAD.encode(sig))
@@ -81,9 +69,17 @@ impl Match {
         side: Side,
         out: &mut Value,
     ) {
-        if let Some(options) = self.response_menu(game, timing, side) {
+        if let Some(preview) = self.response_menu(game, timing, side) {
             // An empty list still permits an explicit request for priority.
-            out["responses"] = Value::Array(options.into_iter().map(|(_, row)| row).collect());
+            out["responses"] = Value::Array(
+                self.responses(&preview)
+                    .map(|(action, _, key)| {
+                        let mut row = view::action(&preview, &action);
+                        row["key"] = key.into();
+                        row
+                    })
+                    .collect(),
+            );
         }
     }
 }
@@ -96,27 +92,25 @@ impl Request<'_> {
         timing: &Timing,
         side: Side,
     ) -> Result<Input<'static>> {
-        let options = m.response_menu(game, timing, side).ok_or(INVALID)?;
+        let preview = m.response_menu(game, timing, side).ok_or(INVALID)?;
         if self.key == "respond" && matches!(self.submission, Submission::Direct(Plan::Single)) {
             return Ok(Input::Respond(None, None));
         }
-        let mut selected = options.into_iter().filter(|(_, a)| {
-            a["key"]
-                .as_str()
-                .is_some_and(|k| bool::from(k.as_bytes().ct_eq(self.key.as_bytes())))
-        });
-        let (action, offer) = selected.next().ok_or(INVALID)?;
+        let mut selected = m
+            .responses(&preview)
+            .filter(|(_, _, key)| bool::from(key.as_bytes().ct_eq(self.key.as_bytes())));
+        let (action, offer, _) = selected.next().ok_or(INVALID)?;
         if selected.next().is_some() {
             return Err(INVALID.into());
         }
         let payment = match self.submission {
             Submission::Direct(Plan::Single) => None,
             Submission::Direct(Plan::Grip(selection)) if side == Side::Runner => {
-                Some(selection.payment(game, &offer)?)
+                Some(selection.payment(&preview, &action)?)
             }
             _ => return Err(INVALID.into()),
         };
-        Ok(Input::Respond(Some(action), payment))
+        Ok(Input::Respond(Some((action, offer)), payment))
     }
 }
 
@@ -131,7 +125,7 @@ mod tests {
         crate::native::KEY.get_or_init(|| [42; 32]);
         let mut m: Match = serde_json::from_value(json!({
             "id":"response","title":"Response","seed":"seed","at":10,"room":"abc",
-            "revision":7,"branch":1,"head":7,"score":null,"seats":{}
+            "revision":7,"branch":1,"head":7,"score":{},"seats":crate::native::matches::test_seats()
         }))
         .unwrap();
         let mut game = ManualMatch::from_puzzle(&json!({
@@ -143,11 +137,13 @@ mod tests {
         let mut timing = Timing::smart();
         timing.configure(&mut game);
         game.combine().unwrap();
-        let offers = m.response_menu(&game, &timing, Corp).unwrap();
+        let mut out = json!({});
+        m.expose_responses(&game, &timing, Corp, &mut out);
+        let offers = out["responses"].as_array().unwrap();
         assert!(m.response_menu(&game, &timing, Runner).is_none());
         assert_eq!(offers.len(), 2);
-        assert_ne!(offers[0].1["key"], offers[1].1["key"]);
-        let frame = json!({"key":offers[1].1["key"]});
+        assert_ne!(offers[0]["key"], offers[1]["key"]);
+        let frame = json!({"key":offers[1]["key"]});
         let request = |m: &Match, side| {
             Request::parse(side, &frame)
                 .unwrap()
@@ -166,7 +162,7 @@ mod tests {
         assert_eq!(stopped.trusted_game().side, Corp);
         assert_eq!(stopped.trusted_game().corp.credits, 10);
         assert!(m.response_menu(&stopped, &alternate, Corp).is_none());
-        let Input::Respond(Some(play), None) = request(&m, Corp).unwrap() else {
+        let Input::Respond(Some((play, offer)), None) = request(&m, Corp).unwrap() else {
             panic!()
         };
         let Action::Rez { uid, cost } = play else {
@@ -176,7 +172,20 @@ mod tests {
             uid,
             game.trusted_game().server("remote2").unwrap().root[0].uid
         );
-        timing.respond(&mut game, Corp, Some(play)).unwrap();
+        // A response can be delivered after a priority pass. Even if the
+        // same raw rez and price are still legal, a new handle must stop.
+        let mut replaced = game.trusted_game().clone();
+        let handle = replaced.next_handle();
+        replaced.piece_mut(uid).unwrap().handle = handle;
+        let mut changed = ManualMatch::opened(replaced);
+        let mut resumed = timing.clone();
+        resumed.respond(&mut changed, Corp, Some(offer)).unwrap();
+        assert_eq!(changed.trusted_game().side, Corp);
+        assert!(changed.menu(Corp).contains(&play));
+        assert_eq!(changed.trusted_game().corp.credits, 10);
+        assert!(!changed.trusted_game().piece(uid).unwrap().rezzed);
+
+        timing.respond(&mut game, Corp, Some(offer)).unwrap();
         assert_eq!(game.trusted_game().corp.credits, 10 - cost);
         assert!(game.trusted_game().piece(uid).unwrap().rezzed);
         assert!(!game.trusted_game().server("remote1").unwrap().root[0].rezzed);

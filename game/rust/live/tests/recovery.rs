@@ -141,3 +141,7 @@ fn resume_samples_and_shuffle_match_the_typescript_referee() {
         &[10, 14, 12, 1, 11, 5, 2, 3, 13, 16, 17, 6, 0, 4, 7, 9, 8, 15],
     );
 }
+
+#[cfg(feature = "checkpoint")]
+#[path = "recovery/frozen.rs"]
+mod frozen;

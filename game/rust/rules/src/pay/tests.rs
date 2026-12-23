@@ -1,4 +1,5 @@
 use super::*;
+mod recovery;
 use crate::{
     Event,
     Side::Corp,
@@ -7,10 +8,161 @@ use crate::{
     view,
 };
 
+#[test]
+fn a_deposit_uses_only_the_click_receipt_of_its_own_activation() {
+    let mut g = table();
+    let uid = put(&mut g, "kati_jones");
+    g.begin_recording();
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let entries = &g.activity().events;
+    let spent = entries
+        .iter()
+        .find(|e| {
+            matches!(
+                e.fact,
+                crate::Occurrence::Clicks {
+                    amount: -1,
+                    spent: true,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let deposit = entries.iter().find(|e| matches!(e.fact, crate::Occurrence::Counter { card, kind: crate::CounterKind::Credits, delta: 3, .. } if card.uid == uid)).unwrap();
+    assert!(deposit.initializes_balance_on(spent));
+    assert!(!deposit.initializes_balance_on(deposit));
+}
+
 fn loaded(g: &mut Game, card: &str, n: i16) -> Uid {
     let uid = put(g, card);
     g.piece_mut(uid).unwrap().credits = n;
     uid
+}
+
+/// Stop on the real prompt, save, and switch timing before accepting the
+/// recommendation. A change of policy cannot rewrite the signed decision.
+fn compare_payment(mut manual: Game, action: Action, expected: &[i16]) -> Game {
+    let seat = manual.side as usize;
+    let mut smart = restore(&manual);
+    manual.manual_windows[seat] = true;
+    manual.manual_funding[seat] = true;
+    smart.manual_windows[seat] = false;
+    smart.manual_funding[seat] = false;
+    assert_eq!(smart.actions(), manual.actions());
+    smart.begin_recording();
+    manual.begin_recording();
+    smart.apply(action.clone()).unwrap();
+    manual.apply(action).unwrap();
+    let mut journal = manual.activity().clone();
+    let menu = manual.actions();
+    let quoted = manual.funding.as_ref().unwrap();
+    assert_eq!(quoted.suggested(&manual), expected);
+    let mut resumed = restore(&manual);
+    resumed.manual_windows[seat] = false;
+    resumed.manual_funding[seat] = false;
+    assert_eq!(resumed.actions(), menu);
+    let pending = resumed.funding.as_ref().unwrap();
+    assert_eq!(pending.cost, quoted.cost);
+    assert_eq!(pending.sources, quoted.sources);
+    assert_eq!(pending.suggested(&resumed), expected);
+    resumed.begin_recording();
+    resumed.apply(Action::Funding(expected[0])).unwrap();
+    assert!(resumed.funding.is_none() && smart.funding.is_none());
+    let tail = resumed.activity();
+    journal.events.extend_from_slice(&tail.events);
+    journal.clicks.extend_from_slice(&tail.clicks);
+    journal.modifiers.extend_from_slice(&tail.modifiers);
+    assert_eq!(smart.activity(), &journal);
+    assert_eq!(smart.actions(), resumed.actions());
+    for side in [Corp, Runner] {
+        let a = smart.player(side);
+        let b = resumed.player(side);
+        assert_eq!((a.credits, a.clicks), (b.credits, b.clicks));
+    }
+    resumed
+}
+
+#[test]
+fn an_incoming_spend_reward_keeps_the_same_split_choices_on_every_pool() {
+    for pool in [1, 4, 7, 8, crate::CURRENT_CARD_POOL] {
+        for stored in [1, 3] {
+            let mut g = table();
+            g.pool_version = pool;
+            g.runner.credits = 6;
+            let uid = loaded(&mut g, "paladin_poemu", stored);
+            g.runner.hand[0].id = crate::id("the_twinning").unwrap();
+            let install = Action::Install {
+                uid: g.runner.hand[0].uid,
+                server: None,
+                cost: 3,
+            };
+            g.apply(install).unwrap();
+            let mut g = restore(&g);
+            let pending = g.funding.as_ref().unwrap();
+            assert_eq!(pending.suggested(&g), [stored, 3 - stored]);
+            assert!(g.actions().contains(&Action::Funding(stored)));
+            g.apply(Action::Funding(0)).unwrap();
+            assert_eq!(g.runner.credits, 3);
+            assert_eq!(g.piece(uid).unwrap().credits, stored);
+            assert!(g.rig.iter().any(|p| p.id.name() == "the_twinning"));
+        }
+    }
+}
+
+#[test]
+fn suggested_runner_event_and_corp_advancement_pay_the_same_after_a_timing_change() {
+    let mut g = table();
+    g.runner.credits = 4;
+    let bank = loaded(&mut g, "mystic_maemi", 2);
+    let uid = g.runner.hand[0].uid;
+    let result = compare_payment(g, Action::Play { uid, cost: 5 }, &[2, 3]);
+    assert_eq!(result.piece(bank).unwrap().credits, 0);
+    assert_eq!(result.runner.credits, 10);
+
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let bank = loaded(&mut g, "simone_diego", 2);
+    let ice = put(&mut g, "pharos");
+    let result = compare_payment(g, Action::Advance(ice), &[1, 0]);
+    assert_eq!(result.piece(bank).unwrap().credits, 1);
+    assert_eq!(result.piece(ice).unwrap().advancement, 1);
+}
+
+#[test]
+fn install_only_credits_leave_the_discount_for_rez_in_both_modes() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.credits = 5;
+    put(&mut g, "palisade");
+    let team = loaded(&mut g, "dedicated_technician_team", 2);
+    let ice = crate::id("palisade").unwrap();
+    g.corp.hand[0].id = ice;
+    let uid = g.corp.hand[0].uid;
+    g.install_and_rez(uid, "hq".into(), 1, 2).unwrap();
+    let mut smart = restore(&g);
+    smart.manual_windows[Corp as usize] = false;
+    g.manual_funding[Corp as usize] = true;
+    smart.apply(Action::Answer(false)).unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    let mut g = restore(&g);
+    let pick = Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(0));
+    assert_eq!(g.actions().first(), Some(&pick));
+    g.apply(pick).unwrap();
+    let mut g = restore(&g);
+    g.manual_windows[Corp as usize] = false;
+    g.manual_funding[Corp as usize] = false;
+    assert_eq!(g.funding.as_ref().unwrap().suggested(&g), [1, 0]);
+    g.apply(Action::Funding(1)).unwrap();
+    for result in [&g, &smart] {
+        assert!(result.piece(uid).unwrap().rezzed);
+        assert_eq!(result.piece(team).unwrap().credits, 1);
+        assert_eq!(result.corp.credits, 5 - (ice.card().cost.unwrap() - 2));
+    }
+    assert_eq!(g.actions(), smart.actions());
 }
 
 #[test]
@@ -168,6 +320,8 @@ fn assigned_zero_survives_restore_and_cannot_be_replaced_by_later_split() {
     let v = view::view(&g, Runner, &g.actions());
     let accounts = v["funding"]["sources"].as_array().unwrap();
     assert_eq!(accounts.len(), 4);
+    assert_eq!(v["focus"]["uid"], g.uid(uid));
+    assert_eq!(v["funding"]["reasonMessage"]["args"]["0"], "Cleaver");
     assert_eq!(accounts[1]["uid"], g.uid(mantle));
     assert_eq!(accounts[2]["uid"], g.uid(toolkit));
     assert_eq!(accounts[2]["trashOnEmpty"], true);
@@ -185,10 +339,14 @@ fn assigned_zero_survives_restore_and_cannot_be_replaced_by_later_split() {
     let funding = g.funding.as_ref().unwrap();
     assert!(funding.plan(&g, 0, &parts).is_err());
     assert_eq!(funding.assigned, [0]);
+    let resumed = view::view(&g, Runner, &g.actions());
+    assert_eq!(resumed["funding"]["sources"][0]["assigned"], 0);
+    assert_eq!(resumed["focus"]["uid"], g.uid(mantle));
     assert_eq!(
-        view::view(&g, Runner, &g.actions())["funding"]["sources"][0]["assigned"],
-        0
+        resumed["funding"]["reasonMessage"],
+        v["funding"]["reasonMessage"]
     );
+    assert!(view::view(&g, Corp, &[])["funding"].is_null());
     g.apply(Action::Funding(0)).unwrap();
     g.apply(Action::Funding(0)).unwrap();
     assert!(g.funding.is_none());
@@ -197,6 +355,57 @@ fn assigned_zero_survives_restore_and_cannot_be_replaced_by_later_split() {
     assert_eq!(g.piece(mantle).unwrap().credits, 1);
     assert_eq!(g.piece(azimat).unwrap().credits, 2);
     assert_eq!(ability(&g, uid), 12 - price + 6);
+}
+
+#[test]
+fn interrupted_payment_keeps_debits_on_the_original_copies_after_a_rig_reorder() {
+    let mut g = table();
+    let taka = loaded(&mut g, "trickster_taka", 3);
+    let mantle = loaded(&mut g, "mantle", 1);
+    put(&mut g, "cleaver");
+    g.manual_funding[Runner as usize] = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    let pump = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
+        .unwrap();
+    g.apply(pump).unwrap();
+    g.apply(Action::Funding(1)).unwrap();
+    g.rig.swap(0, 1);
+    let mut resumed = restore(&g);
+    let mut stale = resumed.clone();
+    stale.piece_mut(mantle).unwrap().credits = 2;
+    assert!(stale.apply(Action::Funding(0)).is_err());
+    assert_eq!(stale.piece(taka).unwrap().credits, 3);
+    assert_eq!(stale.runner.credits, g.runner.credits);
+
+    // The saved first credit was Taka's, despite Mantle moving first.
+    resumed.apply(Action::Funding(0)).unwrap();
+    assert!(resumed.funding.is_none());
+    assert_eq!(resumed.piece(taka).unwrap().credits, 2);
+    assert_eq!(resumed.piece(mantle).unwrap().credits, 1);
+    assert_eq!(resumed.runner.credits, g.runner.credits - 1);
+}
+
+#[test]
+fn corp_advancement_debits_the_quoted_upgrade_after_a_root_reorder() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.manual_funding[Corp as usize] = true;
+    let simone = loaded(&mut g, "simone_diego", 2);
+    let root = loaded(&mut g, "the_root", 3);
+    let ice = put(&mut g, "pharos");
+    g.apply(Action::Advance(ice)).unwrap();
+    g.server_mut("hq").unwrap().root.swap(0, 1);
+    let mut resumed = restore(&g);
+    resumed.apply(Action::Funding(1)).unwrap();
+    assert_eq!(resumed.piece(simone).unwrap().credits, 1);
+    assert_eq!(resumed.piece(root).unwrap().credits, 3);
+    assert_eq!(resumed.piece(ice).unwrap().advancement, 1);
+    assert_eq!(resumed.corp.clicks, 2);
 }
 
 #[test]
@@ -254,7 +463,7 @@ fn companion_upkeep_waits_for_runner_turn_end_then_tags_or_trashes() {
     runner::turn_end(&mut g).unwrap();
     g.settle().unwrap();
     assert!(
-        view::view(&g, Runner, &g.actions())["prompt"]
+        view::view(&g, Runner, &g.actions())["promptMessage"]["key"]
             .as_str()
             .unwrap()
             .contains("tag")
@@ -399,6 +608,42 @@ fn automatic_and_forced_splits_spend_expiring_money_first() {
         assert_eq!(g.runner.credits, pool - 2);
         assert_eq!(g.run.as_ref().unwrap().credits, 0);
     }
+}
+
+#[test]
+fn only_a_public_avoidable_reaction_interrupts_the_suggested_run_payment() {
+    let mut g = table();
+    let grid = put(&mut g, "shackleton_grid");
+    put(&mut g, "cleaver");
+    g.bad_pub = 2;
+    g.apply(Action::Run("hq".into())).unwrap();
+    let pump = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
+        .unwrap();
+    for (rezzed, used, pool) in [(false, false, 2), (true, true, 2), (true, false, 1)] {
+        let mut game = g.clone();
+        let serial = game.serial;
+        let card = game.piece_mut(grid).unwrap();
+        card.rezzed = rezzed;
+        card.used = used.then_some(serial);
+        game.runner.credits = pool;
+        game.apply(pump.clone()).unwrap();
+        assert!(game.funding.is_none());
+        assert_eq!(game.run.as_ref().unwrap().credits, 0);
+    }
+    g.apply(pump).unwrap();
+    let mut g = restore(&g);
+    let menu = g.actions();
+    let own = view::view(&g, Runner, &menu);
+    assert_eq!(own["funding"]["warning"], "shackleton_grid");
+    assert_eq!(own["funding"]["sources"][1]["suggested"], 2);
+    assert!(view::view(&g, Corp, &menu)["funding"].is_null());
+    g.apply(Action::Funding(0)).unwrap();
+    assert_eq!(g.runner.credits, 10);
+    assert_eq!(g.run.as_ref().unwrap().credits, 2);
+    assert!(g.prompt.is_none());
 }
 
 #[test]

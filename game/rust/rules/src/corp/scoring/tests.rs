@@ -65,6 +65,45 @@ fn archives_and_corp_scores_are_immediate_but_rd_waits_four_runner_turns() {
 }
 
 #[test]
+fn old_pool_restores_keep_agenda_counters_but_only_the_corp_earns_the_bonus() {
+    for pool in [1, 4, crate::CURRENT_CARD_POOL] {
+        for print in [
+            "project_beale",
+            "market_research",
+            "domestic_sleepers",
+            "megaprix_qualifier",
+        ] {
+            let mut g = table();
+            g.pool_version = pool;
+            let mut p = g.corp.deck.pop().unwrap();
+            p.id = id(print).unwrap();
+            let (uid, base) = (p.uid, p.id.card().points.unwrap());
+            p.agenda = 1;
+            g.enter_score_area(p, Corp, false).unwrap();
+            assert_eq!(g.corp.points, base + 1);
+            let p = g
+                .leave_score_area(Corp, uid, crate::ScoreExit::Move)
+                .unwrap();
+            g.enter_score_area(p, Runner, false).unwrap();
+            let mut g = restore(&g);
+            assert_eq!((g.corp.points, g.runner.points), (0, base));
+            assert_eq!(g.piece(uid).unwrap().agenda, 1);
+            for seat in [Corp, Runner] {
+                assert_eq!(
+                    view(&g, seat, &[])["runner"]["scored"][0]["scoreEffect"],
+                    false
+                );
+            }
+            let p = g
+                .leave_score_area(Runner, uid, crate::ScoreExit::Move)
+                .unwrap();
+            g.enter_score_area(p, Corp, false).unwrap();
+            assert_eq!((g.corp.points, g.runner.points), (base + 1, 0));
+        }
+    }
+}
+
+#[test]
 fn moving_between_scores_preserves_the_counters_and_reapplies_the_entry_effect() {
     let mut g = table();
     let uid = steal(&mut g, false);
@@ -103,6 +142,7 @@ fn moving_between_scores_preserves_the_counters_and_reapplies_the_entry_effect()
             &crate::Occurrence::AddedToScore {
                 card,
                 side: Runner,
+                from: None,
                 points: 0
             },
             &crate::Occurrence::Counter {
@@ -214,6 +254,66 @@ fn stolen(g: &mut Game, name: &str) -> Uid {
 }
 
 #[test]
+fn scoring_captures_distinct_loads_and_placements_on_the_same_copy() {
+    for (name, advance, amount, initial) in [
+        ("project_wotan", 5, 3, true),
+        ("embedded_reporting", 5, 4, false),
+        ("project_yagi_uda", 5, 2, false),
+    ] {
+        let mut g = board();
+        // A second eligible source prompts for order. Selecting the
+        // agenda must preserve the receipt from the scoring instruction.
+        g.corp.identity.id = id("haas_bioroid_precision_design").unwrap();
+        g.corp.discard.push(g.corp.hand.pop().unwrap());
+        g.begin_recording();
+        let uid = score(&mut g, name, advance);
+        assert!(g.trigger_order().contains(&uid));
+        g.apply(Action::Select(uid)).unwrap();
+        let entries = &g.activity().events;
+        let scoring = entries
+            .iter()
+            .find(|e| matches!(e.fact, crate::Occurrence::Scored { card, .. } if card.uid == uid))
+            .unwrap();
+        let counter = entries
+            .iter()
+            .find(|e| {
+                matches!(e.fact, crate::Occurrence::Counter {
+            card, kind: crate::CounterKind::Agenda, delta, remaining,
+        } if card.uid == uid && delta == amount && remaining == amount)
+            })
+            .unwrap();
+        assert_eq!(counter.parent, Some(scoring.id), "{name}");
+        assert_eq!(counter.initializes_balance_on(scoring), initial, "{name}");
+    }
+}
+
+#[test]
+fn fixed_dividends_resolve_before_optional_archive_recovery_in_smart_timing() {
+    for excess in [0, 2] {
+        let mut g = board();
+        g.corp.identity.id = id("haas_bioroid_precision_design").unwrap();
+        let archive = g.corp.hand.pop().unwrap();
+        let target = archive.uid;
+        g.corp.discard.push(archive);
+        g.manual_windows = [false; 2];
+        let uid = score(&mut g, "project_ingatan", 3 + excess);
+        assert_eq!(g.piece(uid).unwrap().agenda, excess);
+        assert!(g.actions().contains(&Action::Select(target)));
+        assert!(g.actions().contains(&Action::Answer(false)));
+        let mut g = restore(&g);
+        g.apply(Action::Select(target)).unwrap();
+        assert!(g.corp.hand.iter().any(|p| p.uid == target));
+        assert!(g.corp.scored.iter().any(|p| p.uid == uid));
+    }
+    // An agenda's own printed points win before any score trigger resolves.
+    let mut g = board();
+    g.corp.points = 6;
+    let uid = score(&mut g, "project_ingatan", 5);
+    assert_eq!(g.winner, Some(Corp));
+    assert_eq!(g.piece(uid).unwrap().agenda, 0);
+}
+
+#[test]
 fn an_overadvanced_agenda_can_win_on_a_restored_score_ability() {
     let mut g = board();
     g.corp.points = 3;
@@ -236,10 +336,7 @@ fn score_modifiers_apply_to_the_correct_owner_and_copies() {
     let mut g = board();
     let food = stolen(&mut g, "global_food_initiative");
     assert_eq!(g.runner.points, 2);
-    assert_eq!(
-        g.piece(food).unwrap().score_points(Corp, g.pool_version),
-        Some(3)
-    );
+    assert_eq!(g.piece(food).unwrap().score_points(Corp), Some(3));
     stolen(&mut g, "merger");
     assert_eq!(g.runner.points, 5);
 
@@ -370,7 +467,8 @@ fn restored_counter_search_reveals_only_the_atlas_selection() {
             assert!(g.actions().contains(&search));
             let mut smart = g.clone();
             smart.manual_windows[Corp as usize] = false;
-            assert!(!smart.actions().contains(&search));
+            assert_eq!(smart.actions(), g.actions());
+            assert!(!crate::priority::smart_ability(&smart, uid, 0, "response"));
             let card = g.corp.deck.pop().unwrap();
             let uid = card.uid;
             g.corp.discard.push(card);
@@ -432,12 +530,11 @@ fn stealing_for_a_click_is_optional_and_checks_the_whole_cost_before_payment() {
         assert_eq!(short.runner.credits, 2);
         let runner = view(&short, Runner, &short.actions());
         assert!(
-            runner["pickHint"]
-                .as_str()
-                .unwrap()
+            runner["pickHintMessage"]
+                .to_string()
                 .contains("spend 1 click")
         );
-        assert!(view(&short, Corp, &[])["pickHint"].is_null());
+        assert!(view(&short, Corp, &[])["pickHintMessage"].is_null());
         if fee > 0 {
             let mut short = g.clone();
             short.runner.credits = 1;
@@ -665,6 +762,46 @@ fn strengthening_counts_only_rezzed_ice_but_keeps_working_for_later_rezzes() {
     score(&mut g, "water_monopoly", 5);
     assert_eq!(crate::runner::printed_cost(&g, physical), old + 1);
     assert_eq!(crate::runner::printed_cost(&g, virtual_card), virtual_price);
+}
+
+#[test]
+fn an_empty_search_is_legal_but_a_missing_cost_or_required_target_is_not() {
+    for (print, playable) in [
+        ("lotus_haze", true),
+        ("project_atlas", true),
+        ("project_vitruvius", true),
+        ("astroscript_pilot_program", true),
+        ("remastered_edition", true),
+        ("the_basalt_spire", false),
+        ("firmware_updates", false),
+    ] {
+        let mut g = board();
+        let uid = score(&mut g, print, 5);
+        g.corp.deck.clear();
+        let ability = Action::Ability { uid, index: 0 };
+        let menu = g.actions();
+        let counters = g.piece(uid).unwrap().agenda;
+        assert!(counters > 0, "{print}");
+        assert_eq!(menu.contains(&ability), playable, "{print}");
+        for manual in [true, false] {
+            let mut copy = g.clone();
+            copy.manual_windows[Corp as usize] = manual;
+            assert_eq!(copy.actions(), menu, "{print}");
+            if playable {
+                assert!(!copy.automation().useful_offer(&ability), "{print}");
+                assert!(
+                    !crate::priority::smart_ability(&copy, uid, 0, "response"),
+                    "{print}"
+                );
+            }
+            assert_eq!(copy.apply(ability.clone()).is_ok(), playable, "{print}");
+            assert_eq!(
+                copy.piece(uid).unwrap().agenda,
+                counters - i16::from(playable),
+                "{print}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1121,7 +1258,7 @@ fn a_start_of_turn_score_waives_advancement_and_rechecks_the_score_lock() {
     start(&mut g, Corp);
     assert_eq!(g.prompt.unwrap().source, uid);
     let mut locked = restore(&g);
-    locked.scoring_blocked = true;
+    locked.block_scoring(uid, None);
     locked.apply(Action::Answer(true)).unwrap();
     assert!(locked.corp.scored.is_empty());
     g.apply(Action::Answer(true)).unwrap();

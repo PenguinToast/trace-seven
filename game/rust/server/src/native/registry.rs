@@ -1,7 +1,13 @@
 //! Recipient directory. Keep each critical section synchronous and bounded.
 //! Notifications carry an intended owner or a refresh hint. No client
 //! command can select a destination for board or account data.
-use super::{Identity, State, Update, audience, cluster::Change, opponent::Speed, pointers::Grant};
+use super::{
+    Identity, State, Update, audience,
+    cluster::Change,
+    delivery::{Board, Notice, Snapshot},
+    opponent::Speed,
+    pointers::Grant,
+};
 use bytes::Bytes;
 use serde_json::{Value, json};
 use std::{
@@ -18,7 +24,7 @@ pub(super) enum Event {
     Observe,
     Seat(Arc<str>),
     Account { profile: bool },
-    Message(Arc<Value>),
+    Board(Arc<Snapshot>),
 }
 
 struct Recipient {
@@ -28,6 +34,7 @@ struct Recipient {
     member: bool,
     tx: mpsc::Sender<Event>,
     grant: Grant,
+    portraits: Option<super::portraits::Seats>,
     following: Option<String>,
     opening: Option<String>,
     chat: bool,
@@ -100,7 +107,7 @@ pub(super) fn pointer(state: &State, id: u32, payload: &[u8]) {
     let data = Bytes::from(serde_json::to_vec(&json!({"pointer":pointer})).unwrap());
     for (&recipient, other) in peers.iter() {
         if other.member && other.owner != owner && other.grant.receives(&pointer) {
-            state.sockets.event(21, recipient, data.clone());
+            state.sockets.send(recipient, data.clone(), true);
         }
     }
 }
@@ -128,6 +135,13 @@ pub(super) fn account(state: &State, owner: &str, profile: bool) {
 }
 
 pub(super) fn remote(state: &State, change: Change) {
+    if let Some(owner) = &change.portrait_owner {
+        state.portraits.invalidate(owner);
+        notify(state, |_, peer| {
+            let seats = peer.portraits.as_ref()?;
+            seats.includes(owner).then(|| peer.reload(seats))
+        });
+    }
     if change.rooms {
         refresh(state);
     }
@@ -166,14 +180,16 @@ pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, o
     // in each recipient's FIFO. Solo results affect only their own tabs.
     let mut activity = false;
     if refresh_lobby {
-        let brief = update
+        let board = update
             .notifications
             .first()
-            .and_then(|(_, value)| value.get("snapshot")?.get("brief"));
-        activity = matches!(op, "move" | "chat")
-            && brief.is_some_and(|b| b["winner"].is_null() && b["room"].is_string());
+            .and_then(|notice| match notice {
+                Notice::Seat { snapshot, .. } => Some(&snapshot.board),
+                Notice::LobbyChat => None,
+            });
+        activity = matches!(op, "move" | "chat") && board.is_some_and(|b| !b.finished && b.room);
         if !activity {
-            let solo = brief.is_some_and(|b| b["room"].is_null());
+            let solo = board.is_some_and(|b| !b.room);
             notify(state, |_, p| {
                 (p.owner == owner || (p.member && !solo)).then_some(Event::Lobby)
             });
@@ -183,33 +199,34 @@ pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, o
     // crosses into a spectator subscription. Resolve its grants afresh,
     // even for same-revision chat and revoked links.
     let mut notified = std::collections::HashSet::new();
-    for (target, value) in update.notifications {
-        if target.is_empty() && value["lobbyChat"] == true {
+    for notice in update.notifications {
+        let Notice::Seat {
+            owner: target,
+            snapshot,
+        } = notice
+        else {
             // The sender reads its own transcript before acknowledging the post.
             notify(state, |id, p| {
                 (id != sender && p.chat).then_some(Event::Chat)
             });
-        } else {
-            if !update.private
-                && let Some(game) = value["snapshot"]["brief"]["id"].as_str()
-                && notified.insert(game.to_owned())
-            {
-                notify(state, |_, p| {
-                    (p.following.as_deref() == Some(game) || p.opening.as_deref() == Some(game))
-                        .then(|| {
-                            p.grant.revoke();
-                            Event::Observe
-                        })
-                });
-            }
-            let message = Arc::new(value);
+            continue;
+        };
+        let game = snapshot.board.id.as_str();
+        if !update.private && notified.insert(game.to_owned()) {
             notify(state, |_, p| {
-                if let Some(snapshot) = message.get("snapshot") {
-                    p.grant.invalidate(snapshot);
-                }
-                (p.owner == target).then(|| Event::Message(message.clone()))
+                (p.following.as_deref() == Some(game) || p.opening.as_deref() == Some(game)).then(
+                    || {
+                        p.grant.revoke();
+                        Event::Observe
+                    },
+                )
             });
         }
+        let snapshot = Arc::new(snapshot);
+        notify(state, |_, p| {
+            p.grant.invalidate(&snapshot.board);
+            (p.owner == target).then(|| Event::Board(snapshot.clone()))
+        });
     }
     if activity {
         refresh(state);
@@ -217,14 +234,34 @@ pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, o
     update.value
 }
 
-pub(super) fn board(id: u32, snapshot: &Value) {
+impl Recipient {
+    fn reload(&self, seats: &super::portraits::Seats) -> Event {
+        if self.following.is_some() {
+            Event::Observe
+        } else {
+            Event::Seat(seats.game.clone())
+        }
+    }
+}
+
+pub(super) fn board(state: &State, id: u32, snapshot: &Board) {
     if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
         peer.grant.authorize(snapshot);
+        peer.portraits.clone_from(&snapshot.portraits);
+        // Invalidation between the artwork read and subscribing cannot
+        // leave a newly opened board displaying an obsolete portrait.
+        if let Some(seats) = &peer.portraits
+            && state.portraits.changed(seats)
+            && peer.tx.try_send(peer.reload(seats)).is_err()
+        {
+            state.close(id, 1013, "Please reconnect.");
+        }
     }
 }
 pub(super) fn follow(id: u32, game: Option<&str>) {
     if let Some(peer) = PEERS.lock().unwrap().get_mut(&id) {
         peer.following = game.map(String::from);
+        peer.portraits = None;
         peer.grant.revoke();
     }
 }
@@ -263,6 +300,7 @@ pub(super) fn connect(
             member,
             tx,
             grant: Grant::default(),
+            portraits: None,
             following: None,
             opening: None,
             chat: false,

@@ -4,6 +4,17 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "klevetnik",
+        &Definition {
+            triggers: &[on(
+                Event::RezzedAgainstThisServer,
+                order(Orders::MuteResource(2)),
+            )],
+            ice: Some(ice(&[Subroutine::EndRun])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "wave",
         &Definition {
             triggers: &[on(

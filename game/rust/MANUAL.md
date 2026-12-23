@@ -15,10 +15,10 @@ node --experimental-strip-types rust/cards/reboot.mjs
 To compare the whole registry, published setups, Heist deals and both
 seats while building the server, run
 `CARGO_BUILD_JOBS=2 node rust/checkParity.mjs` from `game/`.
-The command builds the drivers and native server together so Cargo
-uses the same dependency features for all four targets. It reports each
-comparison even when a previous one fails. It uses the local Cargo
-cache and needs the dependencies downloaded first.
+The command uses the server's test executable for independent traces and
+the ordinary native binaries for coverage. It reports each comparison even
+when a previous one fails. It uses the local Cargo cache and needs the
+dependencies downloaded first.
 
 [The catalog comparison](rules/sweep.mjs) asks the compiled Rust registry
 for every supported print. It compares both seats in prepared positions
@@ -27,11 +27,30 @@ variants include an empty and occupied rig, varied decks, alternate
 ability modes, counters on installed cards, accesses and firing ice.
 Pass a card type or print ID to narrow the comparison.
 
-The 2,494-print comparison exercised 22,376 seat views in these fixtures
-and found 17 prints with differences. A separate 162 scripted scenarios
-matched 2,896 views. Each comparison covers
-the choices actually reached. Check new branches and card interactions
-explicitly before treating a rule as complete.
+The registry check covers 2,709 prints. Each comparison covers only the
+choices reached. The [field inventory](rules/projection.mjs) classifies
+board fields, authorized controls and historical receipts. Every scripted
+next choice is applied after restoring an authenticated frame, including
+pending choices. Check new branches and card interactions explicitly.
+Run `node --experimental-strip-types rust/rules/check.mjs --extended --all-fields`
+from `game/` to include live controls and history. The [causal comparison](rules/causes.mjs)
+resolves references within each viewer’s stream before comparing events.
+Changing a title or an opaque handle leaves the links intact. Choosing
+a different parent must fail even if the two messages look the same.
+
+## Persistent choices
+
+Give each additional printed ability a permanent, unique `.identified(id)`
+on its card. Preserve the primary ability's default ID of zero and reserve
+retired IDs. Resolve a saved reference with `Definition::ability`. Use the
+separate granted list for an attachment. Modes likewise have stable keys.
+A menu may change order without changing what a player agreed to buy.
+
+Subroutines have an instance ID for the encounter. Save selected instances
+before the first payment. A new grant can change their displayed positions
+and two rows can have identical instructions. Recheck the selected instances
+when resuming, retaining the captured instruction for a row already firing.
+
 
 Reboot shares a definition only when the TypeScript registry shares it
 and it has no edition-dependent rules. [The registry check](cards/reboot.mjs)
@@ -57,6 +76,72 @@ history and the outer transcript are checked at the server boundary.
   test choices by ordinal, so changes in order also require review.
 * To exercise alternative manual actions over 250 deals and restore
   periodically, run `TRACE7_CHOICE_DEALS=125 cargo test --manifest-path rust/Cargo.toml --locked -p trace7-live --features checkpoint --test choices`.
+
+## Engine and presentation
+
+[Rules](rules/src/lib.rs) resolve typed actions and own the position, pending
+work, timing, visibility and journal. A server promise about an action belongs
+in the [typed terms](rules/src/terms.rs) used to offer and validate it.
+Keep game decisions independent of translations, labels and JSON fields.
+
+* [Visibility](rules/src/visibility.rs) controls what each player can see.
+  The AI consumes [observations](rules/src/observation.rs) without access
+  to the raw position. The [browser adapter](view/src/view/mod.rs) serializes
+  visible cards, prices, warnings, missions and results into protocol messages.
+* The catalog and format build scripts compile static data with Postcard.
+  Heist generates typed tables. Changes to the source data rerun the loaders.
+  The [dependency check](checkEngineDeps.mjs) rejects even indirect runtime
+  dependencies on `serde_json` from the engine, including feature combinations
+  selected by the server. Tests use the adapter to compare the same private
+  state fixtures against the wire format.
+* For a browser-only projection edit, run `cargo check -p trace7-view` from
+  this directory. The rules and card crates stay cached. For rule changes,
+  start with the relevant `cargo test -p trace7-rules --lib` filter and
+  the affected differential fixtures.
+
+### Organizing the seat view
+
+The [view domains](../types.ts) describe one wire projection. Board and
+turn state, runs, private timing, live controls, decisions, selections, game
+modes, receipts, transcript and result each own their fields. Extend the
+domain that computes the value and its [seat projector](view/src/view/seat.rs).
+Keep the top-level encoding flat for the table client. The playback
+allowlist excludes controls, so an authenticated menu never becomes part
+of a downloaded replay.
+
+One structured message supplies each localized prompt. The
+[wire adapter](server/src/native/matches/wire.rs) removes paired captions
+before delivery. The [client](../ui/liveMessages.ts) expands display
+fallbacks at decode time. Use the typed command, price, source and targets
+for selection. The [comparison](rules/projection.mjs) treats the structured
+messages and the underlying gameplay data as separate assertions.
+
+### Decisions and automatic play
+
+Use `Game::legal_actions` for the choices permitted by the rules.
+A [policy](rules/src/priority/automation.rs) can select an existing offer.
+`Game::actions` includes private shortcuts such as answering the next
+question while passing priority. Apply the same target, payment and
+eligibility checks to those answers when the window closes. Pin an
+accepted choice until it resolves or an intervening action cancels it.
+[Paired tests](rules/src/priority/differential.rs) compare legal terms,
+observations, draws, random positions, journal entries and outcomes.
+A Corp pass that discloses a queued Runner answer has its own undo barrier.
+
+The [seat adapter](view/src/view/seat.rs) groups board, turn, run,
+decision and selection data. [View](../types.ts) groups the corresponding
+client fields without adding wrapper objects to the protocol.
+The [wire adapter](server/src/native/matches/wire.rs) drops English
+aliases for structured captions. [Client decoding](../ui/liveMessages.ts)
+expands display fallbacks. Keep action identities separate from both
+localized strings and message keys. Existing authored puzzle scripts
+can use their original question keys only through the legacy reader.
+
+Run `node --experimental-strip-types rust/rules/check.mjs --all-fields --extended`
+from `game/` for the broader comparison. It uses the native test executable,
+opens saved decisions between steps, checks private controls and compares
+history separately from board fields. The field coverage report counts
+positive examples separately from empty or absent values.
 
 ## Adding a card
 
@@ -97,7 +182,7 @@ these designs illustrate where to find access and scoring behavior.
    payouts changed. An old suggestion never authorizes a new move.
 4. Declare the [activation](cards/src/ability.rs), price, mode, requirements
    and public quote together. The [rules](rules/src/eligibility.rs) recheck
-   availability. The [menu](rules/src/view/abilities.rs) and
+   availability. The [menu](view/src/view/abilities.rs) and
    [disabled hints](server/src/native/matches/hints/abilities.rs) use the
    same quote. For multi-pick rewards use the [shared menu](cards/src/modes.rs).
    Its saved selection mask supports eight options. Keep bot strategy on
@@ -155,6 +240,15 @@ income request stops at a new question. Both paths publish a single revision.
 The [replay](server/src/native/matches/playback.rs) uses the actor's prior
 board for references, so removing a card during resolution cannot substitute
 another copy. Signed keys stay out of recordings.
+
+For a [bulk server install](live/src/manual/install.rs), resolve the ordered
+handles against the original row. Every voluntary removal must be available
+in the engine. Selecting the final defender can also remove an outer-layer
+tax. The [installer](rules/src/corp/install.rs) prices the surviving layers
+and preserves any additional server charge. An effect that ignores all
+costs can waive that charge. The [recorded move](server/src/native/matches/playback/detail.rs)
+uses the same pricing rule and the original selection. The journal supplies
+the actual payment if an interruption changes the result.
 
 [ManualMatch](live/src/manual.rs) owns one game, its current menu and
 decision generation. The [server](server/src/native/matches/board.rs)

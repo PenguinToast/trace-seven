@@ -1,15 +1,16 @@
 //! Public choices are versioned independently from the executable catalog.
 //! Ordering, membership and bluff opportunities must depend only on public
 //! settings, even when restoring a game from an earlier publication.
-use super::{Kind, PrintId, card, count, data::CATALOG, id};
+use super::{CURRENT_CARD_POOL, Kind, PrintId, card, count, data::CATALOG, model::Membership};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::{Arc, Mutex};
 use trace7_formats::PublicEdition;
 
-pub const CURRENT_CARD_POOL: u8 = 10;
 pub const LAST_UNVERSIONED_POOL: u8 = 1;
-const ICE_TYPES: &[&str] = &[
+/// Mechanical vocabulary for counting and copying subtypes. Player choices
+/// must use Scope::ice_subtypes to respect the saved pool.
+pub const ICE_TYPES: &[&str] = &[
     "barrier",
     "code gate",
     "sentry",
@@ -32,49 +33,6 @@ const ICE_TYPES: &[&str] = &[
     "next",
     "psi",
 ];
-
-#[derive(Deserialize)]
-struct Membership<'a> {
-    since: u8,
-    #[serde(borrow)]
-    formats: Vec<&'a str>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Manifest<'a> {
-    #[serde(borrow)]
-    membership: Vec<Membership<'a>>,
-    #[serde(deserialize_with = "ordered")]
-    ordered: Vec<(PrintId, usize)>,
-    subtypes: BTreeMap<&'a str, u8>,
-    fixed_corp: Vec<PrintId>,
-}
-
-// serde_json::Value and sorted maps would reorder the menu at each historical
-// expansion. Visit the checked-in manifest in its original publication order.
-fn ordered<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(PrintId, usize)>, D::Error> {
-    struct Order;
-    impl<'de> de::Visitor<'de> for Order {
-        type Value = Vec<(PrintId, usize)>;
-        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("the ordered public print manifest")
-        }
-        fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-            let mut result = Vec::with_capacity(count());
-            while let Some(entry) = map.next_entry()? {
-                result.push(entry)
-            }
-            Ok(result)
-        }
-    }
-    d.deserialize_map(Order)
-}
-
-static MANIFEST: LazyLock<Manifest> = LazyLock::new(|| {
-    serde_json::from_slice(include_bytes!("../../../engine/cardPool2026.json"))
-        .expect("saved public print manifest")
-});
 
 fn historic(format: &str) -> bool {
     format.starts_with("history:") && trace7_formats::known_format(format)
@@ -108,6 +66,7 @@ struct Pool {
     defenses: Vec<bool>,
     intro_defenses: Vec<bool>,
     names: [Vec<PrintId>; 2],
+    pinned_names: Option<[Vec<PrintId>; 2]>,
     agendas: Vec<PrintId>,
     subtypes: Vec<&'static str>,
     root_price: i16,
@@ -135,6 +94,7 @@ impl Pool {
         let mut defenses = vec![false; count()];
         let mut intro_defenses = vec![false; count()];
         let mut names = [vec![], vec![]];
+        let mut pinned_names = (version < 6).then(|| [vec![], vec![]]);
         let mut add = |print: PrintId, group: Option<&Membership>| {
             let m = group.is_some_and(|entry| entry.since == 1);
             let includes = |announced: &str| match edition {
@@ -151,20 +111,21 @@ impl Pool {
             intro_defenses[i] =
                 edition.is_none() && defenses[i] && (includes("starter") || includes("boosted"));
             for (historical, title_list) in names.iter_mut().enumerate() {
-                let permitted = if version < 6 {
-                    (historical == 1 || format == Some("unlimited") || edition.is_some() || m)
-                        && !card(print).side.is_corp()
-                        && card(print).kind != Kind::Identity
-                } else {
-                    includes(format.unwrap_or(if historical == 1 { "unlimited" } else { "open" }))
-                };
-                if permitted {
+                if includes(format.unwrap_or(if historical == 1 { "unlimited" } else { "open" })) {
                     title_list.push(print);
+                }
+                if let Some(pinned) = &mut pinned_names
+                    && (historical == 1 || format == Some("unlimited") || edition.is_some() || m)
+                    && !card(print).side.is_corp()
+                    && card(print).kind != Kind::Identity
+                {
+                    pinned[historical].push(print);
                 }
             }
         };
-        for &(print, group) in &MANIFEST.ordered {
-            let entry = &MANIFEST.membership[group];
+        for &(index, group) in &CATALOG.ordered {
+            let print = PrintId(index);
+            let entry = &CATALOG.membership[group];
             if entry.since <= version
                 && (edition
                     .as_ref()
@@ -177,9 +138,10 @@ impl Pool {
         if let Some(pool) = &edition
             && is_reboot
         {
-            for name in &CATALOG.reboot {
-                if pool.includes(name) {
-                    add(id(name)?, None);
+            for &index in &CATALOG.reboot {
+                let print = PrintId(index);
+                if pool.includes(print.name()) {
+                    add(print, None);
                 }
             }
         }
@@ -200,7 +162,7 @@ impl Pool {
             .filter_map(|c| c.cost)
             .max()
             .unwrap_or(0);
-        let mut types: BTreeSet<_> = MANIFEST
+        let mut types: BTreeSet<_> = CATALOG
             .subtypes
             .iter()
             .filter_map(|(&name, &since)| (since <= version).then_some(name))
@@ -225,6 +187,7 @@ impl Pool {
             defenses,
             intro_defenses,
             names,
+            pinned_names,
             agendas,
             subtypes: types.into_iter().collect(),
             root_price,
@@ -256,6 +219,15 @@ impl Scope {
         cache.push_back(pool.clone());
         Ok(Self(pool))
     }
+    /// Both registrations in an announced room must match its public
+    /// format. Solo registrations are deck provenance, a different rule.
+    pub fn room(version: u8, corp: &str, runner: &str) -> Result<Self, String> {
+        if corp != runner || !trace7_formats::known_format(corp) {
+            return Err("Invalid room format".into());
+        }
+        Self::new(version, Some(corp))
+    }
+
     pub fn solo(version: u8, corp: &str, runner: &str) -> Result<Self, String> {
         Self::new(version, solo_card_format(corp, runner).as_deref())
     }
@@ -279,7 +251,13 @@ impl Scope {
             _ => self.modern(),
         }
     }
+    /// Existing public naming menus retain the vocabulary at deal time.
     pub fn nameable(&self, historical: bool) -> &[PrintId] {
+        &self.0.pinned_names.as_ref().unwrap_or(&self.0.names)[usize::from(historical)]
+    }
+    /// A new naming instruction replacing a physical card pick has no old
+    /// menu to preserve. It still uses this deal's membership and format.
+    pub fn current_names(&self, historical: bool) -> &[PrintId] {
         &self.0.names[usize::from(historical)]
     }
     pub fn agendas(&self) -> &[PrintId] {
@@ -289,7 +267,7 @@ impl Scope {
         self.0.members[print.index()]
     }
     pub fn defense(&self, print: PrintId, identity: PrintId) -> bool {
-        if MANIFEST.fixed_corp.contains(&identity) {
+        if CATALOG.fixed_corp.contains(&identity.0) {
             self.0.intro_defenses[print.index()]
         } else {
             self.0.defenses[print.index()]

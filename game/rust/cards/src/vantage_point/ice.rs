@@ -105,7 +105,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 break_count: 2,
                 ..ice(&[
                     Trash(crate::ice::Trash::INSTALLED),
-                    Resolve(&[Effect::IcePick(crate::ice::Pick::RemoveHeap)]),
+                    Resolve(&[Effect::IcePick(crate::ice::Pick::RemoveHeap {
+                        announce: true,
+                    })]),
                     Install(crate::ice::InstallFrom::HqOrArchives),
                     EndRun,
                 ])

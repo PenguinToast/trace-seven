@@ -37,6 +37,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[on(Event::Encountered, Effect::Psi(None))],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::ForceEncounter,
                 Key("Continue this encounter"),
                 Key("Corp may force an encounter with another rezzed ice"),
                 &[],

@@ -10,8 +10,7 @@ import { counter, counterBalance } from './logMessages.ts'
 import { appendLabel, cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 import type { BreakPlan, BreakQuote, CardAction, UnavailableAction } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
-import { nativeBreakers } from './native.ts'
-import { authorizedBatch, nativeAvailable, nativeOffer, planBreak } from './nativeBreakers.ts'
+import { authorizedBatch, planBreak } from './breakOffers.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run } from './api.ts'
 import { choiceValue } from './api.ts'
 import { activated, needEncounter } from './activated.ts'
@@ -105,7 +104,6 @@ function quote(
 ): BreakQuote {
   const r = g.run!, ice = r.ice!
   const limit = g.printedLeft(ice, p)
-  if (nativeBreakers) return nativeOffer(ice.uid, r.subs, limit, g.breakLimit(ice, p), affordable, boost, price, per, clicks)
   const eligible: number[] = []
   const native: number[] = []
   r.subs.forEach((s, i) => {
@@ -127,7 +125,6 @@ function available(g: Game, p: Piece, ice: Piece, selected: Run['subs']) {
   const r = g.run
   if (!r || r.ended || r.flags.redirected || r.flags.bypass || r.ice !== ice ||
       !ice.rezzed || !ice.installedOrEncountered) return false
-  if (nativeBreakers) return nativeAvailable(r.subs, selected, g.printedLeft(ice, p), g.breakLimit(ice, p))
   return selected.every((s) => !s.broken && !s.fired && r.subs.includes(s)) &&
     selected.length <= g.breakLimit(ice, p) &&
     selected.filter((s) => s.native).length <= g.printedLeft(ice, p)

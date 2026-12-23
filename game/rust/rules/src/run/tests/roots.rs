@@ -49,13 +49,26 @@ fn remote_cost_is_paid_only_once_and_the_root_is_blank_through_rez_and_success()
     );
     let elsewhere = remote(&mut g, "remote2", &[("offworld_office", false)]);
     let row = action(&g, &activate);
+    let cost = serde_json::json!({"key":"{first} + {second}","args":{
+        "first":{"key":"Spend {0}","args":{"0":{"key":"{0}[click]","args":{"0":1}}}},
+        "second":{"key":"{first} + {second}","args":{
+            "first":{"key":"Trash this card"},
+            "second":{"key":"{0} core damage","args":{"0":1}}
+        }}
+    }});
     assert_eq!(
-        row["label"],
-        "Spend 1[click] + Trash this card + 1 core damage · Run a remote · Root cards lose abilities · Trash them on success"
+        row["labelMessage"],
+        serde_json::json!({"key":"{cost} · {effect}","args":{
+            "cost":cost,
+            "effect":{"key":"{effect} · {detail}","args":{
+                "effect":{"key":"Run a remote"},
+                "detail":{"key":"Root cards lose abilities · Trash them on success"}
+            }}
+        }})
     );
     assert_eq!(row["dynamic"], "resource-action");
     assert!(row.get("runTargets").is_none());
-    assert!(row.get("pickVerb").is_none());
+    assert!(row.get("pickVerbMessage").is_none());
     let hand = g.runner.hand.len();
     g.apply(activate).unwrap();
     let mut g = restore(&g);
@@ -64,7 +77,7 @@ fn remote_cost_is_paid_only_once_and_the_root_is_blank_through_rez_and_success()
     assert_eq!(g.runner.hand.len(), hand - 1);
     assert!(g.runner.discard.iter().any(|p| p.uid == uid));
     let menu = view(&g, Runner, &g.actions());
-    assert_eq!(menu["prompt"], "Run a remote");
+    assert_eq!(menu["promptMessage"]["key"], "Run a remote");
     assert!(menu["focus"].is_null() && menu["runSource"].is_null());
     assert_eq!(menu["actions"].as_array().unwrap().len(), 2);
     assert_eq!(menu["actions"][0]["pickPurpose"], "run");
@@ -204,4 +217,50 @@ fn destroying_the_server_cancels_breach_but_keeps_other_success_triggers() {
     assert_eq!(corp["corp"]["discard"][0]["facedown"], true);
     assert_eq!(g.runner.points, 0);
     assert!(g.run.is_none() && g.breached.is_empty());
+}
+
+#[test]
+fn a_blocked_event_can_finish_and_explains_only_public_restrictions() {
+    let mut g = table();
+    let cards = remote(
+        &mut g,
+        "remote1",
+        &[("front_company", false), ("palisade", false)],
+    );
+    let mut event = g.runner.deck.pop().unwrap();
+    event.id = id("bravado").unwrap();
+    let uid = event.uid;
+    g.runner.hand.push(event);
+    let play = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Play{uid:h,..} if *h==uid))
+        .unwrap();
+    let first = action(&g, &play);
+    assert_eq!(first["runTargets"][0], "remote1");
+    assert!(first.get("playWarningMessage").is_none());
+    g.piece_mut(cards[0]).unwrap().rezzed = true;
+    let blocked = action(&g, &play);
+    assert_eq!(blocked["runTargets"].as_array().unwrap().len(), 0);
+    g.apply(play).unwrap();
+    let mut g = restore(&g);
+    let menu = g.actions();
+    assert_eq!(menu.len(), 1);
+    let v = view(&g, Runner, &menu);
+    let reason = &v["prohibitedRuns"]["remote1"];
+    assert_eq!(
+        reason["args"]["1"]["key"],
+        "The first run each turn cannot be made against a remote server."
+    );
+    assert_eq!(reason, &blocked["playWarningMessage"]["args"]["0"]);
+    let only = &v["actions"][0];
+    assert_eq!(only["labelMessage"]["key"], "Continue without running");
+    assert!(only.get("mode").is_none());
+    assert!(v.get("runSource").is_none());
+    let corp = view(&g, Corp, &menu);
+    assert!(corp.get("runSource").is_none());
+    assert!(corp.get("prohibitedRuns").is_none());
+    g.apply(menu[0].clone()).unwrap();
+    assert!(g.ran.is_empty());
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
 }

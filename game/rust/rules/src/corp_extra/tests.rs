@@ -3,6 +3,7 @@ use crate::{
     Phase, id,
     test_support::{install, restore, table},
 };
+use trace7_cards::orders::modes::ModeId;
 
 fn corp() -> Game {
     let mut g = table();
@@ -232,15 +233,25 @@ fn deferred_recovery_can_gain_a_target_during_a_saved_score_order() {
     let design = g.corp.identity.uid;
     let target = g.corp.hand[0].uid;
     g.phase = Phase::Response;
+    let mut manual = g.clone();
+    manual.manual_windows = [true; 2];
+    manual.apply(Action::Score(serum)).unwrap();
     g.apply(Action::Score(serum)).unwrap();
     let mut g = restore(&g);
-    assert_eq!(g.trigger_order(), &[serum, grid]);
-    assert!(g.apply(Action::Select(design)).is_err());
+    assert_eq!(g.legal_actions(), manual.legal_actions());
+    assert_eq!(g.trigger_order(), &[serum, design, grid]);
+    // The identity is an eligible source, but currently has nothing to
+    // recover. It can still be explicitly resolved before the other cards.
+    assert!(!g.trigger_available(design, crate::Event::Scored));
+    let mut unused = g.clone();
+    unused.apply(Action::Select(design)).unwrap();
+    assert_eq!(unused.trigger_order(), &[serum, grid]);
     g.apply(Action::Select(serum)).unwrap();
     g.apply(Action::Select(target)).unwrap();
     g.apply(Action::Answer(false)).unwrap();
     g.apply(Action::Answer(false)).unwrap();
     assert_eq!(g.trigger_order(), &[design, grid]);
+    assert!(g.trigger_available(design, crate::Event::Scored));
     g.apply(Action::Select(design)).unwrap();
     g.apply(Action::Select(target)).unwrap();
     assert!(g.corp.hand.iter().any(|p| p.uid == target));
@@ -354,8 +365,14 @@ fn drago_spends_only_hosted_advancement_on_the_corps_turn() {
     assert!(!smart_stop(&g, Corp, "start-window", &menu));
     assert!(smart_stop(&g, Corp, "response", &menu));
     let offer = crate::view::action(&g, &tag);
-    assert_eq!(offer["label"], "Spend 2 advancement counters · Give 1 tag");
-    assert_eq!(offer["pickVerb"], "Tag");
+    assert_eq!(
+        offer["labelMessage"],
+        serde_json::json!({"key":"{cost} · {effect}","args":{
+            "cost":{"key":"Spend {0}","args":{"0":{"key":"{n} advancement counters","args":{"n":2}}}},
+            "effect":{"key":"Give {0} tag","args":{"0":1}}
+        }})
+    );
+    assert_eq!(offer["pickVerbMessage"]["key"], "Tag");
     assert_eq!(offer["terms"]["cue"], "tag");
     g.active = crate::Side::Runner;
     assert!(g.apply(tag.clone()).is_err());
@@ -527,7 +544,9 @@ fn second_remote_is_free_and_only_that_install_cannot_score() {
     let mut installs = Vec::new();
     g.install_options(g.piece(a).unwrap(), &mut installs);
     assert_eq!(installs.len(), 2);
-    g.serial += 1;
+    g.begin_turn(crate::Side::Runner).unwrap();
+    assert!(!g.cannot_score(b));
+    g.begin_turn(Corp).unwrap();
     g.apply(Action::Score(b)).unwrap();
     assert_eq!(g.corp.scored[0].agenda, 1);
 }
@@ -586,7 +605,7 @@ fn income_draws_before_the_private_return_and_damage_is_capped() {
     let first = g.corp.deck[0].uid;
     play(&mut g, "mindscaping");
     let offer = view(&g, Corp, &g.actions());
-    assert_eq!(offer["prompt"], "Choose one effect");
+    assert_eq!(offer["promptMessage"]["key"], "Choose one effect");
     assert_eq!(
         offer["actions"][0]["mode"],
         "gain-4-credits-draw-2-return-1-to-r-d"
@@ -595,7 +614,10 @@ fn income_draws_before_the_private_return_and_damage_is_capped() {
         offer["actions"][1]["mode"],
         "deal-net-damage-per-tag-up-to-3"
     );
-    assert_eq!(offer["actions"][1]["label"], "Deal 3 net damage");
+    assert_eq!(
+        offer["actions"][1]["labelMessage"],
+        serde_json::json!({"key":"Deal {0} net damage","args":{"0":3}})
+    );
     assert!(offer["actions"][1].get("terms").is_none());
     let mut damage = restore(&g);
     assert_eq!(view(&damage, Corp, &damage.actions()), offer);
@@ -610,7 +632,7 @@ fn income_draws_before_the_private_return_and_damage_is_capped() {
     let target = view(&g, Corp, &menu);
     assert!(target.get("focus").is_none());
     assert_eq!(target["actions"][0]["pickPurpose"], "returnToDeck");
-    assert_eq!(target["actions"][0]["pickVerb"], "Put on top");
+    assert_eq!(target["actions"][0]["pickVerbMessage"]["key"], "Put on top");
     assert_eq!(view(&g, Runner, &menu)["actions"], serde_json::json!([]));
     g.apply(Action::Select(first)).unwrap();
     assert_eq!(g.corp.deck[0].uid, first);
@@ -708,14 +730,17 @@ fn distribution_resumes_with_the_next_counter_and_all_targets() {
     let mut g = restore(&g);
     let menu = g.actions();
     let view = crate::view::view(&g, Corp, &menu);
-    assert_eq!(view["prompt"], "Place advancement counter 2 of 4");
+    assert_eq!(
+        view["promptMessage"],
+        serde_json::json!({"key":"Place advancement counter {0} of 4","args":{"0":2}})
+    );
     assert_eq!(
         view["pickHintMessage"]["key"],
         "You can split the counters or keep choosing the same card."
     );
     assert!(
         crate::view::view(&g, crate::Side::Runner, &menu)
-            .get("pickHint")
+            .get("pickHintMessage")
             .is_none()
     );
     for target in [first, second, first] {
@@ -761,7 +786,7 @@ fn warm_reception_prevents_scoring_only_its_own_install() {
     g.trigger(source, Event::TurnStarted).unwrap();
     g.settle().unwrap();
     g.apply(Action::Select(uid)).unwrap();
-    assert_eq!(g.piece(uid).unwrap().cannot_score, None);
+    assert!(!g.cannot_score(uid));
     let mut g = restore(&g);
     g.apply(Action::Install {
         uid,
@@ -769,7 +794,7 @@ fn warm_reception_prevents_scoring_only_its_own_install() {
         cost: 0,
     })
     .unwrap();
-    assert_eq!(g.piece(uid).unwrap().cannot_score, Some(g.serial));
+    assert!(g.cannot_score(uid));
 }
 
 #[test]
@@ -844,14 +869,28 @@ fn taking_credits_requotes_the_pool_and_restores_mode_and_amount_choices() {
     g.apply(Action::Answer(false)).unwrap();
     let offer = view(&g, Corp, &g.actions());
     assert!(offer.get("focus").is_none());
-    assert_eq!(offer["actions"][2]["label"], "Remove 2 · take 7₡");
+    assert_eq!(
+        offer["actions"][2]["labelMessage"],
+        serde_json::json!({"key":"Remove {0} · take {1}₡","args":{"0":2,"1":7}})
+    );
     assert_eq!(offer["actions"][2]["amountOffer"]["preferred"], true);
     assert!(offer["actions"][3].get("amountOffer").is_none());
     let mut g = restore(&g);
     assert_eq!(view(&g, Corp, &g.actions()), offer);
     let before = g.corp.credits;
     g.runner.credits = 3;
+    g.begin_recording();
     g.apply(Action::CorpChoice(Choice::Amount(2))).unwrap();
+    assert!(g.activity().events.first().is_some_and(|event| {
+        matches!(
+            event.fact,
+            crate::Occurrence::Tags {
+                by: Corp,
+                delta: -2
+            }
+        )
+    }));
+    assert!(g.removed_tag);
     assert_eq!((g.runner.tags, g.runner.credits), (4, 0));
     assert_eq!(g.corp.credits, before + 3);
 }
@@ -931,18 +970,21 @@ fn distinct_choices_keep_the_original_limit_and_source_when_it_returns_to_hq() {
     g.trigger(source, Event::TurnStarted).unwrap();
     g.settle().unwrap();
     assert!(g.actions().contains(&CorpChoice(Done)));
-    assert!(!g.actions().contains(&CorpChoice(Mode(2))));
+    assert!(!g.actions().contains(&CorpChoice(Mode(ModeId::Advance))));
     let credits = g.corp.credits;
-    g.apply(CorpChoice(Mode(3))).unwrap();
+    g.apply(CorpChoice(Mode(ModeId::Return))).unwrap();
     assert!(g.corp.hand.iter().any(|p| p.uid == source));
     let mut g = restore(&g);
     let opponent = crate::view::view(&g, crate::Side::Runner, &g.actions());
     assert_eq!(opponent["reaction"]["source"], "wall_to_wall");
     assert!(!opponent.to_string().contains(&g.uid(source)));
-    assert!(!g.actions().contains(&CorpChoice(Mode(3))));
-    g.apply(CorpChoice(Mode(1))).unwrap();
+    assert!(!g.actions().contains(&CorpChoice(Mode(ModeId::Return))));
+    g.apply(CorpChoice(Mode(ModeId::Gain))).unwrap();
     assert_eq!(g.corp.credits, credits + 1);
-    assert_eq!(g.actions(), [CorpChoice(Mode(0)), CorpChoice(Done)]);
+    assert_eq!(
+        g.actions(),
+        [CorpChoice(Mode(ModeId::Draw)), CorpChoice(Done)]
+    );
     g.apply(CorpChoice(Done)).unwrap();
     assert!(g.prompt.is_none());
 
@@ -952,9 +994,9 @@ fn distinct_choices_keep_the_original_limit_and_source_when_it_returns_to_hq() {
     install(&mut g, "diviner");
     g.trigger(source, Event::TurnStarted).unwrap();
     g.settle().unwrap();
-    assert!(g.actions().contains(&CorpChoice(Mode(2))));
+    assert!(g.actions().contains(&CorpChoice(Mode(ModeId::Advance))));
     assert!(!g.actions().contains(&CorpChoice(Done)));
-    g.apply(CorpChoice(Mode(1))).unwrap();
+    g.apply(CorpChoice(Mode(ModeId::Gain))).unwrap();
     assert!(g.prompt.is_none());
 }
 
@@ -997,4 +1039,150 @@ fn daily_quest_only_checks_runs_on_its_own_server_in_the_previous_turn() {
     g.successful.push("rd".into());
     g.begin_turn(Corp).unwrap();
     assert!(g.matches_trigger(g.piece(source).unwrap(), Event::TurnStarted));
+}
+
+#[test]
+fn a_forced_free_rez_uses_the_same_saved_target_and_cost_in_both_modes() {
+    let mut g = corp();
+    let toy = install(&mut g, "elizas_toybox");
+    let ice = install(&mut g, "palisade");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    g.corp.credits = 0;
+    g.begin_recording();
+    let action = Action::Ability { uid: toy, index: 0 };
+    let mut smart = g.clone();
+    smart.manual_windows = [false; 2];
+    assert_eq!(g.actions(), smart.actions());
+    smart.apply(action.clone()).unwrap();
+    g.apply(action).unwrap();
+    assert_eq!(g.actions(), [Action::Select(ice)]);
+    let mut reviewed = restore(&g);
+    reviewed.apply(Action::Select(ice)).unwrap();
+    for result in [&smart, &reviewed] {
+        assert!(result.piece(ice).unwrap().rezzed);
+        assert_eq!((result.corp.credits, result.corp.clicks), (0, 0));
+    }
+    assert_eq!(smart.phase, reviewed.phase);
+    assert_eq!(smart.side, reviewed.side);
+}
+
+#[test]
+fn optional_archive_dividends_preserve_the_spend_even_without_a_target() {
+    for manual in [false, true] {
+        let mut g = corp();
+        g.manual_windows = [manual; 2];
+        let uid = agenda(&mut g, "project_ingatan");
+        g.piece_mut(uid).unwrap().advancement += 1;
+        install(&mut g, "mark_yale");
+        g.phase = Phase::Response;
+        g.apply(Action::Score(uid)).unwrap();
+        g.phase = Phase::End;
+        g.apply(Action::Continue).unwrap();
+        g.apply(Action::Continue).unwrap();
+        assert!(g.corp.discard.is_empty());
+        assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+        let mut decline = restore(&g);
+        let credits = g.corp.credits;
+        g.apply(Action::Answer(true)).unwrap();
+        decline.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.active, crate::Side::Runner);
+        assert_eq!(decline.active, g.active);
+        assert_eq!((g.corp.scored[0].agenda, g.corp.credits), (0, credits + 1));
+        assert_eq!(
+            (decline.corp.scored[0].agenda, decline.corp.credits),
+            (1, credits)
+        );
+    }
+}
+
+#[test]
+fn reconstruction_pays_before_selecting_the_amount_on_every_catalog() {
+    for pool in [6, 7] {
+        let mut g = corp();
+        g.phase = Phase::Response;
+        g.pool_version = pool;
+        let uid = install(&mut g, "reconstruction_contract");
+        let target = install(&mut g, "project_atlas");
+        let activation = Action::Ability { uid, index: 0 };
+        assert!(g.actions().contains(&activation));
+        let offer = crate::view::action(&g, &activation);
+        assert_eq!(
+            offer["playWarningMessage"]["key"],
+            "No advancement counters"
+        );
+        g.piece_mut(uid).unwrap().advancement = 3;
+        g.apply(activation).unwrap();
+        if g.actions().contains(&Action::Select(target)) {
+            g.apply(Action::Select(target)).unwrap();
+        }
+        assert!(!g.installed().any(|p| p.uid == uid));
+        let mut g = restore(&g);
+        g.apply(Action::CorpChoice(orders::Choice::Amount(2)))
+            .unwrap();
+        assert_eq!(g.piece(target).unwrap().advancement, 2);
+        assert_eq!(
+            g.corp
+                .discard
+                .iter()
+                .filter(|p| p.id == id("reconstruction_contract").unwrap())
+                .count(),
+            1
+        );
+        assert!(!g.installed().any(|p| p.uid == uid));
+    }
+}
+
+#[test]
+fn a_transfer_to_a_runner_card_is_charged_once_across_a_saved_target_prompt() {
+    for pool in [6, 7] {
+        let mut g = corp();
+        g.phase = Phase::Response;
+        g.pool_version = pool;
+        let uid = install(&mut g, "mumbad_construction_co");
+        let ice = install(&mut g, "ice_wall");
+        let target = install(&mut g, "daily_casts");
+        g.trigger(uid, Event::TurnStarted).unwrap();
+        g.settle().unwrap();
+        let before = g.corp.credits;
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        assert_eq!(g.corp.credits, before - 2);
+        let mut g = restore(&g);
+        assert!(g.actions().contains(&Action::Select(ice)));
+        assert!(g.actions().contains(&Action::Select(target)));
+        g.apply(Action::Select(target)).unwrap();
+        assert_eq!(g.corp.credits, before - 2);
+        assert_eq!(g.piece(target).unwrap().advancement, 1);
+        assert_eq!(g.piece(uid).unwrap().advancement, 0);
+        assert_eq!(g.piece(ice).unwrap().advancement, 0);
+    }
+}
+
+#[test]
+fn a_transfer_without_a_counter_or_a_destination_still_costs_the_full_price() {
+    for pool in [6, 7] {
+        let mut g = corp();
+        g.phase = Phase::Response;
+        g.pool_version = pool;
+        g.corp.credits = 5;
+        let uid = install(&mut g, "mumbad_construction_co");
+        let hidden = install(&mut g, "project_junebug");
+        g.piece_mut(hidden).unwrap().rezzed = false;
+        let activate = Action::Ability { uid, index: 0 };
+        assert!(g.actions().contains(&activate));
+        g.apply(activate.clone()).unwrap();
+        assert_eq!(g.corp.credits, 3);
+        assert_eq!(g.piece(uid).unwrap().advancement, 0);
+        g.trigger(uid, Event::TurnStarted).unwrap();
+        g.settle().unwrap();
+        g.side = Corp;
+        let offer = crate::view::action(&g, &activate);
+        assert_eq!(offer["playWarningMessage"]["key"], "No target");
+        g.apply(activate.clone()).unwrap();
+        assert_eq!(g.corp.credits, 1);
+        assert_eq!(g.piece(uid).unwrap().advancement, 1);
+        assert_eq!(g.piece(hidden).unwrap().advancement, 0);
+        g.corp.credits = 1;
+        g.side = Corp;
+        assert!(!g.actions().contains(&activate));
+    }
 }

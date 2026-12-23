@@ -39,10 +39,11 @@ fn both(g: &ManualMatch) -> Result<Value> {
 fn seat(g: &ManualMatch, side: Side, timing: &Timing) -> Result<Value> {
     let mut v = trace7_live::manual::board(g, side);
     timing.expose(side, &mut v);
-    let mut hash = Sha256::new();
-    hash.update(g.revision().to_be_bytes());
-    hash.update(serde_json::to_vec(&v).map_err(|_| INVALID)?);
-    let address = URL_SAFE_NO_PAD.encode(hash.finalize());
+    // Bind the index to this exact position and ordered menu. Editing
+    // a caption or changing languages must not invalidate a choice.
+    let state = (g.revision(), side, g.trusted_game(), g.menu(side), timing);
+    let hash = Sha256::digest(serde_json::to_vec(&state).map_err(|_| INVALID)?);
+    let address = URL_SAFE_NO_PAD.encode(hash);
     for (i, a) in v["actions"]
         .as_array_mut()
         .ok_or(INVALID)?
@@ -100,6 +101,7 @@ struct Editor {
     timing: Timing,
     side: Side,
     plan: Plan,
+    memory: trace7_ai::Memory,
     moves: Vec<Value>,
     states: Vec<Value>,
     steps: Vec<Value>,
@@ -109,7 +111,7 @@ struct Editor {
 }
 impl Editor {
     fn open(def: &Value, selected: &Value, side: Side) -> Result<Self> {
-        let mut game = ManualMatch::from_puzzle(def)?;
+        let mut game = ManualMatch::from_recorded_puzzle(def)?;
         let mut timing = Timing::puzzle(def)?;
         timing.configure(&mut game);
         timing.settle(&mut game)?;
@@ -127,6 +129,7 @@ impl Editor {
             timing,
             side,
             plan,
+            memory: trace7_ai::Memory::default(),
             moves: selected["moves"].as_array().ok_or(INVALID)?.clone(),
             states: vec![],
             steps: vec![],
@@ -136,13 +139,7 @@ impl Editor {
         })
     }
 
-    fn apply(
-        &mut self,
-        actor: Side,
-        choice: BoardChoice,
-        v: &Value,
-        request: &Input,
-    ) -> Result<()> {
+    fn apply(&mut self, actor: Side, choice: BoardChoice, request: &Input) -> Result<()> {
         let i = choice.index;
         self.revision += 1;
         if self.revision > 400 {
@@ -153,7 +150,7 @@ impl Editor {
             .then(|| PendingLog::begin(&mut self.game, actor, i))
             .transpose()?;
         self.timing.configure(&mut self.game);
-        choice.apply(&mut self.game, actor, &v["actions"][i])?;
+        choice.apply(&mut self.game, actor)?;
         self.timing.settle(&mut self.game)?;
         if let Some(log) = log {
             log.finish(&self.game, &mut self.logs);
@@ -168,7 +165,7 @@ impl Editor {
             let g = self.game.trusted_game();
             let actor = g.side;
             let v = super::with_modes(&self.game, actor, seat(&self.game, actor, &self.timing)?);
-            let at = self.plan.moment(&v, self.side)?;
+            let at = self.plan.moment(&self.game, &v, self.side)?;
             let revision = self.revision + 1;
             let picked = if self.plan.scripts[0].replies.is_empty() {
                 self.plan.visit(g, &v, at.clone(), revision, true)
@@ -176,10 +173,7 @@ impl Editor {
                 self.plan.reply(g, self.game.menu(actor), revision)
             };
             let rule = self.plan.used(revision);
-            let i = match picked {
-                Some(i) => i,
-                None => bot::choose(&v, 2)?,
-            };
+            let i = bot::puzzle_decision(&self.game, &mut self.memory, picked)?;
             let actions = v["actions"].as_array().ok_or(INVALID)?;
             let a = actions.get(i).ok_or(INVALID)?;
             let selection = actions.iter().any(|a| {
@@ -226,7 +220,7 @@ impl Editor {
                 }
                 self.steps.push(step);
             }
-            self.apply(actor, i.into(), &v, request)?;
+            self.apply(actor, i.into(), request)?;
         }
         Ok(())
     }
@@ -260,7 +254,7 @@ impl Editor {
             }
             let choice = m.selection(&self.game, &v).map_err(|_| STALE)?;
             let before = state(&v, self.side, Some(&v["actions"][choice.index]))?;
-            self.apply(self.side, choice, &v, req)?;
+            self.apply(self.side, choice, req)?;
             self.states.push(before);
             self.reply(req, false)?;
         }
@@ -294,13 +288,16 @@ impl Editor {
                 .position(|a| a["key"] == action.key)
                 .ok_or(STALE)?;
             let mut record = encode::record(&v, index).ok_or("That action is unavailable")?;
-            if !action.plan.is_empty() {
+            if action.plan.contains_key("fundingPlan") {
+                record["remaining"] =
+                    super::payment::record(&v, index, &action.plan).ok_or(INVALID)?;
+            } else if !action.plan.is_empty() {
                 record["bundle"] = bundle::record(&v, index, &action.plan).ok_or(INVALID)?;
             }
             let step = Step::deserialize(&record).map_err(|_| INVALID)?;
             let choice = step.selection(&self.game, &v)?;
             let before = state(&v, self.side, Some(&v["actions"][index]))?;
-            self.apply(self.side, choice, &v, req)?;
+            self.apply(self.side, choice, req)?;
             self.moves.push(record);
             self.states.push(before);
             self.reply(req, true)?;
@@ -370,4 +367,111 @@ pub(in crate::native) fn author_play(request: &Value, mut def: Value) -> Result<
     }
     board::omit_nulls(&mut out);
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trace7_live::manual::{CURRENT_CARD_POOL, CURRENT_TIMING};
+
+    #[test]
+    fn recorded_turn_starts_keep_their_metadata_and_offer_current_previews() {
+        let opening = serde_json::from_str::<Vec<Value>>(include_str!(
+            "../../../../../../../puzzles/expansion.json"
+        ))
+        .unwrap()
+        .into_iter()
+        .find(|p| p["id"] == "eviction-notice")
+        .unwrap();
+        for (source, old) in [("clearinghouse", 2), ("la_costa_grid", 4)] {
+            for version in [old, CURRENT_TIMING] {
+                let mut def = opening.clone();
+                def["solutionVersion"] = version.into();
+                let mut site = def["servers"][0].clone();
+                if source == "clearinghouse" {
+                    site["root"][0]["counters"] = json!({"advancement":5});
+                    def["moves"] = json!([opening["moves"][0], opening["moves"][2]]);
+                } else {
+                    site["root"] = json!([
+                        {"id":"offworld_office","counters":{"advancement":3}},
+                        {"id":source,"rezzed":true}
+                    ]);
+                    def["target"] = json!({"kind":"score"});
+                    def["moves"] = json!([
+                        {"kind":"credit","actor":"corp"},{"kind":"end-turn","actor":"corp"}
+                    ]);
+                }
+                def["servers"] = json!([site]);
+                let result = author_play(&json!({"mode":"record"}), def).unwrap();
+                assert!(result["error"].is_null(), "{}", result["error"]);
+                assert_eq!(result["validCount"], 2);
+                assert_eq!(result["solutionVersion"], version);
+                assert_eq!(result["view"]["window"], "start-window", "{source}");
+                assert_eq!(result["view"]["earlyChoice"]["id"], source);
+            }
+        }
+    }
+
+    #[test]
+    fn a_recorded_pelangi_subtype_resolves_by_name_after_a_menu_reorder() {
+        for chosen in ["next", "sentry"] {
+            let mut v = json!({
+                "side":"runner", "focus":{"id":"pelangi"},
+                "actions":[
+                    {"kind":"choice", "message":{"kind":"iceType","type":"barrier"}},
+                    {"kind":"choice", "message":{"kind":"iceType","type":chosen}}
+                ]
+            });
+            let movement = encode::record(&v, 1).unwrap();
+            assert_eq!(movement["types"], json!([chosen]));
+            let step = Step::deserialize(&movement).unwrap();
+            v["actions"].as_array_mut().unwrap().reverse();
+            assert_eq!(step.resolve(&v), Some(0));
+            v["actions"][0]["message"]["type"] = json!("code gate");
+            assert_eq!(step.resolve(&v), None);
+        }
+    }
+
+    #[test]
+    fn editor_and_demonstration_pin_names_but_apply_the_current_scoring_rules() {
+        for (pins, pool) in [
+            (json!({}), 1),
+            (json!({"solutionPool":4,"solutionVersion":8}), 4),
+            (json!({"solutionVersion":10}), 1),
+            (json!({"solutionPool":8}), 8),
+            (
+                json!({"solutionPool":CURRENT_CARD_POOL,"solutionVersion":CURRENT_TIMING}),
+                CURRENT_CARD_POOL,
+            ),
+        ] {
+            let mut def = json!({
+                "id":"recording","side":"runner","target":{"kind":"points"},"clicks":2,
+                "corp":{"identity":"the_syndicate_profit_over_principle","credits":3},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":4,
+                    "scored":[{"id":"project_beale","counters":{"agenda":1}}]},
+                "moves":[{"actor":"runner","kind":"credit"}]
+            });
+            def.as_object_mut()
+                .unwrap()
+                .extend(pins.as_object().unwrap().clone());
+            let editor = Editor::open(&def, &def, Side::Runner).unwrap();
+            let recorded = ManualMatch::from_recorded_puzzle(&def).unwrap();
+            let fresh = ManualMatch::from_puzzle(&def).unwrap();
+            for game in [&editor.game, &recorded] {
+                let g = game.trusted_game();
+                assert_eq!(g.pool_version, pool);
+                assert_eq!(g.runner.points, 2);
+                assert_eq!(g.ice_subtypes().contains(&"psi"), pool >= 5);
+            }
+            let g = fresh.trusted_game();
+            assert_eq!(g.pool_version, CURRENT_CARD_POOL);
+            assert_eq!(g.runner.points, 2);
+            assert!(g.ice_subtypes().contains(&"psi"));
+            for key in ["solutionPool", "solutionVersion"] {
+                let mut unsupported = def.clone();
+                unsupported[key] = json!(255);
+                assert!(ManualMatch::from_recorded_puzzle(&unsupported).is_err());
+            }
+        }
+    }
 }

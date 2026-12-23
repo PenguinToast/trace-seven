@@ -60,7 +60,7 @@ pub(super) async fn post_lobby(tx: &Transaction<'_>, owner: &str, value: &Value)
     let mut update = reply(n.into());
     update
         .notifications
-        .push((String::new(), json!({"lobbyChat":true})));
+        .push(crate::native::delivery::Notice::LobbyChat);
     Ok(update)
 }
 

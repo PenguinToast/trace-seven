@@ -2,7 +2,6 @@ import { cards } from '../../catalog.ts'
 import { projectedAccesses } from '../../engine/accessHints.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server, View } from '../../types.ts'
-import { estimates } from '../native.ts'
 import { remainingDeck } from '../remaining.ts'
 import { isAgenda, stealValue } from '../shared.ts'
 import { combinations } from '../drawOdds.ts'
@@ -31,14 +30,10 @@ export function divePrizes(v: View, top: readonly string[], picks: number, eligi
   const fixed = known.filter(id => cards[id].type === 'agenda' && eligible(id)).map(id => stealValue(id))
   const size = v.corp.deck - top.filter(Boolean).length
   const draws = Math.min(8, v.corp.deck) - known.length
-  const points = remaining(v, eligible, top) ?? []
-  const need = v.runner.goal - v.runner.points
-  const result = estimates?.dive(size, draws, need, points, picks, fixed)
-  if (result) return result
-  points.sort((a, b) => b - a)
+  const points = (remaining(v, eligible, top) ?? []).sort((a, b) => b - a)
   const blanks = size - points.length
   const total = combinations(size, draws)
-  const tail = Array<number>(need + 1).fill(0)
+  const tail = Array<number>(v.runner.goal - v.runner.points + 1).fill(0)
   function count(ways: number, first = 0, second = 0) {
     if (!ways) return
     const best = [...fixed, first, second].sort((a, b) => b - a)
@@ -88,8 +83,6 @@ export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face,
 
 function sample(size: number, draws: number, points: number[], need: number) {
   if (!draws) return { hit: 0, win: 0 }
-  const result = estimates?.breach(size, draws, need, points)
-  if (result) return result
   const blanks = size - points.length
   const total = combinations(size, draws)
   const hit = 1 - combinations(blanks, draws) / total

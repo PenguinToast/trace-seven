@@ -1,9 +1,53 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { boardEvents, coversEvents, eventCursor, eventsSince } from '../../engine/eventWindow.ts'
+import {
+  atCursor, boardEvents, coversEvents, eventByRef, eventCursor, eventPosition, eventRef, eventRewind,
+  eventStream, eventsSince,
+} from '../../engine/eventWindow.ts'
+import { cardOrigin, projectOrigin } from '../../engine/logOrigin.ts'
 import { event, msg } from '../../engine/logMessages.ts'
 import { History } from '../../engine/transcript.ts'
 import { add, exercise, fixture, run } from '../rulings/corpRulingsHelpers.ts'
+
+test('Identical outcomes remain distinct across clipped windows and branches', () => {
+  const row = { kind: 'draw', side: 'runner', count: 1, at: 1 } as const
+  const first = { ...row, eventId: 'zzzzzzzzzzzzzz' }
+  const second = { ...row, eventId: 'aaaaaaaaaaaaaa' }
+  const third = { ...row, eventId: 'bbbbbbbbbbbbbb' }
+  const start = { eventCount: 2, events: [first, second] }
+  const next = { eventCount: 3, events: [second, third] }
+  const fork = { eventCount: 2, events: [first, third] }
+  const cursor = eventCursor(start)
+  const id = eventRef(start, second)
+  assert.equal(id, second.eventId)
+  assert.equal(eventPosition(next, id), 2)
+  assert.equal(eventByRef(next, id), second)
+  assert.equal(eventByRef(next, first.eventId), undefined)
+  assert.equal(eventByRef(start, 2), undefined)
+  assert.equal(eventByRef({ eventCount: 2, events: [row] }, 2), row)
+  assert.deepEqual(eventsSince(next, cursor), [third])
+  assert.ok(atCursor(start, cursor))
+  assert.ok(!atCursor(fork, cursor))
+  assert.ok(eventRewind(cursor, fork))
+  assert.ok(!coversEvents(fork, cursor))
+  const replay = eventStream()
+  assert.ok(replay.accept(start) && replay.accept(next))
+  assert.ok(!replay.accept(fork))
+  assert.ok(!replay.accept({ eventCount: 4, events: [first] }))
+})
+
+test('Even a caption projects its own audience’s exact cause and conceals private plays', () => {
+  const entry = {
+    corp: 4, runner: 3, omni: 5, spectator: 2,
+    events: { corp: 'cccccccccccccc', runner: 'rrrrrrrrrrrrrr', omni: 'oooooooooooooo', spectator: 'ssssssssssssss' },
+  }
+  const source = { ...cardOrigin({ id: 'hedge_fund' }, 'corp'), play: entry }
+  assert.deepEqual(projectOrigin({ entry }, 'runner', true), { kind: 'event', event: entry.events.runner })
+  assert.deepEqual(projectOrigin(source, 'corp', true), { kind: 'card', id: 'hedge_fund', playEvent: entry.events.corp })
+  assert.deepEqual(projectOrigin(source, 'omni'), { kind: 'card', id: 'hedge_fund', playEvent: entry.events.omni })
+  assert.deepEqual(projectOrigin(source, 'runner', true), { kind: 'hidden' })
+  assert.deepEqual(projectOrigin(source, 'spectator'), { kind: 'hidden' })
+})
 
 test('Caption churn cannot age an event out or make it new again', () => {
   const h = new History('runner', () => ({ rule: 'turn' }))

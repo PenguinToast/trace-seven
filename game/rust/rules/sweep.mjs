@@ -2,11 +2,29 @@
 // possible, after one action using that print. This is a migration diagnostic,
 // not a claim of rules coverage for every branch of a card.
 import { native } from './driver.mjs'
-import { isDeepStrictEqual } from 'node:util'
+import { difference } from './structured.mjs'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
-import { projection, sides } from './projection.mjs'
+import { coverage, history, projection, sides } from './projection.mjs'
+import { historyStep } from './history.mjs'
+import { eventStream } from './causes.mjs'
+const compareHistory = process.argv.includes('--history')
+const reach = coverage()
+const drift = new Map()
+
+function compareJournal(id, label, actual, expected) {
+  for (const field of history) {
+    const detail = difference(actual[field], expected[field], field)
+    if (!detail) continue
+    if (!drift.has(field)) drift.set(field, { prints: new Set(), views: 0 })
+    const lane = drift.get(field)
+    if (!lane.prints.has(id)) console.error('history', label, detail)
+    lane.prints.add(id)
+    lane.views++
+  }
+}
+function expectedView(view) { reach.observe(view); return projection(view, { journal: true }) }
 
 function fixture(id) {
   const {type, side} = cards[id]
@@ -83,9 +101,15 @@ function observe(id, rich, mode = 0) {
   const g = new Match(seed,corp,runner,undefined,puzzle)
   const choices = []
   const steps = []
+  const streams = sides.map(() => eventStream())
+  let previous
   function capture() {
     const pair = sides.map(side => g.project(side,false))
-    steps.push({id, rich, step:steps.length, views:pair.map(projection)})
+    const reference = pair.map((view, seat) => streams[seat](view, puzzle.id + '/' + sides[seat]))
+    const views = reference.map(expectedView)
+    const journals = compareHistory ? reference.map((v, i) => historyStep(v, previous?.[i])) : undefined
+    previous = pair
+    steps.push({id, rich, step:steps.length, views, journals})
     return pair[sides.indexOf(g.actingSeat)].actions
   }
   const actions = capture()
@@ -154,24 +178,19 @@ function assetScenarios(id) {
   for (let i = 1; i < modes; i++) observe(id, 'charged', i)
 }
 
-function diff(a, b, path = '') {
-  if (a && b && typeof a === 'object' && typeof b === 'object') {
-    for (const key of new Set([...Object.keys(a),...Object.keys(b)])) {
-      if (!isDeepStrictEqual(a[key], b[key])) return diff(a[key], b[key], path ? path + '.' + key : key)
-    }
-  }
-  const show = x => String(JSON.stringify(x)).slice(0,100)
-  return path + '  Rust ' + show(a) + '  TS ' + show(b)
-}
-
 // Keep the peak size of the projected boards independent of the catalog.
 let positions = 0
 function flush() {
   if (!requests.length) return
   const rows = native(['--sweep'], requests.map(r => JSON.stringify(r))).split('\n')
   if (rows.length !== expected.length) throw Error('Unexpected position count ' + rows.length + ' vs ' + expected.length)
+  let streams, previous
   for (const [index,row] of rows.entries()) {
-    const {id,rich,step,views} = expected[index]
+    const {id,rich,step,views,journals} = expected[index]
+    if (step === 0) {
+      streams = sides.map(() => eventStream(true))
+      previous = undefined
+    }
     const pair = JSON.parse(row)
     if (!pair) continue
     if (pair.error) {
@@ -181,19 +200,24 @@ function flush() {
     }
     ++positions
     for (const [seat,side] of sides.entries()) {
-      const actual = projection(pair[seat])
+      const label = [id, rich || 'sparse', step, side].join('/')
+      const captured = streams[seat](pair[seat], label)
+      if (journals) compareJournal(id, label, historyStep(captured, previous?.[seat]), journals[seat])
+      const actual = projection(captured, { journal: true, native: true })
       const target = views[seat]
-      if (!isDeepStrictEqual(actual,target)) {
-        if (!failed.has(id)) console.error(cards[id].type, id, rich || 'sparse', step, side, diff(actual,target))
+      const detail = difference(actual, target)
+      if (detail) {
+        if (!failed.has(id)) console.error(cards[id].type, id, rich || 'sparse', step, side, detail)
         failed.add(id)
       }
     }
+    previous = pair
   }
   requests.length = 0
   expected.length = 0
 }
 
-const filter = process.argv.slice(2)
+const filter = process.argv.slice(2).filter(x => x !== '--history')
 const prints = JSON.parse(native(['--prints'])).filter(id =>
   !filter.length || filter.includes(cards[id].type) || filter.includes(id))
 if (!prints.length) throw Error('No matching native prints')
@@ -213,4 +237,14 @@ for (const id of prints) {
 flush()
 
 console.log(prints.length + ' prints, ' + positions * 2 + ' seat views, ' + failed.size + ' prints with differences')
-if (failed.size) process.exitCode = 1
+if (compareHistory) {
+  const changed = new Set()
+  for (const [field, {prints, views}] of drift) {
+    console.log('history', field, prints.size, 'prints,', views, 'seat views')
+    for (const id of prints) changed.add(id)
+  }
+  console.log('history', changed.size, 'prints with journal differences')
+}
+if (failed.size || drift.size) process.exitCode = 1
+
+reach.report('catalog')

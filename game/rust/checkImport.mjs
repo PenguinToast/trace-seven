@@ -22,7 +22,7 @@ process.env.TRACE7_SERVER = binary
 test('preview, copy once and resume a verified legacy deal without changing its old steps', async t => {
   const database = await testDB(t)
   const { db, url } = database
-  const env = { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: url }
+  const env = { PATH: '/usr/bin:/bin', DATABASE_URL: url }
   const cli = command => execFileSync(binary, [command], { env, encoding: 'utf8', stdio: 'pipe', timeout: 10000 })
   const first = await localServer(t, env, database)
   const seats = {}

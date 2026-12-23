@@ -4,6 +4,22 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "cataloguer",
+        &Definition {
+            triggers:&[
+                            on(Event::Installed,Effect::Runner(RunnerEffect::Power(2))),
+                            on(Event::Emptied,Effect::TrashSelf),
+                        ],
+                        alternative_breach:Some(crate::AlternativeBreach::OrderTop{power:1, count:4}),
+                        abilities:&[action(Cost::ClickPower(1), &[Effect::Breach{server:crate::Central::Rd,skip_root:false}], |_|Offer {
+                            detail:Some(Key("Trashed after the last power counter")),
+                            quick:Some(Quick::Spend),
+                            ..Offer::new(Key("Breach R&D"))
+                        }).requires(Requirement::SuccessfulRd)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "capybara",
         &Definition {
             triggers: &[when(Event::BypassedRezzedIce,|g| {
@@ -44,6 +60,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "solidarity_badge",
         &Definition {
+            ai: &[crate::ai::Hint::TrashPayoff],
             timing: crate::eligibility::Timing {
                 reads_stack: Some(|w| w.name == "start-window" && w.active == Side::Runner && w.power > 0),
                 ..crate::eligibility::Timing::DEFAULT

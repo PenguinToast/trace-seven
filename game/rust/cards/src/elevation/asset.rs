@@ -8,6 +8,53 @@ const ANTHILL_PAYOUT: i16 = 4;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "plutus",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::ForfeitOrTrashHq(3)),
+            reactions: &[crate::reactions::Reaction::optional(
+                Event::TurnStarted,
+                |g| g.facedown_archive() || g.visible_transaction(),
+            )],
+            triggers: &[on(
+                Event::TurnStarted,
+                selection(Selection::PaidTransaction),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "humanoid_resources",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                quote: true,
+                ..crate::orders::Install::DEFAULT
+            })),
+            abilities: &[action(
+                Cost::ClickAndTrash(3),
+                &[
+                    Effect::Gain(4),
+                    Effect::Draw(3),
+                    order(Orders::InstallSeveral {
+                        origin: Origin::Hand,
+                        left: 2,
+                    }),
+                    selection(Selection::GrantedPlay),
+                ],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Trash")),
+                    cost: Some(Key("Trash this card")),
+                    credit_gain: true,
+                    detail: Some(Number(
+                        "Install up to {0} cards from HQ. You may then play 1 operation from HQ.",
+                        2,
+                    )),
+                    ..Offer::new(Text::Numbers("Gain {0}₡, then draw {1} cards", 4, 3))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "phat_gioan_baotixita",
         &Definition {
             turn_limits: &[crate::limits::TurnLimit::new(
@@ -51,10 +98,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "byte",
         &Definition {
+            ai: &[crate::ai::Hint::AccessDamage {
+                cost: 4,
+                base: 3,
+                per_advance: 0,
+                installed_only: false,
+            }],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::AccessedOutsideArchives, |_| {
                 paid_trigger(Side::Corp, 4, |g| {
-                    g.queue(&[Effect::Tag(1), Effect::Damage(Damage::Net, 3)])
+                    g.queue(&[Effect::TagThenNet { tags: 1, net: 3 }])
                 })
             })],
             ..Definition::EMPTY

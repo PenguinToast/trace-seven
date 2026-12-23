@@ -8,30 +8,30 @@ use std::collections::BTreeMap;
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Setup {
-    corp: Placement,
-    runner: Placement,
-    rig: Vec<PrintId>,
-    rig_power: BTreeMap<PrintId, i16>,
-    servers: Vec<Site>,
-    shuffle_roots: bool,
+    pub corp: Placement,
+    pub runner: Placement,
+    pub rig: Vec<PrintId>,
+    pub rig_power: BTreeMap<PrintId, i16>,
+    pub servers: Vec<Site>,
+    pub shuffle_roots: bool,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
-struct Placement {
-    hand: Vec<PrintId>,
-    discard: Vec<PrintId>,
-    credits: Option<i16>,
-    ready_ice: Option<String>,
-    ready_ice_index: Option<usize>,
+pub struct Placement {
+    pub hand: Vec<PrintId>,
+    pub discard: Vec<PrintId>,
+    pub credits: Option<i16>,
+    pub ready_ice: Option<String>,
+    pub ready_ice_index: Option<usize>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-struct Site {
-    id: String,
-    ice: Vec<PrintId>,
-    root: Vec<PrintId>,
+pub struct Site {
+    pub id: String,
+    pub ice: Vec<PrintId>,
+    pub root: Vec<PrintId>,
 }
 
 fn take(deck: &mut Vec<Piece>, id: PrintId) -> Option<Piece> {
@@ -52,7 +52,7 @@ impl Setup {
                 site.root = pool.remove(g.random(pool.len()));
             }
         }
-        g.shuffle(Side::Corp);
+        g.shuffle_deck(Side::Corp);
         for site in self.servers {
             g.ensure_server(&site.id)?;
             let ready = self.corp.ready_ice.as_ref() == Some(&site.id);
@@ -82,7 +82,7 @@ impl Setup {
             }
         }
         self.corp.deal(g, Side::Corp)?;
-        g.shuffle(Side::Runner);
+        g.shuffle_deck(Side::Runner);
         for id in self.rig {
             if let Some(mut p) = take(&mut g.runner.deck, id) {
                 p.faceup = true;
@@ -146,11 +146,11 @@ impl Game {
             .is_some_and(|raid| raid.attempt().route.job != trace7_heist::Job::Hq)
     }
 
-    pub(crate) fn opening_size(&self, seat: Side) -> usize {
+    pub fn opening_size(&self, seat: Side) -> usize {
         5 + crate::bonus::printed(&self.player(seat).identity).opening_hand
     }
 
-    pub(crate) fn kept_opening(&self, seat: Side) -> usize {
+    pub fn kept_opening(&self, seat: Side) -> usize {
         if seat == Side::Runner && self.heist.is_some() {
             // Edition 23 always pins the lead and the first sideboard slot.
             self.player(seat).hand.len().min(2)

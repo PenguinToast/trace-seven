@@ -66,6 +66,17 @@ fn revealing_and_trashing_one_copy_spends_the_first_faction_trash_once() {
     assert!(g.actions().contains(&Action::Answer(true)));
     g.apply(Action::Answer(true)).unwrap();
     let mut g = restore(&g);
+    let legal = g.actions();
+    assert!(legal.contains(&Action::Select(a)));
+    assert!(legal.contains(&Action::Select(b)));
+    let offers = crate::view::view(&g, Side::Corp, &legal);
+    let picks = offers["actions"].as_array().unwrap();
+    assert_eq!(picks.len(), legal.len());
+    assert!(picks.iter().all(|row| row.get("card").is_none()));
+    assert_eq!(
+        crate::view::view(&g, Side::Runner, &[])["actions"],
+        serde_json::json!([])
+    );
     g.apply(Action::Select(b)).unwrap();
     assert!(g.runner.hand.iter().any(|p| p.uid == a));
     assert!(g.runner.discard.iter().any(|p| p.uid == b));
@@ -142,6 +153,19 @@ fn hosted_agenda_keeps_a_single_facedown_slot_and_raises_the_hosts_trash_price()
         assert_eq!(site["root"].as_array().unwrap().len(), 1);
         let face = &site["root"][0]["hosted"][0];
         assert_eq!(face["hostedState"], "installed");
+        let mut copies = Vec::new();
+        crate::visibility::visit_slots(&g, side, |handle, zone, print, _| {
+            if handle == g.piece(secret).unwrap().handle {
+                copies.push((zone, print));
+            }
+        });
+        assert_eq!(
+            copies,
+            [(
+                "installed",
+                (side == Side::Corp).then_some(g.piece(secret).unwrap().id)
+            )]
+        );
         if side == Side::Runner {
             assert_eq!(face["hostedSide"], "corp");
             assert!(face.get("id").is_none());
@@ -498,4 +522,86 @@ fn reserve_amount_is_rechecked_after_restore_and_only_selected_credits_leave_the
     g.apply(Action::CorpChoice(Choice::Amount(6))).unwrap();
     assert_eq!(g.piece(uid).unwrap().credits, 2);
     assert_eq!(g.corp.credits, pool + 6);
+}
+
+#[test]
+fn interest_and_deposit_share_one_physical_card_but_can_be_ordered_separately() {
+    for (pool, interest_first) in [(10, true), (10, false), (4, true), (4, false)] {
+        let mut g = table();
+        g.pool_version = pool;
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.corp.clicks = 3;
+        g.corp.credits = 5;
+        let source = install(&mut g, "c_i_fund");
+        g.piece_mut(source).unwrap().credits = 3;
+        g.corp_start_triggers().unwrap();
+        g.settle().unwrap();
+        let g = restore(&g);
+        let part = |event| {
+            g.actions()
+                .into_iter()
+                .find(|a| g.ordered_event(a) == Some(event))
+                .unwrap()
+        };
+        let interest = part(crate::Event::FundInterest);
+        let deposit = part(crate::Event::FundDeposit);
+        let mut g = restore(&g);
+        g.apply(if interest_first { interest } else { deposit })
+            .unwrap();
+        let mut g = restore(&g);
+        assert!(!g.actions().contains(&Action::Deposit(4)));
+        g.apply(Action::Deposit(3)).unwrap();
+        assert_eq!(g.corp.credits, 2);
+        assert_eq!(
+            g.piece(source).unwrap().credits,
+            if interest_first { 6 } else { 8 }
+        );
+    }
+}
+
+#[test]
+fn prevented_exposure_never_discloses_the_print_or_pays_a_prediction_reward() {
+    use crate::corp_extra::orders::Choice;
+    for prevent in [true, false] {
+        let mut g = table();
+        let target = install(&mut g, "ice_wall");
+        g.piece_mut(target).unwrap().rezzed = false;
+        let guard = install(&mut g, "zaibatsu_loyalty");
+        let reward = g.runner.identity.uid;
+        let credits = g.runner.credits;
+        g.attempt_exposure(target, crate::runner::Exposure::Reward(reward, 2))
+            .unwrap();
+        g.settle().unwrap();
+        assert!(!g.piece(target).unwrap().runner_seen);
+        let mut g = restore(&g);
+        g.apply(if prevent {
+            Action::CorpChoice(Choice::Amount(0))
+        } else {
+            Action::Answer(false)
+        })
+        .unwrap();
+        assert_eq!(g.piece(target).unwrap().runner_seen, !prevent);
+        assert_eq!(g.runner.credits, credits + if prevent { 0 } else { 2 });
+        assert_eq!(g.corp.discard.iter().any(|p| p.uid == guard), prevent);
+    }
+}
+
+#[test]
+fn net_prevention_reduces_the_pending_batch_once_before_recording_damage() {
+    let mut g = table();
+    let guard = install(&mut g, "prana_condenser");
+    let source = g.corp.identity.uid;
+    let grip = g.runner.hand.len();
+    let balance = g.corp.credits;
+    g.damage_from(source, 2, trace7_cards::behavior::Damage::Net)
+        .unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.pending_net(), 2);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.piece(guard).unwrap().power, 1);
+    assert_eq!(g.corp.credits, balance + 3);
+    assert_eq!(g.runner.hand.len(), grip - 1);
+    assert_eq!(g.pending_net(), 0);
 }

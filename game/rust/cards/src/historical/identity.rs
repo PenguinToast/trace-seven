@@ -166,6 +166,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "akiko_nisei_head_case",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::BonusAccessRd,
                 Key("Access 1 additional card"),
                 Key("No effect"),
                 &[Effect::Runner(RunnerEffect::ExtraAccess(1))],
@@ -695,6 +696,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jinteki_personal_evolution",
         &Definition {
+            ai: &[crate::ai::Hint::OnStealDamage {
+                base: 1,
+                per_corp_copy: false,
+            }],
             triggers: &[
                 on(
                     Event::Scored,

@@ -1,9 +1,9 @@
 //! Private, one-use answers. An offer is signed for one live seat, branch
-//! and position. Its saved instruction contains only a physical action,
-//! activation conditions and the digest of the quoted paid window.
+//! and position. Store digests of the exact offer and paid window so a
+//! resumed decision never depends on an old menu index or ability slot.
 use super::super::signing_key;
 use super::{
-    INVALID, ManualMatch, Match, Result, SIDES, Side, Timing, approach, priority::Decision,
+    INVALID, ManualMatch, Match, Offer, Result, SIDES, Side, Timing, approach, priority::Decision,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,23 @@ impl When {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+enum Play {
+    Pass,
+    Activate(Offer),
+}
+
+impl Play {
+    fn resolve(self, g: &Game, menu: &[Action]) -> Option<usize> {
+        let mut matches = menu.iter().enumerate().filter(|(_, action)| match self {
+            Self::Pass => **action == Action::Continue,
+            Self::Activate(quote) => **action != Action::Continue && Offer::new(g, action) == quote,
+        });
+        let (i, _) = matches.next()?;
+        matches.next().is_none().then_some(i)
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Prepared {
     when: When,
@@ -42,7 +59,7 @@ pub(super) struct Prepared {
     serial: u32,
     quote: Option<[u8; 32]>,
     // None means explicitly request priority, including as a bluff.
-    play: Option<Action>,
+    play: Option<Play>,
     follow_up: bool,
 }
 
@@ -87,7 +104,7 @@ impl Prepared {
         if pass {
             return self.when != When::Act;
         }
-        if window != self.window || self.play == Some(Action::Continue) {
+        if window != self.window || self.play == Some(Play::Pass) {
             return false;
         }
         self.follow_up = true;
@@ -100,13 +117,14 @@ impl Prepared {
 }
 
 struct Menu {
+    when: When,
     prompt: Value,
     selected: Option<String>,
     options: Vec<(String, Prepared)>,
 }
 
 fn button(kind: &str, label: &str) -> Value {
-    json!({"kind":kind,"label":label,"labelMessage":{"key":label}})
+    json!({"kind":kind,"labelMessage":{"key":label}})
 }
 
 fn ice(g: &Game, window: &str) -> Option<u32> {
@@ -123,7 +141,7 @@ fn ice(g: &Game, window: &str) -> Option<u32> {
 }
 
 fn target(g: &Game, side: Side, pending: Option<&Prepared>) -> Option<(Game, String, When)> {
-    if g.side == side || g.winner.is_some() || g.combined() {
+    if g.side == side || g.winner.is_some() || g.combined() || g.movement_queued(side) {
         return None;
     }
     if g.window().is_none()
@@ -196,7 +214,7 @@ impl Timing {
     }
 
     fn menu(&self, m: &Match, game: &ManualMatch, side: Side) -> Option<Menu> {
-        if !m.can_respond() || self.requested() || m.option("nextAction")["side"] == side.name() {
+        if !m.can_respond() || self.requested() || m.queued_for(side) {
             return None;
         }
         let seat = &self.0[side as usize];
@@ -248,7 +266,7 @@ impl Timing {
                     && window == "approach-ice"
                     && uid.and_then(|u| g.piece(u)).is_some_and(|p| !p.rezzed);
                 add(
-                    Some(Action::Continue),
+                    Some(Play::Pass),
                     button(
                         "continue",
                         if leave {
@@ -260,19 +278,14 @@ impl Timing {
                 );
             }
             for a in actions {
-                let mut row = view::action(&g, &a);
-                if !matches!(row["kind"].as_str(), Some("ability" | "rez"))
-                    || row["secondary"] == true
-                {
+                if !g.action_terms(&a).preparable(&g) {
                     continue;
                 }
-                if row["breakQuote"].is_object() {
-                    if g.run.as_ref()?.subs.len() != 1 {
-                        continue;
-                    }
-                    row.as_object_mut()?.remove("breakQuote");
-                }
-                add(Some(a), row);
+                // A prepared action is a single activation. The ordinary
+                // encounter menu owns all voluntary batch plans.
+                let mut row = view::action(&g, &a);
+                row.as_object_mut()?.remove("breakQuote");
+                add(Some(Play::Activate(Offer::new(&g, &a))), row);
             }
         }
         add(None, button("ask", "Ask me"));
@@ -284,6 +297,7 @@ impl Timing {
             prompt["ice"] = g.uid(uid).into();
         }
         Some(Menu {
+            when,
             prompt,
             selected,
             options,
@@ -321,7 +335,7 @@ impl Timing {
         let choice = if key == "prepare/cancel" && menu.selected.is_some() {
             None
         } else {
-            if menu.prompt["when"] == "resolve" {
+            if menu.when == When::Resolve {
                 return Err(INVALID.into());
             }
             let mut matched = menu
@@ -342,7 +356,7 @@ impl Timing {
         &mut self,
         game: &mut ManualMatch,
         side: Side,
-        play: Option<Action>,
+        play: Option<Offer>,
     ) -> Result<()> {
         if !self.can_request(side) {
             return Err(INVALID.into());
@@ -355,7 +369,7 @@ impl Timing {
             window: "response".into(),
             serial: g.serial,
             quote: None,
-            play,
+            play: play.map(Play::Activate),
             follow_up: false,
         });
         if self.0[active as usize].smart("response") {
@@ -383,7 +397,7 @@ impl Timing {
             return Ok(());
         }
         let a = game.menu(g.side).get(index).ok_or(INVALID)?;
-        let pass = *a == Action::Continue || view::action(g, a)["earlyAnswer"] == true;
+        let pass = *a == Action::Continue || g.early_answer(a);
         for owner in SIDES {
             let seat = &mut self.0[owner as usize];
             if let Some(p) = &mut seat.prepared
@@ -433,15 +447,12 @@ impl Timing {
             let menu = game.menu(owner);
             let selected = p
                 .play
-                .filter(|_| p.when == When::Direct || p.quote == approach::signature(g, menu))
-                .and_then(|a| {
-                    let mut matches = menu
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, candidate)| **candidate == a);
-                    let (i, _) = matches.next()?;
-                    matches.next().is_none().then_some(i)
-                });
+                .filter(|_| {
+                    p.when == When::Direct
+                        || p.quote
+                            .is_some_and(|quote| Some(quote) == approach::signature(g, menu))
+                })
+                .and_then(|play| play.resolve(g, menu));
             answer = Some(selected.map_or(Decision::Stop, Decision::Pass));
         }
         answer
@@ -454,11 +465,40 @@ mod tests {
     use Side::{Corp, Runner};
 
     #[test]
+    fn a_prepared_rez_follows_the_copy_through_reordering_and_rejects_ambiguity() {
+        let game = ManualMatch::from_puzzle(&json!({
+            "id":"rez","side":"corp","target":{"kind":"points"},"clicks":3,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+            "servers":[{"id":"remote1","root":["nico_campaign"]},{"id":"remote2","root":["nico_campaign"]}]
+        })).unwrap();
+        let g = game.trusted_game();
+        let uid = g.server("remote1").unwrap().root[0].uid;
+        let mut menu = game.menu(Corp).to_vec();
+        let i = menu
+            .iter()
+            .position(|a| matches!(a, Action::Rez {uid: u,..} if *u == uid))
+            .unwrap();
+        let choice = Play::Activate(Offer::new(g, &menu[i]));
+        let window = approach::signature(g, &menu).unwrap();
+        menu.rotate_left(1);
+        let moved = choice.resolve(g, &menu).unwrap();
+        assert_ne!(moved, i);
+        assert_eq!(approach::signature(g, &menu), Some(window));
+        let mut replaced = g.clone();
+        replaced.piece_mut(uid).unwrap().handle = g.next_handle();
+        assert_ne!(approach::signature(&replaced, &menu), Some(window));
+        assert_eq!(choice.resolve(&replaced, &menu), None);
+        menu.push(menu[moved].clone());
+        assert_eq!(choice.resolve(g, &menu), None);
+    }
+
+    #[test]
     fn prepare_rez_persists_without_a_button_and_waits_for_an_uninterrupted_pass() {
         crate::native::KEY.get_or_init(|| [42; 32]);
         let mut m: Match = serde_json::from_value(json!({
             "id":"plan","title":"Plan","seed":"seed","at":10,"room":"abc",
-            "revision":7,"branch":1,"head":7,"score":null,"seats":{}
+            "revision":7,"branch":1,"head":7,"score":{},"seats":crate::native::matches::test_seats()
         }))
         .unwrap();
         let mut game = ManualMatch::from_puzzle(&json!({

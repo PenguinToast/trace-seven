@@ -5,17 +5,28 @@ use crate::{
     effects::Task, pay, run,
 };
 use serde::{Deserialize, Serialize};
+pub mod interrupt;
 use trace7_cards::{
     behavior::Damage,
     prevention::{Choice, Cost, Facts, Offer},
 };
+
+/// A prevention effect completes after its costs and their reactions.
+/// Preserve the activated copy even if it has left the rig by then.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub card: crate::Source,
+    pub kind: Damage,
+    pub prevented: usize,
+    pub remaining: usize,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) enum After {
     Continue,
     Cost,
     Ice {
-        index: usize,
+        row: trace7_cards::ice::Template,
     },
     Repeat {
         owner: Side,
@@ -26,12 +37,12 @@ pub(crate) enum After {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DamageSelection {
-    pub(crate) source: Uid,
-    pub(crate) cards: Vec<Uid>,
+    pub source: Uid,
+    pub cards: Vec<Uid>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-pub(crate) enum Inspection {
+pub enum Inspection {
     Offer,
     Choose,
     Picked(Uid),
@@ -40,15 +51,19 @@ pub(crate) enum Inspection {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Pending {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) inspection: Option<Inspection>,
+    pub inspection: Option<Inspection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) selection: Option<Box<DamageSelection>>,
-    pub(crate) source: Option<Uid>,
-    pub(crate) kind: Damage,
-    pub(crate) initial: usize,
-    pub(crate) remaining: usize,
+    pub selection: Option<Box<DamageSelection>>,
+    pub source: Option<Uid>,
+    pub kind: Damage,
+    pub initial: usize,
+    pub remaining: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    corp_net: Option<bool>,
+    #[serde(default)]
+    runner_net: bool,
     pub(crate) selected: Option<Uid>,
-    pub(crate) choosing_trash: bool,
+    pub choosing_trash: bool,
     first: bool,
     asked: Vec<Uid>,
     resume: Phase,
@@ -78,6 +93,15 @@ impl Pending {
         {
             return None;
         }
+        if offer.cost == Cost::TrashProgram
+            && !g
+                .runner
+                .hand
+                .iter()
+                .any(|p| p.id.card().kind == crate::Kind::Program)
+        {
+            return None;
+        }
         offer.limit = offer.limit.min(self.remaining);
         Some(offer)
     }
@@ -85,15 +109,17 @@ impl Pending {
     fn sources<'a>(&'a self, g: &'a Game) -> impl Iterator<Item = (Uid, Offer)> + 'a {
         g.rig
             .iter()
+            .chain(g.hosted.iter().filter(|p| g.active_condition(p)))
             .chain(g.damage_run_source())
             .filter_map(|p| self.offer(g, p).map(|o| (p.uid, o)))
     }
 
-    pub(crate) fn selection<'a>(&self, g: &'a Game) -> Option<(&'a Piece, Offer)> {
+    pub fn selection<'a>(&self, g: &'a Game) -> Option<(&'a Piece, Offer)> {
         let uid = self.selected?;
         let p = g
             .rig
             .iter()
+            .chain(g.hosted.iter().filter(|p| g.active_condition(p)))
             .chain(g.damage_run_source())
             .find(|p| p.uid == uid)?;
         Some((p, self.offer(g, p)?))
@@ -122,6 +148,18 @@ impl Pending {
                 .collect();
         }
         if self.choosing_trash {
+            if self
+                .selection(g)
+                .is_some_and(|(_, o)| o.cost == Cost::TrashProgram)
+            {
+                return g
+                    .runner
+                    .hand
+                    .iter()
+                    .filter(|p| p.id.card().kind == crate::Kind::Program)
+                    .map(|p| Action::Select(p.uid))
+                    .collect();
+            }
             return g.rig.iter().map(|p| Action::Select(p.uid)).collect();
         }
         if self.selected.is_none() {
@@ -203,6 +241,13 @@ impl Game {
         })
     }
 
+    pub(crate) fn net_after_tags(&mut self, source: Uid, remaining: u8) -> Result<()> {
+        if remaining == 0 {
+            self.attempted(Damage::Net);
+            return Ok(());
+        }
+        self.damage_from(source, remaining.into(), Damage::Net)
+    }
     fn attempted(&mut self, kind: Damage) -> bool {
         let bit = match kind {
             Damage::Net => 1,
@@ -225,6 +270,8 @@ impl Game {
             kind,
             initial: n,
             remaining: n,
+            corp_net: None,
+            runner_net: false,
             first,
             asked: Vec::new(),
             selected: None,
@@ -301,6 +348,13 @@ impl Game {
             } else {
                 initial
             },
+            runner_net: preventable && first && kind == Damage::Net,
+            corp_net: (preventable && kind == Damage::Net).then(|| {
+                corp && self
+                    .run
+                    .as_mut()
+                    .is_some_and(|r| !std::mem::replace(&mut r.first_corp_net, true))
+            }),
             first,
             asked: vec![],
             selected: None,
@@ -329,7 +383,118 @@ impl Game {
         self.prevention = Some(Box::new(pending));
     }
 
+    /// Resume after all Corp reactions to this hit before applying the
+    /// remaining damage. A replacement may itself suspend on a new batch.
+    fn net_observers(&mut self, mut pending: Pending) -> Result<()> {
+        use crate::Event::{BeforeNetDamage, FirstNetDamageHere};
+        let first = pending.corp_net.take() == Some(true);
+        let mut sources = Vec::new();
+        let mut observers = Vec::new();
+        for site in &self.servers {
+            let here = first && self.run.as_ref().is_some_and(|r| r.server == site.id);
+            for p in site.root.iter().filter(|p| p.rezzed) {
+                if here && self.matches_trigger(p, FirstNetDamageHere) {
+                    sources.push(p.uid);
+                    observers.push((p.uid, FirstNetDamageHere));
+                } else if self.matches_trigger(p, BeforeNetDamage) {
+                    sources.push(p.uid);
+                }
+            }
+        }
+        if sources.is_empty() {
+            return self.continue_prevention(pending);
+        }
+        self.queue.push(Task::Prevent(Box::new(pending)));
+        self.order_triggers(BeforeNetDamage, sources, observers)
+    }
+
+    pub fn pending_net(&self) -> usize {
+        self.queue
+            .iter()
+            .rev()
+            .find_map(|t| match t {
+                Task::Prevent(p) if p.kind == Damage::Net => Some(p.remaining),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn prevent_net(&mut self, source: Uid, amount: usize) -> Result<()> {
+        let pending = self
+            .queue
+            .iter_mut()
+            .rev()
+            .find_map(|t| match t {
+                Task::Prevent(p) if p.kind == Damage::Net => Some(p),
+                _ => None,
+            })
+            .ok_or("No pending net damage")?;
+        if pending.remaining == 0 {
+            return Err("Damage already prevented");
+        }
+        let n = amount.min(pending.remaining);
+        let ice = pending.source;
+        pending.remaining -= n;
+        let remaining = pending.remaining;
+        self.prevent_in_cascade(source, ice, Some((Damage::Net, n)));
+        if let Some(card) = self.piece(source).map(crate::Source::from) {
+            self.report_prevention(card, Damage::Net, n, remaining);
+        }
+        Ok(())
+    }
+
+    fn report_prevention(
+        &mut self,
+        card: crate::Source,
+        kind: Damage,
+        prevented: usize,
+        remaining: usize,
+    ) {
+        if self.activity.is_some() && prevented > 0 {
+            self.queue.push(Task::ReportPrevention(Receipt {
+                card,
+                kind,
+                prevented,
+                remaining,
+            }));
+        }
+    }
+
+    fn resume_after_prevention(
+        &mut self,
+        mut pending: Pending,
+        card: crate::Source,
+        prevented: usize,
+    ) {
+        pending.asked.push(card.uid);
+        pending.selected = None;
+        pending.choosing_trash = false;
+        pending.remaining -= prevented;
+        let (kind, remaining) = (pending.kind, pending.remaining);
+        if prevented > 0 {
+            self.prevent_in_cascade(card.uid, pending.source, Some((kind, prevented)));
+        }
+        // Keep the incoming hit in its original frame. The new source owns
+        // its costs and their receipt, but never the subsequent damage.
+        self.queue.push(Task::Prevent(Box::new(pending)));
+        if prevented > 0 {
+            self.start_card(card.uid);
+            self.report_prevention(card, kind, prevented, remaining);
+        }
+    }
+
     pub(crate) fn continue_prevention(&mut self, mut pending: Pending) -> Result<()> {
+        if pending.corp_net.is_some() && pending.remaining > 0 && self.active == Side::Corp {
+            return self.net_observers(pending);
+        }
+        if std::mem::take(&mut pending.runner_net)
+            && pending.remaining > 0
+            && crate::runner::active(self)
+                .any(|p| self.matches_trigger(p, crate::Event::BeforeNetDamage))
+        {
+            self.queue.push(Task::Prevent(Box::new(pending)));
+            return crate::runner::notify(self, crate::Event::BeforeNetDamage);
+        }
         while pending.remaining > 0 {
             let candidate = {
                 let mut sources = pending.sources(self);
@@ -341,24 +506,40 @@ impl Game {
                 && let Cost::PayToKeep(price) = offer.cost
                 && pay::ability(self, p.uid) < price
             {
-                let uid = p.uid;
-                pending.remaining -= offer.limit;
-                pending.asked.push(uid);
-                pending.selected = None;
-                self.queue.push(Task::Prevent(Box::new(pending)));
-                self.start_card(uid);
-                return self.trash_by(Side::Runner, uid);
+                let card = crate::Source::from(p);
+                self.resume_after_prevention(pending, card, offer.limit);
+                return self.trash_by(Side::Runner, card.uid);
             }
             if let Some((p, offer)) = pending.selection(self)
                 && offer.choice == Choice::Automatic
             {
-                pending.asked.push(p.uid);
-                pending.remaining -= offer.limit;
+                // Automatic interrupts have no payment or nested decision.
+                // Finish synchronously, retaining the incoming hit's scope.
+                let card = crate::Source::from(p);
                 pending.selected = None;
+                pending.asked.push(card.uid);
+                pending.remaining -= offer.limit;
+                self.prevent_in_cascade(
+                    card.uid,
+                    pending.source,
+                    Some((pending.kind, offer.limit)),
+                );
+                self.record_interruption(
+                    card.uid,
+                    crate::Occurrence::DamagePrevented(Receipt {
+                        card,
+                        kind: pending.kind,
+                        prevented: offer.limit,
+                        remaining: pending.remaining,
+                    }),
+                );
                 continue;
             }
             self.stop_prevention(pending);
             return Ok(());
+        }
+        if pending.corp_net.is_some() && pending.remaining > 0 {
+            return self.net_observers(pending);
         }
         self.apply_damage(pending)
     }
@@ -443,8 +624,8 @@ impl Game {
             report
         };
         match pending.after {
-            After::Ice { index } => {
-                run::after_damage(self, pending.source.ok_or("Missing ice")?, index, &report)?
+            After::Ice { row } => {
+                run::after_damage(self, pending.source.ok_or("Missing ice")?, row, &report)?
             }
             After::Repeat {
                 owner,
@@ -520,7 +701,9 @@ impl Game {
             .ok_or("Damage prevention no longer available")?;
         let uid = source.uid;
         let n = match action {
-            Action::Answer(true) if offer.cost == Cost::TrashInstalled => {
+            Action::Answer(true)
+                if matches!(offer.cost, Cost::TrashInstalled | Cost::TrashProgram) =>
+            {
                 pending.choosing_trash = true;
                 self.stop_prevention(pending);
                 return Ok(());
@@ -533,15 +716,13 @@ impl Game {
             _ => return Err("Invalid damage prevention"),
         };
         let payment = pending.price(self, &action);
-        pending.asked.push(uid);
-        pending.remaining -= n;
-        pending.selected = None;
-        pending.choosing_trash = false;
-        // Continue the original damage instruction after the prevention
-        // costs and their reactions. Capture its frame before the new source.
-        self.queue.push(Task::Prevent(Box::new(pending)));
+        self.resume_after_prevention(pending, crate::Source::from(source), n);
         if n > 0 {
-            self.start_card(uid);
+            // The queue is LIFO. Payment reactions go above the printed
+            // effects, which in turn finish before the damage resumes.
+            if !offer.effects.is_empty() {
+                self.effects(Side::Runner, uid, offer.effects)?;
+            }
             if let Some((source, price)) = payment {
                 pay::ability_pay(self, source, price)?
             }
@@ -558,21 +739,23 @@ impl Game {
                         self.trash_by(Side::Runner, uid)?
                     }
                 }
-                Cost::TrashAndReset => {
-                    use trace7_cards::RunnerEffect::{LosePoolAndTags, TrashGripAndEquipment};
-                    self.effects(
-                        Side::Runner,
-                        uid,
-                        &[
-                            Effect::Runner(TrashGripAndEquipment),
-                            Effect::Runner(LosePoolAndTags),
-                        ],
-                    )?;
-                    self.trash_as_cost(uid)?;
-                }
                 Cost::TrashAndGrip => {
                     self.trash_hand(Side::Runner)?;
                     self.trash_as_cost(uid)?;
+                }
+                Cost::TrashProgram => {
+                    let Action::Select(target) = action else {
+                        return Err("Missing program cost");
+                    };
+                    if !self
+                        .runner
+                        .hand
+                        .iter()
+                        .any(|p| p.uid == target && p.id.card().kind == crate::Kind::Program)
+                    {
+                        return Err("Invalid program cost");
+                    }
+                    self.trash_as_cost(target)?;
                 }
                 Cost::TrashInstalled => {
                     let Action::Select(target) = action else {
@@ -700,6 +883,69 @@ mod tests {
     }
 
     #[test]
+    fn a_prevention_payment_finishes_rig_protection_and_trash_reactions_before_losing_the_pool() {
+        use crate::{Occurrence, runner::Choice};
+        for print in ["sacrificial_clone", "reboot_sacrificial_clone"] {
+            let mut g = table();
+            let source = install(&mut g, print);
+            let hardware = install(&mut g, "akamatsu_mem_chip");
+            let resource = install(&mut g, "daily_casts");
+            let program = install(&mut g, "cache");
+            let virtual_card = install(&mut g, "ice_carver");
+            let protector = install(&mut g, "sacrificial_construct");
+            g.runner.tags = 2;
+            g.runner.hand[0].id = id("strike_fund").unwrap();
+            g.damage(9, Damage::Meat).unwrap();
+            let mut declined = restore(&g);
+            declined.apply(Action::Answer(false)).unwrap();
+            assert_eq!(declined.winner, Some(Corp));
+            assert!(declined.rig.iter().any(|p| p.uid == source));
+
+            g.begin_recording();
+            g.apply(Action::Answer(true)).unwrap();
+            // The cost cannot be protected. All other targeted copies are
+            // still in place while protection is offered.
+            assert_eq!(g.runner.discard[0].uid, source);
+            let payment = g
+                .activity()
+                .events
+                .iter()
+                .find(|entry| matches!(entry.fact, Occurrence::Trash {card,..} if card.uid==source))
+                .unwrap()
+                .origin;
+            assert_eq!(payment.cause.source().unwrap().uid, source);
+            let mut g = restore(&g);
+            g.begin_recording();
+            g.apply(Action::Runner(Choice::Pick(hardware))).unwrap();
+            assert!(g.runner.hand.is_empty());
+            for uid in [resource, protector] {
+                assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+            }
+            for uid in [hardware, program, virtual_card] {
+                assert!(g.rig.iter().any(|p| p.uid == uid));
+            }
+            // Strike Fund must run while the original credits and tags are
+            // still present. Its gain is part of the subsequent loss.
+            assert_eq!((g.runner.credits, g.runner.tags), (12, 2));
+            let mut g = restore(&g);
+            g.begin_recording();
+            g.apply(Action::Runner(Choice::Confirm(true))).unwrap();
+            assert_eq!((g.runner.credits, g.runner.tags), (0, 0));
+            assert!(g.winner.is_none());
+            let entries = &g.activity().events;
+            let deltas: Vec<_> = entries
+                .iter()
+                .filter_map(|e| match &e.fact {
+                    Occurrence::Credits(t) => Some((t.delta, e.origin == payment)),
+                    Occurrence::Tags { delta, .. } => Some((*delta, e.origin == payment)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(deltas, [(2, false), (-14, true), (-2, true)]);
+        }
+    }
+
+    #[test]
     fn a_paid_interrupt_suspends_funding_before_the_first_hit() {
         let mut g = table();
         install(&mut g, "net_shield");
@@ -776,10 +1022,38 @@ mod tests {
         assert_eq!(g.runner.tags, 0);
         assert_eq!(g.piece(source).unwrap().credits, 0);
         let hand = g.runner.hand.len();
+        let card = crate::Source::from(g.piece(source).unwrap());
         g.damage(4, Damage::Meat).unwrap();
+        let mut g = restore(&g);
+        g.begin_recording();
         assert!(!g.actions().contains(&Action::Prevent(4)));
         g.apply(Action::Prevent(3)).unwrap();
         assert_eq!(g.runner.credits, 1, "only the prevention paid a trash cost");
+        let events = &g.activity().events;
+        let prevention = events
+            .iter()
+            .position(|e| matches!(e.fact, crate::Occurrence::DamagePrevented(_)))
+            .unwrap();
+        assert_eq!(
+            events[prevention].fact,
+            crate::Occurrence::DamagePrevented(Receipt {
+                card,
+                kind: Damage::Meat,
+                prevented: 3,
+                remaining: 1,
+            })
+        );
+        assert_eq!(events[prevention].origin.cause, crate::Cause::Card(card));
+        assert!(
+            events[..prevention].iter().any(
+                |e| matches!(e.fact, crate::Occurrence::Trash { card: old, .. } if old == card)
+            )
+        );
+        assert!(
+            events[prevention + 1..]
+                .iter()
+                .any(|e| matches!(e.fact, crate::Occurrence::Damage { amount: 1, .. }))
+        );
         assert_eq!(g.runner.hand.len(), hand - 1);
         assert!(g.runner.discard.iter().any(|p| p.uid == source));
     }

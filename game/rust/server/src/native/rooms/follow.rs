@@ -88,7 +88,10 @@ pub(in crate::native) async fn read(
     }
     let mut result = reply(feed);
     if room.game.is_none() {
-        result.waiting = Some(super::super::audience::Table::room(&room.id));
+        result.waiting = Some(crate::native::delivery::Waiting {
+            table: super::super::audience::Table::room(&room.id),
+            address: address.to_owned(),
+        });
     }
     Ok(result)
 }

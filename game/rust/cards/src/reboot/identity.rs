@@ -210,7 +210,7 @@ const HORDE: crate::modes::Menu = {
             OptionText::new(
                 "click",
                 Reward::Instructions(
-                    3,
+                    crate::modes::Key::GainClick,
                     &[
                         Effect::Damage(crate::behavior::Damage::Net, 1),
                         Effect::GainClicks(1),
@@ -220,12 +220,18 @@ const HORDE: crate::modes::Menu = {
             ),
             OptionText::new(
                 "loss",
-                Reward::Instructions(4, &[Effect::GainFor(trace7_catalog::Side::Corp, -1)]),
+                Reward::Instructions(
+                    crate::modes::Key::CorpLoss,
+                    &[Effect::GainFor(trace7_catalog::Side::Corp, -1)],
+                ),
                 Label::CorpLoss(1),
             ),
             OptionText::new(
                 "trash",
-                Reward::Instructions(5, &[Effect::Runner(crate::RunnerEffect::TrashNextAccess)]),
+                Reward::Instructions(
+                    crate::modes::Key::TrashNextAccess,
+                    &[Effect::Runner(crate::RunnerEffect::TrashNextAccess)],
+                ),
                 Label::Text("Trash the next card accessed this run"),
             ),
         ],

@@ -1,21 +1,23 @@
 //! HTTP/1 admission, bounded account bodies, and immutable asset delivery.
 mod account;
 
-use crate::{bridge::App, ws::Sockets};
+use crate::{
+    app::{self, App},
+    ws::Sockets,
+};
 use account::{Access, Dispatch, Policy};
 use bytes::{Bytes, BytesMut};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, header::*};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body as HttpBody, Frame, Incoming, SizeHint};
-use serde::Serialize;
 use std::{
-    collections::BTreeMap,
+    collections::HashMap,
     io,
     net::IpAddr,
     pin::Pin,
     sync::{Arc, Mutex},
     task::{Context, Poll},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use trace7_assets::{Assets, Body, security_headers};
@@ -72,27 +74,12 @@ impl HttpBody for Stream {
     }
 }
 
-#[derive(Serialize)]
-struct Admission<'a> {
-    origin: &'a str,
-    network: &'a str,
-    access: &'a Access,
-}
-
-#[derive(Serialize)]
-struct Metadata<'a> {
-    url: &'a str,
-    method: &'a str,
-    headers: BTreeMap<&'a str, String>,
-    client: Admission<'a>,
-}
-
-// The worker needs a handful of application headers only. The peer cannot
-// supply trusted client fields or route a request by forwarded headers.
-fn metadata<T>(req: &Request<T>, client: &Client, mut access: Access) -> BytesMut {
-    let mut headers = BTreeMap::new();
+// Route and credentials belong to trusted admission. They are never part
+// of the browser-controlled body, including for WebSocket handshakes.
+fn metadata<T>(req: &Request<T>, client: &Client, access: Access) -> app::Request {
+    let mut headers = HashMap::new();
     if !access.cookie.is_empty() {
-        headers.insert("cookie", std::mem::take(&mut access.cookie));
+        headers.insert("cookie".into(), access.cookie);
     }
     for name in ["content-type", "content-length", "origin"] {
         let values: Vec<_> = req
@@ -102,35 +89,37 @@ fn metadata<T>(req: &Request<T>, client: &Client, mut access: Access) -> BytesMu
             .map(|v| String::from_utf8_lossy(v.as_bytes()))
             .collect();
         if !values.is_empty() {
-            headers.insert(name, values.join(", "));
+            headers.insert(name.into(), values.join(", "));
         }
     }
-    let meta = Metadata {
-        url: req.uri().path_and_query().map_or("/", |p| p.as_str()),
-        method: req.method().as_str(),
+    app::Request {
+        url: req
+            .uri()
+            .path_and_query()
+            .map_or("/", |p| p.as_str())
+            .to_owned(),
+        method: req.method().as_str().to_owned(),
         headers,
-        client: Admission {
-            origin: &client.origin,
-            network: &client.network,
-            access: &access,
+        client: app::ClientInfo {
+            origin: client.origin.clone(),
+            network: client.network.clone(),
+            access: app::Access {
+                session: access.session,
+                guest: access.guest,
+                operation: access.operation.map(str::to_owned),
+            },
         },
-    };
-    let json = serde_json::to_vec(&meta).unwrap();
-    let mut data = BytesMut::with_capacity(json.len() + 4);
-    data.extend_from_slice(&(json.len() as u32).to_le_bytes());
-    data.extend_from_slice(&json);
-    data
+    }
 }
 
-fn account_reply(data: Bytes) -> Option<Response<Body>> {
-    let end = data.iter().position(|v| *v == b'\n')?;
-    let (status, headers): (u16, Vec<(&str, String)>) =
-        serde_json::from_slice(&data[..end]).ok()?;
-    let mut response = Response::builder().status(status);
-    for (name, value) in headers {
+fn account_reply(data: app::AccountResponse) -> Option<Response<Body>> {
+    let mut response = Response::builder().status(data.status);
+    for (name, value) in data.headers {
         response = response.header(name, value);
     }
-    response.body(full(data.slice(end + 1..))).ok()
+    response
+        .body(full(serde_json::to_vec(&data.body).ok()?))
+        .ok()
 }
 
 fn is_upgrade(headers: &HeaderMap) -> bool {
@@ -186,7 +175,8 @@ impl Router {
         remote: IpAddr,
         last: bool,
     ) -> Response<Body> {
-        let start = Instant::now();
+        #[cfg(feature = "native-metrics")]
+        let start = std::time::Instant::now();
         let method = req.method().clone();
         let path = req.uri().path();
         let route = if path.starts_with("/api/") {
@@ -198,8 +188,13 @@ impl Router {
         } else {
             "other"
         };
+        #[cfg(feature = "native-metrics")]
+        let operation = if route == "api" && self.app.telemetry.is_some() {
+            account::operation(&method, path)
+        } else {
+            None
+        };
         let upgrade = is_upgrade(req.headers());
-        let mut sampled = false;
         let client = self
             .network
             .admit(req.headers(), remote, self.port)
@@ -209,7 +204,7 @@ impl Router {
                 client.filter(|_| req.uri() == "/" && req.headers().contains_key(ORIGIN))
             {
                 let access = self.policy.socket(req.headers(), &client.origin);
-                let meta = metadata(&req, &client, access).freeze();
+                let meta = metadata(&req, &client, access);
                 return self
                     .sockets
                     .upgrade(req, &client.address, meta, self.app.clone());
@@ -226,7 +221,7 @@ impl Router {
             if !allowed {
                 reject(429, "Too many requests. Please wait.")
             } else if route == "api" {
-                self.account(req, &client, &mut sampled).await
+                self.account(req, &client).await
             } else if route == "health" && matches!(method, Method::GET | Method::HEAD) {
                 Response::builder()
                     .header(CONTENT_TYPE, "text/plain")
@@ -249,23 +244,20 @@ impl Router {
                 .insert(CONNECTION, HeaderValue::from_static("close"));
         }
         security_headers(response.headers_mut(), self.network.public());
-        if !sampled {
-            self.app.sample(
+        #[cfg(feature = "native-metrics")]
+        if let Some(metrics) = &self.app.telemetry {
+            metrics.http(
                 method.as_str(),
                 route,
                 response.status().as_u16(),
                 start.elapsed().as_secs_f64() * 1e3,
+                operation,
             );
         }
         response
     }
 
-    async fn account(
-        &self,
-        req: Request<Incoming>,
-        client: &Client,
-        sampled: &mut bool,
-    ) -> Response<Body> {
+    async fn account(&self, req: Request<Incoming>, client: &Client) -> Response<Body> {
         let save = matches!(
             req.uri().path(),
             "/api/register" | "/api/profile" | "/api/email"
@@ -300,29 +292,19 @@ impl Router {
             }
             return oversized();
         }
-        let mut data = match self.policy.dispatch(&req, &client.origin) {
-            Dispatch::Forward(access) => {
-                if req.body().is_end_stream()
-                    && let Some(response) = self
-                        .policy
-                        .lookup(&self.app, &access, req.uri().query().unwrap_or_default())
-                        .await
-                {
-                    return response;
-                }
-                let mut data = metadata(&req, client, access);
-                data.reserve(declared as usize);
-                Ok(data)
-            }
+        let meta = match self.policy.dispatch(&req, &client.origin) {
+            Dispatch::Forward(access) => Ok(metadata(&req, client, access)),
             Dispatch::Reply(response) if req.body().is_end_stream() => return response,
             Dispatch::Reply(response) => Err(response),
         };
+        let retain_body = meta.is_ok();
+        let mut data = BytesMut::with_capacity(if retain_body { declared as usize } else { 0 });
         let mut body = req.into_body();
         let read = async {
             let mut bounded = Limited::new(&mut body, limit);
             while let Some(frame) = bounded.frame().await {
                 if let Ok(chunk) = frame?.into_data()
-                    && let Ok(data) = &mut data
+                    && retain_body
                 {
                     data.extend_from_slice(&chunk);
                 }
@@ -338,18 +320,17 @@ impl Router {
             Ok(Err(_)) => return reject(400, "Invalid JSON."),
             Ok(Ok(())) => {}
         }
-        let data = match data {
-            Ok(data) => data,
+        let request = match meta {
+            Ok(request) => request,
             Err(response) => return response,
         };
         let Some(reply) = self
             .app
-            .account(data.freeze(), account_slot, save_slot)
+            .account(request, data.freeze(), account_slot, save_slot)
             .await
         else {
             return busy();
         };
-        *sampled = true; // The account handler owns its OTLP trace and duration.
         account_reply(reply)
             .unwrap_or_else(|| reject(500, "Unable to update the account. Please retry."))
     }

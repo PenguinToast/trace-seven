@@ -1,3 +1,4 @@
+import { decodeLiveFrame } from '../../ui/liveMessages.ts'
 import type { TestContext } from 'node:test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -99,7 +100,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     let lobby: any
     const replies = new Map<string, (msg: any) => void>()
     ws.on('message', (s) => {
-      const msg = JSON.parse(String(s))
+      const msg = decodeLiveFrame(JSON.parse(String(s)))
       if (msg.lobby) lobby = msg.lobby
       if (msg.games) lobby = { ...lobby, games: msg.games }
       if (msg.rooms) lobby = { ...lobby, rooms: msg.rooms }
@@ -171,7 +172,7 @@ type Push = {
 export function nextPush<T>(ws: WebSocket, select: (event: Push) => T | undefined) {
   return new Promise<T>(resolve => {
     function receive(data: RawData) {
-      const value = select(JSON.parse(data.toString()))
+      const value = select(decodeLiveFrame(JSON.parse(data.toString())))
       if (value === undefined) return
       ws.off('message', receive)
       resolve(value)

@@ -1,7 +1,4 @@
-import { poolChange } from './nativeActionExecution.ts'
-import { nativePayments } from './native.ts'
-import { nativeAllocation } from './nativePayments.ts'
-import { nativeAdvice, nativeDebit } from './nativeDebits.ts'
+import { poolChange } from './actionExecution.ts'
 import { declaresRule } from '../reboot.ts'
 import type { GainReceipt } from './transcript.ts'
 import { reply, mechanic, domainQuestion, positionAt, publish, type Owner } from './effects.ts'
@@ -214,7 +211,6 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
   const mayNeedStealth = !legacy && payment.side === 'runner' && stealthSources.length > 0 &&
     (active.some(p => def(p).stealthCost) || g.deckIncludes('runner', d => !!d.stealthCost))
 
-  if (nativePayments) return nativeAdvice(g, payment, accounts, at, owed, running, warning, bonuses, mayNeedStealth)
   const forfeits = installReward(g, payment, accounts, at, owed)
   const parts: { account: Account; rank: number; amount: number }[] = []
   for (const account of remaining) {
@@ -344,7 +340,6 @@ function paymentAccounts({ g, payment }: Charge) {
 // The unassigned suffix starts with the account the player is looking at.
 function allocation(data: Charge | Allocation, settle = false, answer?: number) {
   let accounts = paymentAccounts(data)
-  if (nativePayments) return nativeAllocation(accounts, data.payment.amount, 'assigned' in data ? data : undefined, settle, answer)
   let owed = data.payment.amount
   if (!Number.isSafeInteger(owed) || owed <= 0) throw Error('Invalid outstanding payment')
   let available = accounts.reduce((sum, a) => sum + a.total, 0)
@@ -478,7 +473,6 @@ export function bidPaymentEvent(contest: 'psi' | 'trace', side: Side) {
 // Receipt snapshots must still see each account immediately before its debit.
 function debitAccounts(g: Match, payment: Payment, accounts: Account[]) {
   const running = duringRun(g)
-  if (nativePayments) return nativeDebit(g, payment, accounts, running)
   const runner = payment.side === 'runner'
   const triggers = { outside: false, poolEmpty: false, stealth: false, companion: false,
     installed: false, hardware: false, program: false }

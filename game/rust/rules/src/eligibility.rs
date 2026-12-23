@@ -18,6 +18,7 @@ impl Game {
         trace7_cards::ability::Counters {
             held: self.hosted.iter().any(|q| q.host == Some(p.uid)),
             runner_resource: self.installed_resource(),
+            damage_points: self.runner_state.damage_points,
             trashed_program: self.trashed_program(),
             credits: p.credits,
             viruses: self.viruses(p),
@@ -46,6 +47,8 @@ impl Game {
     pub fn requirement_met(&self, source: &Piece, requirement: Requirement) -> bool {
         match requirement {
             Requirement::AllCentrals => self.all_centrals(),
+            Requirement::OwnRun => self.active == source.id.card().side && self.run.is_some(),
+            Requirement::OwnTagged => self.active == source.id.card().side && self.is_tagged(),
             Requirement::OwnTurn => self.active == source.id.card().side,
             Requirement::ProgramInGrip(filter) => {
                 self.runner.hand.iter().any(|p| filter.accepts(p.id))
@@ -55,7 +58,30 @@ impl Game {
                 .hosted
                 .iter()
                 .any(|p| p.host == Some(source.uid) && p.faceup && p.id == source.id),
-            Requirement::HostedPile => self.hosted.iter().any(|p| p.host == Some(source.uid)),
+            Requirement::HeldCards(n) => {
+                self.hosted
+                    .iter()
+                    .filter(|p| p.host == Some(source.uid))
+                    .count()
+                    >= usize::from(n)
+            }
+            Requirement::GripProgram => self
+                .runner
+                .hand
+                .iter()
+                .any(|p| p.id.card().kind == crate::Kind::Program),
+            Requirement::GripEquipment => self.runner.hand.iter().any(|p| {
+                matches!(
+                    p.id.card().kind,
+                    crate::Kind::Program | crate::Kind::Hardware
+                )
+            }),
+            Requirement::ReadyHostedProgram => crate::runner::installable_hosted(self, source.uid)
+                .next()
+                .is_some(),
+            Requirement::HostedEquipment | Requirement::HostedPile => {
+                self.hosted.iter().any(|p| p.host == Some(source.uid))
+            }
             Requirement::InstallHostedProgram => {
                 crate::runner::installable_hosted(self, source.uid)
                     .next()
@@ -79,11 +105,22 @@ impl Game {
             Requirement::Icebreaker | Requirement::BreakerProgram => {
                 self.boost_targets(true).next().is_some()
             }
+            Requirement::SuccessfulCentral => self
+                .successful
+                .servers()
+                .iter()
+                .any(|s| crate::run::central(s)),
             Requirement::SuccessfulHq => self.successful.servers().iter().any(|s| s == "hq"),
+            Requirement::SuccessfulRd => self.successful.servers().iter().any(|s| s == "rd"),
+            Requirement::OtherInstalled => self.installed().any(|p| p.uid != source.uid),
             Requirement::BoardTarget => crate::runner::targets::available(self, source.uid),
             Requirement::SufferedMeat => self.runner_state.suffered_meat == Some(self.serial),
+            Requirement::AfterDamage => self.runner_state.damage_window,
             Requirement::DamagedByCorp => self.runner_state.damaged_by_corp == Some(self.serial),
             Requirement::DuringRun => self.run.is_some(),
+            Requirement::RevealFromHqDuringRun(n) => {
+                self.run.is_some() && source.power >= i16::from(n) && !self.corp.hand.is_empty()
+            }
             Requirement::DuringRunOn(server) => {
                 self.run.as_ref().is_some_and(|r| r.server == server)
             }
@@ -116,6 +153,14 @@ impl Game {
             Requirement::ForfeitToReplay => {
                 !self.runner.scored.is_empty() && crate::effects::pile::has_event_to_replay(self)
             }
+            Requirement::UnusedEquipmentInstall(amount) => {
+                !self.runner_state.equipped.contains(&source.uid)
+                    && crate::runner::has_install(
+                        self,
+                        trace7_cards::selection::GripInstall::Equipment,
+                        amount,
+                    )
+            }
             Requirement::GripInstall(cards, amount) => {
                 let discount = if cards == trace7_cards::selection::GripInstall::ProgramsOnPower {
                     source.power
@@ -142,10 +187,7 @@ impl Game {
             Requirement::RunTarget(_) => {
                 self.run.is_some() && crate::corp_extra::selection::has_target(self, source)
             }
-            Requirement::MoveUpgrade => {
-                self.manual_windows[Side::Corp as usize]
-                    || corp_extra::orders::movable_upgrades(self).next().is_some()
-            }
+            Requirement::MoveUpgrade => corp_extra::orders::movable_upgrades(self).next().is_some(),
             Requirement::InstalledIce => self
                 .run
                 .as_ref()
@@ -169,23 +211,16 @@ impl Game {
                 .as_ref()
                 .is_some_and(|r| !r.activated.contains(&source.uid)),
             Requirement::AdvancementTarget(target) => {
-                (target != trace7_cards::orders::Placement::AdvanceableIce
-                    && self.manual_windows[Side::Corp as usize])
-                    || corp_extra::orders::placement_targets(self, target)
-                        .next()
-                        .is_some()
+                corp_extra::orders::placement_targets(self, target)
+                    .next()
+                    .is_some()
             }
-            Requirement::Archives => {
-                self.manual_windows[Side::Corp as usize]
-                    || self
-                        .corp
-                        .discard
-                        .iter()
-                        .any(|p| corp_extra::recovery_target(self, source.uid, p))
-            }
-            Requirement::Rd => {
-                !self.corp.deck.is_empty() || self.manual_windows[Side::Corp as usize]
-            }
+            Requirement::Archives => self
+                .corp
+                .discard
+                .iter()
+                .any(|p| corp_extra::recovery_target(self, source.uid, p)),
+            Requirement::Rd => !self.corp.deck.is_empty(),
             Requirement::SelectedServer => self.selected_site(source.uid).is_some(),
             Requirement::MarkedIce(_) => self.run.as_ref().and_then(|r| r.ice).is_some_and(|ice| {
                 self.runner_state
@@ -201,6 +236,8 @@ impl Game {
                 p.id.card().kind == trace7_catalog::Kind::Agenda
                     && p.id.card().points.unwrap_or(0) <= source.power
             }),
+            Requirement::ForfeitableAgenda => self.forfeitable_agendas().next().is_some(),
+            Requirement::RunnerBelow(n) => self.runner.credits < n,
             Requirement::SpendableAgenda => self.corp.scored.iter().any(|p| p.agenda > 0),
             Requirement::RecoverableAgenda => self
                 .corp
@@ -310,12 +347,6 @@ impl Game {
         if ability.encounter().is_some() || !self.meets_requirements(source, ability) {
             return false;
         }
-        if self.pool_version < 7
-            && let Some(discount) = ability.release_discount()
-            && !crate::runner::holding::can_release(self, source.uid, discount)
-        {
-            return false;
-        }
         match (source.id.card().side, ability.cost) {
             (_, Cost::RemoveSelf) => true,
             (Side::Corp, Cost::ForfeitSelf) => self.score_owner(source.uid) == Some(Side::Corp),
@@ -345,17 +376,17 @@ impl Game {
 }
 
 pub(crate) fn paid(game: &Game, source: &Piece, index: usize) -> Option<&'static Ability> {
-    definition(source.id)?
-        .abilities
-        .get(index)
+    definition(game.ability_print(source))?
+        .ability(index)
         .filter(|a| game.can_pay_ability(source, a))
 }
 
 pub(crate) fn offer(game: &Game, source: &Piece, out: &mut Vec<Action>) {
-    let Some(rule) = definition(source.id) else {
+    let Some(rule) = definition(game.ability_print(source)) else {
         return;
     };
-    for (index, ability) in rule.abilities.iter().enumerate() {
+    for ability in rule.abilities {
+        let index = ability.id;
         if game.can_pay_ability(source, ability) {
             out.push(Action::Ability {
                 uid: source.uid,

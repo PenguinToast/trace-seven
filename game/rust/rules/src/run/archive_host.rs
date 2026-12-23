@@ -16,6 +16,7 @@ impl Game {
     ) -> impl Iterator<Item = (Uid, Replacement)> + '_ {
         let breach = self.run.as_ref().filter(|r| {
             !r.single_access
+                && !r.visited.contains(&target)
                 && r.breach_server() == "archives"
                 && self.corp.discard.iter().any(|p| p.uid == target)
         });
@@ -52,7 +53,9 @@ impl Game {
     }
 
     pub fn before_archives_access(&self, target: Uid) -> impl Iterator<Item = Uid> + '_ {
-        self.archive_replacements(target).map(|(source, _)| source)
+        self.archive_replacements(target)
+            .map(|(source, _)| source)
+            .chain(super::instructions::matching_offer(self, target))
     }
 
     pub(crate) fn agenda_hosts(&self, target: Uid) -> impl Iterator<Item = Uid> + '_ {
@@ -129,7 +132,9 @@ impl Game {
 }
 
 pub(crate) fn resume(g: &mut Game, target: Uid) -> Result<()> {
-    if g.corp.discard.iter().any(|p| p.uid == target) {
+    if !super::active(g)?.visited.contains(&target)
+        && g.corp.discard.iter().any(|p| p.uid == target)
+    {
         return breach::enter_slot(g, Choice::Archives(target), target);
     }
     current(g)?.open(Window::Breach);
@@ -175,6 +180,13 @@ mod tests {
         accept.apply(Action::Answer(true)).unwrap();
         assert_eq!(accept.hosted[0].uid, target);
         assert_eq!(accept.hosted[0].host, Some(host));
+        // Once the original order has been selected the last card is
+        // still addressed by its physical identity, even when the first
+        // replacement consumed the only available host.
+        let last = accept.corp.discard[0].uid;
+        let pick = Action::Encounter(Choice::Archives(last));
+        assert_eq!(accept.actions(), std::slice::from_ref(&pick));
+        accept.apply(pick).unwrap();
         assert_eq!(accept.actions(), [Action::Encounter(Choice::Steal)]);
         assert_eq!(accept.run.as_ref().unwrap().index, 1);
         assert!(
@@ -183,6 +195,112 @@ mod tests {
                 .next()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn archives_shortcuts_follow_current_preferences_on_every_pool_after_restore() {
+        for (version, manual) in [(5, false), (6, false), (7, false), (10, true)] {
+            let mut g = table();
+            g.pool_version = version;
+            crate::run::configure(&mut g, [false, manual]);
+            let tool = install(&mut g, "archives_interface");
+            g.corp.discard = g.corp.deck.drain(..3).collect();
+            for card in &mut g.corp.discard {
+                card.id = id("hedge_fund").unwrap();
+                card.faceup = true;
+            }
+            let cards: Vec<_> = g.corp.discard.iter().map(|p| p.uid).collect();
+            let skip = Action::Encounter(Choice::SkipFaceup(tool));
+            g.apply(Action::Run("archives".into())).unwrap();
+            let mut answers = Vec::new();
+            let mut checked = false;
+            for _ in 0..30 {
+                if g.run.is_none() {
+                    break;
+                }
+                let menu = g.actions();
+                if manual {
+                    assert!(!menu.contains(&skip));
+                }
+                if let Some((source, target)) = g.archives_tool_prompt() {
+                    assert_eq!(source, tool);
+                    assert!(!answers.contains(&target));
+                    answers.push(target);
+                    g.apply(Action::Answer(false)).unwrap();
+                } else if let Some(pick) = menu
+                    .iter()
+                    .find(|a| matches!(a, Action::Encounter(Choice::Archives(_))))
+                {
+                    if !checked {
+                        g = restore(&g);
+                        g.begin_recording();
+                        assert_eq!(menu.contains(&skip), !manual);
+                        assert!(!g.legal_actions().contains(&skip));
+                        assert_eq!(g.archives_order(), !manual);
+                        for uid in &cards {
+                            assert_eq!(g.archives_offer(*uid).is_some(), !manual);
+                        }
+                        checked = true;
+                    }
+                    g.apply(pick.clone()).unwrap();
+                } else if menu.contains(&Action::Encounter(Choice::Leave)) {
+                    g.apply(Action::Encounter(Choice::Leave)).unwrap();
+                } else {
+                    g.apply(Action::Continue).unwrap();
+                }
+            }
+            assert!(checked && g.run.is_none());
+            assert_eq!(answers.len(), 3);
+            let accesses = g
+                .activity()
+                .events
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        &e.fact, crate::Occurrence::Accessed { from, .. } if from == "archives"
+                    )
+                })
+                .count();
+            assert_eq!(accesses, 3);
+        }
+    }
+
+    #[test]
+    fn older_archives_also_offers_the_final_pick_before_replacement_after_restore() {
+        for version in [9, 10] {
+            let mut g = table();
+            g.pool_version = version;
+            crate::run::configure(&mut g, [false; 2]);
+            let tool = install(&mut g, "archives_interface");
+            g.corp.discard = g.corp.deck.drain(..2).collect();
+            g.corp.discard[0].id = id("offworld_office").unwrap();
+            g.corp.discard[1].id = id("hedge_fund").unwrap();
+            let agenda = g.corp.discard[0].uid;
+            let last = g.corp.discard[1].uid;
+            let pick = Action::Encounter(Choice::Archives(agenda));
+            g.apply(Action::Run("archives".into())).unwrap();
+            for _ in 0..15 {
+                if g.actions().contains(&pick) {
+                    break;
+                }
+                g.apply(Action::Continue).unwrap();
+            }
+            assert!(g.actions().contains(&pick));
+            let mut saved = restore(&g);
+            for state in [&mut g, &mut saved] {
+                state.apply(pick.clone()).unwrap();
+                state.apply(Action::Answer(false)).unwrap();
+                state.apply(Action::Encounter(Choice::Steal)).unwrap();
+                assert!(state.archives_order());
+                state
+                    .apply(Action::Encounter(Choice::Archives(last)))
+                    .unwrap();
+                assert!(!state.archives_order());
+                assert_eq!(state.archives_tool_prompt(), Some((tool, last)));
+                assert!(state.actions().contains(&Action::Answer(true)));
+            }
+            assert_eq!(saved.actions(), g.actions());
+        }
     }
 
     #[test]

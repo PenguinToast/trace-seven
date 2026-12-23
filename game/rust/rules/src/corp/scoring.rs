@@ -1,7 +1,8 @@
 //! Adjust the public score as soon as a card joins the score area or
 //! its agenda counters change, before later reactions can resolve.
 use crate::{
-    CounterKind, Game, Location, Occurrence, Piece, Result, ScoreExit, Side, Source, definition,
+    CounterKind, EventRef, Game, Location, Occurrence, Piece, Result, ScoreExit, Side, Source,
+    definition,
 };
 use trace7_cards::behavior::{Damage, ScoreEntry, Scoring};
 use trace7_cards::{Event, Modifier};
@@ -9,28 +10,149 @@ use trace7_cards::{Event, Modifier};
 #[cfg(test)]
 mod tests;
 
+// Adding an accessed card directly to the score area preserves its
+// provenance without firing the agenda score or steal instructions.
+enum Acquisition {
+    Agenda(Location),
+    Direct(Option<Location>),
+}
+
 impl Piece {
+    pub(crate) fn excess_counters(&self) -> Option<i16> {
+        definition(self.id)?
+            .modifiers
+            .iter()
+            .find_map(|m| match *m {
+                Modifier::AgendaPerExcess { rate, threshold } => {
+                    let excess = threshold.map_or(self.scored_excess, |base| {
+                        (self.scored_advancement - base).max(0)
+                    });
+                    rate.checked_mul(excess)
+                }
+                _ => None,
+            })
+    }
+
+    pub(crate) fn forfeitable(&self) -> bool {
+        !definition(self.id).is_some_and(|d| {
+            d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::PenaltyOnSameTurnScore(_)))
+        })
+    }
     fn scoring(&self) -> Option<&'static Scoring> {
         definition(self.id)?.scoring
     }
 
-    pub(crate) fn score_active(&self, side: Side, pool: u8) -> bool {
+    pub fn score_active(&self, side: Side) -> bool {
         self.scoring()
             .map_or(side == Side::Corp && self.agenda > 0, |rule| {
-                rule.active_at(side, self.agenda, pool)
+                (rule.active)(side, self.agenda)
             })
     }
 
-    pub(crate) fn score_points(&self, side: Side, pool: u8) -> Option<i16> {
+    pub fn score_points(&self, side: Side) -> Option<i16> {
         let base = self.score_value.or(self.id.card().points)?;
-        Some(
-            self.scoring()
-                .map_or(base, |rule| rule.value(side, self.agenda, base, pool)),
-        )
+        self.scoring()
+            .map_or(base, |rule| rule.value(side, self.agenda, base))
+            .checked_add(self.hosted_points)
     }
 }
 
 impl Game {
+    pub fn scoring_blocked(&self) -> bool {
+        self.score_locks.iter().any(|lock| lock.target.is_none())
+    }
+
+    pub(crate) fn cannot_score(&self, uid: crate::Uid) -> bool {
+        self.score_locks.iter().any(|lock| lock.target == Some(uid))
+    }
+
+    pub(crate) fn block_scoring(&mut self, source: crate::Uid, target: Option<crate::Uid>) {
+        self.score_locks.push(crate::ScoreLock {
+            target,
+            declaration: self.piece(source).map(Source::from),
+            scope: crate::ScoreScope::Score,
+        });
+    }
+
+    /// Generic scoring reminders must not distinguish agendas from other
+    /// unrevealed root cards. Revealed non-agendas cannot normally score.
+    pub(crate) fn prevent_score(&mut self, source: crate::Uid, target: crate::Uid) {
+        let Some(card) = self.piece(target) else {
+            return;
+        };
+        let print = card.id.card();
+        let announce = print.side == Side::Corp
+            && print.kind != crate::Kind::Ice
+            && ((!card.rezzed && !card.faceup) || print.kind == crate::Kind::Agenda);
+        self.score_locks.push(crate::ScoreLock {
+            target: Some(target),
+            declaration: self.piece(source).filter(|_| announce).map(Source::from),
+            scope: crate::ScoreScope::Score,
+        });
+    }
+
+    pub(crate) fn forfeitable_agendas(&self) -> impl Iterator<Item = &Piece> {
+        self.corp.scored.iter().filter(|p| p.forfeitable())
+    }
+
+    /// A penalty added before the score is visible to the points check
+    /// on the scored agenda, even when it would otherwise immediately win.
+    pub(crate) fn apply_score_penalties(&mut self) -> Result<()> {
+        let penalties: Vec<_> = crate::runner::active(self)
+            .filter_map(|p| {
+                definition(p.id)?.modifiers.iter().find_map(|m| match *m {
+                    Modifier::PenaltyOnSameTurnScore(value) => Some((p.uid, value)),
+                    _ => None,
+                })
+            })
+            .collect();
+        for (uid, value) in penalties {
+            let mut card = self.detach(uid)?;
+            card.score_value = Some(value);
+            self.enter_score_area(card, Side::Corp, false)?;
+        }
+        Ok(())
+    }
+    /// Apply the attachment to the scored copy, preserving its underlying
+    /// counter-dependent value and any unrelated points in the player's total.
+    /// An exchange moves the attachment with its host. Leaving both score
+    /// areas instead removes the modified score before trashing the attachment.
+    pub(crate) fn apply_host_points(
+        &mut self,
+        uid: crate::Uid,
+        attachment: crate::PrintId,
+        direction: i16,
+    ) -> Result<()> {
+        let Some(delta) = definition(attachment).and_then(|d| {
+            d.modifiers.iter().find_map(|m| {
+                if let trace7_cards::Modifier::HostPoints(n) = *m {
+                    Some(n * direction)
+                } else {
+                    None
+                }
+            })
+        }) else {
+            return Ok(());
+        };
+        let Some(side) = self.score_owner(uid) else {
+            return Ok(());
+        };
+        let owner = self.player_mut(side);
+        let host = owner
+            .scored
+            .iter_mut()
+            .find(|p| p.uid == uid)
+            .ok_or("Missing score host")?;
+        host.hosted_points = host.hosted_points.checked_add(delta).ok_or("Point limit")?;
+        owner.points = owner.points.checked_add(delta).ok_or("Point limit")?;
+        if self.has_winning_score(side) {
+            self.win(side, "points");
+        }
+        Ok(())
+    }
+
     /// Recompute only when an active source could have left play, or its
     /// server's text may have been suppressed. Preserve external puzzle
     /// points and the printed values of individual cards across a swap.
@@ -62,8 +184,8 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn runner_card_points(&self, p: &Piece) -> Option<i16> {
-        p.score_points(Side::Runner, self.pool_version)?
+    pub fn runner_card_points(&self, p: &Piece) -> Option<i16> {
+        p.score_points(Side::Runner)?
             .checked_sub(self.runner_point_tax.unwrap_or_default())
     }
 
@@ -97,6 +219,8 @@ impl Game {
             self.scored_reactions(Event::CoreDamageSuffered, false)?;
         } else if kind == Damage::Net {
             self.trigger(self.corp.identity.uid, Event::NetDamageSuffered)?;
+        } else if kind == Damage::Meat {
+            self.trigger_rezzed_roots(Event::MeatDamageSuffered)?;
         }
         Ok(())
     }
@@ -106,6 +230,7 @@ impl Game {
             .corp
             .scored
             .iter()
+            .chain(self.copied_agenda())
             .filter(|p| !this_turn || p.scored_turn == Some(self.serial))
             .filter(|p| self.matches_trigger(p, event))
             .map(|p| p.uid)
@@ -125,7 +250,10 @@ impl Game {
         };
         let side = self.score_owner(first).ok_or("Missing forfeited card")?;
         for (i, &uid) in uids.iter().enumerate() {
-            if self.score_owner(uid) != Some(side) || uids[..i].contains(&uid) {
+            if self.score_owner(uid) != Some(side)
+                || uids[..i].contains(&uid)
+                || !self.piece(uid).is_some_and(Piece::forfeitable)
+            {
                 return Err("Invalid forfeiture");
             }
         }
@@ -139,7 +267,7 @@ impl Game {
             for &uid in uids {
                 let value = self
                     .piece(uid)
-                    .and_then(|p| p.score_points(side, self.pool_version))
+                    .and_then(|p| p.score_points(side))
                     .unwrap_or(0);
                 rewards.extend(reward(value));
             }
@@ -193,9 +321,8 @@ impl Game {
             .into_iter()
             .flat_map(move |side| {
                 self.player(side).scored.iter().filter(move |p| {
-                    definition(p.id).is_some_and(|d| {
-                        !d.abilities.is_empty() && d.abilities_in_score(side, self.pool_version)
-                    })
+                    definition(p.id)
+                        .is_some_and(|d| !d.abilities.is_empty() && d.abilities_in_score(side))
                 })
             })
     }
@@ -210,8 +337,11 @@ impl Game {
         let mut p = self.leave_score_area(side, uid, reason)?;
         self.chosen_servers.retain(|(source, _)| *source != uid);
         self.named_cards.retain(|(source, _)| *source != uid);
+        self.trash_hosted(uid)?;
+        p.hosted_points = 0;
         p.score_value = None;
         p.scored_advancement = 0;
+        p.scored_excess = 0;
         p.scored_turn = None;
         p.agenda = 0;
         p.credits = 0;
@@ -238,7 +368,6 @@ impl Game {
         } else {
             0
         };
-        let pool = self.pool_version;
         let owner = self.player_mut(side);
         let index = owner
             .scored
@@ -246,7 +375,7 @@ impl Game {
             .position(|p| p.uid == uid)
             .ok_or("Missing scored card")?;
         let value = owner.scored[index]
-            .score_points(side, pool)
+            .score_points(side)
             .and_then(|v| v.checked_sub(tax))
             .ok_or("Missing score value")?;
         let points = value.checked_neg().ok_or("Point limit")?;
@@ -283,7 +412,7 @@ impl Game {
 
     pub(crate) fn corp_clicks(&self) -> i16 {
         self.corp_sources()
-            .filter_map(|p| definition(p.id))
+            .filter_map(|p| definition(self.ability_print(p)))
             .flat_map(|d| d.modifiers)
             .fold(3, |base, m| match m {
                 trace7_cards::Modifier::CorpClicks(n) => base + i16::from(*n),
@@ -299,29 +428,28 @@ impl Game {
         side: Side,
         delta: i16,
     ) -> Result<()> {
-        let pool = self.pool_version;
         let player = self.player_mut(side);
         let card = player
             .scored
             .iter_mut()
             .find(|p| p.uid == uid)
             .ok_or("Missing scored card")?;
-        let before = card.score_points(side, pool).ok_or("Missing score value")?;
+        let before = card.score_points(side).ok_or("Missing score value")?;
         card.agenda = card
             .agenda
             .checked_add(delta)
             .filter(|&n| n >= 0)
             .ok_or("Invalid agenda counter total")?;
-        let after = card.score_points(side, pool).ok_or("Missing score value")?;
+        let after = card.score_points(side).ok_or("Missing score value")?;
         player.points = player
             .points
             .checked_add(after - before)
             .ok_or("Point limit")?;
         let source = Source::from(&*card);
         let remaining = card.agenda;
-        self.record_counter(source, CounterKind::Agenda, delta, remaining);
+        let change = self.record_counter(source, CounterKind::Agenda, delta, remaining);
         if self.has_winning_score(side) {
-            self.win(side, "points");
+            self.counter_win(side, change);
         }
         Ok(())
     }
@@ -332,8 +460,22 @@ impl Game {
         side: Side,
         from_archives: bool,
     ) -> Result<()> {
+        self.add_score_from(piece, side, from_archives.then_some(Location::Discard))
+    }
+
+    pub(crate) fn add_score_from(
+        &mut self,
+        piece: Piece,
+        side: Side,
+        from: Option<Location>,
+    ) -> Result<()> {
         let uid = piece.uid;
-        self.enter_score_area(piece, side, from_archives)?;
+        self.place_in_score_area(
+            piece,
+            side,
+            from == Some(Location::Discard),
+            Acquisition::Direct(from),
+        )?;
         if side == Side::Runner {
             crate::runner::notify_on(self, Event::AddedToRunnerScore, Some(uid))?;
         }
@@ -349,11 +491,22 @@ impl Game {
         side: Side,
         from_archives: bool,
     ) -> Result<()> {
-        self.place_in_score_area(piece, side, from_archives, None)
+        self.place_in_score_area(piece, side, from_archives, Acquisition::Direct(None))?;
+        Ok(())
     }
 
-    pub(super) fn award_agenda(&mut self, piece: Piece, side: Side, from: Location) -> Result<()> {
-        self.place_in_score_area(piece, side, from == Location::Discard, Some(from))
+    pub(super) fn award_agenda(
+        &mut self,
+        piece: Piece,
+        side: Side,
+        from: Location,
+    ) -> Result<Option<EventRef>> {
+        self.place_in_score_area(
+            piece,
+            side,
+            from == Location::Discard,
+            Acquisition::Agenda(from),
+        )
     }
 
     fn place_in_score_area(
@@ -361,9 +514,12 @@ impl Game {
         mut piece: Piece,
         side: Side,
         from_archives: bool,
-        from: Option<Location>,
-    ) -> Result<()> {
+        from: Acquisition,
+    ) -> Result<Option<EventRef>> {
         let previous = piece.agenda;
+        if matches!(from, Acquisition::Agenda(_)) {
+            piece.clear_advancement();
+        }
         if let Some(rule) = piece.scoring() {
             let n = (rule.added_counters)(ScoreEntry {
                 side,
@@ -386,9 +542,9 @@ impl Game {
             self.named_cards.retain(|(uid, _)| *uid != p.uid);
         }
         let previous = outgoing.agenda;
-        self.add_points(outgoing, Side::Runner, previous, None)?;
+        self.add_points(outgoing, Side::Runner, previous, Acquisition::Direct(None))?;
         let previous = incoming.agenda;
-        self.add_points(incoming, Side::Corp, previous, None)?;
+        self.add_points(incoming, Side::Corp, previous, Acquisition::Direct(None))?;
         self.refresh_runner_points()?;
         for side in [self.active, self.active.other()] {
             if self.has_winning_score(side) {
@@ -404,28 +560,54 @@ impl Game {
         piece: Piece,
         side: Side,
         previous: i16,
-        from: Option<Location>,
-    ) -> Result<()> {
+        from: Acquisition,
+    ) -> Result<Option<EventRef>> {
         let points = match side {
-            Side::Corp => piece.score_points(side, self.pool_version),
+            Side::Corp => piece.score_points(side),
             Side::Runner => self.runner_card_points(&piece),
         }
         .ok_or("Missing score value")?;
         let player = self.player_mut(side);
-        player.points = player.points.checked_add(points).ok_or("Point limit")?;
+        let prior = player.points;
+        player.points = prior.checked_add(points).ok_or("Point limit")?;
         let card = Source::from(&piece);
         let remaining = piece.agenda;
         player.scored.push(piece);
-        self.record_occurrence(match from {
-            Some(from) => Occurrence::Scored {
+        let crosses = prior < self.goal_for(side) && self.has_winning_score(side);
+        let award = crosses.then(|| match &from {
+            Acquisition::Agenda(location) => crate::Finish::Agenda {
+                source: card.print,
+                from: location.clone(),
+                previous: prior,
+            },
+            Acquisition::Direct(_) => crate::Finish::Other,
+        });
+        let movement = self.record_occurrence(match from {
+            Acquisition::Agenda(from) => Occurrence::Scored {
                 card,
                 side,
                 points,
                 from,
             },
-            None => Occurrence::AddedToScore { card, side, points },
+            Acquisition::Direct(from) => Occurrence::AddedToScore {
+                card,
+                side,
+                points,
+                from,
+            },
         });
-        self.record_counter(card, CounterKind::Agenda, remaining - previous, remaining);
-        Ok(())
+        // A printed award can have initial agenda counters. Its receipt is
+        // the score/steal itself, before the later counter annotation.
+        if let Some(award) = award {
+            self.point_crossing(side, award, movement);
+        }
+        self.record_counter_on(
+            movement,
+            card,
+            CounterKind::Agenda,
+            remaining - previous,
+            remaining,
+        );
+        Ok(movement)
     }
 }

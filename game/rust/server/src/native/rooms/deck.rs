@@ -1,5 +1,5 @@
 //! Shared admission path for room selection, both ready votes and skirmishes.
-use super::{Identity, Result, database, plain, rewards};
+use super::{Identity, Result, plain, rewards};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::LazyLock};
@@ -72,9 +72,18 @@ pub(in crate::native) fn resolve_choice(value: &Value, allow_fixed: bool) -> Opt
     })
 }
 
+pub(in crate::native) struct Admitted {
+    pub wire: Value,
+    pub registration: manual::RegisteredDeck,
+}
+
+pub(super) fn clean(deck: &Value, side: Side, required: Option<&str>) -> Result<Value> {
+    admit(deck, side, required).map(|list| list.wire)
+}
+
 // Whitelist public fields. Never store editing notes, a client-supplied owner
 // or a preset's coaching metadata alongside a registration.
-pub(super) fn clean(deck: &Value, side: Side, required: Option<&str>) -> Result<Value> {
+pub(super) fn admit(deck: &Value, side: Side, required: Option<&str>) -> Result<Admitted> {
     let error = "Choose a legal deck for this side and format.";
     let name = deck["name"].as_str().ok_or(error)?;
     let format = deck["format"].as_str().ok_or(error)?;
@@ -85,47 +94,67 @@ pub(super) fn clean(deck: &Value, side: Side, required: Option<&str>) -> Result<
         return Err(error.into());
     }
     let deck = json!({"name":name,"side":side,"format":format,"identity":deck["identity"],"cards":deck["cards"]});
-    let encoded = serde_json::value::to_raw_value(&deck).map_err(database)?;
     let seat = match side {
         Side::Corp => manual::Side::Corp,
         Side::Runner => manual::Side::Runner,
     };
-    let registration = manual::registration(&encoded, seat)?;
-    if super::hosted() && registration.copies.len() > 120 {
+    let registration = manual::RegisteredDeck::checked(&deck, seat)?;
+    if super::hosted() && registration.size() > 120 {
         return Err("Hosted games allow up to 120 cards per deck.".into());
     }
-    Ok(deck)
+    Ok(Admitted {
+        wire: deck,
+        registration,
+    })
 }
 
-pub(super) fn preset(name: &str, side: Side) -> Result<Value> {
+pub(in crate::native) fn preset(name: &str, side: Side) -> Result<Admitted> {
     let deck = LIBRARY
         .get(name)
         .ok_or("Choose an opponent deck for the other side")?;
-    clean(deck, side, None)
+    admit(deck, side, None)
 }
 
+#[cfg(test)]
 pub(in crate::native) fn opponent(input: &Value, side: Side) -> Result<Value> {
+    resolve(input, side).map(|deck| deck.wire)
+}
+
+pub(in crate::native) fn resolve(input: &Value, side: Side) -> Result<Admitted> {
     match input.as_str() {
         Some(name) => preset(name, side),
-        None => clean(input, side, None),
+        None => admit(input, side, None),
+    }
+}
+
+// A room may not have chosen a deck yet. A match has two frozen lists.
+// Both records use the same seat fields and JSON shape.
+pub(in crate::native) trait DeckSlot: Default {
+    fn absent(&self) -> bool;
+}
+
+impl DeckSlot for Option<Value> {
+    fn absent(&self) -> bool {
+        self.is_none()
     }
 }
 
 #[derive(Debug, Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Seat {
+pub(in crate::native) struct Seat<D: DeckSlot = Option<Value>> {
     pub owner: String,
     pub name: String,
     pub account: bool,
+    #[serde(default)]
     pub ready: bool,
     #[serde(default)]
     pub names_table: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub deck: Option<Value>,
+    #[serde(default, skip_serializing_if = "DeckSlot::absent")]
+    pub deck: D,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub viewing_consent: Option<String>,
     #[serde(flatten)]
-    pub style: Style,
+    pub(in crate::native) style: Style,
 }
 
 impl Seat {
@@ -155,15 +184,15 @@ impl Seat {
     }
     pub(super) fn at(mut self, side: Side, format: &str) -> Result<Self> {
         if fixed_list(format) {
-            self.deck = Some(preset(&format!("{format}-{}", side.name()), side)?);
+            self.deck = Some(preset(&format!("{format}-{}", side.name()), side)?.wire);
         }
         Ok(self)
     }
 }
 
-#[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Style {
+pub(in crate::native) struct Style {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card_back: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

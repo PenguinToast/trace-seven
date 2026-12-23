@@ -1,4 +1,4 @@
-import type { BoardEvent, View } from '../types.ts'
+import type { BoardEvent, EventId, EventRef, View } from '../types.ts'
 
 // Each audience sees a contiguous suffix of its own stream. Its length
 // and the last ordinal suffice even when adjacent events are identical.
@@ -6,18 +6,25 @@ type Window = Pick<View, 'eventCount' | 'events' | 'logCount'> & {
   log?: readonly unknown[]
   logMessages?: readonly unknown[]
 }
-export type EventCursor = { eventCount?: number; logCount?: number; offset?: number }
+export type EventCursor = { eventCount?: number; eventId?: EventId; logCount?: number; offset?: number }
 
 // A retained event keeps its ordinal as the viewer's window slides.
 export function eventOrdinal(events: readonly BoardEvent[], index: number, count?: number) {
   return count === undefined ? events[index].at : count - events.length + index + 1
 }
 
-// Only a retained event in this branch and audience is addressable.
-export function eventByNumber(view: Window, ordinal?: number): BoardEvent | undefined {
-  if (ordinal === undefined || view.eventCount === undefined || !view.events) return
-  return view.events[view.events.length - 1 - (view.eventCount - ordinal)]
+// Resolve only in this audience's retained events. In particular, a legacy
+// ordinal must never match the event now occupying that slot in a new stream.
+export function eventByRef(view: Window, ref?: EventRef): BoardEvent | undefined {
+  if (ref === undefined || !view.events) return
+  if (typeof ref === 'string') return view.events.find(e => e.eventId === ref)
+  if (view.eventCount === undefined) return
+  const event = view.events[view.events.length - 1 - (view.eventCount - ref)]
+  return event?.eventId === undefined ? event : undefined
 }
+
+// Existing TypeScript engine callers can use the original spelling.
+export const eventByNumber = eventByRef
 
 export function eventNumber(view: Window, event: BoardEvent): number | undefined {
   if (view.eventCount === undefined || !view.events) return
@@ -25,23 +32,65 @@ export function eventNumber(view: Window, event: BoardEvent): number | undefined
   if (index >= 0) return eventOrdinal(view.events, index, view.eventCount)
 }
 
+export function eventRef(view: Window, event: BoardEvent): EventRef | undefined {
+  return event.eventId ?? eventNumber(view, event)
+}
+
+// Sorting a display is the only reason to turn a stable link into a position.
+export function eventPosition(view: Window, ref?: EventRef): number | undefined {
+  if (typeof ref !== 'string') return ref
+  const event = eventByRef(view, ref)
+  if (event) return eventNumber(view, event)
+}
+
+// A replay can restore or clip a suffix between decisions. Reject a reused
+// identity at a different position or a replacement at an existing position.
+// Per-board validation separately checks shape, links and duplicate IDs.
+export function eventStream() {
+  const positions = new Map<EventId, number>()
+  const ids = new Map<number, EventId>()
+  return {
+    accept(view: Window) {
+      const { events, eventCount } = view
+      if (!events || eventCount === undefined) return true
+      for (const [i, e] of events.entries()) {
+        const position = eventOrdinal(events, i, eventCount)
+        const prior = ids.get(position)
+        if (prior !== undefined && prior !== e.eventId) return false
+        if (e.eventId === undefined) continue
+        const seen = positions.get(e.eventId)
+        if (seen !== undefined && seen !== position) return false
+        ids.set(position, e.eventId)
+        positions.set(e.eventId, position)
+      }
+      return true
+    },
+  }
+}
+
 export function eventCursor(view: Window): EventCursor {
-  if (view.eventCount !== undefined) return { eventCount: view.eventCount }
   const last = view.events?.at(-1)
+  if (view.eventCount !== undefined) return { eventCount: view.eventCount, ...(last?.eventId && { eventId: last.eventId }) }
   const offset = last?.at === view.logCount ? last?.offset : undefined
   return { logCount: view.logCount, ...(offset && { offset }) }
 }
 
 // Knowledge of hidden positions requires an exact seat checkpoint.
 export function atCursor(view: Window, cursor?: EventCursor): boolean {
-  if (view.eventCount !== undefined) return cursor?.eventCount === view.eventCount
+  if (view.eventCount !== undefined) return cursor?.eventCount === view.eventCount && cursor.eventId === view.events?.at(-1)?.eventId
   return cursor?.eventCount === undefined && view.logCount !== undefined &&
     cursor?.logCount === view.logCount && (cursor.offset ?? 0) === (eventCursor(view).offset ?? 0)
 }
 
-export function eventRewind(previous: EventCursor, current: EventCursor) {
-  if (previous.eventCount !== undefined)
-    return current.eventCount === undefined || current.eventCount < previous.eventCount
+export function eventRewind(previous: EventCursor & Window, current: EventCursor & Window) {
+  if (previous.eventCount !== undefined) {
+    if (current.eventCount === undefined || current.eventCount < previous.eventCount) return true
+    const id = previous.eventId ?? previous.events?.at(-1)?.eventId
+    if (id === undefined) return false
+    if (current.eventCount === previous.eventCount && current.eventId !== undefined) return current.eventId !== id
+    const overlap = current.events?.at(-1 - (current.eventCount - previous.eventCount))
+    return !!overlap && overlap.eventId !== id
+  }
   if (previous.logCount === undefined || current.logCount === undefined) return false
   if (previous.logCount !== current.logCount) return current.logCount < previous.logCount
   if (current.eventCount !== undefined) return false

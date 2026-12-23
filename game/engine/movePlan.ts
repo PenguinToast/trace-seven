@@ -1,7 +1,6 @@
 import type { Decision } from './api.ts'
 import type { MovePlan, Side } from '../types.ts'
 import { InvalidBreak, InvalidDiscard, InvalidInstall, InvalidPick } from './errors.ts'
-import { native } from './native.ts'
 
 type Verdict = 'accept' | 'unavailable' | 'install' | 'keep' | 'approach' | 'order' | 'pick' | 'discard' | 'break'
 
@@ -13,18 +12,6 @@ function verdict(d: Decision, side: Side, key: string, plan: MovePlan, control: 
   const runner = side === 'runner'
   const canReverse = !!d.splitEffects && d.splitGroupA === undefined
   const reverse = reverseGroups === undefined ? undefined : reverseGroups === true && Object.keys(plan).length === 1
-  if (native) return native<Verdict>('plan', {
-    runner, control, canReverse, canOrder: !!d.turnOrder,
-    plan: {
-      reverseGroups: reverse, reviewPrograms: reviewPrograms !== undefined,
-      trashInstalled: trashInstalled !== undefined, breakPlan: breakPlan !== undefined,
-      fundingPlan: fundingPlan !== undefined, discards: discards !== undefined,
-      pickKeys: pickKeys === undefined ? undefined : pickKeys[0] === key,
-      orderKeys: orderKeys === undefined ? undefined : orderKeys[0] === key,
-      passOnApproach: passOnApproach === undefined ? undefined : passOnApproach === true,
-      keepTurnPass: keepTurnPass === undefined ? undefined : keepTurnPass === true,
-    },
-  })
   if (reverse !== undefined && (!reverse || control || !canReverse)) return 'unavailable'
   if (reviewPrograms !== undefined && (!runner || control || trashInstalled || breakPlan || fundingPlan ||
       discards || pickKeys || orderKeys || passOnApproach || keepTurnPass)) return 'install'

@@ -2,7 +2,11 @@ use super::*;
 use crate::{runner, view::action};
 
 mod choices;
+mod encounters;
+mod fees;
 mod passing;
+mod plans;
+mod selective;
 mod support;
 
 fn full(g: &Game, source: Uid) -> Option<Action> {
@@ -14,6 +18,80 @@ fn full(g: &Game, source: Uid) -> Option<Action> {
 fn encounter(g: &mut Game, server: &str) {
     g.apply(Action::Run(server.into())).unwrap();
     pass(g, Window::EncounterIce);
+}
+
+#[test]
+fn a_paid_breaker_boost_outside_a_run_spends_the_cost_without_retaining_strength() {
+    let mut g = table();
+    g.phase = crate::Phase::Response;
+    let program = install(&mut g, "gordian_blade");
+    let base = strength(&g, program);
+    let before = g.runner.credits;
+    let action = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Pump{ uid, .. }) if *uid == program))
+        .unwrap();
+    restore(&g).apply(action.clone()).unwrap();
+    g.begin_recording();
+    g.apply(action).unwrap();
+    assert!(g.run.is_none());
+    // A paid, printed ability still has a price and quoted benefit, even
+    // when it cannot change the retained strength of the program.
+    assert!(g.activity().events.iter().any(|e| {
+        matches!(e.fact, crate::Occurrence::Credits(t)
+            if t.purpose == Some(crate::PaymentReason::Pump(1)) && t.delta == -1)
+    }));
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Boost { .. }))
+    );
+    assert_eq!(g.runner.credits, before - 1);
+    assert_eq!(strength(&g, program), base);
+}
+
+#[test]
+fn a_restored_split_pump_links_strength_to_the_authorized_payment() {
+    use crate::{Occurrence, Pool};
+    let mut g = table();
+    install(&mut g, "hadrians_wall");
+    let program = install(&mut g, "cleaver");
+    g.bad_pub = 1;
+    g.manual_funding[Runner as usize] = true;
+    encounter(&mut g, "hq");
+    g.apply(Encounter(Choice::Pump {
+        uid: program,
+        cost: 2,
+        amount: 1,
+    }))
+    .unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Funding(1)).unwrap();
+    let entries = &g.activity().events;
+    let debit = entries
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Credits(t) if t.pool == Pool::Run && t.delta == -1))
+        .unwrap();
+    assert!(entries.iter().any(|e| {
+        matches!(e.fact, Occurrence::Credits(t) if t.pool == Pool::Credits && t.delta == -1)
+    }));
+    let boost = entries
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Boost { source, .. } if source.uid == program))
+        .unwrap();
+    assert_eq!(boost.parent, Some(debit.id));
+    assert_eq!(boost.origin, debit.origin);
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|e| matches!(e.fact, Occurrence::Credits(t)
+        if t.purpose == Some(crate::PaymentReason::Pump(1))))
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -589,6 +667,38 @@ fn power_limits_a_selective_pump_and_is_debited_once_per_batch() {
 }
 
 #[test]
+fn a_paid_break_retains_its_invocation_until_the_target_is_selected() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let uid = install(&mut g, "gordian_blade");
+    encounter(&mut g, "hq");
+    g.begin_recording();
+    let before = g.runner.credits;
+    g.apply(Encounter(Choice::Break {
+        uid,
+        cost: 1,
+        count: 1,
+    }))
+    .unwrap();
+    let payment = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Credits(t) if t.purpose == Some(crate::PaymentReason::Break)))
+        .unwrap()
+        .origin;
+    let mut resumed = restore(&g);
+    resumed.begin_recording();
+    resumed.apply(Encounter(Choice::Sub(1))).unwrap();
+    assert_eq!(resumed.runner.credits, before - 1);
+    assert!(resumed.activity().events.iter().any(|entry| {
+        entry.origin == payment
+            && matches!(&entry.fact, crate::Occurrence::Broken { source, paid: 1, indices, .. }
+                if source.uid == uid && indices == &[1])
+    }));
+}
+
+#[test]
 fn sacrificing_a_breaker_commits_cost_before_the_row_prompt() {
     let mut g = table();
     install(&mut g, "enigma");
@@ -604,7 +714,7 @@ fn sacrificing_a_breaker_commits_cost_before_the_row_prompt() {
     assert!(g.actions().contains(&pay));
     assert!(full(&g, spike).is_none());
     assert_eq!(
-        action(&g, &pay)["breakQuote"]["otherCost"],
+        action(&g, &pay)["breakQuote"]["otherCostMessage"]["key"],
         "Trash this card"
     );
     let paid_by = crate::Source::from(g.piece(spike).unwrap());
@@ -810,7 +920,25 @@ fn counter_pump_plans_spend_exactly_the_required_balance() {
         let mut all = restore(&g);
         all.apply(shortcut).unwrap();
         assert!(active(&all).unwrap().subs.iter().all(|s| s.broken));
+        g.begin_recording();
         g.apply_break(pump, &g.uid(ice), vec![0]).unwrap();
+        let mut charged = Vec::new();
+        let mut boosts = Vec::new();
+        for e in &g.activity().events {
+            match e.fact {
+                crate::Occurrence::Counter {
+                    card, delta: -1, ..
+                } if card.uid == program => {
+                    charged.push(e.id);
+                }
+                crate::Occurrence::Boost { source, .. } if source.uid == program => {
+                    boosts.push(e.parent.expect("counter consumed by this pump"));
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(charged.len(), n);
+        assert_eq!(boosts, charged);
         assert_eq!(g.runner.credits, 11);
         let p = g.piece(program).unwrap();
         assert_eq!(p.power + p.virus, if kind == "virus" { 1 } else { 0 });
@@ -938,13 +1066,13 @@ fn exact_batch_enforces_a_pair_unless_only_one_target_remains() {
     assert!(g.apply_break(pair.clone(), &g.uid(ice), vec![1]).is_err());
     let mut legacy = g.clone();
     legacy.pool_version = 5;
+    assert!(
+        legacy
+            .apply_break(pair.clone(), &legacy.uid(ice), vec![1])
+            .is_err()
+    );
     legacy
-        .apply_break(pair.clone(), &legacy.uid(ice), vec![1])
-        .unwrap();
-    assert!(!active(&legacy).unwrap().subs[0].broken);
-    legacy.pool_version = g.pool_version;
-    legacy
-        .apply_break(pair.clone(), &legacy.uid(ice), vec![0])
+        .apply_break(pair.clone(), &legacy.uid(ice), vec![0, 1])
         .unwrap();
     assert!(active(&legacy).unwrap().subs.iter().all(|s| s.broken));
     let mut direct = g.clone();
@@ -1409,11 +1537,11 @@ fn subtype_choice_follows_the_encounter_across_save_and_enables_a_new_interface(
     };
     g.apply(add.clone()).unwrap();
     let mut g = restore(&g);
-    let choose = |index| Action::Runner(runner::Choice::Amount(index));
+    let choose = runner::subtype_choice;
     assert_eq!(g.actions().len(), 21);
-    assert_eq!(action(&g, &choose(0))["message"]["present"], true);
-    assert_eq!(action(&g, &choose(2))["message"]["type"], "sentry");
-    g.apply(choose(2)).unwrap();
+    assert_eq!(action(&g, &choose("barrier"))["message"]["present"], true);
+    assert_eq!(action(&g, &choose("sentry"))["message"]["type"], "sentry");
+    g.apply(choose("sentry")).unwrap();
     assert_eq!(g.piece(program).unwrap().virus, 1);
     assert!(!g.actions().contains(&add));
     let mut g = restore(&g);
@@ -1421,6 +1549,54 @@ fn subtype_choice_follows_the_encounter_across_save_and_enables_a_new_interface(
     g.apply(full(&g, killer).unwrap()).unwrap();
     pass(&mut g, Window::Movement);
     assert!(!g.ice_has_type(g.piece(ice).unwrap(), "sentry"));
+}
+
+#[test]
+fn pelangi_uses_the_saved_pool_and_the_granted_name_expires_on_movement() {
+    for version in [1, 4, 5, trace7_catalog::CURRENT_CARD_POOL] {
+        let mut g = table();
+        g.pool_version = version;
+        let ice = install(&mut g, "eli_1_0");
+        let pelangi = install(&mut g, "pelangi");
+        let breaker = install(&mut g, "sadyojata");
+        g.piece_mut(pelangi).unwrap().virus = 2;
+        encounter(&mut g, "hq");
+        assert!(full(&g, breaker).is_none());
+        g.apply(Action::Ability {
+            uid: pelangi,
+            index: 0,
+        })
+        .unwrap();
+        let menu = g.actions();
+        let offers: Vec<_> = menu.iter().map(|a| action(&g, a)).collect();
+        let mut g = restore(&g);
+        assert_eq!(
+            offers,
+            g.actions()
+                .iter()
+                .map(|a| action(&g, a))
+                .collect::<Vec<_>>()
+        );
+        let psi = runner::subtype_choice("psi");
+        assert_eq!(menu.len(), if version < 5 { 11 } else { 21 });
+        assert_eq!(menu.contains(&psi), version >= 5);
+        assert!(g.apply(Action::Runner(runner::Choice::Amount(0))).is_err());
+        if version < 5 {
+            assert!(g.apply(psi).is_err());
+            assert_eq!(g.actions(), menu);
+        } else {
+            let mut approved = g.clone();
+            approved.apply(psi).unwrap();
+            assert!(approved.ice_has_type(approved.piece(ice).unwrap(), "psi"));
+        }
+        let granted = if version < 5 { "sentry" } else { "next" };
+        g.apply(runner::subtype_choice(granted)).unwrap();
+        let mut g = restore(&g);
+        assert!(g.ice_has_type(g.piece(ice).unwrap(), granted));
+        g.apply(full(&g, breaker).unwrap()).unwrap();
+        pass(&mut g, Window::Movement);
+        assert!(!g.ice_has_type(g.piece(ice).unwrap(), granted));
+    }
 }
 
 #[test]
@@ -1607,14 +1783,103 @@ fn blocked_exposure_withholds_identity_and_only_clean_breaches_grow_strength() {
 }
 
 #[test]
+fn equal_printed_rows_keep_distinct_targets_when_the_first_row_breaks() {
+    let mut g = table();
+    install(&mut g, "bran_1_0");
+    let uid = install(&mut g, "cleaver");
+    encounter(&mut g, "hq");
+    let mut pick = None;
+    for _ in 0..4 {
+        let mut legal = g.actions();
+        if let Some(a) = legal
+            .iter()
+            .position(|a| matches!(a,Encounter(Choice::Break{uid:id,..}) if *id==uid))
+        {
+            pick = Some(legal.remove(a));
+            break;
+        }
+        let pump = legal
+            .into_iter()
+            .find(|a| matches!(a,Encounter(Choice::Pump{uid:id,..}) if *id==uid))
+            .unwrap();
+        g.apply(pump).unwrap();
+    }
+    g.apply(pick.unwrap()).unwrap();
+    let rows = |g: &Game| {
+        g.actions()
+            .into_iter()
+            .filter_map(|a| {
+                if let Encounter(Choice::Sub(i)) = a {
+                    Some(i)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rows(&g), [0, 1, 2]);
+    let last = active(&g).unwrap().row_id(2).unwrap();
+    let tokens = |g: &Game| {
+        g.run
+            .as_ref()
+            .unwrap()
+            .subs
+            .iter()
+            .enumerate()
+            .map(|(i, _)| g.row_handle(g.run.as_ref().unwrap().row_id(i).unwrap()))
+            .collect::<Vec<_>>()
+    };
+    let handles = tokens(&g);
+    assert_ne!(handles[1], handles[2]);
+    let printed = crate::view::view(&g, Runner, &g.actions());
+    let subs = &printed["servers"][0]["ice"][0]["subs"];
+    assert_eq!(subs[1]["labelMessage"], subs[2]["labelMessage"]);
+    g.apply(Encounter(Choice::Sub(0))).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(rows(&g), [1, 2]);
+    assert_eq!(tokens(&g), handles);
+    assert_eq!(active(&g).unwrap().row_index(last), Some(2));
+    g.begin_recording();
+    g.apply(Encounter(Choice::Sub(2))).unwrap();
+    assert_eq!(
+        active(&g)
+            .unwrap()
+            .subs
+            .iter()
+            .map(|s| s.broken)
+            .collect::<Vec<_>>(),
+        [true, false, true]
+    );
+    assert!(
+        g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(&e.fact,crate::Occurrence::Broken{indices,..} if indices==&[0,2]))
+    );
+}
+
+#[test]
 fn printed_threat_pump_costs_two_once_a_run_and_does_not_replace_a_normal_pump() {
     let mut g = table();
     install(&mut g, "hadrians_wall");
     let uid = install(&mut g, "pressure_spike");
     let boost = Action::Ability { uid, index: 0 };
-    encounter(&mut g, "hq");
+    g.apply(Action::Run("hq".to_owned())).unwrap();
+    pass(&mut g, Window::ApproachIce);
     assert!(!g.actions().contains(&boost));
     g.corp.points = 4;
+    let normal = Encounter(Choice::Pump {
+        uid,
+        cost: 2,
+        amount: 3,
+    });
+    assert!(g.actions().contains(&normal));
+    assert!(g.actions().contains(&boost));
+    pass(&mut g, Window::EncounterIce);
+    // The normal activation keeps its identity. Its signed quote also binds
+    // the currently available break shortcuts, which change after the pump.
+    let quote = serde_json::to_vec(&g.offer_terms(&normal)).unwrap();
+    assert!(g.actions().contains(&normal));
     let before = g.runner.credits;
     let base = strength(&g, uid).unwrap();
     assert!(g.actions().contains(&boost));
@@ -1626,11 +1891,8 @@ fn printed_threat_pump_costs_two_once_a_run_and_does_not_replace_a_normal_pump()
     assert_eq!(strength(&g, uid), Some(base + 9));
     assert_eq!(g.runner.credits, before - 2);
     assert!(!g.actions().contains(&boost));
-    assert!(g.actions().contains(&Encounter(Choice::Pump {
-        uid,
-        cost: 2,
-        amount: 3
-    })));
+    assert!(g.actions().contains(&normal));
+    assert_ne!(serde_json::to_vec(&g.offer_terms(&normal)).unwrap(), quote);
 }
 
 #[test]
@@ -1715,6 +1977,33 @@ fn access_trash_with_a_shared_virus_resumes_before_revealing_the_discard() {
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Access);
     assert!(!g.actions().contains(&use_virus));
+}
+
+#[test]
+fn counter_shortcuts_require_a_local_spend_and_preserve_shared_payment_choices() {
+    let mut g = table();
+    let digger = install(&mut g, "gravedigger");
+    let pool = install(&mut g, "hivemind");
+    let agent = install(&mut g, "reboot_neutralizing_agent");
+    g.piece_mut(digger).unwrap().virus = 1;
+    g.piece_mut(agent).unwrap().power = 3;
+    let ability = |uid| Action::Ability { uid, index: 0 };
+    assert!(g.actions().contains(&ability(digger)));
+    assert!(g.actions().contains(&ability(agent)));
+    assert!(action(&g, &ability(digger))["quickAbility"].is_object());
+
+    g.piece_mut(pool).unwrap().virus = 1;
+    assert!(action(&g, &ability(agent))["quickAbility"].is_object());
+    assert!(action(&g, &ability(digger))["quickAbility"].is_null());
+    let before = g.corp.deck.len();
+    g.apply(ability(digger)).unwrap();
+    assert_eq!(g.corp.deck.len(), before);
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Pick(pool))).unwrap();
+    assert_eq!(g.corp.deck.len(), before - 1);
+    assert_eq!(g.piece(pool).unwrap().virus, 0);
+    assert_eq!(g.piece(digger).unwrap().virus, 1);
+    assert!(action(&g, &ability(digger))["quickAbility"].is_object());
 }
 
 #[test]

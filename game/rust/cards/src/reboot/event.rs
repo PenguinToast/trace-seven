@@ -1,5 +1,5 @@
 use crate::behavior::{Count, Decision, when};
-use crate::selection::{RunnerPile, ToGrip};
+use crate::selection::{GripInstall, RunnerPile, StackChoice, ToGrip};
 use crate::shared::prelude::*;
 
 fn lose_credit(g: &mut dyn crate::behavior::Actions) -> crate::behavior::Result {
@@ -8,6 +8,104 @@ fn lose_credit(g: &mut dyn crate::behavior::Actions) -> crate::behavior::Result 
 }
 
 pub(super) const CARDS: crate::Definitions = &[
+    (
+        "reboot_by_popular_demand",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run::ANY); 4],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_cloudburst",
+        &Definition {
+            stack_target: Some(|id| {
+                id.card().has_subtype("cloud") && id.card().has_subtype("icebreaker")
+            }),
+            play: &[Effect::Runner(RunnerEffect::SearchStack(
+                StackChoice::InstallMatching {
+                    discount: 0,
+                    attach: true,
+                },
+            ))],
+            modifiers: &[Modifier::HostStrength(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_reverse_engineering",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                ..Run::ANY
+            })],
+            stack_target: Some(|id| id.card().kind == trace7_catalog::Kind::Hardware),
+            reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.successful_run())],
+            triggers: &[when(Event::OwnRunEnded, |_| {
+                Decision::Apply(|g| {
+                    let discount = g.context().rd_accessed;
+                    g.queue(&[Effect::Runner(RunnerEffect::SearchStack(
+                        StackChoice::InstallMatching {
+                            discount,
+                            attach: false,
+                        },
+                    ))])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_multitasking",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                target: Target::HqOrRd,
+                ..Run::ANY
+            })],
+            reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.successful_run())],
+            triggers: &[on(
+                Event::OwnRunEnded,
+                Effect::Runner(RunnerEffect::DiscountInstall {
+                    cards: GripInstall::HardwareOrResourcesUpTo(2),
+                    amount: 2,
+                    review_target: false,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_on_the_trail",
+        &Definition {
+            triggers: &[when(Event::FirstCentralSuccess, |_| {
+                Decision::Apply(|g| {
+                    if g.count(Count::SourceCredits) == 2 {
+                        let back = trace7_catalog::id("reboot_moment_of_truth")
+                            .map_err(|_| "Missing current reverse")?;
+                        g.queue(&[Effect::Load(1), Effect::Take(3), Effect::FlipTo(back)])
+                    } else {
+                        g.queue(&[Effect::Load(1)])
+                    }
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_moment_of_truth",
+        &Definition {
+            modifiers: &[Modifier::FrontPrint("reboot_on_the_trail")],
+            triggers: &[when(Event::Stolen, |_| {
+                Decision::Apply(|g| g.queue(&[Effect::TrashSelf, Effect::Gain(7)]))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_code_siphon",
+        &crate::historical::event::discounted_stack_run(5),
+    ),
     (
         "reboot_for_the_laughs",
         &Definition {
@@ -45,6 +143,20 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Apply(|g| g.gain(Side::Runner, g.context().rd_accessed))
                 }),
             ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_stakeout",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    g.offer_revealed_stack(5, 1, |id| {
+                        let card = id.card();
+                        card.kind == trace7_catalog::Kind::Event && card.has_subtype("run")
+                    })
+                })
+            })],
             ..Definition::EMPTY
         },
     ),

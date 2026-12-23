@@ -82,6 +82,10 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Rust live messages · December 22, 2026
+
+[Two signed walkthroughs](tests/audit/liveMessages.mjs) passed on all 45 Chromium and 35 WebKit profiles, including short landscape, the Duo layouts, fold and safe-area overrides, and mixed inputs. Checked English and German decisions, switching hands, reconnecting, rotating with an active decision, keeping a hand, gaining a credit, opening the log, and selecting three cards in the puzzle editor. Both the compact socket messages and the displayed text were checked. These were emulated profiles. Physical devices remain untested.
+
 ### Saving and delivering moves · December 22, 2026
 
 - Compared with `b1e69c1ff` using the [WebSocket benchmark](bench/moveTiming.mjs) on Bun 1.4.4 with PostgreSQL 14 on a local socket. Six paired launches per deck pair alternated the build order. Each launch ran three games with metrics and traces sent to a local collector. The starter and Worlds games ran for 220 and 420 decisions respectively, with safe undos and replays after decision 100 and a final concession. Timing ends when the acknowledgement and both private boards arrive. Both seats’ views and rewind details matched across builds after normalizing match-specific signatures. The first watch and first move below sample only the first game in each launch. Regular moves exclude the first 20, undos, replays and concessions.

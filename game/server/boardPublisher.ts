@@ -1,5 +1,5 @@
-import type { GameSocket } from './channel.ts'
 import type { Client } from 'pg'
+import type { WebSocket } from 'ws'
 import { guestExpired, openExpired, replayExpired, type Brief, type Perspective, type Snapshot } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { adminSnapshot } from './adminPlayback.ts'
@@ -20,7 +20,7 @@ type Notice = Pick<Change, 'seats' | 'privateTo' | 'renamed' | 'rooms' | 'reopen
 type PublicationContext = {
   db: Client
   store: MatchStore
-  connections: Map<GameSocket, PlayerConnection>
+  connections: Map<WebSocket, PlayerConnection>
   audience: Awaited<ReturnType<typeof spectatorPresence>>
   checkSockets: Awaited<ReturnType<typeof accounts>>['checkSockets']
   schedule(m: Match, head: Head): void
@@ -47,7 +47,7 @@ function adminWatch(c: PlayerConnection, m: Match, refresh: boolean) {
 
 // Both paths have completed their snapshot before any sends or changes to
 // subscriptions. Each seat's private payload is shared only by its own tabs.
-function deliver(m: Match, board: Board, recipients: Map<GameSocket, PlayerConnection>, delivery: Delivery) {
+function deliver(m: Match, board: Board, recipients: Map<WebSocket, PlayerConnection>, delivery: Delivery) {
   const { head: prev, portraits, progress, admins } = board
   const { refresh, viewers, botError, rooms, audienceEvent } = delivery
   const seats = new Map<Side, { raw: string; size: number }>()
@@ -164,7 +164,7 @@ export function boardPublisher({
       check(!guestExpired(match) && !openExpired(match), 'Table unavailable')
       if (match.winner && !savedScorecards(match)) queueTotals(id)
       if (match.winner && !match.playbackOnly) queueCompaction(id, reopenDeadline(match)!)
-      const recipients = new Map<GameSocket, PlayerConnection>()
+      const recipients = new Map<WebSocket, PlayerConnection>()
       for (const ws of readers.active()) {
         const c = connections.get(ws)
         if (c) recipients.set(ws, c)

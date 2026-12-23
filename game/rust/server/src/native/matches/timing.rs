@@ -3,6 +3,7 @@
 //! Treat an unrecognized stop as a reason to wait, never as consent to pass.
 mod approach;
 mod preparation;
+pub(super) use approach::Offer;
 
 use super::{INVALID, ManualMatch, Match, Result, SIDES, Side, store::database};
 use serde::{Deserialize, Serialize};
@@ -10,12 +11,16 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tokio_postgres::Transaction;
 use trace7_live::manual::Phase;
-use trace7_live::manual::priority::{self, Decision, Mode, WINDOWS};
+use trace7_live::manual::priority::{self, Decision, Mode, Opening, WINDOWS};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Seat {
     manual: bool,
     hold: bool,
+    // Preferences can change after this window was offered. Remember only
+    // overrides of Smart, never an ability index or a signed button.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    opening: Option<Opening>,
     #[serde(default)]
     review_programs: bool,
     #[serde(default)]
@@ -39,6 +44,7 @@ impl Timing {
     pub(super) fn manual() -> Self {
         Self(SIDES.map(|_| Seat {
             manual: true,
+            opening: Some(Opening::Policy(Mode::Always)),
             ..Seat::default()
         }))
     }
@@ -216,6 +222,43 @@ impl Timing {
         view["stops"] = json!(seat.stops);
     }
 
+    /// Filter only after signing and resolving any pause or approach
+    /// indexes against the complete legal menu. A hold exposes every spend.
+    pub(super) fn player_indices<'a>(
+        &self,
+        game: &'a ManualMatch,
+        side: Side,
+    ) -> impl Iterator<Item = usize> + 'a + use<'a> {
+        let seat = &self.0[side as usize];
+        let all = seat.manual || seat.hold || seat.opening == Some(Opening::Held);
+        let policy = game.trusted_game().automation();
+        game.menu(side)
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, action)| (all || policy.useful_offer(action)).then_some(i))
+    }
+
+    pub(super) fn player_menu(
+        &self,
+        game: &ManualMatch,
+        side: Side,
+        offers: &mut [Value],
+    ) -> Value {
+        debug_assert_eq!(game.menu(side).len(), offers.len());
+        Value::Array(
+            self.player_indices(game, side)
+                .map(|i| offers[i].take())
+                .collect(),
+        )
+    }
+
+    pub(super) fn pause(&self, game: &ManualMatch, side: Side) -> Option<priority::Pause> {
+        let state = game.trusted_game();
+        let seat = &self.0[side as usize];
+        let opening = seat.opening.unwrap_or(Opening::Policy(Mode::Smart));
+        priority::pause(state, game.menu(side), opening)
+    }
+
     pub(super) fn preference(key: &str) -> bool {
         matches!(key, "hold" | "windows" | "review-programs" | "funding")
             || key.starts_with("stop/")
@@ -304,14 +347,19 @@ impl Timing {
     }
 
     pub(super) fn settle(&mut self, game: &mut ManualMatch) -> Result<()> {
-        self.settle_move(game).map(drop)
+        self.settle_move(game, None).map(drop)
     }
 
     /// Return whether an intervening prepared action replaced a plain pass.
-    pub(super) fn settle_move(&mut self, game: &mut ManualMatch) -> Result<bool> {
+    pub(super) fn settle_move(
+        &mut self,
+        game: &mut ManualMatch,
+        actor: Option<Side>,
+    ) -> Result<bool> {
         let mut played = false;
         for seat in &mut self.0 {
             seat.closed = false;
+            seat.opening = None;
         }
         // A paid window can cascade into triggers and another paid window.
         // Keep all of these inside the initiating action's checkpoint.
@@ -334,7 +382,17 @@ impl Timing {
                 // Pause next is spent at a paid window only. It survives
                 // ordinary questions and decisions for the other seat.
                 if window.is_some() {
+                    seat.opening = Some(if seat.hold {
+                        Opening::Held
+                    } else {
+                        Opening::Policy(Mode::Always)
+                    });
                     seat.hold = false;
+                }
+                if actor.is_some_and(|actor| {
+                    priority::discloses(state, actor, game.menu(side), Mode::Always, Decision::Stop)
+                }) {
+                    game.disclose();
                 }
                 return Ok(played);
             }
@@ -351,10 +409,32 @@ impl Timing {
             let decision = prepared
                 .or_else(|| approach.map(Decision::Pass))
                 .unwrap_or_else(|| priority::policy(state, game.menu(side), mode, both_smart));
+            let passed = state.passed;
+            let policy = if prepared == Some(Decision::Stop) {
+                Mode::Always
+            } else {
+                mode
+            };
+            if actor.is_some_and(|actor| {
+                approach.is_some()
+                    || matches!(prepared, Some(Decision::Pass(_)))
+                    || priority::discloses(state, actor, game.menu(side), policy, decision)
+            }) {
+                game.disclose();
+            }
             match decision {
-                Decision::Stop => return Ok(played),
+                Decision::Stop => {
+                    if window.is_some() && (prepared.is_some() || mode != Mode::Smart) {
+                        self.0[side as usize].opening = Some(if prepared.is_some() {
+                            Opening::Held
+                        } else {
+                            Opening::Policy(mode)
+                        });
+                    }
+                    return Ok(played);
+                }
                 Decision::Combine => {
-                    self.0[side.other() as usize].closed = state.passed;
+                    self.0[side.other() as usize].closed = passed;
                     game.combine()?;
                     return Ok(played);
                 }

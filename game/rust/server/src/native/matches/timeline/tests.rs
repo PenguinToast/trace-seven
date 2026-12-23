@@ -1,5 +1,12 @@
 //! Real SQL reads, including off-branch positions. Keep the oracle outside
 //! the timeline so the reader cannot satisfy a seek from a retained frame.
+mod checkpoints;
+mod undo;
+
+tokio::task_local! {
+    pub(super) static PATCH_LIMIT: u32;
+}
+
 use super::super::{fixed_game, perspective};
 use super::{ARCHIVE, Input, ManualMatch, Match, Point, SIDES, Side, Timing, bot};
 use crate::native::{KEY, testdb};
@@ -9,6 +16,37 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio_postgres::Client;
+
+#[test]
+fn caption_loss_cannot_change_a_signed_draw_or_publicize_a_private_bid() {
+    use super::super::plan::Choice;
+    use super::{Chosen, Command, Decision};
+    use trace7_live::manual::{Action, Side::*};
+
+    let describe = |action, row| {
+        let selected = Choice::from(0).selected(&action).unwrap();
+        Decision {
+            by: Corp,
+            turn: 3,
+            phase: "action".into(),
+            choice: Chosen::single(&selected, false, row),
+            command: Command::Move(selected),
+            reversible: false,
+        }
+    };
+    let draw = describe(Action::Draw, Value::Null);
+    assert_eq!(draw.kind(), "draw");
+    assert_eq!(draw.caption(Corp), "Draw 1 card");
+    assert_eq!(draw.caption(Runner), "Draw 1 card");
+
+    let bid = describe(Action::Bid(4), json!({"kind":"draw", "label":"Bid 4₡"}));
+    assert_eq!(bid.kind(), "choice");
+    assert_eq!(bid.caption(Corp), "Bid 4₡");
+    assert_eq!(
+        bid.info(2, Runner).label_message,
+        json!({"key":"Corp decision"})
+    );
+}
 
 #[test]
 fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
@@ -57,26 +95,20 @@ fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
         .unwrap();
     let before = game.clone();
     let command = Command::select(&Choice::from(i), game.menu(Corp)).unwrap();
-    let mut decision = command.describe(Corp, &before, &opened, None).unwrap();
+    let mut decision = command.describe(Corp, &before, Some(&opened));
     game.begin_recording();
     game.apply(Corp, game.revision(), i).unwrap();
     let state = before.trusted_game();
-    decision.finish(&game, state.random_index, state.corp.credits);
+    decision.finish(&game, state.disclosure());
     assert_eq!(decision.kind(), "pass");
     let queued = SIDES.map(|s| board::view(&game, s));
     assert_eq!(queued[0]["earlyChoice"]["state"], "queued");
-    let facts = Events::capture(&game, Corp, decision.kind(), Some(&opened), &queued);
+    let mut facts = Events::capture(&game);
+    facts.bind_previous(&before);
     for seat in SIDES {
         let mut view = queued[seat as usize].clone();
         assert_eq!(decision.caption(seat), "Pass priority");
-        facts.project(
-            &game,
-            seat,
-            Corp,
-            decision.kind(),
-            decision.caption(seat),
-            &mut view,
-        );
+        facts.project(&game, seat, Corp, decision.kind(), &mut view);
         assert_eq!(view["log"], json!([]));
         assert_eq!(view["events"], json!([]));
     }
@@ -91,29 +123,31 @@ fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
         formats: ["puzzle"; 2],
         step: game.revision() as u32,
     };
-    let (_, frame) = binding.save_step(&game, &decision.command, None).unwrap();
-    let (mut game, command) = binding.resume_step::<Command>(&frame).unwrap();
-    let mut decision = command.describe(Corp, &before, &opened, None).unwrap();
-    decision.finish(&game, state.random_index, state.corp.credits);
+    let played = super::storage::Played::from(&decision);
+    let (_, frame) = binding.save_step(&game, &played, None).unwrap();
+    let (mut game, recorded) = binding
+        .resume_step::<super::storage::Played>(&frame)
+        .unwrap();
+    let mut different_policy = before.clone();
+    different_policy.set_start_smart([false; 2]);
+    different_policy.set_priority([true; 2], false, false);
+    let decision = recorded.restore(&different_policy, None, &game);
     assert_eq!(decision.kind(), "pass");
+    assert_eq!(decision.caption(Runner), "Pass priority");
+    assert!(decision.actor_message().is_none());
     let i = game
         .menu(Runner)
         .iter()
         .position(|a| *a == Action::Continue)
         .unwrap();
+    let slots = super::Slots::capture(&game);
     game.begin_recording();
     game.apply(Runner, game.revision(), i).unwrap();
     let after = SIDES.map(|s| board::view(&game, s));
-    let events = Events::capture(&game, Runner, "pass", Some(&queued), &after);
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
     for (seat, mut view) in SIDES.into_iter().zip(after) {
-        events.project(
-            &game,
-            seat,
-            Runner,
-            "pass",
-            "Pass priority".into(),
-            &mut view,
-        );
+        events.project(&game, seat, Runner, "pass", &mut view);
         let replay = playback::compact(view.clone()).unwrap();
         assert_eq!(
             view["log"],
@@ -130,6 +164,7 @@ fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
 struct Original {
     private: [Value; 2],
     public: Value,
+    omni: Value,
     position: Value,
 }
 
@@ -137,7 +172,8 @@ impl Original {
     fn capture(game: &ManualMatch, point: &Point) -> Self {
         Self {
             private: point.views.clone(),
-            public: perspective::project(&point.views, "public").unwrap(),
+            public: point.perspective("public").unwrap(),
+            omni: point.perspective("omni").unwrap(),
             position: serde_json::to_value((
                 game.trusted_game(),
                 game.revision(),
@@ -173,6 +209,10 @@ impl Original {
             "public projection changed at {rev}"
         );
         assert!(
+            self.omni == loaded.omni,
+            "authorized full projection changed at {rev}"
+        );
+        assert!(
             self.position == loaded.position,
             "state, menu or annotation changed at {rev}"
         );
@@ -189,29 +229,36 @@ fn timings(label: &str, mut samples: Vec<Duration>) {
     eprintln!("{label} n={n} mean={mean:.1}us median={median:.1}us p95={p95:.1}us");
 }
 
-async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
+async fn opening(db: &mut Client) -> (Match, ManualMatch, Point) {
+    opening_with(db, fixed_game("native-solo", "boosted")).await
+}
+
+async fn opening_with(db: &mut Client, mut game: ManualMatch) -> (Match, ManualMatch, Point) {
     let mut m: Match = serde_json::from_value(json!({
         "id":"seek", "seed":"native-solo", "title":"Timeline", "at":1,
-        "revision":0, "branch":0, "head":0, "score":null,
-        "seats":{"corp":{"owner":"first","deck":{"format":"boosted"}},
-                 "runner":{"owner":"second","deck":{"format":"boosted"}}}
+        "revision":0, "branch":0, "head":0, "score":{},
+        "seats":crate::native::matches::test_seats()
     }))
     .unwrap();
-    let mut game = fixed_game(&m.seed, "boosted");
     let timing = Timing::manual();
     timing.configure(&mut game);
     m.track(&game);
     let tx = db.transaction().await.unwrap();
     m.insert(&tx).await.unwrap();
-    let mut point = m.record(&tx, &game, -1, None, None, timing).await.unwrap();
+    let point = m.record(&tx, &game, -1, None, None, timing).await.unwrap();
     tx.commit().await.unwrap();
+    (m, game, point)
+}
+
+async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
+    let (mut m, mut game, mut point) = opening(db).await;
 
     let mut originals = BTreeMap::from([(m.head, Original::capture(&game, &point))]);
     let mut writes = Vec::new();
     let mut fork = None;
     for step in 0..100 {
         let side = game.trusted_game().side;
-        let board = game.acting_view(side).unwrap();
+        let board = game.observation(side).unwrap();
         let index = bot::choose(&board, 1).unwrap();
         let options = game.menu(side).len();
         if step < 80 && options > 1 {
@@ -243,8 +290,8 @@ async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
     )
     .await
     .unwrap();
-    m.position(&tx, m.head).await.unwrap();
-    m.position(&tx, 0).await.unwrap();
+    m.cold_position(&tx, m.head).await.unwrap();
+    m.cold_position(&tx, 0).await.unwrap();
     assert_eq!(
         m.rewind(&tx, "rewind", Side::Corp, &json!({"to":0}), &point)
             .await
@@ -270,6 +317,7 @@ async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
     m.branch += 1;
     m.track(&game);
     let side = game.trusted_game().side;
+    let restored_choice = game.menu(side)[alternate].clone();
     let child = m
         .advance(
             &tx,
@@ -279,7 +327,7 @@ async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
             Input::Move(alternate.into()),
         )
         .await
-        .unwrap();
+        .unwrap_or_else(|e| panic!("branch {parent}, {side:?}, {restored_choice:?}: {e}"));
     assert_eq!(child.parent, parent);
     assert!(parent < m.head - 1);
     originals.insert(m.head, Original::capture(&game, &child));
@@ -310,7 +358,7 @@ async fn seek(db: &mut Client, m: &Match, originals: &BTreeMap<i32, Original>) {
     for row in order {
         let rev: i32 = row.get(0);
         let start = Instant::now();
-        let (game, point) = m.position(&tx, rev).await.unwrap();
+        let (game, point) = m.cold_position(&tx, rev).await.unwrap();
         reads.push(start.elapsed());
         originals[&rev].check(rev, &game, &point);
     }
@@ -375,6 +423,10 @@ async fn damage(db: &mut Client, m: &Match) {
     let mut corrupt = original.to_vec();
     *corrupt.last_mut().unwrap() ^= 1;
     for replacement in [None, Some(substitute), Some(corrupt.as_slice())] {
+        // The cache must not mask an edit to the requested step or its parent.
+        m.position(db, dependent.map_or(victim, |(_, child)| child))
+            .await
+            .unwrap();
         let tx = db.transaction().await.unwrap();
         let count = if let Some(frame) = replacement {
             tx.execute(
@@ -404,7 +456,8 @@ async fn damage(db: &mut Client, m: &Match) {
 async fn random_seeks_restore_both_seats_across_rewind_and_reject_damaged_deltas() {
     testdb::isolated(|mut db| async move {
         KEY.get_or_init(|| [42; 32]);
-        let (m, originals) = record(&mut db).await;
+        // Exercise a corrupt edge behind the nearest independent checkpoint.
+        let (m, originals) = PATCH_LIMIT.scope(16, record(&mut db)).await;
         seek(&mut db, &m, &originals).await;
         damage(&mut db, &m).await;
     })

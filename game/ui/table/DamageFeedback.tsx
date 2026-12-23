@@ -1,12 +1,13 @@
+import { receiptKey } from '../../engine/recordedLinks.ts'
 import { cardLabel } from '../cards/names.ts'
-import { eventNumber } from '../../engine/eventWindow.ts'
+import { eventRef } from '../../engine/eventWindow.ts'
 import { damage } from '../../engine/logMessages.ts'
 import type { References } from './boardReferences.ts'
 import { LessonContent } from './LessonText.tsx'
 import { cardName, msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useState, type CSSProperties } from 'react'
-import type { BoardEvent, View } from '../../types.ts'
+import type { BoardEvent, EventRef, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
@@ -15,7 +16,7 @@ import './damage.css'
 
 type HitEvent = Extract<BoardEvent, { kind: 'damage' }>
 type Impact = {
-  ordinal: number
+  damageEvent: EventRef
   revision: number
   hits: HitEvent[]
   visible: boolean
@@ -36,7 +37,7 @@ export function useDamageCue() {
     const hits = impact?.visible ? [...impact.hits, ...recent] : recent
     const losses = illustrate && recent.some(h => h.lost.length) ? gripLosses(hits) : undefined
     const last = recent.at(-1)!
-    set({ ordinal: eventNumber(view, last) ?? last.at, revision, visible: true, factor, lifetime, hits, losses })
+    set({ damageEvent: eventRef(view, last) ?? last.at, revision, visible: true, factor, lifetime, hits, losses })
     return losses
   }
   useEffect(() => {
@@ -70,7 +71,7 @@ export function IncomingDamage({ threat, grip, references, hideSource }: {
   </div>
 }
 
-function Hit({ hits, losses, ordinal }: Impact) {
+function Hit({ hits, losses, damageEvent }: Impact) {
   const language = useLanguage()
   const { t, card, translate } = language
   const last = hits.at(-1)!
@@ -85,7 +86,7 @@ function Hit({ hits, losses, ordinal }: Impact) {
   const lost = losses ? [] : burst.flatMap(h => h.lost.map(loss => cardLabel(card(cards[loss.id]).title)))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
-    <div className="hitLabel" data-hit-ordinal={ordinal}>
+    <div className="hitLabel" data-hit-event={receiptKey(damageEvent)}>
       <span>{last.source ? cardLabel(card(cards[last.source]).title) : t('Runner hit')}</span>
       <strong>{translate(damage(amount, last.type))}{burst.length > 1 && ' · ' + translate(msg('{0} hits', burst.length))}</strong>
     </div>

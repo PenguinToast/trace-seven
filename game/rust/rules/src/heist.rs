@@ -2,10 +2,13 @@
 //! physical copy, including when an access removes the last card in a server.
 //! Only settled objectives end the raid. A run-end flatline wins first.
 mod objectives;
-pub(crate) mod systems;
+pub mod systems;
 #[cfg(test)]
 mod tests;
 mod view;
+
+pub use systems::{ProbeView, SystemsView};
+pub use view::{HeistView, SystemTarget};
 
 use crate::{Game, Kind, Phase, PrintId, Result, Side, Uid, run};
 use serde::{Deserialize, Serialize};
@@ -45,7 +48,7 @@ struct Target {
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-enum Status {
+pub enum Status {
     Installed,
     Remote1,
     Archives,
@@ -165,13 +168,18 @@ impl Raid {
 
 impl Game {
     pub fn goal_for(&self, seat: Side) -> i16 {
+        self.goal_and_modifier(seat).0
+    }
+
+    /// Keep the actual continuous contribution with the victory threshold.
+    pub fn goal_and_modifier(&self, seat: Side) -> (i16, Option<(&crate::Piece, i16)>) {
         if seat == Side::Corp
             && self
                 .heist
                 .as_ref()
                 .is_some_and(|r| !matches!(r.job(), Job::Hq | Job::Relay))
         {
-            4
+            (4, None)
         } else {
             let mut goal = self.goal;
             for m in crate::definition(self.corp.identity.id)
@@ -186,7 +194,10 @@ impl Game {
                     _ => {}
                 }
             }
-            goal
+            (
+                goal,
+                (goal != self.goal).then_some((&self.corp.identity, goal - self.goal)),
+            )
         }
     }
 

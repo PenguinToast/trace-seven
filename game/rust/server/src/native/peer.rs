@@ -2,6 +2,7 @@
 //! snapshots and subscriptions can authorize a subsequent delivery.
 use super::{
     Identity, Request, State, account, audience, commands,
+    delivery::Board,
     opponent::{Speed, Timers},
     registry::{self, Event},
     rooms,
@@ -9,6 +10,7 @@ use super::{
 use bytes::Bytes;
 use serde_json::{Value, json};
 use std::{
+    borrow::Cow,
     hash::{BuildHasher, RandomState},
     sync::{
         Arc, LazyLock,
@@ -31,11 +33,10 @@ struct Peer {
     lobby_hash: Option<u64>,
     watching: Option<String>,
     following: Option<Value>,
-    waiting: Option<Value>,
-    waiting_table: Option<audience::Table>,
+    waiting: Option<(super::delivery::Waiting, Value)>,
     subscribed: Vec<audience::Table>,
     preview: Option<String>,
-    revision: u64,
+    revision: i32,
     expiry: tokio::time::Instant,
     disconnected: Arc<AtomicBool>,
 }
@@ -125,7 +126,6 @@ impl Peer {
             watching: None,
             following: None,
             waiting: None,
-            waiting_table: None,
             subscribed: Vec::new(),
             preview: None,
             revision: 0,
@@ -157,9 +157,9 @@ impl Peer {
         Some(tokio::time::Instant::now() + next)
     }
 
-    fn board(&mut self, snapshot: &Value) {
-        self.revision = snapshot["brief"]["revision"].as_u64().unwrap_or_default();
-        registry::board(self.id, snapshot);
+    fn board(&mut self, board: &Board) {
+        self.revision = board.revision;
+        registry::board(&self.state, self.id, board);
     }
 
     fn client(&self) -> commands::Client<'_> {
@@ -171,7 +171,7 @@ impl Peer {
             disconnected: &self.disconnected,
             in_lobby: self.in_lobby,
             following: self.following.as_ref(),
-            waiting: self.waiting.as_ref().and_then(|feed| feed["id"].as_str()),
+            waiting: self.waiting.as_ref().map(|(room, _)| room.address.as_str()),
         }
     }
 
@@ -199,23 +199,21 @@ impl Peer {
         let admin = frame["admin"] == true;
         let op = if admin { "adminUpdate" } else { "spectate" };
         match commands::read_snapshot(&self.state, &self.client(), op, frame).await {
-            Ok(update) if admin => {
-                if let Some(revision) = update.value["brief"]["revision"]
-                    .as_u64()
-                    .filter(|r| *r > self.revision)
-                {
-                    self.revision = revision;
-                    self.state
-                        .send(self.id, &json!({"adminBoard":update.value}));
-                }
-                true
-            }
             Ok(update) => {
-                if stale(&update.value, self.revision) {
-                    return true;
+                let Some(board) = update.board.filter(|b| frame["match"] == b.id) else {
+                    self.follow(None);
+                    return false;
+                };
+                if admin {
+                    if board.revision > self.revision {
+                        self.revision = board.revision;
+                        self.state
+                            .send(self.id, &json!({"adminBoard":update.value}));
+                    }
+                } else if board.revision >= self.revision {
+                    self.board(&board);
+                    self.state.send(self.id, &json!({"snapshot":update.value}));
                 }
-                self.board(&update.value);
-                self.state.send(self.id, &json!({"snapshot":update.value}));
                 true
             }
             Err(commands::Error::Expired) => {
@@ -238,19 +236,20 @@ impl Peer {
         }
     }
 
-    fn waiting_room(&mut self, feed: Value, table: Option<audience::Table>) {
+    fn waiting_room(&mut self, feed: Value, room: Option<super::delivery::Waiting>) {
         self.state.send(self.id, &json!({"spectatorRoom":feed}));
-        self.waiting_table = table;
-        self.waiting = (feed["closed"] != true && feed["match"].is_null()).then_some(feed);
+        self.waiting = room.map(|r| (r, feed));
     }
 
     async fn refresh_rooms(&mut self) -> bool {
-        if let Some(previous) = &self.waiting {
-            let request = json!({"room":previous["id"],"watch":true});
+        if let Some((room, previous)) = &self.waiting {
+            let request = json!({"room":room.address,"watch":true});
             match commands::read_snapshot(&self.state, &self.client(), "followSpectators", &request)
                 .await
             {
-                Ok(update) if update.value != *previous => {
+                Ok(update)
+                    if update.value != *previous || update.waiting.as_ref() != Some(room) =>
+                {
                     self.waiting_room(update.value, update.waiting)
                 }
                 Ok(_) => {}
@@ -265,19 +264,17 @@ impl Peer {
             let request = json!({"room":room});
             let result =
                 commands::read_snapshot(&self.state, &self.client(), "inspect", &request).await;
-            let value = match result {
-                Ok(update) => update.value,
+            let (value, preview) = match result {
+                Ok(update) => (update.value, update.preview),
                 Err(commands::Error::Expired) => {
                     self.revoked();
                     return false;
                 }
-                Err(commands::Error::Message(_)) => Value::Null,
+                Err(commands::Error::Message(_)) => (Value::Null, None),
             };
             self.state
                 .send(self.id, &json!({"roomPreview":{"id":room,"value":value}}));
-            if value.is_null() || !value["match"].is_null() || !value["side"].is_null() {
-                self.preview = None;
-            }
+            self.preview = preview;
         }
         true
     }
@@ -289,7 +286,9 @@ impl Peer {
         let request = json!({"match":game});
         match commands::read_snapshot(&self.state, &self.client(), "watch", &request).await {
             Ok(update) => {
-                self.deliver(&json!({"snapshot":update.value}));
+                if let Some(board) = update.board.filter(|b| b.id == game) {
+                    self.deliver(&board, &json!({"snapshot":update.value}));
+                }
                 if let Some(e) = event {
                     self.state.send(self.id, &e.message(game));
                 }
@@ -328,23 +327,30 @@ impl Peer {
         let Ok(db) = self.state.games.acquire().await else {
             return false;
         };
-        let output = match event {
-            Event::Lobby | Event::Audience(_) => {
-                rooms::lobby(&*db, &self.identity, &self.state.public_origins)
-                    .await
-                    .map(Arc::new)
-            }
+        let mut member = None;
+        let output = match &event {
+            Event::Lobby | Event::Audience(_) => rooms::lobby(
+                &*db,
+                &self.identity,
+                &self.state.public_origins,
+                change.as_ref().map(|e| &e.change.table),
+            )
+            .await
+            .map(|(wire, address)| {
+                member = address;
+                Cow::Owned(wire)
+            }),
             Event::Chat => rooms::chat(&*db, &self.identity.owner)
                 .await
-                .map(|chat| Arc::new(json!({"lobbyChat":chat}))),
-            Event::Message(value) => Ok(value),
+                .map(|chat| Cow::Owned(json!({"lobbyChat":chat}))),
+            Event::Board(snapshot) => Ok(Cow::Borrowed(&snapshot.wire)),
             Event::Account { profile } => {
                 let Some(expiry) = Self::deadline(&db, &self.identity).await else {
                     self.revoked();
                     return false;
                 };
                 self.expiry = expiry;
-                if profile && self.identity.user.is_some() {
+                if *profile && self.identity.user.is_some() {
                     let Ok(row) = db
                         .query_one(
                             "SELECT version FROM accounts WHERE owner=$1",
@@ -390,36 +396,44 @@ impl Peer {
                 return false;
             }
             return match change {
-                Some(message) => self.viewers(&message, &output).await,
+                Some(message) => self.viewers(&message, member.as_deref()).await,
                 None => true,
             };
         }
-        self.deliver(output.as_ref());
+        if let Event::Board(snapshot) = &event {
+            self.deliver(&snapshot.board, &output);
+        } else {
+            self.state.send(self.id, output.as_ref());
+        }
         true
     }
 
-    fn deliver(&mut self, output: &Value) {
-        if let Some(snapshot) = output.get("snapshot") {
-            self.timers.schedule(&self.identity.owner, snapshot);
-            // Each owner's tabs use seat snapshots to refresh their game
-            // lists. A background game cannot replace the active board's
-            // pointer grants, revision or spectator perspective.
-            let brief = &snapshot["brief"];
-            if let Some(subscription) = &self.following {
-                if subscription["match"] == brief["id"] {
-                    return;
-                }
-            } else if self.watching.as_ref().is_none_or(|id| brief["id"] == *id) {
-                if self.watching.is_some() && stale(snapshot, self.revision) {
-                    return;
-                }
-                self.board(snapshot);
+    fn deliver(&mut self, board: &Board, output: &Value) {
+        self.timers.schedule(&self.identity.owner, board);
+        // Each owner's tabs use seat snapshots to refresh their game
+        // lists. A background game cannot replace the active board's
+        // pointer grants, revision or spectator perspective.
+        if let Some(subscription) = &self.following {
+            if subscription["match"] == board.id {
+                return;
             }
+        } else if self.watching.as_ref().is_none_or(|id| *id == board.id) {
+            // Equal revisions can carry new chat, sharing status or timing choices.
+            if self.watching.is_some() && board.revision < self.revision {
+                return;
+            }
+            self.board(board);
         }
         self.state.send(self.id, output);
     }
 
-    async fn command(&mut self, data: Bytes) -> bool {
+    async fn command(&mut self, request: super::Frame) -> bool {
+        #[cfg(feature = "native-metrics")]
+        let mut timing = request
+            .queued
+            .zip(self.state.telemetry.as_ref())
+            .map(|(at, m)| m.dequeue(at));
+        let data = request.payload;
         let Ok(frame) = serde_json::from_slice::<Value>(&data) else {
             return false;
         };
@@ -431,7 +445,22 @@ impl Peer {
         if opening {
             registry::opening(self.id, commands::identifier(&frame["match"]));
         }
-        let result = commands::dispatch(&self.state, self.client(), id, op, &frame, &data).await;
+        let dispatch = commands::dispatch(&self.state, self.client(), id, op, &frame, &data);
+        #[cfg(feature = "native-metrics")]
+        let dispatch = super::metrics::observe::operation(
+            self.state.telemetry.as_ref(),
+            timing.as_mut(),
+            Box::pin(dispatch),
+        );
+        let result = dispatch.await;
+        #[cfg(feature = "native-metrics")]
+        if let Some(t) = &mut timing {
+            t.dispatched(
+                op,
+                result.as_ref().err(),
+                self.disconnected.load(Ordering::Acquire),
+            );
+        }
         if opening && result.is_err() {
             registry::opening(self.id, None);
         }
@@ -455,10 +484,7 @@ impl Peer {
         match op {
             "playSpeed" => registry::set_speed(self.id, Speed::read(&frame)),
             "inspect" if frame["watch"] == true => {
-                self.preview = frame["room"]
-                    .as_str()
-                    .filter(|_| update.value["match"].is_null() && update.value["side"].is_null())
-                    .map(String::from);
+                self.preview = update.preview.take();
             }
             "inspect"
                 if frame["watch"] == false && frame["room"].as_str() == self.preview.as_deref() =>
@@ -469,27 +495,25 @@ impl Peer {
                 self.waiting_room(update.value.take(), update.waiting.take())
             }
             "followSpectators" if frame["room"].as_str() == self.client().waiting => {
-                self.waiting_table = None;
                 self.waiting = None
             }
             "watch" => {
                 self.follow(None);
                 self.watching = frame["match"].as_str().map(String::from);
-                self.board(&update.value);
-                self.timers.schedule(&self.identity.owner, &update.value);
+                // A finished, imported TS recording has no live board grant.
+                self.revision = 0;
+                if let Some(board) = &update.board {
+                    self.board(board);
+                    self.timers.schedule(&self.identity.owner, board);
+                }
             }
-            "adminSpectate" => {
+            "adminSpectate" | "spectate" => {
+                let Some(board) = update.board.as_ref().filter(|b| frame["match"] == b.id) else {
+                    return false;
+                };
                 self.watching = None;
                 self.follow(Some(&frame));
-                // Admin boards never grant pointer or seat capabilities.
-                self.revision = update.value["brief"]["revision"]
-                    .as_u64()
-                    .unwrap_or_default();
-            }
-            "spectate" => {
-                self.watching = None;
-                self.follow(Some(&frame));
-                self.board(&update.value);
+                self.board(board);
             }
             "unfollow"
                 if self
@@ -525,7 +549,11 @@ impl Peer {
     }
 
     async fn opponent(&mut self, id: String, revision: i32) -> bool {
-        match commands::opponent(&self.state, self.client(), &id, revision).await {
+        let job = commands::opponent(&self.state, self.client(), &id, revision);
+        #[cfg(feature = "native-metrics")]
+        let job =
+            super::metrics::observe::operation(self.state.telemetry.as_ref(), None, Box::pin(job));
+        match job.await {
             Ok(Some(update)) => {
                 registry::deliver(&self.state, update, &self.identity.owner, self.id, "bot");
             }
@@ -540,10 +568,13 @@ impl Peer {
                 let request = json!({"match":id});
                 if let Ok(mut board) =
                     commands::read_snapshot(&self.state, &self.client(), "watch", &request).await
-                    && board.value["brief"]["revision"] == revision
+                    && let Some(meta) = board.board.as_mut()
+                    && meta.id == id
+                    && meta.revision == revision
                 {
+                    meta.opponent = None;
                     board.value["botError"] = "Opponent paused. Retry the decision.".into();
-                    self.deliver(&json!({"snapshot":board.value}));
+                    self.deliver(meta, &json!({"snapshot":board.value}));
                 }
             }
         }
@@ -552,7 +583,7 @@ impl Peer {
 
     async fn listen(
         &mut self,
-        rx: &mut mpsc::UnboundedReceiver<Bytes>,
+        rx: &mut mpsc::UnboundedReceiver<super::Frame>,
         mut notifications: mpsc::Receiver<Event>,
     ) {
         if !self.event(Event::Lobby, true).await {
@@ -563,7 +594,7 @@ impl Peer {
                 command = rx.recv() => {
                     let Some(data) = command else {return};
                     let keep = self.command(data).await;
-                    self.state.sockets.event(24,self.id,Bytes::new());
+                    self.state.sockets.complete(self.id,false);
                     if !keep {self.state.close(self.id,1008,"Invalid request"); return;}
                 }
                 Some(event) = notifications.recv() => {
@@ -584,31 +615,25 @@ impl Peer {
     }
 }
 
-// Equal revisions can carry new chat, sharing status or timing choices.
-fn stale(snapshot: &Value, revision: u64) -> bool {
-    snapshot["brief"]["revision"]
-        .as_u64()
-        .is_some_and(|r| r < revision)
-}
-
 pub(super) async fn serve(
     state: Arc<State>,
     id: u32,
     request: Request,
-    mut rx: mpsc::UnboundedReceiver<Bytes>,
+    mut rx: mpsc::UnboundedReceiver<super::Frame>,
     disconnected: Arc<AtomicBool>,
 ) {
     let Some(data) = rx.recv().await else { return };
-    let peer = Peer::hello(state.clone(), id, request, data, disconnected).await;
-    state.sockets.event(
-        24,
-        id,
-        if peer.is_some() {
-            Bytes::from_static(&[1])
-        } else {
-            Bytes::new()
-        },
-    );
+    #[cfg(feature = "native-metrics")]
+    let timing = data
+        .queued
+        .zip(state.telemetry.as_ref())
+        .map(|(at, m)| m.dequeue(at));
+    let peer = Peer::hello(state.clone(), id, request, data.payload, disconnected).await;
+    #[cfg(feature = "native-metrics")]
+    if let Some(mut t) = timing {
+        t.hello(peer.is_some());
+    }
+    state.sockets.complete(id, peer.is_some());
     if let Some(mut peer) = peer {
         let lease = state
             .cluster
@@ -636,6 +661,6 @@ pub(super) async fn serve(
     }
     rx.close();
     while rx.recv().await.is_some() {
-        state.sockets.event(24, id, Bytes::new());
+        state.sockets.complete(id, false);
     }
 }

@@ -1,4 +1,4 @@
-// From game/ after building trace7-server --features native and browser assets:
+// From game/ after building trace7-server and browser assets:
 // ./postgres run node rust/nativeTest.mjs [--debug]
 // The child has no Bun or Node dependencies. Keep its entire environment
 // explicit, including the checkout's Unix socket and one disposable schema.
@@ -37,7 +37,7 @@ async function within(task, label) {
 async function boot(url) {
   const proc = spawn(binary, [], {
     cwd: game, stdio: ['ignore', 'pipe', 'inherit'],
-    env: { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', HOST: '127.0.0.1', PORT: '0', DATABASE_URL: url },
+    env: { PATH: '/usr/bin:/bin', HOST: '127.0.0.1', PORT: '0', DATABASE_URL: url },
   })
   const sockets = new Set()
   const exit = once(proc, 'exit')
@@ -101,6 +101,20 @@ async function connect(origin, sockets, { user, cookie, token }) {
       if (reply.error) throw new Rejected(reply.error)
       return reply.value
     },
+    async watchSettled(match) {
+      // A watch can arrive before the AI keeps its opening hand or finishes
+      // a visible play. Listen before subscribing so neither update is lost.
+      const settled = board => board?.brief.id === match && (
+        board.brief.winner || board.opponentSteps === 'paused' || board.view.decision === board.brief.side
+      )
+      const id = randomUUID()
+      const result = next(m => m.id === id ? m.error || settled(m.value) : settled(m.snapshot),
+        'opponent pause or human decision')
+      ws.send(JSON.stringify({ op: 'watch', match, id }))
+      const reply = await result
+      if (reply.error) throw new Rejected(reply.error)
+      return reply.snapshot ?? reply.value
+    },
     async revision(match, revision) {
       const event = await next(m => m.snapshot?.brief.id === match && m.snapshot.brief.revision === revision,
         'unsolicited board revision ' + revision)
@@ -134,8 +148,8 @@ function stamp({ brief: { id: match, branch, revision } }) {
   return { match, branch, revision }
 }
 
-function keep(board) {
-  const key = board.view.actions.find(action => action.kind === 'keep')?.key
+function openingMove(board, kind = 'keep') {
+  const key = board.view.actions.find(action => action.kind === kind)?.key
   assert.match(key, /^\d+\.[\w-]{43}$/)
   return { ...stamp(board), key }
 }
@@ -146,11 +160,11 @@ async function solo([guest, outsider]) {
     side: 'runner', deck, enemy: 'starter-corp', level: 1, opponentSteps: true,
   })
   const watch = () => guest.request('watch', { match })
-  const first = await watch()
+  const first = await guest.watchSettled(match)
   assert.equal(first.brief.side, 'runner')
   await assert.rejects(outsider.request('watch', { match }), Rejected)
-  await guest.request('move', keep(first))
-  const paused = await watch()
+  await guest.request('move', openingMove(first))
+  const paused = await guest.watchSettled(match)
   assert.equal(paused.opponentSteps, 'paused')
   assert.equal(paused.view.decision, 'corp')
   assert.equal(paused.view.actions.length, 0)
@@ -171,16 +185,16 @@ async function rewind(corp, runner, board, original) {
   assert.equal(pending.rewind.by, 'corp')
   const answer = { ...stamp(pending), proposal: pending.rewind.proposal, agree: true }
   await assert.rejects(corp.request('answer', answer), Rejected)
-  await assert.rejects(runner.request('move', keep(pending)), Rejected)
+  await assert.rejects(runner.request('move', openingMove(pending)), Rejected)
   await runner.request('answer', answer)
   await assert.rejects(runner.request('answer', answer), Rejected)
   const restored = await corp.request('watch', { match })
   assert.equal(restored.step, original.step)
   assert.equal(restored.brief.branch, original.brief.branch + 1)
   assert.deepEqual(restored.view.corp.hand, original.view.corp.hand)
-  assert.notEqual(keep(original).key, keep(restored).key)
-  await assert.rejects(corp.request('move', { ...stamp(restored), key: keep(original).key }), Rejected)
-  const revision = await corp.request('move', keep(restored))
+  assert.notEqual(openingMove(original).key, openingMove(restored).key)
+  await assert.rejects(corp.request('move', { ...stamp(restored), key: openingMove(original).key }), Rejected)
+  const revision = await corp.request('move', openingMove(restored))
   return { ...stamp(restored), revision }
 }
 
@@ -296,7 +310,8 @@ test('native server authorizes and restores both seats without a JS worker', { t
   const watch = () => Promise.all([corp, runner].map(p => p.request('watch', { match })))
   const opening = await watch()
   privateBoards(opening)
-  const move = keep(opening[0])
+  // Redrawing discloses new cards, so rewinding it requires the other seat's consent.
+  const move = openingMove(opening[0], 'mulligan')
   const { revision, branch, key } = move
   await assert.rejects(runner.request('move', move), Rejected)
   const forged = key.replace(/\.(.)/, (_, first) => first === 'A' ? '.B' : '.A')

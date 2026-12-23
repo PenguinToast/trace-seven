@@ -53,6 +53,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 smart_rez: Some(purge_window),
                 smart_stop: Some(purge_window),
                 purge_bluff: true,
+                access_benefit: Some(crate::eligibility::AccessBenefit::Purge),
                 ..crate::eligibility::Timing::DEFAULT
             },
             modifiers: &[Modifier::RevealFromRd],
@@ -66,9 +67,6 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             triggers: &[
                 when(Event::Accessed, |ctx| {
-                    if ctx.skip_ineffective && !ctx.effective_purge {
-                        return access_damage(ctx);
-                    }
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(if ctx.rezzed {
@@ -108,6 +106,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: "Move counters to another card",
             }),
             timing: crate::eligibility::Timing {
+                after_discard_move: Some(2),
                 smart_stop: Some(|w| match w.name {
                     "end-window" => w.active == Side::Runner,
                     "start-window" => w.active == Side::Corp && w.early_advance,

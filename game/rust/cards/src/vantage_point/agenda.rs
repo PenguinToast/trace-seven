@@ -66,7 +66,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(Key("Move 1 rezzed upgrade to the root of another server"))
                     }
                 })
-                .requires(Requirement::MoveUpgrade),
+                .useful_when(Requirement::MoveUpgrade),
             ],
             ..Definition::EMPTY
         },

@@ -397,12 +397,8 @@ fn random_grip_cost_is_paid_once_per_access_before_tools_and_kept_for_the_later_
     let mut short = g.clone();
     short.runner.hand.truncate(1);
     assert_eq!(short.actions(), [Encounter(Choice::Leave)]);
-    assert!(
-        short
-            .trash_shortfall(id("daniela_jorge_inacio").unwrap())
-            .is_some()
-    );
-    assert!(view(&short, Corp, &[])["pickHint"].is_null());
+    assert!(crate::view::trash_shortfall(&short, id("daniela_jorge_inacio").unwrap()).is_some());
+    assert!(view(&short, Corp, &[])["pickHintMessage"].is_null());
     let mut choose = restore(&g);
     let before = choose.runner.deck.len();
     choose.apply(ability).unwrap();

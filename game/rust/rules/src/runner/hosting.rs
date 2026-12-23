@@ -138,9 +138,10 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if g.runner.discard.iter().any(|p| p.uid == *uid) {
                 g.runner_state.heap_install = Some(*uid);
             }
+            let from = g.location_before_move(*uid);
             let mut card = g.take(*uid)?;
             card.faceup = true;
-            install::begin(g, card)
+            install::begin(g, card, from)
         }
         _ => Err(INVALID),
     }

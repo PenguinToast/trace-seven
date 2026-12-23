@@ -5,13 +5,17 @@ mod admin;
 mod audience;
 mod cluster;
 mod commands;
+mod delivery;
 mod matches;
+#[cfg(feature = "native-metrics")]
+pub(crate) mod metrics;
 pub(super) use matches::import::import_cli;
 mod opponent;
 mod outbound;
 mod peer;
 mod pointers;
 mod pool;
+mod portraits;
 mod puzzles;
 mod receipts;
 mod registry;
@@ -22,12 +26,11 @@ mod rooms;
 mod testdb;
 
 use crate::{
-    bridge::{ACCOUNT, App, Frame, SHUTDOWN},
+    app::{Account, AccountResponse, Frame, Input, Request},
     ws::Sockets,
 };
-use bytes::Bytes;
 use pool::Pool;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -45,25 +48,6 @@ use tokio::{
 use trace7_database::native::{closed, initialize};
 use trace7_network::Budget;
 
-#[derive(Deserialize)]
-struct Request {
-    url: String,
-    method: String,
-    headers: HashMap<String, String>,
-    client: ClientInfo,
-}
-#[derive(Deserialize)]
-struct ClientInfo {
-    origin: String,
-    network: String,
-    access: Access,
-}
-#[derive(Deserialize)]
-struct Access {
-    session: Option<String>,
-    guest: Option<String>,
-    operation: Option<String>,
-}
 struct Reply {
     status: u16,
     headers: Vec<(String, String)>,
@@ -83,10 +67,12 @@ struct Identity {
 #[derive(Default)]
 struct Update {
     value: Value,
-    notifications: Vec<(String, Value)>,
+    board: Option<delivery::Board>,
+    notifications: Vec<delivery::Notice>,
     refresh_lobby: bool,
     private: bool,
-    waiting: Option<audience::Table>,
+    preview: Option<String>,
+    waiting: Option<delivery::Waiting>,
     seating: Option<audience::Event>,
 }
 
@@ -134,7 +120,8 @@ fn now() -> u64 {
 
 struct State {
     sockets: Arc<Sockets>,
-    app: App,
+    #[cfg(feature = "native-metrics")]
+    telemetry: Option<Arc<metrics::Metrics>>,
     accounts: Pool,
     games: Pool,
     cluster: Option<cluster::Cluster>,
@@ -143,37 +130,30 @@ struct State {
     requests: Mutex<Budget>,
     refreshes: Mutex<Budget>,
     pointers: Mutex<Budget>,
+    portraits: portraits::Portraits,
     hello: Value,
-}
-
-// The trusted listener length-delimits its own metadata separately from
-// client-controlled bytes. A body can never overwrite credential fields.
-fn decode(bytes: &[u8]) -> Option<(Request, &[u8])> {
-    let (size, rest) = bytes.split_first_chunk::<4>()?;
-    let (meta, body) = rest.split_at_checked(u32::from_le_bytes(*size) as usize)?;
-    Some((serde_json::from_slice(meta).ok()?, body))
 }
 
 impl State {
     fn send(&self, id: u32, value: &impl Serialize) {
         self.sockets
-            .event(20, id, serde_json::to_vec(value).unwrap().into());
+            .send(id, serde_json::to_vec(value).unwrap().into(), false);
     }
     fn close(&self, id: u32, code: u16, reason: &str) {
-        let mut data = code.to_le_bytes().to_vec();
-        data.extend_from_slice(reason.as_bytes());
-        self.sockets.event(22, id, data.into());
+        self.sockets.close(id, code, reason);
     }
 
-    async fn http(&self, id: u32, bytes: &[u8]) {
-        let (Some((req, body)), Ok(db)) = (decode(bytes), self.accounts.acquire().await) else {
-            self.app.finish_account(
-                id,
-                Bytes::from_static(b"[503,[]]\n{\"error\":\"Account service unavailable.\"}"),
-            );
+    async fn http(&self, job: Box<Account>) {
+        let Ok(db) = self.accounts.acquire().await else {
+            let _ = job.reply.send(AccountResponse {
+                status: 503,
+                headers: Vec::new(),
+                body: serde_json::json!({"error":"Account service unavailable."}),
+            });
             return;
         };
-        let reply = account::http(db, &req, body).await;
+        let req = &job.request;
+        let reply = account::http(db, req, &job.body).await;
         // A cluster listener handles our own commits as well as remote ones.
         // Without a listener, dispatch here after commit, even if the request
         // was disconnected. Each recipient rechecks grants and its session.
@@ -186,31 +166,27 @@ impl State {
                 registry::remote(self, change);
             }
         }
-        let mut data = serde_json::to_vec(&(reply.status, reply.headers)).unwrap();
-        data.push(b'\n');
-        serde_json::to_writer(&mut data, &reply.body).unwrap();
-        self.app.finish_account(id, data.into());
+        let _ = job.reply.send(AccountResponse {
+            status: reply.status,
+            headers: reply.headers,
+            body: reply.body,
+        });
     }
 }
 
 struct Inbox {
-    tx: mpsc::UnboundedSender<Bytes>,
+    tx: mpsc::UnboundedSender<Frame>,
     disconnected: Arc<AtomicBool>,
 }
 
 pub(crate) async fn run(
-    app: App,
+    #[cfg(feature = "native-metrics")] telemetry: Option<Arc<metrics::Metrics>>,
     sockets: Arc<Sockets>,
-    mut frames: mpsc::Receiver<Frame>,
+    mut frames: mpsc::Receiver<Input>,
     ready: oneshot::Sender<()>,
     public_origins: Vec<String>,
 ) -> io::Result<()> {
     account::validate_config(&public_origins)?;
-    if !public_origins.is_empty() {
-        return Err(io::Error::other(
-            "The native backend currently supports local play only",
-        ));
-    }
     let mut lease = initialize().await.map_err(io::Error::other)?;
     install_key(&lease).await?;
     let (cluster, notices) = if env::var("GAME_MULTI_ACTIVE").as_deref() == Ok("1") {
@@ -221,28 +197,10 @@ pub(crate) async fn run(
     };
     #[cfg(feature = "native-push")]
     let push = rooms::push::start(&lease).await?;
-    sockets.set_archive(
-        [
-            "history",
-            "log",
-            "replay",
-            "matchTotals",
-            "spectatorLog",
-            "linkedReplay",
-            "playerCard",
-            "visitPlayerCard",
-            "previewPlayerCard",
-            "adminLog",
-            "adminDirectory",
-            "adminReplay",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect(),
-    );
     let state = Arc::new(State {
         sockets,
-        app,
+        #[cfg(feature = "native-metrics")]
+        telemetry,
         hello: releases::greeting(cluster.is_some().then_some(&mut lease)).await?,
         accounts: Pool::new(4),
         games: Pool::new(8),
@@ -251,8 +209,11 @@ pub(crate) async fn run(
         public_origins,
         requests: Mutex::new(Budget::new(120, 10)),
         refreshes: Mutex::new(Budget::new(12, 1)),
+        portraits: portraits::Portraits::default(),
         pointers: Mutex::new(Budget::new(20, 12)),
     });
+    #[cfg(feature = "native-metrics")]
+    let telemetry = state.telemetry.as_ref().map(metrics::Metrics::start);
     let mail = account::mail::reports::start();
     let _retention = matches::retention::start(state.clone());
     let mut jobs = JoinSet::new();
@@ -269,24 +230,19 @@ pub(crate) async fn run(
             Some(result) = jobs.join_next() => { result?; continue; }
             next = frames.recv() => next,
         };
-        let Some(Frame { kind, id, payload }) = next else {
+        let Some(frame) = next else {
             break;
         };
-        match kind {
-            SHUTDOWN => break,
-            ACCOUNT => {
+        match frame {
+            Input::Shutdown => break,
+            Input::Account(job) => {
                 let state = state.clone();
                 jobs.spawn(async move {
-                    state.http(id, &payload).await;
+                    state.http(job).await;
                 });
             }
-            10 => {
-                let Some((request, _)) = decode(&payload) else {
-                    state.close(id, 1008, "Invalid request");
-                    continue;
-                };
-                // Sockets::input has already reserved at most 12 outstanding
-                // commands per peer and 128 in total, until event 24.
+            Input::Open(id, request) => {
+                // Each command owns an admission ticket until completion.
                 let (tx, rx) = mpsc::unbounded_channel();
                 let disconnected = Arc::new(AtomicBool::new(false));
                 inboxes.insert(
@@ -296,25 +252,25 @@ pub(crate) async fn run(
                         disconnected: disconnected.clone(),
                     },
                 );
-                jobs.spawn(peer::serve(state.clone(), id, request, rx, disconnected));
+                jobs.spawn(peer::serve(state.clone(), id, *request, rx, disconnected));
             }
-            11 => {
+            Input::Command(id, frame) => {
                 if !inboxes
                     .get(&id)
-                    .is_some_and(|inbox| inbox.tx.send(payload).is_ok())
+                    .is_some_and(|inbox| inbox.tx.send(frame).is_ok())
                 {
-                    state.sockets.event(24, id, Bytes::new());
+                    state.sockets.complete(id, false);
                 }
             }
-            12 => registry::pointer(&state, id, &payload),
-            13 => {
+            Input::Pointer(id, payload) => registry::pointer(&state, id, &payload),
+            Input::Closed(id) => {
                 if let Some(inbox) = inboxes.remove(&id) {
                     inbox.disconnected.store(true, Ordering::Release);
                 }
             }
-            _ => return Err(io::Error::other("Unknown application frame")),
         }
     }
+    drop(frames);
     drop(inboxes);
     #[cfg(feature = "native-push")]
     if let Some(worker) = push {
@@ -325,6 +281,10 @@ pub(crate) async fn run(
     }
     if let Some(worker) = mail {
         worker.close().await;
+    }
+    #[cfg(feature = "native-metrics")]
+    if let Some(worker) = telemetry {
+        worker.stop().await;
     }
     Ok(())
 }

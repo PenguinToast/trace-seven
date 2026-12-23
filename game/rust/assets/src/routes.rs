@@ -23,8 +23,8 @@ pub struct Browser {
 
 impl Browser {
     pub fn load() -> Self {
-        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/browser.json")))
-            .expect("browser allowlist generated at compile time")
+        serde_json::from_str(include_str!("../browser.json"))
+            .expect("valid checked-in browser allowlist")
     }
 
     // parsePath in routes.ts accepts one trailing slash on app routes only.

@@ -1,4 +1,3 @@
-import { nativeBoardMove } from '../engine/native.ts'
 import { movePrefix, type BoardPlan } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -7,66 +6,11 @@ import { check, identifier, isRecord, plain, type Fields } from './validation.ts
 // versioned key and optional public name against the live decision.
 export const decisionKey = /^\d+\.(?:\d+|[\w-]{43}(?:\/[\w-]+)?)$/
 
-// Only selection fields cross the native boundary. Never forward credentials,
-// client metadata or the remainder of a puzzle author request.
-const fields = Object.keys({
-  trashInstalled: true, reverseGroups: true, archives: true, reviewPrograms: true, fundingPlan: true,
-  keepTurnPass: true, passOnApproach: true, runServer: true, iceHost: true, rigHost: true,
-  pickKeys: true, orderKeys: true, discards: true, breakPlan: true, gripBreak: true,
-} satisfies Record<keyof BoardPlan, true>)
-
-// Matches board_move::Invalid. These are the same errors as the reference
-// path, including the priority when several fields conflict.
-const errors = [
-  '', 'Invalid request', 'Invalid selection of installed cards', 'That action is unavailable',
-  'Invalid card selection', 'Invalid install plan', 'Invalid turn pass', 'Invalid approach and pass',
-  'Invalid run target', 'Invalid install host', 'Invalid discard selection', 'Invalid selection of subroutines',
-]
-const unrepresentable = -0x8000_0000 // i32::MIN from board_move::parse
-
-function parseNative(side: Side, wire: string, p: Fields) {
-  if (!nativeBoardMove) return
-  const selection: Fields = {}
-  let present = false
-  for (const field of fields) {
-    if (p[field] === undefined) continue
-    selection[field] = p[field]
-    present = true
-  }
-  let encoded = ''
-  // Deeply nested or malformed Unicode in ignored subfields can be valid
-  // in JS but not representable across the bridge. Use the full checks below.
-  if (present) {
-    try { encoded = JSON.stringify(selection) } catch { return }
-  }
-  const offset = nativeBoardMove(side === 'runner', wire, encoded)
-  if (offset === unrepresentable) return
-  check(offset >= 0, errors[-offset])
-  // Preserve the original arrays, optional values and ordering. As in the
-  // reference parser, only recognized fields survive a compound break.
-  const plan = selection as BoardPlan
-  if (plan.breakPlan) {
-    const { ice, subs } = plan.breakPlan
-    plan.breakPlan = { ice, subs }
-  }
-  if (plan.gripBreak) {
-    const { ice, subs, cards } = plan.gripBreak
-    plan.gripBreak = { ice, subs, cards }
-  }
-  if (plan.archives) {
-    const { quote, picks } = plan.archives
-    plan.archives = { quote, picks }
-  }
-  return { key: wire.slice(offset), plan }
-}
-
 // Prefixes prevent an older peer ignoring a selection and executing an
 // ordinary move. Only the engine can check the plan against the live board.
 export function parseMove(side: Side, p: Fields) {
   check(plain(p.key, 256))
   check(p.trashIce === undefined, 'Refresh the game to use the updated install controls.')
-  const parsed = parseNative(side, p.key, p)
-  if (parsed) return parsed
   const { trashInstalled, breakPlan, discards } = p
   const plan: BoardPlan = {}
   if (trashInstalled !== undefined) {

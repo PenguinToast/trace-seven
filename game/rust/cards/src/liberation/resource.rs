@@ -2,7 +2,140 @@ use crate::ability::Text;
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+const CREW_REDUCTION: i16 = 2;
+const CREW_TRASH_PRICE: i16 = 2;
+const CREW_TRASH_LIMIT: i16 = 0;
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "debbie_downtown_moreira",
+        &Definition {
+            run_notes: crate::RunNotes {
+                server_prompt: "Run a server",
+                ..crate::RunNotes::STANDARD
+            },
+            triggers: &[
+                on(Event::Installed, Effect::Load(2)),
+                on(Event::RunEventPlayed, Effect::Load(1)),
+            ],
+            reactions: &[
+                Reaction::when(Event::Installed, |g| g.threat() >= 4),
+                Reaction::fixed(Event::RunEventPlayed),
+            ],
+            hosted_credits: Some(|use_for| matches!(use_for, crate::bonuses::Spend::OwnRun)),
+            abilities: &[click(&[Effect::StartRun(Run::ANY)], |_| Offer {
+                dynamic: Some("resource-action"),
+                badge: Badge::Verb(Key("Run")),
+                cue: Some("run"),
+                detail: Some(Key("You can spend hosted credits during this run.")),
+                ..Offer::new(Key("Run any server"))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hannah_wheels_pilintra",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Remote run", Usage::Source)],
+            run_notes: crate::RunNotes {
+                server_prompt: "Run a remote",
+                ..crate::RunNotes::STANDARD
+            },
+            abilities: &[
+                click(
+                    &[
+                        Effect::GainClicks(1),
+                        Effect::StartRun(Run {
+                            target: Target::Remote,
+                            ..Run::ANY
+                        }),
+                    ],
+                    |_| Offer {
+                        dynamic: Some("resource-action"),
+                        badge: Badge::Hidden,
+                        cue: Some("run"),
+                        regain_clicks: true,
+                        detail: Some(Text::Join(
+                            &Key("Once per turn"),
+                            &Key("Take 1 tag if the run is unsuccessful."),
+                        )),
+                        ..Offer::new(Key("Run a remote"))
+                    },
+                )
+                .once()
+                .mode("run", 0)
+                .identified(0),
+                action(
+                    Cost::ClickAndTrash(1),
+                    &[Effect::GainClicks(2), Effect::RemoveTags(1)],
+                    |_| Offer {
+                        cue: Some("trash"),
+                        badge: Badge::Hidden,
+                        cost: Some(Key("trash this card")),
+                        dynamic: Some("resource-action"),
+                        label: Label::Custom(Key(
+                            "Spend 1 click and trash to gain 2 clicks and remove 1 tag",
+                        )),
+                        ..Offer::new(Text::Nested(
+                            "Gain {0} and remove 1 tag",
+                            "{0}[click]",
+                            Some(2),
+                        ))
+                    },
+                )
+                .mode("extra-clicks", 1)
+                .identified(1),
+            ],
+            reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.unsuccessful_run())],
+            triggers: &[on(Event::OwnRunEnded, Effect::Tag(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "eru_ayase_pessoa",
+        &Definition {
+            run_notes: crate::RunNotes {
+                deferred_target: true,
+                ..crate::RunNotes::STANDARD
+            },
+            turn_limits: &[TurnLimit::new("Archives run", Usage::Source)],
+            abilities: &[action(
+                Cost::Click(1),
+                &[
+                    Effect::UnpreventableTag(1),
+                    Effect::StartRun(Run {
+                        target: Target::Archives,
+                        ..Run::ANY
+                    }),
+                ],
+                |_| Offer {
+                    dynamic: Some("resource-action"),
+                    cue: Some("run"),
+                    badge: Badge::Hidden,
+                    cost: Some(Number("Take {0} tag", 1)),
+                    detail: Some(Text::Series(&[
+                        Key("Once per turn"),
+                        Text::Nested("Breach {0} instead", "R&D", None),
+                        Text::Separated(" → ", &Number("Threat {0}", 3), &Number("Access +{0}", 1)),
+                    ])),
+                    ..Offer::new(Key("Run Archives"))
+                },
+            )
+            .once()],
+            modifiers: &[Modifier::BreachInstead {
+                from: crate::Central::Archives,
+                to: crate::Central::Rd,
+                extra: 0,
+            }],
+            reactions: &[Reaction::fixed(Event::RdBreach)
+                .only_if(|g| g.attacked_server() == Some("archives") && g.threat() >= 3)],
+            triggers: &[on(
+                Event::RdBreach,
+                Effect::Runner(RunnerEffect::ExtraAccess(1)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "amelia_earhart",
         &Definition {
@@ -77,6 +210,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lago_paranoa_shelter",
         &Definition {
+            ai: &[crate::ai::Hint::Optional(crate::ai::Optional::MillToDraw(
+                1,
+            ))],
             turn_limits: &[TurnLimit::new("Draw on root install", Usage::RootInstalled)],
             triggers: &[crate::behavior::when(Event::FirstRootInstall, |g| {
                 use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
@@ -163,29 +299,42 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "arruaceiras_crew",
         &Definition {
+            timing: crate::eligibility::Timing::ice_removal(&[
+                crate::eligibility::IceRemoval::ReduceOnce(CREW_REDUCTION),
+                crate::eligibility::IceRemoval::Trash {
+                    price: CREW_TRASH_PRICE,
+                    threshold: CREW_TRASH_LIMIT,
+                },
+            ]),
             turn_limits: &[TurnLimit::new("Strength reduction", Usage::Source)],
             abilities: &[
-                encounter(Cost::TakeTags(1), Encounter::Weaken(2), |_| Offer {
-                    label: Label::Custom(Key("Take 1 tag to give the ice −2 strength")),
-                    badge: Badge::Hidden,
-                    detail: Some(Key("Once per turn")),
-                    note: Some("Until this encounter ends"),
-                    cue: Some("weaken"),
-                    ..Offer::new(Number("Ice gets −{0} strength", 2))
+                encounter(Cost::TakeTags(1), Encounter::Weaken(CREW_REDUCTION), |_| {
+                    Offer {
+                        label: Label::Custom(Key("Take 1 tag to give the ice −2 strength")),
+                        badge: Badge::Hidden,
+                        detail: Some(Key("Once per turn")),
+                        note: Some("Until this encounter ends"),
+                        cue: Some("weaken"),
+                        ..Offer::new(Number("Ice gets −{0} strength", i32::from(CREW_REDUCTION)))
+                    }
                 })
                 .once()
-                .mode("weaken", 0),
+                .mode("weaken", 0)
+                .identified(0),
                 encounter(
-                    Cost::TrashAndPay(2),
-                    Encounter::TrashIce { maximum: 0 },
+                    Cost::TrashAndPay(CREW_TRASH_PRICE),
+                    Encounter::TrashIce {
+                        maximum: CREW_TRASH_LIMIT,
+                    },
                     |_| Offer {
-                        detail: Some(Number("Strength {0} or less", 0)),
+                        detail: Some(Number("Strength {0} or less", i32::from(CREW_TRASH_LIMIT))),
                         cue: Some("trash"),
                         badge: Badge::Hidden,
                         ..Offer::new(Key("Trash the encountered ice"))
                     },
                 )
-                .mode("trash", 1),
+                .mode("trash", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -207,7 +356,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::gain(5)
                     },
                 )
-                .mode("remove-tag", 0),
+                .mode("remove-tag", 0)
+                .identified(0),
                 action(
                     Cost::ClickAndTrash(1),
                     &[Effect::Gain(9), Effect::Tag(1)],
@@ -219,7 +369,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     },
                 )
                 .requires(Requirement::Untagged)
-                .mode("take-tag", 1),
+                .mode("take-tag", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },

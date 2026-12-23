@@ -1,5 +1,3 @@
-import { nativeActions } from './native.ts'
-import { virusRemoval } from './nativeActionExecution.ts'
 import * as L from './logMessages.ts'
 import type { Game, Piece } from './api.ts'
 import type { VirusRemoval } from '../types.ts'
@@ -22,7 +20,6 @@ export function beforeVirusTrigger(g: Game) {
 // Record the public counters before reactions can trash a host or place
 // new counters. A purge of an empty board still fires those reactions.
 function clearViruses(cards: Piece[]) {
-  if (nativeActions) return virusRemoval(cards)
   const removed: VirusRemoval[] = []
   let total = 0
   for (const p of cards) {

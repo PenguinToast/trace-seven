@@ -2,12 +2,22 @@
 // From game/ run node --experimental-strip-types rust/rules/check.mjs
 import assert from 'node:assert/strict'
 import { native } from './driver.mjs'
-import { decks } from '../../catalog.ts'
+import { cards, decks } from '../../catalog.ts'
+import { difference } from './structured.mjs'
 import { Match } from '../../engine.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
+import { selectSetup } from '../../story/setup.ts'
 
-import { projection, sides } from './projection.mjs'
+import { coverage, projection, sides } from './projection.mjs'
+import { eventStream } from './causes.mjs'
+const reach = coverage()
+const interactive = process.argv.includes('--all-fields')
+const { liveTiming } = interactive ? await import('../../server/model.ts') : {}
+const { controlsComparison } = interactive ? await import('./controls.mjs') : {}
+const { historyComparison } = interactive ? await import('./history.mjs') : {}
+const differences = new Map()
+function expectedView(view) { reach.observe(view); return projection(view, { journal: true }) }
 
 function deck(list) {
   return {
@@ -17,45 +27,113 @@ function deck(list) {
 }
 
 const requests = [], expected = []
-function record(format, seed, plan, { corpFixture, runnerFixture, manual = false } = {}) {
+function record(format, seed, plan, { corpFixture, runnerFixture, manual = false, control } = {}) {
   const lists = sides.map(s => decks[format + '-' + s])
   // An isolated stack forces particular draws, independent of shuffling.
   if (corpFixture) lists[0] = { ...lists[0], cards: { [corpFixture]: 34 } }
   if (runnerFixture) lists[1] = { ...lists[1], cards: { [runnerFixture]: 34 } }
   const game = new Match(seed, ...lists)
   if (manual) for (const side of sides) game.applyTiming({ side, settings: { manualWindows: true } })
-  follow({seed, format, manual, decks: lists.map(deck)}, game, plan, corpFixture)
+  follow({seed, format, manual, decks: lists.map(deck)}, game, plan, corpFixture, control)
 }
 
-function fromPosition(puzzle, plan = []) {
+function fromPosition(puzzle, plan = [], control) {
   const {corp, runner} = puzzleDecks(puzzle)
   const seed = puzzleSeed(puzzle)
-  follow({seed, format: 'puzzle', puzzle}, new Match(seed, corp, runner, undefined, puzzle), plan)
+  follow({seed, format: 'puzzle', puzzle, decks: [corp,runner].map(deck)}, new Match(seed, corp, runner, undefined, puzzle), plan, undefined, control)
 }
 
-function follow(request, game, plan, corpFixture) {
+function follow(request, game, plan, corpFixture, control) {
   const {format, seed} = request
+  if (process.env.TRACE7_CASE && !seed.includes(process.env.TRACE7_CASE)) return
   const choices = []
+  const streams = sides.map(() => eventStream())
+  const opening = expected.length
+  // Match the two-player table in timeline/reference.rs. The engine
+  // quotes possible responses even when the seat's policy forbids them.
+  const table = { room: 'reference' }
+  if (control?.kind === 'review') {
+    request.control = control
+    game.applyTiming({ side: 'runner', settings: { reviewPrograms: true, stops: { payment: 'always' } } })
+  }
   function observe() {
-    const pair = sides.map(s => game.project(s, false))
+    const boards = sides.map(s => game.project(s, interactive))
+    table.winner = game.winner
+    const live = () => boards.map(v => liveTiming(table, v))
+    let pair = interactive ? live() : boards
+    if (table.nextAction) {
+      const { side, action } = table.nextAction
+      assert.equal(pair[sides.indexOf(side)].nextAction?.key, action.key)
+      assert.equal(pair[sides.indexOf(side)].prepare, undefined)
+    }
+    if (control?.kind === 'prepare' && choices.length === plan.length) {
+      const { side, pick } = control
+      const waiting = pair[sides.indexOf(side)]
+      assert.notEqual(waiting.decision, side)
+      const index = waiting.prepare.actions.findIndex(pick)
+      assert.notEqual(index, -1, 'Missing Smart preparation')
+      const prepared = waiting.prepare.actions[index].key
+      table.pendingTiming = { side, settings: { prepared } }
+      request.control = { kind: 'prepare', side, index }
+      pair = live()
+      assert.equal(pair[sides.indexOf(side)].prepared, prepared)
+    }
     const label = [format, seed, corpFixture, request.manual ? 'manual' : null, ...choices]
       .filter(v => v != null).join('/')
-    expected.push({ label, views: pair.map(projection) })
-    return pair[sides.indexOf(game.actingSeat)].actions
+    const reference = pair.map((view, seat) => streams[seat](view, label + '/' + sides[seat]))
+    expected.push({
+      label, views: reference.map(expectedView), first: expected.length === opening,
+      history: interactive ? reference : null,
+      raw: interactive && process.env.TRACE7_DIFF_FIELD ? pair : null,
+    })
+    return pair[sides.indexOf(game.actingSeat)]
   }
   for (const step of plan) {
-    const actions = observe()
+    const { actions, nextActions } = observe()
     const index = actions.findIndex(typeof step === 'function' ? step : a => a.kind === step)
     assert.notEqual(index, -1, `${format}/${seed} missing ${step}`)
-    game.apply(game.actingSeat, actions[index].key)
+    // The private next click submits an ordinary pass. Compare the
+    // resulting offer while the other seat has priority to interrupt it.
+    if (control?.kind === 'next' && choices.length + 1 === plan.length) {
+      const side = game.actingSeat
+      assert.equal(actions[index].kind, 'continue')
+      const next = nextActions.findIndex(control.pick)
+      assert.notEqual(next, -1, 'Missing queued click')
+      const action = nextActions[next]
+      const quote = game.validateNextClick(side, action.key, {})
+      table.nextAction = { side, action, quote, plan: {} }
+      request.control = { kind: 'next', side, index: next }
+    }
+    if (control?.kind === 'retain' && choices.length + 1 === plan.length) {
+      request.control = control
+      assert.equal(actions[index].keepTurnPass, true)
+      game.apply(game.actingSeat, actions[index].key, { keepTurnPass: true })
+    } else game.apply(game.actingSeat, actions[index].key)
     choices.push(index)
   }
   observe()
-  requests.push(JSON.stringify({ ...request, choices }))
+  if (control?.kind === 'respond') {
+    // The inactive seat can request a response even with no paid ability.
+    // Apply a pending stop to the active seat before opening that window.
+    request.control = control
+    const owner = game.actingSeat
+    assert.notEqual(owner, control.side)
+    assert.deepEqual(game.project(control.side, true).responses, [])
+    game.applyTiming({ side: owner, settings: { stops: { response: 'always' } } })
+    game.apply(control.side, 'respond')
+    assert.equal(observe().responding, control.side)
+  }
+  requests.push(JSON.stringify({ ...request, choices, interactive }))
 }
 
 const firstTurn = ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select']
-const install = a => a.kind === 'play' && a.label.startsWith('Install')
+if (interactive) {
+  record('starter', 'manual-queue', ['keep', 'keep', 'continue', 'continue', 'continue'], {
+    manual: true, control: { kind: 'next', pick: a => a.kind === 'credit' },
+  })
+}
+const installs = new Set(['agenda', 'asset', 'ice', 'upgrade', 'program', 'hardware', 'resource'])
+const install = a => a.kind === 'play' && installs.has(cards[a.id]?.type)
 for (const format of ['starter', 'boosted']) {
   for (let index = 0; index < 20; index++) {
     const seed = index ? 'view' + index : 'starter'
@@ -242,6 +320,15 @@ for (const id of ['cover-charge', 'change-of-address', 'late-edition', 'third-fr
 const opening = puzzles.find(p => p.id === 'cover-charge')
 const remoteRun = a => a.kind === 'run' && a.server === 'remote1'
 const server = (root, ice = []) => ({id: 'remote1', root, ice})
+if (interactive) {
+  // Arissana gets priority before the Corp rezzes the approached Tithe.
+  // The editor position seeds a two-player room, not a puzzle session.
+  fromPosition({ ...opening, id: 'smart-prepare', clicks: 3,
+    corp: { identity: 'the_syndicate_profit_over_principle', credits: 10, deck: ['hedge_fund'] },
+    runner: { identity: 'arissana_rocha_nahu_street_artist', credits: 5, hand: ['unity'] },
+    servers: [server(['superconducting_hub'], [{ id: 'tithe', rezzed: false }])],
+  }, [remoteRun], { kind: 'prepare', side: 'corp', pick: a => a.kind === 'rez' && a.id === 'tithe' })
+}
 // Compare every printed row before the approach, on encounter, and after
 // it fires. A mandatory cost may end the run before the break window.
 for (const ice of [
@@ -363,20 +450,132 @@ for (const reveal of [false, true]) {
   ])
 }
 
+// Include directed coverage beyond the ordinary campaign runs with
+// --extended. TRACE7_CASE restricts a diagnostic to matching seeds.
+if (process.argv.includes('--extended')) {
+  if (interactive) {
+    fromPosition({ ...opening, id: 'program-review', servers: [], rig: ['leech'],
+      runner: { ...opening.runner, hand: ['cleaver'], credits: 8 } },
+      [choose('cleaver')], { kind: 'review' })
+    fromPosition({ ...exposure, id: 'kept-pass' }, [...toStart, 'continue'], { kind: 'retain' })
+    record('starter', 'response-control', ['keep', 'keep'], { control: { kind: 'respond', side: 'runner' } })
+  }
+  // Progress changes the objective from HQ to Archives as soon as the
+  // Runner completes the breach. Use the same authored opening inventory.
+  const mission = 'receipt', seed = 'mission-' + mission
+  const lists = sides.map(s => decks['starter-' + s])
+  const setup = selectSetup(mission, ...lists, () => assert.fail('Expected a deterministic mission'))
+  follow({ seed, format: 'starter', decks: lists.map(deck), mission: [mission, setup] },
+    new Match(seed, ...lists, mission),
+    [...firstTurn, a => a.kind === 'run' && a.server === 'hq', 'continue', a => a.access === 'leave'])
+  // Two installed copies can offer the same replacement. Keep both public
+  // handles, select the second and verify that only its hosted pile changes.
+  record('starter', 'duplicate-source', [
+    'keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select',
+    choose('cupellation'), choose('cupellation'), a => a.kind === 'run' && a.server === 'archives', 'continue',
+    (a, _, offers) => a.accessSource === 'cupellation' && offers.findLast(candidate => candidate.accessSource === a.accessSource) === a,
+  ], { corpFixture: 'hedge_fund', runnerFixture: 'cupellation' })
+
+  // A single legal countermeasure commits before the fatal result. The
+  // operation, not the prevention source, must own the remaining damage.
+  fromPosition({ ...assets, id: 'prevent-boom', servers: [], rig: ['crash_space'],
+    corp: { ...assets.corp, hand: ['boom'] },
+    runner: { ...assets.runner, hand: ['jailbreak'], tags: 2 } },
+    [choose('boom'), bid(3)])
+  fromPosition({ ...assets, id: 'failed-draw', servers: [],
+    corp: { ...assets.corp, hand: ['anonymous_tip'], deck: ['hedge_fund'] } },
+    [choose('anonymous_tip')])
+  fromPosition({ ...assets, id: 'winning-score',
+    corp: { ...assets.corp, scored: ['send_a_message', 'send_a_message'] },
+    servers: [server([{ id: 'offworld_office', counters: { advancement: 4 } }])] }, ['score'])
+
+  // Compare the first-run restriction before play and the remaining option
+  // after committing the event. No legal destination can start a run.
+  fromPosition({ ...opening, id: 'prohibited-remote',
+    runner: { ...opening.runner, hand: ['bravado'], credits: 7 },
+    servers: [server([{ id: 'front_company', rezzed: true }], ['palisade'])] },
+    [choose('bravado')])
+
+  // Both players see the bid stakes. Only the bidder sees current offers.
+  fromPosition({ ...opening, id: 'psi-bids', corp: { ...opening.corp, credits: 6 },
+    servers: [server([{ id: 'letheia_nisei', rezzed: true }])] },
+    [remoteRun, 'continue', bid(0), bid(0)])
+  fromPosition({ ...assets, id: 'split-groups',
+    servers: [server([{ id: 'reboot_psychomagnetic_pulse', counters: { advancement: 6 } }])] },
+    ['score', a => a.splitMask === 1, a => a.splitMask === 1])
+  fromPosition({ ...assets, id: 'private-cultivate', servers: [],
+    corp: { ...assets.corp, hand: ['cultivate'],
+      deck: ['palisade', 'whitespace', 'tithe', 'hedge_fund', 'offworld_office'] } },
+    [choose('cultivate'), choose('hedge_fund'), choose('offworld_office'), choose('palisade'), choose('whitespace')])
+  fromPosition({ ...assets, id: 'name-archives', servers: [],
+    corp: { ...assets.corp, hand: ['reclamation_order'], discard: ['hedge_fund'] } },
+    [choose('reclamation_order')])
+
+  // Revealing the facedown discard is public. Only the Runner receives
+  // matching optional replacements and a quote for this exact ordering.
+  fromPosition({ ...opening, id: 'archives-offers', servers: [], rig: ['archives_interface'],
+    corp: { ...opening.corp, discard: [{ id: 'hedge_fund', faceup: false }, 'offworld_office', 'send_a_message'] } },
+    [a => a.kind === 'run' && a.server === 'archives', 'continue'])
+  fromPosition({ ...opening, id: 'after-success', turns: 2, servers: [] },
+    [a => a.kind === 'run' && a.server === 'archives', 'continue', 'credit', 'end-turn'])
+  fromPosition({ ...opening, id: 'multiple-accesses', servers: [],
+    corp: { ...opening.corp, deck: ['hedge_fund', 'hedge_fund'] },
+    runner: { ...opening.runner, hand: ['the_makers_eye'], credits: 10 } },
+    [choose('the_makers_eye'), 'continue', a => a.access === 'leave'])
+
+  // A memory shortage requires a real program replacement. A Stealth
+  // source can be saved for later even when the pool covers this boost.
+  fromPosition({ ...opening, id: 'replace-program', servers: [], rig: ['cleaver', 'carmen', 'unity', 'leech'],
+    runner: { ...opening.runner, hand: ['cleaver'], credits: 8 } },
+    [choose('cleaver'), choose('leech')])
+  fromPosition({ ...opening, id: 'fund-boost', rig: [{ id: 'ghost_runner', counters: { credit: 1 } }, 'cleaver'],
+    servers: [server([], [{ id: 'hadrians_wall', rezzed: true }])] },
+    [remoteRun, a => a.id === 'cleaver' && a.dynamic === 'pump', bid(0)])
+}
+
+assert(requests.length, 'No scripted games matched the requested seed')
 const rows = native([], requests).split('\n')
 assert.equal(rows.length, expected.length, 'Incorrect number of projected positions')
+let failedSeats = 0
 let mismatches = 0
-for (const [index, { label, views }] of expected.entries()) {
+let lastPair, streams
+for (const [index, { label, views, history, raw, first }] of expected.entries()) {
   const pair = JSON.parse(rows[index])
+  if (first) streams = sides.map(() => eventStream(true))
   for (const [seat, name] of sides.entries()) {
-    try {
-      assert.deepEqual(projection(pair[seat]), views[seat])
-    } catch (error) {
-      console.error('Different projection for', name, label)
-      console.error(error.message.split('\n').filter(line => /^[+-] /.test(line)).slice(0, 24).join('\n'))
+    let failed = false
+    const actual = streams[seat](pair[seat], label + '/' + name)
+    if (interactive) {
+      const reference = history[seat]
+      const previous = first ? undefined : expected[index - 1].history[seat]
+      const prior = first ? undefined : lastPair[seat]
+      const report = (key, detail) => {
+        if (!differences.has(key)) console.error('First mismatch', key, name, label, detail)
+      }
+      const fields = [...controlsComparison(reference, actual, report), ...historyComparison(reference, actual, previous, prior, report)]
+      failed = fields.length > 0
+      for (const key of fields) {
+        const n = differences.get(key) ?? 0
+        if (process.env.TRACE7_DIFF_FIELD === '*' || process.env.TRACE7_DIFF_FIELD === key)
+          console.error(JSON.stringify({ key, name, label, reference:raw[seat][key], native:pair[seat][key] }))
+        differences.set(key, n + 1)
+      }
+    }
+    const detail = difference(projection(actual, { journal: true, native: true }), views[seat])
+    if (detail) {
+      console.error('Different projection for', name, label, detail)
       mismatches++
     }
+    if (failed || detail) failedSeats++
   }
+  lastPair = pair
 }
-if (mismatches) throw Error(`${mismatches} seat projections differed`)
-console.log(`${requests.length} games, ${rows.length * 2} seat projections matched`)
+reach.report('scripts')
+if (failedSeats) {
+  if (differences.size) console.error('Server field differences by seat', Object.fromEntries(differences))
+  if (mismatches) console.error(`${mismatches} seat projections differed`)
+  console.error(`Parity failed in ${failedSeats} of ${rows.length * 2} seat comparisons across ${requests.length} games`)
+  process.exitCode = 1
+} else {
+  console.log(`${requests.length} games, ${rows.length * 2} seat projections matched`)
+}

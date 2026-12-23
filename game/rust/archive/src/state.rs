@@ -21,7 +21,6 @@ pub struct Data {
     canonical: OnceCell<Box<[u8]>>,
     seen: Cell<bool>,
     layout: OnceCell<Rc<Layout>>,
-    projected: Cell<(u32, u32)>,
     // Count reachable nodes and string bytes across delta applications.
     // A small patch can otherwise extend a rolling array without limit.
     weight: usize,
@@ -68,7 +67,6 @@ impl Node {
             canonical: OnceCell::new(),
             seen: Cell::new(false),
             layout: OnceCell::new(),
-            projected: Cell::new((0, 0)),
         }))
     }
     pub(crate) fn weight(&self) -> usize {
@@ -84,9 +82,6 @@ impl Node {
         } else {
             None
         }
-    }
-    pub(crate) fn projected(&self) -> Option<&Cell<(u32, u32)>> {
-        self.data().map(|data| &data.projected)
     }
     pub(crate) fn null() -> Self {
         Self::Null
@@ -162,14 +157,7 @@ impl Node {
             },
         }
     }
-    pub(crate) fn write(&self, out: &mut Vec<u8>) {
-        self.encode::<false>(out, &Cell::new(0))
-    }
     pub(crate) fn canonical(&self, out: &mut Vec<u8>, budget: &Cell<usize>) {
-        self.encode::<true>(out, budget)
-    }
-
-    fn encode<const SORT: bool>(&self, out: &mut Vec<u8>, budget: &Cell<usize>) {
         let data = match self {
             Node::Null => return out.extend_from_slice(b"null"),
             Node::Bool(v) => return out.extend_from_slice(if *v { b"true" } else { b"false" }),
@@ -178,7 +166,7 @@ impl Node {
             Node::Text(v) => return serde_json::to_writer(out, v.as_ref()).unwrap(),
             Node::Container(data) => data,
         };
-        if SORT && let Some(bytes) = data.canonical.get() {
+        if let Some(bytes) = data.canonical.get() {
             out.extend_from_slice(bytes);
             return;
         }
@@ -190,7 +178,7 @@ impl Node {
                     if i != 0 {
                         out.push(b',');
                     }
-                    v.encode::<SORT>(out, budget);
+                    v.canonical(out, budget);
                 }
                 out.push(b']');
             }
@@ -202,17 +190,17 @@ impl Node {
                     }
                     serde_json::to_writer(&mut *out, key.as_ref()).unwrap();
                     out.push(b':');
-                    value.encode::<SORT>(out, budget);
+                    value.canonical(out, budget);
                 };
-                if SORT && fields.len() > 8 {
+                if fields.len() > 8 {
                     let layout = data.layout.get_or_init(|| Rc::new(Layout::new(fields)));
                     let mut offset = 0;
                     for &(i, end) in &layout.entries {
                         out.extend_from_slice(&layout.prefixes[offset..end]);
-                        fields[i].1.encode::<SORT>(out, budget);
+                        fields[i].1.canonical(out, budget);
                         offset = end;
                     }
-                } else if SORT && fields.len() > 1 {
+                } else if fields.len() > 1 {
                     let mut indices = [0, 1, 2, 3, 4, 5, 6, 7];
                     let keys = &mut indices[..fields.len()];
                     keys.sort_unstable_by(|&a, &b| order(&fields[a].0, &fields[b].0));
@@ -229,7 +217,7 @@ impl Node {
         }
         // Only copy on reuse. Most newly created ancestors change next frame.
         let length = out.len() - start;
-        if SORT && length <= 8192 && data.seen.replace(true) && budget.get() >= length {
+        if length <= 8192 && data.seen.replace(true) && budget.get() >= length {
             budget.set(budget.get() - length);
             let _ = data.canonical.set(out[start..].into());
         }
@@ -319,9 +307,8 @@ impl<'de> Deserialize<'de> for Node {
             fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Node, A::Error> {
                 let mut fields: Vec<(Rc<str>, Node)> = Vec::new();
                 while let Some((Key(key), v)) = a.next_entry::<Key, Node>()? {
-                    // Keep duplicate detection on wide objects bounded. Unusual
-                    // historical frames use the compatible TypeScript reader.
-                    if fields.len() >= 2048 {
+                    // Bound duplicate detection for wide objects in every format.
+                    if fields.len() >= crate::wire::MAX_FIELDS {
                         return Err(serde::de::Error::custom("too many fields"));
                     }
                     // JSON.stringify never emits duplicate fields.
@@ -338,7 +325,7 @@ impl<'de> Deserialize<'de> for Node {
 }
 
 // JS enumerates canonical uint32 array indices before the sorted keys.
-pub(crate) fn index(key: &str) -> Option<u32> {
+fn index(key: &str) -> Option<u32> {
     match key.as_bytes().first() {
         Some(b'0') if key.len() == 1 => Some(0),
         Some(b'1'..=b'9') => key.parse::<u32>().ok().filter(|n| *n != u32::MAX),

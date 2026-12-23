@@ -30,7 +30,8 @@ pub(super) fn has_type(ice: &Value, kind: &str) -> bool {
 
 impl Seat<'_> {
     fn mixed_boost(&mut self, slot: &str, piece: &Value, fixed: Option<(i16, i16)>) {
-        if rows(&self.view["actions"])
+        if self
+            .menu()
             .iter()
             .any(|a| a["card"] == slot && a["dynamic"] == "pump")
         {
@@ -75,7 +76,8 @@ impl Seat<'_> {
     }
 
     fn stealth_boost(&mut self, slot: &str, breaker: Breaker, amount: i16) {
-        if rows(&self.view["actions"])
+        if self
+            .menu()
             .iter()
             .any(|a| a["card"] == slot && a["dynamic"] == "pump")
         {
@@ -180,7 +182,7 @@ impl Seat<'_> {
             return Some(msg(reason));
         }
         Some(
-            json!({"key":"@join","args":{"0":{"key":"@card","args":{"0":print.card().title}},"1":msg(reason),"separator":"\n"}}),
+            json!({"key":"@join","args":{"0":view::printed_title(print),"1":msg(reason),"separator":"\n"}}),
         )
     }
 
@@ -364,7 +366,7 @@ impl Seat<'_> {
             let Some(terms) = self.game.manual_interface(uid, pump) else {
                 continue;
             };
-            if rows(&self.view["actions"]).iter().any(|a| {
+            if self.menu().iter().any(|a| {
                 a["card"] == slot
                     && if pump {
                         a["dynamic"] == "pump"
@@ -412,7 +414,7 @@ impl Seat<'_> {
             } else {
                 msg("Requires priority in a paid ability window.")
             };
-            let fields = self.game.interface_terms(terms, pump);
+            let fields = view::interface_quote(self.game, terms, pump);
             let both = self.game.manual_interface(uid, !pump).is_some();
             let hint = self.add(slot, if pump { "pump" } else { "break" }, fields, reason);
             if both {
@@ -460,7 +462,8 @@ impl Seat<'_> {
                     _ => None,
                 })
             }) {
-                if rows(&self.view["actions"])
+                if self
+                    .menu()
                     .iter()
                     .any(|a| a["card"] == slot && a["kind"] == "ability")
                 {
@@ -469,7 +472,7 @@ impl Seat<'_> {
                 let Some(p) = self.game.rig.iter().find(|p| self.game.handle(p) == slot) else {
                     return;
                 };
-                let (terms, n) = self.game.combined_pump_offer(p, fixed);
+                let (terms, n) = view::combined_pump_offer(self.game, p, fixed);
                 let reason = if self.phase != "encounter-ice" {
                     msg("Only while encountering ice.")
                 } else if let Some(ice) = self.encountered_ice()
@@ -508,7 +511,7 @@ impl Seat<'_> {
             }
             return;
         }
-        let menu = rows(&self.view["actions"]);
+        let menu = self.menu();
         if menu
             .iter()
             .any(|a| a["card"] == slot && a["dynamic"] == "pump")
@@ -516,7 +519,8 @@ impl Seat<'_> {
             return;
         }
         // "movement" also covers the separate decision to jack out.
-        let closed = matches!(self.phase, "choice" | "action" | "access")
+        let closed = (matches!(self.phase, "choice" | "action" | "access")
+            && self.paid_window().is_none())
             || self.phase == "movement" && menu.iter().any(|a| a["kind"] == "jack-out");
         let counter = b.pump.counter().map(|kind| {
             let key = if kind == "power" {

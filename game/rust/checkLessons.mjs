@@ -57,7 +57,7 @@ function plan(keep, view) {
 
 test('native scripted lessons match the TypeScript course', { timeout: 90000 }, async t => {
   const db = await testDB(t)
-  const server = await localServer(t, { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
+  const server = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
   for (const exercise of course) await t.test(exercise.key, async () => {
     const { key, side } = exercise
     const lesson = lessons[key]
@@ -114,7 +114,7 @@ test('native scripted lessons match the TypeScript course', { timeout: 90000 }, 
 
 test('campaign journal selects the trusted seat, decks and goal on each path', { timeout: 90000 }, async t => {
   const db = await testDB(t)
-  const server = await localServer(t, { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
+  const server = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
   let player
   t.after(() => player?.ws.close())
   for (const [i, item] of campaign().entries()) await t.test(item.chapter + ' ' + item.corp + ' vs ' + item.runner, async () => {

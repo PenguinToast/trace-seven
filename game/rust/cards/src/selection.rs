@@ -3,6 +3,18 @@ use crate::{CorpEffect, Effect};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
+/// A private deck filter. The chosen prints annotate the two completed
+/// stages even after their physical copies change zones and handles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Sift {
+    Trash,
+    Recover(trace7_catalog::PrintId),
+    Arrange {
+        trashed: trace7_catalog::PrintId,
+        added: trace7_catalog::PrintId,
+    },
+}
+
 /// Public facts about an installed card for a Runner target selection.
 pub struct BoardCard {
     pub print: Option<trace7_catalog::PrintId>,
@@ -86,6 +98,8 @@ pub struct ProgramHost {
     pub slots: usize,
     pub capacity: i16,
     pub capacity_per_copy: bool,
+    pub distinct: bool,
+    pub hand_bonus: Option<(&'static [&'static str], i16)>,
     pub discount: i16,
     pub waive_memory: bool,
     pub protected_virus: i16,
@@ -100,6 +114,8 @@ impl ProgramHost {
         slots: usize::MAX,
         capacity: i16::MAX,
         capacity_per_copy: false,
+        distinct: false,
+        hand_bonus: None,
         discount: 0,
         waive_memory: false,
         protected_virus: 0,
@@ -229,14 +245,43 @@ pub enum RunBoost {
     TurnStrength(i16),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ResourceSubtype {
+    Connection,
+    Virtual,
+}
+
+impl ResourceSubtype {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Connection => "connection",
+            Self::Virtual => "virtual",
+        }
+    }
+}
+
 /// What a stack search may find, and where the selected card goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StackChoice {
+    Equipment(i16),
+    RunProgram,
+    Resource(ResourceSubtype),
     Program {
         virus: bool,
         discount: i16,
     },
     TemporaryProgram(i16),
+    InstallMatching {
+        discount: i16,
+        attach: bool,
+    },
+    PlayMatching,
+    /// Inspect the top cards in order, install one, trash those left in place.
+    InstallFromTop {
+        count: u8,
+        discount: i16,
+    },
+    AnyProgram(i16),
     /// Take any card without revealing it.
     Take,
     Hardware,
@@ -251,7 +296,15 @@ impl StackChoice {
     pub fn installs(self) -> bool {
         matches!(
             self,
-            Self::Program { .. } | Self::Install | Self::InstallCopy(_) | Self::TemporaryProgram(_)
+            Self::Equipment(_)
+                | Self::RunProgram
+                | Self::Program { .. }
+                | Self::Install
+                | Self::InstallCopy(_)
+                | Self::TemporaryProgram(_)
+                | Self::InstallMatching { .. }
+                | Self::InstallFromTop { .. }
+                | Self::AnyProgram(_)
         )
     }
 }
@@ -268,31 +321,53 @@ pub enum GripInstall {
     Hardware,
     Icebreaker,
     Equipment,
+    OptionalEquipment,
     Any,
-    /// An unrestricted discounted install was optional before card pool 6.
-    Discounted,
     ProgramsDuringRun,
     ProgramsOnPower,
+    UpTo(u8),
     ProgramsUpTo(u8),
+    HardwareOrResourcesUpTo(u8),
     PrintedCostAtMost(i16),
     Programs,
 }
 
 impl GripInstall {
-    pub fn optional(self, pool_version: u8) -> bool {
+    pub fn next_install(self) -> Option<Self> {
+        match self {
+            Self::UpTo(n) if n > 1 => Some(Self::UpTo(n - 1)),
+            Self::ProgramsUpTo(n) if n > 1 => Some(Self::ProgramsUpTo(n - 1)),
+            Self::HardwareOrResourcesUpTo(n) if n > 1 => Some(Self::HardwareOrResourcesUpTo(n - 1)),
+            _ => None,
+        }
+    }
+
+    pub fn optional(self) -> bool {
         matches!(
             self,
             Self::JustFound(_)
+                | Self::OptionalEquipment
                 | Self::RevealedTop(_)
                 | Self::Hardware
+                | Self::UpTo(_)
                 | Self::ProgramsUpTo(_)
+                | Self::HardwareOrResourcesUpTo(_)
                 | Self::Icebreaker
                 | Self::Connection
                 | Self::SameType(_)
                 | Self::Copy(_)
-        ) || (matches!(self, Self::Equipment | Self::Discounted) && pool_version < 6)
+        )
     }
 }
+
+/// Unrestricted type declarations use the same order for both players.
+/// Instructions with a different printed sequence supply their own slice.
+pub const CARD_TYPES: &[trace7_catalog::Kind] = {
+    use trace7_catalog::Kind::*;
+    &[
+        Event, Hardware, Program, Resource, Agenda, Asset, Ice, Operation, Upgrade, Identity,
+    ]
+};
 
 /// Type declarations are menu indexes. Only after a declaration does
 /// the effect bind actual copies from the grip, HQ, or the installed rig.
@@ -300,6 +375,7 @@ impl GripInstall {
 pub enum Inspection {
     /// Choose one kind, then reveal the grip to both players.
     Name(GripMatch),
+    TrashNamed(trace7_catalog::Kind),
     AdvanceThenName {
         amount: u8,
         next: GripMatch,
@@ -326,6 +402,7 @@ pub enum Inspection {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GripMatch {
+    InspectToTrash,
     Shuffle(u8),
     BuyAdvancements,
     Gain(i16),
@@ -364,12 +441,23 @@ pub enum Passing {
     MillForFired,
     TrashRd(u16),
     FollowCopy,
+    /// Pay by trashing the source, then approach ice in the same position
+    /// on a central server. The physical target survives intervening triggers.
+    TrashToReapproach,
+    Reapproach,
     RezOrReturn,
 }
 
 /// Rules attached to the source of a successful run, resolved before breach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Instead {
+    Execute(RunInstruction),
+    PayForTagAccess,
+    PlaceHqSample(u8),
+    PlaceHq {
+        previous: Option<(u32, bool)>,
+        card: Option<u32>,
+    },
     Transfer {
         limit: u8,
         multiplier: u8,
@@ -383,6 +471,10 @@ pub enum Instead {
     RevealHq,
     TrashTopRd(u8),
     HeapProgram,
+    InstallFromStack {
+        discount_per_ice: i16,
+        tags: u8,
+    },
     OrderRd(u8),
     RevealAndTrash {
         count: u8,
@@ -407,12 +499,15 @@ pub enum TagOffer {
     PayToRemove,
     /// Spend ability credits per incoming tag avoided.
     PayToAvoid(i16),
+    TrashToAvoid(u8),
     Remove(u8),
     Amount(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VirusGrant {
+    /// Add one to any installed card after paying the source's trash cost.
+    Installed,
     /// Add a counter to a virus program, with the option to decline.
     Program,
     /// Move one from this card to a virus program, with the option to decline.
@@ -438,6 +533,20 @@ impl DoubleFor {
 pub enum RunnerPile {
     StoreFacedown(u8),
     StoreNonProgram,
+    HostEquipment,
+    HostFromStack,
+    RetrieveHosted(u32),
+    ForfeitForPoints(i16),
+    CounterForfeit(i16),
+    ReturnHostedHq {
+        host: u32,
+        count: u8,
+    },
+    CorpDerez,
+    CorpRez,
+    ReturnInstalled(u32),
+    InstallProgramFree(u32),
+    HostPrograms,
     StartProject,
     AdvanceProject(u32),
     TrashToInstall,
@@ -452,6 +561,11 @@ pub enum RunnerPile {
     ExtraEvent,
     RecoverFaction,
     SwapStolen(u32),
+    TrashEquipmentForDraw {
+        cards: u8,
+        credits: i16,
+    },
+    TrashOtherForAccess(u8),
     TrashHardwareToStore(i16),
     PlayHeld,
     ShuffleHeld(u8),
@@ -469,6 +583,12 @@ pub enum RunnerPile {
         count: u8,
         bottom: bool,
     },
+    TrashPrefix(u8),
+    SwapUnrezzedIce,
+    HostOnResource,
+    ScrapEquipment,
+    AgendaOrPeek(u8),
+    RevealSubtype(ResourceSubtype),
     OfferHeapPair,
     RemoveFromPair([u32; 2]),
     /// Optionally put one of the top N cards on the bottom.
@@ -476,8 +596,23 @@ pub enum RunnerPile {
     RecoverOne,
     BottomProgram,
     RecycleDifferent(u8),
+    RecycleTrash(u16),
+    ChallengeIce {
+        site: usize,
+        bonus: u8,
+    },
+    ReserveInstall {
+        host: u32,
+        keep: u8,
+    },
+    ReserveProgram(u32),
+    ReserveRecycle {
+        host: u32,
+        keep: u8,
+    },
     Recycle(u8),
     RunToll(u8),
+    TrashBeforeRun(u8),
     TrashGrip(u8),
     TrashOne,
     TrashToWeakenIce(i16),
@@ -489,11 +624,14 @@ pub enum RunnerPile {
     DerezIce,
     DerezMany(u8),
     TrashNewIce,
+    TrashArchivedCopy,
+    TrashCorp(u8),
     TrashPassedIce,
     VirusOnEmpty(i16),
     VirusOnCorp,
     BottomAndDraw,
     TrashAsCost(u8),
+    TrashConnection,
     VirusOnGains(i16),
     AddPrimarySubtypes,
     AccessRoot,
@@ -512,6 +650,7 @@ pub enum RunnerPile {
     },
     Expose,
     ExposeRoot,
+    ExposeIce,
     PredictExposure {
         kind: trace7_catalog::Kind,
         reward: i16,
@@ -595,6 +734,7 @@ pub enum Destination {
     OfferPenalty(Penalty),
     RevealAndTrash,
     Grip,
+    ShuffleIntoStack,
     Stack,
     StackBottom,
     Removed,
@@ -604,6 +744,7 @@ pub enum Destination {
 /// consequence, without returning the target selection to the Corp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Penalty {
+    AccessOrLosePoint,
     TrashOrMeat(u8),
     TagsOrStack(u8),
 }
@@ -707,20 +848,20 @@ impl Site {
             Self::Remote(n) => format!("remote{n}").into(),
         }
     }
+
+    pub fn from_id(server: &str) -> Option<Self> {
+        match server {
+            "hq" => Some(Self::Hq),
+            "rd" => Some(Self::Rd),
+            "archives" => Some(Self::Archives),
+            id => id.strip_prefix("remote")?.parse().ok().map(Self::Remote),
+        }
+    }
 }
 
 impl FollowUp {
     pub fn bind(&self, server: &str, ice: bool, position: usize) -> Result<Effect, &'static str> {
-        let site = match server {
-            "hq" => Site::Hq,
-            "rd" => Site::Rd,
-            "archives" => Site::Archives,
-            id => id
-                .strip_prefix("remote")
-                .and_then(|s| s.parse().ok())
-                .map(Site::Remote)
-                .ok_or("Unknown swap server")?,
-        };
+        let site = Site::from_id(server).ok_or("Unknown swap server")?;
         Ok((self.effect)(Slot {
             site,
             ice,
@@ -741,16 +882,59 @@ pub enum Selection {
     SearchToHq,
     ReturnForInstall,
     ReturnInstalled,
+    PreserveAdvancement {
+        counters: i16,
+        target: Option<u32>,
+    },
+    PreventNetForCredits(i16),
+    ReplaceNetWithCore(i16),
+    SwapRoot(Option<u32>),
+    OfferRootSwap,
+    OfferExit {
+        purpose: bool,
+    },
+    SwapOnAccess,
+    AccessReplacement(u32),
+    ReplaceOnApproach,
+    ForfeitForRez {
+        count: u8,
+        per_point: i16,
+    },
+    DiscountedIce {
+        left: u8,
+        discount: i16,
+    },
+    /// Unrezzed interrupts offer a normal rez before the optional prevention.
+    InterruptRez,
+    ExposureCost(i16),
+    ProtectBreak,
+    WakeIce(i16),
+    EncounterHosted(u32),
+    ArchiveOperation,
+    PaidTransaction,
+    AwardAdvancement {
+        total: u8,
+        remaining: u8,
+    },
+    Alliance,
+    GrantedPlay,
+    ProtectCopies(u8),
     TrashProgramToExit,
     DestroyServer,
     TraceDestroyed(i16),
     ChooseFiringIce,
+    RezToFire,
+    CopyRunnerScored,
+    OfferRun(Option<crate::Central>),
+    OptionalFireIce,
     RevealArchivedIce,
     FireIce,
     FireAndTrash(u32),
     ConfirmFire {
         ice: u32,
+        /// Original number for the confirmation, never used to address the effect.
         row: u16,
+        instruction: crate::ice::Template,
     },
     PeekForSwap(u8),
     SwapWithRd {
@@ -840,6 +1024,7 @@ pub enum Selection {
     TrashFromHq,
     TrashOrReveal,
     TrashRunnerUpTo(i16),
+    TrashInstalledRunner,
     TrashEquipment(i16),
     /// Commit both targets together, including when the first type is absent.
     TrashKinds {
@@ -872,4 +1057,49 @@ pub struct EventSupply {
     pub prompt: &'static str,
     pub count: u8,
     pub viruses: i16,
+}
+
+/// The one-shot choices of an event that initiated a run. A deferred cost
+/// stores the physical target, not a menu index or callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RunInstruction {
+    DerezProtector,
+    RestoreIce,
+    RemoveToRun,
+    SourceTag(u8),
+    AllModesAtThreat(u8),
+    InstallFacedown(u8),
+    MatchRigCosts(u8),
+    HostOnCorpScore,
+    DivideHand,
+    ChoosePile,
+    ChargeFirstUnrezzed(i16),
+    DerezUpTo(i16),
+    SecretBid,
+    Guess(i16),
+    ChooseBypass,
+    ActivateInHeap,
+    TrashAccess(u32),
+    TrashUnlessProtected(u32),
+    Protect { target: u32, cost: i16 },
+    RemovePrint(u32),
+    TrashDefenses,
+    TurnRigFacedown,
+    TrashMatchingIce(u32),
+    OfferPassedIce(u32),
+    PayWithRig { target: u32, count: usize },
+    TrashPassedIce(u32),
+    RecoverInstead,
+    RecoverCount(usize),
+    PickFromHeap(usize),
+}
+
+/// Choices made while a specific effect is pending on the resolution stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Interrupt {
+    RemoveToContinue,
+    TrashToReduce,
+    TrashForTrace,
+    PreventThreat,
+    ChooseThreat,
 }

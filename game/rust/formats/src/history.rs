@@ -1,30 +1,15 @@
 //! Published editions pin a pool and a compatible list independently.
 //! Never replace their set membership with the latest printing index.
-use crate::{CATALOG, Card};
-use serde::Deserialize;
+use crate::{
+    CATALOG, Card,
+    data::{Historical, List, Publication},
+};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, OnceLock},
+    sync::LazyLock,
 };
 
 type Designs<'a> = HashSet<&'a str>;
-type Costs<'a> = HashMap<&'a str, u32>;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct List<'a> {
-    id: &'a str,
-    family: &'a str,
-    banned: Designs<'a>,
-    banned_subtypes: Designs<'a>,
-    restricted: Designs<'a>,
-    points: Costs<'a>,
-    penalty: Costs<'a>,
-    universal: Costs<'a>,
-    copy_limits: Costs<'a>,
-    point_limit: Option<u32>,
-    pub max_big_agendas: Option<u32>,
-}
 
 #[derive(Default)]
 pub(super) struct Charges {
@@ -73,30 +58,6 @@ impl Charges {
     }
 }
 
-#[derive(Deserialize)]
-struct Pool<'a> {
-    id: &'a str,
-    family: &'a str,
-    list: &'a str,
-    sets: Vec<&'a str>,
-    lists: Vec<&'a str>,
-    #[serde(skip)]
-    current: OnceLock<String>,
-    #[serde(skip)]
-    members: OnceLock<Designs<'a>>,
-}
-
-#[derive(Deserialize)]
-struct Publication<'a> {
-    #[serde(borrow)]
-    sets: HashMap<&'a str, Vec<&'a str>>,
-    pools: Vec<Pool<'a>>,
-    #[serde(default)]
-    lists: Vec<List<'a>>,
-    #[serde(default)]
-    base: HashMap<&'a str, &'a str>,
-}
-
 struct History {
     cards: HashMap<&'static str, Card<'static>>,
     unlimited: Designs<'static>,
@@ -105,20 +66,14 @@ struct History {
 }
 
 static HISTORY: LazyLock<History> = LazyLock::new(|| {
-    let original = serde_json::from_slice(include_bytes!("../../../data/formatHistory.json"))
-        .expect("edition catalog");
-    let reboot = serde_json::from_slice(include_bytes!("../../../data/rebootPools.json"))
-        .expect("reboot pools");
-    let source: Vec<Card> =
-        serde_json::from_slice(include_bytes!("../../../data/historicalCards.json"))
-            .expect("historical cards");
-    let enabled: Designs =
-        serde_json::from_slice(include_bytes!("../../../data/historicalRules.json"))
-            .expect("executable designs");
-    let rebalanced: Vec<Card> =
-        serde_json::from_slice(include_bytes!("../../../data/rebootCards.json"))
-            .expect("reboot cards");
-    let mut cards = HashMap::with_capacity(enabled.len() + rebalanced.len());
+    let Historical {
+        cards: source,
+        reboot_cards,
+        original,
+        reboot,
+    } = postcard::from_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/history.bin")))
+        .expect("compiled edition catalog");
+    let mut cards = HashMap::with_capacity(source.len() + reboot_cards.len());
     let mut unlimited: Designs = CATALOG
         .cards
         .values()
@@ -126,9 +81,6 @@ static HISTORY: LazyLock<History> = LazyLock::new(|| {
         .map(|p| p.id)
         .collect();
     for card in source {
-        if !enabled.contains(card.id) {
-            continue;
-        }
         if !matches!(
             card.set,
             "terminal_directive_campaign" | "draft" | "napd_multiplayer"
@@ -137,7 +89,7 @@ static HISTORY: LazyLock<History> = LazyLock::new(|| {
         }
         cards.insert(card.id, card);
     }
-    cards.extend(rebalanced.into_iter().map(|p| (p.id, p)));
+    cards.extend(reboot_cards.into_iter().map(|p| (p.id, p)));
     History {
         cards,
         unlimited,

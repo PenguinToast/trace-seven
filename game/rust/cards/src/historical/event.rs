@@ -1,8 +1,58 @@
 use crate::behavior::{
     Branch, Choice, Count, Damage, Decision, Label as Answer, Price, Prompt, when,
 };
+use crate::selection::RunInstruction as Instruction;
 use crate::selection::{GripInstall, Instead, RunnerPile, ToGrip};
 use crate::shared::prelude::*;
+
+pub(crate) const fn discounted_stack_run(discount_per_ice: i16) -> Definition {
+    Definition {
+        play: &[Effect::StartRun(Run {
+            target: Target::Rd,
+            ..Run::ANY
+        })],
+        run_notes: crate::RunNotes {
+            instead: Some(Instead::InstallFromStack {
+                discount_per_ice,
+                tags: 1,
+            }),
+            ..crate::RunNotes::STANDARD
+        },
+        ..Definition::EMPTY
+    }
+}
+
+const fn rez_amount(
+    preferred: fn(crate::orders::Budget, &mut dyn Iterator<Item = crate::orders::Scored>) -> i16,
+    quote: fn(crate::orders::Budget, i16) -> crate::orders::Quote,
+) -> crate::orders::Amount {
+    crate::orders::Amount {
+        play_cost: true,
+        confirm_zero: false,
+        numeric: true,
+        purpose: "",
+        prompt: |_| Some(crate::ability::Text::Key("Rez cost")),
+        limit: |b| b.runner_funds.saturating_sub(b.event_adjustment).max(0),
+        preferred,
+        quote,
+    }
+}
+
+fn recommend(b: crate::orders::Budget, goal: i16, fallback: i16) -> i16 {
+    let max = b.runner_funds.saturating_sub(b.event_adjustment).max(0);
+    (if goal <= max { goal } else { fallback })
+        .max(b.additional - b.event_adjustment)
+        .min(max)
+}
+
+fn rez_price(b: crate::orders::Budget, n: i16, then: Instruction) -> crate::orders::Quote {
+    crate::orders::Quote {
+        label: None,
+        pay: Some((n + b.event_adjustment).max(0)),
+        remove_tags: 0,
+        then: smallvec::smallvec![Effect::RunInstruction(then)],
+    }
+}
 
 const fn trash_first_broken(class: Class) -> Definition {
     const TRIGGERS: &[crate::Trigger] = &[crate::on_subject(
@@ -20,7 +70,434 @@ const fn trash_first_broken(class: Class) -> Definition {
     }
 }
 
+const TAX: crate::orders::Amount = rez_amount(
+    |b, _| {
+        recommend(
+            b,
+            if b.unrezzed {
+                b.credits.saturating_add(1)
+            } else {
+                0
+            },
+            1,
+        )
+    },
+    |b, n| rez_price(b, n, Instruction::ChargeFirstUnrezzed(n)),
+);
+
+const DEREZ: crate::orders::Amount = rez_amount(
+    |b, _| recommend(b, b.cheapest_rezzed.unwrap_or_default(), 0),
+    |b, n| rez_price(b, n, Instruction::DerezUpTo(n)),
+);
+
+const TWO_DIFFERENT: crate::modes::Menu = {
+    use crate::modes::{Count, Label, Menu, OptionText, Reward};
+    Menu {
+        count: Count::Fixed(2),
+        choices: &[
+            OptionText::new("gain", Reward::Gain(3), Label::Number("Gain {0}₡", 3)),
+            OptionText::new("draw", Reward::Draw(2), Label::Text("Draw 2 cards")),
+            OptionText::new("tag", Reward::RemoveTags(1), Label::Text("Remove 1 tag")),
+            OptionText::new(
+                "run",
+                Reward::Instructions(
+                    crate::modes::Key::ExposeAndRun,
+                    &[
+                        Effect::RunnerPile(RunnerPile::ExposeIce),
+                        Effect::StartRun(Run::ANY),
+                    ],
+                ),
+                Label::Combined("Expose", "Make a run"),
+            ),
+        ],
+    }
+};
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "planned_assault",
+        &Definition {
+            stack_target: Some(|id| {
+                id.card().kind == trace7_catalog::Kind::Event
+                    && id.card().has_subtype("run")
+                    && !id.card().has_subtype("priority")
+            }),
+            play: &[Effect::Runner(RunnerEffect::SearchStack(
+                crate::selection::StackChoice::PlayMatching,
+            ))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "frantic_coding",
+        &Definition {
+            stack_target: Some(|id| id.card().kind == trace7_catalog::Kind::Program),
+            play: &[Effect::Runner(RunnerEffect::SearchStack(
+                crate::selection::StackChoice::InstallFromTop {
+                    count: 10,
+                    discount: 5,
+                },
+            ))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "on_the_lam",
+        &Definition {
+            play: &[Effect::RunnerPile(RunnerPile::HostOnResource)],
+            modifiers: &[Modifier::HostedCondition],
+            reactions: &[Reaction::optional(Event::BeforeTag, |g| {
+                g.incoming_tags() > 0
+            })],
+            triggers: &[on(
+                Event::BeforeTag,
+                Effect::ChooseTags(crate::selection::TagOffer::TrashToAvoid(3)),
+            )],
+            prevention: Some(|_| {
+                Some(crate::prevention::Offer::amount(
+                    3,
+                    crate::prevention::Cost::Trash,
+                ))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reshape",
+        &Definition {
+            play: &[Effect::RunnerPile(RunnerPile::SwapUnrezzedIce)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "emergent_creativity",
+        &Definition {
+            play: &[Effect::RunnerPile(RunnerPile::ScrapEquipment)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "deuces_wild",
+        &Definition {
+            play: &[Effect::Runner(crate::RunnerEffect::ChooseModes)],
+            modes: Some(&TWO_DIFFERENT),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "making_an_entrance",
+        &Definition {
+            requires: &[Condition::FirstAction],
+            play: &[Effect::InspectStackForTrash(6)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "another_day_another_paycheck",
+        &Definition {
+            triggers: &[on(Event::Stolen, Effect::Trace(crate::trace::Bid::ABILITY))],
+            trace: Some(&crate::trace::Trace {
+                failure: &[Effect::GainCombinedScore(Side::Runner)],
+                ..crate::trace::Trace::new(0, Key("No effect"), &[])
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "the_price_of_freedom",
+        &Definition {
+            requires: &[Condition::InstalledSubtype(
+                "connection",
+                "No eligible installed card",
+            )],
+            pay_extra: &[Effect::RunnerPile(RunnerPile::TrashConnection)],
+            play: &[Effect::BlockAdvancementNextTurn],
+            remove_after_play: true,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hacktivist_meeting",
+        &Definition {
+            modifiers: &[Modifier::RandomTrashForRootRez],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "push_your_luck",
+        &Definition {
+            play: &[Effect::Wager(None)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("code_siphon", &discounted_stack_run(3)),
+    (
+        "reboot",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Archives,
+                ..Run::ANY
+            })],
+            run_notes: crate::RunNotes {
+                instead: Some(Instead::Execute(Instruction::InstallFacedown(5))),
+                ..crate::RunNotes::CHOOSE
+            },
+            remove_after_play: true,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "out_of_the_ashes",
+        &Definition {
+            play: &[Effect::StartRun(Run::ANY)],
+            run_notes: crate::RunNotes::CHOOSE,
+            triggers: &[on(
+                Event::StartFromHeap,
+                Effect::RunInstruction(Instruction::RemoveToRun),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "information_sifting",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Hq,
+                ..Run::ANY
+            })],
+            run_notes: crate::RunNotes {
+                instead: Some(Instead::Execute(Instruction::DivideHand)),
+                ..crate::RunNotes::CHOOSE
+            },
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "political_graffiti",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Archives,
+                ..Run::ANY
+            })],
+            run_notes: crate::RunNotes {
+                instead: Some(Instead::Execute(Instruction::HostOnCorpScore)),
+                ..crate::RunNotes::CHOOSE
+            },
+            modifiers: &[Modifier::HostPoints(-1)],
+            triggers: &[on(Event::Purged, Effect::TrashSelf)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bribery",
+        &Definition {
+            amount: Some(&TAX),
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run::ANY)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "brute_force_hack",
+        &Definition {
+            amount: Some(&DEREZ),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rigged_results",
+        &Definition {
+            play: &[Effect::RunInstruction(Instruction::SecretBid)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "by_any_means",
+        &Definition {
+            requires: &[Condition::FirstAction],
+            play: &[Effect::RunInstruction(Instruction::ActivateInHeap)],
+            triggers: &[
+                crate::on_subject(Event::AccessFromHeap, |uid| {
+                    Effect::RunInstruction(Instruction::TrashAccess(uid))
+                }),
+                on(Event::AccessFromHeap, Effect::Damage(Damage::Meat, 1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "credit_crash",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run::ANY)],
+            triggers: &[crate::on_subject(Event::OwnFirstNonAgenda, |uid| {
+                Effect::RunInstruction(Instruction::TrashUnlessProtected(uid))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "watch_the_world_burn",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                target: Target::Remote,
+                ..Run::ANY
+            })],
+            triggers: &[crate::on_subject(Event::OwnFirstRemoteNonAgenda, |uid| {
+                Effect::RunInstruction(Instruction::RemovePrint(uid))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "apocalypse",
+        &Definition {
+            requires: &[Condition::AllCentrals],
+            play: &[
+                Effect::RunInstruction(Instruction::TrashDefenses),
+                Effect::RunInstruction(Instruction::TurnRigFacedown),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "immolation_script",
+        &Definition {
+            decline_archives: true,
+            play: &[Effect::StartRun(Run {
+                target: Target::Archives,
+                ..Run::ANY
+            })],
+            triggers: &[crate::on_subject(Event::BeforeArchivesAccess, |target| {
+                Effect::RunInstruction(Instruction::TrashMatchingIce(target))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "prey",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run::ANY)],
+            triggers: &[crate::on_subject(Event::OwnPassInReach, |target| {
+                Effect::RunInstruction(Instruction::OfferPassedIce(target))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rip_deal",
+        &Definition {
+            remove_after_play: true,
+            play: &[Effect::StartRun(Run {
+                target: Target::Hq,
+                ..Run::ANY
+            })],
+            triggers: &[on(
+                Event::OwnHqAccessCount,
+                Effect::RunInstruction(Instruction::RecoverInstead),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "compile",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run::ANY)],
+            triggers: &[
+                on(
+                    Event::OwnFirstEncounter,
+                    Effect::Runner(RunnerEffect::SearchTemporaryProgram),
+                ),
+                on(
+                    Event::OwnRunEnded,
+                    Effect::Runner(RunnerEffect::ReturnRunProgram),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cyber_threat",
+        &Definition {
+            requires: &[Condition::FirstAction],
+            play: &[Effect::Corp(CorpEffect::ChooseRunToDeny)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "test_run",
+        &Definition {
+            play: &[Effect::Runner(RunnerEffect::SearchTemporaryProgram)],
+            triggers: &[on(
+                Event::DelayedTurnEnd,
+                Effect::Runner(RunnerEffect::ReturnProgramToStack),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dianas_hunt",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run::ANY)],
+            triggers: &[
+                on(
+                    Event::OwnEncounter,
+                    Effect::Runner(RunnerEffect::OfferGripUntilRunEnd),
+                ),
+                on(
+                    Event::OwnRunEnded,
+                    Effect::Runner(RunnerEffect::TrashTemporaryPrograms),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cold_read",
+        &Definition {
+            run_notes: crate::RunNotes {
+                deferred_target: true,
+                ..crate::RunNotes::CHOOSE
+            },
+            play: &[
+                Effect::Load(4),
+                Effect::StartRun(Run {
+                    credits: 4,
+                    ..Run::ANY
+                }),
+            ],
+            modifiers: &[Modifier::TrackProgramUse],
+            triggers: &[on(
+                Event::OwnRunEnded,
+                Effect::Runner(RunnerEffect::TrashUsedProgram),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "marathon",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                target: Target::Remote,
+                ..Run::ANY
+            })],
+            triggers: &[when(Event::OwnRunEnded, |_| {
+                Decision::Apply(|g| {
+                    if g.block_attacked_server()? {
+                        g.gain_clicks(Side::Runner, 1)?;
+                        g.return_to_hand()?;
+                    }
+                    Ok(())
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "demolition_run",
         &Definition {
@@ -200,13 +677,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             play: &[Effect::TrashHand, Effect::StartRun(Run::ANY)],
             modifiers: &[Modifier::PreventDamageCosts],
-            prevention: Some(|f| {
-                Some(crate::prevention::Offer {
-                    choice: crate::prevention::Choice::Automatic,
-                    cost: crate::prevention::Cost::Free,
-                    limit: f.remaining,
-                })
-            }),
+            prevention: Some(|f| Some(crate::prevention::Offer::automatic(f.remaining))),
             ..Definition::EMPTY
         },
     ),
@@ -457,7 +928,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             play: &[
                 Effect::Runner(RunnerEffect::DiscountInstall {
-                    cards: GripInstall::Discounted,
+                    cards: GripInstall::Any,
                     amount: 8,
                     review_target: false,
                 }),
@@ -1349,6 +1820,26 @@ pub(crate) const CARDS: crate::Definitions = &[
         "quality_time",
         &Definition {
             play: &[Effect::Draw(5)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "rebirth",
+        &Definition {
+            triggers: &[when(Event::Played, |_| Decision::Identity {
+                eligible: |current, next| {
+                    current != next && current.card().faction == next.card().faction
+                },
+                prompt: "Choose an identity",
+                sort: false,
+                then: |g, choice| {
+                    g.remove_from_game()?;
+                    if let Some(id) = choice {
+                        g.switch_identity(id)?;
+                    }
+                    Ok(())
+                },
+            })],
             ..Definition::EMPTY
         },
     ),

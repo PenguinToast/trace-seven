@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use trace7_catalog::PrintId;
 use trace7_heist::loadout::Loadout;
 use trace7_heist::opponent::{Division, Faction, Opponent};
-use trace7_heist::{Contact, Job, Outcome, Route};
+use trace7_heist::{Contact, Job, Outcome, Response, Route};
 
 #[derive(Deserialize)]
 struct Deal {
@@ -45,16 +45,16 @@ fn status(route: &Route, opponent: Opponent, seed: &str, loadout: &Loadout) -> V
     let scouted = deal.setup.heist_intel.as_ref().map(|intel| {
         use trace7_heist::setup::Central;
         attempt.report(intel, &[Central::Hq, Central::Rd]);
-        let once = attempt.brief();
+        let once = json!(attempt);
         attempt.report(intel, &[Central::Hq, Central::Rd]);
-        assert_eq!(
-            once,
-            attempt.brief(),
-            "repeated breaches changed the report"
-        );
+        assert_eq!(once, json!(attempt), "repeated breaches changed the report");
         let mut report = json!({"dossier":attempt.dossier,"scouts":attempt.scouts});
-        if !once["response"].is_null() {
-            report["response"] = once["response"].clone();
+        if let Some(response) = attempt.response {
+            report["response"] = match response {
+                Response::First => 1.into(),
+                Response::Late => "late".into(),
+                Response::Triggered => 2.into(),
+            };
         }
         report
     });

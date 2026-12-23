@@ -72,6 +72,30 @@ async fn private_routes_have_no_canonical_links_or_indexing_and_connect_only_to_
 }
 
 #[tokio::test]
+async fn replacing_the_html_cannot_grant_trust_to_new_inline_content() {
+    let (dir, _) = offline();
+    let root = dir.path();
+    fs::create_dir_all(root.join("public")).unwrap();
+    let injected = "unexpected()";
+    let file = root.join("public/index.html");
+    fs::write(&file, format!("<script>{injected}</script>")).unwrap();
+    let assets = Assets::open(root, "local", None).unwrap();
+    let response = get(&assets, "/", &[]).await;
+    assert_eq!(response.status(), 200);
+    let csp = response.headers()["content-security-policy"]
+        .to_str()
+        .unwrap();
+    let trusted = Browser::load();
+    assert!(csp.contains(&format!("script-src 'self' 'sha256-{}';", trusted.script)));
+    assert!(csp.contains(&format!("style-src 'self' 'sha256-{}';", trusted.style)));
+    assert!(!csp.contains("unsafe-inline"));
+    assert!(!csp.contains(&base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        Sha256::digest(injected.as_bytes()),
+    )));
+}
+
+#[tokio::test]
 async fn stale_module_never_reuses_immutable_cache_even_with_conditional_retry() {
     let (dir, hash) = offline();
     let root = dir.path();

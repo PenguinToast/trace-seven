@@ -4,6 +4,16 @@ use crate::bonuses::{Balance, Bonuses, Recurring, Spend};
 use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
+fn transfer_warning(counters: i16, target: bool) -> Option<&'static str> {
+    if counters == 0 {
+        Some("No advancement counters")
+    } else if !target {
+        Some("No target")
+    } else {
+        None
+    }
+}
+
 const fn earn<const CLICKS: u8, const AMOUNT: u8>() -> Definition {
     Definition {
         ai: const {
@@ -40,6 +50,7 @@ fn may_draw(_: &crate::behavior::Context) -> Decision {
 /// This applies to central cards too, even when never installed or rezzed.
 pub(crate) const fn executive<const POINTS: i16>(modifiers: &'static [Modifier]) -> Definition {
     Definition {
+        ai: const { &[crate::ai::Hint::TrashPoints(POINTS)] },
         modifiers,
         triggers: const {
             &[when(Event::TrashedDuringAccess, |_| {
@@ -89,7 +100,8 @@ pub(crate) const fn department<const ONCE: bool>() -> Definition {
                         ..Offer::new(Key("Add 1 power counter"))
                     },
                 )
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 {
                     let boost = action(
                         Cost::SelectPayment,
@@ -111,7 +123,8 @@ pub(crate) const fn department<const ONCE: bool>() -> Definition {
                     })
                     .mode("boost", 1);
                     if ONCE { boost.once() } else { boost }
-                },
+                }
+                .identified(1),
             ]
         },
         ..Definition::EMPTY
@@ -119,6 +132,133 @@ pub(crate) const fn department<const ONCE: bool>() -> Definition {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "c_i_fund",
+        &Definition {
+            abilities: &[crate::ability::cash_out(
+                Cost::TrashAndPay(2),
+                |p| Effect::Gain(p.credits),
+                |_| Offer {
+                    cost: Some(crate::ability::Text::Join(
+                        &Number("Pay {0}₡", 2),
+                        &Key("Trash this card"),
+                    )),
+                    badge: Badge::Verb(Key("Trash")),
+                    ..Offer::new(crate::ability::Text::Opaque("Take {0}₡", "X"))
+                },
+            )],
+            ..crate::shared::credit_fund()
+        },
+    ),
+    (
+        "zaibatsu_loyalty",
+        &Definition {
+            modifiers: &[Modifier::PreventExposure(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reconstruction_contract",
+        &Definition {
+            triggers: &[when(Event::MeatDamageSuffered, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Place 1 advancement counter")),
+                    yes: Branch::new(Label::Answer, |g| g.advance_source(1)),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            abilities: &[cash_out(
+                Cost::TrashAndAdvance(0),
+                |p| {
+                    selection(Selection::PreserveAdvancement {
+                        counters: p.advancement,
+                        target: None,
+                    })
+                },
+                |_| Offer {
+                    cost: Some(Key("Trash this card")),
+                    badge: Badge::Verb(Key("Advance")),
+                    ..Offer::new(Key("Place advancement counters"))
+                },
+            )
+            .warn_when(|g| transfer_warning(g.advancement(), g.other_advanceable()))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "toshiyuki_sakai",
+        &Definition {
+            advanceable: true,
+            triggers: &[on(
+                Event::AccessedInstalled,
+                selection(Selection::SwapOnAccess),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ibrahim_salem",
+        &Definition {
+            rez_cost: Some(crate::rez::Cost::FORFEIT),
+            triggers: &[on(
+                Event::TurnStarted,
+                Effect::Inspect(crate::selection::Inspection::Name(
+                    crate::selection::GripMatch::InspectToTrash,
+                )),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "quarantine_system",
+        &Definition {
+            abilities: &[action(
+                Cost::SelectPayment,
+                &[selection(Selection::ForfeitForRez {
+                    count: 3,
+                    per_point: 2,
+                })],
+                |_| Offer {
+                    cost: Some(Key("Forfeit an agenda")),
+                    badge: Badge::Verb(Key("Rez")),
+                    ..Offer::new(Key("Rez"))
+                },
+            )
+            .requires(Requirement::ForfeitableAgenda)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mumbad_city_hall",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                reveal: true,
+                ..crate::orders::Install::DEFAULT
+            })),
+            abilities: &[action(
+                Cost::Click(1),
+                &[selection(Selection::Alliance)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Search R&D?")),
+                    ..Offer::new(Key("Search R&D?"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "broadcast_square",
+        &Definition {
+            triggers: &[on(Event::BeforeBadPublicity, Effect::TraceForPrevention)],
+            trace: Some(&crate::trace::Trace::new(
+                3,
+                Key("Prevent"),
+                &[Effect::PreventBadPublicity],
+            )),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "allele_repression",
         &Definition {
@@ -168,19 +308,16 @@ pub(crate) const CARDS: crate::Definitions = &[
         "aggressive_secretary",
         &Definition {
             advanceable: true,
-            triggers: &[when(Event::AccessedInstalled, |g| {
-                if g.advancement == 0 && g.skip_ineffective {
-                    Decision::Done
-                } else {
-                    paid_trigger(Side::Corp, 2, |g| {
-                        g.queue(&[Effect::Corp(CorpEffect::Batch(
-                            crate::orders::Batch::TrashInstalledKind {
-                                kind: trace7_catalog::Kind::Program,
-                                max: g.context().advancement as u16,
-                            },
-                        ))])
-                    })
-                }
+            timing: Timing::ADVANCED_AMBUSH,
+            triggers: &[when(Event::AccessedInstalled, |_| {
+                paid_trigger(Side::Corp, 2, |g| {
+                    g.queue(&[Effect::Corp(CorpEffect::Batch(
+                        crate::orders::Batch::TrashInstalledKind {
+                            kind: trace7_catalog::Kind::Program,
+                            max: g.context().advancement as u16,
+                        },
+                    ))])
+                })
             })],
             ..Definition::EMPTY
         },
@@ -289,7 +426,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(crate::ability::Text::Opaque("Place {0}₡", "X"))
                     },
                 )
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 action(
                     Cost::Click(1),
                     &[order(Orders::TransferCredits(
@@ -303,7 +441,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(crate::ability::Text::Opaque("Take {0}₡", "X"))
                     },
                 )
-                .mode("withdraw", 1),
+                .mode("withdraw", 1)
+                .identified(1),
                 action(
                     Cost::TrashAfterSelection,
                     &[order(Orders::TransferCredits(
@@ -318,7 +457,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(crate::ability::Text::Opaque("Take {0}₡", "X"))
                     },
                 )
-                .mode("cash-out", 2),
+                .mode("cash-out", 2)
+                .identified(2),
             ],
             ..Definition::EMPTY
         },
@@ -769,7 +909,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     cost: Some(Number("Pay {0}₡", 2)),
                     ..Offer::new(Key("Move 1 advancement counter"))
                 },
-            )],
+            )
+            .warn_when(|g| transfer_warning(g.advancement(), g.has_target()))],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Move 1 advancement counter",
                 purpose: "",
@@ -829,7 +970,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     badge: Badge::Verb(Key("Trash")),
                     ..Offer::gain(2)
                 })
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 action(
                     Cost::SelectPayment,
                     &[selection(Selection::SpendAgenda), Effect::Gain(2)],
@@ -840,7 +982,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     },
                 )
                 .requires(Requirement::SpendableAgenda)
-                .mode("spend-counter", 1),
+                .mode("spend-counter", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -952,7 +1095,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &Key("Bottom of R&D"),
                     ))
                 })
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 action(
                     Cost::TrashAndAdvance(0),
                     &[Effect::Resolve(Event::Activated)],
@@ -962,7 +1106,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(Key("Bottom of R&D"))
                     },
                 )
-                .mode("search", 1),
+                .mode("search", 1)
+                .identified(1),
             ],
             triggers: &[when(Event::Activated, |_| {
                 Decision::Choose(Choice {
@@ -1115,7 +1260,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     },
                 )
                 .once()
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 action(
                     Cost::ClickPowerAndTrash(3),
                     &[Effect::GainClicks(4)],
@@ -1128,7 +1274,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(Number("Gain {0} clicks", 4))
                     },
                 )
-                .mode("gain-clicks", 1),
+                .mode("gain-clicks", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -1453,6 +1600,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "psychic_field",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::NetPerGrip,
                 Key("No effect"),
                 crate::ability::Text::Opaque("{0} net damage", "X"),
                 &[],
@@ -1744,14 +1892,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         "ghost_branch",
         &Definition {
             advanceable: true,
-            triggers: &[when(Event::AccessedInstalled, |g| {
-                if g.advancement == 0 && g.skip_ineffective {
-                    Decision::Done
-                } else {
-                    paid_trigger(Side::Corp, 0, |g| {
-                        g.tag(u8::try_from(g.context().advancement).map_err(|_| "Tag limit")?)
-                    })
-                }
+            timing: Timing::ADVANCED_AMBUSH,
+            triggers: &[when(Event::AccessedInstalled, |_| {
+                paid_trigger(Side::Corp, 0, |g| {
+                    g.tag(u8::try_from(g.context().advancement).map_err(|_| "Tag limit")?)
+                })
             })],
             ..Definition::EMPTY
         },
@@ -1759,15 +1904,18 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "project_junebug",
         &Definition {
+            ai: &[crate::ai::Hint::AccessDamage {
+                cost: 1,
+                base: 0,
+                per_advance: 2,
+                installed_only: true,
+            }],
             advanceable: true,
-            triggers: &[when(Event::AccessedInstalled, |g| {
-                if g.advancement == 0 && g.skip_ineffective {
-                    Decision::Done
-                } else {
-                    paid_trigger(Side::Corp, 1, |g| {
-                        g.damage(2 * g.context().advancement, Damage::Net)
-                    })
-                }
+            timing: Timing::ADVANCED_AMBUSH,
+            triggers: &[when(Event::AccessedInstalled, |_| {
+                paid_trigger(Side::Corp, 1, |g| {
+                    g.damage(2 * g.context().advancement, Damage::Net)
+                })
             })],
             ..Definition::EMPTY
         },
@@ -1793,10 +1941,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "snare",
         &Definition {
+            ai: &[crate::ai::Hint::AccessDamage {
+                cost: 4,
+                base: 3,
+                per_advance: 0,
+                installed_only: false,
+            }],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::AccessedOutsideArchives, |_| {
                 paid_trigger(Side::Corp, 4, |g| {
-                    g.queue(&[Effect::Tag(1), Effect::Damage(Damage::Net, 3)])
+                    g.queue(&[Effect::TagThenNet { tags: 1, net: 3 }])
                 })
             })],
             ..Definition::EMPTY
@@ -2054,7 +2208,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     badge: Badge::Verb(Number("Draw {0}", 2)),
                     ..Offer::new(Number("Draw {0} cards", 2))
                 })
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 action(
                     Cost::RemoveSelf,
                     &[Effect::Corp(CorpEffect::Recycle(3))],
@@ -2064,7 +2219,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     },
                 )
                 .mode("shuffle", 1)
-                .keep_pass(PassCoverage::Counters),
+                .keep_pass(PassCoverage::Counters)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -2100,11 +2256,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                 action(Cost::TrashAndAdvance(1), &[Effect::Gain(5)], |_| {
                     Offer::new(Number("Gain {0} credits", 5))
                 })
-                .ordered(0),
+                .ordered(0)
+                .identified(0),
                 action(Cost::TrashAndAdvance(2), &[Effect::Gain(8)], |_| {
                     Offer::new(Number("Gain {0} credits", 8))
                 })
-                .mode("two-counters", 1),
+                .mode("two-counters", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },

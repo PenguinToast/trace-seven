@@ -2,14 +2,21 @@
 //! decision frames, the public revision and the socket's idempotency receipt.
 mod board;
 mod bot;
+mod delivery;
 mod events;
+mod grants;
 pub(super) mod heist;
 mod hints;
 pub(in crate::native) mod import;
 mod language;
+pub(super) mod lifecycle;
+mod rewards;
+mod wire;
+use lifecycle::{DecisionPoint, Deck, FreeRewind, LastRewind, Players, Proposal, Score, Votes};
 mod legacy;
 pub(in crate::native) mod lessons;
 pub(super) mod links;
+pub(super) mod opponent;
 mod pace;
 mod perspective;
 mod plan;
@@ -20,12 +27,15 @@ pub(super) mod profile;
 mod quota;
 mod receipts;
 pub(super) mod retention;
+#[cfg(test)]
+mod selective;
 pub(super) mod spectator;
 mod store;
 mod timeline;
 mod timing;
 mod transcript;
 
+use super::rooms::Seats;
 use super::{Identity, Update, now, signing_key};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -34,12 +44,20 @@ pub(super) use store::lobby;
 use timeline::{Input, Point};
 use timing::Timing;
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Binding, ManualMatch, Side};
+use trace7_live::manual::{Binding, ManualMatch, Pair, Side};
 
 const SIDES: [Side; 2] = [Side::Corp, Side::Runner];
 
 #[cfg(test)]
-fn fixed_game(seed: &str, format: &str) -> ManualMatch {
+fn test_seats() -> Value {
+    json!({
+        "corp":{"owner":"first","name":"First","account":true,"deck":{"format":"boosted"}},
+        "runner":{"owner":"second","name":"Second","account":true,"deck":{"format":"boosted"}}
+    })
+}
+
+#[cfg(test)]
+pub(super) fn fixed_game(seed: &str, format: &str) -> ManualMatch {
     let lists: Value = serde_json::from_str(include_str!("../../../../data/decks.json")).unwrap();
     let decks = SIDES.map(|side| &lists[format!("{format}-{}", side.name())]);
     ManualMatch::from_decks(seed, &serde_json::to_vec(&decks).unwrap()).unwrap()
@@ -74,20 +92,20 @@ fn puzzle_turn(view: &Value, side: &str) -> Result<i64> {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Match {
-    id: String,
+pub(super) struct Match {
+    pub(super) id: String,
     seed: String,
-    title: String,
-    seats: Value,
+    pub(super) title: String,
+    pub(super) seats: Players,
     at: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_active_at: Option<u64>,
-    revision: i32,
-    branch: i32,
+    pub(super) revision: i32,
+    pub(super) branch: i32,
     head: i32,
-    score: Value,
+    score: Score,
     #[serde(skip_serializing_if = "Option::is_none")]
-    winner: Option<Side>,
+    pub(super) winner: Option<Side>,
     #[serde(skip_serializing_if = "Option::is_none")]
     win_condition: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,11 +115,37 @@ struct Match {
     #[serde(skip_serializing_if = "Option::is_none")]
     reopen_expires_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rewind: Option<Value>,
+    rewind: Option<Proposal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rewind_private: Option<DecisionPoint>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    free_rewind: Option<FreeRewind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_rewind: Option<LastRewind>,
+    #[serde(default, skip_serializing_if = "Votes::is_empty")]
+    pub(super) shares: Votes,
+    #[serde(default, skip_serializing_if = "Votes::is_empty")]
+    pub(super) votes: Votes,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) swap_sides: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) granted_view: Option<Side>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    replay_revealed: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) replay_expired: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replay_expires_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pending_timing: Option<Timing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    puzzle_plan: Option<puzzles::Plan>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_action: Option<plan::Intent>,
+    #[serde(default, skip_serializing_if = "rewards::Progress::empty")]
+    reward_progress: rewards::Progress,
     #[serde(flatten)]
-    settings: Map<String, Value>,
+    pub(super) settings: Map<String, Value>,
 }
 
 // Json<&Match> is a SQL parameter. Do not include the seed, owners or
@@ -115,22 +159,41 @@ impl std::fmt::Debug for Match {
 }
 
 impl Match {
-    fn seat(&self, owner: &str) -> Result<Side> {
+    pub(super) fn seat(&self, owner: &str) -> Result<Side> {
+        if owner.is_empty() || owner == "AI" || self.owner(Side::Corp) == self.owner(Side::Runner) {
+            return Err(UNAVAILABLE.into());
+        }
         SIDES
             .into_iter()
-            .find(|s| self.owner(*s) == owner && owner != "AI")
+            .find(|s| self.owner(*s) == owner)
             .ok_or_else(|| UNAVAILABLE.into())
     }
-    fn owner(&self, side: Side) -> &str {
-        self.seats[side.name()]["owner"]
-            .as_str()
-            .unwrap_or_default()
+    pub(super) fn player(&self, owner: &str, account: bool) -> Result<Side> {
+        let side = self.seat(owner)?;
+        // Signup changes the saved seat and removes the guest deadline under
+        // the exclusive account lock. A guest can only resume its solo seat.
+        if self.seats[side].account != account
+            || !account && (!self.option("room").is_null() || self.owner(side.other()) != "AI")
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(side)
     }
-    fn deck(&self, side: Side) -> &Value {
-        &self.seats[side.name()]["deck"]
+    fn granted(&self) -> Option<Side> {
+        let side = self.granted_view?;
+        (self.winner.is_some() && self.shares.has(side) && !self.shares.both()).then_some(side)
     }
-    fn option(&self, key: &str) -> &Value {
+    pub(super) fn owner(&self, side: Side) -> &str {
+        &self.seats[side].owner
+    }
+    pub(super) fn deck(&self, side: Side) -> &Deck {
+        &self.seats[side].deck
+    }
+    pub(super) fn option(&self, key: &str) -> &Value {
         self.settings.get(key).unwrap_or(&Value::Null)
+    }
+    pub(super) fn rewind_pending(&self) -> bool {
+        self.rewind.is_some() && self.reopen_expires_at.is_none_or(|end| end > now())
     }
     fn binding(&self, step: i32) -> Binding<'_> {
         Binding {
@@ -138,7 +201,7 @@ impl Match {
             id: &self.id,
             seed: &self.seed,
             step: step as u32,
-            formats: SIDES.map(|s| self.deck(s)["format"].as_str().unwrap_or_default()),
+            formats: SIDES.map(|s| self.deck(s).format.as_str()),
         }
     }
     fn active(&self, time: u64) -> bool {
@@ -152,14 +215,27 @@ impl Match {
     fn activity(&self) -> u64 {
         self.last_active_at.unwrap_or(self.at)
     }
+    fn track_rewind(&mut self, game: &ManualMatch) {
+        // Reopening is durable even across replica changes. First-finish
+        // metrics must not count a second result on a different branch.
+        if self.winner.is_some() {
+            self.settings.insert("reopened".into(), true.into());
+        }
+        #[cfg(feature = "native-metrics")]
+        super::metrics::game::rewound(self);
+        self.track(game);
+    }
     fn track(&mut self, game: &ManualMatch) {
         let state = game.trusted_game();
         let at = now();
         self.last_active_at = Some(at);
         self.winner = state.winner;
         self.win_condition = state.reason.clone();
-        self.score =
-            json!({"turn":state.turn,"corp":state.corp.points,"runner":state.runner.points});
+        self.score = Score {
+            turn: state.turn,
+            corp: state.corp.points,
+            runner: state.runner.points,
+        };
         self.guest_expires_at = self.guest_expires_at.map(|_| at + 30 * DAY);
         let short = self.option("room").is_null()
             && !self.is_heist()
@@ -171,28 +247,26 @@ impl Match {
             .is_none()
             .then_some(at + if short { 7 } else { 30 } * DAY);
         self.reopen_expires_at = self.winner.map(|_| at + REOPEN);
+        self.replay_expires_at = self.winner.map(|_| at + 90 * DAY);
         if let Some(winner) = self.winner {
-            self.settings
-                .insert("replayExpiresAt".into(), (at + 90 * DAY).into());
             // A solve remains on the owner's record after undo or a loss on
             // a different branch. Only an actual solver win marks a solve.
             if self.option("puzzle").is_string() && self.owner(winner) != "AI" {
                 self.settings.insert("solved".into(), true.into());
                 self.settings.insert("puzzleSolvedAt".into(), at.into());
             }
-        } else {
-            self.settings.remove("replayExpiresAt");
         }
     }
     fn brief(&self, side: Side) -> Value {
-        let expired = self.replay_expired(now());
-        let opponent = &self.seats[side.other().name()];
+        let access = self.replay_access(side, None, now());
+        let expired = access.expired;
+        let opponent = &self.seats[side.other()];
         let mut result = json!({
             "id":self.id,"room":self.option("room"),"title":self.title,"at":self.at,
             "side":side,"revision":self.revision,"branch":self.branch,
-            "identities":{"corp":self.deck(Side::Corp)["identity"],"runner":self.deck(Side::Runner)["identity"]},
-            "deckFormats":{"corp":self.deck(Side::Corp)["format"],"runner":self.deck(Side::Runner)["format"]},
-            "opponent":{"name":opponent["name"],"account":opponent["account"],"share":!expired && self.voted("shares",side.other()),"rematch":!expired && self.voted("votes",side.other())},
+            "identities":{"corp":self.deck(Side::Corp).identity,"runner":self.deck(Side::Runner).identity},
+            "deckFormats":{"corp":self.deck(Side::Corp).format,"runner":self.deck(Side::Runner).format},
+            "opponent":{"name":opponent.name,"account":opponent.account,"share":!expired && self.shares.has(side.other()),"rematch":!expired && self.votes.has(side.other())},
             "level":self.option("level"),"score":self.score,"winner":self.winner,"winCondition":self.win_condition,
             "runId":self.option("runId"),"chapter":self.option("chapter"),"campaign":self.option("campaign"),
             "mission":self.option("mission"),"fullGame":self.option("fullGame"),
@@ -202,11 +276,11 @@ impl Match {
             "guestExpiresAt":self.guest_expires_at,"openExpiresAt":self.open_expires_at,"reopenExpiresAt":self.reopen_expires_at,
             "replayExpired":expired.then_some(true),"totals":self.scorecard(),
             "replayExpiresAt":self.guest_expires_at.filter(|_|self.winner.is_some())
-                .or_else(|| self.option("replayExpiresAt").as_u64()),
-            "shared":!expired && !self.is_heist() && (self.option("room").is_null()||self.both("shares")),
-            "replayRevealed":(!expired).then(||self.option("replayRevealed")),
-            "share":!expired && self.voted("shares",side),"rematch":!expired && self.voted("votes",side),"rematched":self.both("votes"),
-            "swapSides":self.option("swapSides"),"grantedView":(!expired).then(||self.option("grantedView"))
+                .or(self.replay_expires_at),
+            "shared":access.shared,
+            "replayRevealed":(!expired && self.winner.is_some() && self.replay_revealed).then_some(true),
+            "share":!expired && self.shares.has(side),"rematch":!expired && self.votes.has(side),"rematched":self.votes.both(),
+            "swapSides":self.swap_sides,"grantedView":access.granted
         });
         board::omit_nulls(&mut result);
         result
@@ -216,9 +290,16 @@ impl Match {
             && (!self.option("lesson").is_string() || self.option("unguided") == true)
     }
 
-    fn snapshot(&self, game: &ManualMatch, point: &Point, side: Side) -> Value {
-        let mut view = point.views[side as usize].clone();
-        point.timing.expose(side, &mut view);
+    /// Attach controls only to the live player's historical projection. These
+    /// choices are authenticated for the current branch and never persisted.
+    fn interactive_view(
+        &self,
+        game: &ManualMatch,
+        timing: &Timing,
+        side: Side,
+        mut view: Value,
+    ) -> Value {
+        timing.expose(side, &mut view);
         if self.winner.is_none() && self.allow_turn_pass() {
             let turns = game.trusted_game().kept_turns(side);
             if !turns.is_empty() {
@@ -226,28 +307,47 @@ impl Match {
             }
         }
         playback::populate_log(&mut view);
-        if !point.timing.requested() {
+        if !timing.requested() {
             self.expose_clicks(game, side, &mut view);
         }
-        self.expose_responses(game, &point.timing, side, &mut view);
-        point.timing.expose_preparation(self, game, side, &mut view);
+        self.expose_responses(game, timing, side, &mut view);
+        timing.expose_preparation(self, game, side, &mut view);
         if self.winner.is_none() && game.trusted_game().side == side {
             let mut offers = board::menu(self, game, side);
-            if let Some((i, _)) = point.timing.approach_offer(game) {
+            if let Some((i, _)) = timing.approach_offer(game) {
                 offers[i]["passOnApproach"] = true.into();
             }
             if side == Side::Runner
-                && let Some(quote) = plan::archives_quote(self, &offers)
+                && let Some(quote) = plan::archives_quote(self, game)
             {
                 view["archivesQuote"] = quote.into();
             }
-            view["actions"] = Value::Array(offers);
+            if let Some(reason) = timing.pause(game, side) {
+                view["pause"] = trace7_live::manual::view::pause(reason, &mut offers);
+            }
+            trace7_live::manual::view::expose_groups(
+                &mut view,
+                game.trusted_game(),
+                side,
+                game.menu(side),
+            );
+            view["actions"] = timing.player_menu(game, side, &mut offers);
         }
         if self.winner.is_none()
             && let Some(hints) = hints::explain(&view, game.trusted_game())
         {
             view["unavailable"] = hints;
         }
+        view
+    }
+
+    fn snapshot(&self, game: &ManualMatch, point: &Point, side: Side) -> Value {
+        let view = self.interactive_view(
+            game,
+            &point.timing,
+            side,
+            point.views[side as usize].clone(),
+        );
         let puzzle = self.option("puzzle").is_string();
         let through = self.option("puzzleOpeningThrough").as_i64().unwrap_or(0);
         let undo = if puzzle {
@@ -256,31 +356,36 @@ impl Match {
             self.rewind.is_none() && self.can_take_back(point, side)
         };
         let mut result = json!({
-            "brief":self.brief(side),"view":view,"decklist":self.deck(side)["cards"],
+            "brief":self.brief(side),"view":view,"decklist":self.deck(side).cards,
             "step":self.head,"recordedAt":point.at,"undo":undo,
             "lastDecisionBy":point.decision.as_ref().map(|d| d.by), "rewind":self.rewind,
-            "lastRewind":self.option("lastRewind"),"livePointers":self.option("livePointers")
+            "lastRewind":self.last_rewind,"livePointers":self.option("livePointers")
         });
         if side == Side::Runner {
             self.add_heist(&mut result["brief"], game);
         }
+        self.reward_progress
+            .project(&mut result, side, self.winner.is_some());
         if self.option("spectators") == true {
             let names = super::audience::names(|| super::audience::Table::Game(self.id.clone()));
             if !names.is_empty() {
                 result["spectatorNames"] = json!(names);
             }
         }
-        if self.rewind.is_some() && self.option("rewindPrivate")["side"] == side.name() {
-            result["rewind"]["point"] = self.option("rewindPrivate").clone();
+        if self.rewind.is_some()
+            && let Some(private) = &self.rewind_private
+            && private.side == side
+        {
+            result["rewind"]["point"] = json!(private);
         }
         if self.option("openDecklists") == true {
-            result["opponentDecklist"] = self.deck(side.other())["cards"].clone();
+            result["opponentDecklist"] = json!(self.deck(side.other()).cards);
         }
         if self.owner(side.other()) == "AI" {
             let opening = if puzzle {
                 i64::from(self.head) == through
             } else {
-                self.head == 0 || result["view"]["phase"] == "mulligan"
+                self.head == 0 || game.trusted_game().phase_name() == "mulligan"
             };
             if opening
                 && self.option("runId") != "lessons"
@@ -302,8 +407,9 @@ impl Match {
             result["brief"]["totalsPending"] = true.into();
         }
         spectator::player_settings(self, &mut result);
-        self.instructions(&mut result, point, side);
+        self.instructions(&mut result, game, point, side);
         self.chat_lines(&mut result, self.owner(side));
+        wire::live(&mut result["view"]);
         board::omit_nulls(&mut result);
         result
     }
@@ -327,12 +433,12 @@ impl Match {
         if self.option("room").is_null() {
             return Err(UNAVAILABLE.into());
         }
-        if self.both("votes") {
+        if self.votes.both() {
             return Err("Table chat closes when you both agree to a rematch.".into());
         }
         let text = super::rooms::chat_text(&p["text"])?;
         let name = match side {
-            Some(seat) => self.seats[seat.name()]["name"].as_str(),
+            Some(seat) => Some(self.seats[seat].name.as_str()),
             None => sender.user.as_deref(),
         }
         .ok_or(UNAVAILABLE)?;
@@ -375,78 +481,111 @@ impl Match {
     }
 }
 
+pub(super) enum Opening {
+    Registered(Pair),
+    Puzzle,
+    Heist(Box<heist::Opening>),
+}
+
 pub(super) async fn create(
     tx: &Transaction<'_>,
-    seats: &Value,
+    seats: &Seats,
+    decks: Pair,
     title: &str,
     settings: &Value,
     actor: &str,
 ) -> Result<String> {
-    let (m, _, _) = deal(tx, seats, title, settings, None, Some(actor)).await?;
+    let (m, _, _) = deal(
+        tx,
+        seats,
+        title,
+        settings,
+        Opening::Registered(decks),
+        Some(actor),
+    )
+    .await?;
     Ok(m.id)
 }
 
 pub(super) async fn start_solo(
     tx: &Transaction<'_>,
-    seats: &Value,
+    seats: &Seats,
     title: &str,
     settings: &Value,
-    raid: Option<heist::Opening>,
+    opening: Opening,
 ) -> Result<Update> {
-    let (m, game, point) = deal(tx, seats, title, settings, raid, None).await?;
+    let (m, game, point) = deal(tx, seats, title, settings, opening, None).await?;
     Ok(m.publish(&game, &point, json!(m.id), true))
 }
 
 async fn deal(
     tx: &Transaction<'_>,
-    seats: &Value,
+    seats: &Seats,
     title: &str,
     settings: &Value,
-    raid: Option<heist::Opening>,
+    opening: Opening,
     actor: Option<&str>,
 ) -> Result<(Match, ManualMatch, Point)> {
     let guest = settings["room"].is_null()
-        && SIDES.iter().any(|side| {
-            let player = &seats[side.name()];
-            seats[side.other().name()]["owner"] == "AI" && player["account"] == false
+        && seats.iter().any(|(side, player)| {
+            !player.account
+                && seats
+                    .get(&side.other())
+                    .is_some_and(|opponent| opponent.owner == "AI")
         });
     let mut m = Match {
         id: random::<18>()?,
         seed: random::<32>()?,
         title: title.into(),
-        seats: seats.clone(),
+        seats: Players::freeze(seats)?,
         branch: 0,
         revision: 0,
         head: 0,
         at: now(),
         last_active_at: None,
-        score: Value::Null,
+        score: Score::default(),
         winner: None,
         win_condition: None,
         guest_expires_at: guest.then_some(now() + 30 * DAY),
         open_expires_at: None,
         reopen_expires_at: None,
         rewind: None,
+        rewind_private: None,
+        free_rewind: None,
+        last_rewind: None,
+        shares: Votes::default(),
+        votes: Votes::default(),
+        swap_sides: None,
+        granted_view: None,
+        replay_revealed: false,
+        replay_expired: false,
+        replay_expires_at: None,
         pending_timing: None,
+        puzzle_plan: None,
+        next_action: None,
+        reward_progress: Default::default(),
         settings: settings.as_object().ok_or(INVALID)?.clone(),
     };
     m.admit(tx, actor, quota::Admission::New).await?;
-    let mut game = if let Some(opening) = raid {
-        m.open_heist(opening)?
-    } else if m.option("puzzle").is_string() {
-        m.seed = puzzles::seed(&m)?;
-        puzzles::init(&mut m)?;
-        ManualMatch::from_puzzle(m.option("puzzleDefinition"))?
-    } else {
-        let decks = serde_json::to_vec(&SIDES.map(|s| m.deck(s))).map_err(|_| INVALID)?;
-        if !m.option("lesson").is_null() {
-            m.open_lesson(&decks)?
-        } else if let Some(mission) = m.option("mission").as_str()
-            && m.option("fullGame") != true
-        {
-            ManualMatch::from_mission(&m.seed, &decks, mission, None)?
-        } else {
-            ManualMatch::from_decks(&m.seed, &decks)?
+    let mut game = match opening {
+        Opening::Heist(raid) => m.open_heist(*raid)?,
+        Opening::Puzzle => {
+            m.seed = puzzles::seed(&m)?;
+            puzzles::init(&mut m)?;
+            ManualMatch::from_puzzle(m.option("puzzleDefinition"))?
+        }
+        Opening::Registered(decks) if m.option("room").is_string() => {
+            ManualMatch::from_room(&m.seed, decks)?
+        }
+        Opening::Registered(decks) if !m.option("lesson").is_null() => m.open_lesson(decks)?,
+        Opening::Registered(decks) => {
+            if let Some(mission) = m.option("mission").as_str()
+                && m.option("fullGame") != true
+            {
+                ManualMatch::mission(&m.seed, decks, mission, None)?
+            } else {
+                ManualMatch::from_pair(&m.seed, decks)?
+            }
         }
     };
     let mut timing = Timing::initial(tx, &m).await?;
@@ -461,6 +600,8 @@ async fn deal(
         m.prelude(tx, &mut game, &mut point).await?;
         m.persist(tx).await?;
     }
+    #[cfg(feature = "native-metrics")]
+    super::metrics::game::started(&m, &game, m.at);
     Ok((m, game, point))
 }
 
@@ -521,11 +662,8 @@ pub(super) async fn handle(
         }
         return Err(UNAVAILABLE.into());
     };
-    let side = m.seat(&identity.owner)?;
+    let side = m.player(&identity.owner, identity.user.is_some())?;
     if op == "matchTotals" {
-        if identity.user.is_none() && m.owner(side.other()) != "AI" {
-            return Err(UNAVAILABLE.into());
-        }
         if m.winner.is_none() || p["branch"] != m.branch {
             return Err("The replay changed. Open the match again.".into());
         }
@@ -554,7 +692,10 @@ pub(super) async fn handle(
     let (mut game, mut point) = m.position(tx, m.head).await?;
     if op == "watch" {
         m.check_recording()?;
-        return Ok(reply(m.snapshot(&game, &point, side)));
+        return Ok(Update {
+            board: Some(m.delivery(&game, &point, delivery::Audience::Player(side))),
+            ..reply(m.snapshot(&game, &point, side))
+        });
     }
     let mut value = None;
     // Seat snapshots update the players' games immediately. Other lobby
@@ -591,15 +732,16 @@ pub(super) async fn handle(
                     return Err("Undo locked".into());
                 }
                 m.bump()?;
+                FreeRewind::fork(&mut m.free_rewind, side, point.parent, false);
                 point.parent
             };
             (game, point) = m.position(tx, target).await?;
             m.pending_timing = point.timing.after_rewind();
             m.head = target;
-            m.settings.remove("nextAction");
+            m.next_action = None;
             m.rewind_guide(target);
             m.branch += 1;
-            m.track(&game);
+            m.track_rewind(&game);
         }
         "move" => {
             let request = request.ok_or(INVALID)?;
@@ -610,7 +752,7 @@ pub(super) async fn handle(
             m.cancel_click(side, key)?;
             let choice = if key == "concede" {
                 m.rewind = None;
-                m.settings.remove("rewindPrivate");
+                m.rewind_private = None;
                 Input::Concede
             } else if key == "cancel-order" {
                 Input::CancelOrder
@@ -646,10 +788,7 @@ pub(super) async fn handle(
                     m.persist(tx).await?;
                     let mut update = reply(m.revision.into());
                     update.private = true;
-                    update.notifications.push((
-                        identity.owner.clone(),
-                        json!({"snapshot":m.snapshot(&game, &point, side)}),
-                    ));
+                    update.notifications.push(m.notice(&game, &point, side));
                     return Ok(update);
                 }
                 Input::Preference(key)
@@ -668,26 +807,18 @@ pub(super) async fn handle(
                 m.head = target;
                 m.rewind_guide(target);
                 m.branch += 1;
-                m.track(&game);
-                if let Some(last) = m.settings.get_mut("lastRewind") {
-                    last["turn"] = m.score["turn"].clone();
+                m.track_rewind(&game);
+                if let Some(last) = &mut m.last_rewind {
+                    last.turn = Some(m.score.turn);
                 }
             }
         }
-        "opponentNext" | "opponentSteps" if m.owner(side.other()) == "AI" && m.winner.is_none() => {
+        "opponentSteps" if m.owner(side.other()) == "AI" && m.winner.is_none() => {
             value = Some(Value::Null);
-            if op == "opponentSteps" {
-                m.settings.insert(
-                    "opponentSteps".into(),
-                    p["enabled"].as_bool().ok_or(INVALID)?.into(),
-                );
-            } else if p["revision"] != m.revision || !m.bot_turn(&game) || m.paused_from().is_none()
-            {
-                return Err(STALE.into());
-            } else {
-                m.settings.remove("opponentMove");
-                point = m.play_opponent(tx, &mut game, &point).await?;
-            }
+            m.settings.insert(
+                "opponentSteps".into(),
+                p["enabled"].as_bool().ok_or(INVALID)?.into(),
+            );
         }
         "chat" => value = Some(m.chat(identity, Some(side), p)?),
         _ => return Err(INVALID.into()),
@@ -703,50 +834,13 @@ pub(super) async fn handle(
     ))
 }
 
-/// A timer is only a hint. Validate the seat, pace and revision again under
-/// the row lock, then plan and commit exactly one current choice.
-pub(super) async fn opponent(
-    tx: &Transaction<'_>,
-    id: &str,
-    owner: &str,
-    revision: i32,
-) -> Result<Option<Update>> {
-    let Some(mut m) = Match::find(tx, id, owner, true).await? else {
-        return Ok(None);
-    };
-    let side = m.seat(owner)?;
-    if m.revision != revision
-        || m.winner.is_some()
-        || m.option("room").is_string()
-        || m.owner(side.other()) != "AI"
-        || m.paused_from().is_some()
-    {
-        return Ok(None);
-    }
-    let (mut game, prior) = m.position(tx, m.head).await?;
-    if !m.bot_turn(&game) {
-        return Ok(None);
-    }
-    let progress = m.puzzle_progress();
-    let point = m.play_opponent(tx, &mut game, &prior).await?;
-    m.persist(tx).await?;
-    m.save_puzzle_progress(tx, progress).await?;
-    Ok(Some(m.publish(
-        &game,
-        &point,
-        Value::Null,
-        m.winner.is_some(),
-    )))
-}
-
-pub(super) async fn refreshed(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Update> {
-    let m = Match::load(tx, id, owner, false).await?;
-    let (game, point) = m.position(tx, m.head).await?;
-    m.check_recording()?;
-    Ok(m.publish(&game, &point, Value::Null, true))
-}
-
 impl Match {
+    pub(super) async fn refreshed(&self, tx: &Transaction<'_>) -> Result<Update> {
+        let (game, point) = self.position(tx, self.head).await?;
+        self.check_recording()?;
+        Ok(self.publish(&game, &point, Value::Null, true))
+    }
+
     fn publish(
         &self,
         game: &ManualMatch,
@@ -758,10 +852,7 @@ impl Match {
         update.refresh_lobby = refresh_lobby;
         for seat in SIDES {
             if self.owner(seat) != "AI" {
-                update.notifications.push((
-                    self.owner(seat).into(),
-                    json!({"snapshot":self.snapshot(game,point,seat)}),
-                ));
+                update.notifications.push(self.notice(game, point, seat));
             }
         }
         update
@@ -804,13 +895,5 @@ impl Match {
             quota::recording(self.revision, reserve)?;
         }
         Ok(())
-    }
-    fn voted(&self, field: &str, side: Side) -> bool {
-        self.option(field)
-            .as_array()
-            .is_some_and(|votes| votes.iter().any(|v| v == side.name()))
-    }
-    fn both(&self, field: &str) -> bool {
-        SIDES.into_iter().all(|s| self.voted(field, s))
     }
 }

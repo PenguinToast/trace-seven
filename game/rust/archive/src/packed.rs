@@ -5,64 +5,6 @@ use crate::{
 };
 use std::rc::Rc;
 
-fn header(out: &mut Vec<u8>, kind: u8, n: u64) {
-    match n {
-        0..=23 => out.push(kind | n as u8),
-        24..=255 => out.extend_from_slice(&[kind | 24, n as u8]),
-        256..=65535 => {
-            out.push(kind | 25);
-            out.extend_from_slice(&(n as u16).to_be_bytes());
-        }
-        65536..=0xffff_ffff => {
-            out.push(kind | 26);
-            out.extend_from_slice(&(n as u32).to_be_bytes());
-        }
-        _ => {
-            out.push(kind | 27);
-            out.extend_from_slice(&n.to_be_bytes());
-        }
-    }
-}
-
-/// Write an unescaped UTF-8 map key, using its dictionary index if known.
-pub fn key(out: &mut Vec<u8>, key: &[u8]) {
-    if let Some(i) = wire::index(key) {
-        header(out, 0, i);
-    } else {
-        header(out, 0x60, key.len() as u64);
-        out.extend_from_slice(key);
-    }
-}
-
-pub fn text(out: &mut Vec<u8>, text: &str) {
-    header(out, 0x60, text.len() as u64);
-    out.extend_from_slice(text.as_bytes());
-}
-
-pub fn integer(out: &mut Vec<u8>, n: i64) {
-    if !(-MAX_SAFE..=MAX_SAFE).contains(&n) {
-        // Node's JSON visitor represents larger numbers as JS doubles.
-        float(out, n as f64);
-    } else if n < 0 {
-        header(out, 0x20, !n as u64);
-    } else {
-        header(out, 0, n as u64);
-    }
-}
-
-pub fn float(out: &mut Vec<u8>, x: f64) {
-    out.push(0xfb);
-    out.extend_from_slice(&x.to_be_bytes());
-}
-
-pub fn array(out: &mut Vec<u8>, count: usize) {
-    header(out, 0x80, count as u64);
-}
-
-pub fn map(out: &mut Vec<u8>, count: usize) {
-    header(out, 0xa0, count as u64);
-}
-
 /// Decode exactly one tree. Preserve input field order for recovery; the
 /// existing canonical writer sorts fields independently for verification.
 pub fn decode(data: &[u8]) -> Result<Node, Error> {
@@ -175,6 +117,64 @@ mod tests {
     };
     use std::cell::Cell;
 
+    fn header(out: &mut Vec<u8>, kind: u8, n: u64) {
+        match n {
+            0..=23 => out.push(kind | n as u8),
+            24..=255 => out.extend_from_slice(&[kind | 24, n as u8]),
+            256..=65535 => {
+                out.push(kind | 25);
+                out.extend_from_slice(&(n as u16).to_be_bytes());
+            }
+            65536..=0xffff_ffff => {
+                out.push(kind | 26);
+                out.extend_from_slice(&(n as u32).to_be_bytes());
+            }
+            _ => {
+                out.push(kind | 27);
+                out.extend_from_slice(&n.to_be_bytes());
+            }
+        }
+    }
+
+    /// Write an unescaped UTF-8 map key, using its dictionary index if known.
+    fn key(out: &mut Vec<u8>, key: &[u8]) {
+        if let Some(i) = KEYS.iter().position(|name| name.as_bytes() == key) {
+            header(out, 0, i as u64);
+        } else {
+            header(out, 0x60, key.len() as u64);
+            out.extend_from_slice(key);
+        }
+    }
+
+    fn text(out: &mut Vec<u8>, text: &str) {
+        header(out, 0x60, text.len() as u64);
+        out.extend_from_slice(text.as_bytes());
+    }
+
+    fn integer(out: &mut Vec<u8>, n: i64) {
+        if !(-MAX_SAFE..=MAX_SAFE).contains(&n) {
+            // Node's JSON visitor represents larger numbers as JS doubles.
+            float(out, n as f64);
+        } else if n < 0 {
+            header(out, 0x20, !n as u64);
+        } else {
+            header(out, 0, n as u64);
+        }
+    }
+
+    fn float(out: &mut Vec<u8>, x: f64) {
+        out.push(0xfb);
+        out.extend_from_slice(&x.to_be_bytes());
+    }
+
+    fn array(out: &mut Vec<u8>, count: usize) {
+        header(out, 0x80, count as u64);
+    }
+
+    fn map(out: &mut Vec<u8>, count: usize) {
+        header(out, 0xa0, count as u64);
+    }
+
     #[test]
     fn raw_and_compressed_frames_verify_json_hash_and_reject_trailing_data() {
         use crate::{MatchHistory, digest};
@@ -245,9 +245,14 @@ mod tests {
         let expected: Node = serde_json::from_str(input).unwrap();
         let decoded = decode(&data).unwrap();
         let (mut want, mut got) = (vec![], vec![]);
-        expected.write(&mut want);
-        decoded.write(&mut got);
-        assert_eq!(got, want);
+        let keys = |node: &Node| {
+            node.as_object()
+                .unwrap()
+                .iter()
+                .map(|(k, _)| k.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&decoded), keys(&expected));
         expected.canonical(&mut want, &Cell::new(0));
         decoded.canonical(&mut got, &Cell::new(0));
         assert_eq!(got, want);

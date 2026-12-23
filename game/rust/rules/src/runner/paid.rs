@@ -24,7 +24,7 @@ impl Game {
         (pay::ability(self, source) / unit).clamp(0, i16::from(remaining)) as u8
     }
 
-    pub(crate) fn removable_for_credits(&self, source: Uid) -> u8 {
+    pub fn removable_for_credits(&self, source: Uid) -> u8 {
         let budget = pay::ability(self, source);
         budget.clamp(0, i16::from(self.runner.tags)) as u8
     }
@@ -123,6 +123,8 @@ pub fn paid_abilities(g: &Game, out: &mut Vec<Action>) {
 
 pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let a = ability(g, uid, index).ok_or(INVALID)?;
+    g.record_program_use(uid);
+    g.used_hardware(uid)?;
     resolve_bound(g, uid, index, a)
 }
 

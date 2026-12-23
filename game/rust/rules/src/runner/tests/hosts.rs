@@ -161,7 +161,27 @@ fn one_physical_virus_survives_a_purge_only_on_the_protected_program() {
     g.piece_mut(unprotected).unwrap().virus = 3;
     g.piece_mut(child).unwrap().virus = 3;
     let mut g = restore(&g);
+    g.begin_recording();
     g.purge().unwrap();
+    let purge = g
+        .activity()
+        .events
+        .iter()
+        .find_map(|entry| match &entry.fact {
+            crate::Occurrence::Purged {
+                removed,
+                click_cost: 0,
+            } => Some(removed),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        purge
+            .iter()
+            .map(|(card, n)| (card.uid, *n))
+            .collect::<Vec<_>>(),
+        [(unprotected, 3), (child, 2)]
+    );
     assert_eq!(g.piece(child).unwrap().virus, 1);
     assert_eq!(g.piece(unprotected).unwrap().virus, 0);
     assert!(

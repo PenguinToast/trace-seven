@@ -3,8 +3,8 @@
 mod cues;
 
 use super::{
-    ARCHIVE, INVALID, ManualMatch, Match, Point, Result, Side, Timing, plan::Choice,
-    timeline::Input,
+    ARCHIVE, INVALID, ManualMatch, Match, Point, Result, Side, Timing, board::SignedMenu,
+    plan::Choice, timeline::Input,
 };
 use crate::native::rooms::{course, deck};
 use cues::Step;
@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, OnceLock};
 use tokio_postgres::Transaction;
+use trace7_live::manual::observation::Observation;
 
 const INVALID_LESSON: &str = "No lesson for this setup";
 const INCOMPATIBLE: &str = "This lesson cannot continue with the current rules.";
@@ -37,6 +38,8 @@ struct Lesson {
     steps: Vec<Step>,
     #[serde(skip)]
     verified: OnceLock<bool>,
+    #[serde(skip)]
+    signature: OnceLock<String>,
 }
 #[derive(Deserialize)]
 struct Swap {
@@ -46,8 +49,8 @@ struct Swap {
 
 pub(in crate::native) struct Deal {
     pub title: &'static str,
-    pub player: Value,
-    pub opponent: Value,
+    pub player: deck::Admitted,
+    pub opponent: deck::Admitted,
     pub options: Value,
 }
 
@@ -66,17 +69,17 @@ pub(in crate::native) fn select(p: &Value, side: trace7_command::Side) -> Result
     let script = find(key)
         .filter(|l| l.side.name() == side.name() && (chapter.is_none() || l.chapter == chapter))
         .ok_or(INVALID_LESSON)?;
-    let player = deck::opponent(&json!(script.player), side)?;
-    let mut opponent = deck::opponent(&json!(script.opponent), side.other())?;
+    let player = deck::resolve(&json!(script.player), side)?;
+    let mut opponent = deck::resolve(&json!(script.opponent), side.other())?;
     if let Some(swap) = &script.swap {
-        let counts = &mut opponent["cards"];
+        let counts = &mut opponent.wire["cards"];
         let n = counts[&swap.remove]
             .as_u64()
             .filter(|n| *n > 1)
             .ok_or(INCOMPATIBLE)?;
         counts[&swap.remove] = (n - 1).into();
         counts[&swap.add] = (counts[&swap.add].as_u64().unwrap_or(0) + 1).into();
-        opponent = deck::opponent(&opponent, side.other())?;
+        opponent = deck::resolve(&opponent.wire, side.other())?;
     }
     let mut options = json!({"runId":"lessons","lesson":key});
     if let Some(chapter) = script.chapter {
@@ -103,12 +106,23 @@ fn find(key: &str) -> Option<&'static Lesson> {
 }
 
 impl Lesson {
-    fn game(&self, decks: &[u8]) -> Result<ManualMatch> {
-        match &self.mission {
-            Some(mission) => {
-                ManualMatch::from_mission(&self.seed, decks, mission, self.setup.as_ref())
+    /// Within a pinned exercise each cue has a permanent address, even
+    /// when a later edition inserts the same instruction twice.
+    fn signature(&self) -> &str {
+        self.signature.get_or_init(|| {
+            use sha2::{Digest, Sha256};
+            let mut hasher = Sha256::new();
+            for step in &self.steps {
+                serde_json::to_writer(&mut hasher, &step.contract()).expect("lesson cue");
             }
-            None => ManualMatch::from_decks(&self.seed, decks),
+            format!("{:x}", hasher.finalize())
+        })
+    }
+
+    fn game(&self, decks: trace7_live::manual::Pair) -> Result<ManualMatch> {
+        match &self.mission {
+            Some(mission) => ManualMatch::mission(&self.seed, decks, mission, self.setup.as_ref()),
+            None => ManualMatch::from_pair(&self.seed, decks),
         }
     }
 
@@ -118,42 +132,34 @@ impl Lesson {
         let mut timing = Timing::smart();
         for (n, step) in self.steps.iter().enumerate() {
             let side = step.side(self.side);
-            let v = game.acting_view(side).ok_or_else(|| {
-                format!(
-                    "{} step {} expected {side:?}, got {:?} {}",
-                    self.key,
-                    n + 1,
-                    game.trusted_game().side,
-                    game.trusted_game().phase_name()
-                )
-            })?;
+            let v = game.observation(side)?;
             let i = step.target(&v).ok_or_else(|| {
                 format!(
-                    "{} step {} no selection at {} ({})",
+                    "{} step {} no selection at {} ({:?})",
                     self.key,
                     n + 1,
-                    v["phase"],
-                    v["actions"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|a| format!("{} {}", a["kind"], a["id"]))
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                    v.phase,
+                    v.offers.iter().map(|a| (a.kind, a.id)).collect::<Vec<_>>()
                 )
             })?;
-            let action = &v["actions"][i];
+            let option = game.menu(side).get(i).ok_or(INCOMPATIBLE)?;
             let choice = if step.keep.is_empty() {
                 Choice::from(i)
             } else {
                 let mut keep = step.keep.clone();
-                let count = action["discardCount"].as_u64().ok_or(INCOMPATIBLE)? as usize;
+                let count = game
+                    .trusted_game()
+                    .discard_count(option)
+                    .ok_or(INCOMPATIBLE)?;
                 let mut ids = vec![];
-                for f in v[side.name()]["hand"].as_array().ok_or(INCOMPATIBLE)? {
-                    if let Some(i) = keep.iter().position(|id| f["id"] == *id) {
+                for f in &v.hand {
+                    if let Some(i) = keep
+                        .iter()
+                        .position(|id| f.id.is_some_and(|print| print.name() == id))
+                    {
                         keep.remove(i);
                     } else if ids.len() < count {
-                        ids.push(f["uid"].as_str().ok_or(INCOMPATIBLE)?.to_owned());
+                        ids.push(f.uid.clone());
                     }
                 }
                 if !keep.is_empty() {
@@ -162,7 +168,7 @@ impl Lesson {
                 Choice::with_discards(i, ids)
             };
             timing.configure(&mut game);
-            choice.apply(&mut game, side, action)?;
+            choice.apply(&mut game, side)?;
             timing.settle(&mut game)?;
         }
         let continues = matches!(self.key.as_str(), "corpGame" | "runnerGame" | "runnerTerms");
@@ -188,9 +194,9 @@ impl Guide {
     fn step(&self) -> Option<&'static Step> {
         self.lesson.steps.get(self.pos)
     }
-    fn pick(&self, v: &Value) -> Result<usize> {
+    fn pick(&self, v: &Observation) -> Result<usize> {
         let step = self.step().ok_or(INCOMPATIBLE)?;
-        if v["side"] != step.side(self.lesson.side).name() {
+        if v.side != step.side(self.lesson.side) {
             return Err(INCOMPATIBLE.into());
         }
         step.target(v).ok_or_else(|| INCOMPATIBLE.into())
@@ -198,7 +204,7 @@ impl Guide {
 }
 
 impl Match {
-    pub(super) fn open_lesson(&mut self, decks: &[u8]) -> Result<ManualMatch> {
+    pub(super) fn open_lesson(&mut self, decks: trace7_live::manual::Pair) -> Result<ManualMatch> {
         let script = self
             .option("lesson")
             .as_str()
@@ -218,6 +224,8 @@ impl Match {
             return Err("This lesson is unavailable with the current rules.".into());
         }
         self.seed = script.seed.clone();
+        self.settings
+            .insert("lessonScript".into(), script.signature().into());
         Ok(game)
     }
 
@@ -231,6 +239,7 @@ impl Match {
         let lesson = find(self.option("lesson").as_str()?)?;
         let pos = self.option("lessonSteps").as_array().map_or(0, Vec::len);
         (self.seed == lesson.seed
+            && self.option("lessonScript") == lesson.signature()
             && self.owner(lesson.side.other()) == "AI"
             && (pos < lesson.steps.len() || self.winner.is_some() && lesson.open_hands))
             .then_some(Guide { lesson, pos })
@@ -250,7 +259,7 @@ impl Match {
         }
     }
 
-    pub(super) fn guided_bot(&self, v: &Value) -> Result<Option<usize>> {
+    pub(super) fn guided_bot(&self, v: &Observation) -> Result<Option<usize>> {
         self.guide().map(|guide| guide.pick(v)).transpose()
     }
 
@@ -265,7 +274,7 @@ impl Match {
                 break;
             };
             let side = step.side(guide.lesson.side);
-            let view = game.acting_view(side).ok_or(INCOMPATIBLE)?;
+            let view = game.observation(side)?;
             let i = guide.pick(&view)?;
             *point = self
                 .advance(tx, game, point, side, Input::Move(i.into()))
@@ -284,9 +293,9 @@ impl Match {
             return Ok(Progress::Unchanged);
         };
         let step = guide.step().ok_or(INCOMPATIBLE)?;
-        let v = game.acting_view(side).ok_or(INVALID)?;
+        let v = game.observation(side)?;
         let index = guide.pick(&v)?;
-        let option = &v["actions"][choice.index];
+        let option = v.offers.get(choice.index).ok_or(INVALID)?;
         let allowed = step.accepts(&v, option);
         if choice.index != index && !allowed {
             if side != guide.lesson.side {
@@ -295,24 +304,25 @@ impl Match {
             self.leave_guide();
             return Ok(Progress::Unchanged);
         }
-        if allowed && !option["breakQuote"].is_null() && choice.break_subs().is_none() {
+        if allowed && option.break_quote && choice.break_subs().is_none() {
             return Err("Select subroutines to break".into());
         }
         if !step.keep.is_empty() {
-            let remaining = |name: &str| {
-                choice.discards().is_some_and(|ids| {
-                    v[side.name()]["hand"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|face| face["id"] == name && !ids.iter().any(|i| face["uid"] == *i))
-                })
-            };
-            if !step.keep.iter().all(|id| remaining(id)) {
+            let discards = choice.discards().ok_or(INVALID)?;
+            let mut needed = step.keep.clone();
+            for card in &v.hand {
+                if !discards.contains(&card.uid)
+                    && let Some(id) = card.id
+                    && let Some(i) = needed.iter().position(|name| name == id.name())
+                {
+                    needed.swap_remove(i);
+                }
+            }
+            if !needed.is_empty() {
                 return Err("Keep at least one of each breaker named in this lesson".into());
             }
         }
-        if step.repeat_on.iter().any(|k| option["kind"] == *k) {
+        if step.repeat_on.iter().any(|k| option.kind == k) {
             return Ok(Progress::Unchanged);
         }
         if step.practice == Some(true) && choice.break_subs().is_some() {
@@ -344,7 +354,13 @@ impl Match {
         Ok(())
     }
 
-    pub(super) fn instructions(&self, out: &mut Value, point: &Point, side: Side) {
+    pub(super) fn instructions(
+        &self,
+        out: &mut Value,
+        game: &ManualMatch,
+        point: &Point,
+        side: Side,
+    ) {
         if self.option("lesson").is_null() {
             return;
         }
@@ -386,10 +402,19 @@ impl Match {
         }
         if let Some(step) = step
             && step.side(side) == side
-            && let Some(instruction) =
-                step.instruction(&out["view"], &guide.lesson.steps, guide.pos)
+            && let Ok(observation) = game.observation(side)
+            && self.winner.is_none()
         {
-            out["instruction"] = instruction;
+            let signed = SignedMenu::new(self, game, side);
+            let visible = point
+                .timing
+                .player_indices(game, side)
+                .map(|i| (i, signed.key(i)));
+            if let Some(instruction) =
+                step.instruction(&observation, visible, &guide.lesson.steps, guide.pos)
+            {
+                out["instruction"] = instruction;
+            }
         }
     }
 }

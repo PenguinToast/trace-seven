@@ -1,6 +1,9 @@
 //! A deck crosses the admission boundary as one JSON object. Borrow ordinary
 //! strings and compare decoded names so escaped keys cannot hide duplicates.
-use serde::de::{Deserializer, Error, MapAccess, Visitor};
+use serde::{
+    Deserialize,
+    de::{Deserializer, Error, MapAccess, Visitor, value::MapAccessDeserializer},
+};
 use std::{borrow::Cow, collections::HashMap, fmt};
 
 pub type Quantities<'a> = HashMap<Cow<'a, str>, u8>;
@@ -22,12 +25,36 @@ pub struct Deck<'a> {
     pub plan: Cow<'a, str>,
 }
 
-pub(crate) fn decode(bytes: &[u8]) -> Option<Deck<'_>> {
-    // A derived struct deserializer also accepts a positional tuple.
-    if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
-        return None;
+/// A single legal submitted deck. The wire adapter chooses the decoder.
+/// The map visitor rejects positional arrays even when their fields match.
+pub struct Registration<'a>(Deck<'a>);
+
+impl<'a> Registration<'a> {
+    pub fn into_deck(self) -> Deck<'a> {
+        self.0
     }
-    serde_json::from_slice(bytes).ok()
+}
+
+impl<'de> Deserialize<'de> for Registration<'de> {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        struct Submission;
+        impl<'de> Visitor<'de> for Submission {
+            type Value = Registration<'de>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a legal deck object")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
+                let deck = Deck::deserialize(MapAccessDeserializer::new(map))?;
+                if deck.named() && crate::CATALOG.accepts(&deck) {
+                    Ok(Registration(deck))
+                } else {
+                    Err(M::Error::custom("illegal deck"))
+                }
+            }
+        }
+        input.deserialize_map(Submission)
+    }
 }
 
 impl Deck<'_> {

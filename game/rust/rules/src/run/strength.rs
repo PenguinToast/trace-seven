@@ -183,7 +183,7 @@ impl Strength for Context<'_> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Source<'a> {
+pub enum Source<'a> {
     Finale(&'static str),
     Printed,
     Turn,
@@ -197,7 +197,7 @@ pub fn strength(g: &Game, uid: Uid) -> Option<i16> {
     with_sources(g, g.piece(uid)?, |_, _| {})
 }
 
-pub(crate) fn with_sources(
+pub fn with_sources(
     g: &Game,
     card: &Piece,
     mut observe: impl FnMut(Source<'_>, i16),
@@ -225,7 +225,27 @@ pub(crate) fn with_sources(
             observe(Source::Printed, own);
         }
     }
-    if card.id.card().has_subtype("icebreaker") && g.run.as_ref().is_some_and(|r| r.derezzed_ice) {
+    let breaker = card.id.card().has_subtype("icebreaker");
+    if (card.virus > 0 && rule.ice.is_some()) || breaker {
+        for source in g.rig.iter().filter(|p| p.faceup && !g.suppressed(p.uid)) {
+            for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
+                let delta = match *modifier {
+                    Modifier::IceStrengthPerVirus(rate) if rule.ice.is_some() => {
+                        card.virus.saturating_mul(rate)
+                    }
+                    Modifier::BreakerStrengthOf(subtype, n)
+                        if breaker && card.id.card().has_subtype(subtype) =>
+                    {
+                        n
+                    }
+                    _ => continue,
+                };
+                observe(Source::Card(source.id), delta);
+                total = total.saturating_add(delta);
+            }
+        }
+    }
+    if breaker && g.run.as_ref().is_some_and(|r| r.derezzed_ice) {
         for source in &g.corp.scored {
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
                 if let Modifier::BreakerStrengthAfterIceDerez(delta) = *modifier {
@@ -236,8 +256,15 @@ pub(crate) fn with_sources(
         }
     }
     let intrinsic = total;
-    if rule.ice.is_some() {
-        for p in g.operations_on(card.uid) {
+    {
+        for p in g.hosted.iter().filter(|p| {
+            p.faceup
+                && p.host == Some(card.uid)
+                && matches!(
+                    p.id.card().kind,
+                    crate::Kind::Event | crate::Kind::Operation
+                )
+        }) {
             for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
                 let n = match *m {
                     Modifier::HostStrength(n) => n,

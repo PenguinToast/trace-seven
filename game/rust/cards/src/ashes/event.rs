@@ -1,7 +1,91 @@
 use crate::shared::prelude::*;
 
 use crate::selection::RunnerPile;
+const INSTALL_BONUS: crate::modes::Menu = {
+    use crate::modes::{Count, Label, Menu, OptionText, Reward, Terms};
+    Menu {
+        count: Count::Fixed(1),
+        choices: &[
+            OptionText::new(
+                "gain-1-credit",
+                Reward::Gain(1),
+                Label::Number("Gain {0}₡", 1),
+            )
+            .terms(Terms {
+                effect: None,
+                detail: None,
+                cue: None,
+            }),
+            OptionText::new("draw-1-card", Reward::Draw(1), Label::Text("Draw 1 card")).terms(
+                Terms {
+                    effect: None,
+                    detail: None,
+                    cue: Some("draw"),
+                },
+            ),
+        ],
+    }
+};
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "khusyuk",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                ..Run::ANY
+            })],
+            run_notes: crate::RunNotes {
+                instead: Some(crate::selection::Instead::Execute(
+                    crate::selection::RunInstruction::MatchRigCosts(6),
+                )),
+                ..crate::RunNotes::CHOOSE
+            },
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "in_the_groove",
+        &Definition {
+            reactions: &[Reaction::new(Event::NonzeroCostInstall, |_| {
+                Some(OrderHint::CHOICE)
+            })],
+            requires: &[Condition::FirstAction],
+            play: &[Effect::DelayUntilTurnEnd],
+            triggers: &[on(
+                Event::NonzeroCostInstall,
+                Effect::Runner(crate::RunnerEffect::ChooseModes),
+            )],
+            modes: Some(&INSTALL_BONUS),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "always_have_a_backup_plan",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                follow_up: Some(crate::FollowUp::RetryWithBypass),
+                ..Run::ANY
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "direct_access",
+        &Definition {
+            modifiers: &[Modifier::BlankIdentitiesWhileResolving],
+            play: &[Effect::StartRun(Run::ANY)],
+            run_notes: crate::RunNotes::CHOOSE,
+            triggers: &[crate::behavior::when(Event::PlayEnded, |_| {
+                crate::behavior::Decision::runner_confirm(
+                    Source("Shuffle {0} into the stack?"),
+                    |g| g.shuffle_source_into_deck(),
+                )
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "moshing",
         &Definition {

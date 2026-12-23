@@ -19,6 +19,7 @@ const CYCLES: &[Cycle] = &[
 struct Registry {
     by_print: Box<[Option<&'static Definition>]>,
     before_approach: Vec<PrintId>,
+    after_discard: Vec<(PrintId, i16)>,
     strength_bluffs: Vec<PrintId>,
     purge_defenses: Vec<PrintId>,
     before_steal: Vec<PrintId>,
@@ -83,6 +84,9 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     Registry {
         preventable_damage,
         before_approach,
+        after_discard: trace7_catalog::prints()
+            .filter_map(|id| Some((id, by_print[id.index()]?.timing.after_discard_move?)))
+            .collect(),
         strength_bluffs: trace7_catalog::prints()
             .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.strength_bluff))
             .collect(),
@@ -95,8 +99,28 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
 });
 
 impl Definition {
+    pub fn ability(&self, id: usize) -> Option<&'static crate::Ability> {
+        self.abilities.iter().find(|ability| ability.id == id)
+    }
+
+    pub fn granted_ability(&self, id: usize) -> Option<&'static crate::Ability> {
+        self.grants_host.iter().find(|ability| ability.id == id)
+    }
+
     fn validate(&self, name: &str) {
+        for list in [self.abilities, self.grants_host] {
+            for (i, ability) in list.iter().enumerate() {
+                assert!(
+                    list[..i].iter().all(|prior| prior.id != ability.id),
+                    "Duplicate ability ID {} for {name}",
+                    ability.id
+                );
+            }
+        }
         if let Some(menu) = self.modes {
+            menu.validate();
+        }
+        if let Some(crate::orders::Rule::Modes(menu)) = self.order_rule {
             menu.validate();
         }
         for (index, ability) in self.abilities.iter().enumerate() {
@@ -174,10 +198,40 @@ pub fn before_approach_defenses() -> &'static [PrintId] {
     &REGISTRY.before_approach
 }
 
+pub fn after_discard_defenses() -> &'static [(PrintId, i16)] {
+    &REGISTRY.after_discard
+}
+
 pub fn before_steal_defenses() -> &'static [PrintId] {
     &REGISTRY.before_steal
 }
 
 pub fn preventable_damage() -> &'static [PrintId] {
     &REGISTRY.preventable_damage
+}
+
+#[test]
+fn a_saved_activation_follows_its_printed_id_when_abilities_move() {
+    use crate::ability::{Counters, collect};
+    const A: Ability = collect::<1>().identified(9);
+    const B: Ability = collect::<2>().identified(22);
+    let original = Definition {
+        abilities: &[A, B],
+        ..Definition::EMPTY
+    };
+    let reordered = Definition {
+        abilities: &[B, A],
+        ..Definition::EMPTY
+    };
+    let changed = Definition {
+        abilities: const { &[collect::<3>().identified(9)] },
+        ..Definition::EMPTY
+    };
+    let resolve = |definition: &Definition| {
+        let contract = definition.ability(9).unwrap().contract(Counters::default());
+        serde_json::to_vec(&contract).unwrap()
+    };
+    assert_eq!(resolve(&original), resolve(&reordered));
+    assert_ne!(resolve(&original), resolve(&changed));
+    assert!(changed.ability(22).is_none());
 }

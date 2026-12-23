@@ -1,3 +1,5 @@
+import { receiptKey } from '../../engine/recordedLinks.ts'
+import type { EventRef } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { agendaOrigins } from './agendaArc.ts'
 import { installedSelector, midX, midY, svgNS, visibleBox } from './motionElements.ts'
@@ -24,12 +26,12 @@ function visibleCard(table: Element, uid: string): Cue | undefined {
   }
 }
 
-export function cardCue(table: Element, { uid, damageOrdinal }: { uid?: string; damageOrdinal?: number }): Cue | undefined {
+export function cardCue(table: Element, { uid, damageEvent }: { uid?: string; damageEvent?: EventRef }): Cue | undefined {
   const card = uid ? visibleCard(table, uid) : undefined
-  if (card || damageOrdinal === undefined) return card
+  if (card || damageEvent === undefined) return card
   // The card may have left play. Only the exact damage entry can
   // replace its visible slot as an origin.
-  const hit = table.querySelector('.hitRegion [data-hit-ordinal="' + damageOrdinal + '"]')
+  const hit = table.querySelector('.hitRegion [data-hit-event="' + CSS.escape(receiptKey(damageEvent)!) + '"]')
   const box = visibleBox(hit)
   if (hit && box) return { point: { x: midX(box), y: box.top }, el: hit, delay: 60 }
 }

@@ -45,6 +45,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "smartware_distributor",
         &Definition {
+            ai: &[Hint::Setup(crate::ai::Setup::LoadIncome)],
             reactions: &[Reaction::fixed(Event::TurnStarted).only_if(|g| g.credits() > 0)],
             abilities: &[click(&[Effect::Load(3)], |_| Offer {
                 detail: Some(Key(

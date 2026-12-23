@@ -12,6 +12,7 @@ use tokio::{
 use tokio_postgres::{AsyncMessage, Client, Config, Error, NoTls, Notification};
 
 mod rewards;
+pub use rewards::overdrive_rewards;
 mod schema;
 
 #[derive(Debug)]

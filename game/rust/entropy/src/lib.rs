@@ -1,7 +1,5 @@
-//! Deterministic copy handles, shuffled order and decision credentials.
-mod ffi;
+//! Deterministic copy handles and domain-separated authentication.
 mod keys;
-mod opening;
 pub use keys::{HANDLE, handles};
 
 /// Domain-separated MACs for Rust-only saves and match capabilities.

@@ -36,6 +36,9 @@ fn accepts(p: &Piece, cards: Option<GripInstall>) -> bool {
         Some(GripInstall::Copy(id)) => p.id == id,
         Some(GripInstall::SameType(kind)) => kind == p.id.card().kind,
         Some(GripInstall::Resources) => p.id.card().kind == Kind::Resource,
+        Some(GripInstall::HardwareOrResourcesUpTo(_)) => {
+            matches!(p.id.card().kind, Kind::Hardware | Kind::Resource)
+        }
         Some(GripInstall::Hardware) => p.id.card().kind == Kind::Hardware,
         Some(GripInstall::Icebreaker) => p.id.card().has_subtype("icebreaker"),
         Some(
@@ -47,8 +50,10 @@ fn accepts(p: &Piece, cards: Option<GripInstall>) -> bool {
         Some(GripInstall::PrintedCostAtMost(limit)) => {
             p.id.card().cost.unwrap_or_default() <= limit
         }
-        Some(GripInstall::Any | GripInstall::Discounted) => true,
-        Some(GripInstall::Equipment) | None => hardware_or_program(p),
+        Some(GripInstall::Any | GripInstall::UpTo(_)) => true,
+        Some(GripInstall::Equipment | GripInstall::OptionalEquipment) | None => {
+            hardware_or_program(p)
+        }
     }
 }
 
@@ -126,7 +131,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
         ),
         Pending::Discount { cards, .. } => {
             out.extend(candidates(g, *cards).map(pick));
-            if cards.is_some_and(|rule| rule.optional(g.pool_version)) {
+            if cards.is_some_and(GripInstall::optional) {
                 out.push(Action::Runner(Choice::Pass));
             }
         }
@@ -165,7 +170,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 cards: Some(rule), ..
             },
             Choice::Pass,
-        ) if rule.optional(g.pool_version) => {
+        ) if rule.optional() => {
             g.runner_state.install_discount = 0;
             if let GripInstall::RevealedTop(uid) = rule {
                 g.trash_by(Runner, uid)?;
@@ -177,6 +182,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 source,
                 after_install,
                 cards,
+                amount,
                 ..
             },
             Choice::Pick(uid),
@@ -200,9 +206,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                         target: *uid,
                     }));
             }
-            if let Some(GripInstall::ProgramsUpTo(left)) = cards
-                && left > 1
-            {
+            if let Some(next) = cards.and_then(GripInstall::next_install) {
                 // Continue only after this install, including any replacement
                 // and memory prompts, has actually resolved.
                 g.effects(
@@ -210,8 +214,8 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                     source,
                     &[trace7_cards::Effect::Runner(
                         trace7_cards::RunnerEffect::DiscountInstall {
-                            cards: GripInstall::ProgramsUpTo(left - 1),
-                            amount: 0,
+                            cards: next,
+                            amount,
                             review_target: false,
                         },
                     )],
@@ -227,6 +231,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             {
                 g.runner_state.sponsored_install = Some((source, *uid));
             }
+            let from = g.location_before_move(*uid);
             let mut incoming = if let Some(index) = g.runner.hand.iter().position(|p| p.uid == *uid)
             {
                 g.runner_state.from_grip = Some(*uid);
@@ -236,7 +241,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 g.take(*uid)?
             };
             incoming.faceup = true;
-            install::begin(g, incoming)
+            install::begin(g, incoming, from)
         }
         _ => Err(INVALID),
     }

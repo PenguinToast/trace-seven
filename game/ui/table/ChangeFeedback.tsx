@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import { cardLabel } from '../cards/names.ts'
 import { lossVisibility } from './cardLoss.ts'
 import { publicPileBatches, type PublicPileBatch } from './publicPileBatches.ts'
@@ -67,7 +68,7 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const follow = advancing && step === before.step + 1
   // Let the other seat finish reading through a quick install and shuffle.
   // Only the mat persists. A new chooser must never inherit the old group.
-  let matPool = from && follow && !view.prompt && !view.traceBid && before.matPool &&
+  let matPool = from && follow && !decisionPrompt(view) && !view.traceBid && before.matPool &&
     events.every(e => e.kind === 'install' || e.kind === 'shuffle' || e.kind === 'remove' || e.kind === 'resolve')
     ? before.matPool : undefined
   if (pools?.length) {
@@ -188,7 +189,7 @@ export function useChangeFeedback({ snap, review, editor, boundary }: TableProps
         stopShift.current = showShift(view.active === view.side, refreshed)
       }
       const mark = targets.find(t => t.target === 'mark')
-      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)
+      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !decisionPrompt(view))
       return () => { stale = true }
     } else counters.clear()
   }, [frame])
@@ -302,7 +303,7 @@ export function CurrentResources({ view, ice, inspect }: { view: View; ice?: Fac
   const { t, card, label } = useLanguage()
   if (!view.resources?.length && !view.cascades?.length) return null
   const { rows } = summarizeChanges(undefined, view)
-  const receipt = view.phase === 'choice' && subroutineReceipt(view.cascades, rows)
+  const receipt = view.phase === 'choice' && subroutineReceipt(view, rows)
   return <div className="choiceChanges">
     {view.cascades?.map(c => {
       if (view.phase !== 'choice') return <IceCascade key={c.seq} cascade={c} />

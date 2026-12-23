@@ -471,11 +471,12 @@ pub(super) async fn save(
     Ok(response)
 }
 
+pub(in crate::native) fn visible_portrait(name: Option<&str>) -> &str {
+    name.filter(|s| portrait(s)).unwrap_or("Koi")
+}
+
 pub(super) fn art(profile: &Value) -> Value {
-    let portrait = profile["portrait"]
-        .as_str()
-        .filter(|s| portrait(s))
-        .unwrap_or("Koi");
+    let portrait = visible_portrait(profile["portrait"].as_str());
     let banner = profile["banner"]
         .as_str()
         .filter(|s| banner(s))

@@ -5,6 +5,25 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "mercia_b4ll4rd",
+        &Definition {
+            prompt_alias: Some("Mercia"),
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                prompt: "Install ice with a {0}-credit discount and move {1}?",
+                filter: crate::orders::Filter::Ice,
+                price: crate::orders::InstallPrice::Discount(1),
+                quote: true,
+                after: Some(|_| Some(crate::orders::Benefit::MoveSourceHere)),
+                ..crate::orders::Install::DEFAULT
+            })),
+            triggers: &[on(
+                Event::CorpActionPhaseEnded,
+                crate::orders::order(Orders::InstallFrom(Origin::Hand)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "mahkota_langit_grid",
         &Definition {
             modifiers: &[Modifier::AssetTrashCostHere(2)],
@@ -29,14 +48,17 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Source("Trash {0} for 3 credits and a possible swap?")),
-                    yes: Branch::new(Label::Preview("Trash"), |g| {
+                    yes: Branch::new(Label::Preview(crate::ability::Text::Key("Trash")), |g| {
                         g.queue(&[
                             Effect::TrashSelf,
                             Effect::Gain(3),
                             selection(Selection::SwapApproached),
                         ])
                     }),
-                    no: Branch::new(Label::Preview("Keep upgrade"), |_| Ok(())),
+                    no: Branch::new(
+                        Label::Preview(crate::ability::Text::Key("Keep upgrade")),
+                        |_| Ok(()),
+                    ),
                 })
             })],
             order_rule: Some(&Rule::ReplaceIce {

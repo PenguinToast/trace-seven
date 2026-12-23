@@ -168,3 +168,13 @@ if (process.argv.includes('--summary')) {
 } else {
   console.log(JSON.stringify(report))
 }
+
+if (process.argv.includes('--require-all')) {
+  assert.deepEqual(report.catalog.missing, [], 'Missing card definitions')
+  assert.deepEqual(formatIds.filter(f => !pools[f].recognized), [], 'Unrecognized formats')
+  assert.deepEqual(presets.filter(k => decks[k].valid !== decks[k].validInTypeScript), [], 'Deck validity')
+  assert.equal(ai.registered, ai.total, 'Skirmish registration')
+  assert.deepEqual(openingFailures, [], 'Skirmish opening')
+  for (const item of [...story, ...lessonReports]) assert.ok(item.openingMatched, JSON.stringify(item))
+  for (const puzzle of puzzlePositions) assert.deepEqual(puzzle.missing, [], puzzle.id)
+}

@@ -11,6 +11,10 @@ use trace7_cards::{
     ice::{Alternative, TrashTarget},
 };
 
+pub(super) fn can_pay_net(g: &Game, amount: u8) -> bool {
+    !g.net_damage_cost_blocked() && g.runner.hand.len() >= usize::from(amount)
+}
+
 fn choices(g: &Game, uid: Uid) -> impl Iterator<Item = Alternative> + '_ {
     let card = g
         .piece(uid)
@@ -19,9 +23,7 @@ fn choices(g: &Game, uid: Uid) -> impl Iterator<Item = Alternative> + '_ {
     card.into_iter()
         .flat_map(|rule| rule.alternatives.iter().copied())
         .filter(move |option| match option {
-            Alternative::PayNet(n) => {
-                !g.net_damage_cost_blocked() && g.runner.hand.len() >= usize::from(*n)
-            }
+            Alternative::PayNet(n) => can_pay_net(g, *n),
             Alternative::PayTags(_) => !g.cannot_pay_tag(),
             _ => true,
         })

@@ -30,6 +30,83 @@ fn reward<const GAIN: i16, const CHANGE: i16>(label: &'static str) -> Branch {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "unleash",
+        &Definition {
+            pay_requires: &[Condition::RemovableTag],
+            pay_extra: &[Effect::RemoveTags(1)],
+            play: &[selection(Selection::RezToFire)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "cultivate",
+        &Definition {
+            play: &[Effect::SiftRd {
+                count: 5,
+                step: crate::selection::Sift::Trash,
+            }],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "scapegoat",
+        &Definition {
+            order_rule: Some(&Rule::Target(crate::selection::Target {
+                prompt: "Shuffle a Runner card into the stack",
+                focus: false,
+                purpose: "",
+                destination: crate::selection::Destination::ShuffleIntoStack,
+                ..crate::selection::Target::trash(|_| true)
+            })),
+            triggers: &[when(Event::Played, |ctx| {
+                const fn terms(detail: &'static str) -> ModeTerms {
+                    ModeTerms {
+                        effect: Key("Shuffle 1 installed card into your stack"),
+                        detail: Detail::Text(Key(detail)),
+                        credit_gain: false,
+                        damage: None,
+                    }
+                }
+                let shuffle = if ctx.stats.runner_installed > 0 {
+                    ChoiceLabel::Described(
+                        Key("Corp picks 1 installed card to shuffle into your stack"),
+                        &const { terms("Corp chooses") },
+                    )
+                } else {
+                    ChoiceLabel::Described(
+                        Key("Shuffle into stack · nothing installed"),
+                        &const { terms("No eligible installed card") },
+                    )
+                };
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Choose what the Corp gets to do")),
+                    yes: Branch::new(
+                        ChoiceLabel::Choice(Number(
+                            "Remove {0} bad publicity",
+                            ctx.stats.bad_pub.min(2).into(),
+                        )),
+                        |g| g.queue(&[Effect::RemoveBadPublicity(2)]),
+                    ),
+                    no: Branch::new(shuffle, |g| {
+                        g.queue(&[selection(Selection::Installed { margin: 0 })])
+                    }),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "myoshu",
+        &Definition {
+            requires: &[Condition::ScoredOlderAgenda],
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| g.add_to_score(Side::Corp, 2))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "retirement_plan",
         &Definition {
             play: &[order(Orders::InstallFrom(Origin::Archives))],

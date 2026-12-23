@@ -12,9 +12,12 @@ pub(super) const UNSUPPORTED: &str = "This puzzle needs rules unavailable in thi
 #[serde(rename_all = "camelCase")]
 pub struct Position {
     id: String,
+    title: Option<String>,
     side: Side,
     active: Option<Side>,
     clicks: u8,
+    solution_pool: Option<u8>,
+    solution_version: Option<u8>,
     target: Target,
     #[serde(default = "one")]
     turns: u16,
@@ -174,11 +177,11 @@ impl Seat {
         player.discard = pile(&self.discard, true)?;
         Ok(())
     }
-    fn score(&self, player: &mut Player, agendas: &mut Vec<Piece>, version: u8) -> Result<()> {
+    fn score(&self, player: &mut Player, agendas: &mut Vec<Piece>) -> Result<()> {
         for slot in &self.scored {
             let p = slot.take(agendas, true)?;
             player.points += p
-                .score_points(player.identity.id.card().side, version)
+                .score_points(player.identity.id.card().side)
                 .ok_or(UNSUPPORTED)?;
             player.scored.push(p);
         }
@@ -217,8 +220,29 @@ impl Position {
         ])
     }
 
+    /// A player's new attempt uses today's menus even for an old solution.
     pub fn open(self) -> Result<Game> {
+        self.place(crate::CURRENT_CARD_POOL)
+    }
+
+    /// Preserve the names available to the author. The recorded timing
+    /// version is metadata only and cannot change current game rules.
+    pub fn open_recording(self) -> Result<Game> {
+        let pool = self
+            .solution_pool
+            .unwrap_or(trace7_catalog::LAST_UNVERSIONED_POOL);
+        let timing = self.solution_version.unwrap_or(1);
+        if !(1..=crate::CURRENT_CARD_POOL).contains(&pool)
+            || !(1..=crate::CURRENT_TIMING).contains(&timing)
+        {
+            return Err(UNSUPPORTED);
+        }
+        self.place(pool)
+    }
+
+    fn place(self, pool: u8) -> Result<Game> {
         let mut g = Game::inventory(&format!("puzzle/{}", self.id), self.decks()?, 0)?;
+        g.pool_version = pool;
         let solver_serial = 2 * FIRST_TURN - u32::from(self.side == Side::Corp);
         g.active = self.active.unwrap_or(self.side);
         g.side = g.active;
@@ -227,6 +251,7 @@ impl Position {
         g.phase = Phase::Response;
         g.objective = Some(Objective {
             solver: self.side,
+            approach: 0,
             target: self.target,
             progress: 0,
             last_turn: FIRST_TURN + u32::from(self.turns) - 1,
@@ -236,11 +261,10 @@ impl Position {
         // The score piles on both sides come from the Corp. Follow the
         // original seat and zone order even for copies of the same print.
         self.corp.place(&mut g.corp, &mut corp)?;
-        self.corp.score(&mut g.corp, &mut corp, g.pool_version)?;
+        self.corp.score(&mut g.corp, &mut corp)?;
         self.corp.removed(&mut g.corp, &mut corp)?;
         self.runner.place(&mut g.runner, &mut runner)?;
-        self.runner
-            .score(&mut g.runner, &mut corp, g.pool_version)?;
+        self.runner.score(&mut g.runner, &mut corp)?;
         self.runner.removed(&mut g.runner, &mut runner)?;
         g.player_mut(g.active).clicks = self.clicks;
         for slot in self.rig {
@@ -266,6 +290,22 @@ impl Position {
         for side in [Side::Corp, Side::Runner] {
             if g.has_winning_score(side) {
                 g.win(side, "points");
+            }
+        }
+        if g.active != self.side || self.title.is_some() {
+            g.begin_recording();
+            g.start_rule(crate::Rule::Setup);
+            if g.active != self.side {
+                g.record_occurrence(crate::Occurrence::Turn {
+                    side: g.active,
+                    turn: g.turn,
+                });
+            }
+            if let Some(title) = self.title {
+                g.record_occurrence(crate::Occurrence::PuzzleTitle {
+                    title,
+                    community: self.id.starts_with("user-"),
+                });
             }
         }
         Ok(g)

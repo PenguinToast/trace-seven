@@ -14,9 +14,9 @@ use trace7_cards::{
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Payment {
-    pub(crate) source: Uid,
-    pub(crate) terms: Interface,
-    pub(crate) picked: Vec<Uid>,
+    pub source: Uid,
+    pub terms: Interface,
+    pub picked: Vec<Uid>,
     pump: bool,
     ice: Option<Uid>,
     pub(crate) batch: Option<Batch>,
@@ -45,6 +45,21 @@ impl Game {
         } else {
             price.saturating_add(self.run_breaker_tax())
         }
+    }
+
+    pub(crate) fn validate_interface_payment(&self) -> Result<()> {
+        if self.funding.is_some() {
+            for task in self.queue.iter() {
+                if let Task::ResolveInterface(p) = task
+                    && let InterfaceCost::TrashInstalled = p.terms.cost
+                    && !p.picked.is_empty()
+                    && !matches!(p.picked.as_slice(), [uid] if self.rig.iter().any(|piece| piece.uid == *uid))
+                {
+                    return Err("Invalid installed card");
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn can_pay_interface(&self, p: &Piece, terms: Interface, pump: bool) -> bool {
@@ -140,6 +155,13 @@ impl Payment {
         }
         let fee = g.interface_fee(self.terms, self.pump);
         let source = self.source;
+        if installed && fee > 0 {
+            // A trashed card can pay the same ability's surcharge. Keep the
+            // physical target while the payment and its interrupts resolve.
+            g.queue.push(Task::ResolveInterface(self));
+            g.queue.push(Task::AbilityBalance { source, cost: fee });
+            return Ok(());
+        }
         let cards = std::mem::take(&mut self.picked);
         g.queue.push(Task::ResolveInterface(self));
         if fee > 0 {
@@ -153,7 +175,14 @@ impl Payment {
         }
     }
 
-    pub(crate) fn finish(self, g: &mut Game) -> Result<()> {
+    pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
+        if matches!(self.terms.cost, InterfaceCost::TrashInstalled)
+            && let Some(uid) = self.picked.pop()
+            && g.rig.iter().any(|p| p.uid == uid)
+        {
+            g.queue.push(Task::ResolveInterface(Box::new(self)));
+            return g.trash_as_cost(uid);
+        }
         if self.pump {
             breakers::apply_boost(g, self.source, i16::from(self.terms.amount));
             return Ok(());
@@ -161,6 +190,7 @@ impl Payment {
         if g.run
             .as_ref()
             .is_none_or(|r| r.phase != Window::EncounterIce || r.ice != self.ice)
+            || self.batch.as_ref().is_some_and(|batch| !batch.available(g))
             || g.interface_rows(self.source, self.terms.end_run_only)
                 .next()
                 .is_none()

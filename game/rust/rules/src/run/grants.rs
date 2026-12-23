@@ -4,13 +4,71 @@ use super::*;
 use trace7_cards::ice::Row;
 use trace7_catalog::PrintId;
 
+/// Provenance used to reconcile a changing layout. Copies from the same
+/// origin retain order, so variable rows disappear last-in, first-out.
+/// Run grants are append-only. Their ordinal distinguishes two grants of
+/// the same template, even if one was added during a nested encounter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub(super) enum RowOrigin {
+    #[default]
+    Variable,
+    Printed(usize),
+    Grant(usize),
+    Source(Uid),
+}
+
 #[derive(Clone, Copy, Serialize, Deserialize, Debug)]
 pub(super) enum Grant {
     /// Fixed when this encounter starts, including across nested encounters.
     Prefix(Uid, u16, PrintId),
+    Borrowed(Uid, trace7_cards::ice::Template),
     Target(Uid, PrintId),
     Other(Uid, PrintId),
     Next(PrintId),
+}
+
+fn supplied_by(id: PrintId) -> Option<Row> {
+    let mut row = definition(id)?.granted?;
+    if let trace7_cards::ice::RowLabel::Granted(text) = row.label {
+        row.label = trace7_cards::ice::RowLabel::GrantedBy(id, text);
+    }
+    Some(row)
+}
+
+pub(crate) fn inherit(g: &mut Game, target: Uid, donor: Uid) -> Result<()> {
+    use trace7_cards::ice::Template;
+    let card = g
+        .piece(donor)
+        .filter(|p| p.rezzed)
+        .ok_or("Missing source ice")?;
+    let templates = live_subroutines(g, card)
+        .map(|row| {
+            let template = Template::capture(card.id, row.label).ok_or("Invalid source row")?;
+            if template.lookup().is_none() {
+                return Err("Unknown source template");
+            }
+            Ok(Grant::Borrowed(target, template))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let kinds: Vec<_> = ICE_TYPES
+        .iter()
+        .copied()
+        .filter(|name| g.ice_has_type(card, name))
+        .collect();
+    let run = current(g)?;
+    // The most recent group comes first. Prefixes inserted at encounter
+    // start keep their existing place ahead of that group.
+    run.grants.extend(templates.into_iter().rev());
+    for name in kinds {
+        if !run
+            .run_types
+            .iter()
+            .any(|(uid, value)| *uid == target && value == name)
+        {
+            run.run_types.push((target, name.to_owned()));
+        }
+    }
+    encounter::refresh_rows(g)
 }
 
 /// The first encounter fixes the target for the rest of the run.
@@ -49,17 +107,20 @@ pub(super) fn prefixes<'a>(
     g: &'a Game,
     ice: &'a Piece,
     encountering: bool,
-) -> impl Iterator<Item = Row> + Clone + 'a {
+) -> impl Iterator<Item = (RowOrigin, Row)> + Clone + 'a {
     let enabled = !g.silenced_by_host(ice.uid);
     let encounter = g.run.iter().flat_map(move |run| {
-        run.grants.iter().filter_map(move |grant| match *grant {
-            Grant::Prefix(target, index, by)
-                if encountering && target == ice.uid && index == run.active_encounter() =>
-            {
-                definition(by)?.granted
-            }
-            _ => None,
-        })
+        run.grants
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, grant)| match *grant {
+                Grant::Prefix(target, index, by)
+                    if encountering && target == ice.uid && index == run.active_encounter() =>
+                {
+                    supplied_by(by).map(|row| (RowOrigin::Grant(i), row))
+                }
+                _ => None,
+            })
     });
     // Printed and hosted prefixes share a chronology. A pre-rezzed
     // scenario root without an activation stamp comes before live grants.
@@ -73,70 +134,66 @@ pub(super) fn prefixes<'a>(
         .iter()
         .flat_map(|site| &site.root)
         .filter(move |p| p.rezzed && !g.prefix_order.contains(&p.uid));
-    encounter.chain(stamped.chain(initial).filter_map(move |source| {
+    let borrowed = g.run.iter().flat_map(move |run| {
+        run.grants
+            .iter()
+            .enumerate()
+            .rev()
+            .filter_map(move |(i, grant)| match *grant {
+                Grant::Borrowed(target, template) if target == ice.uid => {
+                    Some((RowOrigin::Grant(i), template.borrowed()?))
+                }
+                _ => None,
+            })
+    });
+    encounter.chain(borrowed).chain(stamped.chain(initial).filter_map(move |source| {
         let d = definition(source.id)?;
-        let row = d.granted?;
+        let row = supplied_by(source.id)?;
         if source.host == Some(ice.uid) && source.faceup
             && d.modifiers.contains(&trace7_cards::Modifier::PrefixOnHost)
         {
-            return Some(row);
+            return Some((RowOrigin::Source(source.uid),row));
         }
         if !ice.rezzed || !source.rezzed || g.suppressed(source.uid) {
             return None;
         }
         d.modifiers.iter().any(|m| {
             matches!(*m, trace7_cards::Modifier::PrefixOnIce(subtype) if g.ice_has_type(ice, subtype))
-        }).then_some(row)
+        }).then_some((RowOrigin::Source(source.uid),row))
     })).filter(move |_| enabled)
-}
-
-/// Retain fired/broken rows by their position *inside* the group. Losing
-/// a granted row may never turn a broken click penalty into a broken ETR.
-pub(super) fn refresh_prefixes(g: &mut Game) -> Result<()> {
-    let run = active(g)?;
-    let Some(ice) = run.ice.and_then(|uid| g.piece(uid)).filter(|p| p.rezzed) else {
-        return Ok(());
-    };
-    let new = prefixes(g, ice, true).count() * (usize::from(run.copies) + 1);
-    let old = run.global_prefixes;
-    if new != old {
-        let run = current(g)?;
-        if new < old {
-            run.subs.drain(new..old);
-        } else {
-            let row = Sub {
-                granted: true,
-                ..Sub::default()
-            };
-            run.subs
-                .splice(old..old, std::iter::repeat_n(row, new - old));
-        }
-        run.global_prefixes = new;
-    }
-    Ok(())
 }
 
 pub(super) fn rows(
     g: &Game,
     uid: Uid,
     encountering: bool,
-) -> impl Iterator<Item = Row> + Clone + '_ {
+) -> impl Iterator<Item = (RowOrigin, Row)> + Clone + '_ {
     g.run
         .iter()
         .filter(move |_| !g.silenced_by_host(uid))
         .flat_map(move |run| {
             // Targeted grants precede encounter-only rows, irrespective of the
             // order in which they were gained.
-            let permanent = run.grants.iter().filter_map(move |grant| match *grant {
-                Grant::Target(target, by) if target == uid => definition(by)?.granted,
-                _ => None,
-            });
-            let temporary = run.grants.iter().filter_map(move |grant| match *grant {
-                Grant::Other(source, by) if encountering && source != uid => {
-                    definition(by)?.granted
-                }
-                _ => None,
-            });
+            let permanent =
+                run.grants
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(i, grant)| match *grant {
+                        Grant::Target(target, by) if target == uid => {
+                            supplied_by(by).map(|row| (RowOrigin::Grant(i), row))
+                        }
+                        _ => None,
+                    });
+            let temporary =
+                run.grants
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(i, grant)| match *grant {
+                        Grant::Other(source, by) if encountering && source != uid => {
+                            supplied_by(by).map(|row| (RowOrigin::Grant(i), row))
+                        }
+                        _ => None,
+                    });
             permanent.chain(temporary)
         })
         .chain(g.operations_on(uid).filter_map(move |source| {
@@ -146,7 +203,7 @@ pub(super) fn rows(
             {
                 return None;
             }
-            d.granted
+            supplied_by(source.id).map(|row| (RowOrigin::Source(source.uid), row))
         }))
 }
 
@@ -166,30 +223,10 @@ pub(crate) fn grant(g: &mut Game, uid: Uid, by: PrintId) -> Result<()> {
         return Err("Missing granted subroutine");
     }
     let r = current(g)?;
-    if r.ice == Some(uid) && r.phase.name() == "encounter-ice" {
-        let width = usize::from(r.copies) + 1;
-        let suffix = r
-            .grants
-            .iter()
-            .filter(|grant| matches!(grant, Grant::Other(source, _) if *source != uid))
-            .count();
-        let index = r
-            .subs
-            .len()
-            .checked_sub(suffix * width)
-            .ok_or("Missing encounter grants")?;
-        r.subs.splice(
-            index..index,
-            std::iter::repeat_n(
-                Sub {
-                    granted: true,
-                    ..Sub::default()
-                },
-                width,
-            ),
-        );
-    }
     r.grants.push(Grant::Target(uid, by));
+    if r.ice == Some(uid) && r.phase.name() == "encounter-ice" {
+        encounter::refresh_rows(g)?;
+    }
     Ok(())
 }
 

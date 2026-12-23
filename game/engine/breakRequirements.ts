@@ -1,6 +1,4 @@
-import { central, centralIds } from './state.ts'
-import { nativeBreakers } from './native.ts'
-import { nativeTarget } from './nativeBreakers.ts'
+import { central } from './state.ts'
 import { registry, type Definition, type Game, type Piece, type Value } from './api.ts'
 import { catalogKey, joinMessages, msg, type Message } from './messages.ts'
 import { clickAmount, type ActionTerms } from './actionTerms.ts'
@@ -32,7 +30,7 @@ export function needStrength(g: Game, p: Piece, ceiling?: number) {
   const available = ceiling ?? g.strength(p, (source, amount) => {
     if (source !== p && amount < 0) sources.push(source)
   })
-  if (nativeBreakers ? nativeTarget('strength', required, available) : required <= available) return
+  if (required <= available) return
   const gap = ceiling === undefined ? msg('Requires strength {0}.', required) : msg('Requires ice with strength {0} or less.', ceiling)
   const lasting = declarationPrints(g, 'strengthen', ice, p)
   return namedReason(gap, g.attribution(p, sources, lasting))
@@ -85,7 +83,7 @@ export const breakerValue = (g: Game, p: Piece, ice: Piece | undefined, v: numbe
 function canUseChosenServer(g: Game, p: Piece) {
   const chosen = !!(g.run && p.marks['server:' + g.run.server])
   const restricted = !chosen && Object.keys(p.marks).some(k => k.startsWith('server:'))
-  return nativeBreakers ? nativeTarget('chosenServer', +chosen, +restricted) : chosen || !restricted
+  return chosen || !restricted
 }
 
 export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
@@ -97,18 +95,17 @@ export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
   if (b.target === 'chosenServer' && !canUseChosenServer(g, p)) return msg('Only on the chosen server.')
   if (b.target === 'zero') {
     const required = g.strength(ice)
-    if (!(nativeBreakers ? nativeTarget('zero', required) : required <= 0)) return msg('Requires ice with strength {0} or less.', 0)
+    if (!(required <= 0)) return msg('Requires ice with strength {0} or less.', 0)
   }
   if (b.target === 'equal') {
     const required = g.strength(ice), strength = g.strength(p)
-    if (!(nativeBreakers ? nativeTarget('equal', required, strength) : required === strength)) return msg('Requires strength {0}.', required)
+    if (!(required === strength)) return msg('Requires strength {0}.', required)
   }
-  if (b.target === 'central' && !(nativeBreakers ? nativeTarget('central', centralIds.indexOf(ice.server!)) : central(ice.server)))
+  if (b.target === 'central' && !(central(ice.server)))
     return msg('Central server only.')
   if (b.target === 'outermost' || b.target === 'innermost') {
     const site = g.servers.find(s => s.id === ice.server)
-    if (nativeBreakers ? !nativeTarget(b.target, site?.ice.indexOf(ice) ?? -1, site?.ice.length)
-      : ice !== site?.ice.at(b.target === 'outermost' ? -1 : 0))
+    if (ice !== site?.ice.at(b.target === 'outermost' ? -1 : 0))
       return b.target === 'outermost' ? msg('Outermost') : msg('Innermost')
   }
   if (b.target === 'marked' && !g.flags['mark:' + ice.server])

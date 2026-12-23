@@ -9,7 +9,10 @@ fn a_pre_bid_reaction_changes_the_contest_base_before_either_bid() {
         &mut g,
         ice,
         trace7_cards::trace::Bid {
-            row: Some(0),
+            row: Some(trace7_cards::ice::Template::Printed(
+                id("hunter").unwrap(),
+                0,
+            )),
             ..trace7_cards::trace::Bid::ABILITY
         },
     )
@@ -363,9 +366,13 @@ fn chosen_server_expires_and_only_the_first_unbroken_row_is_ignored() {
     assert_eq!((g.runner.clicks, g.runner.credits), (3, 10));
     pass(&mut g, Window::EncounterIce);
     assert_eq!(active(&g).unwrap().ice, Some(outer));
+    g.begin_recording();
     pass(&mut g, Window::Movement);
     assert!(active(&g).unwrap().subs[0].fired);
     assert!(!active(&g).unwrap().spec.stop_first_subroutine);
+    let skipped = g.cascades().next().unwrap();
+    assert!(skipped.complete && skipped.firing.is_none());
+    assert_eq!(skipped.rows[0].status, crate::run::cascade::Status::Skipped);
     let mut g = restore(&g);
     pass(&mut g, Window::EncounterIce);
     assert_eq!(active(&g).unwrap().ice, Some(inner));
@@ -515,20 +522,28 @@ fn an_ice_class_declaration_is_public_and_cleared_when_the_program_returns() {
     g.trigger(program, crate::Event::Installed).unwrap();
     g.settle().unwrap();
     let mut g = restore(&g);
-    let choice = |i| Action::Runner(runner::Choice::Amount(i));
+    let choice = runner::subtype_choice;
     let ability = Action::Ability {
         uid: program,
         index: 0,
     };
-    assert_eq!(g.actions(), [choice(0), choice(1), choice(2)]);
-    for (i, eligible) in [(0, true), (1, false), (2, false)] {
+    let classes = ["barrier", "code gate", "sentry"];
+    assert_eq!(g.actions(), classes.map(choice));
+    assert!(g.apply(choice("psi")).is_err());
+    let Some(runner::Pending::DeclareClass { types, .. }) = &mut g.runner_pending else {
+        panic!("expected a class declaration")
+    };
+    types.reverse();
+    let mut g = restore(&g);
+    for name in classes {
         let mut trial = g.clone();
-        trial.apply(choice(i)).unwrap();
+        assert_eq!(action(&trial, &choice(name))["mode"], name);
+        trial.apply(choice(name)).unwrap();
         start(&mut trial, "hq", None, trace7_cards::Run::ANY).unwrap();
         pass(&mut trial, Window::EncounterIce);
-        assert_eq!(trial.actions().contains(&ability), eligible);
+        assert_eq!(trial.actions().contains(&ability), name == "barrier");
     }
-    g.apply(choice(2)).unwrap();
+    g.apply(choice("sentry")).unwrap();
     assert_eq!(
         g.declared_class(g.piece(program).unwrap()),
         Some(trace7_cards::Class::Sentry)

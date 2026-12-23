@@ -49,6 +49,20 @@ function setAside(m: Message | undefined) {
 const trashLink = (e: Extract<BoardEvent, { kind: 'trash' }>) =>
   receiptKey(e.cause?.kind === 'event' ? e.cause.event : undefined, e.owner)
 
+function parentEvent(e: BoardEvent) {
+  return e.cause?.kind === 'event' ? e.cause.event : e.cause?.kind === 'card' ? e.cause.playEvent : undefined
+}
+
+function sameBatch(view: View, a: BoardEvent, b: BoardEvent) {
+  if (a.action?.key !== b.action?.key) return false
+  const parent = parentEvent(a)
+  if (parent !== undefined || parentEvent(b) !== undefined) return parent === parentEvent(b)
+  if (a.action) return true
+  // Earlier recordings lack invocation IDs. Only those recordings
+  // can use consecutive captions as a presentation fallback.
+  return a.eventId === undefined && b.eventId === undefined && (view.eventCount !== undefined || b.at <= a.at + 1)
+}
+
 // Preserve occurrences, even if a reaction has already installed a copy
 // or returned it to a hidden deck by the time this snapshot reaches us.
 export function publicPileBatches(events: readonly BoardEvent[], view: View) {
@@ -74,13 +88,13 @@ export function publicPileBatches(events: readonly BoardEvent[], view: View) {
     // The public action survives pauses, private notes and nested reactions.
     // Older events may have only an immediate source in their own caption.
     const cause = e.action ? { kind: 'card' as const, id: e.action.id, uid: e.action.uid }
-      : e.cause ?? (view.logMessages && eventMessage(view, e)?.cause)
+      : e.cause ?? (e.eventId === undefined && view.logMessages ? eventMessage(view, e)?.cause : undefined)
     const source: PublicPileBatch['source'] = cause?.kind === 'card' ? cause
       : !cause && e.kind === 'reveal' && e.source ? { kind: 'card', id: e.source } : undefined
     const fromAside = e.kind === 'remove' && e.zone === 'aside'
     const prev = events[index - 1], last = groups.at(-1)
     if (last && last.events.at(-1) === prev && prev.kind === e.kind &&
-        prev.action?.key === e.action?.key && (e.action || view.eventCount !== undefined || e.at <= prev.at + 1) &&
+        sameBatch(view, prev, e) &&
         last.side === e.side && last.destination === destination && destination !== 'reveal' &&
         last.fromAside === fromAside && last.source?.id === source?.id &&
         last.source?.uid === source?.uid && last.source?.face === source?.face &&

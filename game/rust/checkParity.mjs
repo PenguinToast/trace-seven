@@ -3,12 +3,12 @@
 // and catalog again for each differential check.
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import './checkEngineDeps.mjs'
 
 const cwd = fileURLToPath(new URL('.', import.meta.url))
 const build = spawnSync('cargo', [
   'build', '--locked', '--offline', '--message-format=json-render-diagnostics',
   '-p', 'trace7-server', '--features', 'trace7-server/native-push', '--bin', 'trace7-server',
-  '-p', 'trace7-rules', '--example', 'check_views',
   '-p', 'trace7-heist', '--example', 'route_check',
   '-p', 'trace7-live', '--features', 'trace7-live/manual', '--example', 'coverage',
 ], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 32 * 1024 * 1024 })
@@ -25,14 +25,16 @@ function executable(name) {
 }
 const env = {
   ...process.env,
-  TRACE7_VIEW_DRIVER: executable('check_views'),
   TRACE7_HEIST_DRIVER: executable('route_check'),
   TRACE7_COVERAGE_DRIVER: executable('coverage'),
   TRACE7_SERVER: executable('trace7-server'),
 }
 const checks = [
-  ['coverage.mjs', '--summary'],
-  ['rules/check.mjs'],
+  ['coverage/collect.mjs', '--mapped'],
+  ['coverage/report.mjs', '--verify-maps'],
+  ['coverage.mjs', '--summary', '--require-all'],
+  ['rules/causes.mjs'],
+  ['rules/check.mjs', '--all-fields', '--extended'],
   ['rules/sweep.mjs'],
   ['heist/check.mjs'],
   ['heist/openings.mjs', '--require-all'],

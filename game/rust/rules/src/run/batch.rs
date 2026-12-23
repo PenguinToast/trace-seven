@@ -5,6 +5,19 @@ use trace7_cards::ability::Encounter as Interaction;
 
 const INVALID: &str = "Invalid subroutine selection";
 
+fn distinct_rows<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<RowId>, D::Error> {
+    let rows = Vec::<RowId>::deserialize(d)?;
+    // IDs need not be monotonic. A restored purchase may never spend twice
+    // on the same row, even if the encounter changed while paying.
+    let mut unique = std::collections::HashSet::with_capacity(rows.len());
+    if rows.iter().any(|id| !unique.insert(*id)) {
+        return Err(serde::de::Error::custom("Duplicate pending break target"));
+    }
+    Ok(rows)
+}
+
 /// While paying pumps, keep the authorized activation count and the
 /// subsequent break terms. A changed price must never buy a different break.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,7 +34,82 @@ pub(crate) struct Batch {
     activation: Action,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pumps: Option<Pumps>,
-    rows: Vec<usize>,
+    // Reverse activation order. Positions in the menu are valid only until
+    // the next grant, replacement or reaction changes the encounter.
+    #[serde(deserialize_with = "distinct_rows")]
+    rows: Vec<RowId>,
+    // The activation can add a pending instruction at this depth and
+    // queue reactions above it. Only that instruction can own this plan.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    base: usize,
+    // Each card can be declined for this plan independently.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    declined: Option<Vec<Uid>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ResumeBreak(Batch);
+
+impl ResumeBreak {
+    pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
+        let mut batch = self.0;
+        if g.phase != Phase::Run
+            || g.side != Side::Runner
+            || !batch.available(g)
+            || !g.actions().contains(&batch.activation)
+        {
+            return Ok(());
+        }
+        batch.base = g.queue.len();
+        apply(g, batch.activation.clone())?;
+        batch.finish(g)
+    }
+}
+
+fn has_reactions(g: &Game) -> bool {
+    crate::runner::active(g).any(|p| g.matches_trigger(p, Event::PartialBreak))
+        || g.attacked_root_observers(Event::OutsideSpent)
+            .next()
+            .is_some()
+}
+
+impl Game {
+    fn planned_break(&self) -> Option<&[Uid]> {
+        let ice = self.run.as_ref()?.ice?;
+        self.queue.iter().rev().find_map(|task| match task {
+            crate::effects::Task::ResumeBreak(plan) if plan.0.ice == ice => {
+                plan.0.declined.as_deref()
+            }
+            _ => None,
+        })
+    }
+
+    pub fn group_break_declines(&self) -> bool {
+        self.automation().smart(Side::Runner) && self.planned_break().is_some()
+    }
+
+    pub(super) fn declined_extra_break(&self, source: Uid) -> bool {
+        self.planned_break()
+            .is_some_and(|group| group.contains(&source))
+    }
+
+    pub(crate) fn decline_extra_break(&mut self, source: Uid) {
+        if !self.group_break_declines() {
+            return;
+        }
+        let ice = self.run.as_ref().and_then(|r| r.ice);
+        for task in self.queue.iter_mut().rev() {
+            if let crate::effects::Task::ResumeBreak(plan) = task
+                && Some(plan.0.ice) == ice
+                && let Some(group) = &mut plan.0.declined
+            {
+                if !group.contains(&source) {
+                    group.push(source);
+                }
+                break;
+            }
+        }
+    }
 }
 
 fn activation(g: &Game, uid: Uid, cost: i16, count: u8) -> Result<Choice> {
@@ -31,6 +119,61 @@ fn activation(g: &Game, uid: Uid, cost: i16, count: u8) -> Result<Choice> {
     } else {
         Choice::Break { uid, cost, count }
     })
+}
+
+/// The one-row offer belongs to the answer being paid for. A funding
+/// question or another interrupt ends the row shortcut; it cannot authorize
+/// a later activation, even from the same card.
+pub struct ExtraBreak {
+    pub source: Uid,
+    pub ice: Uid,
+    pub price: i16,
+    pub eligible: Vec<usize>,
+}
+
+impl Game {
+    pub(crate) fn extra_break(&self, source: Uid, price: i16) -> Option<ExtraBreak> {
+        let r = self.run.as_ref()?;
+        let ice = r.ice?;
+        if !self.piece(ice)?.rezzed
+            || r.phase != Window::EncounterIce
+            || !self.rig.iter().any(|p| p.uid == source && p.faceup)
+            || self.suppressed(source)
+            || crate::pay::ability(self, source) < price
+        {
+            return None;
+        }
+        let limits = self.break_limits(source);
+        let eligible: Vec<_> = r
+            .subs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| limits.eligible(row).then_some(i))
+            .collect();
+        (!eligible.is_empty()).then_some(ExtraBreak {
+            source,
+            ice,
+            price,
+            eligible,
+        })
+    }
+
+    pub(crate) fn breaks_by(&self, source: Uid) -> usize {
+        self.run.as_ref().map_or(0, |r| {
+            r.subs
+                .iter()
+                .filter(|row| row.broken && row.by == Some(source))
+                .count()
+        })
+    }
+
+    pub fn offered_break(&self) -> Option<ExtraBreak> {
+        let prompt = self.prompt?;
+        let crate::Effect::OfferExtraBreak(price) = prompt.effect else {
+            return None;
+        };
+        self.extra_break(prompt.source, price)
+    }
 }
 
 fn reacts(g: &Game, ice: Uid) -> bool {
@@ -48,11 +191,15 @@ pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
     let action = if let Some((index, _)) = breakers::tool_activation(g, p) {
         Action::Ability { uid, index }
     } else {
-        let b = breaker(g, p.id).ok_or(INVALID)?;
-        if r.grip_fee.is_none()
+        let alternate = g.preferred_break(p);
+        let b = alternate.or_else(|| breaker(g, p.id)).ok_or(INVALID)?;
+        if alternate.is_none()
+            && r.grip_fee.is_none()
             && !reacts(g, ice)
+            && !has_reactions(g)
             && b.pump.counter().is_none()
             && !matches!(b.payment, trace7_cards::ice::BreakPayment::Virus(_))
+            && !(b.payment.counter().is_some() && b.break_cost > 0)
         {
             return Ok(false);
         }
@@ -80,14 +227,24 @@ pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
 }
 
 impl Batch {
-    pub(crate) fn new(
-        g: &Game,
-        action: &Action,
-        target: &str,
-        mut rows: Vec<usize>,
-    ) -> Result<Self> {
+    pub(crate) fn new(g: &Game, action: &Action, target: &str, rows: Vec<usize>) -> Result<Self> {
         let run = active(g)?;
         let ice = run.ice.ok_or(INVALID)?;
+        if *action == Action::Answer(true) && g.side == Side::Runner {
+            let quote = g.offered_break().ok_or(INVALID)?;
+            if g.uid(ice) != target || rows.len() != 1 || !quote.eligible.contains(&rows[0]) {
+                return Err(INVALID);
+            }
+            return Ok(Self {
+                ice,
+                source: quote.source,
+                activation: action.clone(),
+                pumps: None,
+                rows: vec![run.row_id(rows[0]).ok_or(INVALID)?],
+                base: g.queue.len(),
+                declined: None,
+            });
+        }
         if g.side != Side::Runner
             || g.phase != Phase::Run
             || run.phase != Window::EncounterIce
@@ -136,14 +293,52 @@ impl Batch {
                         .map_or(usize::MAX, |n| n as usize),
                 )
             }
-            Action::Encounter(Choice::PerRow { uid, count, .. }) => {
+            Action::Encounter(
+                Choice::PerRow { uid, count, .. }
+                | Choice::Granted {
+                    uid,
+                    grant: Grant::PerRow { count, .. },
+                    ..
+                },
+            ) => {
                 if rows.len() != usize::from(count) {
                     return Err(INVALID);
                 }
                 (uid, rows.len())
             }
-            Action::Encounter(Choice::Interface(uid)) => {
-                let printed = g.manual_interface(uid, false).ok_or(INVALID)?;
+            Action::Encounter(Choice::Granted {
+                uid,
+                from,
+                grant: Grant::Break { cost, count },
+            }) => {
+                let p = g.piece(uid).ok_or(INVALID)?;
+                let b = breaker(g, g.piece(from).ok_or(INVALID)?.id).ok_or(INVALID)?;
+                let plan = breakers::Target::new(g, run)
+                    .and_then(|target| target.plan(g, p, b, 0, crate::pay::ability(g, uid)))
+                    .ok_or(INVALID)?;
+                if (plan.price, plan.per) != (cost, count)
+                    || rows.len() > usize::from(count)
+                    || (b.fixed_batch
+                        && rows.len() != plan.max
+                        && !rows.len().is_multiple_of(usize::from(count)))
+                {
+                    return Err(INVALID);
+                }
+                (uid, plan.max)
+            }
+            Action::Encounter(
+                Choice::Interface(uid)
+                | Choice::Granted {
+                    uid,
+                    grant: Grant::Interface,
+                    ..
+                },
+            ) => {
+                let from = match *action {
+                    Action::Encounter(Choice::Granted { from, .. }) => from,
+                    _ => uid,
+                };
+                let printed = g.manual_interface(from, false).ok_or(INVALID)?;
                 if !matches!(printed.cost, trace7_cards::ice::InterfaceCost::TrashGrip(_)) {
                     return Err(INVALID);
                 }
@@ -160,10 +355,17 @@ impl Batch {
                 usize::from(g.runner.clicks.checked_div(cost).ok_or(INVALID)?)
                     * usize::from(encounter::ice(g)?.1.break_count),
             ),
-            Action::Ability { uid, index } => {
-                let a = definition(g.piece(uid).ok_or(INVALID)?.id)
-                    .and_then(|d| d.abilities.get(index))
-                    .ok_or(INVALID)?;
+            Action::Ability { uid, index }
+            | Action::Encounter(Choice::Granted {
+                uid,
+                grant: Grant::Ability(index),
+                ..
+            }) => {
+                let from = match *action {
+                    Action::Encounter(Choice::Granted { from, .. }) => from,
+                    _ => uid,
+                };
+                let a = granted::ability(g, uid, from, index).ok_or(INVALID)?;
                 let Some(
                     Interaction::BreakType { count, .. }
                     | Interaction::Break { count, .. }
@@ -181,31 +383,88 @@ impl Batch {
         if rows.len() > max || !g.break_limits(source).permits(run, &rows) {
             return Err(INVALID);
         }
-        rows.reverse();
+        let rows = rows
+            .into_iter()
+            .rev()
+            .map(|i| run.row_id(i).ok_or(INVALID))
+            .collect::<Result<_>>()?;
         Ok(Self {
             ice,
             source,
             activation: action.clone(),
             pumps,
             rows,
+            base: g.queue.len(),
+            declined: has_reactions(g).then(Vec::new),
         })
+    }
+
+    /// A completed cost stands if its reaction invalidates a later break.
+    /// A removed target cannot authorize a new row or a smaller purchase.
+    pub(crate) fn available(&self, g: &Game) -> bool {
+        let Some(r) = g.run.as_ref() else {
+            return false;
+        };
+        if self.rows.is_empty()
+            || r.phase != Window::EncounterIce
+            || r.ice != Some(self.ice)
+            || r.redirecting.is_some()
+            || !g.piece(self.ice).is_some_and(|p| p.rezzed)
+        {
+            return false;
+        }
+        let limits = g.break_limits(self.source);
+        let mut printed = 0;
+        self.rows.len() <= limits.total
+            && self.rows.iter().all(|&id| {
+                let Some(i) = r.row_index(id) else {
+                    return false;
+                };
+                let row = &r.subs[i];
+                printed += usize::from(!row.granted);
+                breakers::live(row) && printed <= limits.printed
+            })
     }
 
     // Recheck a suspended payment before debiting. A pump can remain a
     // legal standalone action even after the original plan becomes stale.
     pub(crate) fn validate(&self, g: &Game, action: &Action) -> Result<()> {
-        if self.activation != *action || active(g)?.ice != Some(self.ice) {
+        if self.activation != *action || !self.available(g) {
             return Err(INVALID);
         }
-        let rows = self.rows.iter().rev().copied().collect();
+        let r = active(g)?;
+        let rows = self
+            .rows
+            .iter()
+            .rev()
+            .map(|&id| r.row_index(id).ok_or(INVALID))
+            .collect::<Result<_>>()?;
         let current = Self::new(g, action, &g.uid(self.ice), rows)?;
-        if self.source != current.source || self.pumps != current.pumps {
+        if self.source != current.source || self.pumps != current.pumps || self.base != current.base
+        {
             return Err(INVALID);
         }
         Ok(())
     }
 
+    pub(super) fn resume_paid(self, g: &mut Game) -> Result<()> {
+        // The paid boost stands even if a payment reaction changed
+        // eligibility or the cost of the next activation.
+        if let Some(pumps) = &self.pumps
+            && break_plan(g, self.source).is_none_or(|live| {
+                live.price != pumps.price || live.per != pumps.per || live.max < self.rows.len()
+            })
+        {
+            return Ok(());
+        }
+        self.finish(g)
+    }
+
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
+        if self.activation == Action::Answer(true) && (g.funding.is_some() || g.phase != Phase::Run)
+        {
+            return Ok(());
+        }
         loop {
             if let Some(crate::runner::Pending::InterfaceCost(payment)) = &mut g.runner_pending {
                 payment.batch = Some(self);
@@ -217,6 +476,14 @@ impl Batch {
             }
             if let Some(funding) = &mut g.funding {
                 funding.batch = Some(self);
+                return Ok(());
+            }
+            if let Some(crate::effects::Task::PaidActivation(paid)) =
+                g.queue.iter_mut().nth(self.base)
+                && paid.source == self.source
+                && paid.plan.is_none()
+            {
+                paid.plan = Some(self);
                 return Ok(());
             }
             let r = active(g)?;
@@ -243,7 +510,10 @@ impl Batch {
                 }
             } else if r.phase == Window::Break {
                 while active(g)?.phase == Window::Break {
-                    let choice = self.rows.pop().map_or(Choice::Done, Choice::Sub);
+                    let choice = match self.rows.pop() {
+                        Some(id) => Choice::Sub(active(g)?.row_index(id).ok_or(INVALID)?),
+                        None => Choice::Done,
+                    };
                     apply(g, Action::Encounter(choice))?;
                 }
                 // A mandatory final row is applied without a second prompt.
@@ -251,13 +521,16 @@ impl Batch {
                 if self
                     .rows
                     .last()
-                    .is_some_and(|i| run.subs[*i].broken && run.subs[*i].by == Some(self.source))
+                    .and_then(|&id| run.row_index(id))
+                    .is_some_and(|i| run.subs[i].broken && run.subs[i].by == Some(self.source))
                 {
                     self.rows.pop();
                 }
             } else {
                 // A lone remaining row is broken automatically.
-                let i = self.rows.pop().ok_or(INVALID)?;
+                let i = r
+                    .row_index(self.rows.pop().ok_or(INVALID)?)
+                    .ok_or(INVALID)?;
                 if !r
                     .subs
                     .get(i)
@@ -266,6 +539,17 @@ impl Batch {
                     return Err(INVALID);
                 }
             }
+            // A payment can trigger a decision before the next pump,
+            // even if no row has been selected yet. Preserve the remaining
+            // plan below the reaction just as for an extra break.
+            if self.declined.is_some() && (self.pumps.is_none() || g.queue.len() > self.base) {
+                let depth = self.base.min(g.queue.len());
+                g.queue.insert(
+                    depth,
+                    crate::effects::Task::ResumeBreak(Box::new(ResumeBreak(self))),
+                );
+                return Ok(());
+            }
             if self.rows.is_empty() {
                 return Ok(());
             }
@@ -273,10 +557,10 @@ impl Batch {
                 g.settle()?;
                 // A paid activation stands even if its consequence makes
                 // the next one impossible. Do not charge the stale quote.
-                if !g.actions().contains(&self.activation) {
+                if !self.available(g) || !g.actions().contains(&self.activation) {
                     return Ok(());
                 }
-            } else if !g.actions().contains(&self.activation) {
+            } else if !self.available(g) || !g.actions().contains(&self.activation) {
                 return Err(INVALID);
             }
             apply(g, self.activation.clone())?;
@@ -312,6 +596,76 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
             .unwrap()
+    }
+
+    #[test]
+    fn resumed_clicks_follow_the_two_selected_rows_when_a_prefix_appears() {
+        let (mut g, target, _) = encounter("eli_1_0", "e3_feedback_implants");
+        let first = active(&g).unwrap().row_id(0).unwrap();
+        let second = active(&g).unwrap().row_id(1).unwrap();
+        assert_ne!(first, second);
+        let clicks = g.runner.clicks;
+        g.manual_windows[Side::Runner as usize] = false;
+        g.apply_break(
+            Action::Encounter(Choice::ClickBreak(1)),
+            &target,
+            vec![0, 1],
+        )
+        .unwrap();
+        assert!(g.offered_break().is_some());
+        assert_eq!(g.runner.clicks, clicks - 1);
+        install(&mut g, "warden_fatuma");
+        encounter::refresh_rows(&mut g).unwrap();
+        let mut g = restore(&g);
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.runner.clicks, clicks - 2);
+        let r = active(&g).unwrap();
+        assert_eq!(r.row_index(first), Some(1));
+        assert_eq!(r.row_index(second), Some(2));
+        assert!(!r.subs[0].broken);
+        assert!(r.subs[1].broken && r.subs[2].broken);
+    }
+
+    #[test]
+    fn funding_does_not_purchase_a_recreated_grant_in_the_same_position() {
+        let (mut g, target, _) = encounter("eli_1_0", "corroder");
+        let warden = install(&mut g, "warden_fatuma");
+        encounter::refresh_rows(&mut g).unwrap();
+        let row = active(&g).unwrap().row_id(0).unwrap();
+        for _ in 0..2 {
+            g.apply(pump_action(&g)).unwrap();
+        }
+        current(&mut g).unwrap().credits = 1;
+        g.manual_funding[Side::Runner as usize] = true;
+        let action = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Encounter(Choice::Break { .. })))
+            .unwrap();
+        g.apply_break(action, &target, vec![0]).unwrap();
+        let mut g = restore(&g);
+        assert!(g.actions().contains(&Action::Funding(1)));
+        g.derez(warden).unwrap();
+        encounter::refresh_rows(&mut g).unwrap();
+        g.activate(warden, 0).unwrap();
+        encounter::refresh_rows(&mut g).unwrap();
+        assert_eq!(active(&g).unwrap().row_index(row), None);
+        assert!(active(&g).unwrap().subs[0].granted);
+        // A frozen board is still displayable, but live resumption must
+        // reject the grant change before offering this split again.
+        let saved = serde_json::to_vec(&g).unwrap();
+        let mut stale: Game = serde_json::from_slice(&saved).unwrap();
+        let formats = [g.formats[0].as_str(), g.formats[1].as_str()];
+        stale.bind_recording("production-rules", formats).unwrap();
+        assert!(stale.bind("production-rules", formats).is_err());
+        assert_eq!(serde_json::to_vec(&stale).unwrap(), saved);
+        let credits = g.runner.credits;
+        assert!(g.apply(Action::Funding(1)).is_err());
+        assert_eq!(serde_json::to_vec(&g).unwrap(), saved);
+        assert_eq!(g.runner.credits, credits);
+        let r = active(&g).unwrap();
+        assert_eq!(r.credits, 1);
+        assert!(r.subs.iter().all(super::breakers::live));
     }
 
     #[test]

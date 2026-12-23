@@ -1004,6 +1004,21 @@ test('a resumed recording counts identical events even if no caption changes', a
   }
 })
 
+test('replay import rejects renaming an event or reusing its ID after it leaves the window', async () => {
+  const draw = { kind: 'draw', side: 'runner', count: 1, eventId: 'draw_first_copy', at: 1 } as const
+  const next = { ...draw, eventId: 'draw_second_copy', at: 2 }
+  const first = { ...fixture().frame().runner, logCount: 1, log: [], logMessages: [], eventCount: 1, events: [draw] }
+  const second = { ...first, logCount: 2, eventCount: 2, events: [next] }
+  const renamed = { ...second, events: [{ ...draw, eventId: 'draw_other_copy' }, next] }
+  await assert.rejects(importReplay(json(recording('runner', [first, renamed]))), /move 1/)
+  const { tape } = await importReplay(json(recording('runner', [first, second])))
+  const file = JSON.parse(await replayJSON(tape).text())
+  const loaded = await importReplay(json(file))
+  assert.deepEqual(loaded.tape.views.map(v => v.events), [[draw], [next]])
+  file.steps[1].board.events[0].eventId = draw.eventId
+  await assert.rejects(importReplay(json(file)), /move 1/)
+})
+
 test('Playback patches preserve earlier boards while rolling the visible log forward', async () => {
   const { tape } = await importReplay(json(flatline('corp')))
   const first = tape.views[0]

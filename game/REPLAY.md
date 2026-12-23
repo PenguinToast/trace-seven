@@ -10,7 +10,7 @@ PostgreSQL keeps one history for watching, resuming and rewinding a match. The o
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
-New boards link resource changes, board effects and fired ice instructions to events visible to that viewer. An action key identifies a single public invocation across seats. An event number distinguishes individual outcomes within it. Two identical payments can belong to different breaks during the same activation. Recovery preserves both links.
+New boards link resource changes, board effects and fired ice instructions to events visible to that viewer. An action key identifies a single public invocation across seats. An opaque `eventId` distinguishes each individual outcome within it. Two identical payments can belong to different breaks during the same activation. Recovery preserves both links.
 
 Each new event and resource receipt records its own `cause`. A cause identifies a card, several contributing cards, a game rule or a parent event. An event cause has the form `{ kind: 'event', event: n }`. A card can link to its particular play through `playEvent`. A link can reach beyond the current window. A source may be visible to only one seat while a cost resolves. The other views receive a single anonymous marker for concealed sources, with no card ID, copy handle or count. An authorized view gets the card design and a copy handle when safe. Later reveals leave earlier entries unchanged.
 
@@ -80,15 +80,7 @@ The optional `cardAnimations` header maps each seat to public choices from the [
 
 [The writer](server/matchStore.ts) inserts the [position delta](server/boardStorage.ts) once at each decision boundary. Automatic actions can resolve within a step. Accepting the next move leaves its parent untouched. A branch after rewind points at the restored revision even when there is a gap in the database sequence.
 
-**Rust archive writes** · The [Rust backend](rust/README.md) uses the [native encoder](rust/record/src/lib.rs) for live steps. It computes the delta against the supplied parent and hashes the entire canonical position. Its cache reuses a parsed parent only on an exact byte match. The [bridge](server/nativeRecord.ts) falls back to the TypeScript encoder for unsupported JSON or when either input or the compressed output exceeds 1 MiB. Both writers preserve the same logical v3 headers, deltas and checksums. The Rust worker writes compressed CBOR by default and reads branches mixing v3 JSON, v4 CBOR and v5 Postcard. Use a Rust-enabled reader for all checks and play on databases containing binary rows.
-
-The [encoder check](rust/record/check.mjs) compares every decoded row and reopens a mixed branch. In an earlier **JSON-only** comparison on macOS arm64 with Bun 1.4.4, four full games produced 685 positions. Median thread CPU time over seven paired runs was 223 ms in Rust and 269 ms in TypeScript, including data transfer. This measures encoding only. The compressed rows totaled 691,590 and 691,647 bytes respectively. To repeat from `game/` on macOS, run
-
-```sh
-cargo build --manifest-path rust/Cargo.toml --locked --release -p trace7-record
-./with-bun bun bench/engineTiming.mjs capture > /tmp/trace7-moves.json
-TRACE7_STORAGE_FORMAT=json TRACE7_NATIVE_RECORD="$PWD/rust/target/release/libtrace7_record.dylib" ./with-bun bun rust/record/check.mjs /tmp/trace7-moves.json
-```
+**Rust games** use [authenticated binary frames](rust/README.md#native-checkpoint-format). An opening and parent-relative patches preserve the authoritative position, command and causal journal. Each seat’s view is projected from the facts available at that step. See the [storage comparison](rust/PERFORMANCE.md) for reproducible measurements. The v3 internals below describe the TypeScript reference format.
 
 A position contains two kinds of data, updated together in one delta.
 
@@ -129,9 +121,9 @@ The match keeps the action in the resolving scope, including runs, delayed plays
 
 The server evaluates the current input’s public `moveOutcomes` and the resulting game state. The [achievement evaluator](achievements.ts) keeps progress by revision and drops abandoned progress on rewind. It never awards achievements during replay or recovery. The board, log and replay receive projections of those facts. `moveOutcomes` is transient and excludes private looks.
 
-Resolve a parent number with [eventByNumber](engine/eventWindow.ts). Read earlier frames of the same branch and perspective if it has left the live window. A debit’s cause identifies the play, break, or payment it funds. A separate `fundingEvent` can identify a withdrawal. Board details and cascades use `event`. A reveal followed by a transfer uses `revealEvent`, and cleanup can name its resolution with `ownerEvent`. A standalone change retains the source or rule known at the time. An interrupted payment can precede the public disclosure of its target. Never backfill that receipt from a later reveal.
+Resolve an event reference with [eventByRef](engine/eventWindow.ts). Read earlier frames of the same branch and perspective if it has left the live window. A debit’s cause identifies the play, break, or payment it funds. A separate `fundingEvent` can identify a withdrawal. Board details and cascades use `event`. A reveal followed by a transfer uses `revealEvent`, and cleanup can name its resolution with `ownerEvent`. A standalone change retains the source or rule known at the time. An interrupted payment can precede the public disclosure of its target. Never backfill that receipt from a later reveal.
 
-For display, an `entry` cause points to a related caption. A card’s `playAt` and the winning agenda’s `at` also address captions in one viewer’s transcript. These numbers can differ between seats. Older recordings and plays that began before action keys existed can still use their [original links](engine/recordedLinks.ts). Read earlier frames from the same branch and perspective if a caption has scrolled out of view.
+A structured caption can point to a related `event` or name the original play with `playEvent`. The winning agenda also names the scoring event. An ID stays the same when an unrelated event is hidden or another line is translated. Display offsets such as `at` may differ by seat. Older recordings can contain numeric event links and caption references such as `entry` or `playAt`. The [recording reader](engine/recordedLinks.ts) keeps those links within the original branch and perspective.
 
 | Outcome | Link to follow |
 | --- | --- |
@@ -469,9 +461,7 @@ All 87 live games and 216 finished games with eligible rewinds passed preflight.
 
 Each v3 payload has a three-byte prefix (`T7` and version 3) and a level-6 DEFLATE stream. Each change identifies its base revision, which must match the row’s parent. Only the opening omits this field.
 
-The [native server](rust/README.md#native-checkpoint-format) saves authenticated game state, choices and disclosure facts in `native_steps`. It derives boards from the state at each step. Each `T7R` delta uses its actual parent on the active branch. A full checkpoint bounds a seek to at most 16 patches. Retain every ancestor when copying a recording. Rewinds verify the branch links even across full checkpoints.
-
-The [hybrid worker](rust/README.md#hybrid-saves) writes version 4 [CBOR maps](rust/archive/src/packed.rs) with fast zlib compression for live and compacted positions. Set `TRACE7_STORAGE_FORMAT=json` to write v3 or `TRACE7_STORAGE_FORMAT=postcard` for version 5 [Postcard](rust/archive/src/native.rs). Both binary formats put a flag byte after the version. Flag 0 carries raw binary and flag 1 wraps the same binary in zlib. The [field dictionary](rust/archive/packedKeys.json) is frozen. New keys use literal UTF-8. A position the writer cannot represent still uses v3. Readers keep earlier rows in place. Downloaded replay files are unchanged.
+The [native server](rust/README.md#native-checkpoint-format) saves authenticated game state, choices and disclosure facts in `native_steps`. It derives boards from the state at each step. Each `T7R` delta uses its actual parent on the active branch. Normal games have one full opening. The writer starts a fresh full frame at the safety limit of 4,096 consecutive patches. Retain every ancestor when copying a recording. Rewinds authenticate branch links even across full frames.
 
 The [compatibility rules](rust/archive/README.md#format-compatibility) distinguish optional envelope metadata from logical state. The checksum covers the complete state, including unfamiliar fields. Mandatory extensions require explicit reader support.
 

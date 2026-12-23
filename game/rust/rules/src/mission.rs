@@ -10,7 +10,6 @@ use serde::{
     Deserialize, Serialize,
     de::value::{Error, StrDeserializer},
 };
-use serde_json::{Value, json};
 
 // Correspond to story/setup.ts and the rendered chapter objectives.
 const CENTRALS: [&str; 3] = ["hq", "rd", "archives"];
@@ -115,29 +114,86 @@ impl Mission {
     }
 }
 
+/// The chapter and its progress travel together. Tuple order follows the
+/// story objectives. In particular, agenda points can be negative.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "id", content = "progress", rename_all = "lowercase")]
+pub enum Progress {
+    Theft([i16; 1]),
+    Receipt([u32; 1]),
+    Terms(u32, u8),
+    License(i16, u8, u8),
+    Line([u32; 1]),
+    Vault(u32, u32),
+    Clinic(u32, u32),
+    Photo([usize; 1]),
+    Fraud(u32, u32),
+    Envelopes([usize; 1]),
+    Ballots([usize; 1]),
+    Renew(u8, u8, u8, i16),
+    Seal(i16, u32),
+}
+
+impl Progress {
+    pub fn rule(self) -> &'static str {
+        match self {
+            Self::Theft(..) => "mission-theft",
+            Self::Receipt(..) => "mission-receipt",
+            Self::Terms(..) => "mission-terms",
+            Self::License(..) => "mission-license",
+            Self::Line(..) => "mission-line",
+            Self::Vault(..) => "mission-vault",
+            Self::Clinic(..) => "mission-clinic",
+            Self::Photo(..) => "mission-photo",
+            Self::Fraud(..) => "mission-fraud",
+            Self::Envelopes(..) => "mission-envelopes",
+            Self::Ballots(..) => "mission-ballots",
+            Self::Renew(..) => "mission-renew",
+            Self::Seal(..) => "mission-seal",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MissionView<T = String> {
+    #[serde(flatten)]
+    pub progress: Progress,
+    pub targets: Vec<T>,
+}
+
+impl MissionView<&str> {
+    /// The previous decision can outlive the servers named by a goal.
+    pub fn into_owned(self) -> MissionView {
+        MissionView {
+            progress: self.progress,
+            targets: self.targets.into_iter().map(str::to_owned).collect(),
+        }
+    }
+}
+
 impl Game {
-    pub fn mission_view(&self) -> Option<Value> {
+    pub fn mission_view(&self) -> Option<MissionView<&str>> {
         let m = self.mission.as_ref()?;
         let mut targets = Vec::new();
         let progress = match m.id {
-            Theft => json!([self.runner.points]),
+            Theft => Progress::Theft([self.runner.points]),
             Receipt => {
                 targets.extend(RECEIPT.get(m.breaches as usize).copied());
-                json!([m.breaches])
+                Progress::Receipt([m.breaches])
             }
             Terms => {
                 let done = m.rd_round == Some(self.turn);
                 if !done {
                     targets.push("rd");
                 }
-                json!([m.breaches, u8::from(done)])
+                Progress::Terms(m.breaches, u8::from(done))
             }
             License => {
                 let done = m.hq_turn == Some(self.serial);
                 if !done {
                     targets.push("hq");
                 }
-                json!([self.runner.points, u8::from(done), self.runner.tags])
+                Progress::License(self.runner.points, u8::from(done), self.runner.tags)
             }
             Line | Envelopes | Ballots => {
                 targets.extend(
@@ -151,31 +207,37 @@ impl Game {
                         .map(|s| s.id.as_str()),
                 );
                 if m.id == Line {
-                    json!([m.scores])
+                    Progress::Line([m.scores])
+                } else if m.id == Envelopes {
+                    Progress::Envelopes([m.visits.len()])
                 } else {
-                    json!([m.visits.len()])
+                    Progress::Ballots([m.visits.len()])
                 }
             }
             Vault | Clinic => {
                 targets.push(m.protected());
-                json!([m.turns, m.breaches])
+                if m.id == Vault {
+                    Progress::Vault(m.turns, m.breaches)
+                } else {
+                    Progress::Clinic(m.turns, m.breaches)
+                }
             }
             Photo => {
                 targets.push("archives");
-                json!([m.photo.unwrap_or(self.corp.discard.len())])
+                Progress::Photo([m.photo.unwrap_or(self.corp.discard.len())])
             }
-            Fraud => json!([m.tags, m.scores]),
+            Fraud => Progress::Fraud(m.tags, m.scores),
             Renew => {
                 targets.extend(CENTRALS.into_iter().filter(|s| !m.visited(s)));
                 let [hq, rd, archives] = CENTRALS.map(|s| u8::from(m.visited(s)));
-                json!([hq, rd, archives, self.runner.points])
+                Progress::Renew(hq, rd, archives, self.runner.points)
             }
             Seal => {
                 targets.push("archives");
-                json!([self.corp.points, m.breaches])
+                Progress::Seal(self.corp.points, m.breaches)
             }
         };
-        Some(json!({"id":m.id,"progress":progress,"targets":targets}))
+        Some(MissionView { progress, targets })
     }
 }
 

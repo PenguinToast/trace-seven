@@ -1,32 +1,27 @@
 //! Scenario-only cards from heist/physical.ts. systems.json holds the
 //! English name, boon and threat from heist/systems.ts, once per design.
-use super::{Card, Kind, Side};
+use crate::model::{Card, Kind, Side};
 use serde::Deserialize;
-use std::{collections::HashSet, sync::LazyLock};
+use std::collections::HashSet;
 
-impl super::PrintId {
-    /// Heist forms can share a title with another design. Replay messages
-    /// also have to distinguish systems whose names have since changed.
-    pub fn requires_card_id(self) -> bool {
-        static REQUIRED: LazyLock<Vec<bool>> = LazyLock::new(|| {
-            let old = ["Capacitor", "Afterimage", "Slipstream", "Salvage"];
-            let titles: HashSet<_> = super::all()
-                .iter()
-                .filter(|c| c.set == "heist")
-                .map(|c| c.title.as_str())
-                .chain(old)
-                .collect();
-            super::all()
-                .iter()
-                .map(|c| titles.contains(c.title.as_str()))
-                .collect()
-        });
-        REQUIRED[self.index()]
-    }
+// Renamed systems must still be disambiguated when a replay includes
+// another design with their old title.
+pub(super) fn required_ids(cards: &[Card]) -> Vec<bool> {
+    let old = ["Capacitor", "Afterimage", "Slipstream", "Salvage"];
+    let titles: HashSet<_> = cards
+        .iter()
+        .filter(|c| c.set == "heist")
+        .map(|c| c.title.as_str())
+        .chain(old)
+        .collect();
+    cards
+        .iter()
+        .map(|c| titles.contains(c.title.as_str()))
+        .collect()
 }
 
 #[derive(Deserialize)]
-struct System<'a> {
+pub(super) struct System<'a> {
     id: &'a str,
     name: &'a str,
     boon: &'a str,
@@ -104,9 +99,7 @@ impl System<'_> {
     }
 }
 
-pub(super) fn prints() -> impl Iterator<Item = Card> {
-    let data: Vec<System> =
-        serde_json::from_slice(include_bytes!("systems.json")).expect("system descriptions");
+pub(super) fn prints(data: Vec<System<'_>>) -> impl Iterator<Item = Card> {
     data.into_iter()
         .flat_map(|s| ["agenda", "hardware", "upgrade", "contract"].map(|form| s.print(form)))
 }

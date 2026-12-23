@@ -5,7 +5,8 @@ import { winCondition } from '../outcomes.ts'
 import type { GameTipId } from '../gameTips.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { boardMoveKey, canViewReplay, playbackVersion, reopenExpired, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
+import { canViewReplay, playbackVersion, reopenExpired, retiredChapter, rival, type BoardPlan, type Snapshot } from '../protocol.ts'
+import { boardMove } from '../liveMove.ts'
 import { getChapter } from '../story/index.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
 import type { Side } from '../types.ts'
@@ -71,9 +72,9 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   </Frame></MatchArtwork>
 }
 
-function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
+async function sendMove({ brief: b, view }: Snapshot, key: string, plan: BoardPlan = {}) {
   if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0, restart: true })
-  return boardCommand(b, 'move', { key: boardMoveKey(key, plan), ...plan })
+  return boardCommand(b, 'move', boardMove(view, key, plan))
 }
 
 export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, markReviewed }: {
@@ -235,7 +236,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
         openTips={id => { setGuideTip(id); nav.open('tips') }}
         command={review.active || showResult ? undefined : (key, plan) =>
           key === 'reset-puzzle' && puzzle && reopenExpired(b)
-            ? nav.playPuzzle(puzzle.id, visit, undefined, b.id) : sendMove(b, key, plan)}
+            ? nav.playPuzzle(puzzle.id, visit, undefined, b.id) : sendMove(snap, key, plan)}
         retry={() => conn.watch(b.id)}
         review={review.active ? review : undefined}
         result={showResult && (

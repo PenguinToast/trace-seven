@@ -51,6 +51,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gourmand",
         &Definition {
+            ai: &[crate::ai::Hint::TrashPayoff],
             modifiers: &[Modifier::TrashToAccessTrashDraw(1)],
             ..Definition::EMPTY
         },

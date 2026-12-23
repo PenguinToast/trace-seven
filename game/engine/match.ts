@@ -14,13 +14,11 @@ import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } fro
  * registered below carry the game forward across decision boundaries. */
 import { createHash, createHmac } from 'node:crypto'
 import { validateMovePlan } from './movePlan.ts'
-import { nativeDraw } from './native.ts'
-import { checkpoint } from './nativeOutcomes.ts'
+import { checkpoint } from './outcomes.ts'
 import { paidStop, paidPrompt } from './priorityTiming.ts'
 import { turnFlow } from './turnFlow.ts'
 import { nextTurn } from './nextTurn.ts'
-import { nativeEntropy, type CopyRun, type OpeningDeal } from './nativeEntropy.ts'
-import * as resources from './nativeResources.ts'
+import * as resources from './resourceChanges.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { rigCopies } from '../decisionLabels.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
@@ -67,7 +65,7 @@ import {
   windowAbilities, checkActivation,
   paidOrigin, priorityOrigin, type PriorityOrigin, type PaidOrigin,
 } from './actions.ts'
-import { actionRefunds, clickChange, placeCounters, recordAction } from './nativeActionExecution.ts'
+import { actionRefunds, clickChange, placeCounters, recordAction } from './actionExecution.ts'
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
 import { coversTurnPass, turnPassQuote, type TurnPasses } from './turnPass.ts'
@@ -492,7 +490,6 @@ export class Match implements Game {
     this.transcript.endStep()
   }
   uid() {
-    if (nativeEntropy) return nativeEntropy.uid(this.seed, this.uidIndex++)
     return createHmac('sha256', this.seed)
       .update('handle' + this.uidIndex++)
       .digest('base64url')
@@ -503,7 +500,7 @@ export class Match implements Game {
   cardAction(p: Piece, kind: CardAction['kind']): CardAction | undefined {
     if (!publicCard(p) || this.sourceAudience(p)) return
     const index = this.actionIndex++
-    const key = nativeEntropy?.action(this.seed, index, kind, p.uid) ?? createHmac('sha256', this.seed)
+    const key = createHmac('sha256', this.seed)
       .update(`action/${index}/${kind}/${p.uid}`)
       .digest('base64url').slice(0, 14)
     return Object.freeze({ key, kind, id: p.id, uid: p.uid })
@@ -513,12 +510,6 @@ export class Match implements Game {
   }
   random(n: number, visible = true) {
     if (!Number.isInteger(n) || n < 1 || n > 4294967296) throw Error('Invalid random domain')
-    if (nativeEntropy) {
-      const { next, value } = nativeEntropy.random(this.seed, this.randomIndex, n)
-      this.randomIndex = next
-      if (visible) this.disclose()
-      return value
-    }
     let v
     do {
       v = createHmac('sha256', this.seed)
@@ -532,16 +523,11 @@ export class Match implements Game {
   shuffle(side: Side, batch?: ShuffleBatch | 'opening') {
     const d = this[side].deck
     // A shuffle doesn't expose the order. The first draw or peek will.
-    if (nativeEntropy && this.random === Match.prototype.random && this.uid === Match.prototype.uid) {
-      this.randomIndex = nativeEntropy.shuffle(this.seed, this.randomIndex, this.uidIndex, d)
-      this.uidIndex += d.length
-    } else {
-      for (let n = d.length - 1; n > 0; --n) {
-        const j = this.random(n + 1, false)
-        ;[d[n], d[j]] = [d[j], d[n]]
-      }
-      for (const p of d) p.uid = this.uid()
+    for (let n = d.length - 1; n > 0; --n) {
+      const j = this.random(n + 1, false)
+      ;[d[n], d[j]] = [d[j], d[n]]
     }
+    for (const p of d) p.uid = this.uid()
     this.shuffled(side, batch)
   }
   private shuffled(side: Side, batch?: ShuffleBatch | 'opening') {
@@ -549,12 +535,12 @@ export class Match implements Game {
     // Opening draws and mulligans already have their own presentation.
     this.transcript.shuffle(side, this.resources.publicOrigin(), batch)
   }
-  private makePiece(id: string, owner: Side, zone = 'deck', copies?: CopyRun): Piece {
+  private makePiece(id: string, owner: Side, zone = 'deck'): Piece {
     if (!registry[id]) throw Error('Unsupported card: ' + id)
     return new Piece({
       id,
       card: cards[id],
-      uid: copies ? copies(this.uidIndex++) : this.uid(),
+      uid: this.uid(),
       owner,
       zone,
       counters: bag(),
@@ -571,9 +557,7 @@ export class Match implements Game {
   }
   private player(deck: Deck, scoredAgenda?: string): PlayerState {
     const ids = deckCopies(deck.cards)
-    const copies = nativeEntropy && this.uid === Match.prototype.uid
-      ? nativeEntropy.handles(this.seed, this.uidIndex, 1 + ids.length + (scoredAgenda ? 1 : 0)) : undefined
-    const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone, copies)
+    const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone)
     return {
       identity: piece(deck.identity, 'identity'),
       deck: ids.map(id => piece(id)),
@@ -1031,7 +1015,7 @@ export class Match implements Game {
   check(scored?: { side: Side; receipt: AgendaAward; action?: CardAction }) {
     const crossing = this.pointCrossing
     this.pointCrossing = undefined
-    const result = checkpoint(this, this.mod === Match.prototype.mod, !!this.windowDepth, this.objective, scored)
+    const result = checkpoint(this, !!this.windowDepth, this.objective, scored)
     if (result === 'draw') this.finish('draw', 'simultaneousPoints')
     if (result === 'solved') {
       const { side, receipt, action } = scored!
@@ -1328,7 +1312,7 @@ export class Match implements Game {
       }
     }
   }
-  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext, copies?: CopyRun) {
+  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext) {
     if (p.rezzed && def(p).noUninstall) return
     if (this.heapLocked(p)) return
     // Created copies keep their provenance after changing zones and UID.
@@ -1390,7 +1374,7 @@ export class Match implements Game {
       zone === 'scored' ||
       zone === 'other' ||
       (zone === 'discard' && (side === 'runner' || p.rezzed || p.faceup))
-    const uid = faceup ? p.uid : copies ? copies(this.uidIndex++) : this.uid()
+    const uid = faceup ? p.uid : this.uid()
     // These batches publish their own outcomes, even across multiple choices.
     if (this.current && context !== 'draw' && context !== 'trash' && context !== 'shuffle')
       this.transcript.moved(p, zone, uid, this.resources.publicOrigin(), context)
@@ -1791,14 +1775,14 @@ export class Match implements Game {
     return this.active === 'runner' && this.mod('limitTwoDraws')
       ? Math.max(0, 2 - (this.flags.runnerDrawn || 0)) : Infinity
   }
-  private drawIntoHand(side: Side, count: number, owner?: EventRef, copies?: CopyRun) {
+  private drawIntoHand(side: Side, count: number, owner?: EventRef) {
     if (side === 'runner' && (this.deckIncludes('corp', d => !!d.mod?.limitTwoDraws) || this.mod('limitTwoDraws')))
       this.flags.runnerDrawn = (this.flags.runnerDrawn || 0) + count
     this.disclose()
     const uids: string[] = []
     for (let i = 0; i < count; i++) {
       const card = this[side].deck[0]
-      this.move(card, 'hand', side, 'draw', copies)
+      this.move(card, 'hand', side, 'draw')
       uids.push(card.uid)
     }
     const source = owner ? undefined : this.resources.publicOrigin()
@@ -1856,23 +1840,17 @@ export class Match implements Game {
   private drawCount(side: Side, count: number, extra: number, owner?: EventRef) {
     const deck = this[side].deck.length
     const limit = side === 'runner' ? this.runnerDrawLimit() : Infinity
-    if (nativeDraw) {
-      const taken = nativeDraw(+(side === 'corp'), count, extra, deck, limit)
-      if (taken < 0) this.exhausted(-taken, owner)
-      return taken
-    }
     if (side === 'corp' && deck < count + extra) this.exhausted(count + extra, owner)
     return Math.min(count + extra, deck, limit)
   }
-  private *takeDraw(side: Side, n: number, owner?: EventRef, opening?: OpeningDeal): Flow {
+  private *takeDraw(side: Side, n: number, owner?: EventRef): Flow {
     const pl = this[side]
     const extra = side === 'corp' && n > 0 && this.flags['draw:corp'] === 1 ? this.mod('extraCorpDraw') : 0
-    const taken = opening?.drawn ?? this.drawCount(side, n, extra, owner)
-    if (taken < 0) this.exhausted(n, owner)
+    const taken = this.drawCount(side, n, extra, owner)
     if (taken > 0) {
       const cards = pl.deck.slice(0, taken)
       publish({ kind: 'drawn', cards })
-      this.drawIntoHand(side, taken, owner, opening?.uid)
+      this.drawIntoHand(side, taken, owner)
       if (extra) for (const p of cards) p.marks.extraDraw = this.serial
       if (this.serial > 0 && cards.some(t => this.observes('cardDrawn', t)))
         return yield* this.triggers({ event: 'draw', batch: [{ event: 'draw', target: pl.identity },
@@ -2840,9 +2818,9 @@ export class Match implements Game {
     const afterOpponent = side === this.active && passes === 1
     const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
     const gate = paidStop(state, this.active, mode, this.current?.phase === 'action',
-      !!(this.holds[side] || request || ready), !!kept, options.length)
+      !!(this.holds[side] || request || ready), !!kept)
     let stop: Decision['pause']
-    if (gate === 'held' || gate === 'always' || gate === 'able') stop = { reason: gate }
+    if (gate === 'held') stop = { reason: gate }
     // An automatic split is just as observable as an explicit request.
     else if (gate === 'root' && hiddenRoot(this)) stop = { reason: 'board' }
     else if (gate !== 'pass' && !(gate === 'install' && typeof this.responsePass !== 'string' &&
@@ -2996,43 +2974,18 @@ export class Match implements Game {
   private *opening(setup?: MissionSetup): Flow {
     return yield* this.dealHand('corp', setup)
   }
-  // The native plan spans the return, shuffle and draw. Apply each through
-  // the same movement, disclosure and transcript boundaries as a normal draw.
-  // Scenario placement and openingStack effects may change the shuffled
-  // deck before drawing. In those cases the draw is resolved separately.
-  private nativeDeal(side: Side, returned: Piece[], held = 0) {
-    if (!nativeEntropy || this.serial || this.heist ||
-        this.random !== Match.prototype.random || this.uid !== Match.prototype.uid ||
-        this.shuffle !== Match.prototype.shuffle || this.move !== Match.prototype.move ||
-        this.draw !== Match.prototype.draw || returned.some(p => p.marks.created)) return
-    const size = 5 + this.mod('openingHand', undefined, side) - held
-    if (!Number.isSafeInteger(size) || size < 0 ||
-        (side === 'runner' ? this.runnerDrawLimit() < size : this.flags['draw:corp'] === 1)) return
-    const deck = this[side].deck
-    const plan = nativeEntropy.deal(this.seed, this.randomIndex, this.uidIndex, deck, returned, size, side === 'corp')
-    for (const p of returned) this.move(p, 'deck', side, undefined, plan.uid)
-    this.randomIndex = plan.next
-    for (let i = 0; i < plan.order.length; ++i) {
-      const p = deck[i] = plan.order[i]
-      p.uid = plan.uid(this.uidIndex++)
-    }
-    this.shuffled(side, 'opening')
-    return plan
-  }
   private *dealHand(side: Side, setup?: MissionSetup): Flow {
-    const plan = setup ? undefined : this.nativeDeal(side, [])
-    if (!plan) this.shuffle(side, 'opening')
+    this.shuffle(side, 'opening')
     if (setup) this.installs.lastRemote = Math.max(this.installs.lastRemote, prepare(this, side, setup))
     if (this.observes('openingStack', this[side].identity))
       return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'openingStack' }, this.emit('openingStack', this[side].identity))
-    return yield* this.startingHand(side, setup, plan)
+    return yield* this.startingHand(side, setup)
   }
-  private openingDraw(side: Side, plan?: OpeningDeal, held = 0): Flow {
-    return plan ? this.takeDraw(side, plan.size, undefined, plan)
-      : this.draw(side, 5 + this.mod('openingHand', undefined, side) - held)
+  private openingDraw(side: Side, held = 0): Flow {
+    return this.draw(side, 5 + this.mod('openingHand', undefined, side) - held)
   }
-  private *startingHand(side: Side, setup?: MissionSetup, plan?: OpeningDeal): Flow {
-    return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'hand' }, this.openingDraw(side, plan))
+  private *startingHand(side: Side, setup?: MissionSetup): Flow {
+    return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'hand' }, this.openingDraw(side))
   }
   private static readonly openingResolution = mechanic('opening', function* (progress: OpeningResolution): Flow {
     switch (progress.deal) {
@@ -3075,12 +3028,9 @@ export class Match implements Game {
     g.report({ kind: 'mulligan', side }, L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp takes a mulligan' : 'Runner takes a mulligan'))))
     const held = side === 'runner' ? fixed ?? 0 : 0
     const returned = g[side].hand.slice(held)
-    const plan = g.nativeDeal(side, returned, held)
-    if (!plan) {
-      for (const p of returned) g.move(p, 'deck')
-      g.shuffle(side, 'opening')
-    }
-    return yield* Match.openingResolution.resolve({ ...data, deal: 'mulligan' }, g.openingDraw(side, plan, held))
+    for (const p of returned) g.move(p, 'deck')
+    g.shuffle(side, 'opening')
+    return yield* Match.openingResolution.resolve({ ...data, deal: 'mulligan' }, g.openingDraw(side, held))
   })
   private static readonly keepHand = domainQuestion({ choose: 'mulligan' }, ({ g, side, fixed }: Mulligan): Decision => {
     const size = 5 + g.mod('openingHand', undefined, side)
@@ -3823,10 +3773,6 @@ export class Match implements Game {
   // generation unchanged so replay needs no synthetic move.
   reissueMenu(offer: string) {
     const secret = choiceKeys.get(this) ?? this.seed
-    if (nativeEntropy) {
-      this.reissued = nativeEntropy.reissue(secret, this.generation, offer)
-      return
-    }
     const tag = createHmac('sha256', secret).update('reissue/' + offer + '/' + this.generation).digest('hex').slice(0, 24)
     this.reissued = '0' + BigInt('0x' + tag)
   }
@@ -3837,7 +3783,7 @@ export class Match implements Game {
     const { version, scope, branch } = this.wire
     const secret = choiceKeys.get(this) ?? this.seed
     const data = stableJSON([version, kind, scope, branch, this.wireGeneration, value])
-    return nativeEntropy?.sign(secret, data) ?? createHmac('sha256', secret).update(data).digest('base64url')
+    return createHmac('sha256', secret).update(data).digest('base64url')
   }
   wireKey(index: number) {
     const prefix = this.wireGeneration + '.'
@@ -3854,11 +3800,6 @@ export class Match implements Game {
       const i = Number(key.slice(key.indexOf('.') + 1))
       if (!this.current.options[i] || key !== this.wireKey(i)) throw invalid()
       return i
-    }
-    if (nativeEntropy) {
-      const selected = nativeEntropy.select(choiceKeys.get(this) ?? this.seed, this.wire, this.wireGeneration, this.current, [key])
-      if (!selected) throw invalid()
-      return selected[0]
     }
     // Never trust a submitted index or name. Match only a currently
     // eligible option with the same authenticated price and mode.
@@ -3879,11 +3820,6 @@ export class Match implements Game {
     const invalid = () => new InvalidPick('Invalid or stale input')
     if (side !== this.current.side || keys.length > options.length) throw invalid()
     if (!this.wire || keys.length === 1) return keys.map(k => options[this.wireIndex(side, k)])
-    if (nativeEntropy) {
-      const selected = nativeEntropy.select(choiceKeys.get(this) ?? this.seed, this.wire, this.wireGeneration, this.current, keys)
-      if (!selected) throw invalid()
-      return selected.map(i => options[i])
-    }
     const slots = new Map(keys.map((key, i) => [key, i]))
     if (slots.size !== keys.length) throw invalid()
     const selected: Option[] = []
@@ -4134,8 +4070,6 @@ export class Match implements Game {
     // the key for display in this frame. Submission still checks live terms.
     let keys: string[] | undefined
     const key = (i: number) => {
-      if (nativeEntropy && this.wire)
-        return (keys ??= nativeEntropy.offer(choiceKeys.get(this) ?? this.seed, this.wire, this.wireGeneration, this.current))[i]
       if (!frame) return this.wireKey(i)
       return (keys ??= [])[i] ??= this.wireKey(i)
     }

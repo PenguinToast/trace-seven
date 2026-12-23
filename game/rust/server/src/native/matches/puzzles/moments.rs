@@ -1,12 +1,48 @@
 //! Address an opponent decision by its observable context and occurrence.
 //! A physical ice identifier survives reordering. Its position is then
 //! useful to the editor only. Store visits only to authored contexts.
-use super::{
-    Condition, Game, Plan, Result, Side, UNAVAILABLE,
-    solution::{Step, current_ice},
-};
+use super::{Condition, Game, Plan, Result, Side, UNAVAILABLE, solution::Step};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use trace7_live::manual::observation::{Observation, Offer};
+
+const QUESTION: &str = "choice/v1/";
+
+/// The rest of the address already identifies the focus, turn, window
+/// and occurrence. Keep this part independent of legal target identities,
+/// costs, translations, and the order of the menu.
+fn question(seat: &Observation) -> Option<String> {
+    (seat.phase == "choice").then(|| {
+        let role = if seat.ordering {
+            "order"
+        } else if seat.psi.is_some() {
+            "psi"
+        } else if seat.trace.is_some() {
+            "trace"
+        } else {
+            purpose(&seat.offers)
+        };
+        format!("{QUESTION}{role}")
+    })
+}
+
+fn purpose(offers: &[Offer]) -> &'static str {
+    if offers.iter().any(|o| o.trigger) {
+        "trigger"
+    } else if let Some(pick) = offers.iter().filter_map(|o| o.pick_purpose).min() {
+        pick
+    } else if offers.iter().any(|o| o.card_pick) {
+        "card"
+    } else if offers.iter().any(|o| o.amount.is_some()) {
+        "amount"
+    } else if offers.iter().any(|o| o.answer.is_some()) {
+        "answer"
+    } else if offers.iter().any(|o| o.mode.is_some()) {
+        "mode"
+    } else {
+        "option"
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,7 +82,7 @@ pub(super) struct Moment {
 pub(super) struct Visit {
     revision: i32,
     at: Moment,
-    approach: Option<String>,
+    approach: Option<u32>,
     candidates: Vec<(usize, usize)>,
     rule: Option<usize>,
 }
@@ -77,6 +113,34 @@ impl Decision {
 }
 
 impl Plan {
+    /// TypeScript-authored lines used an untranslated catalog key in
+    /// place of a purpose. Retain it only for that recorded address.
+    /// Never infer a move from rendered text or message arguments.
+    fn match_legacy_question(&self, at: &mut Moment, view: &Value) {
+        if at.context.question.is_none() {
+            return;
+        }
+        let decisions = || self.scripts.iter().flat_map(|s| &s.decisions);
+        if !decisions().any(|d| {
+            d.at.context.phase == "choice"
+                && d.at
+                    .context
+                    .question
+                    .as_deref()
+                    .is_none_or(|q| !q.starts_with(QUESTION))
+        }) || decisions().any(|d| d.at.same(at))
+        {
+            return;
+        }
+        let key = view["promptMessage"]["key"].as_str();
+        if key.is_some_and(|q| q.starts_with(QUESTION)) {
+            return;
+        }
+        let native = std::mem::replace(&mut at.context.question, key.map(str::to_owned));
+        if !decisions().any(|d| d.at.same(at)) {
+            at.context.question = native;
+        }
+    }
     pub(super) fn used(&self, revision: i32) -> Option<usize> {
         self.visits
             .last()
@@ -104,53 +168,67 @@ impl Plan {
                 .is_some_and(|c| c.line == line && c.next == Some(s.replies.len()))
         }
     }
-    pub(super) fn moment(&self, v: &Value, solver: Side) -> Result<Moment> {
-        let active = Side::deserialize(&v["active"]).map_err(|_| UNAVAILABLE)?;
-        let phase = v["phase"].as_str().ok_or(UNAVAILABLE)?;
-        let run = &v["run"];
-        let ice = current_ice(v)
-            .or_else(|| run.get("temporaryIce"))
-            .unwrap_or(&Value::Null);
-        let installed = !ice.is_null() && run["temporaryIce"].is_null();
-        let string = |s: &Value| s.as_str().map(str::to_owned);
+    pub(super) fn moment(
+        &self,
+        game: &super::ManualMatch,
+        v: &Value,
+        solver: Side,
+    ) -> Result<Moment> {
+        let g = game.trusted_game();
+        let seat = game.observation(g.side)?;
+        self.address(&seat, v, solver, g.puzzle_approach(g.side))
+    }
+
+    fn address(
+        &self,
+        seat: &Observation,
+        v: &Value,
+        solver: Side,
+        approach: Option<u32>,
+    ) -> Result<Moment> {
+        let active = seat.active;
+        let run = seat.run.as_ref();
+        let ice = run.and_then(|r| r.ice.as_ref());
+        let installed = run.is_some_and(|r| !r.temporary) && ice.is_some();
+        let phase = seat.phase;
         let context = Context {
-            turn: super::super::puzzle_turn(v, solver.name())?,
+            turn: i64::from(seat.turn) - 5
+                + i64::from(solver != Side::Runner || active != Side::Corp),
             active,
             phase: phase.into(),
             clicks: if phase == "action" {
-                v[active.name()]["clicks"]
-                    .as_u64()
-                    .and_then(|n| n.try_into().ok())
+                let clicks = if active == Side::Corp {
+                    seat.corp.clicks
+                } else {
+                    seat.runner.clicks
+                };
+                Some(clicks.try_into().map_err(|_| UNAVAILABLE)?)
             } else {
                 None
             },
-            window: if phase != "action" {
-                string(&v["window"])
-            } else {
-                None
-            },
-            server: string(&run["server"]),
-            focus: string(&v["focus"]["id"]),
-            question: if phase == "choice" {
-                string(&v["promptMessage"]["key"])
-            } else {
-                None
-            },
-            ice: string(&ice["id"]),
-            copy: if installed { string(&ice["uid"]) } else { None },
-            rezzed: (installed && ice["rezzed"] == true).then_some(true),
+            window: seat.window.filter(|_| phase != "action").map(str::to_owned),
+            server: run.map(|r| r.server.clone()),
+            focus: seat
+                .focus
+                .as_ref()
+                .and_then(|c| c.id)
+                .map(|id| id.name().to_owned()),
+            question: question(seat),
+            ice: ice.and_then(|c| c.id).map(|id| id.name().to_owned()),
+            copy: ice.filter(|_| installed).map(|c| c.uid.clone()),
+            rezzed: (installed && ice.is_some_and(|c| c.rezzed)).then_some(true),
         };
         let mut at = Moment {
             context,
             occurrence: 1,
             offer: None,
-            position: run["position"]
-                .as_u64()
-                .filter(|n| installed && *n > 0)
-                .and_then(|n| n.try_into().ok()),
+            position: run
+                .filter(|r| installed && r.position > 0)
+                .and_then(|r| r.position.try_into().ok()),
         };
+        self.match_legacy_question(&mut at, v);
         if let Some(last) = self.visits.iter().rev().find(|x| x.at.same(&at)) {
-            if last.approach.is_some() && last.approach.as_deref() == v["puzzleApproach"].as_str() {
+            if last.approach.is_some() && last.approach == approach {
                 at.occurrence = last.at.occurrence;
                 at.offer = Some(last.at.offer.unwrap_or(1) + 1);
             } else {
@@ -174,7 +252,7 @@ impl Plan {
         } else {
             Side::Corp
         };
-        let at = self.moment(v, solver)?;
+        let at = self.moment(game, v, solver)?;
         Ok(self.visit(g, v, at, revision, false))
     }
     pub(super) fn visit(
@@ -249,7 +327,7 @@ impl Plan {
         self.visits.push(Visit {
             at,
             revision,
-            approach: v["puzzleApproach"].as_str().map(str::to_owned),
+            approach: g.puzzle_approach(g.side),
             rule,
             candidates,
         });
@@ -260,5 +338,57 @@ impl Plan {
     }
     pub(super) fn retain_visits(&mut self, to: i32) {
         self.visits.retain(|v| v.revision <= to);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recorded_choices_survive_rewording_and_only_old_scripts_consult_message_keys() {
+        let game = super::super::super::fixed_game("recorded choice", "starter");
+        let g = game.trusted_game();
+        let mut seat = game.observation(g.side).unwrap();
+        seat.phase = "choice";
+        seat.active = Side::Corp;
+        seat.turn = 6;
+        seat.window = None;
+        seat.offers = [false, true]
+            .into_iter()
+            .map(|answer| Offer {
+                kind: "choice",
+                answer: Some(answer),
+                ..Default::default()
+            })
+            .collect();
+        let mut view = json!({"side":"corp", "prompt":"Use this ability?",
+            "promptMessage":{"key":"Use {0}?"}, "actions":[
+               {"kind":"choice","answer":false,"label":"No"},
+               {"kind":"choice","answer":true,"label":"Yes"}]});
+        let resolve =
+            |seat: &Observation, recorded: &str, view: &Value| {
+                let mut plan = Plan::load(&json!({"side":"runner", "decisions":[{
+                "at":{"turn":1,"active":"corp","phase":"choice","occurrence":1,"question":recorded},
+                "move":{"actor":"corp","kind":"choice","answer":true}
+            }]})).unwrap().unwrap();
+                let at = plan.address(seat, view, Side::Runner, None).unwrap();
+                plan.visit(g, view, at, 1, false)
+            };
+
+        let fresh = question(&seat).unwrap();
+        assert_eq!(resolve(&seat, &fresh, &view), Some(1));
+        view["prompt"] = json!("Activate?");
+        view["actions"][1]["label"] = json!("Activate");
+        view["actions"].as_array_mut().unwrap().reverse();
+        seat.offers.reverse();
+        assert_eq!(resolve(&seat, "Use {0}?", &view), Some(0));
+        view["promptMessage"] = json!({"key":"Activate {0}?"});
+        assert_eq!(resolve(&seat, "Use {0}?", &view), None);
+        assert_eq!(resolve(&seat, &fresh, &view), Some(0));
+        view["promptMessage"] = Value::Null;
+        assert_eq!(resolve(&seat, &fresh, &view), Some(0));
+        seat.ordering = true;
+        assert_eq!(resolve(&seat, &fresh, &view), None);
     }
 }

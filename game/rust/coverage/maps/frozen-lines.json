@@ -1,0 +1,114 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:91",
+    "title": "full frozen opening and delta history for smc",
+    "params": [
+      {
+        "index": 0
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/frozen.rs::smc"
+    ],
+    "digest": "0d1b2bda579388cf28c42020"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:91",
+    "title": "full frozen opening and delta history for psi",
+    "params": [
+      {
+        "index": 1
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/frozen.rs::psi"
+    ],
+    "digest": "0d1b2bda579388cf28c42020"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:91",
+    "title": "full frozen opening and delta history for tributary",
+    "params": [
+      {
+        "index": 2
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/frozen.rs::tributary"
+    ],
+    "digest": "0d1b2bda579388cf28c42020"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:91",
+    "title": "full frozen opening and delta history for tyr",
+    "params": [
+      {
+        "index": 3
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/frozen.rs::tyr"
+    ],
+    "digest": "0d1b2bda579388cf28c42020"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:91",
+    "title": "full frozen opening and delta history for trace",
+    "params": [
+      {
+        "index": 4
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/frozen.rs::trace"
+    ],
+    "digest": "0d1b2bda579388cf28c42020"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:91",
+    "title": "full frozen opening and delta history for installs",
+    "params": [
+      {
+        "index": 5
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/frozen.rs::installs"
+    ],
+    "digest": "0d1b2bda579388cf28c42020"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:91",
+    "title": "full frozen opening and delta history for warehouse",
+    "params": [
+      {
+        "index": 6
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/frozen.rs::warehouse"
+    ],
+    "digest": "0d1b2bda579388cf28c42020"
+  }
+]

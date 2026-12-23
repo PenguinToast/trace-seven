@@ -1,6 +1,7 @@
 //! Only the frozen, publicly disclosed group can supply titles or handles.
 //! It can outlive both the run and a card's presence in Archives.
-use super::{Value, id, json, pile};
+use super::{Value, json, pile};
+use trace7_live::manual::PrintId;
 
 fn cause() -> Value {
     json!({"kind":"rule","rule":"breach-archives"})
@@ -21,24 +22,25 @@ pub(in crate::native::matches) fn append(view: &mut Value) {
         })
         .collect::<Vec<_>>();
     if !changes.is_empty() {
+        let mut changes = changes;
+        if let Some(other) = view.get_mut("statChanges").and_then(Value::as_array_mut) {
+            changes.append(other);
+        }
         view["statChanges"] = Value::Array(changes);
     }
 }
 
 /// Compact localized log entry shared with live and recorded boards.
-pub(in crate::native::matches) fn entry(view: &Value) -> Option<Value> {
-    let cards = view["archivesRevealed"].as_array()?;
-    let title = |card: &Value| {
-        let print = id(card["id"].as_str()?).ok()?;
-        Some(json!({"key":"@card","args":{"0":print.card().title}}))
-    };
-    let names = match cards.as_slice() {
+pub(in crate::native::matches) fn entry(cards: &[(PrintId, u64)]) -> Option<Value> {
+    let title =
+        |(print, _): &(PrintId, u64)| json!({"key":"@card","args":{"0":print.card().title}});
+    let names = match cards {
         [] => return None,
-        [one] => title(one)?,
+        [one] => title(one),
         many => {
             let mut list = json!({"key":"@join","args":{"separator":", "}});
             for (i, card) in many.iter().enumerate() {
-                list["args"][i.to_string()] = title(card)?;
+                list["args"][i.to_string()] = title(card);
             }
             list
         }
@@ -51,7 +53,9 @@ pub(in crate::native::matches) fn entry(view: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use crate::native::matches::{
-        ManualMatch, SIDES, Side, board, events::Events, perspective, playback,
+        ManualMatch, SIDES, Side, board,
+        events::{Events, Slots},
+        perspective, playback,
     };
     use serde_json::json;
     use trace7_live::manual::{Action, Binding, Phase};
@@ -83,6 +87,7 @@ mod tests {
                 _ => (Action::Continue, "continue"),
             };
             let i = game.menu(actor).iter().position(|a| *a == action).unwrap();
+            let slots = Slots::capture(&game);
             game.begin_recording();
             game.apply(actor, game.revision(), i).unwrap();
             // Recreate visibility from the authenticated game, with only
@@ -100,11 +105,12 @@ mod tests {
             let (restored, activity) = binding
                 .read_step::<trace7_live::manual::Activity>(&frame)
                 .unwrap();
-            let boards = SIDES.map(|seat| board::view(&restored, seat));
-            let events = Events::derive(&restored, actor, kind, Some(&prior), &boards, &activity);
+            let mut events = Events::derive(&restored, &activity);
+            events.bind_slots(&slots);
+            events.offsets(&prior);
             prior = SIDES.map(|s| {
                 let mut view = board::view(&restored, s);
-                events.project(&restored, s, actor, kind, String::new(), &mut view);
+                events.project(&restored, s, actor, kind, &mut view);
                 view
             });
             if events
@@ -141,7 +147,7 @@ mod tests {
                 }
             } else if revealed {
                 assert_eq!(prior[0]["archivesRevealed"], json!(expected));
-                assert!(prior[0].get("statChanges").is_none());
+                assert_eq!(prior[0]["statChanges"], json!([]));
                 if kind == "credit" {
                     return;
                 }

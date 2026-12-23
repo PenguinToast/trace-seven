@@ -120,6 +120,9 @@ pub(crate) const WEAKEN: crate::Ability = {
 pub(crate) const VIRUS_WEAKENER: crate::Definition = {
     use prelude::*;
     Definition {
+        timing: crate::eligibility::Timing::ice_removal(&[
+            crate::eligibility::IceRemoval::ReducePerVirus,
+        ]),
         reactions: &[Reaction::fixed(Event::SuccessfulCentral)],
         triggers: &[on(Event::SuccessfulCentral, Effect::AddVirus(1))],
         abilities: &[WEAKEN],
@@ -154,4 +157,56 @@ pub(crate) mod prelude {
     };
     pub(crate) use crate::{orders::order, selection::selection};
     pub(crate) use trace7_catalog::Side;
+}
+
+/// Both sides can invest and collect interest. The unsplit sequence also
+/// handles balances that cannot reach the threshold in a single deposit.
+pub(crate) const fn credit_fund() -> crate::Definition {
+    use crate::{
+        Definition,
+        Event::*,
+        ability::Text::*,
+        on,
+        reactions::{Part, Split},
+    };
+    const DEPOSIT: Effect = Effect::Deposit(3);
+    const INTEREST: Effect = Effect::Interest {
+        minimum: 6,
+        amount: 2,
+    };
+    const {
+        Definition {
+            triggers: &[
+                on(TurnStarted, DEPOSIT),
+                on(TurnStarted, INTEREST),
+                on(FundDeposit, DEPOSIT),
+                on(FundInterest, INTEREST),
+            ],
+            split_start: Some(&Split {
+                when: |g| g.credits() >= 3,
+                parts: &[
+                    Part {
+                        event: FundDeposit,
+                        key: "fundDeposit",
+                        label: |_| {
+                            Separated(" → ", &Key("Credit pool"), &Opaque("Place {0}₡", "0–3"))
+                        },
+                    },
+                    Part {
+                        event: FundInterest,
+                        key: "fundInterest",
+                        label: |g| {
+                            const PLACE: crate::ability::Text = Number("Place {0}₡", 2);
+                            if g.credits() >= 6 {
+                                PLACE
+                            } else {
+                                Join(&PLACE, &Key("No effect if resolved now."))
+                            }
+                        },
+                    },
+                ],
+            }),
+            ..Definition::EMPTY
+        }
+    }
 }

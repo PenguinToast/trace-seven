@@ -1,4 +1,4 @@
-import type { GameSocket } from './channel.ts'
+import type { WebSocket } from 'ws'
 import type { BoardPointer, PointerTarget } from '../protocol.ts'
 import type { Side, View } from '../types.ts'
 import type { PlayerConnection } from './commands.ts'
@@ -63,7 +63,7 @@ function readTarget(value: unknown, ids: Set<string>): PointerTarget | null | un
 // the running server needs the WebSocket transport supplied by Bun.
 type PointerTransport = Pick<typeof import('./transport.ts'), 'budget' | 'sendEncoded' | 'socketActive'>
 
-export function pointerRelay(connections: Map<GameSocket, PlayerConnection>, { budget, sendEncoded, socketActive }: PointerTransport) {
+export function pointerRelay(connections: Map<WebSocket, PlayerConnection>, { budget, sendEncoded, socketActive }: PointerTransport) {
   const limit = budget(20, 12)
   return {
     // Fail closed between a committed policy/board change and its checked
@@ -71,7 +71,7 @@ export function pointerRelay(connections: Map<GameSocket, PlayerConnection>, { b
     invalidate(match: string) {
       for (const c of connections.values()) boards.get(c)?.delete(match)
     },
-    receive(ws: GameSocket, frame: Fields) {
+    receive(ws: WebSocket, frame: Fields) {
       const c = connections.get(ws)
       if (!c?.user || !socketActive(ws)) return
       if ('pointerWatch' in frame) {

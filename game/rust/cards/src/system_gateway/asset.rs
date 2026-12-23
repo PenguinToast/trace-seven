@@ -7,6 +7,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "clearinghouse",
         &Definition {
+            ai: &[Hint::TrashPriority],
             timing: Timing {
                 uses_advancement_at_start: true,
                 threatens_start: Some(|w| w.advancement > 0),
@@ -20,12 +21,20 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Trash {1} to do {0} meat damage?",
                         source.advancement,
                     ),
-                    yes: Branch::new(Label::Answer, |game| {
-                        let amount = game.context().advancement;
-                        game.trash_source()?;
-                        game.damage(amount, Damage::Meat)
+                    yes: Branch::new(
+                        Label::Preview(crate::ability::Text::Number(
+                            "Trash to do {0} meat damage",
+                            source.advancement as i32,
+                        )),
+                        |game| {
+                            let amount = game.context().advancement;
+                            game.trash_source()?;
+                            game.damage(amount, Damage::Meat)
+                        },
+                    ),
+                    no: Branch::new(Label::Preview(crate::ability::Text::Key("Decline")), |_| {
+                        Ok(())
                     }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
                 })
             })],
             ..Definition::EMPTY
@@ -35,7 +44,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "regolith_mining_license",
         &Definition {
-            ai: &[Hint::DeferredIncome, Hint::collect(3)],
+            ai: &[Hint::DeferredIncome, Hint::collect(3), Hint::TrashPriority],
             triggers: &[
                 on(Event::Rezzed, Effect::Load(15)),
                 on(Event::Emptied, Effect::TrashSelf),
@@ -47,6 +56,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "spin_doctor",
         &Definition {
+            ai: &[Hint::UtilityAsset],
             timing: Timing {
                 smart_stop: Some(|w| match w.name {
                     "start-window" => w.active == Side::Corp && w.rd == 0 && w.archives > 0,
@@ -77,6 +87,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "urtica_cipher",
         &Definition {
+            ai: &[
+                Hint::AccessOnly,
+                Hint::TrashPriority,
+                Hint::AccessDamage {
+                    cost: 0,
+                    base: 2,
+                    per_advance: 1,
+                    installed_only: true,
+                },
+            ],
             advanceable: true,
             triggers: &[crate::behavior::when(
                 Event::AccessedInstalled,

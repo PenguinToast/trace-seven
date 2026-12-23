@@ -29,8 +29,8 @@ impl History {
         if version != self.count as i32 + 1 || minimum < self.minimum.max(1) || minimum > version {
             return Err(Message("Invalid Netrunner schema migration history."));
         }
-        if let Some(&(parts, expected)) = sql::MIGRATIONS.get(self.count)
-            && (expected != minimum || checksum(parts) != digest)
+        if let Some(migration) = sql::MIGRATIONS.get(self.count)
+            && (migration.minimum != minimum || checksum(migration.parts) != digest)
         {
             return Err(Message(
                 "Installed Netrunner migration differs from this release.",
@@ -92,15 +92,9 @@ async fn check_role(db: &impl GenericClient, login: &str, from_owner: bool) -> S
     Ok(())
 }
 
-fn tables() -> Vec<&'static str> {
-    let mut tables = sql::tables.to_vec();
-    tables.extend(["native_matches", "native_steps", "native_rooms"]);
-    tables
-}
-
 pub(super) async fn granted(db: &impl GenericClient, login: &str) -> Setup<bool> {
     Ok(db
-        .query_one(sql::GRANTS, &[&login, &tables(), &sql::permissions])
+        .query_one(sql::GRANTS, &[&login, &sql::TABLES, &sql::PERMISSIONS])
         .await?
         .try_get(0)?)
 }
@@ -166,8 +160,8 @@ impl Identifiers {
             schema,
             role,
         } = self;
-        let permissions = sql::permissions.join(", ");
-        let tables = tables().join(", ");
+        let permissions = sql::PERMISSIONS.join(", ");
+        let tables = sql::TABLES.join(", ");
         format!("GRANT CONNECT ON DATABASE {database} TO {role};
             GRANT USAGE ON SCHEMA {schema} TO {role};
             GRANT SELECT, INSERT ON game_releases, game_release_changes TO {role};
@@ -211,11 +205,11 @@ async fn prepare(tx: &Transaction<'_>, version: usize, online: bool) -> Setup<()
     Ok(())
 }
 
-async fn seed(tx: &Transaction<'_>, version: usize) -> Setup<()> {
-    match version {
-        12 => super::seed_puzzles(tx).await?,
-        23 => crate::native::rewards::seed(tx).await?,
-        SIGNING => {
+async fn seed(tx: &Transaction<'_>, seed: sql::Seed) -> Setup<()> {
+    match seed {
+        sql::Seed::Puzzles => super::seed_puzzles(tx).await?,
+        sql::Seed::Rewards => crate::native::rewards::seed(tx).await?,
+        sql::Seed::SigningKey => {
             let mut key = [0u8; 32];
             getrandom::fill(&mut key)
                 .map_err(|_| Message("Cannot generate the choice signing key."))?;
@@ -225,7 +219,6 @@ async fn seed(tx: &Transaction<'_>, version: usize) -> Setup<()> {
             )
             .await?;
         }
-        _ => {}
     }
     Ok(())
 }
@@ -256,9 +249,14 @@ pub(in crate::native) async fn initialize_owner(mut db: Client, login: &str) -> 
         ));
     }
 
-    for (index, &(parts, minimum)) in sql::MIGRATIONS.iter().enumerate().skip(state.count) {
+    for (index, migration) in sql::MIGRATIONS.iter().enumerate().skip(state.count) {
         let version = index + 1;
-        let online = sql::ONLINE[index];
+        let sql::Migration {
+            parts,
+            minimum,
+            online,
+            seed: hook,
+        } = *migration;
         state.validate_next(minimum, online)?;
         prepare(&tx, version, online).await?;
         if version == SUMMARIES {
@@ -272,7 +270,9 @@ pub(in crate::native) async fn initialize_owner(mut db: Client, login: &str) -> 
                 tx.batch_execute(part).await?;
             }
         }
-        seed(&tx, version).await?;
+        if let Some(hook) = hook {
+            seed(&tx, hook).await?;
+        }
         let digest = checksum(parts);
         tx.execute(
             "INSERT INTO netrunner_migrations(version, minimum_runtime, checksum) VALUES ($1,$2,$3)",
@@ -301,17 +301,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ledger_preserves_published_sql_and_upgrade_policy() {
+        use std::fmt::Write;
+        let mut ledger = String::new();
+        for (index, migration) in sql::MIGRATIONS.iter().enumerate() {
+            let mode = if migration.online {
+                "online"
+            } else {
+                "offline"
+            };
+            let seed = migration
+                .seed
+                .map_or_else(|| "-".to_owned(), |s| format!("{s:?}"));
+            writeln!(
+                ledger,
+                "{}\t{}\t{mode}\t{seed}\t{}",
+                index + 1,
+                migration.minimum,
+                checksum(migration.parts)
+            )
+            .unwrap();
+        }
+        assert_eq!(ledger, include_str!("../../../sql/ledger.tsv"));
+    }
+
+    #[test]
     fn adopt_verified_ledger_without_rewriting_historical_checksums() {
         let mut history = History::default();
         let original = "6cd2e72cc0c488893e96c31996bccd2fba12caeee404c473fd9a368bc3a8d174";
         assert!(history.accept(2, 1, original).is_err());
         assert!(history.accept(1, 1, "modified").is_err());
         history.accept(1, 1, original).unwrap();
-        let second = checksum(sql::MIGRATIONS[1].0);
+        let second = checksum(sql::MIGRATIONS[1].parts);
         assert!(history.accept(2, 2, &second).is_err());
         for i in 1..SUMMARIES - 1 {
             history
-                .accept(i as i32 + 1, 1, &checksum(sql::MIGRATIONS[i].0))
+                .accept(i as i32 + 1, 1, &checksum(sql::MIGRATIONS[i].parts))
                 .unwrap();
         }
         history
@@ -341,11 +366,13 @@ mod tests {
     #[test]
     fn online_upgrade_cannot_invalidate_a_live_writer() {
         let mut history = History::default();
-        for (i, (&(_, minimum), &online)) in sql::MIGRATIONS.iter().zip(sql::ONLINE).enumerate() {
-            history.validate_next(minimum, online).unwrap();
+        for (i, migration) in sql::MIGRATIONS.iter().enumerate() {
+            history
+                .validate_next(migration.minimum, migration.online)
+                .unwrap();
             history = History {
                 count: i + 1,
-                minimum,
+                minimum: migration.minimum,
             };
         }
         assert_eq!(history.count, sql::MIGRATIONS.len());

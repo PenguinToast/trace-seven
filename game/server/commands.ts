@@ -3,7 +3,6 @@ import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { playbackTape } from '../engine/playback.ts'
 import { playbackVersion, matchQueryLimit, replayExpired, rival } from '../protocol.ts'
-import { authorizeDecision, checkBoard, respondToResult } from './matchCommand.ts'
 import { parseMove } from './boardMove.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
@@ -33,7 +32,7 @@ import { communityListing, deleteDraft, getDraft, listCommunity, listDrafts, mat
 import { migrateSolution, puzzleSolution } from './puzzleSolution.ts'
 import { closeReport } from './adminDirectory.ts'
 import { adminSnapshot } from './adminPlayback.ts'
-import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
+import { check, missingReceipt, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
 
 // Resolve the transaction type and per-owner budgets before touching storage.
 // The dispatch below must handle every operation in this allowlist.
@@ -106,19 +105,53 @@ export function commandPolicy(value: unknown, guest: boolean, frame?: Fields) {
 
 // Concede and Abandon remain valid as play advances on the same branch.
 // A rewind or reopening creates a different branch and invalidates both.
+function checkBoard(m: Match, p: Fields, allowAdvance = false) {
+  const { revision } = p
+  check(
+    p.branch === m.branch && (revision === m.revision || (allowAdvance && typeof revision === 'number' &&
+      Number.isSafeInteger(revision) && revision >= 0 && revision < m.revision)),
+    'The board changed. Select the action again.',
+    'stale_board',
+  )
+}
+
+// A vote to publish hidden cards or leave the room applies to this result
+// only. An older tab may still show the end of a different branch.
+function checkResult(m: Match, p: Fields) {
+  check(m.winner, 'Complete the match first')
+  if (m.room) checkBoard(m, p)
+  check(!m.rewind, 'Resolve the pending rewind first')
+}
+
+// Withdrawing an offer races with acceptance. Never turn an attempted
+// acceptance into a new offer, or revoke consent once both agreed.
+function vote(votes: Side[], side: Side, accept: unknown) {
+  if (accept !== undefined) {
+    check(accept === votes.includes(rival(side)), 'The offer changed. Check the result again.')
+  }
+  check(!votes.includes(side), 'You already agreed.')
+  votes.push(side)
+}
+
 async function decide(
   { store, quota }: CommandContext, m: Match, side: Side, op: 'move' | 'rewind' | 'answer', p: Fields,
 ) {
-  const { recheck, reserve, reopen } = authorizeDecision(m, op, p)
+  checkBoard(m, p, op === 'move' && p.key === 'concede')
   const finished = !!m.winner
   const previousActivity = roomActivityMinute(m)
-  if (recheck) {
-    const block = rewindRestriction(m)
-    check(!block, block)
-    if (m.room) check((await store.get('rooms', m.room)).match === m.id, 'This room has moved on')
-  }
-  if (reserve !== null) quota.revision(m.revision + reserve)
-  if (reopen) await quota.reopen(...[side, rival(side)].map(s => m.seats[s].owner).filter(o => o !== 'AI'))
+  if (m.winner) {
+    check(op !== 'move' || (m.puzzle && p.key === 'undo'), 'The match is over', 'match_over')
+    if (op !== 'answer' || p.agree === true) {
+      const block = rewindRestriction(m)
+      check(!block, block)
+      if (m.room) check((await store.get('rooms', m.room)).match === m.id, 'This room has moved on')
+      // Leave space for a playable move after the proposal and acceptance.
+      // The result stands until acceptance, when both players need an open slot.
+      const proposing = op === 'rewind' && !!m.room
+      quota.revision(m.revision + (proposing ? 2 : 1))
+      if (!proposing) await quota.reopen(...[side, rival(side)].map(s => m.seats[s].owner).filter(o => o !== 'AI'))
+    }
+  } else if (op === 'rewind' || (op === 'move' && p.key !== 'concede')) quota.revision(m.revision)
   switch (op) {
     case 'move': {
       const { key, plan } = parseMove(side, p)
@@ -450,12 +483,43 @@ export async function handleCommand(
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'share':
+      checkResult(m, p)
+      check(m.room)
+      vote(m.shares, side, p.accept)
+      // Old clients may still send a conditional request. Never interpret
+      // that request as permission to disclose a single player's view.
+      if (m.shares.length === 2) delete m.grantedView
+      else if (p.grant === true) m.grantedView = side
+      await store.save(m)
+      return { match: m }
     case 'rematch':
-    case 'swapRematch':
+    case 'swapRematch': {
+      if (p.connectionId !== undefined && p.connectionId !== connection.connectionId) {
+        // Recover a solo deal only from the exact result. Never submit a
+        // multiplayer vote once the other seat could have changed its mind.
+        check(!m.room, missingReceipt, 'missing_receipt')
+        checkBoard(m, p)
+      }
+      checkResult(m, p)
+      check(!m.puzzle, 'Restart this puzzle on its current board.')
+      const swap = op === 'swapRematch'
+      if (!m.room) {
+        check(!swap)
+        return soloRematch(store, quota, m, side, player, p)
+      }
+      check(!m.votes.length || swap === !!m.swapSides, 'Both players must agree on sides for the rematch.')
+      vote(m.votes, side, p.accept)
+      m.swapSides = swap
+      return voteRematch(store, quota, m)
+    }
     case 'dismissOffer': {
-      const response = respondToResult(m, op, side, p, connection.connectionId)
-      if (response === 'solo') return soloRematch(store, quota, m, side, player, p)
-      if (response === 'rematch') return voteRematch(store, quota, m)
+      checkResult(m, p)
+      check(m.room && (p.offer === 'share' || p.offer === (m.swapSides ? 'swapRematch' : 'rematch')))
+      const votes = p.offer === 'share' ? m.shares : m.votes
+      check(p.offer !== 'share' || !m.grantedView, 'This replay view was already shared.')
+      check(votes.length === 1 && votes[0] === p.by, 'That offer is no longer pending.')
+      votes.pop()
+      if (p.offer !== 'share') delete m.swapSides
       await store.save(m)
       return { match: m }
     }

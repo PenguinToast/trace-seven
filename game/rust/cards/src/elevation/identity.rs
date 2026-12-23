@@ -15,7 +15,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                 prompt: "Install from hand?",
                 top_prompt: Some("Install from top of R&D?"),
                 filter: crate::orders::Filter::NonAgenda,
-                purpose: false,
                 quote: true,
                 ..Install::DEFAULT
             })),
@@ -248,7 +247,6 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&Rule::Install(Install {
                 prompt: "Reveal and install from HQ for free?",
                 reveal: true,
-                purpose: false,
                 quote: true,
                 price: InstallPrice::Free,
                 ..Install::DEFAULT

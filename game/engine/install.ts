@@ -1,5 +1,3 @@
-import { nativeActions } from './native.ts'
-import { nativeDiscount, nativeProgramPlan } from './nativeActions.ts'
 import { reply, ask, domainQuestion, mechanic, publish, positionAt } from './effects.ts'
 import { cardName, joinMessages, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -226,8 +224,6 @@ function installDiscount({ g, p, site, discount: total }: AtSite) {
   const remaining = installFee(g, p, total, site.id)
   const protectAdditional = g.cardPoolVersion >= 6
   const rez = p.card.cost ?? 0
-  if (nativeActions)
-    return nativeDiscount(total, full, remaining, protectAdditional, available, g.corp.credits, rez)
 
   // Don't sacrifice part of the rez discount for an additional cost
   // that the install discount cannot reduce.
@@ -399,12 +395,8 @@ export function planProgramInstall(d: Decision, option: Option, ids: string[]) {
     selected.push(program)
   }
   const quote = programInstallQuote(g, p, discount)
-  if (nativeActions) {
-    if (!nativeProgramPlan(quote, ids, p.host?.uid)) return invalid()
-  } else {
-    const totals = programInstallTotals(quote, ids)
-    if (!totals.valid || (p.host && totals.removed.has(p.host.uid))) return invalid()
-  }
+  const totals = programInstallTotals(quote, ids)
+  if (!totals.valid || (p.host && totals.removed.has(p.host.uid))) return invalid()
   programPlans.set(data, selected)
 }
 

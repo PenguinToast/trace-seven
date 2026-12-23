@@ -1,12 +1,13 @@
 //! A public question can be answered while passing priority. The answer
 //! belongs to one physical source. Resolve it through the ordinary prompt
 //! only after both players pass and the full set of offers still agrees.
+use crate::terms::same_offers;
 use crate::{Action, Event, Game, Phase, Result, Side::Corp, Uid, corp_extra, definition};
 use serde::{Deserialize, Serialize};
 use trace7_cards::{CorpEffect, Effect};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub(super) struct Question {
+pub struct Question {
     pub source: Uid,
     // Existing orders store their typed effect. A card-owned yes/no prompt
     // is identified by source and TurnStarted, as in Effect::Resolve.
@@ -14,7 +15,7 @@ pub(super) struct Question {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(super) struct Answer {
+pub struct Answer {
     pub question: Question,
     pub selection: Action,
     options: Vec<Action>,
@@ -52,13 +53,27 @@ impl Game {
     }
 
     pub fn smart_start(&self) -> bool {
-        self.start_smart
-            .map_or(!self.manual_windows[self.side as usize], |seats| {
-                seats[self.side as usize]
-            })
+        self.start_smart.map_or_else(
+            || self.automation().smart(self.side),
+            |seats| seats[self.side as usize],
+        )
     }
 
-    pub(super) fn start_question(&self) -> Option<Question> {
+    pub fn start_question(&self) -> Option<Question> {
+        let enabled = if self.phase == Phase::End {
+            self.automation().smart(self.side)
+        } else {
+            self.smart_start()
+        };
+        if !enabled || self.kept_start() {
+            return None;
+        }
+        self.legal_start_question()
+    }
+
+    /// Determined entirely by the game state. Preview timing may hide
+    /// this shortcut, but it cannot change the eventual trigger or answer.
+    pub(crate) fn legal_start_question(&self) -> Option<Question> {
         if self.side != self.active || self.start_answer.is_some() {
             return None;
         }
@@ -67,7 +82,6 @@ impl Game {
             // The queued reply stays private until all priority passes finish.
             let p = &self.corp.identity;
             if self.active != Corp
-                || self.manual_windows[Corp as usize]
                 || !self.matches_trigger(p, Event::DiscardEnded)
                 || !self.trigger_available(p.uid, Event::DiscardEnded)
             {
@@ -83,7 +97,7 @@ impl Game {
                 effect: Some(effect),
             });
         }
-        if self.phase != Phase::Start || !self.smart_start() || self.kept_start() {
+        if self.phase != Phase::Start {
             return None;
         }
         let p = if self.active == Corp {
@@ -164,6 +178,7 @@ impl Game {
         if answer.interrupted {
             return Ok(());
         }
+        self.disclose();
         let event = if self.phase == Phase::End {
             Event::DiscardEnded
         } else {
@@ -180,7 +195,7 @@ impl Game {
                             .effect
                             .map_or(Effect::Resolve(event), Effect::Corp)
             })
-            && self.actions() == answer.options
+            && same_offers(&answer.options, self.actions())
         {
             self.respond(answer.selection)?;
         }
@@ -273,6 +288,34 @@ mod tests {
     }
 
     #[test]
+    fn reordered_start_targets_keep_the_answer_but_a_changed_offer_reopens_it() {
+        let (mut g, grid) = opening();
+        let selection = CorpChoice(Choice::MoveTo("rd".into()));
+        g.apply(selection.clone()).unwrap();
+        // Simulate a saved prompt from a different display ordering.
+        g.start_answer.as_mut().unwrap().options.reverse();
+        let mut changed = restore(&g);
+        let mut reordered = restore(&g);
+        reordered.apply(Continue).unwrap();
+        assert!(reordered.prompt.is_none());
+        assert_eq!(reordered.server("rd").unwrap().root[0].uid, grid);
+
+        // The chosen action still exists, but an unrelated destination
+        // disappeared. Duplicating the chosen row must not hide the change.
+        let answer = changed.start_answer.as_mut().unwrap();
+        let other = answer
+            .options
+            .iter_mut()
+            .find(|a| **a != selection)
+            .unwrap();
+        *other = selection.clone();
+        changed.apply(Continue).unwrap();
+        assert_eq!(changed.prompt.unwrap().source, grid);
+        assert_eq!(changed.server("hq").unwrap().root[0].uid, grid);
+        assert!(changed.actions().contains(&selection));
+    }
+
+    #[test]
     fn a_paid_intervention_cancels_the_intent_and_reopens_the_live_decision() {
         let (mut g, grid) = opening();
         let draw = install(&mut g, "stoneship_chart_room");
@@ -299,8 +342,13 @@ mod tests {
         let (mut g, _) = opening();
         g.set_start_smart([false, true]);
         assert_eq!(g.actions(), vec![Continue]);
+        let pass = g.legal_actions();
+        let question = g.legal_start_question();
+        assert_eq!(pass, vec![Continue]);
         g.set_start_smart([true, true]);
         assert!(g.start_question().is_some());
+        assert_eq!(g.start_question(), question);
+        assert_eq!(g.legal_actions(), pass);
         let campaign = install(&mut g, "nico_campaign");
         g.piece_mut(campaign).unwrap().credits = 9;
         assert!(g.start_question().is_none());

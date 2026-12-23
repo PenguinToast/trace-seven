@@ -2,7 +2,7 @@
 //! copy/add deltas. They remain the sole replay source, including branches
 //! pinned by reports. When rewind closes only mutable recovery data is retired.
 //! The final expiry removes *all* frames and explicitly retains result fields.
-use super::{Match, Result, SIDES, Value, json, now, store::database};
+use super::{Match, Result, Value, json, now, store::database};
 use crate::native::{State, cluster::Change, registry};
 use std::{sync::Arc, time::Duration};
 use tokio::task::JoinHandle;
@@ -93,6 +93,10 @@ async fn run(state: &State, at: u64, window: Option<(u64, u64)>) -> Result<()> {
             }
         }
         if rows.len() < 128 {
+            #[cfg(feature = "native-metrics")]
+            if let Some(metrics) = &state.telemetry {
+                metrics.sample_storage(&db).await;
+            }
             return Ok(());
         }
         cursor = rows[127].get(0);
@@ -112,20 +116,19 @@ impl Match {
         self.winner.is_none() && self.open_expires_at.is_some_and(|t| t <= at)
     }
 
+    pub(super) fn recording_retired(&self, at: u64) -> bool {
+        self.replay_expired || self.replay_expires_at.is_some_and(|t| t <= at)
+    }
+
     pub(super) fn replay_expired(&self, at: u64) -> bool {
-        self.winner.is_some()
-            && (self.option("replayExpired") == true
-                || self
-                    .option("replayExpiresAt")
-                    .as_u64()
-                    .is_some_and(|t| t <= at))
+        self.winner.is_some() && self.recording_retired(at)
     }
 
     fn due(&self, at: u64) -> Option<Due> {
         if self.guest_expires_at.is_some_and(|t| t <= at) {
             return Some(Due::DeleteGuest);
         }
-        if self.option("replayExpired") == true {
+        if self.replay_expired {
             return None;
         }
         if self.open_expired(at) || self.replay_expired(at) {
@@ -138,10 +141,10 @@ impl Match {
     }
 
     // Expired votes stop blocking rematches and shares before the sweep.
-    pub(super) fn close_vote(&mut self, at: u64) {
+    pub(in crate::native) fn close_vote(&mut self, at: u64) {
         if self.winner.is_some() && self.reopen_expires_at.is_some_and(|t| t <= at) {
             self.rewind = None;
-            self.settings.remove("rewindPrivate");
+            self.rewind_private = None;
         }
     }
 
@@ -167,15 +170,18 @@ impl Match {
 
     fn finalize(&mut self, at: u64) -> Result<()> {
         self.close_vote(at);
-        self.compact_plan()?;
+        self.compact_plan();
+        self.reward_progress.finalize();
         self.pending_timing = None;
         self.reopen_expires_at = Some(0);
-        self.settings.remove("freeRewind");
+        self.free_rewind = None;
         self.settings.insert("playbackOnly".into(), true.into());
         Ok(())
     }
 
     fn history_only(&mut self) {
+        self.puzzle_plan = None;
+        self.next_action = None;
         if self.option("listed") == true {
             self.settings.insert("publicSeats".into(), true.into());
         }
@@ -200,13 +206,21 @@ impl Match {
                     | "puzzleSolvedAt"
                     | "puzzleRewinds"
                     | "puzzleRestarts"
-                    | "replayExpiresAt"
                     | "heistResult"
                     | "heistAbandoned"
             ) || (k == "scorecard" && totals)
         });
-        self.settings.insert("replayExpired".into(), true.into());
+        self.replay_expired = true;
+        self.replay_revealed = false;
+        self.granted_view = None;
+        self.shares = Default::default();
+        self.votes = Default::default();
+        self.swap_sides = None;
+        self.last_rewind = None;
+        self.rewind_private = None;
+        self.free_rewind = None;
         self.seed.clear();
+        self.reward_progress = Default::default();
         self.rewind = None;
         self.pending_timing = None;
         self.reopen_expires_at = self.winner.map(|_| 0);
@@ -214,19 +228,7 @@ impl Match {
         if self.winner.is_none() {
             self.last_active_at = None;
         }
-        let mut seats = json!({});
-        for side in SIDES {
-            let s = &self.seats[side.name()];
-            let mut player = json!({"owner":s["owner"],"name":s["name"],"account":s["account"],"ready":false,
-                  "deck":{"identity":s["deck"]["identity"],"format":s["deck"]["format"]}});
-            for key in ["cardBack", "cardAnimations"] {
-                if let Some(v) = s.get(key) {
-                    player[key] = v.clone();
-                }
-            }
-            seats[side.name()] = player;
-        }
-        self.seats = seats;
+        self.seats.history_only();
     }
 
     fn guest(&self, owners: &[String]) -> Result<Option<&str>> {
@@ -239,7 +241,7 @@ impl Match {
         let side = self.seat(owner)?;
         if !self.option("room").is_null()
             || self.owner(side.other()) != "AI"
-            || self.seats[side.name()]["account"] != false
+            || self.seats[side].account
         {
             return Err(super::ARCHIVE.into());
         }

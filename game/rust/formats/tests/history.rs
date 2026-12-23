@@ -1,11 +1,17 @@
 use serde_json::{Value, json, to_vec};
-use trace7_formats::{manual_deck, valid};
+use trace7_formats::Registration;
+
+fn valid(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Registration>(bytes).is_ok()
+}
 
 fn published(deck: &Value) {
     let bytes = to_vec(deck).unwrap();
     assert!(valid(&bytes), "{} in {}", deck["name"], deck["format"]);
     // Structural legality is separate from executable card support.
-    let registration = manual_deck(&bytes).unwrap();
+    let registration = serde_json::from_slice::<Registration>(&bytes)
+        .unwrap()
+        .into_deck();
     assert_eq!(registration.format.as_ref(), deck["format"]);
     assert_eq!(registration.identity.as_ref(), deck["identity"]);
 }

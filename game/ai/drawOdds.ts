@@ -1,5 +1,3 @@
-import { estimates } from './native.ts'
-
 type Hit = { needs: string[]; value: number }
 
 export function combinations(n: number, k: number) {
@@ -15,8 +13,6 @@ export function combinations(n: number, k: number) {
 export function drawOdds(pool: Record<string, number>, unknown: number, draws: number,
     fixed: string[], hits: Hit[], fallback: number) {
   draws = Math.min(draws, unknown)
-  const result = estimates?.draw(pool, unknown, draws, fixed, hits, fallback)
-  if (result) return result
   const probable = hits.map(() => 0)
   const order = hits.map((_, i) => i).sort((a, b) => hits[b].value - hits[a].value)
   let miss = 1

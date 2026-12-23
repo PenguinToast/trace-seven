@@ -4,8 +4,6 @@ import { nextIce } from './priority.ts'
 import { reply, type Activity, type Offer, type Position, mechanic, domainQuestion } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
-import { nativeReactions } from './native.ts'
-import { nativeReady, nativeResolution, nativeSources, nativeWindowClosed, type Resolution } from './nativeReactions.ts'
 import { rigCopies } from '../decisionLabels.ts'
 import { ruleIndex } from './ruleIndex.ts'
 import type { Side, View } from '../types.ts'
@@ -285,13 +283,12 @@ function sourceValid(g: Match, { card, marks, epoch, requiresActive, intrinsic, 
 }
 
 function validSources(g: Match, list: Pending[], active: Piece[]) {
-  return nativeReactions ? nativeSources(g, list, active) : list.filter(p => sourceValid(g, p, active))
+  return list.filter(p => sourceValid(g, p, active))
 }
 
 function windowClosed(g: Match, event: string) {
   const r = g.run
   if (!r) return false
-  if (nativeReactions) return nativeWindowClosed(r, event)
   if (event === 'replaceBreach') return !!r.flags.noBreach
   if (event === 'wouldEndRun') return !!r.preventEnd
   if (event === "approachServer" && r.position > 0) return true
@@ -316,7 +313,7 @@ function orderHint(g: Match, entry: Pending) {
 // for one, create its target or lower the strength of the encountered ice.
 function readyReactions(g: Match, side: Side, list: Pending[]) {
   if (g.manualTiming(side) || !list.length) return list
-  return nativeReactions ? nativeReady(g, list, orderHint) : list.filter(p => orderHint(g, p) !== 'unavailable')
+  return list.filter(p => orderHint(g, p) !== 'unavailable')
 }
 
 // Even a payout currently worth zero can increase before it resolves.
@@ -707,9 +704,9 @@ const chooseOrder = domainQuestion({ choose: 'trigger-order' }, orderDecision, o
 
 // Resolve at most one ability. Its payment, installation or nested window
 // can change both availability and ordering before the next occurrence.
+type Resolution = { pick: number } | { ready: Pending[] }
 function resolution({ g, side, event, list, turnOrder }: Reactions): Resolution {
   if (list.length === 1 && !turnOrder?.queued.length) return { pick: 0 }
-  if (nativeReactions) return nativeResolution(g, side, event, list, turnOrder, orderHint)
   // Offers that use the determined central quota (Rip Deal) follow
   // choices that increase that quota, such as Nerve Agent.
   const adjusting = event === 'accessCount' && !g.legacyChoices && list.some(e => def(e.card).usesAccessQuota)

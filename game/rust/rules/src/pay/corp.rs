@@ -84,21 +84,25 @@ impl Game {
         Use::Advance(uid).total(self)
     }
 
-    pub(crate) fn reserved_install_funds(&self) -> i16 {
+    pub fn reserved_install_funds(&self) -> i16 {
         self.replacement
             .as_ref()
             .map_or(self.corp.credits, |plan| plan.funds(self))
     }
 
     pub fn installation_funds(&self, card: PrintId, server: &str) -> i16 {
-        Use::Install(card, server, &[]).total(self)
+        self.install_funds_after(card, server, &[])
+    }
+
+    pub(crate) fn install_funds_after(&self, card: PrintId, server: &str, removed: &[Uid]) -> i16 {
+        Use::Install(card, server, removed).total(self)
     }
 }
 
 impl Replacement {
-    pub(crate) fn funds(&self, g: &Game) -> i16 {
+    pub fn funds(&self, g: &Game) -> i16 {
         g.piece(self.uid).map_or(g.corp.credits, |p| {
-            Use::Install(p.id, &self.server, &self.selected).total(g)
+            g.install_funds_after(p.id, &self.server, &self.selected)
         })
     }
 }
@@ -132,6 +136,7 @@ pub(crate) fn start(g: &mut Game) {
 pub(crate) enum Bill {
     Install(Replacement),
     Rez(Uid, Option<Action>),
+    RezWithDiscard(Uid),
     Advance(Uid),
     Trace(Uid, Bid),
 }
@@ -140,16 +145,19 @@ impl Bill {
     pub(super) fn source(&self) -> Uid {
         match self {
             Self::Install(p) => p.uid,
-            Self::Advance(uid) | Self::Rez(uid, _) | Self::Trace(uid, _) => *uid,
+            Self::Advance(uid)
+            | Self::RezWithDiscard(uid)
+            | Self::Rez(uid, _)
+            | Self::Trace(uid, _) => *uid,
         }
     }
 
-    pub(super) fn reason(&self) -> &'static str {
+    pub(super) fn verb(&self) -> Option<&'static str> {
         match self {
-            Self::Advance(_) => "Advance",
-            Self::Install(_) => "Install",
-            Self::Rez(..) => "Rez",
-            Self::Trace(..) => "Trace",
+            Self::Advance(_) => None,
+            Self::Install(_) => Some("Install"),
+            Self::Rez(..) | Self::RezWithDiscard(_) => Some("Rez"),
+            Self::Trace(..) => Some("Trace"),
         }
     }
 
@@ -158,7 +166,7 @@ impl Bill {
             Self::Install(p) => {
                 Use::Install(g.piece(p.uid).ok_or(INVALID)?.id, &p.server, &p.selected)
             }
-            Self::Rez(uid, _) => Use::Rez(*uid),
+            Self::Rez(uid, _) | Self::RezWithDiscard(uid) => Use::Rez(*uid),
             Self::Advance(uid) => Use::Advance(*uid),
             Self::Trace(..) => Use::Trace,
         })
@@ -168,7 +176,15 @@ impl Bill {
         g.side == Corp
             && self
                 .purpose(g)
-                .is_ok_and(|cost| cost.sources(g).eq(sources.iter().copied()))
+                .is_ok_and(|cost| same_offers(sources, cost.sources(g)))
+    }
+
+    fn debit(&self, g: &mut Game, pay: impl FnOnce(&mut Game) -> Result<()>) -> Result<()> {
+        if matches!(self, Self::Trace(..)) {
+            g.pay_for(crate::PaymentReason::Trace, pay)
+        } else {
+            pay(g)
+        }
     }
 
     pub(crate) fn pay(self, g: &mut Game, cost: i16) -> Result<()> {
@@ -184,7 +200,7 @@ impl Bill {
             .next()
             .is_some_and(|a| matches!(a.source, Source::Card(_)))
         {
-            g.pay(Corp, cost)?;
+            self.debit(g, |g| g.pay(Corp, cost))?;
             return self.complete(g, cost);
         }
         let sources = self.purpose(g)?.sources(g).collect::<Vec<_>>();
@@ -192,46 +208,46 @@ impl Bill {
         if available < i32::from(cost) {
             return Err(INVALID);
         }
-        if sources.len() > 1 && available > i32::from(cost) && g.manual_funding[Corp as usize] {
+        if sources.len() > 1 && available > i32::from(cost) {
             let side = std::mem::replace(&mut g.side, Corp);
-            g.funding = Some(Box::new(Pending {
+            return Pending {
+                paid_corp_bid: None,
                 resume: Resume::Corp(Box::new(self), side),
                 purpose: Purpose::Ordinary,
                 cost,
                 sources,
                 assigned: Vec::new(),
                 batch: None,
-            }));
-            return Ok(());
-        }
-        // Every eligible Corp card here is recurring. Use them in card
-        // order, with the permanent pool last, just as in the suggested split.
-        let mut left = cost;
-        for account in sources {
-            let used = account.total.min(left);
-            debit(g, account, used)?;
-            left -= used;
-            if left == 0 {
-                break;
             }
+            .offer(g, Corp);
         }
+        // With no choice of split, either one source covers the whole
+        // amount or every source must be exhausted.
+        self.debit(g, |g| {
+            for account in sources {
+                debit(g, account, account.total.min(cost))?;
+            }
+            Ok(())
+        })?;
         self.complete(g, cost)
     }
 
     pub(super) fn finish(self, g: &mut Game, pending: &Pending, side: Side) -> Result<()> {
-        if pending.owed() != 0 || pending.assigned.len() != pending.sources.len() {
-            return Err(INVALID);
-        }
+        validate_split(&pending.sources, &pending.assigned, pending.cost)?;
         g.side = side;
-        for (&account, &amount) in pending.sources.iter().zip(&pending.assigned) {
-            debit(g, account, amount)?;
-        }
+        self.debit(g, |g| {
+            for (&account, &amount) in pending.sources.iter().zip(&pending.assigned) {
+                debit(g, account, amount)?;
+            }
+            Ok(())
+        })?;
         self.complete(g, pending.cost)
     }
 
     fn complete(self, g: &mut Game, cost: i16) -> Result<()> {
         match self {
             Self::Install(p) => p.complete(g),
+            Self::RezWithDiscard(uid) => g.pay_random_rez_cost(uid, cost),
             Self::Rez(uid, None) => g.complete_rez(uid, cost),
             Self::Rez(uid, Some(payment)) => g.pay_additional_rez(uid, payment, cost),
             Self::Advance(uid) => g.complete_advance(uid),

@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (key, deck) in input["decks"].as_object().ok_or("missing decks")? {
         let raw = to_raw_value(deck)?;
         let side: Side = serde_json::from_value(deck["side"].clone())?;
-        let valid = trace7_formats::manual_deck(raw.get().as_bytes()).is_some();
+        let valid = serde_json::from_str::<trace7_formats::Registration>(raw.get()).is_ok();
         let result = registration(&raw, side);
         out["decks"][key] =
             json!({"valid":valid, "registered":result.is_ok(), "error":result.as_ref().err()});

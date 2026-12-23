@@ -4,7 +4,80 @@ use crate::shared::prelude::*;
 
 const JOY_RIDE_DRAW: u8 = 5;
 
+use crate::modes::{Count as MenuCount, Label as MenuLabel, Menu, OptionText, Reward};
+use crate::selection::{Instead, RunInstruction as Instruction};
+
+const HEAP_INSTALLS: Menu = Menu {
+    count: MenuCount::OrderAll("Choose the order. You can skip either install."),
+    choices: &[
+        OptionText::new(
+            "install-a-resource",
+            Reward::InstallFromHeap {
+                kind: trace7_catalog::Kind::Resource,
+                discount: 2,
+            },
+            MenuLabel::Text("Install a resource from the heap for 2₡ less"),
+        )
+        .warn("No eligible resource"),
+        OptionText::new(
+            "install-a-program",
+            Reward::InstallFromHeap {
+                kind: trace7_catalog::Kind::Program,
+                discount: 0,
+            },
+            MenuLabel::Text("Install a program from the heap"),
+        )
+        .warn("No eligible program"),
+    ],
+};
+
 pub(crate) const CARDS: crate::Definitions = &[
+    ("chrysopoeian_skimming", &Definition { play:&[Effect::RunnerPile(crate::selection::RunnerPile::AgendaOrPeek(3))], ..Definition::EMPTY }),
+    ("meeting_of_minds", &Definition { play:&[Effect::OfferResourceSearch(None)], ..Definition::EMPTY }),
+    ("burner", &Definition { play:&[Effect::StartRun(Run{target:Target::Hq,..Run::ANY})],
+        run_notes:crate::RunNotes{instead: Some(crate::selection::Instead::PlaceHqSample(3)),..crate::RunNotes::STANDARD}, ..Definition::EMPTY }),
+    ("eye_for_an_eye", &Definition { requires:&[Condition::RunnerUntagged],
+        play:&[Effect::StartRun(Run{target:Target::Hq,extra_access:AccessCount::Extra(1),..Run::ANY})],
+        triggers:&[on(Event::OwnTargetSuccessful,Effect::Tag(1))],
+        modifiers:&[Modifier::AccessTrashWithGrip(1)], ..Definition::EMPTY }),
+    ("window_of_opportunity",&Definition{
+        play:&[
+            Effect::Runner(RunnerEffect::DiscountInstall {
+                review_target:false,
+                cards:crate::selection::GripInstall::OptionalEquipment,
+                amount:0
+            }),
+            Effect::StartRun(Run::ANY),
+        ],
+        run_notes:crate::RunNotes{
+            deferred_target:true,
+            server_prompt:"Where will you run and derez ice?",
+            install_before_run:Some(("Install a program or hardware before the run?","Then choose a server and derez 1 ice there if you can.")),
+            ..crate::RunNotes::CHOOSE
+        },
+        triggers:&[
+            on(Event::OwnRunStarted,Effect::RunInstruction(Instruction::DerezProtector)),
+            on(Event::OwnRunEnded,Effect::RunInstruction(Instruction::RestoreIce)),
+        ],
+        reactions:&[
+            Reaction::when(Event::OwnRunStarted,|facts|facts.has_rezzed_protector()),
+            Reaction::when(Event::OwnRunEnded,|facts|facts.can_restore_ice()),
+        ],
+        ..Definition::EMPTY
+    }),
+    ("privileged_access",&Definition{
+        requires:&[Condition::RunnerUntagged],
+        play:&[Effect::StartRun(Run{target:Target::Archives,..Run::ANY})],
+        run_notes:crate::RunNotes{
+            instead:Some(Instead::Execute(Instruction::SourceTag(1))),
+            ..crate::RunNotes::CHOOSE
+        },
+        triggers:&[on(Event::OwnTagApplied,Effect::RunInstruction(Instruction::AllModesAtThreat(3)))],
+        modes:Some(&HEAP_INSTALLS),
+        ..Definition::EMPTY
+    }),
+    ("ashen_epilogue", &Definition { play:&[Effect::ShuffleHandAndDiscard, Effect::RemoveFromTop(5),Effect::Draw(5)],
+        remove_after_play:true, ..Definition::EMPTY }),
     (
         "the_price",
         &Definition {
@@ -102,6 +175,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "strike_fund",
         &Definition {
+            modifiers:&[crate::Modifier::GripTrashReward{gain:2,draw:0}],
             ai: &[Hint::credits(4)],
             play: &[Effect::Gain(4)],
             triggers: &[on(

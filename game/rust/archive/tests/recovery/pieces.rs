@@ -7,27 +7,15 @@ use trace7_archive::{
 
 pub fn check(image: &Node, pieces: &Pieces) {
     let rows = image.get("pieces").unwrap().as_object().unwrap();
-    let slots = pieces.bindings();
-    assert_eq!(slots.len(), rows.len());
     assert_eq!(pieces.len(), rows.len());
     for (i, piece) in pieces.iter().enumerate() {
         let (key, raw) = &rows[i];
         assert_eq!(piece.key, key.as_ref());
         assert!(ptr::eq(pieces.get(key).unwrap(), raw));
-        let [host, installation, counters] = slots[i];
         let expected = raw.get("host").and_then(Node::as_str);
         assert_eq!(pieces.host(piece).map(|p| p.key), expected);
-        assert_eq!(
-            if host < 0 {
-                None
-            } else {
-                Some(rows[host as usize].0.as_ref())
-            },
-            expected
-        );
-        for (field, index) in [("marks", installation), ("counters", counters)] {
+        for field in ["marks", "counters"] {
             let owner = raw.get(field).unwrap().as_str().unwrap_or(key);
-            assert_eq!(rows[index as usize].0.as_ref(), owner);
             let linked = pieces.piece(owner).unwrap();
             let bag = |p| {
                 if field == "marks" {
@@ -54,13 +42,17 @@ fn old_rezzed_snapshots_share_upgraded_installations_but_not_counters() {
             "faceup":true,"rezzed":false,"marks":{"jeevesTurn":6,"actionRefundTurn":0,"declinePatch":3},"counters":{}}
         }}"#).unwrap();
     let pieces = Pieces::load(&image).unwrap();
-    assert_eq!(pieces.bindings(), [[1, 2, 0], [-1, 1, 0], [-1, 2, 2]]);
     let snapshot = pieces.piece("z@1").unwrap();
     let live = pieces.piece("z").unwrap();
     assert_eq!(snapshot.uid, live.uid);
     assert_eq!(snapshot.orientation, Orientation::Rezzed);
     assert_eq!(live.orientation, Orientation::Faceup);
-    assert_eq!(pieces.host(snapshot).unwrap().key, "a");
+    let host = pieces.host(snapshot).unwrap();
+    assert_eq!(host.key, "a");
+    assert!(ptr::eq(
+        pieces.counters(host).unwrap(),
+        pieces.counters(snapshot).unwrap()
+    ));
     let marks = pieces.marks(snapshot).unwrap();
     assert!(ptr::eq(marks, pieces.marks(live).unwrap()));
     assert_eq!(

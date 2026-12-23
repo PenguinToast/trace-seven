@@ -9,7 +9,10 @@ import { runnerIds } from '../../heist/roster.ts'
 import { nextChoices } from '../../heist/routes.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { native } from '../rules/driver.mjs'
-import { projection, sides } from '../rules/projection.mjs'
+import { difference } from '../rules/structured.mjs'
+import { coverage, projection, sides } from '../rules/projection.mjs'
+const reach = coverage()
+function expectedView(view) { reach.observe(view); return projection(view) }
 
 const supported = new Set(JSON.parse(native(['--prints'])))
 const missing = new Set()
@@ -36,7 +39,7 @@ function observe(heist, opponent, key, seed) {
   for (;;) {
     const pair = sides.map(side => game.project(side, false))
     const active = pair[sides.indexOf(game.actingSeat)]
-    expected.push({label:[seed, job, ...choices].join('/'), pair:pair.map(projection)})
+    expected.push({label:[seed, job, ...choices].join('/'), pair:pair.map(expectedView)})
     if (active.phase !== 'mulligan') break
     const kind = choices.length || attempt % 2 ? 'mulligan' : 'keep'
     const i = active.actions.findIndex(a => a.kind === kind)
@@ -54,11 +57,8 @@ function flush() {
     const actual = JSON.parse(line).map(projection)
     for (const [seat,name] of sides.entries()) {
       views++
-      try { assert.deepEqual(actual[seat],expected[i].pair[seat]) }
-      catch (e) {
-        if (++differences <= 8) console.error(expected[i].label,name,e.message.split('\n')
-          .filter(l => /^[+-] /.test(l)).slice(0,14).join('\n'))
-      }
+      const detail = difference(actual[seat], expected[i].pair[seat])
+      if (detail && ++differences <= 8) console.error(expected[i].label, name, detail)
     }
   }
   requests.length = 0
@@ -87,3 +87,4 @@ flush()
 console.log(admitted, 'of', count, 'openings admitted,', views, 'seat views,', differences, 'differences')
 if (missing.size) console.log('Missing prints', [...missing].sort().join(' '))
 if (differences || (process.argv.includes('--require-all') && admitted !== count)) process.exitCode=1
+reach.report('heist')

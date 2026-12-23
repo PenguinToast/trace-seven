@@ -2,6 +2,7 @@ use trace7_catalog::Side;
 
 /// Evaluate the public board only if a paid option needs this information.
 pub trait RunnerTiming {
+    fn installed_viruses(&self) -> i16;
     fn grip_at_limit(&self) -> bool;
     fn trojan_before_encounter(&self) -> bool;
     fn emergency_credits(&self, window: &str, source: trace7_catalog::PrintId, amount: i16)
@@ -15,7 +16,14 @@ pub trait RunnerTiming {
     fn other_stack_read(&self, window: &str, except: Option<u32>) -> bool;
     fn turn_start_threat(&self) -> bool;
     fn charge_at_start(&self) -> bool;
+    fn can_affect_ice(&self) -> bool;
+    fn unrezzed_setup(&self, source: u32, activation: i16, install: i16) -> bool;
+    fn approach_funding(&self, source: u32) -> bool;
     fn encounter_effect(&self) -> bool;
+    fn revealed_run_threat(&self) -> bool;
+    fn can_spend_outside_pool(&self) -> bool;
+    fn faces_net_damage(&self) -> bool;
+    fn facedown_in_archives(&self) -> bool;
     fn hidden_install_window(&self, window: &str) -> bool;
     fn heap_install_window(&self, window: &str) -> bool;
     fn grip_install_window(&self, window: &str) -> bool;
@@ -65,6 +73,7 @@ pub struct Window<'a> {
     pub tags: u8,
     pub passed_tag: bool,
     pub passed_removal: bool,
+    pub passed_setup: bool,
     pub broken_subroutine: bool,
     pub live_subroutine: bool,
     pub advanced_ice_ahead: bool,
@@ -77,15 +86,39 @@ type Stop = fn(&Window<'_>) -> bool;
 #[derive(Clone, Copy)]
 pub enum Pass {
     UntilNextTag,
+    FirstSetup,
+}
+
+/// What a paid card can contribute to removing the current ice after
+/// every subroutine has resolved. A reduction alone never warrants a stop.
+#[derive(Clone, Copy, Debug)]
+pub enum IceRemoval {
+    DerezPerPower,
+    ReducePerVirus,
+    ReducePerStealth { subtype: &'static str, amount: i16 },
+    ReduceOnce(i16),
+    Trash { price: i16, threshold: i16 },
+}
+
+/// What accepting the optional access branch adds to the outcome.
+#[derive(Clone, Copy, Debug)]
+pub enum AccessBenefit {
+    PerAdvancement,
+    Purge,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
+    pub access_benefit: Option<AccessBenefit>,
+    pub ice_removal: &'static [IceRemoval],
     pub before_rez: bool,
     pub before_encounter: bool,
     /// A hidden root may change the next approach. Preserve the same
     /// paid window for every hidden card in an eligible public pool.
     pub before_approach: bool,
+    /// A concealed region could move this many advancement counters to
+    /// another root card after the Runner discards.
+    pub after_discard_move: Option<i16>,
     /// Ice that can also rez like a root card while its server is attacked.
     pub local_rez: bool,
     pub strength_bluff: bool,
@@ -104,6 +137,7 @@ pub struct Timing {
     /// A purge before the next trigger changes its outcome.
     pub purge_at_start: Option<fn(viruses: i16, host_rezzed: bool) -> bool>,
     pub purge_at_response: Option<i16>,
+    pub purge_rig_at_start: Option<i16>,
     pub purge_bluff: bool,
     /// A charge at this exact counter count changes a start-of-turn effect.
     pub charge_at_start: Option<i16>,
@@ -113,21 +147,49 @@ pub struct Timing {
 }
 
 impl Window<'_> {
+    pub fn remove_tag(&self) -> bool {
+        self.tags > 0
+            && if self.server.is_some() {
+                !self.passed_removal
+            } else {
+                self.name == "response"
+                    || (self.name == "end-window" && self.active == Side::Runner)
+            }
+    }
+    pub fn pass_removal(&self) -> Option<Pass> {
+        (self.tags > 0 && self.server.is_some()).then_some(Pass::UntilNextTag)
+    }
     pub fn end_run(&self) -> bool {
         self.name == "approach-server" || self.name == "encounter-ice" && self.forced_encounter
     }
 }
 
 impl Timing {
+    pub(crate) const fn ice_removal(effects: &'static [IceRemoval]) -> Self {
+        Self {
+            ice_removal: effects,
+            smart_stop: Some(|w| w.runner.can_affect_ice()),
+            ..Self::DEFAULT
+        }
+    }
+
     pub const END_RUN: Self = Self {
         smart_stop: Some(|window| window.end_run()),
         ..Self::DEFAULT
     };
 
+    pub const ADVANCED_AMBUSH: Self = Self {
+        access_benefit: Some(AccessBenefit::PerAdvancement),
+        ..Self::DEFAULT
+    };
+
     pub const DEFAULT: Self = Self {
+        access_benefit: None,
+        ice_removal: &[],
         before_rez: false,
         before_encounter: false,
         before_approach: false,
+        after_discard_move: None,
         local_rez: false,
         strength_bluff: false,
         uses_advancement_at_start: false,
@@ -141,6 +203,7 @@ impl Timing {
         preventable_damage: None,
         purge_at_start: None,
         purge_at_response: None,
+        purge_rig_at_start: None,
         purge_bluff: false,
         charge_at_start: None,
         on_pass: None,

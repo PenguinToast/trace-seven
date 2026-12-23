@@ -20,7 +20,50 @@ pub(super) use installed::offer;
 const INVALID: &str = "Invalid breach replacement";
 const TYPES: [Kind; 4] = [Kind::Asset, Kind::Ice, Kind::Operation, Kind::Upgrade];
 
-fn commit(g: &mut Game) -> Result<()> {
+impl Game {
+    /// Commit a public replacement only after its optional offer is accepted.
+    /// A run event owns its own effects across choices. An installed source
+    /// instead receives a distinct activation on the successful run.
+    pub(crate) fn record_breach_replacement(
+        &mut self,
+        source: Uid,
+        target: Option<trace7_cards::Central>,
+    ) {
+        if self.activity.is_none() {
+            return;
+        }
+        let Some(run) = self.run.as_ref().filter(|r| !r.off_run()) else {
+            return;
+        };
+        let server = run.server.clone();
+        let mut power = 0;
+        if run.source == Some(source) {
+            if let Some(started) = run.started
+                && matches!(started.origin.cause, crate::Cause::Play(card) if card.uid == source)
+            {
+                self.queue.resume_event(started);
+            } else {
+                self.start_card(source);
+            }
+        } else {
+            match installed::rule(self, source) {
+                // A private replacement from the grip is only revealed by
+                // its install. Never publish its old private handle.
+                Some(trace7_cards::AlternativeBreach::Install(_)) | None => return,
+                Some(trace7_cards::AlternativeBreach::OrderTop { power: n, .. }) => power = n,
+                _ => {}
+            }
+        }
+        self.record_occurrence(crate::Occurrence::BreachReplaced {
+            server,
+            target,
+            power,
+        });
+    }
+}
+
+fn commit(g: &mut Game, source: Uid) -> Result<()> {
+    g.record_breach_replacement(source, None);
     current(g)?.breach_choices.clear();
     current(g)?.replaced = true;
     g.queue.push(Task::FinishBreach);
@@ -56,48 +99,89 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
     g.start_card(source);
     let mut actor = Runner;
     match rule {
+        PayForTagAccess => {
+            let tags = g.effective_tags();
+            let price = i16::from(tags);
+            g.record_breach_replacement(source, None);
+            let r = current(g)?;
+            r.breach_choices.clear();
+            r.replaced = true;
+            if tags == 0 || pay::ability(g, source) < price {
+                super::finish(g)?;
+            } else {
+                current(g)?.direct_accesses = Some(tags);
+                g.effects(Runner, source, &[Effect::ReplaceBreach(rule)])?;
+                pay::ability_balance(g, source, price)?;
+            }
+            return Ok(true);
+        }
+        PlaceHqSample(count) => {
+            commit(g, source)?;
+            g.selected = g.sample_hq(count.into());
+            for uid in &g.selected {
+                let print = g.piece(*uid).ok_or(INVALID)?.id;
+                g.revealed.push(print);
+            }
+            if !g.selected.is_empty() {
+                g.ask(
+                    Runner,
+                    Runner,
+                    source,
+                    Effect::ReplaceBreach(PlaceHq {
+                        previous: None,
+                        card: None,
+                    }),
+                )?;
+            }
+            return Ok(true);
+        }
         TrashTopRd(count) => {
-            commit(g)?;
+            commit(g, source)?;
             if count == 0 || g.corp.deck.is_empty() {
                 g.shuffle(Corp);
                 return Ok(true);
             }
         }
         ShuffleUnadvancedRoot if unadvanced_roots(g).next().is_none() => return Ok(false),
+        Execute(rule) => {
+            commit(g, source)?;
+            super::instructions::start(g, source, rule)?;
+            return Ok(true);
+        }
         TrashRoot => {
-            commit(g)?;
+            commit(g, source)?;
             root(g, false)?;
             return Ok(true);
         }
-        RevealAndTrash { .. } => commit(g)?,
+        RevealAndTrash { .. } => commit(g, source)?,
         SwapPairs(None) => {
-            commit(g)?;
+            commit(g, source)?;
             if g.servers.iter().flat_map(|s| &s.ice).nth(1).is_none() {
                 return Ok(true);
             }
         }
         RevealToMill(base) => {
-            commit(g)?;
+            commit(g, source)?;
             if copies(g).next().is_none() {
                 mill(g, base)?;
                 return Ok(true);
             }
         }
         OrderHand => {
-            commit(g)?;
+            commit(g, source)?;
             if g.corp.hand.is_empty() {
                 return Ok(true);
             }
             actor = Corp;
         }
         RemoveAdvancement { .. } => {
-            commit(g)?;
+            commit(g, source)?;
             if advanced(g).next().is_none() {
                 return Ok(true);
             }
         }
         RestoreAndTrash(count) => {
-            commit(g)?;
+            commit(g, source)?;
             if g.corp.discard.len() < usize::from(count) {
                 return Ok(true);
             }
@@ -124,7 +208,7 @@ fn unadvanced_roots(g: &Game) -> impl Iterator<Item = Uid> + '_ {
         .map(|p| p.uid)
 }
 
-pub(crate) fn named(index: i16) -> Option<Kind> {
+pub fn named(index: i16) -> Option<Kind> {
     TYPES.get(index as usize).copied()
 }
 
@@ -145,10 +229,11 @@ pub(crate) fn copies(g: &Game) -> impl Iterator<Item = Uid> + '_ {
 fn mill(g: &mut Game, base: u8) -> Result<()> {
     let revealed = std::mem::take(&mut g.selected);
     let count = usize::from(base) + revealed.len();
-    for uid in revealed {
-        let id = g.piece(uid).ok_or(INVALID)?.id;
-        g.revealed.push(id);
-    }
+    let ids = revealed
+        .into_iter()
+        .map(|uid| g.piece(uid).map(|p| p.id).ok_or(INVALID))
+        .collect::<Result<Vec<_>>>()?;
+    g.reveal_group(Runner, ids, Some(crate::Location::Hand), false);
     for _ in 0..count {
         let Some(uid) = g.corp.deck.first().map(|p| p.uid) else {
             break;
@@ -168,8 +253,9 @@ fn advanced(g: &Game) -> impl Iterator<Item = Uid> + '_ {
         .map(|p| p.uid)
 }
 
-pub(crate) fn maximum(g: &Game, rule: Instead) -> i16 {
+pub fn maximum(g: &Game, rule: Instead) -> i16 {
     match rule {
+        PayForTagAccess => i16::from(g.run.as_ref().and_then(|r| r.direct_accesses).unwrap_or(0)),
         Transfer { limit, .. } => g.corp.credits.min(i16::from(limit)),
         RemoveAdvancement {
             limit,
@@ -188,6 +274,7 @@ pub(crate) fn options(g: &Game, rule: Instead, out: &mut Vec<Action>) {
     let amount = |n| Action::Runner(runner::Choice::Amount(n));
     let max = maximum(g, rule);
     match rule {
+        PayForTagAccess => out.extend((0..=max).map(amount)),
         Transfer { tags: 0, .. } => {
             out.extend((0..=max).map(amount));
             out.push(Action::Answer(false));
@@ -214,9 +301,13 @@ pub(crate) fn options(g: &Game, rule: Instead, out: &mut Vec<Action>) {
             out.extend(unadvanced_roots(g).map(Action::Select));
             out.push(Action::Answer(false));
         }
-        RevealHq | ShuffleRoot | OrderRd(_) => {
-            out.extend([Action::Answer(true), Action::Answer(false)])
-        }
+        PlaceHqSample(_) => {}
+        PlaceHq { card: None, .. } => out.extend(g.selected.iter().copied().map(Action::Select)),
+        PlaceHq { card: Some(_), .. }
+        | InstallFromStack { .. }
+        | RevealHq
+        | ShuffleRoot
+        | OrderRd(_) => out.extend([Action::Answer(true), Action::Answer(false)]),
         RevealAndTrash { .. } => out.extend((0..=max).map(amount)),
         RestoreAndTrash(_) => out.extend(
             g.corp
@@ -253,7 +344,7 @@ pub(crate) fn options(g: &Game, rule: Instead, out: &mut Vec<Action>) {
         RemoveAdvancement {
             target: Some(_), ..
         } => out.extend((0..=max).map(amount)),
-        TrashRoot => {}
+        Execute(_) | TrashRoot => {}
     }
 }
 
@@ -268,10 +359,42 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             }
             return installed::next(g);
         }
-        commit(g)?;
+        commit(g, source)?;
     }
     use runner::Choice::Amount;
     match (rule, a) {
+        (PayForTagAccess, Action::Runner(Amount(n))) if (0..=maximum(g, rule)).contains(&n) => {
+            let r = current(g)?;
+            r.direct_accesses = Some(n as u8);
+            r.remaining = n as usize;
+            r.breach_target = None;
+            if r.server == "archives" {
+                for card in &mut g.corp.discard {
+                    card.faceup = true;
+                }
+            }
+            breach::next(g)
+        }
+        (
+            InstallFromStack {
+                discount_per_ice,
+                tags,
+            },
+            Action::Answer(true),
+        ) => {
+            let defenses = g.server(&active(g)?.server).map_or(0, |s| s.ice.len());
+            let discount =
+                discount_per_ice.saturating_mul(i16::try_from(defenses).unwrap_or(i16::MAX));
+            let search = trace7_cards::selection::StackChoice::AnyProgram(discount);
+            g.effects(
+                Runner,
+                source,
+                &[
+                    Effect::Runner(trace7_cards::RunnerEffect::SearchStack(search)),
+                    Effect::Tag(tags),
+                ],
+            )
+        }
         (
             Transfer {
                 multiplier, tags, ..
@@ -364,6 +487,58 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
                 count,
             }],
         ),
+        (
+            PlaceHq {
+                previous,
+                card: None,
+            },
+            Action::Select(uid),
+        ) => {
+            let index = g.selected.iter().position(|q| *q == uid).ok_or(INVALID)?;
+            g.selected.remove(index);
+            g.ask(
+                Runner,
+                Runner,
+                source,
+                Effect::ReplaceBreach(PlaceHq {
+                    previous,
+                    card: Some(uid),
+                }),
+            )
+        }
+        (
+            PlaceHq {
+                previous,
+                card: Some(uid),
+            },
+            Action::Answer(top),
+        ) => {
+            if !g.corp.hand.iter().any(|p| p.uid == uid) {
+                return Err(INVALID);
+            }
+            let mut p = g.take(uid)?;
+            g.rotate(&mut p);
+            p.faceup = false;
+            if top {
+                g.corp.deck.insert(0, p);
+            } else {
+                g.corp.deck.push(p);
+            }
+            if !g.selected.is_empty() && previous.is_none() {
+                g.ask(
+                    Runner,
+                    Runner,
+                    source,
+                    Effect::ReplaceBreach(PlaceHq {
+                        previous: Some((uid, top)),
+                        card: None,
+                    }),
+                )
+            } else {
+                g.selected.clear();
+                Ok(())
+            }
+        }
         (RevealHq, Action::Answer(true)) => g.effects(Runner, source, &[Effect::RevealHq]),
         (TrashTopRd(count), Action::Select(uid))
             if g.corp
@@ -390,13 +565,15 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
         (RevealAndTrash { count, reward }, Action::Runner(Amount(n))) => {
             let kind = TYPES.get(n as usize).ok_or(INVALID)?;
             let mut hits = Vec::new();
+            let mut ids = Vec::new();
             for uid in g.sample_hq(count.into()) {
                 let print = g.piece(uid).ok_or(INVALID)?.id;
-                g.revealed.push(print);
+                ids.push(print);
                 if print.card().kind == *kind {
                     hits.push(uid);
                 }
             }
+            g.reveal_group(Runner, ids, Some(crate::Location::Hand), false);
             g.effects(Runner, source, &[Effect::Gain(reward * hits.len() as i16)])?;
             for uid in hits {
                 g.trash_by(Runner, uid)?;

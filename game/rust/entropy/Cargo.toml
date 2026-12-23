@@ -4,11 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
-trace7-chance = { path = "chance" }
 hmac = "0.13"
 sha2 = "0.11"
 base64 = "0.22"

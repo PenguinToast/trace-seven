@@ -12,7 +12,7 @@ import { addedCost } from './priceDetails.ts'
 import { action, def, printed } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
-import { runStep, type RunPoint } from './nativeRun.ts'
+import { runStep, type RunPoint } from './runFlow.ts'
 
 // The granting card can move or start another run. Keep its public
 // identity at launch and link outcomes to this particular start.

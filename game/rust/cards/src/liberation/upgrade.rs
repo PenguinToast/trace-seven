@@ -2,6 +2,17 @@ use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Price, 
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
+fn search_and_rez(_: &crate::behavior::Context) -> Decision {
+    Decision::Choose(Choice {
+        side: Side::Corp,
+        prompt: Prompt::Message(Key("Search R&D for ice to install and rez?")),
+        yes: Branch::new(Answer::Answer, |g| {
+            g.queue(&[order(Orders::InstallFrom(Origin::Deck))])
+        }),
+        no: Branch::new(Answer::Answer, |_| Ok(())),
+    })
+}
+
 const PRICE: i16 = 4;
 fn counters(installed_in_hq: bool) -> i16 {
     if installed_in_hq { 2 } else { 3 }
@@ -13,6 +24,25 @@ fn before_turn_end(w: &crate::eligibility::Window<'_>) -> bool {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "tucana",
+        &Definition {
+            modifiers: &[Modifier::RemoteOnly],
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                prompt: "Choose ice",
+                filter: crate::orders::Filter::Ice,
+                price: crate::orders::InstallPrice::Split(3),
+                focus: false,
+                purpose: false,
+                ..crate::orders::Install::DEFAULT
+            })),
+            triggers: &[
+                when(Event::ScoredFromServer, search_and_rez),
+                when(Event::StolenFromServer, search_and_rez),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "brasilia_government_grid",
         &Definition {
@@ -31,6 +61,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::AccessOnlySource,
                 crate::ability::Text::Wrapped(
                     "Skip {0}",
                     &crate::ability::Text::Alias("Adrian Seis"),

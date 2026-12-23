@@ -14,14 +14,12 @@ import { restoreView, stripViewMessages } from '../engine/recordedMessages.ts'
 import { wireTerms } from '../engine/choices.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { positionEncoder } from './positionJSON.ts'
-import { nativeRecord } from './nativeRecord.ts'
-import { unpackPosition } from './packedPosition.ts'
 import { winLabels } from '../outcomes.ts'
 import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from '../engine/restore/engineState.ts'
-import { check, Invalid, isRecord } from './validation.ts'
+import { check, isRecord } from './validation.ts'
 import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals } from './tracing.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
@@ -51,7 +49,7 @@ const broken = 'This recording is incomplete.'
 const missing = 'This position was removed when the match was rewound.'
 
 // Logical v3 has no mandatory extensions. Never interpret an unsupported
-// requirement as optional metadata, including during the fallback write.
+// requirement as optional metadata, including during compaction.
 function checkFormat(header: Pick<Archived, 'formatVersion' | 'requires'>) {
   check(header?.formatVersion === storageVersion && (header.requires === undefined ||
     Array.isArray(header.requires) && header.requires.length === 0), broken)
@@ -62,16 +60,8 @@ function compress(value: Archived) {
 }
 
 export function readStored(bytes: Uint8Array): Archived {
-  // The binary envelope stores the same logical v3 delta. Keep the checks
-  // and digest shared across both formats and on mixed-version branches.
-  let value: Archived
-  if (bytes[2] === 4 || bytes[2] === 5) {
-    try { value = unpackPosition(bytes) as Archived }
-    catch { throw new Invalid(broken) }
-  } else {
-    check(signature.every((b, i) => bytes[i] === b), broken)
-    value = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
-  }
+  check(signature.every((b, i) => bytes[i] === b), broken)
+  const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
   checkFormat(value)
   // Validate but preserve the exact header for the position checksum.
   readPlaybackMove(value.playback)
@@ -89,7 +79,6 @@ export function readStored(bytes: Uint8Array): Archived {
 
 type Header = Omit<Archived, 'hash' | 'delta'>
 
-// Keep these fields aligned with trace7_archive::wire::POSITION_FIELDS.
 // Optional envelope metadata is outside the digest. All state, including
 // any new fields that this reader does not interpret, remains covered.
 export function positionRecord(rev: number, state: Position, header: Header) {
@@ -146,9 +135,7 @@ export function playbackCompactor() {
     const state = strip(base.state)
     // Preserve optional metadata when rewriting a newer envelope. The
     // writer selects the same fixed digest fields as positionRecord.
-    const input = { ...header, rev, state }
-    const bytes = nativeRecord?.(input, parent?.state)
-      ?? encodePosition(header, rev, state, parent, canonical)
+    const bytes = encodePosition(header, rev, state, parent, canonical)
     return { base, bytes }
   }
 }
@@ -260,8 +247,7 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
   const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
     reversible: frame.reversible, base: previous?.rev }
-  const bytes = nativeRecord?.(positionRecord(rev, base.state, header), previous?.state)
-    ?? encodePosition(header, rev, base.state, previous, liveEncoder)
+  const bytes = encodePosition(header, rev, base.state, previous, liveEncoder)
   return { bytes, base }
 }
 

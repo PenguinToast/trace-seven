@@ -1,6 +1,5 @@
 import { cards } from '../../catalog.ts'
 import type { Context } from '../context.ts'
-import { estimates } from '../native.ts'
 import { remainingDeck } from '../remaining.ts'
 import { isAgenda, stealValue } from '../shared.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
@@ -58,8 +57,6 @@ export function reply(x: Context, top: number): Reply {
 // shifts its top. A fractional width approximates a possible deeper
 // breach. Exposed points measure stakes, not guaranteed payable steals.
 export function windowExposure(replies: Reply[], values: Map<string, number>) {
-  const native = estimates?.exposure(replies, values, position)
-  if (native) return native
   let best = { points: -1, hq: 0, rd: 0, route: [] as Width[] }
   function visit(seen: Map<string, number>, points: number, hq: number, rd: number, path: Width[]) {
     const turn = path.length, r = replies[turn]

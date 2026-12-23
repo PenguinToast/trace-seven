@@ -3,11 +3,20 @@ use crate::shared::prelude::*;
 macro_rules! dividends {
     ($amount:literal, $benefit:expr) => {
         &Definition {
-            modifiers: &[Modifier::AgendaPerExcess($amount)],
-            triggers: &[crate::on(
-                Event::DiscardEnded,
-                Effect::Corp(CorpEffect::SpendDividend($benefit)),
-            )],
+            modifiers: &[Modifier::AgendaPerExcess {
+                rate: $amount,
+                threshold: None,
+            }],
+            reactions: &[Reaction::excess_placement()],
+            triggers: &[
+                crate::behavior::when(Event::Scored, |_| {
+                    crate::behavior::Decision::Apply(|g| g.set_excess_counters())
+                }),
+                crate::on(
+                    Event::DiscardEnded,
+                    Effect::Corp(CorpEffect::SpendDividend($benefit)),
+                ),
+            ],
             ..Definition::EMPTY
         }
     };

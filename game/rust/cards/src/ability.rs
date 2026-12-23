@@ -79,20 +79,30 @@ pub enum Requirement {
     HostedAgenda,
     ForfeitToReplay,
     RecoverFaction,
+    UnusedEquipmentInstall(i16),
     MatchingAgenda,
     AffordableAgenda,
     SpendableAgenda,
     RecoverableAgenda,
+    ForfeitableAgenda,
+    RunnerBelow(i16),
     OwnTurn,
     Untagged,
     Tagged,
     DamagedByCorp,
+    AfterDamage,
     SufferedMeat,
     BoardTarget,
+    OtherInstalled,
+    SuccessfulCentral,
     SuccessfulHq,
+    SuccessfulRd,
     BreakerProgram,
     Icebreaker,
+    OwnRun,
+    OwnTagged,
     DuringRun,
+    RevealFromHqDuringRun(u8),
     DuringRunOn(&'static str),
     OutsideRun,
     AfterOperation,
@@ -136,6 +146,11 @@ pub enum Requirement {
     CopyInGrip,
     FaceupHostedCopy,
     InstallHostedProgram,
+    GripEquipment,
+    HeldCards(u8),
+    GripProgram,
+    ReadyHostedProgram,
+    HostedEquipment,
     ProgramInGrip(crate::selection::Program),
     SelectedServer,
     Virus(u8),
@@ -154,7 +169,7 @@ pub enum PassCoverage {
     BeforeDraw,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub enum BreakClasses {
     Fixed(crate::Class),
     Either(crate::Class, crate::Class),
@@ -174,7 +189,7 @@ impl BreakClasses {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub enum Edge {
     First,
     Last,
@@ -191,22 +206,23 @@ impl Edge {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub enum AdditionalCost {
     OncePerRun,
     FlipHostedCopy,
+    Power(crate::Class),
 }
 
 impl AdditionalCost {
-    pub const fn label(self) -> &'static str {
+    pub const fn class(self, primary: crate::Class) -> crate::Class {
         match self {
-            Self::OncePerRun => "once per run",
-            Self::FlipHostedCopy => "flip one copy",
+            Self::Power(class) => class,
+            _ => primary,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub enum Encounter {
     BreakEdge(Edge),
     Break {
@@ -224,7 +240,7 @@ pub enum Encounter {
     /// Choose X before paying. The entire batch consumes one additional cost.
     PerRow(AdditionalCost),
     /// A non-repeatable interface. It has no multi-activation board plan.
-    ManualBreak(fn(&trace7_catalog::Card, i16) -> bool),
+    ManualBreak(#[serde(skip)] fn(&trace7_catalog::Card, i16) -> bool),
     GrantSubtype,
     SwapAdjacent(crate::Class),
     Infect(crate::Class),
@@ -249,10 +265,15 @@ pub enum Encounter {
     Derez(crate::Class),
     ReturnAfterFullBreak(crate::Class),
     DerezAfterFullBreak,
+    TrashToDerez {
+        #[serde(skip)]
+        prompt: &'static str,
+        tags: u8,
+    },
     WeakenIfStrong(i16),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize)]
 enum Activation {
     Resolve(&'static [Effect]),
     SwapProgram(crate::selection::Program),
@@ -262,7 +283,7 @@ enum Activation {
     InstallFromHost(i16),
     CentralAccess(u8),
     /// Capture counters before trashing the source as a cost.
-    CashOut(fn(Counters) -> Effect),
+    CashOut(#[serde(skip)] fn(Counters) -> Effect),
     Encounter(Encounter),
 }
 
@@ -274,8 +295,21 @@ pub struct ExtraCost {
     pub label: Text,
 }
 
+/// An installed card can grant a click ability to the opposing player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Activator {
+    Owner,
+    Corp,
+    Runner,
+    Either,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Ability {
+    /// Permanent, print-scoped ID. A single ability defaults to zero. Preserve
+    /// this number when changing presentation order or adding a second mode.
+    pub id: usize,
+    pub activator: Activator,
     pub mode: Option<AbilityMode>,
     /// A simple one-click offer can be paid directly from the board.
     pub single_click: bool,
@@ -283,12 +317,59 @@ pub struct Ability {
     pub extra: Option<&'static ExtraCost>,
     pub once: bool,
     pub requirement: Option<Requirement>,
+    /// Optional benefit, not a cost. The ability can still be activated
+    /// if there is no suitable card to find or move.
+    pub useful_when: Option<Requirement>,
     pub pass_coverage: Option<PassCoverage>,
+    /// A legal but currently unproductive activation. Shared by the menu
+    /// and the policies that prepare or select it.
+    pub warning: Option<ActivationWarning>,
     activation: Activation,
     pub quote: fn(Counters) -> Offer,
 }
 
+pub type ActivationWarning = fn(&dyn crate::reactions::Facts) -> Option<&'static str>;
+
 impl Ability {
+    /// The terms of an activation for a particular copy. This deliberately
+    /// excludes text, display order and function pointers. The named mode
+    /// and permanent ID distinguish offers with the same visible costs.
+    pub fn contract(&self, counters: Counters) -> impl Serialize + use<> {
+        (
+            self.id,
+            self.mode.and_then(|mode| mode.id),
+            self.once,
+            self.cost,
+            self.activation,
+            self.extra.map(|extra| extra.effects),
+            self.cash_out_effect(counters),
+        )
+    }
+
+    pub(crate) const fn identified(mut self, id: usize) -> Self {
+        self.id = id;
+        self
+    }
+
+    pub(crate) const fn warn_when(mut self, warning: ActivationWarning) -> Self {
+        self.warning = Some(warning);
+        self
+    }
+
+    pub(crate) const fn usable_by(mut self, activator: Activator) -> Self {
+        self.activator = activator;
+        self
+    }
+
+    pub fn usable(&self, owner: trace7_catalog::Side, actor: trace7_catalog::Side) -> bool {
+        match self.activator {
+            Activator::Owner => owner == actor,
+            Activator::Corp => actor == trace7_catalog::Side::Corp,
+            Activator::Runner => actor == trace7_catalog::Side::Runner,
+            Activator::Either => true,
+        }
+    }
+
     /// This ability needs the second target before its click is spent.
     pub(crate) const fn swap_ice(quote: fn(Counters) -> Offer) -> Self {
         Self {
@@ -345,6 +426,11 @@ impl Ability {
 
     pub(crate) const fn requires(mut self, requirement: Requirement) -> Self {
         self.requirement = Some(requirement);
+        self
+    }
+
+    pub(crate) const fn useful_when(mut self, condition: Requirement) -> Self {
+        self.useful_when = Some(condition);
         self
     }
 
@@ -483,15 +569,19 @@ pub(crate) const fn action(
     quote: fn(Counters) -> Offer,
 ) -> Ability {
     Ability {
+        id: 0,
         cost,
         quote,
         activation: Activation::Resolve(effects),
         single_click: false,
         mode: None,
+        activator: Activator::Owner,
         extra: None,
         once: false,
         requirement: None,
+        useful_when: None,
         pass_coverage: None,
+        warning: None,
     }
 }
 
@@ -537,6 +627,7 @@ pub struct Counters {
     pub power: i16,
     pub bad_pub: u8,
     pub runner_credits: i16,
+    pub damage_points: u16,
     pub trashed_program: bool,
 }
 
@@ -556,6 +647,7 @@ pub enum Text {
     Count(&'static str, i32),
     Signed(&'static str, i32),
     Numbers(&'static str, i32, i32),
+    GainAndDraw { credits: i16, cards: i16 },
     WithNumber(&'static str, &'static Text, i32),
     Card(&'static str, trace7_catalog::PrintId),
     Source(&'static str),
@@ -614,6 +706,7 @@ pub struct Offer {
     pub badge: Badge,
     pub cue: Option<&'static str>,
     pub credit_gain: bool,
+    pub regain_clicks: bool,
     pub stores: Option<&'static str>,
     pub quick: Option<Quick>,
     pub dynamic: Option<&'static str>,
@@ -634,6 +727,7 @@ impl Offer {
             badge: Badge::Effect,
             cue: None,
             credit_gain: false,
+            regain_clicks: false,
             stores: None,
             quick: None,
             dynamic: None,

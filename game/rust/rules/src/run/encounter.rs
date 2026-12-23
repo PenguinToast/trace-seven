@@ -6,13 +6,37 @@ use trace7_cards::ice::{AfterDamage, Penalty};
 use trace7_cards::{Ice, Subroutine, ice::Row};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Assignment {
+pub struct Assignment {
     pub source: Uid,
     pub site: String,
     pub spent: bool,
 }
 
 impl Game {
+    /// Unanswered turn previews are private. A committed assignment remains
+    /// visible through the first encounter, including its suspended choices.
+    pub(crate) fn assigned_server(&self, source: Uid) -> Option<(&str, bool)> {
+        let assignment = self
+            .runner_state
+            .assignments
+            .iter()
+            .find(|a| a.source == source && self.server(&a.site).is_some())?;
+        let resolving = self
+            .run
+            .as_ref()
+            .is_some_and(|r| r.resolving_assignment(source));
+        Some((&assignment.site, assignment.spent && !resolving))
+    }
+
+    pub fn server_choice(&self, card: &crate::Piece) -> Option<(&str, &'static str)> {
+        if let Some(rule) = definition(card.id)?.assignment {
+            let (site, spent) = self.assigned_server(card.uid)?;
+            return (!spent).then_some((site, rule.preview));
+        }
+        self.locked_server(card)
+            .filter(|(site, _)| self.server(site).is_some())
+    }
+
     /// Virtual tags affect being tagged and card strength, but cannot be
     /// spent, removed, or recorded as a physical tag token.
     pub fn effective_tags(&self) -> u8 {
@@ -58,7 +82,9 @@ impl Game {
             || crate::runner::bonuses(self).any(|m| m == trace7_cards::Modifier::AlwaysTagged)
     }
 
-    pub(crate) fn assigned_sub(&self, ice: Uid) -> Option<crate::PrintId> {
+    /// The active face-up source replacing this ice's subroutines. A row
+    /// can retain its settled label even after that source leaves play.
+    pub fn assigned_sub(&self, ice: Uid) -> Option<&crate::Piece> {
         let r = self.run.as_ref()?;
         if r.ice != Some(ice)
             || !matches!(
@@ -68,12 +94,9 @@ impl Game {
         {
             return None;
         }
-        r.assigned.iter().find_map(|source| {
-            self.rig
-                .iter()
-                .find(|p| p.uid == *source && p.faceup)
-                .map(|p| p.id)
-        })
+        r.assigned
+            .iter()
+            .find_map(|source| self.rig.iter().find(|p| p.uid == *source && p.faceup))
     }
 }
 
@@ -101,10 +124,7 @@ pub(super) fn passed(g: &mut Game, uid: Uid) -> Result<()> {
     }
     g.trigger_conditions(uid, Event::HostPassed)?;
     super::at_pass::notify(g, uid)?;
-    if g.piece(uid).is_some_and(|p| p.rezzed) {
-        g.trigger_ice_roots(uid, Event::PassedHere)?;
-    }
-    g.trigger_ice_roots(uid, Event::PassedIceHere)
+    g.pass_ice_reactions(uid)
 }
 
 pub(super) fn enter(g: &mut Game) -> Result<()> {
@@ -114,6 +134,8 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         current(g)?.movement(Some(uid));
         return passed(g, uid);
     }
+    let encounter = g.record_occurrence(crate::Occurrence::Encountered(crate::Source::from(p)));
+    current(g)?.trigger_parent = encounter;
     g.runner_state.encounter_count = g
         .runner_state
         .encounter_count
@@ -125,22 +147,11 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     let p = g.piece(uid).ok_or("Missing ice")?;
     let facts = IceContext { game: g, card: p };
     let count = text.row_count(&facts, g.stats());
-    let copies = if g.silenced_by_host(uid) {
-        0
-    } else {
-        active(g)?.copies
-    };
-    let prefixes = grants::prefixes(g, p, true);
-    let global_prefixes = prefixes.clone().count() * (usize::from(copies) + 1);
-    let rows = prefixes
-        .chain(text.rows(&facts, count))
-        .chain(grants::rows(g, uid, true))
-        .flat_map(|row| grants::repeated(row, copies))
-        .map(|row| Sub {
-            granted: !matches!(row.label, trace7_cards::ice::RowLabel::Printed(_)),
-            ..Sub::default()
-        })
-        .collect();
+    let mut next = g.next_row;
+    let rows = layout(g, p, true, count)
+        .map(|(origin, row)| new_sub(&mut next, origin, row))
+        .collect::<Result<Vec<_>>>()?;
+    g.next_row = next;
     if !std::mem::replace(&mut g.runner_state.encountered, true) {
         // A first-encounter subtype persists through the run, including
         // later encounters with the same physical copy of the ice.
@@ -151,6 +162,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             for modifier in d.modifiers {
                 if let trace7_cards::Modifier::FirstEncounterSubtype(class) = *modifier {
                     g.runner_state.painted.push((uid, class));
+                    g.record_type_grant(uid, g.runner.identity.uid, false);
                 }
             }
         }
@@ -170,7 +182,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
             r.assigned.push(assignment.source);
         }
     }
-    r.global_prefixes = global_prefixes;
+    r.encounter_rows = count;
     r.subs = rows;
     r.advanced_before_removal = None;
     r.full_break_triggered = false;
@@ -181,6 +193,21 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     r.printed_protected = false;
     r.matching_stack = 0;
     r.open(Window::EncounterIce);
+    if active(g)?.bypass_once == Some(uid) {
+        current(g)?.bypass_once = None;
+        if routes::can_bypass(g, uid) {
+            return routes::pass_bypassed(g, uid);
+        }
+    }
+    if active(g)?.prepaid_bypass == Some(uid) {
+        current(g)?.prepaid_bypass = None;
+        if routes::can_bypass(g, uid) {
+            return routes::pass_bypassed(g, uid);
+        }
+    }
+    if active(g)?.retry_ice == Some(uid) && routes::can_bypass(g, uid) {
+        return routes::pass_bypassed(g, uid);
+    }
     if let Some(spec) = active(g)?
         .source
         .and_then(|id| g.piece(id))
@@ -216,7 +243,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 }
 
 impl Game {
-    pub(crate) fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
+    pub fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
         let r = self.run.as_ref()?;
         let p = self.piece(r.source?)?;
         let limits = definition(p.id)?.run_notes.bypasses;
@@ -246,58 +273,86 @@ fn ordinary_encounter(g: &mut Game, uid: Uid) -> Result<()> {
     start_triggers(g, uid)
 }
 
-/// Recompute continuous rows after encounter effects change the board.
-/// Keep surviving rows in their group (printed, variable, or granted).
-/// An encounter-only snapshot must not be recalculated on a later choice.
+fn new_sub(next: &mut u64, origin: grants::RowOrigin, row: Row) -> Result<Sub> {
+    *next = next.checked_add(1).ok_or("Too many subroutines")?;
+    Ok(Sub {
+        id: RowId(*next),
+        origin,
+        granted: !matches!(row.label, trace7_cards::ice::RowLabel::Printed(_)),
+        ..Sub::default()
+    })
+}
+
+/// Match physical sources and the order of duplicates within each source.
+/// Live refresh and historical projection must agree, but only live refresh
+/// may allocate new row identities. The common unchanged layout is linear
+/// and requires no extra storage.
+fn align<'a>(
+    saved: &'a [Sub],
+    desired: impl Iterator<Item = (grants::RowOrigin, Row)> + 'a,
+) -> impl Iterator<Item = (grants::RowOrigin, Row, Option<usize>)> + 'a {
+    use std::collections::{HashMap, VecDeque};
+    let mut unmatched = None;
+    desired.enumerate().map(move |(i, (origin, row))| {
+        let index = if saved.is_empty() {
+            None
+        } else if unmatched.is_none() && saved.get(i).is_some_and(|s| s.origin == origin) {
+            Some(i)
+        } else {
+            let slots = unmatched.get_or_insert_with(|| {
+                let mut slots = HashMap::<_, VecDeque<usize>>::new();
+                for (index, sub) in saved.iter().enumerate().skip(i) {
+                    slots.entry(sub.origin).or_default().push_back(index);
+                }
+                slots
+            });
+            slots.get_mut(&origin).and_then(VecDeque::pop_front)
+        };
+        (origin, row, index)
+    })
+}
+
 pub(super) fn refresh_rows(g: &mut Game) -> Result<()> {
-    use trace7_cards::ice::RowCount;
-    grants::refresh_prefixes(g)?;
     let r = active(g)?;
     let Some(card) = r.ice.and_then(|uid| g.piece(uid)).filter(|p| p.rezzed) else {
         return Ok(());
     };
-    let Some(ice) = g.ice_text(card) else {
-        return Ok(());
-    };
-    let Some(extra) = ice.extra else {
-        return Ok(());
-    };
-    let prefix = match extra.count {
-        RowCount::Before(_) => true,
-        RowCount::After(_) => false,
-        RowCount::OnEncounter(_) => return Ok(()),
-    };
-    let facts = IceContext { game: g, card };
-    let width = usize::from(r.copies) + 1;
-    let grants = grants::rows(g, card.uid, true).count();
-    let length = r.global_prefixes + (ice.row_count(&facts, g.stats()) + grants) * width;
-    let suffix = (grants + if prefix { ice.subs.len() } else { 0 }) * width;
-    let old = r.subs.len();
-    if old != length {
-        let rows = &mut current(g)?.subs;
-        let end = old.checked_sub(suffix).ok_or("Invalid subroutine suffix")?;
-        if length < old {
-            let first = length
-                .checked_sub(suffix)
-                .ok_or("Invalid subroutine prefix")?;
-            rows.drain(first..end);
-        } else {
-            rows.splice(
-                end..end,
-                std::iter::repeat_n(
-                    Sub {
-                        granted: true,
-                        ..Sub::default()
-                    },
-                    length - old,
-                ),
-            );
+    let mut next = g.next_row;
+    let rows = {
+        let mut desired = align(&r.subs, layout(g, card, true, r.encounter_rows)).peekable();
+        let mut matched = 0;
+        while desired
+            .peek()
+            .is_some_and(|(_, _, slot)| *slot == Some(matched))
+        {
+            matched += 1;
+            desired.next();
         }
-    }
+        if matched == r.subs.len() && desired.peek().is_none() {
+            return Ok(());
+        }
+        let mut rows = Vec::with_capacity(r.subs.len());
+        rows.extend_from_slice(&r.subs[..matched]);
+        for (origin, row, slot) in desired {
+            let sub = match slot {
+                Some(i) => r.subs[i],
+                None => new_sub(&mut next, origin, row)?,
+            };
+            rows.push(sub);
+        }
+        rows
+    };
+    g.next_row = next;
+    current(g)?.subs = rows;
     Ok(())
 }
 
 pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
+    let encounter = current(g)?.trigger_parent.take();
+    g.during_event(encounter, |g| encounter_reactions(g, uid))
+}
+
+fn encounter_reactions(g: &mut Game, uid: Uid) -> Result<()> {
     g.trigger_conditions(uid, Event::HostEncountered)?;
     breakers::on_encounter(g, uid)?;
     g.trigger_ice_roots(uid, Event::EncounteredHere)?;
@@ -308,14 +363,6 @@ pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
         g.queue.push(crate::effects::Task::EncounterAbility(uid));
         crate::runner::notify_on(g, Event::BeforeEncounterAbility, Some(uid))?;
     }
-    let run = active(g)?;
-    if run.encounters == 1
-        && !run.no_jack_out
-        && run.can_afford_exit(g)
-        && let Some(source) = run.source
-    {
-        g.trigger_on(source, Event::OwnFirstEncounter, Some(uid))?;
-    }
     crate::runner::notify_on(g, Event::EncounteredIce, Some(uid))?;
     if g.run
         .as_ref()
@@ -323,7 +370,8 @@ pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
     {
         crate::runner::notify_on(g, Event::EncounterAfterRez, Some(uid))?;
     }
-    crate::runner::notify_host(g, Event::HostEncountered, uid)
+    // Hosted Runner reactions already shared the bypass order.
+    Ok(())
 }
 
 impl Run {
@@ -337,6 +385,7 @@ impl Run {
 
     pub(super) fn movement(&mut self, passed: Option<Uid>) {
         self.added_types.clear();
+        self.card_types.clear();
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
         if let Some(uid) = passed {
             self.passed += 1;
@@ -425,7 +474,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             g.side = side;
             match option {
                 Choice::Pay(cost) => crate::pay::demand(g, cost)?,
-                Choice::Spend(n) => g.spend(Side::Runner, n)?,
+                Choice::Spend(n) => g.spend_toll(n)?,
                 Choice::Resolve(penalty) => resolve_penalty(g, source, penalty)?,
                 _ => return Err("Invalid payment"),
             }
@@ -470,7 +519,11 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             resolve_penalty(g, source, Penalty::NetDamage(n))?;
         }
         (LeaveIce, Action::Answer(true)) => return super::jack_out(g),
-        (Enter, Encounter(Choice::EndRun)) => finish(g)?,
+        (Enter, Encounter(Choice::EndRun)) => {
+            let source = active(g)?.focus.ok_or("Missing run stop source")?;
+            current(g)?.open(EncounterIce);
+            super::end_from_card(g, source)?;
+        }
         (SufferDamage, Encounter(Choice::TakeDamage(n))) => {
             g.damage_cost(usize::from(n), trace7_cards::behavior::Damage::Net)?;
             current(g)?.open(Fire);
@@ -530,11 +583,8 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
     if installed {
         passed(g, uid)?;
     }
-    if rezzed == Some(true) {
-        g.trigger(uid, Event::PassedIce)?;
-        if fully_broken {
-            g.trigger(uid, Event::PassedFullyBroken)?;
-        }
+    if rezzed == Some(true) && fully_broken {
+        g.trigger(uid, Event::PassedFullyBroken)?;
     }
     if rezzed == Some(true)
         && !source
@@ -548,6 +598,38 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
 
 /// Advance one printed row. A payment, install or optional jack-out can
 /// pause here, so mark the row fired before yielding the decision.
+fn unranked(run: &Run) -> impl Iterator<Item = usize> + '_ {
+    run.subs
+        .iter()
+        .enumerate()
+        .skip(usize::from(run.breaks.skip))
+        .filter_map(|(i, s)| (live(s) && s.fire_rank == 0).then_some(i))
+}
+
+pub(crate) fn firing_options(g: &Game, out: &mut Vec<Action>) {
+    if let Some(r) = &g.run {
+        out.extend(unranked(r).map(|i| Action::Encounter(Choice::Sub(i))));
+    }
+}
+
+/// Commit the whole order before any row can fire or alter another row.
+pub(crate) fn rank_subroutine(g: &mut Game, index: usize) -> Result<()> {
+    let r = current(g)?;
+    let count = unranked(r).count();
+    if count < 2 || !unranked(r).any(|i| i == index) {
+        return Err("Invalid firing order");
+    }
+    r.subs[index].fire_rank = u16::try_from(count).map_err(|_| "Too many subroutines")?;
+    if count == 2 {
+        let last = unranked(r).next().ok_or("Missing remaining subroutine")?;
+        r.subs[last].fire_rank = 1;
+        Ok(())
+    } else {
+        let ice = r.ice.ok_or("Missing ice")?;
+        g.ask(Side::Runner, Side::Corp, ice, Effect::ChooseFiringOrder)
+    }
+}
+
 pub(super) fn fire(g: &mut Game) -> Result<()> {
     let (uid, _) = ice(g)?;
     // A replacement can trash the ice whose subroutine is resolving.
@@ -557,19 +639,38 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         .chain(active(g)?.temporary_ice())
         .find(|p| p.uid == uid)
         .map(|p| p.rezzed);
+    let r = active(g)?;
+    let first = usize::from(r.breaks.skip);
+    if rezzed == Some(true)
+        && r.bypassed != Some(uid)
+        && unranked(r).nth(1).is_some()
+        && !r.subs.iter().any(|s| s.fire_rank > 0)
+        && crate::runner::active(g).any(|p| {
+            definition(p.id).is_some_and(|d| {
+                d.modifiers
+                    .contains(&trace7_cards::Modifier::ChooseFiringOrder)
+            })
+        })
+    {
+        return g.ask(Side::Runner, Side::Corp, uid, Effect::ChooseFiringOrder);
+    }
     let r = current(g)?;
     let next = r
         .subs
         .iter()
         .enumerate()
-        .skip(usize::from(r.breaks.skip))
-        .find_map(|(i, row)| live(row).then_some(i));
+        .skip(first)
+        .filter(|(_, row)| live(row))
+        .min_by_key(|(_, row)| std::cmp::Reverse(row.fire_rank))
+        .map(|(i, _)| i);
     let Some(index) = next.filter(|_| rezzed == Some(true) && r.bypassed != Some(uid)) else {
         // An encounter-end choice can redirect the run. Resolve it before
         // recording the pass, informing observers, or consuming a slot.
+        let bypassed = r.bypassed == Some(uid);
         r.open(Window::LeaveEncounter);
+        super::cascade::leave(g);
         // A bypass ends the encounter in its own window, before movement.
-        if r.bypassed != Some(uid) {
+        if !bypassed {
             super::delayed::end_encounter(g)?;
         }
         return crate::runner::after_break(g);
@@ -578,6 +679,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
     if std::mem::take(&mut r.spec.stop_first_subroutine) {
         // Ignore the first subroutine that actually fires. Broken rows do
         // not consume this effect and a fully broken ice carries it forward.
+        super::cascade::sync(g, uid);
         return Ok(());
     }
     fire_row(g, uid, index, false)
@@ -620,15 +722,29 @@ pub(super) fn resolve_row(
 ) -> Result<()> {
     let r = current(g)?;
     r.resolved_subroutine = true;
+    r.copied_rule = None;
     let power = r.source.filter(|_| r.spec.power_on_fire);
+    let replacement = if copied {
+        None
+    } else {
+        g.assigned_sub(uid).map(crate::Source::from)
+    };
     g.start_source(uid, crate::Cause::Subroutine);
-    g.record_occurrence(crate::Occurrence::Fired { index, copied });
+    if let Some(firing) = g.record_occurrence(crate::Occurrence::Fired {
+        index,
+        copied,
+        replaced_by: replacement,
+    }) {
+        // The instruction can pause across bids or choices. Keep its
+        // causal parent until this invocation completes or is replaced.
+        g.queue.resume_event(firing);
+        super::cascade::firing(g, firing, index, copied, instruction);
+    }
     if let Some(source) = power {
         g.add_power(source, 1)?;
     }
     use Subroutine::*;
-    if !copied
-        && let Some(id) = g.assigned_sub(uid)
+    if let Some(id) = replacement.map(|c| c.print)
         && let Some(rule) = definition(id).and_then(|d| d.assignment)
     {
         current(g)?.subs[index].replacement = Some(id);
@@ -638,21 +754,15 @@ pub(super) fn resolve_row(
             trace7_cards::behavior::Damage::Net,
         );
     }
-    let p = g.piece(uid).ok_or("Missing ice")?;
+    let label = instruction.label;
+    if let trace7_cards::ice::RowLabel::Borrowed(template) = label {
+        current(g)?.copied_rule = Some((uid, template.print()));
+    }
+    let print = g.instruction_print(uid).ok_or("Missing ice")?;
     match instruction.instruction {
         Trace(_) => {
-            use trace7_cards::ice::RowLabel;
-            // A live grant printed by this source always addresses the same
-            // template, independent of row count, copies and position.
-            let index = match instruction.label {
-                RowLabel::Printed(i) | RowLabel::Copied(i) => i,
-                RowLabel::Granted(_) => definition(p.id)
-                    .and_then(|d| d.ice)
-                    .ok_or("Missing grant source")?
-                    .subs
-                    .len(),
-            };
-            let row = u16::try_from(index).map_err(|_| "Invalid trace row")?;
+            let row = trace7_cards::ice::Template::capture(print, label)
+                .ok_or("Invalid trace template")?;
             crate::trace::begin(
                 g,
                 uid,
@@ -769,13 +879,16 @@ pub(super) fn resolve_row(
                 let after = if matches!(hit.after, AfterDamage::Continue) {
                     crate::prevention::After::Continue
                 } else {
-                    crate::prevention::After::Ice { index }
+                    crate::prevention::After::Ice {
+                        row: trace7_cards::ice::Template::capture(print, label)
+                            .ok_or("Invalid damage template")?,
+                    }
                 };
                 g.offer_damage(Some(uid), usize::from(hit.amount), hit.kind, after)?;
             }
         }
         EndUnlessNetDamage(n) => {
-            if g.net_damage_cost_blocked() || g.runner.hand.len() < usize::from(n) {
+            if !super::alternatives::can_pay_net(g, n) {
                 return super::end_from_card(g, uid);
             }
             current(g)?.ask(
@@ -795,7 +908,7 @@ pub(super) fn resolve_row(
         TrashAll(target) => targets::trash_all(g, target)?,
         Trash(rule) => targets::trash(g, uid, rule)?,
         Install(source) => targets::install(g, uid, source)?,
-        PreventStealTrash => current(g)?.locked = true,
+        PreventStealTrash => super::lock_access(g, uid)?,
         InstallIceInward => targets::inward(g, uid)?,
         Gain(n) => g.card_gain(uid, Side::Corp, n)?,
         LoseCredits(n) => {
@@ -818,42 +931,79 @@ pub(super) fn resolve_row(
 
 /// Derive instructions from the printing, preserving the encounter snapshot.
 pub fn live_subroutines<'a>(g: &'a Game, p: &'a Piece) -> impl Iterator<Item = Row> + 'a {
+    displayed_layout(g, p).1.map(|(_, row)| row)
+}
+
+/// The index refers to the saved encounter, not the order in which the
+/// current card text displays the rows. A new row has no historical status.
+pub fn displayed_subroutines<'a>(
+    g: &'a Game,
+    p: &'a Piece,
+) -> impl Iterator<Item = (Option<usize>, Row)> + 'a {
+    let (live, rows) = displayed_layout(g, p);
+    align(live.map_or(&[], |r| r.subs.as_slice()), rows).map(|(_, row, index)| (index, row))
+}
+
+fn displayed_layout<'a>(
+    g: &'a Game,
+    p: &'a Piece,
+) -> (
+    Option<&'a Run>,
+    impl Iterator<Item = (grants::RowOrigin, Row)> + 'a,
+) {
     let live = g
         .run
         .as_ref()
         .map(Run::displayed)
         .filter(|r| r.ice == Some(p.uid));
     let entering = live.is_some_and(|r| r.phase.name() == "encounter-ice");
-    let added = grants::rows(g, p.uid, entering);
-    let copies = live
-        .filter(|_| !g.silenced_by_host(p.uid))
+    (
+        live,
+        layout(g, p, entering, live.map_or(0, |r| r.encounter_rows)),
+    )
+}
+
+/// Display, activation and refresh all use this order. Only rows generated
+/// from encounter-time statistics consume the snapshot count.
+fn layout<'a>(
+    g: &'a Game,
+    p: &'a Piece,
+    entering: bool,
+    count: usize,
+) -> impl Iterator<Item = (grants::RowOrigin, Row)> + 'a {
+    use grants::RowOrigin;
+    let copies = g
+        .run
+        .as_ref()
+        .map(Run::displayed)
+        .filter(|_| entering && !g.silenced_by_host(p.uid))
         .map_or(0, |r| r.copies);
-    let count = live.map_or(0, |r| {
-        (r.subs.len().saturating_sub(r.global_prefixes) / (usize::from(copies) + 1))
-            .saturating_sub(added.clone().count())
-    });
     let facts = IceContext { game: g, card: p };
     let native = g
         .ice_text(p)
         .map(|ice| ice.rows(&facts, count))
         .into_iter()
-        .flatten();
+        .flatten()
+        .map(|row| {
+            let origin = match row.label {
+                trace7_cards::ice::RowLabel::Printed(index) => RowOrigin::Printed(index),
+                _ => RowOrigin::Variable,
+            };
+            (origin, row)
+        });
     grants::prefixes(g, p, entering)
         .chain(native)
-        .chain(added)
-        .flat_map(move |row| grants::repeated(row, if entering { copies } else { 0 }))
+        .chain(grants::rows(g, p.uid, entering))
+        .flat_map(move |(origin, row)| grants::repeated(row, copies).map(move |row| (origin, row)))
 }
 
 pub(crate) fn after_damage(
     g: &mut Game,
     uid: Uid,
-    index: usize,
+    template: trace7_cards::ice::Template,
     report: &trace7_cards::behavior::DamageReport,
 ) -> Result<()> {
-    let ice = g.piece(uid).ok_or("Missing ice")?;
-    let row = live_subroutines(g, ice)
-        .nth(index)
-        .ok_or("Invalid damage row")?;
+    let row = template.lookup().ok_or("Invalid damage template")?;
     let Subroutine::Damage(hit) = row.instruction else {
         return Err("Expected damage row");
     };

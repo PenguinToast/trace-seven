@@ -13,6 +13,8 @@ use sha2::Sha256;
 use tokio_postgres::{GenericClient, types::Json};
 use trace7_heist::{Attempt, Job, setup::Deal};
 
+mod brief;
+
 pub(in crate::native) struct Opening {
     pub attempt: Attempt,
     pub deal: Deal,
@@ -30,7 +32,7 @@ fn game_seed(private: &str, id: &str) -> String {
 }
 
 impl Match {
-    pub(super) fn is_heist(&self) -> bool {
+    pub(in crate::native) fn is_heist(&self) -> bool {
         self.option("heistSeed").is_string() || self.option("heistResult").is_object()
     }
 
@@ -79,15 +81,12 @@ impl Match {
 
     pub(super) fn project_heist(&self, brief: &mut Value, attempt: &Attempt) {
         // The Corp's plan stays hidden throughout the prep raids.
-        brief["shared"] = (attempt.route.job == Job::Hq
-            && !self.replay_expired(now())
-            && !self.open_expired(now()))
-        .into();
-        let mut h = attempt.brief();
-        if self.winner.is_some() {
-            h["bonus"] = attempt.bonus.into();
+        let access = self.replay_access(Side::Runner, Some(attempt.route.job), now());
+        brief["shared"] = access.shared.into();
+        brief["heist"] = brief::project(attempt, self.winner.is_some());
+        if let Some(profile) = brief::reveal(self, attempt) {
+            brief["heistReveal"] = json!(profile);
         }
-        brief["heist"] = h;
         if self.abandoned() {
             brief["heistAbandoned"] = true.into();
         }
@@ -353,7 +352,7 @@ fn expired_prep_remains_redeemable_only_with_original_owner_and_attempt() {
     let mut m: Match = serde_json::from_value(json!({
         "id":"prep","seed":game_seed(key,"prep"),"title":"Heist","revision":10,"branch":0,
         "at":1,"head":10,"score":{},"winner":"runner","winCondition":"points",
-        "seats":{"runner":{"owner":"player"},"corp":{"owner":"AI"}},
+        "seats":{"runner":{"owner":"player","name":"Player","account":true},"corp":{"owner":"AI","name":"AI","account":false}},
         "heistSeed":key,"replayExpiresAt":2
     }))
     .unwrap();
@@ -369,9 +368,9 @@ fn expired_prep_remains_redeemable_only_with_original_owner_and_attempt() {
     assert_eq!(b["heist"]["job"], "warehouse");
     assert!(!b.to_string().contains(key));
     assert_eq!(b["shared"], false);
-    m.seats["runner"]["owner"] = "different".into();
+    m.seats[Side::Runner].owner = "different".into();
     assert!(m.verify_result().is_err());
-    m.seats["runner"]["owner"] = "player".into();
+    m.seats[Side::Runner].owner = "player".into();
     m.settings.get_mut("heistResult").unwrap()["route"]["bonus"] = true.into();
     assert!(m.verify_result().is_err());
 }

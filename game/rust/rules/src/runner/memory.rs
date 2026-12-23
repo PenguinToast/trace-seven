@@ -60,6 +60,16 @@ fn category(p: &Piece) -> Pool {
 
 impl Ledger {
     pub(super) fn new(g: &Game) -> Self {
+        let mut capacity = Self::provided(g);
+        if let Some(loss) = g.runner_state.memory_loss {
+            capacity.virus = (capacity.virus - loss.virus).max(0);
+            capacity.chess = (capacity.chess - loss.chess).max(0);
+            capacity.utility = (capacity.utility - loss.utility).max(0);
+        }
+        capacity
+    }
+
+    fn provided(g: &Game) -> Self {
         let mut result = Self::default();
         for bonus in bonuses(g) {
             match bonus {
@@ -206,4 +216,69 @@ pub(super) fn valid_trash(g: &Game, selected: &[Uid], candidate: &Piece) -> bool
         totals = next;
     }
     totals.keys().any(|&n| n >= need)
+}
+
+/// Penalties are assigned to categories, never to the physical provider.
+/// Losing a provider moves its share back to general MU immediately.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Penalty {
+    total: i16,
+    virus: i16,
+    chess: i16,
+    utility: i16,
+}
+
+pub(super) fn ordinary_penalty(g: &Game) -> i16 {
+    let Some(loss) = g.runner_state.memory_loss else {
+        return 0;
+    };
+    let provided = Ledger::provided(g);
+    loss.total
+        - loss.virus.min(provided.virus)
+        - loss.chess.min(provided.chess)
+        - loss.utility.min(provided.utility)
+}
+
+pub fn available_loss(g: &Game, n: u8) -> i16 {
+    i16::from(n).min(max_memory(g) + Ledger::new(g).capacity())
+}
+
+pub fn utility_source(g: &Game) -> Option<crate::PrintId> {
+    super::active(g)
+        .find(|p| {
+            modifiers(p)
+                .iter()
+                .any(|m| matches!(m, Modifier::UtilityMemory(_)))
+        })
+        .map(|p| p.id)
+}
+
+pub(crate) fn loss_options(g: &Game, n: u8, out: &mut Vec<crate::Action>) {
+    use crate::corp_extra::orders::Choice;
+    let pool = Ledger::new(g);
+    let general = max_memory(g);
+    let lost = i16::from(n).min(general + pool.capacity());
+    for virus in 0..=pool.virus.min(lost) {
+        for chess in 0..=pool.chess.min(lost - virus) {
+            let remaining = lost - virus - chess;
+            for utility in (remaining - general).max(0)..=pool.utility.min(remaining) {
+                out.push(crate::Action::CorpChoice(Choice::Memory {
+                    virus,
+                    chess,
+                    utility,
+                }));
+            }
+        }
+    }
+}
+
+pub(crate) fn reduce(g: &mut Game, n: u8, virus: i16, chess: i16, utility: i16) {
+    let penalty = g
+        .runner_state
+        .memory_loss
+        .get_or_insert_with(Penalty::default);
+    penalty.total = penalty.total.saturating_add(i16::from(n));
+    penalty.virus += virus;
+    penalty.chess += chess;
+    penalty.utility += utility;
 }

@@ -15,12 +15,16 @@ export const clickCostLabel = (cost: number) => msg('Spend {0}', clicks(cost))
 // In an expanded play receipt, show the debit and payout side by side.
 // Fold only a pure gain from this exact play, never a triggered payout.
 export function playWithGain(play: Receipt, at: number, line: StructuredLog, payout: Receipt) {
-  if (line.cause?.kind !== 'card' || line.cause.playAt !== at || play.standalone || payout.standalone ||
+  if (line.cause?.kind !== 'card' || play.standalone || payout.standalone ||
       payout.cascades || payout.rows.length !== 1) return
   const { side, label, labelMessage, logAt, deltas, ...other } = payout.rows[0]
   const cost = play.rows.at(-1)
   if (!cost || cost.price || cost.side !== side || !labelMessage || !sameJSON(cost.labelMessage, labelMessage) ||
       Object.values(other).some(v => v !== undefined) || deltas.length !== 1 || !reportsGain(line, deltas[0])) return
+  const { playEvent, playAt } = line.cause
+  if (playEvent !== undefined) {
+    if (!cost.deltas.some(d => d.reason === 'paid' && d.cause?.kind === 'event' && d.cause.event === playEvent)) return
+  } else if (playAt !== at) return
   return { ...play, rows: [...play.rows.slice(0, -1), { ...cost, deltas: cost.deltas.concat(deltas) }] }
 }
 

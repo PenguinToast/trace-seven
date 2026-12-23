@@ -9,31 +9,18 @@ use cards::selection::{
 
 const INVALID: &str = "Invalid inspection choice";
 
-pub(crate) fn types(g: &Game, step: Inspection) -> &'static [Kind] {
+pub fn types(step: Inspection) -> &'static [Kind] {
     use Kind::*;
-    const ALL: [Kind; 10] = [
-        Event, Hardware, Program, Resource, Agenda, Asset, Ice, Operation, Upgrade, Identity,
-    ];
-    if matches!(step, Name(GripMatch::Gain(_))) {
-        const HISTORICAL: [Kind; 10] = [
+    match step {
+        Name(GripMatch::Gain(_)) => &[
             Event, Resource, Program, Hardware, Asset, Ice, Operation, Upgrade, Agenda, Identity,
-        ];
-        return if g.pool_version < 6 {
-            &HISTORICAL[..4]
-        } else {
-            &HISTORICAL
-        };
-    }
-    if g.pool_version < 6 {
-        &ALL[..4]
-    } else if matches!(step, NameInstalled { .. }) {
-        &[Event, Hardware, Program, Resource, Identity]
-    } else {
-        &ALL
+        ],
+        NameInstalled { .. } => &[Event, Hardware, Program, Resource, Identity],
+        _ => cards::selection::CARD_TYPES,
     }
 }
 
-pub(crate) fn eligible(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
+pub fn eligible(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
     g.rig.iter().filter(move |p| {
         p.faceup && p.id.card().kind == kind && !p.id.card().has_subtype("icebreaker")
     })
@@ -72,13 +59,13 @@ pub(super) fn options(g: &Game, step: Inspection, out: &mut Vec<Action>) {
     let amounts = |n| Action::CorpChoice(Amount(n));
     let pick = |p: &Piece| Action::Select(p.uid);
     match step {
-        Name(_) | NameInstalled { .. } => out.extend((0..types(g, step).len() as i16).map(amounts)),
+        Name(_) | NameInstalled { .. } => out.extend((0..types(step).len() as i16).map(amounts)),
         AdvanceThenName { .. } => {
             out.extend(g.corp_targets().filter(|p| g.advanceable(p)).map(pick))
         }
         PayForAdvancement(max) => out.extend((0..=max).map(amounts)),
         PlacePaid(_) => out.extend(g.corp_targets().chain(&g.rig).map(pick)),
-        ShuffleGrip { kind, .. } => out.extend(grip(g, kind).map(pick)),
+        TrashNamed(kind) | ShuffleGrip { kind, .. } => out.extend(grip(g, kind).map(pick)),
         ShuffleHq(_) => out.extend(
             g.corp
                 .hand
@@ -186,10 +173,19 @@ pub(super) fn resume(g: &mut Game, source: Uid, step: Inspection, action: Action
             g.place_advancement(uid, amount.into())?;
             begin(g, source, Name(next))
         }
+        (TrashNamed(_), Action::Select(uid)) => g.trash_by(Corp, uid),
         (Name(_) | NameInstalled { .. }, Action::CorpChoice(Amount(i))) => {
-            let kind = *types(g, step).get(i as usize).ok_or(INVALID)?;
+            let kind = *types(step).get(i as usize).ok_or(INVALID)?;
             if let NameInstalled { price } = step {
                 return begin(g, source, Save { kind, price });
+            }
+            if matches!(step, Name(GripMatch::InspectToTrash)) {
+                // Only the Corp sees the grip, never include it in the public reveal list.
+                return if grip(g, kind).next().is_some() {
+                    begin(g, source, TrashNamed(kind))
+                } else {
+                    Ok(())
+                };
             }
             g.reveal_grip_by_corp();
             match step {
@@ -237,16 +233,11 @@ pub(super) fn trash_up_to_cost(g: &mut Game, limit: i32) -> Result<()> {
         .collect();
     let start = g.runner.discard.len();
     for mut p in cards {
-        g.record_occurrence(Occurrence::Trash {
-            from: crate::Location::Hand,
-            card: Source::from(&p),
-            by: Corp,
-        });
         p.faceup = true;
         g.runner.discard.push(p);
     }
     if g.runner.discard.len() > start {
-        runner::trashed(g, start)?;
+        g.heap_batch(start, crate::Location::Hand, Corp)?;
     }
     Ok(())
 }

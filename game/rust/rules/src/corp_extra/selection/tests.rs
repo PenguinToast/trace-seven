@@ -41,11 +41,14 @@ fn approach_resolves_trash_before_the_private_swap_and_returns_to_the_origin_pil
             Action::Answer(false)
         ]
     );
-    assert_eq!(view(&g, Corp, &g.actions())["prompt"], "Replace Palisade?");
+    assert_eq!(
+        view(&g, Corp, &g.actions())["promptMessage"]["args"]["0"]["args"]["0"],
+        "Palisade"
+    );
     let opponent = view(&g, Runner, &[]);
     assert_eq!(opponent["reaction"]["source"], "mitra_aman");
-    assert!(opponent["pickHint"].is_null());
-    assert!(opponent["prompt"].is_null());
+    assert!(opponent["pickHintMessage"].is_null());
+    assert!(opponent["promptMessage"].is_null());
     for next in [hq, archives] {
         let mut swapped = g.clone();
         swapped.apply(Action::Select(next)).unwrap();
@@ -120,18 +123,18 @@ fn replacement_restores_the_physical_slot_and_keeps_the_hq_hint_private() {
     g.apply(Action::Select(old)).unwrap();
     let mut g = restore(&g);
     assert_eq!(
-        view(&g, Corp, &g.actions())["pickHint"],
-        "Replace Spin Doctor in Server 6 · root 2."
+        view(&g, Corp, &g.actions())["pickHintMessage"]["args"]["0"]["args"]["0"],
+        "Spin Doctor"
     );
-    assert!(view(&g, Runner, &[])["pickHint"].is_null());
+    assert!(view(&g, Runner, &[])["pickHintMessage"].is_null());
     g.apply(Action::Select(next)).unwrap();
     assert_eq!(g.server("remote6").unwrap().root[1].uid, next);
     let mut restored = restore(&g);
     // A later redirect cannot change where the swap took place.
     restored.run.as_mut().unwrap().server = "rd".into();
-    let prompt = "Corp replaced root 2 in Server 6. Jack out?";
+    let prompt = "Corp replaced {0} in {1}. Jack out?";
     assert_eq!(
-        view(&restored, Runner, &restored.actions())["prompt"],
+        view(&restored, Runner, &restored.actions())["promptMessage"]["key"],
         prompt
     );
     restored.apply(Action::Answer(false)).unwrap();

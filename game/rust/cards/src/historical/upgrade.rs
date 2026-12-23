@@ -3,6 +3,35 @@ use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
 
+pub(crate) const fn self_destruct<const N: u8>() -> Definition {
+    const {
+        Definition {
+            timing: THREATENED,
+            modifiers: &[Modifier::RemoteOnly],
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                const { &[selection(Selection::DestroyServer)] },
+                |_| Offer {
+                    badge: Badge::Verb(Key("Trash")),
+                    cost: Some(Key("Trash this card")),
+                    ..Offer::new(Key("Trash this server and trace"))
+                },
+            )
+            .requires(Requirement::DuringLocalRun)],
+            trace: Some(
+                const {
+                    &Trace::new(
+                        0,
+                        Number("{0} net damage", N as i32),
+                        &[Effect::Damage(Damage::Net, N)],
+                    )
+                },
+            ),
+            ..Definition::EMPTY
+        }
+    }
+}
+
 const PASS_ALL: Timing = Timing {
     smart_rez: Some(|w| {
         w.at_server
@@ -56,6 +85,86 @@ mod credit;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "awakening_center",
+        &Definition {
+            timing: PASS_ALL,
+            modifiers: &[Modifier::HostIceSubtype("bioroid")],
+            triggers: &[on(
+                Event::PassedAllIceHere,
+                selection(Selection::WakeIce(7)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tyrs_hand",
+        &Definition {
+            modifiers: &[Modifier::ProtectBreakHere("bioroid")],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hired_help",
+        &Definition {
+            modifiers: &[Modifier::TrashScoreUnlessSuccessfulHq],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tori_hanzo",
+        &Definition {
+            timing: THREATENED,
+            triggers: &[on(
+                Event::FirstNetDamageHere,
+                selection(Selection::ReplaceNetWithCore(2)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "midori",
+        &Definition {
+            timing: Timing {
+                before_approach: true,
+                smart_rez: Some(|w| {
+                    matches!(w.name, "initiation" | "inward") && w.at_server && w.has_ice_ahead
+                }),
+                ..Timing::DEFAULT
+            },
+            reactions: &[Reaction::when(Event::ApproachIce, |f| f.unused_in_run())],
+            triggers: &[on(
+                Event::ApproachIce,
+                selection(Selection::ReplaceOnApproach),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "daruma",
+        &Definition {
+            triggers: &[on(
+                Event::ServerReached,
+                selection(Selection::OfferRootSwap),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bryan_stinson",
+        &Definition {
+            abilities: &[action(
+                Cost::Click(1),
+                &[selection(Selection::ArchiveOperation)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Play")),
+                    ..Offer::new(Key("Choose a card to play."))
+                },
+            )
+            .requires(Requirement::RunnerBelow(6))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "overseer_matrix",
         &Definition {
             triggers: &[when(Event::RunnerTrashedContentHere, |ctx| {
@@ -99,29 +208,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "self_destruct",
-        &Definition {
-            timing: THREATENED,
-            modifiers: &[Modifier::RemoteOnly],
-            abilities: &[action(
-                Cost::TrashAndPay(0),
-                &[selection(Selection::DestroyServer)],
-                |_| Offer {
-                    badge: Badge::Verb(Key("Trash")),
-                    cost: Some(Key("Trash this card")),
-                    ..Offer::new(Key("Trash this server and trace"))
-                },
-            )
-            .requires(Requirement::DuringLocalRun)],
-            trace: Some(&Trace::new(
-                0,
-                Number("{0} net damage", 3),
-                &[Effect::Damage(Damage::Net, 3)],
-            )),
-            ..Definition::EMPTY
-        },
-    ),
+    ("self_destruct", &self_destruct::<3>()),
     (
         "marcus_batty",
         &Definition {
@@ -141,6 +228,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 .requires(Requirement::DuringLocalRun),
             ],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::FireSubroutine,
                 Key("No effect"),
                 Key("Choose a subroutine to resolve now"),
                 &[],
@@ -220,13 +308,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Number("Place {0}₡", 3))
                 })
                 .ordered(0)
-                .once(),
+                .once()
+                .identified(0),
                 action(Cost::Click(1), &[Effect::TakeAll], |_| Offer {
                     badge: Badge::Verb(crate::ability::Text::Opaque("Take {0}₡", "X")),
                     ..Offer::new(crate::ability::Text::Opaque("Take {0}₡", "X"))
                 })
                 .mode("withdraw", 1)
-                .once(),
+                .once()
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -577,6 +667,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: PASS_ALL,
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::EndRun,
                 Key("Run continues"),
                 Key("End the run"),
                 &[],

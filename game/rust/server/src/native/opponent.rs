@@ -2,7 +2,7 @@
 //! A timer owns only identifiers, never a position or database transaction.
 //! Multiple sockets and replicas may race; the match lock and revision let
 //! exactly one of them apply the decision.
-use super::registry;
+use super::{delivery::Board, registry};
 use serde_json::Value;
 use std::{collections::HashMap, env, sync::LazyLock, time::Duration};
 use tokio::time::Instant;
@@ -13,6 +13,27 @@ pub(super) enum Speed {
     #[default]
     Steady,
     Quick,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Pace {
+    Mulligan,
+    Action,
+    Encounter,
+    Resources,
+    Step,
+}
+
+impl Pace {
+    pub(super) fn visible(phase: &str, resources: bool) -> Self {
+        match phase {
+            "mulligan" => Self::Mulligan,
+            "action" => Self::Action,
+            "approach-ice" | "encounter-ice" | "access" => Self::Encounter,
+            _ if resources => Self::Resources,
+            _ => Self::Step,
+        }
+    }
 }
 
 impl Speed {
@@ -26,22 +47,18 @@ impl Speed {
 
     /// As in server/opponentDelay.ts, the human's last visible board alone
     /// determines the delay. The AI's pending choice may still be private.
-    fn milliseconds(self, revision: i32, view: &Value) -> u64 {
+    fn milliseconds(self, revision: i32, pace: Pace) -> u64 {
         let [action, encounter, step] = match self {
             Self::Relaxed => [3000, 2000, 1100],
             Self::Steady => [1900, 1300, 700],
             Self::Quick => [590, 425, 230],
         };
-        match view["phase"].as_str() {
-            Some("mulligan") if revision == 0 => 590,
-            Some("mulligan" | "action") => action,
-            Some("approach-ice" | "encounter-ice" | "access") => encounter,
-            _ if !matches!(self, Self::Quick)
-                && view["resources"].as_array().is_some_and(|r| !r.is_empty()) =>
-            {
-                encounter
-            }
-            _ => step,
+        match pace {
+            Pace::Mulligan if revision == 0 => 590,
+            Pace::Mulligan | Pace::Action => action,
+            Pace::Encounter => encounter,
+            Pace::Resources if !matches!(self, Self::Quick) => encounter,
+            Pace::Resources | Pace::Step => step,
         }
     }
 }
@@ -57,37 +74,24 @@ struct Timer {
 pub(super) struct Timers(HashMap<String, Timer>);
 
 impl Timers {
-    pub(super) fn schedule(&mut self, owner: &str, snapshot: &Value) {
-        let brief = &snapshot["brief"];
-        let Some(id) = brief["id"].as_str() else {
-            return;
-        };
-        let Some(revision) = brief["revision"]
-            .as_i64()
-            .and_then(|r| i32::try_from(r).ok())
-        else {
-            return;
-        };
+    pub(super) fn schedule(&mut self, owner: &str, board: &Board) {
+        let id = board.id.as_str();
+        let revision = board.revision;
         let prior = self.0.get(id);
         if prior.is_some_and(|t| t.revision > revision) {
             return;
         }
-        let view = &snapshot["view"];
-        if !matches!(snapshot["opponentSteps"].as_str(), Some("auto" | "step"))
-            || !brief["winner"].is_null()
-            || !snapshot["botError"].is_null()
-            || view["decision"] == brief["side"]
-        {
+        let Some(pace) = board.opponent else {
             self.0.remove(id);
             return;
-        }
+        };
         // A watch retry or another same-revision push must not restart
         // the delay, or polling the match could stall the opponent forever.
         if prior.is_some_and(|t| t.revision == revision) {
             return;
         }
         let millis = DELAY.map_or_else(
-            || registry::speed(owner).milliseconds(revision, view),
+            || registry::speed(owner).milliseconds(revision, pace),
             u64::from,
         );
         self.0.insert(
@@ -113,18 +117,16 @@ impl Timers {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
     #[test]
     fn pace_is_visible_phase_sensitive_except_for_the_initial_redraw() {
-        let hand = json!({"phase":"mulligan"});
-        let resolving = json!({"phase":"choice","resources":[{"spent":1}]});
-        assert_eq!(Speed::Relaxed.milliseconds(0, &hand), 590);
-        assert_eq!(Speed::Relaxed.milliseconds(1, &hand), 3000);
-        assert_eq!(Speed::Quick.milliseconds(9, &resolving), 230);
-        assert_eq!(Speed::Steady.milliseconds(9, &resolving), 1300);
+        let hand = Pace::visible("mulligan", false);
+        let resolving = Pace::visible("choice", true);
+        assert_eq!(Speed::Relaxed.milliseconds(0, hand), 590);
+        assert_eq!(Speed::Relaxed.milliseconds(1, hand), 3000);
+        assert_eq!(Speed::Quick.milliseconds(9, resolving), 230);
+        assert_eq!(Speed::Steady.milliseconds(9, resolving), 1300);
         assert_eq!(
-            Speed::Steady.milliseconds(9, &json!({"phase":"choice"})),
+            Speed::Steady.milliseconds(9, Pace::visible("choice", false)),
             700
         );
     }

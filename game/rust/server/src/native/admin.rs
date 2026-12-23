@@ -29,13 +29,9 @@ pub(super) async fn board(
     {
         return Err("Open the live board first".into());
     }
-    let value = super::matches::spectator::admin(tx, op, p)
+    super::matches::spectator::admin(tx, op, p)
         .await
-        .map_err(super::commands::Error::Message)?;
-    Ok(super::Update {
-        value,
-        ..Default::default()
-    })
+        .map_err(super::commands::Error::Message)
 }
 
 const INVALID: &str = "Invalid request";

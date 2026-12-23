@@ -4,7 +4,7 @@ use super::*;
 use cards::CorpEffect;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) enum DelayedDerez {
+pub enum DelayedDerez {
     Card {
         uid: Uid,
         handle: u64,

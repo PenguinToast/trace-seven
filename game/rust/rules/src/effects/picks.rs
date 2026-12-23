@@ -36,6 +36,18 @@ impl Game {
     /// can submit a prefix only if the prompt permits declining the rest.
     pub fn picks_remaining(&self) -> Option<usize> {
         match self.prompt?.effect {
+            Effect::RunInstruction(cards::selection::RunInstruction::InstallFacedown(n)) => {
+                usize::from(n)
+                    .min(self.runner.discard.len())
+                    .checked_sub(self.selected.len())
+            }
+            Effect::RunInstruction(cards::selection::RunInstruction::DivideHand) => {
+                self.corp.hand.len().checked_sub(self.selected.len() + 1)
+            }
+            Effect::RunInstruction(
+                cards::selection::RunInstruction::PayWithRig { count, .. }
+                | cards::selection::RunInstruction::PickFromHeap(count),
+            ) => count.checked_sub(self.selected.len()),
             Effect::Inspect(cards::selection::Inspection::TrashGrip(limit)) => {
                 inspect::trashable(self)
                     .count()
@@ -48,7 +60,11 @@ impl Game {
                 .len()
                 .min(usize::from(limit))
                 .checked_sub(self.selected.len()),
-            Effect::OrderRd { count, .. } => usize::from(count).checked_sub(self.selected.len()),
+            Effect::OrderRd { count, .. }
+            | Effect::SiftRd {
+                count,
+                step: cards::selection::Sift::Arrange { .. },
+            } => usize::from(count).checked_sub(self.selected.len()),
             Effect::ReplaceBreach(cards::selection::Instead::RevealToMill(_)) => {
                 Some(run::replacement::copies(self).count())
             }
@@ -142,17 +158,19 @@ impl Game {
             .first()
             .copied()
             .filter(|_| !self.runner_state.ice_rezzed);
-        for &id in &chosen {
-            self.activate(id, 0)?;
+        let mut rezzed = Vec::with_capacity(chosen.len());
+        for id in chosen {
+            let (_, receipt) = self.activate(id, 0)?;
+            rezzed.push((id, receipt));
         }
         // The queue is LIFO. Keep all of the active player's reactions
         // ahead of the other player's, with one occurrence for each rez.
         for seat in [self.active.other(), self.active] {
-            for &id in chosen.iter().rev() {
+            for &(id, receipt) in rezzed.iter().rev() {
                 if seat == Runner {
                     runner::ice_rezzed(self, id, first == Some(id))?;
                 } else if self.piece(id).is_some_and(|p| p.rezzed) {
-                    self.rez_triggers(id)?;
+                    self.during_event(receipt, |g| g.rez_triggers(id))?;
                 }
             }
         }
@@ -187,7 +205,7 @@ mod tests {
         agenda.id = id(print).unwrap();
         agenda.faceup = true;
         let uid = agenda.uid;
-        g.corp.points += agenda.score_points(Corp, g.pool_version).unwrap();
+        g.corp.points += agenda.score_points(Corp).unwrap();
         g.corp.scored.push(agenda);
         uid
     }
@@ -280,7 +298,7 @@ mod tests {
         let mut g = restore(&g);
         assert!(!g.actions().contains(&Action::Select(b)));
         let own = view(&g, Corp, &g.actions());
-        assert_eq!(own["pickGroup"]["commit"], "Rez");
+        assert_eq!(own["pickGroup"]["commitMessage"]["key"], "Rez");
         assert_eq!(own["pickProgress"]["limit"], 2);
         assert_eq!(own["pickProgress"]["picked"][0], g.uid(b));
         let other = view(&g, Runner, &[]);

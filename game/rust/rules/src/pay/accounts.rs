@@ -19,14 +19,14 @@ pub(crate) enum Purpose {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub(crate) enum Source {
+pub enum Source {
     Run,
     Card(Uid),
     Pool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Account {
+pub struct Account {
     pub source: Source,
     pub total: i16,
     pub recurring: bool,
@@ -82,7 +82,7 @@ impl Account {
             .map(|r| r.server.as_str());
         let successful = g.run.as_ref().is_some_and(|r| r.successful);
         let definition = definition(p.id)?;
-        let recurring = definition.bonuses.recurring;
+        let recurring = g.credit_text(p)?.bonuses.recurring;
         let on_empty = || {
             definition
                 .triggers
@@ -113,10 +113,13 @@ impl Account {
                 || (purpose == Purpose::PlayRunEvent && accepts(Spend::PlayEvent))
                 || (purpose == Purpose::Trash
                     && accepts(Spend::InstalledTrash)
-                    && g.run
-                        .as_ref()
-                        .and_then(|r| r.access)
+                    && g.accessed_card()
                         .is_some_and(|uid| g.installed().any(|p| p.uid == uid)))
+                || (g
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| !r.off_run() && r.source == Some(p.uid))
+                    && accepts(Spend::OwnRun))
                 || server.is_some_and(|site| {
                     accepts(Spend::Run {
                         central: crate::run::central(site),
@@ -209,16 +212,12 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
     let stealth = matches!(purpose, Purpose::Stealth(_));
     let target = match purpose {
         Purpose::Ability(uid) | Purpose::Stealth(uid) => g.piece(uid).map(|p| p.id),
-        Purpose::Trash => g
-            .run
-            .as_ref()
-            .and_then(|r| r.access)
-            .and_then(|uid| g.piece(uid))
-            .map(|p| p.id),
+        Purpose::Trash => g.accessed_card().and_then(|uid| g.piece(uid)).map(|p| p.id),
         _ => None,
     };
     let run = g.run.as_ref().map_or(0, |r| r.credits);
-    let own = g.runner.credits;
+    let lock = g.locked_pool_event();
+    let own = if lock.is_some() { 0 } else { g.runner.credits };
     let event = g
         .run
         .as_ref()
@@ -236,6 +235,7 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
                 })
             })
         })
+        .or_else(|| lock.filter(|p| !stealth && p.credits > 0))
         .map(|p| Account::new(Source::Card(p.uid), p.credits));
     (!stealth && run > 0)
         .then(|| Account::new(Source::Run, run))
@@ -252,14 +252,22 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
         .take(if blocked { 0 } else { usize::MAX })
 }
 
-fn needs_stealth(g: &Game) -> bool {
+fn needs_stealth(g: &Game, purpose: Purpose) -> bool {
+    // A searched program is set aside during replacement review. It is
+    // already known to the buyer but has left the stack and is not in play.
+    let installing = match purpose {
+        Purpose::Install(id) => Some(id),
+        _ => None,
+    };
     g.rig
         .iter()
         .chain(&g.runner.hand)
         .chain(&g.runner.deck)
         .chain(&g.runner.discard)
-        .any(|p| {
-            definition(p.id).is_some_and(|d| {
+        .map(|p| p.id)
+        .chain(installing)
+        .any(|id| {
+            definition(id).is_some_and(|d| {
                 d.triggers
                     .iter()
                     .any(|t| t.on == trace7_cards::Event::FirstStealthSpend)
@@ -274,44 +282,97 @@ fn needs_stealth(g: &Game) -> bool {
                         ManualPump(terms) | ManualBreak(terms) => terms.with_stealth.is_some(),
                         _ => matches!(
                             m,
-                            StealthPump(_) | MixedStealthPump { .. } | PayForCentralAccess { .. }
+                            StealthPump(_)
+                                | MixedStealthPump { .. }
+                                | StealthTrashForPower
+                                | PayForCentralAccess { .. }
                         ),
                     })
             })
         })
 }
 
+/// Paying to install a card happens before the card itself is active.
+/// Spending the first qualifying credit now can forfeit a later reward.
+/// This is advice for the paying seat, never a change to eligible sources.
+fn install_tradeoff(
+    g: &Game,
+    purpose: Purpose,
+    sources: &[Account],
+    assigned: &[i16],
+    owed: i16,
+) -> bool {
+    let Purpose::Install(id) = purpose else {
+        return false;
+    };
+    let Some(def) = definition(id) else {
+        return false;
+    };
+    let modifiers = def.modifiers;
+    let companion =
+        modifiers.contains(&CompanionReward) && g.runner_state.companion != Some(g.serial);
+    let installed = modifiers.contains(&InstalledSpendReward) && !g.runner_state.installed_spend;
+    let forfeits = move |a: Account| (installed || companion && a.companion) && a.installed(g);
+    if !companion && !installed
+        || sources
+            .iter()
+            .zip(assigned)
+            .any(|(&a, &n)| n > 0 && forfeits(a))
+    {
+        return false;
+    }
+    let remaining = &sources[assigned.len()..];
+    let safe: i32 = remaining
+        .iter()
+        .filter(|&&a| !forfeits(a))
+        .map(|a| i32::from(a.total))
+        .sum();
+    safe >= i32::from(owed) && remaining.iter().copied().any(forfeits)
+}
+
 /// Expiring credits are first. Avoid emptying a self-trashing source and
 /// reserve stealth if it may be needed later. Suggestions never authorize a
 /// debit and depend only on the owner's deck and visible balances.
-pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, bool) {
+pub(super) fn suggest(
+    g: &Game,
+    purpose: Purpose,
+    sources: &[Account],
+    assigned: &[i16],
+    owed: i16,
+) -> (Vec<i16>, bool) {
     const UPKEEP: u8 = 2;
-    let stealth = accounts.iter().any(|a| a.stealth) && needs_stealth(g);
+    let accounts = &sources[assigned.len()..];
+    let running = g.run.as_ref().is_some_and(|r| !r.off_run());
+    let stealth = accounts.iter().any(|a| a.stealth) && needs_stealth(g, purpose);
     let pool = accounts.last().is_some_and(|p| p.source == Source::Pool);
-    let mut ask = stealth && accounts.iter().any(|a| !a.stealth);
+    let tradeoff = install_tradeoff(g, purpose, sources, assigned, owed);
+    let mut ask = tradeoff || stealth && accounts.iter().any(|a| !a.stealth);
     let mut parts = Vec::new();
     for (i, a) in accounts.iter().enumerate() {
         let rank = match a.source {
             Source::Run => 0,
             Source::Pool => 5,
-            Source::Card(uid) if g.run.as_ref().and_then(|r| r.source) == Some(uid) => 1,
             // Preserve the choice of when to earn a first-use reward, even
             // without a separate ability that requires Stealth.
             Source::Card(_)
                 if a.stealth
-                    && (g.run.as_ref().is_some_and(|r| !r.off_run()) || !a.recurring)
+                    && (running || !a.recurring)
                     && (stealth
                         || (a.installed(g)
                             && missed_rewards(g, *a, accounts, std::iter::empty())
                                 .next()
                                 .is_some())) =>
             {
-                if a.recurring {
+                if matches!(a.source, Source::Card(uid) if g.run.as_ref().and_then(|r| r.source) == Some(uid))
+                {
+                    6
+                } else if a.recurring {
                     7
                 } else {
                     8
                 }
             }
+            Source::Card(uid) if g.run.as_ref().and_then(|r| r.source) == Some(uid) => 1,
             Source::Card(_) if a.recurring => 3,
             Source::Card(_) => 4,
         };
@@ -343,7 +404,7 @@ pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, b
         ask |= a.empty && owed >= a.total && split[i] >= a.total - 1;
     }
     ask |= accounts.iter().any(|a| {
-        missed_rewards(g, *a, accounts, split.iter().copied())
+        missed_rewards(g, *a, sources, assigned.iter().chain(&split).copied())
             .next()
             .is_some()
     });

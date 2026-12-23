@@ -10,14 +10,22 @@ pub(super) struct Outer {
     side: Side,
     passed: bool,
     ice: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copied_rule: Option<(Uid, trace7_catalog::PrintId)>,
     focus: Option<Uid>,
     choices: Vec<Choice>,
+    pending: Vec<Trigger>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) trigger_parent: Option<crate::EventRef>,
+    schedule: Option<crate::triggers::Schedule>,
     subs: Vec<Sub>,
     copies: u16,
-    prefixes: usize,
+    encounter_rows: usize,
     bypassed: Option<Uid>,
     assigned: Vec<Uid>,
-    added_types: Vec<(Uid, Uid, u8)>,
+    added_types: Vec<(Uid, Uid, std::borrow::Cow<'static, str>)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    card_types: Vec<(Uid, Kind)>,
     boosts: Vec<(Uid, i16)>,
     bonuses: Vec<(Uid, i16)>,
     zero_intrinsic: bool,
@@ -60,10 +68,12 @@ pub(crate) fn encounter_copy(g: &mut Game, uid: Uid) -> Result<()> {
 }
 
 pub(crate) fn encounter_ice(g: &mut Game, uid: Uid) -> Result<()> {
-    let site = g
-        .servers
-        .iter()
-        .find(|s| s.ice.iter().any(|p| p.uid == uid && p.rezzed));
+    let site = g.servers.iter().find(|s| {
+        s.ice
+            .iter()
+            .chain(&s.root)
+            .any(|p| p.uid == uid && p.rezzed && p.id.card().kind == trace7_catalog::Kind::Ice)
+    });
     let Some(site) = site else { return Ok(()) };
     if g.run.is_none() {
         let id = site.id.clone();
@@ -100,15 +110,20 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<Piece>>) -> Result<()> {
         temporary,
         phase: r.phase,
         ice: r.ice.replace(uid),
+        copied_rule: r.copied_rule.take(),
         index,
         focus: r.focus.take(),
         choices: std::mem::take(&mut r.choices),
+        pending: std::mem::take(&mut r.pending),
+        trigger_parent: r.trigger_parent.take(),
+        schedule: r.schedule.take(),
         subs: std::mem::take(&mut r.subs),
         copies: r.copies,
-        prefixes: r.global_prefixes,
+        encounter_rows: r.encounter_rows,
         bypassed: r.bypassed.take(),
         assigned: std::mem::take(&mut r.assigned),
         added_types: std::mem::take(&mut r.added_types),
+        card_types: std::mem::take(&mut r.card_types),
         boosts: short,
         bonuses: std::mem::take(&mut r.breaks.encounter_bonus),
         zero_intrinsic: std::mem::take(&mut r.zero_intrinsic),
@@ -132,16 +147,21 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     let r = current(g)?;
     let outer = r.forced.pop().ok_or("Missing outer encounter")?;
     r.ice = outer.ice;
+    r.copied_rule = outer.copied_rule;
     r.phase = outer.phase;
     r.focus = outer.focus;
+    r.pending = outer.pending;
+    r.trigger_parent = outer.trigger_parent;
+    r.schedule = outer.schedule;
     r.choices = outer.choices;
     r.broke_subroutine |= r.subs.iter().any(|s| s.broken);
     r.subs = outer.subs;
     r.assigned = outer.assigned;
     r.copies = outer.copies;
-    r.global_prefixes = outer.prefixes;
+    r.encounter_rows = outer.encounter_rows;
     r.bypassed = outer.bypassed;
     r.added_types = outer.added_types;
+    r.card_types = outer.card_types;
     r.boosts.extend(outer.boosts);
     r.breaks.encounter_bonus = outer.bonuses;
     r.zero_intrinsic = outer.zero_intrinsic;
@@ -165,7 +185,17 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
-    pub(crate) fn temporary_ice(&self) -> Option<&Piece> {
+    pub(super) fn resolving_assignment(&self, source: Uid) -> bool {
+        let active = |phase: Window, assigned: &[Uid]| {
+            phase.name() == "encounter-ice"
+                && phase != Window::LeaveEncounter
+                && assigned.contains(&source)
+        };
+        active(self.phase, &self.assigned)
+            || self.forced.iter().any(|r| active(r.phase, &r.assigned))
+    }
+
+    pub fn temporary_ice(&self) -> Option<&Piece> {
         self.forced.last()?.temporary.as_deref()
     }
 
@@ -189,6 +219,8 @@ impl Run {
 pub(super) struct Firing {
     pub(super) depth: usize,
     encounters: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copied_rule: Option<(Uid, trace7_catalog::PrintId)>,
     phase: Window,
     focus: Option<Uid>,
     choices: Vec<Choice>,
@@ -230,6 +262,7 @@ pub(crate) fn fire_captured(
         side,
         passed,
         encounters: run.forced.len(),
+        copied_rule: run.copied_rule.take(),
         phase: run.phase,
         focus: run.focus.take(),
         choices: std::mem::take(&mut run.choices),
@@ -249,6 +282,7 @@ pub(super) fn resume_external(g: &mut Game) -> Result<bool> {
         return Ok(false);
     }
     let frame = run.external.pop().ok_or("Missing interrupted firing")?;
+    run.copied_rule = frame.copied_rule;
     run.phase = frame.phase;
     run.focus = frame.focus;
     run.choices = frame.choices;

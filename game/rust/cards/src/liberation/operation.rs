@@ -2,6 +2,7 @@ use crate::behavior::{
     Branch, Choice, Context, Count, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms,
     ModeWarning, Prompt, when,
 };
+use crate::orders::modes::ModeId;
 use crate::orders::{Benefit, Install, Rule};
 use crate::shared::prelude::*;
 
@@ -9,6 +10,114 @@ const DAMAGE_CAP: u8 = 3;
 const DAMAGE_MODE: &str = "deal-net-damage-per-tag-up-to-3";
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "business_as_usual",
+        &Definition {
+            order_rule: Some(&Rule::Modes(crate::orders::modes::Menu {
+                public_trigger: None,
+                install: None,
+                count: crate::orders::modes::Count::SecondAtThreat(3),
+                rows: &[
+                    (
+                        ModeId::Advance,
+                        crate::orders::modes::Benefit::Targeted {
+                            label: "Place 1 advancement on each of up to 2 cards",
+                            empty: "Place advancements (no eligible cards)",
+                            empty_mode: None,
+                            requires: crate::orders::modes::Target::Advanceable,
+                            effect: Effect::Corp(CorpEffect::Batch(
+                                crate::orders::Batch::Advance {
+                                    max: 2,
+                                    each: 1,
+                                    single_prompt: true,
+                                    focus: false,
+                                },
+                            )),
+                        },
+                    ),
+                    (
+                        ModeId::RemoveVirus,
+                        crate::orders::modes::Benefit::Targeted {
+                            label: "Remove all virus counters from 1 card",
+                            empty: "Remove virus counters (none on the board)",
+                            empty_mode: Some("remove-virus-none"),
+                            requires: crate::orders::modes::Target::Virus,
+                            effect: order(Orders::ClearViruses),
+                        },
+                    ),
+                ],
+            })),
+            play: &[order(Orders::Modes(crate::orders::modes::Progress::First))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "pivot",
+        &Definition {
+            play: &[
+                Effect::Corp(CorpEffect::ToHq(crate::orders::Search::AgendaOrOperation(
+                    3,
+                ))),
+                order(Orders::PlayOrInstallAtThreat(3)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "active_policing",
+        &Definition {
+            requires: &[Condition::InterferenceLastTurn],
+            play: &[
+                order(Orders::InstallFrom(Origin::Hand)),
+                Effect::Corp(CorpEffect::NextActions(-1)),
+                order(Orders::OfferAtThreat {
+                    minimum: 3,
+                    credits: 2,
+                    reward: crate::orders::Bonus::LoseClick,
+                }),
+            ],
+            order_rule: Some(&Rule::Install(Install {
+                focus: false,
+                quote: true,
+                decline: Some("Skip install"),
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bring_them_home",
+        &Definition {
+            requires: &[Condition::InterferenceLastTurn],
+            play: &[
+                order(Orders::RevealToStack {
+                    count: 2,
+                    shuffle: false,
+                }),
+                order(Orders::OfferAtThreat {
+                    minimum: 3,
+                    credits: 2,
+                    reward: crate::orders::Bonus::ShuffleGrip,
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sudden_commandment",
+        &Definition {
+            play: &[Effect::Draw(2), order(Orders::PlayNonterminal)],
+            triggers: &[on(
+                Event::FirstMandate,
+                order(Orders::OfferAtThreat {
+                    minimum: 3,
+                    credits: 3,
+                    reward: crate::orders::Bonus::GainClick,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "greasing_the_palm",
         &Definition {

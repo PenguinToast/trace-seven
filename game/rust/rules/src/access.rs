@@ -31,7 +31,7 @@ fn leaving_a_private_rd_access_keeps_the_card_hidden_until_the_runner_reveals_it
     assert_eq!(g.prompt.unwrap().source, source);
     let waiting = view::view(&g, Corp, &[]);
     assert!(waiting.get("accessing").is_none());
-    assert!(waiting.get("prompt").is_none());
+    assert!(waiting.get("promptMessage").is_none());
     let credits = g.runner.credits;
     let mut decline = restore(&g);
     decline.apply(Action::Answer(false)).unwrap();
@@ -89,9 +89,12 @@ fn bellona_blocks_an_unaffordable_steal_without_revealing_rd() {
     let leave = Action::Encounter(Choice::Leave);
     assert_eq!(g.actions(), std::slice::from_ref(&leave));
     let v = view::view(&g, Runner, &g.actions());
-    assert_eq!(v["pickHint"], "Can’t steal · need 5₡ · 4₡ available.");
+    assert_eq!(
+        v["pickHintMessage"]["args"],
+        serde_json::json!({"0":5,"1":4})
+    );
     let hidden = view::view(&g, Corp, &[]);
-    assert!(hidden.get("pickHint").is_none());
+    assert!(hidden.get("pickHintMessage").is_none());
     assert!(hidden.get("accessing").is_none());
     assert!(g.apply(Action::Encounter(Choice::Steal)).is_err());
     g.apply(leave).unwrap();
@@ -111,7 +114,13 @@ fn bellona_quotes_an_optional_fee_and_charges_before_a_winning_steal() {
     let leave = Action::Encounter(Choice::Leave);
     assert_eq!(g.actions(), [steal.clone(), leave.clone()]);
     let offer = view::action(&g, &steal);
-    assert_eq!(offer["label"], "Steal Bellona · 5₡");
+    assert_eq!(
+        offer["labelMessage"],
+        serde_json::json!({"key":"@join","args":{"separator":" · ",
+            "0":{"key":"Steal {0}","args":{"0":{"key":"@card","args":{"0":"Bellona"}}}},
+            "1":{"key":"{0}₡","args":{"0":5}}
+        }})
+    );
     assert_eq!(offer["creditCost"], 5);
     assert_eq!(offer["poolAfter"], 1);
     let mut decline = restore(&g);
@@ -138,8 +147,10 @@ fn bellona_allows_run_credits_and_restores_a_pending_steal_payment() {
     g.apply(steal).unwrap();
     assert_eq!((g.runner.credits, g.runner.points), (4, 0));
     assert_eq!(
-        view::view(&g, Runner, &[])["funding"]["reason"],
-        "Steal cost · Bellona"
+        view::view(&g, Runner, &[])["funding"]["reasonMessage"],
+        serde_json::json!({"key":"@join","args":{"separator":" · ",
+            "0":{"key":"Steal cost"},"1":{"key":"@card","args":{"0":"Bellona"}}
+        }})
     );
     assert!(view::view(&g, Corp, &[]).get("funding").is_none());
     let mut g = restore(&g);
@@ -169,7 +180,7 @@ fn bellona_archives_preview_is_repriced_after_the_first_steal() {
     }
     let first = Action::Encounter(Choice::Archives(g.corp.discard[0].uid));
     let picker = view::action(&g, &first);
-    assert_eq!(picker["pickVerb"], "Access · 5₡ to steal");
+    assert_eq!(picker["pickVerbMessage"]["key"], "Access · {0}₡ to steal");
     assert_eq!(picker["pickVerbMessage"]["args"]["0"], 5);
     g.apply(first).unwrap();
     g.apply(Action::Encounter(Choice::Steal)).unwrap();
@@ -317,8 +328,14 @@ fn smart_timing_can_skip_an_empty_ambush_but_cannot_withdraw_a_saved_offer() {
 
     breach(&mut g, "remote1");
     assert_eq!(g.side, Corp);
+    let offered = g.actions();
+    assert!(offered.contains(&Action::Answer(true)));
     g.manual_windows[Corp as usize] = false;
     let mut resumed = restore(&g);
+    assert_eq!(resumed.actions(), offered);
+    let mut paid = resumed.clone();
+    paid.apply(Action::Answer(true)).unwrap();
+    assert_eq!((paid.corp.credits, paid.runner.core), (2, 0));
     resumed.apply(Action::Answer(false)).unwrap();
     assert_eq!(resumed.run.unwrap().access, Some(uid));
     assert_eq!(resumed.corp.credits, 5);

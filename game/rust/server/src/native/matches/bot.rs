@@ -1,300 +1,132 @@
-//! The opponent receives only an acting seat's projection. All tactical
-//! estimates derive from this menu, public board facts and visible prints.
-//! A missing id never gets resolved against a deck, a private slot or a log.
-mod choices;
-mod corp;
-mod encounter;
-mod runner;
-mod tactics;
+//! Only the acting seat may supply an observation. The server additionally
+//! authorizes registered list knowledge and a private sample for Skirmish.
+use super::{ManualMatch, Match, Point, Result, Side};
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use trace7_ai::{Context, List, Memory};
+use trace7_live::manual::{id, observation::Observation};
 
-use serde_json::Value;
-use trace7_live::manual::cards::{
-    Class, Definition, Effect, Modifier,
-    ai::{Hint, Payout},
-    definition,
-};
-use trace7_live::manual::{Card, Kind, PrintId, id};
+#[cfg(test)]
+pub(super) use trace7_ai::choose;
 
-const APPRENTICE: u8 = 0;
-const ARCHITECT: u8 = 2;
-
-fn cards(value: &Value) -> &[Value] {
-    value.as_array().map_or(&[], Vec::as_slice)
-}
-fn number(value: &Value) -> i64 {
-    value.as_i64().unwrap_or(0)
-}
-fn text(value: &Value) -> &str {
-    value.as_str().unwrap_or("")
-}
-fn print(piece: &Value) -> Option<PrintId> {
-    // The rules expose seenId to the Runner for previously identified
-    // facedown copies. It is forgotten when the handle is anonymized.
-    id(piece["id"].as_str().or_else(|| piece["seenId"].as_str())?).ok()
-}
-fn printed(piece: &Value) -> Option<&'static Card> {
-    print(piece).map(PrintId::card)
-}
-fn rules(piece: &Value) -> Option<&'static Definition> {
-    print(piece).and_then(definition)
-}
-fn agenda(piece: &Value) -> bool {
-    printed(piece).is_some_and(|c| c.kind == Kind::Agenda)
-}
-fn counter(piece: &Value, key: &str) -> i64 {
-    number(&piece["counters"][key])
-}
-fn cost(action: &Value) -> i64 {
-    number(&action["creditCost"])
-}
-fn income(d: &Definition) -> bool {
-    d.ai.iter().any(|h| {
-        matches!(
-            h,
-            Hint::DeferredIncome
-                | Hint::EconomyAction { .. }
-                | Hint::FlexibleIncome
-                | Hint::Refill { credits: 1.., .. }
-        )
-    })
-}
-fn near_win(player: &Value, points: i64) -> bool {
-    let goal = player["goal"].as_i64().unwrap_or(7);
-    number(&player["points"]) + points >= goal
-}
-
-struct Seat<'a> {
-    view: &'a Value,
-    hand: &'a [Value],
-    credits: i64,
-    clicks: i64,
-    level: u8,
-}
-
-impl Seat<'_> {
-    fn corp(&self) -> bool {
-        self.view["side"] == "corp"
+/// Scripted replies advance the same seat-limited memory as free choices.
+/// A scripted index is authoritative even if the policy would pick differently.
+fn decide(
+    view: &Observation,
+    saved: &Memory,
+    ctx: Context<'_>,
+    scripted: Option<usize>,
+) -> Result<trace7_ai::Decision> {
+    if let Some(index) = scripted {
+        let memory = trace7_ai::memory_after(view, saved, ctx, index)?;
+        Ok(trace7_ai::Decision { index, memory })
+    } else {
+        trace7_ai::decide(view, saved, ctx)
     }
+}
 
-    fn server(&self, name: &str) -> &Value {
-        cards(&self.view["servers"])
+/// Each verification, demonstration or editor replay owns its opponent's
+/// memory and reconstructs it by following the line from the beginning.
+pub(super) fn puzzle_decision(
+    game: &ManualMatch,
+    memory: &mut Memory,
+    scripted: Option<usize>,
+) -> Result<usize> {
+    let visible = game.observation(game.trusted_game().side)?;
+    let ctx = Context {
+        level: 2,
+        ..Default::default()
+    };
+    let next = decide(&visible, memory, ctx, scripted)?;
+    *memory = next.memory;
+    Ok(next.index)
+}
+
+#[derive(Debug)]
+pub(super) struct Plan {
+    pub index: usize,
+    pub memory: Option<Box<Memory>>,
+}
+
+fn sample(seed: &str, v: &Observation, ordinal: u32) -> Option<f64> {
+    if v.psi.is_none() && (v.phase != "action" || v.run.is_some() || v.active != v.side) {
+        return None;
+    }
+    // Preserve the exact policyRoll.ts byte sequence, independent of game RNG.
+    let bytes = serde_json::to_vec(&(
+        "policy",
+        "",
+        v.turn,
+        v.active.name(),
+        v.side.name(),
+        v.psi.as_ref().map_or("action", |p| p.id.name()),
+        ordinal,
+    ))
+    .expect("policy key");
+    let mut mac = Hmac::<Sha256>::new_from_slice(seed.as_bytes()).expect("HMAC seed");
+    mac.update(&bytes);
+    let digest = mac.finalize().into_bytes();
+    Some(f64::from(u32::from_le_bytes(digest[..4].try_into().unwrap())) / 4_294_967_296.0)
+}
+
+impl Match {
+    fn bot_list(&self, side: Side) -> Option<List> {
+        self.seats[side]
+            .deck
+            .cards
+            .as_ref()?
             .iter()
-            .find(|s| s["id"] == name)
-            .unwrap_or(&Value::Null)
+            .map(|(name, n)| Some((id(name).ok()?, u16::try_from(*n).ok()?)))
+            .collect()
     }
-
-    fn rig(&self) -> impl Iterator<Item = &Value> {
-        cards(&self.view["rig"])
-            .iter()
-            .chain(
-                cards(&self.view["servers"])
-                    .iter()
-                    .flat_map(|s| cards(&s["ice"])),
-            )
-            .flat_map(|p| std::iter::once(p).chain(cards(&p["hosted"])))
-            .filter(|p| p["hostedState"] != "held" && printed(p).is_some_and(|c| !c.side.is_corp()))
-    }
-
-    fn installed(&self, id: &str) -> bool {
-        self.rig().any(|piece| piece["id"] == id)
-    }
-
-    fn profitable_ability(&self, action: &Value) -> bool {
-        let Some(d) = rules(action) else { return false };
-        let Some(uid) = action["card"].as_str() else {
-            return false;
-        };
-        let balance = || {
-            self.rig()
-                .chain(
-                    cards(&self.view["servers"])
-                        .iter()
-                        .flat_map(|s| cards(&s["root"])),
-                )
-                .find(|p| p["uid"] == uid)
-                .map_or(0, |p| counter(p, "credit"))
-        };
-        d.ai.iter().any(|hint| {
-            let Hint::EconomyAction { mode, payout } = *hint else {
-                return false;
-            };
-            if mode != action["abilityMode"].as_str() {
-                return false;
-            }
-            match payout {
-                Payout::FromCounters(limit) => balance().min(i64::from(limit)) > 1,
-                Payout::TakeAllPlus(extra) => balance() + i64::from(extra) > 1,
-                Payout::Fixed(n) => n > 1 && self.credits < 5,
-            }
-        })
-    }
-
-    fn redraw(&self) -> bool {
-        if self.level == APPRENTICE || self.hand.is_empty() {
-            return false;
-        }
-        if self.corp() {
-            let protected = cards(&self.view["servers"])
+    fn practice(&self, side: Side) -> bool {
+        self.owner(side) == "AI"
+            && !self.is_heist()
+            && ["room", "chapter", "lesson", "puzzle"]
                 .iter()
-                .any(|s| !cards(&s["ice"]).is_empty());
-            return self.hand.iter().filter(|p| agenda(p)).count() >= 3
-                || !protected
-                    && !self
-                        .hand
-                        .iter()
-                        .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice));
+                .all(|k| self.option(k).is_null())
+    }
+    pub(super) fn plan_opponent(&mut self, game: &ManualMatch, point: &Point) -> Result<Plan> {
+        let side = game.trusted_game().side;
+        let visible = game.observation(side)?;
+        if let Some(index) = self.guided_bot(&visible)? {
+            return Ok(Plan {
+                index,
+                memory: point.memory.clone(),
+            });
         }
-        !self.hand.iter().filter_map(rules).any(|d| {
-            income(d)
-                || d.ai.iter().any(|h| {
-                    matches!(
-                        h,
-                        Hint::RunIncome { .. } | Hint::ExtraDraw | Hint::Refill { draw: 3.., .. }
-                    )
-                })
+        let scripted = self.puzzle_reply(game)?;
+        let level = self.option("level").as_u64().unwrap_or(1) as u8;
+        let practice = self.practice(side);
+        let own = self.bot_list(side);
+        let opponent = if practice && level == 2 {
+            self.bot_list(side.other())
+        } else {
+            None
+        };
+        let roll = if practice {
+            sample(&self.seed, &visible, game.trusted_game().decision_number())
+        } else {
+            None
+        };
+        let ctx = Context {
+            level,
+            practice,
+            own: own.as_ref(),
+            opponent: opponent.as_ref(),
+            roll,
+        };
+        let initial = Memory::default();
+        let saved = point.memory.as_deref().unwrap_or(&initial);
+        let choose = || decide(&visible, saved, ctx, scripted);
+        #[cfg(feature = "native-metrics")]
+        let choose = || crate::native::metrics::game::thought(self, side, choose);
+        let next = choose()?;
+        Ok(Plan {
+            index: next.index,
+            memory: Some(Box::new(next.memory)),
         })
     }
-
-    fn play(&self, action: &Value) -> i64 {
-        if action["secondary"] == true || action["playWarning"].is_string() {
-            return 0;
-        }
-        let Some(face) = printed(action) else {
-            return 0;
-        };
-        let Some(d) = rules(action) else {
-            return 0;
-        };
-        let price = cost(action);
-        // The menu already accounts for restricted funds. Never assume
-        // that the credits used to install a card can also pay for a run.
-        let corp = face.side.is_corp();
-        let deck = &self.view[if corp { "corp" } else { "runner" }]["deck"];
-        let mut draw = 0;
-        let mut gain = 0;
-        let mut lose_click = false;
-        for effect in d.play {
-            match effect {
-                Effect::Gain(n) => gain += i64::from(*n),
-                Effect::Draw(n) => draw += i64::from(*n),
-                Effect::GainAndDraw { credits, cards } => {
-                    draw += i64::from(*cards);
-                    gain += i64::from(*credits);
-                }
-                Effect::DamageCost(_, n) | Effect::CyberneticDamage(_, n)
-                    if !corp && usize::from(*n) >= self.hand.len() =>
-                {
-                    return 0;
-                }
-                Effect::LoseClick => lose_click = true,
-                _ => (),
-            }
-        }
-        for &hint in d.ai {
-            if let Hint::Refill {
-                credits,
-                draw: n,
-                lose_click: loses,
-            } = hint
-            {
-                gain = gain.max(i64::from(credits));
-                draw = draw.max(i64::from(n));
-                lose_click |= loses;
-            }
-        }
-        if draw > 0 && deck.as_i64().is_some_and(|n| n < draw + i64::from(corp)) {
-            return 0;
-        }
-        let profit = gain - price;
-        if profit > 1 && (!lose_click || self.clicks == 1 || self.credits < 3) {
-            return 114 + profit.min(10);
-        }
-        if draw >= 2 && self.hand.len() <= 3 && (!corp || number(deck) > 7) {
-            return 99;
-        }
-        if corp {
-            self.corp_play(action, face, d)
-        } else {
-            self.runner_play(action, face, d)
-        }
-    }
-
-    fn rank(&self, action: &Value) -> i64 {
-        // Prefer the actual timing decision over an early answer, which
-        // can change if the other seat activates a paid ability first.
-        if action["earlyAnswer"] == true {
-            return -1;
-        }
-        if let Some(value) = self.choice(action) {
-            return value;
-        }
-        match text(&action["kind"]) {
-            "keep" if self.redraw() => 0,
-            "keep" => 100,
-            "mulligan" => 50,
-            "score" if self.lethal_score(action) => 425,
-            "score" => 400,
-            "advance" if agenda(action) => self.advance(action),
-            "rez" => self.rez(action),
-            "dynamic-ability" if action["dynamic"] == "auto-pump-and-break" => {
-                self.full_break(action)
-            }
-            "ability" if number(&action["breakCount"]) > 0 => self.partial_break(action),
-            "ability" if self.view["phase"] == "action" && self.profitable_ability(action) => 103,
-            "ability" if !self.corp() && self.view["phase"] == "action" => {
-                self.runner_click(action)
-            }
-            "continue"
-            | "pass"
-            | "start-turn"
-            | "end-phase-12"
-            | "unbroken-subroutines"
-            | "start-next-phase" => 60,
-            "end-turn" => 40,
-            "credit" if self.credits < 3 => 101,
-            "credit" if self.credits < 5 => 73,
-            "credit" => 49,
-            "draw" if !self.corp() && self.hand.len() < 3 => 108,
-            "draw" if !self.corp() && self.hand.len() < 5 && self.credits >= 4 => 72,
-            "draw"
-                if self.corp() && self.hand.len() < 4 && number(&self.view["corp"]["deck"]) > 6 =>
-            {
-                67
-            }
-            "play" => self.play(action),
-            "run" => self.run(text(&action["server"]), cost(action)),
-            "jack-out" => self.jack_out(),
-            "remove-tag" => 132,
-            "trash-resource" if self.level > APPRENTICE => 104,
-            "purge" if action["emptyPurge"] != true => self.purge(),
-            "undo" | "concede" | "hold" => -1000,
-            // Unknown/free actions may leave the same paid window open.
-            _ => 0,
-        }
-    }
-}
-
-pub(super) fn choose(board: &Value, level: u8) -> Result<usize, String> {
-    let seat = match board["side"].as_str() {
-        Some("corp") => &board["corp"],
-        Some("runner") => &board["runner"],
-        _ => return Err("Missing acting seat".into()),
-    };
-    let bot = Seat {
-        view: board,
-        hand: cards(&seat["hand"]),
-        credits: number(&seat["credits"]),
-        clicks: number(&seat["clicks"]),
-        level,
-    };
-    // Preserve legal menu order on ties.
-    cards(&board["actions"])
-        .iter()
-        .enumerate()
-        .rev()
-        .max_by_key(|(_, a)| bot.rank(a))
-        .map(|(i, _)| i)
-        .ok_or_else(|| "Missing acting menu".into())
 }
 
 #[cfg(test)]

@@ -75,6 +75,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     label: Label::Custom(Key(
                         "Install a program during the run · Only trojans stay",
                     )),
+                    badge: Badge::Hidden,
                     detail: Some(Key("Trash at run end unless it’s a trojan")),
                     cue: Some("install"),
                     cost: Some(Key("Install cost")),

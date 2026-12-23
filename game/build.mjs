@@ -9,6 +9,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { build } from 'esbuild-wasm'
 import { openingScript, openingStyle } from './openingShell.ts'
+import { verifyBrowser } from './rust/asset-config.ts'
 import { OpeningGame } from './ui/LoadingBar.ts'
 import { guides } from './routes.ts'
 import { Opening } from './ui/entryPages.ts'
@@ -21,6 +22,8 @@ import { cards, formats, historicalIds, validate } from './catalog.ts'
 import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
 import { version, replaySchema } from './version.ts'
+
+verifyBrowser()
 
 // Local AI/UI edits can reuse a completed audit. Keep its source version
 // and verify the generated ruling index before replacing any browser files.

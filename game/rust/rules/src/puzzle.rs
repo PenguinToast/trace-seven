@@ -2,7 +2,7 @@
 //! time. No solution moves, hints, or authored setup go into the checkpoint.
 mod history;
 mod position;
-use crate::{Game, PrintId, Side, Uid};
+use crate::{EventRef, Game, PrintId, Side, Uid};
 pub use position::Position;
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +31,10 @@ fn one() -> u16 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Objective {
     pub solver: Side,
+    /// One number per priority window. Several opponent offers can
+    /// belong to the same approach even across a checkpoint.
+    #[serde(default)]
+    pub(crate) approach: u32,
     target: Target,
     progress: u16,
     last_turn: u32,
@@ -45,7 +49,7 @@ impl Objective {
             )
     }
 
-    pub(crate) fn progress(&self, seat: Side) -> Option<u16> {
+    pub fn progress(&self, seat: Side) -> Option<u16> {
         (seat == self.solver && self.target.count > 1)
             .then_some(self.progress.min(self.target.count))
     }
@@ -118,14 +122,30 @@ impl Game {
             })
             .map(|p| p.id)
     }
-    pub(crate) fn trashed_objective(&mut self, actor: Side, target: Option<PrintId>) {
+    pub(crate) fn trashed_objective(
+        &mut self,
+        actor: Side,
+        target: Option<PrintId>,
+        movement: Option<EventRef>,
+    ) {
         if let (Some(id), Some(o)) = (target, &mut self.objective)
             && o.record(Kind::Trash, id, None)
         {
-            self.win(actor, "puzzleSolved");
+            self.solve(actor, movement);
         }
     }
 }
 
 #[cfg(test)]
 mod tests;
+
+impl crate::Game {
+    pub fn puzzle_approach(&self, seat: Side) -> Option<u32> {
+        let objective = self.objective.as_ref()?;
+        (seat != objective.solver
+            && self.side == seat
+            && self.window() == Some("approach-ice")
+            && objective.approach > 0)
+            .then_some(objective.approach)
+    }
+}

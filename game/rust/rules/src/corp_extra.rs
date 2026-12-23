@@ -9,6 +9,39 @@ use trace7_cards::{
     orders::{Batch as Group, Search},
 };
 
+/// Smart policy may submit a forced answer to a live, legal Corp prompt.
+/// Search windows with information to review remain visible even when the
+/// only remaining action is to close the window. Never choose a side of an
+/// optional dividend, including when there is no publicly known target.
+pub(crate) fn automatic_choice(g: &Game, menu: &[Action]) -> bool {
+    if g.side != Corp
+        || g.phase != crate::Phase::Choice
+        || g.funding.is_some()
+        || g.prevention.is_some()
+    {
+        return false;
+    }
+    let Some(prompt) = g.prompt else { return false };
+    use trace7_cards::{Dividend, Orders as Order, Origin};
+    match (prompt.effect, menu) {
+        (
+            Effect::RezFree | Effect::Corp(ResolveDividend(Dividend::InstallFromArchives)),
+            [Action::Select(_)],
+        ) => true,
+        (
+            Effect::Corp(Orders(Order::InstallFrom(
+                Origin::Top(_) | Origin::Deck | Origin::Search,
+            ))),
+            _,
+        ) => false,
+        (
+            Effect::Corp(Orders(_) | DenyRunWithRez { selected: None } | SelectCards(_)),
+            [Action::Answer(false)],
+        ) => true,
+        _ => false,
+    }
+}
+
 impl Game {
     /// A granted play waives only the click for taking the action.
     pub(crate) fn can_grant_operation(&self, p: &Piece) -> bool {
@@ -37,8 +70,18 @@ impl Game {
         if definition(id).is_some_and(|d| d.variable_play_cost()) {
             return orders::choose_amount(self, uid);
         }
+        let from = self.operation_origin(uid);
         let card = self.take(uid)?;
-        self.play_card(card)
+        self.play_with_costs(card, None, false, from)
+    }
+
+    fn operation_origin(&self, uid: Uid) -> crate::Location {
+        // A search removes its target from R&D to shuffle, then resolves
+        // the same play (possibly after a variable cost selection).
+        match self.location_before_move(uid) {
+            crate::Location::Resolving => crate::Location::Deck,
+            other => other,
+        }
     }
 }
 
@@ -118,7 +161,8 @@ fn paid_sources(g: &Game) -> impl Iterator<Item = &Piece> {
             .iter()
             .flat_map(|site| site.root.iter().chain(&site.ice))
             .filter(|p| p.rezzed && !g.suppressed(p.uid))
-            .chain(g.scored_sources()),
+            .chain(g.scored_sources())
+            .chain(g.copied_agenda()),
     )
 }
 
@@ -148,12 +192,17 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     }
     let source = g.piece(uid).ok_or("Missing ability source")?;
     let cash_out = ability.cash_out_effect(g.ability_counters(source));
+    let effects = if cash_out.is_some() {
+        cash_out.as_slice()
+    } else {
+        ability.effects()
+    };
     match ability.cost {
         Cost::Pay(n) => g.pay(Corp, n)?,
         Cost::TrashAndPay(n) => {
             g.pay(Corp, n)?;
             crate::run::before_paid_trash(g, uid);
-            g.effects(Corp, uid, ability.effects())?;
+            g.effects(Corp, uid, effects)?;
             return g.trash(uid);
         }
         Cost::Power(n) => g.spend_power(uid, n)?,
@@ -179,6 +228,10 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             let mut p = g.take(uid)?;
             p.rezzed = false;
             p.faceup = true;
+            p.clear_advancement();
+            p.credits = 0;
+            p.power = 0;
+            p.empty_credit_counter = false;
             g.corp.removed.push(p);
         }
         Cost::TrashTarget => {
@@ -196,20 +249,16 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         }
         _ => return Err("Unavailable paid ability"),
     }
-    if let Some(effect) = cash_out {
-        g.effects(Corp, uid, &[effect])
-    } else {
-        g.effects(Corp, uid, ability.effects())
-    }
+    g.effects(Corp, uid, effects)
 }
 
 mod build;
 pub(crate) mod dividends;
 pub mod orders;
-pub(crate) mod selection;
+pub mod selection;
 
 impl Game {
-    pub(crate) fn has_purge_effect(&self) -> bool {
+    pub fn has_purge_effect(&self) -> bool {
         self.runner.identity.virus > 0
             || self.corp.identity.virus > 0
             || self.installed().any(|p| p.virus > 0)
@@ -229,23 +278,37 @@ impl Game {
     }
 
     pub(crate) fn purge(&mut self) -> Result<()> {
+        self.purge_for(0)
+    }
+
+    pub(crate) fn purge_for(&mut self, click_cost: u8) -> Result<()> {
+        if click_cost > 0 {
+            self.spend(Corp, click_cost)?;
+        }
         // Compute the simultaneous removals against the original hosted
-        // position. Only counters actually removed contribute to a purge.
-        let removals = [&self.runner.identity, &self.corp.identity]
-            .into_iter()
-            .chain(self.installed())
+        // position, in the public order of Corp slots, rig and identities.
+        let removals = self
+            .corp_targets()
+            .chain(&self.rig)
+            .chain([&self.corp.identity, &self.runner.identity])
             .filter(|p| p.virus > 0)
             .filter_map(|p| {
                 let keep = crate::runner::program_hosts::rules(self, p)
                     .map_or(0, |host| host.protected_virus);
-                (p.virus > keep).then_some((p.uid, p.virus - keep))
+                (p.virus > keep).then_some((crate::Source::from(p), p.virus - keep))
             })
             .collect::<Vec<_>>();
         let mut removed = 0i16;
-        for (uid, n) in removals {
-            self.change_virus(uid, -n)?;
+        for &(card, n) in &removals {
+            self.piece_mut(card.uid)
+                .ok_or("Missing virus holder")?
+                .virus -= n;
             removed = removed.saturating_add(n);
         }
+        self.record_occurrence(crate::Occurrence::Purged {
+            removed: removals,
+            click_cost,
+        });
         self.runner_state.purged_counters = removed;
         if !std::mem::replace(&mut self.purged, true) {
             self.scored_reactions(Event::Purged, false)?;
@@ -345,9 +408,19 @@ pub(crate) fn recovery_target(g: &Game, source: Uid, p: &Piece) -> bool {
 
 fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
     let choices: &[Piece] = match effect {
-        Batch(Group::ExchangeHand(_)) => &g.corp.hand,
+        Batch(Group::ConcealForRecycle(_) | Group::RevealTrashHq(_)) => &g.corp.hand,
+        Batch(Group::RevealForAdvance(_)) => &g.corp.discard,
+        Batch(Group::OrderIce { first }) => g
+            .servers
+            .iter()
+            .find(|s| s.ice.first().is_some_and(|p| p.uid == first))
+            .map_or(&[][..], |s| s.ice.as_slice()),
+        Batch(Group::RunnerTrashKind(_)) => &g.rig,
+        Batch(Group::OrderTop(_) | Group::ExchangeHand(_)) => &g.corp.hand,
         Batch(Group::ExchangeArchives(_)) => &g.corp.discard,
-        Batch(Group::ShuffleRig(_)) => &g.rig,
+        Batch(Group::ShuffleRig(_) | Group::NominatePair) => &g.rig,
+        Batch(Group::RecoverFromArchives(_)) => &g.corp.discard,
+        Batch(Group::ShuffleHand(_)) => &g.corp.hand,
         Batch(
             Group::CycleHq(_)
             | Group::TrashAndConceal
@@ -392,6 +465,8 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
         Batch(
             Group::ConvertIce { .. }
                 | Group::Advance { .. }
+                | Group::TrashForTags
+                | Group::DerezForDiscount(_)
                 | Group::TrashRezzed { .. }
                 | Group::DerezIceForCost(_)
                 | Group::TrashExceptProgram(_)
@@ -404,6 +479,7 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
         .filter(move |p| {
             !g.selected.contains(&p.uid)
                 && match effect {
+                    Forfeit{..}=>p.forfeitable(),
                     RecycleFlipped(_) | StackFlipped => g.flipped_archives.contains(&p.uid),
                     Batch(Group::ConvertIce{..})=>p.rezzed&&!p.immune_to_trash()&&p.id.card().kind==Kind::Ice
                         && g.piece(source).and_then(|q|definition(q.id)?.order_rule).is_some_and(|rule|
@@ -414,11 +490,13 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
                             && class.subtype().is_none_or(|subtype| p.id.card().has_subtype(subtype))
                     }
                     Batch(Group::RecycleAgendas(_) | Group::RevealAgendas{..}) => p.id.card().kind == Kind::Agenda,
-                    Batch(Group::RecoverFacedown(_)) => !p.faceup,
+                    Batch(Group::RecoverFacedown(_) | Group::RevealForAdvance(_)) => !p.faceup,
                     Batch(Group::TrashInstalledKind { kind, .. }) => p.faceup && p.id.card().kind == kind,
                     Batch(Group::TrashExceptProgram(_)) => !p.faceup || p.id.card().kind!=Kind::Program,
                     Batch(Group::DerezIceForCost(_)) => p.id.card().kind==Kind::Ice&&p.rezzed,
-                    Batch(Group::TrashRezzed { .. }) => {
+                    Batch(Group::DerezForDiscount(_)) => p.rezzed,
+                    Batch(Group::RunnerTrashKind(kind)) => p.faceup && p.id.card().kind == kind,
+                    Batch(Group::TrashForTags | Group::TrashRezzed { .. }) => {
                         p.id.card().side == Corp && p.rezzed && !p.immune_to_trash()
                     }
                     OptionalTrashResource => p.id.card().kind == Kind::Resource,
@@ -428,10 +506,13 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
                         p.id.card().kind == Kind::Program && p.id.card().has_subtype("trojan")
                     }
                     RevealNonAgenda => p.id.card().kind != Kind::Agenda,
+                    ToHq(Search::Sysops(_))=>p.id.card().has_subtype("sysop")
+                        && !g.selected.iter().any(|&uid|g.piece(uid).is_some_and(|q|q.id.card().title==p.id.card().title)),
                     ToHq(Search::Copies{print,first})=>p.id==print&&Some(p.uid)!=first,
                     ToHq(Search::IceUnder{cost,..})=>p.id.card().kind==Kind::Ice&&p.id.card().cost.unwrap_or_default()<=cost,
                     ToHq(Search::RevealIce) => p.id.card().kind == Kind::Ice,
                     ToHq(Search::RecoverOperation) => p.id.card().kind == Kind::Operation,
+                    ToHq(Search::AgendaOrOperation(_))=>matches!(p.id.card().kind,Kind::Agenda|Kind::Operation),
                     ToHq(Search::Agenda | Search::RevealAgenda) | OptionalAgendaCounter => {
                         p.id.card().kind == Kind::Agenda
                     }
@@ -453,11 +534,11 @@ fn score_abilities(g: &Game, source: Uid) -> impl Iterator<Item = Uid> {
 
 /// The legal move list doubles as authorization. No client-supplied identifier
 /// is ever passed to a zone mutation without Game::apply checking this list.
-pub(crate) fn partition(g: &Game, source: Uid) -> Option<trace7_cards::orders::Partition> {
+pub fn partition(g: &Game, source: Uid) -> Option<trace7_cards::orders::Partition> {
     definition(g.piece(source)?.id)?.partition
 }
 
-pub(crate) fn trash_targets(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
+pub fn trash_targets(g: &Game, kind: Kind) -> impl Iterator<Item = &Piece> {
     g.rig
         .iter()
         .filter(move |p| p.faceup && p.id.card().kind == kind)
@@ -623,15 +704,13 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         NameType => {
             use Kind::*;
-            let mut add = |kind| out.push(Action::CorpChoice(orders::Choice::Type(kind)));
-            [Event, Program, Hardware, Resource]
-                .into_iter()
-                .for_each(&mut add);
-            if g.pool_version >= 6 {
-                [Asset, Ice, Operation, Upgrade, Agenda, Identity]
-                    .into_iter()
-                    .for_each(add);
-            }
+            out.extend(
+                [
+                    Event, Program, Hardware, Resource, Asset, Ice, Operation, Upgrade, Agenda,
+                    Identity,
+                ]
+                .map(|kind| Action::CorpChoice(orders::Choice::Type(kind))),
+            );
             out.push(Action::CorpChoice(orders::Choice::Decline));
             return;
         }
@@ -666,7 +745,25 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             out.extend([Action::Answer(true), Action::Answer(false)]);
             return;
         }
-        ChooseServer { .. } | RedirectEncounter => {
+        DenyRunWithRez { .. } => {
+            if let Some(server) = g
+                .chosen_servers
+                .iter()
+                .find(|x| x.0 == source)
+                .and_then(|x| g.server(&x.1))
+            {
+                out.extend(
+                    server
+                        .ice
+                        .iter()
+                        .filter(|p| g.discounted_rez_cost(p, 0).is_some())
+                        .map(|p| Action::Select(p.uid)),
+                );
+            }
+            out.push(Action::Answer(false));
+            return;
+        }
+        ChooseRunToDeny | ChooseServer { .. } | RedirectEncounter => {
             out.extend(
                 g.servers
                     .iter()
@@ -719,9 +816,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         ForfeitCost => {
             out.extend(
-                g.corp
-                    .scored
-                    .iter()
+                g.forfeitable_agendas()
                     .chain(g.forfeit_substitutes())
                     .map(|p| Action::Select(p.uid)),
             );
@@ -776,9 +871,6 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         out.extend(
             targets(g, source, effect)
                 .filter(|p| {
-                    effect != ToHq(Search::Reclaim) || g.piece(source).is_some_and(|q| q.id != p.id)
-                })
-                .filter(|p| {
                     effect != ToHq(Search::RevealMatchingArchives) || recovery_target(g, source, p)
                 })
                 .map(|p| Action::Select(p.uid)),
@@ -788,7 +880,14 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         effect,
         TrashFromHand
             | BottomFromArchives(1)
-            | Batch(Group::ExchangeHand(_) | Group::ExchangeArchives(_) | Group::ShuffleRig(_))
+            | Batch(Group::OrderIce { .. } | Group::OrderTop(_))
+            | Batch(
+                Group::RevealTrashHq(_)
+                    | Group::ExchangeHand(_)
+                    | Group::ExchangeArchives(_)
+                    | Group::ShuffleRig(_)
+                    | Group::NominatePair
+            )
             | Batch(
                 Group::RecycleForDraw(_)
                     | Group::RecycleArchives(_)
@@ -808,7 +907,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
                 optional: false,
                 ..
             }
-    ) && !matches!(effect, ToHq(search) if !search.optional(g.pool_version))
+    ) && !matches!(effect, ToHq(search) if !search.optional())
     {
         out.push(Action::Answer(false));
     }
@@ -816,7 +915,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
 
 /// Shared by seat projection, staged picks and authenticated submissions.
 /// A single ordinary target has no group, even when it uses the same move.
-pub(crate) fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<usize> {
+pub fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<usize> {
     Some(match effect {
         Batch(batch) => {
             let limit = match batch {
@@ -827,14 +926,28 @@ pub(crate) fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<u
                 | Group::CycleHq(max)
                 | Group::DiscardHq(max)
                 | Group::TrashExceptProgram(max)
+                | Group::OrderTop(max)
                 | Group::DerezIceForCost(max)
                 | Group::ConvertIce { max }
                 | Group::RevealAgendas { max, .. }
                 | Group::RecycleAgendas(max)
                 | Group::RecycleForDraw(max)
                 | Group::RecycleArchives(max) => usize::from(max),
+                Group::ConcealForRecycle(n)
+                | Group::RevealTrashHq(n)
+                | Group::RevealForAdvance(n) => usize::from(n),
                 Group::ExchangeHand(max) => usize::from(max).min(g.corp.discard.len()),
-                Group::ShuffleRig(max) | Group::ExchangeArchives(max) => usize::from(max),
+                Group::NominatePair => {
+                    if g.rig.len() >= 2 {
+                        2
+                    } else {
+                        0
+                    }
+                }
+                Group::ShuffleRig(max)
+                | Group::ExchangeArchives(max)
+                | Group::RecoverFromArchives(max)
+                | Group::ShuffleHand(max) => usize::from(max),
                 Group::RecoverFacedown(max) | Group::TrashInstalledKind { max, .. } => {
                     usize::from(max)
                 }
@@ -852,7 +965,9 @@ pub(crate) fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<u
         TrashPrograms(count) => {
             usize::from(count).min(g.selected.len() + targets(g, source, effect).count())
         }
-        Forfeit { count, .. } if count > 1 => g.corp.scored.len().min(usize::from(count)),
+        Forfeit { count, .. } if count > 1 => {
+            g.forfeitable_agendas().count().min(usize::from(count))
+        }
         TrashResources { count, .. } if count > 1 => g
             .rig
             .iter()
@@ -860,6 +975,13 @@ pub(crate) fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<u
             .take(usize::from(count))
             .count(),
         ShuffleFromHand(n) | ShuffleUpToFromHand(Some(n)) => g.corp.hand.len().min(usize::from(n)),
+        ToHq(Search::Sysops(count)) => {
+            let mut titles = std::collections::BTreeSet::new();
+            targets(g, source, effect).for_each(|p| {
+                titles.insert(p.id.card().title.as_str());
+            });
+            usize::from(count).min(g.selected.len() + titles.len())
+        }
         ToHq(Search::Copies { .. }) => g.selected.len() + targets(g, source, effect).count(),
         ToHq(Search::Many { count, .. } | Search::UpTo(count)) => {
             g.corp.deck.len().min(usize::from(count))
@@ -888,12 +1010,13 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece
         effect,
         ToHq(
             Search::Copies { .. }
+                | Search::Sysops(_)
                 | Search::Unrestricted
                 | Search::Agenda
                 | Search::RevealIce
                 | Search::UpTo(_)
         )
-    ) || g.pool_version < 5;
+    );
     if search && !direct {
         g.shuffle(Corp);
     }
@@ -902,8 +1025,10 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece
             effect,
             RevealNonAgenda
                 | ToHq(
-                    Search::IceUnder { .. }
+                    Search::AgendaOrOperation(_)
+                        | Search::IceUnder { .. }
                         | Search::Copies { .. }
+                        | Search::Sysops(_)
                         | Search::Reveal
                         | Search::Agenda
                         | Search::RevealAgenda
@@ -947,8 +1072,14 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         None => false,
         _ => return Err("Invalid group selection"),
     };
-    if !done && g.selected.len() < limit && targets(g, source, effect).next().is_some() {
-        let chooser = if matches!(effect, TrashRig { .. }) {
+    // The last slot is implied. Progress still counts the whole ice row.
+    let required = if matches!(effect, Batch(Group::OrderIce { .. })) {
+        limit.saturating_sub(1)
+    } else {
+        limit
+    };
+    if !done && g.selected.len() < required && targets(g, source, effect).next().is_some() {
+        let chooser = if matches!(effect, TrashRig { .. } | Batch(Group::RunnerTrashKind(_))) {
             crate::Side::Runner
         } else {
             Corp
@@ -1167,6 +1298,76 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 }
                 return Ok(());
             }
+            Group::OrderTop(_) => {
+                for uid in std::mem::take(&mut g.selected).into_iter().rev() {
+                    let mut p = g.take(uid)?;
+                    g.rotate(&mut p);
+                    g.corp.deck.insert(0, p);
+                }
+                return Ok(());
+            }
+            Group::OrderIce { first } => {
+                let site = g
+                    .servers
+                    .iter()
+                    .position(|s| s.ice.first().is_some_and(|p| p.uid == first))
+                    .ok_or("Missing ice row")?;
+                for (idx, chosen) in std::mem::take(&mut g.selected).into_iter().enumerate() {
+                    let here = g.servers[site].ice.get(idx).ok_or("Missing ice slot")?.uid;
+                    if here != chosen {
+                        crate::runner::exchange(g, chosen, here)?;
+                    }
+                }
+                return Ok(());
+            }
+            Group::DerezForDiscount(rate) => {
+                let targets = std::mem::take(&mut g.selected);
+                let discount = rate.saturating_mul(targets.len() as i16);
+                g.effects(
+                    Corp,
+                    source,
+                    &[Effect::Corp(Orders(trace7_cards::Orders::RezForDiscount(
+                        discount,
+                    )))],
+                )?;
+                for target in targets.into_iter().rev() {
+                    g.effects(Corp, source, &[Effect::DerezTarget(target)])?;
+                }
+                return Ok(());
+            }
+            Group::RunnerTrashKind(kind) => {
+                let mut count = 0;
+                for uid in std::mem::take(&mut g.selected) {
+                    if g.rig.iter().any(|p| p.uid == uid) {
+                        g.trash_by(crate::Side::Runner, uid)?;
+                        count += i16::from(!g.rig.iter().any(|p| p.uid == uid));
+                    }
+                }
+                g.gain(crate::Side::Runner, count)?;
+                return g.effects(
+                    Corp,
+                    source,
+                    &[Effect::Corp(Orders(
+                        trace7_cards::Orders::GainForInstalled(kind, 2),
+                    ))],
+                );
+            }
+            Group::TrashForTags => {
+                let targets = std::mem::take(&mut g.selected);
+                if !targets.is_empty() {
+                    let tags = targets
+                        .len()
+                        .try_into()
+                        .map_err(|_| "Too many rezzed cards")?;
+                    g.effects(Corp, source, &[Effect::Tag(tags)])?;
+                    for target in targets {
+                        if g.corp_targets().any(|p| p.uid == target) {
+                            g.trash_installed(Some(Corp), target)?;
+                        }
+                    }
+                }
+                return Ok(());
+            }
             Group::TrashHq { per, .. } | Group::TrashRezzed { per } => {
                 let chosen = std::mem::take(&mut g.selected);
                 if per > 0 {
@@ -1186,6 +1387,57 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                     let mut p = g.take(uid)?;
                     p.faceup = false;
                     g.discard_card(p);
+                }
+                return Ok(());
+            }
+            Group::RevealTrashHq(n) => {
+                if g.selected.len() != usize::from(n) {
+                    return Err("Insufficient cards in HQ");
+                }
+                let chosen = std::mem::take(&mut g.selected);
+                for &uid in &chosen {
+                    g.reveal_by_corp(g.piece(uid).ok_or("Missing card in HQ")?.id);
+                }
+                for uid in chosen {
+                    g.trash_unpreventable(Corp, uid)?;
+                }
+                return Ok(());
+            }
+            Group::ConcealForRecycle(n) => {
+                let chosen = std::mem::take(&mut g.selected);
+                g.effects(
+                    Corp,
+                    source,
+                    &[Effect::Corp(Batch(Group::RevealForAdvance(n)))],
+                )?;
+                for uid in chosen {
+                    g.trash_from_hq(uid)?;
+                }
+                return Ok(());
+            }
+            Group::RevealForAdvance(_) => {
+                let mut total = 0;
+                for uid in std::mem::take(&mut g.selected) {
+                    let p = g.take(uid)?;
+                    if p.faceup {
+                        return Err("Expected a facedown card in Archives");
+                    }
+                    total += u8::from(p.id.card().kind == Kind::Agenda);
+                    g.reveal_by_corp(p.id);
+                    g.corp.deck.push(p);
+                }
+                g.shuffle(Corp);
+                if total > 0 {
+                    g.effects(
+                        Corp,
+                        source,
+                        &[Effect::Corp(SelectCards(
+                            trace7_cards::Selection::AwardAdvancement {
+                                total,
+                                remaining: total,
+                            },
+                        ))],
+                    )?;
                 }
                 return Ok(());
             }
@@ -1276,7 +1528,20 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 }
                 return Ok(());
             }
-            Group::RecoverFacedown(_) => {
+            Group::NominatePair => {
+                let pair = std::mem::take(&mut g.selected);
+                if let Ok(pair) = pair.try_into() {
+                    return g.ask(
+                        crate::Side::Runner,
+                        Corp,
+                        source,
+                        Effect::Corp(Orders(trace7_cards::Orders::StackNominated(pair))),
+                    );
+                }
+                return Ok(());
+            }
+
+            Group::RecoverFromArchives(_) | Group::RecoverFacedown(_) => {
                 for uid in std::mem::take(&mut g.selected) {
                     let mut p = g.take(uid)?;
                     g.rotate(&mut p);
@@ -1302,7 +1567,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                     g.effects(Corp, source, &[Effect::Draw(n)])?;
                 }
             }
-            Group::RecycleArchives(_) => {}
+            Group::RecycleArchives(_) | Group::ShuffleHand(_) => {}
         }
     }
     let redraw = effect == RedrawFromHand;
@@ -1320,6 +1585,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                         | Group::RecycleArchives(_)
                         | Group::RecycleAgendas(_)
                         | Group::RevealAgendas { .. }
+                        | Group::ShuffleHand(_)
                 )
         );
     for uid in std::mem::take(&mut g.selected) {
@@ -1593,9 +1859,7 @@ pub(crate) fn apply(
             Some(Action::Select(uid)) => return g.trash_by(crate::Side::Runner, uid),
             _ => (),
         },
-        NextActions(count) => {
-            g.next_clicks = g.next_clicks.checked_add(count).ok_or("Click limit")?
-        }
+        NextActions(count) => g.change_next_clicks(count)?,
         ExchangeStorage => match answer {
             None => {
                 if let Some(p) = g.hosted.iter().find(|p| p.host == Some(source)) {
@@ -1692,13 +1956,7 @@ pub(crate) fn apply(
         SortRd(n) => match answer {
             None => return g.ask(Corp, Corp, source, Effect::Corp(effect)),
             Some(Action::Answer(true)) => {
-                g.looks[Corp as usize].extend(
-                    g.corp
-                        .deck
-                        .iter()
-                        .take(usize::from(n))
-                        .map(|p| (Corp, p.id)),
-                );
+                g.look_at_top(Corp, Corp, n.into(), true);
                 return group(g, source, KeepFromRd(n), None);
             }
             _ => (),
@@ -1758,6 +2016,7 @@ pub(crate) fn apply(
         },
         OptionalTrashTopRd => match answer {
             None if !g.corp.deck.is_empty() => {
+                g.disclose();
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
             }
             Some(Action::Answer(true)) => {
@@ -1931,7 +2190,53 @@ pub(crate) fn apply(
                 g.corp.hand.push(p);
             }
         }
-        ChooseServer { .. } | RedirectEncounter => match answer {
+        DenyRunWithRez { selected } => {
+            if selected.is_none() && answer.is_none() {
+                return g.ask(Corp, crate::Side::Runner, source, Effect::Corp(effect));
+            }
+            if let Some(Action::Select(uid)) = answer {
+                let cost = g
+                    .piece(uid)
+                    .and_then(|p| g.discounted_rez_cost(p, 0))
+                    .ok_or("Ice cannot rez")?;
+                g.effects(
+                    crate::Side::Runner,
+                    source,
+                    &[Effect::Corp(DenyRunWithRez {
+                        selected: Some(uid),
+                    })],
+                )?;
+                return g.begin_rez(uid, cost);
+            }
+            let index = g
+                .chosen_servers
+                .iter()
+                .position(|x| x.0 == source)
+                .ok_or("Missing server choice")?;
+            let (_, server) = g.chosen_servers.remove(index);
+            if selected.is_none_or(|uid| g.piece(uid).is_none_or(|p| !p.rezzed))
+                && crate::runner::targets(g, trace7_cards::Target::Any).any(|site| site == server)
+            {
+                return crate::run::start(
+                    g,
+                    &server,
+                    Some(source),
+                    trace7_cards::Run {
+                        ice_rez_limit: Some(0),
+                        ..trace7_cards::Run::ANY
+                    },
+                );
+            }
+        }
+        ChooseRunToDeny | ChooseServer { .. } | RedirectEncounter => match answer {
+            None if effect == ChooseRunToDeny => {
+                return g.ask(
+                    crate::Side::Runner,
+                    crate::Side::Runner,
+                    source,
+                    Effect::Corp(effect),
+                );
+            }
             None => return g.ask(Corp, Corp, source, Effect::Corp(effect)),
             Some(Action::Runner(crate::runner::Choice::Assign(Some(site)))) => {
                 if effect == RedirectEncounter {
@@ -1939,6 +2244,9 @@ pub(crate) fn apply(
                 }
                 g.chosen_servers.retain(|(uid, _)| *uid != source);
                 g.chosen_servers.push((source, site));
+                if effect == ChooseRunToDeny {
+                    return apply(g, source, None, DenyRunWithRez { selected: None });
+                }
             }
             _ => return Err("Select a server"),
         },
@@ -2016,14 +2324,14 @@ pub(crate) fn apply(
                 .max(0);
             let remaining = p.power;
             let card = crate::Source::from(&*p);
-            g.record_counter(
+            let change = g.record_counter(
                 card,
                 crate::CounterKind::Power,
                 remaining - previous,
                 remaining,
             );
             if source == g.corp.identity.uid && g.has_winning_score(Corp) {
-                g.win(Corp, "points");
+                g.counter_win(Corp, change);
             }
         }
         AdvanceIce(_)
@@ -2091,7 +2399,8 @@ pub(crate) fn apply(
         | TrashRig { .. }
         | BottomFromArchives(_)
         | TopFromArchives
-        | ToHq(Search::Copies { .. } | Search::Many { .. } | Search::UpTo(_)) => {
+        | ToHq(Search::Copies { .. } | Search::Many { .. } | Search::UpTo(_) | Search::Sysops(_)) =>
+        {
             return group(g, source, effect, answer);
         }
         TrashResourceOrLose(rate) => {
@@ -2108,22 +2417,19 @@ pub(crate) fn apply(
             let n = i16::try_from(count).map_err(|_| "Resource limit")?;
             g.lose_credits(crate::Side::Runner, rate.saturating_mul(n));
         }
-        ToHq(Search::Reclaim | Search::Product) => {
+        ToHq(Search::Product) => {
             if let Some(Action::Select(uid)) = answer {
                 let print = g.piece(uid).ok_or("Missing search selection")?.id;
-                let first = (effect == ToHq(Search::Product)).then_some(uid);
-                return apply(g, source, None, ToHq(Search::Copies { print, first }));
+                let search = Search::Copies {
+                    print,
+                    first: Some(uid),
+                };
+                return apply(g, source, None, ToHq(search));
             }
-            if answer.is_none()
-                && targets(g, source, effect).any(|p| {
-                    effect != ToHq(Search::Reclaim) || g.piece(source).is_some_and(|q| q.id != p.id)
-                })
-            {
+            if answer.is_none() && targets(g, source, effect).next().is_some() {
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
             }
-            if effect == ToHq(Search::Product) {
-                g.shuffle(Corp);
-            }
+            g.shuffle(Corp);
         }
         OptionalSearchNonAgenda if answer.is_none() => {
             return g.ask(Corp, Corp, source, Effect::Corp(effect));

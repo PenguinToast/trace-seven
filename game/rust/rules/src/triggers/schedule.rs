@@ -2,7 +2,7 @@
 //! task on the effect stack so a nested question never consumes the plan.
 //! Run windows keep their equivalent marker next to the pending run list.
 use super::*;
-use crate::{Action, Phase, PrintId, run, runner, turns::Batch};
+use crate::{Phase, PrintId, turns::Batch};
 use std::collections::HashSet;
 
 /// The client's two shortcuts have different promises about what can
@@ -20,6 +20,7 @@ const INVALID: &str = "Invalid trigger selection";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Slot {
     uid: Uid,
+    instruction: InstructionId,
     id: PrintId,
     handle: u64,
     installed: u32,
@@ -60,29 +61,33 @@ impl Schedule {
 
     /// A full permutation expires if any source leaves or a new one becomes
     /// eligible. An income batch only promises to take the named payouts.
-    pub(crate) fn next(&mut self, g: &Game, live: impl Iterator<Item = Uid>) -> Option<Uid> {
+    pub(crate) fn next(
+        &mut self,
+        g: &Game,
+        live: impl Iterator<Item = InstructionId>,
+    ) -> Option<InstructionId> {
         let mut sources = HashSet::new();
-        // One source key cannot distinguish two occurrences of the same
-        // physical card. Return to manual choice if this becomes ambiguous.
-        for uid in live {
-            if !sources.insert(uid) {
+        // Validate the exact set of pending instruction identities.
+        // Ambiguous occurrences are left for the player to resolve.
+        for key in live {
+            if !sources.insert(key) {
                 return None;
             }
         }
         let first = self.remaining.first()?;
         if self.income() {
-            if !sources.contains(&first.uid) || !first.valid(g) {
+            if !sources.contains(&first.instruction) || !first.valid(g) {
                 return None;
             }
         } else if self.remaining.len() != sources.len()
             || !self
                 .remaining
                 .iter()
-                .all(|slot| sources.remove(&slot.uid) && slot.valid(g))
+                .all(|slot| sources.remove(&slot.instruction) && slot.valid(g))
         {
             return None;
         }
-        Some(self.remaining.remove(0).uid)
+        Some(self.remaining.remove(0).instruction)
     }
 }
 
@@ -102,7 +107,12 @@ impl Game {
         let income = plan == TriggerPlan::Collect;
         let first = selected.first().ok_or(INVALID)?;
         let offered = self.actions();
-        if offered.len() < 2 || (!income && selected.len() != offered.len()) {
+        // Joint declines and other shortcuts are not pending effects.
+        let required = offered
+            .iter()
+            .filter(|a| self.order_binding(a).is_some())
+            .count();
+        if required < 2 || (!income && selected.len() != required) {
             return Err(INVALID);
         }
         let mut seen = HashSet::new();
@@ -111,27 +121,8 @@ impl Game {
             if offered.iter().filter(|&a| a == action).count() != 1 {
                 return Err(INVALID);
             }
-            let (uid, event) = match action {
-                Action::Select(uid) if self.trigger_order().contains(uid) => {
-                    let Effect::Order(event) = self.prompt.ok_or(INVALID)?.effect else {
-                        return Err(INVALID);
-                    };
-                    (*uid, Some(event))
-                }
-                Action::Runner(runner::Choice::Order(uid)) => {
-                    let Some(runner::Pending::Order { remaining }) = &self.runner_pending else {
-                        return Err(INVALID);
-                    };
-                    let t = remaining
-                        .iter()
-                        .find(|t| t.source == *uid && !t.deferred)
-                        .ok_or(INVALID)?;
-                    (*uid, Some(t.event))
-                }
-                Action::Encounter(run::Choice::Order(uid)) if !income => (*uid, None),
-                _ => return Err(INVALID),
-            };
-            if !seen.insert(uid) {
+            let (instruction, uid, event) = self.order_binding(action).ok_or(INVALID)?;
+            if !seen.insert(instruction) {
                 return Err(INVALID);
             }
             let p = self.piece(uid).ok_or(INVALID)?;
@@ -150,6 +141,7 @@ impl Game {
             };
             slots.push(Slot {
                 uid,
+                instruction,
                 id: p.id,
                 handle: p.handle,
                 installed: p.installed,
@@ -179,7 +171,7 @@ impl Game {
             return Ok(());
         }
         match self.phase {
-            Phase::Choice if !self.trigger_order().is_empty() => {
+            Phase::Choice if !self.corp_instructions().is_empty() => {
                 self.queue
                     .insert(self.queue.len() - 1, Task::Scheduled(plan));
             }
@@ -193,19 +185,19 @@ impl Game {
     pub(crate) fn scheduled(
         &mut self,
         owner: Side,
-        live: impl Iterator<Item = Uid>,
-    ) -> Option<Uid> {
+        live: impl Iterator<Item = InstructionId>,
+    ) -> Option<InstructionId> {
         if !matches!(self.queue.last(), Some(Task::Scheduled(plan)) if plan.owner == owner) {
             return None;
         }
         let Task::Scheduled(mut plan) = self.queue.pop()? else {
             return None;
         };
-        let uid = plan.next(self, live)?;
+        let instruction = plan.next(self, live)?;
         if !plan.is_empty() {
             self.queue.push(Task::Scheduled(plan));
         }
-        Some(uid)
+        Some(instruction)
     }
 
     pub fn has_schedule(&self) -> bool {
@@ -219,7 +211,10 @@ impl Game {
             .rposition(|t| matches!(t,Task::Scheduled(plan) if plan.owner == side))
     }
 
-    pub(crate) fn queued_order(&self, side: Side) -> Option<impl Iterator<Item = Uid> + '_> {
+    pub fn queued_order(
+        &self,
+        side: Side,
+    ) -> Option<impl Iterator<Item = (Uid, Option<PrintId>)> + '_> {
         if self.winner.is_some() || side != self.side {
             return None;
         }
@@ -232,10 +227,24 @@ impl Game {
                 .as_ref()
                 .filter(|p| p.owner == side)?,
         };
-        plan.remaining
-            .iter()
-            .all(|s| s.valid(self))
-            .then(|| plan.remaining.iter().map(|s| s.uid))
+        if !plan.remaining.iter().all(|s| s.valid(self)) {
+            return None;
+        }
+        // Match the suspended instruction, never the first card sharing
+        // its source. The trigger already owns the physical target.
+        Some(plan.remaining.iter().map(move |slot| {
+            let target = self.queue.iter().rev().find_map(|task| {
+                let Task::RunnerTriggers(pending) = task else {
+                    return None;
+                };
+                pending
+                    .iter()
+                    .find(|t| t.binding.id == slot.instruction)
+                    .and_then(|t| t.public_subject(self))
+                    .map(|p| p.id)
+            });
+            (slot.uid, target)
+        }))
     }
 
     pub fn cancel_order(&mut self, side: Side) -> Result<()> {

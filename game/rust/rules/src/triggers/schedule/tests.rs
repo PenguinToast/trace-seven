@@ -1,9 +1,12 @@
 use super::*;
 use crate::{
     Side::Runner,
+    runner,
     test_support::{install, restore, table},
     view::view,
 };
+
+mod reactions;
 
 fn start(g: &mut Game, owner: Side) {
     g.begin_turn(owner).unwrap();
@@ -148,4 +151,122 @@ fn runner_plans_use_physical_copies_even_if_smart_would_finish_in_rig_order() {
             .collect::<Vec<_>>(),
         [b, c, a]
     );
+}
+
+#[test]
+fn a_split_turn_start_schedule_identifies_each_part_across_a_nested_deposit() {
+    for side in [Corp, Runner] {
+        let mut g = table();
+        let (fund, payout) = if side == Corp {
+            (
+                install(&mut g, "c_i_fund"),
+                install(&mut g, "nico_campaign"),
+            )
+        } else {
+            (
+                install(&mut g, "algo_trading"),
+                install(&mut g, "daily_casts"),
+            )
+        };
+        g.corp.credits = 5;
+        g.runner.credits = 5;
+        g.piece_mut(fund).unwrap().credits = 3;
+        g.piece_mut(payout).unwrap().credits = 6;
+        start(&mut g, side);
+
+        let menu = g.actions();
+        let part = |event| {
+            menu.iter()
+                .find(|a| {
+                    g.order_binding(a)
+                        .is_some_and(|(_, uid, e)| uid == fund && e == Some(event))
+                })
+                .cloned()
+                .unwrap()
+        };
+        let deposit = part(Event::FundDeposit);
+        let interest = part(Event::FundInterest);
+        let income = if side == Corp {
+            Action::Select(payout)
+        } else {
+            Action::Runner(runner::Choice::Order(payout))
+        };
+        let ambiguous = if side == Corp {
+            Action::Select(fund)
+        } else {
+            Action::Runner(runner::Choice::Order(fund))
+        };
+        assert!(!menu.contains(&ambiguous));
+        assert_ne!(deposit, interest);
+
+        // Resolving one part must not transform its sibling into a new
+        // answer or let the consumed identity alias that remaining part.
+        let mut manual = restore(&g);
+        manual.apply(interest.clone()).unwrap();
+        let mut manual = restore(&manual);
+        assert!(manual.actions().contains(&deposit));
+        assert!(!manual.actions().contains(&ambiguous));
+        assert!(manual.apply(interest.clone()).is_err());
+        manual.apply(deposit.clone()).unwrap();
+        assert!(manual.actions().contains(&Action::Deposit(3)));
+        let review = view(&g, side, &menu)["reaction"]["order"].clone();
+        assert_eq!(review["previous"], false);
+        assert_eq!(review["cards"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            review["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|v| **v == g.uid(fund))
+                .count(),
+            2
+        );
+        assert!(
+            g.apply_order(
+                &[deposit.clone(), income.clone(), deposit.clone()],
+                TriggerPlan::Order
+            )
+            .is_err()
+        );
+        assert!(
+            g.apply_order(std::slice::from_ref(&interest), TriggerPlan::Collect)
+                .is_err()
+        );
+
+        // The first queued fund occurrence is interest even though deposit is
+        // still first on the two-option menu left by the payout.
+        let mut early = g.clone();
+        early
+            .apply_order(
+                &[income.clone(), interest.clone(), deposit.clone()],
+                TriggerPlan::Order,
+            )
+            .unwrap();
+        early.apply(Action::Deposit(3)).unwrap();
+        assert_eq!(early.piece(fund).unwrap().credits, 6);
+        assert!(!early.has_schedule());
+
+        let before = g.player(side).credits;
+        g.apply_order(&[deposit, income, interest], TriggerPlan::Order)
+            .unwrap();
+        let mut g = restore(&g);
+        let private = view(&g, side, &g.actions());
+        assert_eq!(private["reaction"]["queued"][0]["uid"], g.uid(payout));
+        assert_eq!(private["reaction"]["queued"][1]["uid"], g.uid(fund));
+        assert!(
+            view(&g, side.other(), &[])["reaction"]
+                .get("queued")
+                .is_none()
+        );
+        g.apply(Action::Deposit(3)).unwrap();
+        assert_eq!(g.piece(fund).unwrap().credits, 8);
+        assert_eq!(
+            g.player(side).credits,
+            before - 3 + if side == Corp { 3 } else { 2 }
+        );
+        assert!(!g.has_schedule());
+        // A turn with repeated handles must not train a UID-only preference.
+        g.serial += 1;
+        assert!(g.previous_order(side).is_empty());
+    }
 }

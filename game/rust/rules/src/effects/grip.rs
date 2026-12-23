@@ -51,6 +51,11 @@ pub(super) fn options(g: &Game, rule: ToGrip, out: &mut Vec<Action>) {
 }
 
 pub(super) fn begin(g: &mut Game, source: Uid, rule: ToGrip) -> Result<()> {
+    if let Top { count, .. } = rule
+        && g.selected.is_empty()
+    {
+        g.look_at_top(Runner, Runner, usize::from(count), true);
+    }
     if candidates(g, rule).next().is_some() {
         g.ask(Runner, Runner, source, Effect::ToGrip(rule))
     } else {
@@ -84,12 +89,6 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: ToGrip, action: Action) -
     finish(g, source, rule)
 }
 
-fn add(g: &mut Game, mut p: Piece) {
-    p.faceup = false;
-    g.rotate(&mut p);
-    g.runner.hand.push(p);
-}
-
 fn finish(g: &mut Game, source: Uid, rule: ToGrip) -> Result<()> {
     if matches!(rule, Installed { .. }) {
         return g.return_selected(Runner, source);
@@ -107,22 +106,27 @@ fn finish(g: &mut Game, source: Uid, rule: ToGrip) -> Result<()> {
             return Err("Missing first virus");
         }
         let p = g.take(first)?;
-        add(g, p);
+        g.give_to_hand(p, crate::Location::Discard);
     }
     let chosen = std::mem::take(&mut g.selected);
     if rule == Breaker {
         let found = chosen.first().map(|&uid| g.take(uid)).transpose()?;
         if let Some(p) = &found {
-            g.revealed.push(p.id);
+            g.reveal_group(Runner, vec![p.id], Some(crate::Location::Deck), true);
         }
         g.shuffle(Runner);
         if let Some(p) = found {
-            add(g, p);
+            g.give_to_hand(p, crate::Location::Deck);
         }
     } else {
         for uid in chosen {
             let p = g.take(uid)?;
-            add(g, p);
+            let from = if matches!(rule, Top { .. }) {
+                crate::Location::Deck
+            } else {
+                crate::Location::Discard
+            };
+            g.give_to_hand(p, from);
         }
         if matches!(rule, Top { .. }) {
             g.shuffle(Runner);

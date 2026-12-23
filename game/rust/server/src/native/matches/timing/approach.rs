@@ -2,8 +2,26 @@
 //! between movement and the next approach can span requests and reconnects.
 //! Keep a digest of the private instruction inside the signed timing state.
 use super::{INVALID, ManualMatch, Result, Side, Timing, priority};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use trace7_live::manual::{Action, Game, view};
+use trace7_live::manual::{Action, Game, Source, write_offer};
+
+/// The offer binds the physical source, costs and effects. It can survive
+/// a menu reorder but must be matched uniquely on the next legal menu.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(in super::super) struct Offer([u8; 32]);
+
+impl Offer {
+    pub(in super::super) fn new(g: &Game, action: &Action) -> Self {
+        let mut digest = Sha256::new();
+        write_offer(g, action, &mut digest);
+        Self(digest.finalize().into())
+    }
+
+    pub(in super::super) fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
 
 pub(super) fn signature(g: &Game, menu: &[Action]) -> Option<[u8; 32]> {
     let window = g.window()?;
@@ -15,33 +33,32 @@ pub(super) fn signature(g: &Game, menu: &[Action]) -> Option<[u8; 32]> {
         } else {
             run.ice.and_then(|uid| g.piece(uid))
         };
-        (&run.server, run.position, ice.map(|p| (p.uid, p.rezzed)))
+        (
+            &run.server,
+            run.position,
+            ice.map(|p| (Source::from(p), p.face, p.rezzed)),
+        )
     });
     let mut terms = Vec::new();
     for action in menu {
         if *action == Action::Continue {
             continue;
         }
-        let row = view::action(g, action);
-        // A choice presented alongside paid options is never answered by
-        // this plan. Only an ordinary Continue can be submitted.
-        if row["secondary"] == true || row["earlyAnswer"] == true {
+        let price = g.action_terms(action);
+        // An approach pass never commits to a trigger, even when the two
+        // offers happen to share a decision.
+        if price.secondary || price.early_answer {
             continue;
         }
-        terms.push(
-            serde_json::to_vec(&(
-                action,
-                &row["clickCost"],
-                &row["creditCost"],
-                &row["cost"],
-                &row["mode"],
-            ))
-            .ok()?,
-        );
+        terms.push(Offer::new(g, action));
     }
     terms.sort_unstable();
-    let bytes = serde_json::to_vec(&(g.side, window, site, terms)).ok()?;
-    Some(Sha256::digest(bytes).into())
+    let mut digest = Sha256::new();
+    serde_json::to_writer(&mut digest, &(g.side, window, site)).ok()?;
+    for offer in terms {
+        digest.update(offer.bytes());
+    }
+    Some(digest.finalize().into())
 }
 
 impl Timing {
@@ -184,6 +201,7 @@ mod tests {
         timing.expose(Runner, &mut snapshot);
         assert!(snapshot.get("approach").is_none());
         let mut resumed: Timing = serde_json::from_value(json!(timing)).unwrap();
+        assert_eq!(resumed.pause(&game, Corp), Some(priority::Pause::Always));
         let mut held = game.clone();
         resumed.update(Runner, "hold").unwrap();
         for (game, timing, actor) in [
@@ -202,6 +220,14 @@ mod tests {
             assert_eq!(game.trusted_game().side, actor);
             assert_eq!(game.trusted_game().window(), Some("approach-ice"));
             assert!(timing.0[Runner as usize].approach.is_none());
+            let reopened: Timing = serde_json::from_value(json!(timing)).unwrap();
+            let expected = if actor == Runner {
+                priority::Pause::Held
+            } else {
+                priority::Pause::Board
+            };
+            assert_eq!(reopened.pause(game, actor), Some(expected));
+            assert_eq!(reopened.pause(game, actor.other()), None);
         }
     }
 }

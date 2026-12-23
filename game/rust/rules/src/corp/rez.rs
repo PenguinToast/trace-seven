@@ -20,13 +20,13 @@ impl Game {
         let check = definition(print)?.rez_restriction?;
         check(self.stats())
     }
-    pub(crate) fn rez_cost(&self, uid: Uid) -> Option<Cost> {
+    pub fn rez_cost(&self, uid: Uid) -> Option<Cost> {
         definition(self.piece(uid)?.id)?.rez_cost
     }
 
     /// A substitute may pay a mandatory additional cost. Discounts for
     /// actually forfeiting an agenda still require a scored agenda.
-    pub(crate) fn forfeit_substitutes(&self) -> impl Iterator<Item = &Piece> {
+    pub fn forfeit_substitutes(&self) -> impl Iterator<Item = &Piece> {
         self.installed().filter(|p| {
             p.rezzed
                 && definition(p.id)
@@ -46,11 +46,18 @@ impl Game {
     /// Menus quote the full credit price, including for an affordable
     /// alternative. Do not reveal which agenda the player might choose.
     pub fn rez_minimum(&self, print: PrintId, cost: i16) -> Result<i16> {
+        if self.corp.hand.is_empty() && self.random_trash_to_rez(print) {
+            return Err("Not enough cards in HQ.");
+        }
         if let Some(reason) = self.rez_restriction(print) {
             return Err(reason);
         }
         match definition(print).and_then(|d| d.rez_cost) {
-            Some(Cost::Forfeit { discount, .. }) if self.corp.scored.is_empty() => {
+            Some(Cost::ForfeitOrTrashHq(n)) => (self.forfeitable_agendas().next().is_some()
+                || self.corp.hand.len() >= usize::from(n))
+            .then_some(cost)
+            .ok_or("Requires 3 cards in HQ or an agenda to forfeit."),
+            Some(Cost::Forfeit { discount, .. }) if self.forfeitable_agendas().next().is_none() => {
                 (discount.is_some() || self.forfeit_substitutes().next().is_some())
                     .then_some(cost)
                     .ok_or("Forfeit an agenda")
@@ -70,11 +77,45 @@ impl Game {
     }
 
     pub(crate) fn install_locked(&self, uid: Uid) -> bool {
-        self.locked_until_corp.iter().any(|lock| lock.target == uid)
+        self.score_locks
+            .iter()
+            .any(|lock| lock.target == Some(uid) && lock.scope != crate::ScoreScope::Score)
     }
 
     pub(crate) fn rez_locked(&self, uid: Uid) -> bool {
         self.install_locked(uid) || self.runner_state.no_rez.contains(&uid)
+    }
+
+    fn random_trash_to_rez(&self, print: PrintId) -> bool {
+        print.card().kind != Kind::Ice
+            && self
+                .current_modifiers()
+                .any(|m| m == cards::Modifier::RandomTrashForRootRez)
+    }
+
+    /// Only an ordinary rez pays this surcharge. A printed price of zero
+    /// is still an ordinary rez, whereas a free rez skips all costs.
+    pub(crate) fn pay_rez_price(&mut self, source: Uid, cost: i16) -> Result<()> {
+        if self
+            .piece(source)
+            .is_some_and(|p| self.random_trash_to_rez(p.id))
+        {
+            if self.corp.hand.is_empty() {
+                return Ok(());
+            }
+            return crate::pay::corp::Bill::RezWithDiscard(source).pay(self, cost);
+        }
+        self.rez(source, cost)
+    }
+
+    pub(crate) fn pay_random_rez_cost(&mut self, source: Uid, paid: i16) -> Result<()> {
+        if !self.corp.hand.is_empty() {
+            let index = self.random(self.corp.hand.len());
+            let uid = self.corp.hand[index].uid;
+            self.queue.push(Task::RevealPaid { source, paid });
+            self.trash_corp_cost(uid)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn begin_rez(&mut self, source: Uid, cost: i16) -> Result<()> {
@@ -82,10 +123,17 @@ impl Game {
             return Err("The Corp can’t score or rez this card this turn.");
         }
         match self.rez_cost(source) {
-            None => self.rez(source, cost),
+            None => self.pay_rez_price(source, cost),
             Some(Cost::Forfeit {
                 discount: Some(_), ..
-            }) if self.corp.scored.is_empty() => self.rez(source, cost),
+            }) if self.forfeitable_agendas().next().is_none() => self.pay_rez_price(source, cost),
+            Some(Cost::ForfeitOrTrashHq(n))
+                if self.forfeitable_agendas().next().is_none()
+                    || self.corp.hand.len() < usize::from(n) =>
+            {
+                let can_forfeit = self.forfeitable_agendas().next().is_some();
+                self.settle_rez(source, cost, Action::Answer(can_forfeit))
+            }
             Some(Cost::BadPublicityOrTag) if self.runner.tags == 0 => {
                 self.settle_rez(source, cost, Action::Answer(true))
             }
@@ -96,7 +144,7 @@ impl Game {
     pub(crate) fn rez_payments(&self, source: Uid, cost: i16, out: &mut Vec<Action>) {
         match self.rez_cost(source) {
             Some(Cost::Forfeit { discount, .. }) => {
-                out.extend(self.corp.scored.iter().map(|p| Action::Select(p.uid)));
+                out.extend(self.forfeitable_agendas().map(|p| Action::Select(p.uid)));
                 if discount.is_none() {
                     out.extend(self.forfeit_substitutes().map(|p| Action::Select(p.uid)));
                 }
@@ -109,6 +157,14 @@ impl Game {
                     self.derez_candidates(subtype)
                         .map(|p| Action::Select(p.uid)),
                 );
+            }
+            Some(Cost::ForfeitOrTrashHq(n)) => {
+                if self.forfeitable_agendas().next().is_some() {
+                    out.push(Action::Answer(true));
+                }
+                if self.corp.hand.len() >= usize::from(n) {
+                    out.push(Action::Answer(false));
+                }
             }
             Some(Cost::BadPublicityOrTag) => {
                 out.push(Action::Answer(true));
@@ -137,7 +193,7 @@ impl Game {
                     });
                     self.forfeit(agenda)
                 }
-                Action::Answer(false) => self.rez(source, cost),
+                Action::Answer(false) => self.pay_rez_price(source, cost),
                 _ => Err("Invalid alternative rez payment"),
             };
         }
@@ -162,6 +218,29 @@ impl Game {
             }
             (Cost::Forfeit { .. }, Action::Select(uid)) => self.forfeit(uid),
             (Cost::DerezIce { .. }, Action::Select(uid)) => self.derez(uid),
+            (Cost::ForfeitOrTrashHq(_), Action::Answer(true))
+                if self.forfeitable_agendas().next().is_some() =>
+            {
+                self.effects(
+                    Corp,
+                    source,
+                    &[Effect::Corp(cards::CorpEffect::Forfeit {
+                        count: 1,
+                        repeat_on_full: false,
+                    })],
+                )
+            }
+            (Cost::ForfeitOrTrashHq(n), Action::Answer(false))
+                if self.corp.hand.len() >= usize::from(n) =>
+            {
+                self.effects(
+                    Corp,
+                    source,
+                    &[Effect::Corp(cards::CorpEffect::Batch(
+                        cards::orders::Batch::RevealTrashHq(n),
+                    ))],
+                )
+            }
             (Cost::BadPublicityOrTag, Action::Answer(true)) => {
                 self.effects(Corp, source, &[Effect::BadPublicity(1)])
             }

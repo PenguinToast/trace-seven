@@ -1,0 +1,126 @@
+[
+  {
+    "prints": ["abaasy","persephone"],
+    "offers": [{"direct":{"moves":2,"rows":0}},{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2},"max":{"moves":2,"rows":0}}]
+  },
+  {
+    "prints": ["afterimage","boi_tata","buzzsaw","euler","odore","orca","amina","cradle","force_of_nature","gs_shrike_m2","gs_striker_m1","ika","leviathan","mongoose","reboot_force_of_nature","reboot_leviathan","reboot_gs_striker_m1","reboot_gs_shrike_m2","reboot_lamis"],
+    "offers": [{"direct":{"moves":1,"rows":0}},{"direct":{"moves":3,"rows":0},"one":{"moves":1,"rows":2},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["audrey_v2","cerberus_lady_h1"],
+    "offers": [{"direct":{"moves":3,"rows":6,"counter":true},"one":{"moves":1,"rows":6,"counter":true},"max":{"moves":1,"rows":0,"counter":true}},{"direct":{"moves":1,"rows":0,"counter":true}}]
+  },
+  {
+    "prints": ["begemot","gs_sherman_m3","laamb","morning_star","reboot_morning_star","reboot_gs_sherman_m3","reboot_walrus"],
+    "offers": [{"direct":{"moves":1,"rows":0}},{"direct":{"moves":7,"rows":0},"one":{"moves":1,"rows":6},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["botulus","god_of_war","mammon","overmind","reboot_overmind"],
+    "offers": [{"direct":{"moves":2,"rows":6,"counter":true},"one":{"moves":1,"rows":6,"counter":true},"max":{"moves":1,"rows":6,"counter":true}}]
+  },
+  {
+    "prints": ["bukhgalter","carmen","cats_cradle","echelon","hantu","hyperbaric","living_mural","lobisomem","num","penrose","sang_kancil","shibboleth","unity","adept","alias","creeper","cyber_cypher","dagger","engolo","faerie","fawkes","femme_fatale","garrote","gingerbread","gordian_blade","houdini","inversificator","mass_driver","mimic","nanotk","ninja","passport","peacock","pipeline","puffer","refractor","sadyojata","sage","sunya","torch","yog_0","zu_13_key_master","reboot_yog_0","reboot_ninja","reboot_pipeline","reboot_peacock","reboot_zu_13_key_master","reboot_creeper","reboot_torch","reboot_garrote","reboot_alias","reboot_gingerbread","reboot_sage","reboot_sniper","reboot_maron","reboot_trailblazer"],
+    "offers": [{"direct":{"moves":1,"rows":0}},{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["cleaver","makler","nanuq","tremolo","tunnel_vision","battering_ram","berserker","brahman","tycoon","reboot_aurora","reboot_battering_ram"],
+    "offers": [{"direct":{"moves":1,"rows":0}},{"direct":{"moves":3,"rows":6},"one":{"moves":1,"rows":6},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["corsair","curupira","gauss","marjanah","mayfly","pressure_spike","principia","propeller","rising_tide","aghora","alpha","ankusa","atman","aumakua","aurora","blackstone","corroder","darwin","eater","inti","knight","maven","nfr","omega","snowball","reboot_snowball","reboot_darwin","reboot_atman","reboot_knight","reboot_alpha","reboot_omega","reboot_gemon"],
+    "offers": [{"direct":{"moves":1,"rows":0}},{"direct":{"moves":2,"rows":6},"one":{"moves":1,"rows":6},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["matryoshka"],
+    "offers": [{"direct":{"moves":2,"rows":6},"one":{"moves":1,"rows":6}},{"direct":{"moves":3,"rows":6},"max":{"moves":1,"rows":6}},{"direct":{"moves":4,"rows":6},"max":{"moves":1,"rows":6}},{"direct":{"moves":5,"rows":6},"max":{"moves":1,"rows":6}},{"direct":{"moves":6,"rows":6},"max":{"moves":1,"rows":6}},{"direct":{"moves":6,"rows":0},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["revolver"],
+    "offers": [{"direct":{"moves":2,"rows":2,"counter":true},"one":{"moves":1,"rows":2,"counter":true},"max":{"moves":1,"rows":0,"counter":true}},{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2}},{"direct":{"moves":1,"rows":0,"counter":true}}]
+  },
+  {
+    "prints": ["slap_vandal","baba_yaga","chameleon","yusuf"],
+    "offers": [{"direct":{"moves":2,"rows":6},"one":{"moves":1,"rows":6}}]
+  },
+  {
+    "prints": ["umbrella"],
+    "offers": [{"direct":{"moves":3,"rows":0}},{"direct":{"moves":5,"rows":0},"one":{"moves":3,"rows":2},"max":{"moves":3,"rows":0}}]
+  },
+  {
+    "prints": ["utae"],
+    "offers": [{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2}},{"direct":{"moves":2,"rows":0},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["abagnale","lustig","peregrine","study_guide","reboot_study_guide","reboot_moha","reboot_raga"],
+    "offers": [{"direct":{"moves":1,"rows":2}},{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2},"max":{"moves":1,"rows":2}}]
+  },
+  {
+    "prints": ["black_orchestra","mkultra"],
+    "offers": [{"direct":{"moves":3,"rows":0}}]
+  },
+  {
+    "prints": ["blackat","reboot_blackat"],
+    "offers": [{"direct":{"moves":2,"rows":6}}]
+  },
+  {
+    "prints": ["breach"],
+    "offers": [{"direct":{"moves":1,"rows":0}},{"direct":{"moves":4,"rows":6},"one":{"moves":1,"rows":6},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["cerberus_cuj_0_h3","cerberus_rex_h2","reboot_cerberus_cuj_0_h3","reboot_cerberus_rex_h2"],
+    "offers": [{"direct":{"moves":3,"rows":0,"counter":true},"one":{"moves":1,"rows":2,"counter":true},"max":{"moves":1,"rows":0,"counter":true}},{"direct":{"moves":1,"rows":0,"counter":true}}]
+  },
+  {
+    "prints": ["crowbar","deus_x","sharpshooter","shiv","switchblade","reboot_crowbar"],
+    "offers": [{"direct":{"moves":3,"rows":0},"one":{"moves":1,"rows":2},"max":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["crypsis"],
+    "offers": [{"direct":{"moves":2,"rows":0}},{"direct":{"moves":2,"rows":6},"one":{"moves":1,"rows":6},"max":{"moves":2,"rows":0}}]
+  },
+  {
+    "prints": ["dai_v"],
+    "offers": [{"direct":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["demara"],
+    "offers": [{"direct":{"moves":1,"rows":6}},{"direct":{"moves":3,"rows":6},"one":{"moves":1,"rows":6},"max":{"moves":1,"rows":6}}]
+  },
+  {
+    "prints": ["endless_hunger","reboot_endless_hunger"],
+    "offers": [{"direct":{"moves":2,"rows":2}}]
+  },
+  {
+    "prints": ["faust","reboot_faust"],
+    "offers": [{"direct":{"moves":3,"rows":6},"one":{"moves":2,"rows":6}}]
+  },
+  {
+    "prints": ["golden"],
+    "offers": [{"direct":{"moves":1,"rows":2}},{"direct":{"moves":3,"rows":2},"one":{"moves":1,"rows":2},"max":{"moves":1,"rows":2}}]
+  },
+  {
+    "prints": ["musaazi"],
+    "offers": [{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2}}]
+  },
+  {
+    "prints": ["paperclip"],
+    "offers": [{"direct":{"moves":3,"rows":6}}]
+  },
+  {
+    "prints": ["saker","wyrm","reboot_wyrm","reboot_dvesha"],
+    "offers": [{"direct":{"moves":1,"rows":6}},{"direct":{"moves":2,"rows":6},"one":{"moves":1,"rows":6},"max":{"moves":1,"rows":6}}]
+  },
+  {
+    "prints": ["savant"],
+    "offers": [{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2},"max":{"moves":1,"rows":0}},{"direct":{"moves":1,"rows":0}}]
+  },
+  {
+    "prints": ["spike","reboot_spike"],
+    "offers": [{"direct":{"moves":4,"rows":6},"one":{"moves":1,"rows":6},"max":{"moves":1,"rows":6}}]
+  },
+  {
+    "prints": ["vamadeva"],
+    "offers": [{"direct":{"moves":1,"rows":0}},{"direct":{"moves":1,"rows":0},"one":{"moves":1,"rows":0}}]
+  }
+]

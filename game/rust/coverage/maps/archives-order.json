@@ -1,0 +1,26 @@
+[
+  {
+    "ts": "tests/engine/archivesOrder.test.ts:459",
+    "title": "Older Archives orders keep their original offers and manual play keeps individual answers",
+    "params": [
+      {
+        "manual": false
+      },
+      {
+        "manual": true
+      }
+    ],
+    "assertions": [
+      468,
+      475,
+      476,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/run/archive_host.rs::archives_shortcuts_follow_current_preferences_on_every_pool_after_restore"
+    ],
+    "change": "A preserved pool no longer disables grouped declines or quick picks. Manual still offers each answer individually.",
+    "digest": "fafad76298562fd3c16ce3b2"
+  }
+]

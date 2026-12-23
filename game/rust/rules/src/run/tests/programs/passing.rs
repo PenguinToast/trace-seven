@@ -1,5 +1,139 @@
 use super::*;
 
+fn play_event(g: &mut Game, name: &str) -> Uid {
+    let event = id(name).unwrap();
+    g.runner.hand[0].id = event;
+    let uid = g.runner.hand[0].uid;
+    g.apply(Action::Play {
+        uid,
+        cost: event.card().cost.unwrap_or(0),
+    })
+    .unwrap();
+    uid
+}
+
+#[test]
+fn a_turn_install_tracks_the_instance_and_does_not_charge_twice_when_restored() {
+    use runner::Choice::{Amount, Pick};
+    for heap in [true, false] {
+        let mut g = table();
+        let mut card = g.runner.deck.pop().unwrap();
+        card.id = id("torch").unwrap();
+        let target = card.uid;
+        if heap {
+            card.faceup = true;
+            g.runner.discard.push(card);
+        } else {
+            g.runner.deck.push(card);
+        }
+        play_event(&mut g, "test_run");
+        let balance = g.runner.credits;
+        g.apply(Action::Runner(Amount(i16::from(heap)))).unwrap();
+        let mut game = restore(&g);
+        game.apply(Action::Runner(Pick(target))).unwrap();
+        assert_eq!(game.runner.credits, balance);
+        assert!(game.rig.iter().any(|p| p.uid == target));
+        let mut left = restore(&game);
+        let mut copy = left.leave_play(target).unwrap().unwrap();
+        copy.faceup = true;
+        left.rig.push(copy);
+        for g in [&mut game, &mut left] {
+            runner::turn_end(g).unwrap();
+            g.settle().unwrap();
+        }
+        assert_eq!(game.runner.deck[0].uid, target);
+        assert!(left.rig.iter().any(|p| p.uid == target));
+    }
+}
+
+#[test]
+fn a_first_encounter_loan_can_decline_the_heap_or_return_the_copy_to_the_stack() {
+    use runner::Choice::{Amount, Pass, Pick, Run};
+    let mut g = table();
+    install(&mut g, "enigma");
+    let mut card = g.runner.deck.pop().unwrap();
+    card.id = id("unity").unwrap();
+    card.faceup = true;
+    let program = card.uid;
+    g.runner.discard.push(card);
+    let source = play_event(&mut g, "compile");
+    g.apply(Action::Runner(Run("hq".into()))).unwrap();
+    for _ in 0..20 {
+        if g.runner_pending.is_some() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    g.apply(Action::Runner(Amount(1))).unwrap();
+    let mut g = restore(&g);
+    assert!(g.actions().contains(&Action::Runner(Pass)));
+    g.apply(Action::Runner(Pick(program))).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == program));
+    events::finish(&mut g).unwrap();
+    events::resolve(&mut g, Choice::Order(source)).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.deck.last().unwrap().uid, program);
+}
+
+#[test]
+fn a_run_loan_trashes_only_programs_installed_at_its_encounters() {
+    use runner::Choice::{Pick, Run};
+    let mut g = table();
+    install(&mut g, "enigma");
+    let other = install(&mut g, "cleaver");
+    g.runner.hand[1].id = id("gordian_blade").unwrap();
+    let program = g.runner.hand[1].uid;
+    let source = play_event(&mut g, "dianas_hunt");
+    let balance = g.runner.credits;
+    g.apply(Action::Runner(Run("hq".into()))).unwrap();
+    for _ in 0..20 {
+        if g.runner_pending.is_some() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Pick(program))).unwrap();
+    // Manual windows review installed programs before committing the free install.
+    assert!(
+        g.actions()
+            .contains(&Action::Runner(runner::Choice::Replace(other)))
+    );
+    g.apply(Action::Runner(runner::Choice::Keep)).unwrap();
+    assert_eq!(g.runner.credits, balance);
+    assert!(g.rig.iter().any(|p| p.uid == program));
+    events::finish(&mut g).unwrap();
+    events::resolve(&mut g, Choice::Order(source)).unwrap();
+    g.settle().unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == program));
+    assert!(g.rig.iter().any(|p| p.uid == other));
+}
+
+#[test]
+fn a_run_cost_can_only_trash_a_program_used_during_that_run() {
+    let mut g = table();
+    let a = install(&mut g, "corroder");
+    let b = install(&mut g, "corroder");
+    let source = play_event(&mut g, "cold_read");
+    g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+        .unwrap();
+    let pump = g
+        .actions()
+        .into_iter()
+        .find(|a1| matches!(a1, Encounter(Choice::Pump { uid, .. }) if *uid == a))
+        .unwrap();
+    g.apply(pump).unwrap();
+    assert_eq!(g.run.as_ref().unwrap().marked_programs, vec![a]);
+    events::finish(&mut g).unwrap();
+    events::resolve(&mut g, Choice::Order(source)).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), vec![Action::Runner(runner::Choice::Pick(a))]);
+    g.apply(Action::Runner(runner::Choice::Pick(a))).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == a));
+    assert!(g.rig.iter().any(|p| p.uid == b));
+}
+
 #[test]
 fn equal_cost_grants_preserve_duration_payment_and_recipient_on_reopen() {
     let mut g = table();
@@ -53,10 +187,53 @@ fn an_attachment_and_a_bypass_use_their_recipient_as_the_source() {
         })
     };
     let mut g = restore(&g);
-    g.apply(activation(processor)).unwrap();
+    let grant = activation(processor);
+    let terms = |g: &Game| serde_json::to_vec(&g.offer_terms(&grant)).unwrap();
+    let original = terms(&g);
+    let mut moved = g.clone();
+    let other = install(&mut moved, "abagnale");
+    moved.piece_mut(other).unwrap().host = Some(host);
+    moved.piece_mut(processor).unwrap().host = Some(other);
+    assert!(moved.actions().contains(&grant));
+    assert_ne!(terms(&moved), original);
+    moved.piece_mut(other).unwrap().host = None;
+    assert!(!moved.actions().contains(&grant));
+    assert!(crate::run::granted::ability(&moved, host, processor, 0).is_none());
+    g.apply(grant).unwrap();
     assert_eq!(strength(&g, host), Some(4));
     g.apply(activation(child)).unwrap();
     assert!(g.runner.discard.iter().any(|p| p.uid == host));
+}
+
+#[test]
+fn an_attached_break_uses_the_grant_id_and_pays_from_its_recipient() {
+    let mut g = table();
+    let ice = install(&mut g, "enigma");
+    let host = install(&mut g, "corroder");
+    let from = install(&mut g, "adjusted_matrix");
+    g.piece_mut(from).unwrap().host = Some(host);
+    encounter(&mut g, "hq");
+    let grant = |index| {
+        Encounter(Choice::Granted {
+            uid: host,
+            from,
+            grant: Grant::Ability(index),
+        })
+    };
+    let ability = trace7_cards::definition(g.piece(from).unwrap().id)
+        .unwrap()
+        .grants_host[0]
+        .id;
+    let mut g = restore(&g);
+    let clicks = g.runner.clicks;
+    let target = g.uid(ice);
+    assert!(g.apply_break(grant(usize::MAX), &target, vec![1]).is_err());
+    assert_eq!(g.runner.clicks, clicks);
+    g.apply_break(grant(ability), &target, vec![1]).unwrap();
+    assert_eq!(g.runner.clicks, clicks - 1);
+    let subs = &active(&g).unwrap().subs;
+    assert!(!subs[0].broken);
+    assert_eq!(subs[1].by, Some(host));
 }
 
 #[test]
@@ -406,6 +583,77 @@ fn a_power_trash_uses_the_printed_cost_and_only_stealth_credits() {
 }
 
 #[test]
+fn a_protected_break_names_the_trashed_hook_and_resumes_only_unprotected_rows() {
+    let mut g = table();
+    install(&mut g, "heimdall_1_0");
+    let guard = install(&mut g, "tyrs_hand");
+    let spare = install(&mut g, "grappling_hook");
+    let source = install(&mut g, "grappling_hook");
+    encounter(&mut g, "hq");
+    g.apply(Encounter(Choice::KeepSub {
+        uid: source,
+        except: 1,
+    }))
+    .unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == spare));
+    assert!(g.runner.discard.iter().any(|p| p.uid == source));
+
+    let mut resume = restore(&g);
+    let options = resume
+        .actions()
+        .into_iter()
+        .filter_map(|a| {
+            let row = action(&resume, &a);
+            let i = row["protectSub"].as_u64()?;
+            assert_eq!(row["breakingCard"], resume.uid(source));
+            Some((i, a))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(options.iter().map(|(i, _)| *i).collect::<Vec<_>>(), [0, 2]);
+    assert!(resume.breaking_card(1).is_none());
+    let broken = |g: &Game| {
+        active(g)
+            .unwrap()
+            .subs
+            .iter()
+            .map(|s| s.broken)
+            .collect::<Vec<_>>()
+    };
+    resume.apply(options[1].1.clone()).unwrap();
+    assert_eq!(broken(&resume), [true, false, false]);
+    assert!(resume.corp.discard.iter().any(|p| p.uid == guard));
+
+    // Moving the selected printed rows while prevention is pending must
+    // not offer protection of a newly inserted row or the original exception.
+    let mut shifted = restore(&g);
+    install(&mut shifted, "warden_fatuma");
+    crate::run::encounter::refresh_rows(&mut shifted).unwrap();
+    let mut shifted = restore(&shifted);
+    let targets = shifted
+        .actions()
+        .into_iter()
+        .filter_map(|a| action(&shifted, &a)["protectSub"].as_u64().map(|i| (i, a)))
+        .collect::<Vec<_>>();
+    assert_eq!(targets.iter().map(|(i, _)| *i).collect::<Vec<_>>(), [1, 3]);
+    assert!(shifted.breaking_card(0).is_none());
+    assert!(shifted.breaking_card(2).is_none());
+    shifted.apply(targets[1].1.clone()).unwrap();
+    assert_eq!(broken(&shifted), [false, true, false, false]);
+
+    // A private copy cannot be linked even if a mark still shows its face.
+    let mut private = restore(&g);
+    let card = private.runner.discard.pop().unwrap();
+    private.runner.hand.push(card);
+    assert!(
+        action(&private, &options[0].1)
+            .get("breakingCard")
+            .is_none()
+    );
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(broken(&g), [true, false, true]);
+}
+
+#[test]
 fn a_broken_subroutine_still_names_a_legal_exception_for_a_paid_trash() {
     let mut g = table();
     install(&mut g, "enigma");
@@ -527,13 +775,12 @@ fn granting_an_ice_subtype_is_optional_and_cannot_grant_a_primary_class() {
             .iter()
             .all(|n| !matches!(*n, "barrier" | "code gate" | "sentry"))
     );
-    let (index, &name) = names
-        .iter()
-        .enumerate()
-        .find(|(_, n)| !g.ice_has_type(g.piece(ice).unwrap(), n))
+    let name = names
+        .into_iter()
+        .find(|n| !g.ice_has_type(g.piece(ice).unwrap(), n))
         .unwrap();
-    g.apply(Action::Runner(runner::Choice::Amount(index as i16)))
-        .unwrap();
+    assert!(g.apply(runner::subtype_choice("barrier")).is_err());
+    g.apply(runner::subtype_choice(name)).unwrap();
     let g = restore(&g);
     assert_eq!(g.piece(source).unwrap().used, Some(g.serial));
     assert!(g.ice_has_type(g.piece(ice).unwrap(), name));

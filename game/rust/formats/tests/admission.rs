@@ -1,5 +1,10 @@
+use serde::Deserialize;
 use serde_json::{Value, json};
-use trace7_formats::valid;
+use trace7_formats::Registration;
+
+fn valid(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Registration>(bytes).is_ok()
+}
 
 fn decks() -> Value {
     serde_json::from_str(include_str!("../../../data/decks.json")).unwrap()
@@ -110,6 +115,24 @@ fn singleton_limits_and_two_distinct_agendas_per_faction() {
         .remove("offworld_office");
     deck["cards"]["longevity_serum"] = json!(1);
     assert!(!accepts(&deck));
+}
+
+#[test]
+fn raw_and_preparsed_submissions_both_require_a_single_deck_object() {
+    let deck = decks()["starter-runner"].take();
+    let tuple = json!([
+        deck["name"],
+        deck["format"],
+        deck["side"],
+        deck["identity"],
+        deck["cards"],
+        deck["plan"]
+    ]);
+    assert!(accepts(&deck));
+    assert!(Registration::deserialize(&deck).is_ok());
+    assert!(!accepts(&tuple));
+    assert!(Registration::deserialize(&tuple).is_err());
+    assert!(!valid(format!("{deck} {deck}").as_bytes()));
 }
 
 #[test]

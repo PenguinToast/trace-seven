@@ -17,8 +17,6 @@ import { bag, offRun } from './state.ts'
 import { describeSub, EncounterRow, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
 import { iceBreakRestriction } from './requirements.ts'
 import { printedCap } from './encounterData.ts'
-import { nativeBreakers } from './native.ts'
-import { nativeLimits, nativeRemaining } from './nativeBreakers.ts'
 import { isVisible } from './projection.ts'
 import type { LiveCascadeRow, Resolution } from './cascades.ts'
 
@@ -34,7 +32,6 @@ function breakLimits(g: Game, ice: Piece, source: Piece, printedOnly: boolean) {
   if (cap === Infinity && runCap === undefined && encounterCap === undefined &&
       (printedOnly || !gripPerRow && !restricted)) return Infinity
   const rows = g.run!.subs
-  if (nativeBreakers) return nativeLimits(rows, cap, runCap, encounterCap, gripPerRow, g.runner.hand.length, restricted, printedOnly)
   const limit = Math.min(cap, runCap ?? Infinity, encounterCap ?? Infinity)
   const left = Math.max(0, limit - rows.filter(s => s.native && s.broken).length)
   if (printedOnly) return left
@@ -67,9 +64,8 @@ type Breaking = {
 
 type Batch = Pick<Breaking, 'g' | 'r' | 'p'> & Partial<Pick<Breaking, 'indices' | 'selection'>>
 function breakStep(data: Batch, automatic?: Run['subs']) {
-  const { g, r, p, indices, selection } = data
+  const { g, r, p } = data
   const candidates = automatic ?? r.subs, printed = g.printedLeft(r.ice!, p), endOnly = !!def(p).onlyEndSub
-  if (nativeBreakers) return nativeRemaining(candidates, printed, endOnly, indices?.length ?? 0, selection, !!automatic)
   const remaining = candidates.filter(s => !s.broken && !s.fired && (printed || !s.native)
     && (!endOnly || /^End the run\.?$/i.test(s.label)))
   const next = !remaining.length ? 'finish' : !automatic && (remaining.length > 1 || canStop(data)) ? 'prompt' : 'break'

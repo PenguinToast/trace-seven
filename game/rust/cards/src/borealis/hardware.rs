@@ -82,6 +82,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "poison_vial",
         &Definition {
+            reactions: &[Reaction::fixed(Event::Installed)],
             triggers: &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
                 on(Event::Emptied, Effect::TrashSelf),

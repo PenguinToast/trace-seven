@@ -14,14 +14,4 @@ pub(super) fn credits(n: u64) -> Value {
     amount("{0}₡", n)
 }
 
-pub(super) fn server_label(s: &str) -> String {
-    match s {
-        "hq" => "HQ".into(),
-        "rd" => "R&D".into(),
-        "archives" => "Archives".into(),
-        "new" => "New remote".into(),
-        _ => s
-            .strip_prefix("remote")
-            .map_or_else(|| s.into(), |n| format!("Server {n}")),
-    }
-}
+pub(super) use trace7_live::manual::view::server_label;

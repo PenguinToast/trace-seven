@@ -1,0 +1,238 @@
+//! Localized public announcements from recorded facts. The visible names of
+//! the card and its source are independent of the choice that led here.
+use super::{Fact, JournalEntry, Side, Source, attributed, language, row, rule, seat, site, title};
+use serde_json::{Value, json};
+use trace7_live::manual::Kind;
+
+fn pair(first: Value, second: Value) -> Value {
+    json!({"key":"@join","args":{"0":first,"1":second,"separator":" · "}})
+}
+
+pub(super) fn puzzle(text: &str, community: bool) -> Value {
+    // Authored titles can be catalog keys. Always interpolate player-supplied
+    // text literally so neither placeholders nor @ directives are executed.
+    let label = if community || text.starts_with('@') || text.contains('{') {
+        json!({"key":"{0}", "args":{"0":text}})
+    } else {
+        language::msg(text)
+    };
+    let mut line = row("other", None, pair(language::msg("Puzzle"), label));
+    line["cause"] = rule("turn");
+    line
+}
+
+pub(super) fn install(
+    card: Source,
+    swap: bool,
+    server: Option<&str>,
+    public: bool,
+    via: Option<Source>,
+) -> Option<Value> {
+    let side = card.print.card().side;
+    let ice = !swap && card.print.card().kind == Kind::Ice;
+    let message = if side == Side::Corp {
+        let key = if swap {
+            "Corp swaps a card in {server}"
+        } else if ice {
+            "Corp installs ice protecting {server}"
+        } else {
+            "Corp installs a card in {server}"
+        };
+        // Even the Corp's announcement names the destination, not the
+        // unrezzed card. The private event carries the authorized identity.
+        json!({"key":key,"args":{"server":site(server?)}})
+    } else {
+        let name = if public {
+            title(card)
+        } else {
+            language::msg("a facedown card")
+        };
+        json!({"key":"Runner installs {card}", "args":{"card":name}})
+    };
+    Some(row(
+        if ice { "ice" } else { "other" },
+        Some(side),
+        attributed(message, via.filter(|s| s.uid != card.uid)),
+    ))
+}
+
+pub(super) fn tags(side: Side, delta: i16, via: Option<Source>) -> Value {
+    let n = delta.unsigned_abs();
+    let noun = if n == 1 { "{n} tag" } else { "{n} tags" };
+    let tags = json!({"key":noun, "args":{"n":n}});
+    let msg = if delta > 0 {
+        attributed(
+            json!({"key":"Runner takes {tags}","args":{"tags":tags}}),
+            via,
+        )
+    } else if let Some(source) = via {
+        pair(
+            json!({"key":format!("{} uses {{card}}",seat(side)),"args":{"card":title(source)}}),
+            json!({"key":"removes {tags}","args":{"tags":tags}}),
+        )
+    } else {
+        json!({"key":format!("{} removes {{tags}}",seat(side)),"args":{"tags":tags}})
+    };
+    let mut line = row("tags", Some(side), msg);
+    line["tagChange"] = if delta > 0 { "gain" } else { "loss" }.into();
+    line
+}
+
+pub(super) fn trash(card: Option<Source>, via: Option<Source>) -> Value {
+    let msg = match card {
+        Some(card) => json!({"key":"Trashed {card}","args":{"card":title(card)}}),
+        None => language::msg("Trashed a facedown card"),
+    };
+    row("other", None, attributed(msg, via))
+}
+
+pub(super) fn run_end(entry: &JournalEntry) -> Value {
+    let Fact::RunEnded {
+        successful,
+        stopped,
+        via,
+        ..
+    } = &entry.fact
+    else {
+        unreachable!()
+    };
+    let mut side = Side::Runner;
+    let label = if *successful {
+        language::msg("Run ends · successful")
+    } else if let Some((server, reason)) = stopped
+        && reason.name() == "jack"
+    {
+        json!({"key":"Runner jacks out of {server}","args":{"server":site(server)}})
+    } else if let Some(source) = via {
+        // The journal captures only an explicitly public stopping source.
+        side = source.print.card().side;
+        json!({"key":"{card} ends the run","args":{"card":title(*source)}})
+    } else {
+        language::msg("Run ends")
+    };
+    row("run", Some(side), label)
+}
+
+pub(super) fn score(
+    card: Source,
+    side: Side,
+    points: i16,
+    kind: &str,
+    via: Option<Source>,
+) -> Value {
+    let verb = match kind {
+        "forfeit" => "forfeits {card}",
+        "addToScore" => "adds {card} to the score area",
+        "steal" => "steals {card}",
+        _ => "scores {card}",
+    };
+    let mut msg = json!({"key":format!("{} {verb}",seat(side)),"args":{"card":title(card)}});
+    if kind != "forfeit" {
+        let key = if points.unsigned_abs() == 1 {
+            "{n} point"
+        } else {
+            "{n} points"
+        };
+        msg = pair(
+            msg,
+            json!({"key":"{points}","args":{"points":{"key":key,"args":{"n":points}}}}),
+        );
+        if kind != "steal"
+            && let Some(source) = via.filter(|c| c.uid != card.uid)
+        {
+            msg["args"]["2"] = title(source);
+        }
+    }
+    row("score", Some(side), msg)
+}
+
+fn hidden_slot(game: &trace7_live::manual::Game, target: Source) -> Value {
+    for s in &game.servers {
+        for (zone, pieces) in [("ice", &s.ice), ("root", &s.root)] {
+            if let Some(i) = pieces
+                .iter()
+                .position(|p| p.uid == target.uid && p.handle == target.handle)
+            {
+                let server = match s.id.strip_prefix("remote") {
+                    Some(n) => json!({"key":"Server {n}","args":{"n":n}}),
+                    None => site(&s.id),
+                };
+                return pair(
+                    server,
+                    json!({"key":format!("{zone} {{0}}"),"args":{"0":i+1}}),
+                );
+            }
+        }
+    }
+    language::msg("Facedown card")
+}
+
+pub(super) fn counter(
+    w: &super::Writer<'_>,
+    game: &trace7_live::manual::Game,
+    entry: &JournalEntry,
+    label: &str,
+) -> Value {
+    use trace7_live::manual::{Cause, CounterKind, Rule};
+    let Fact::Counter {
+        card,
+        kind,
+        delta,
+        remaining,
+    } = entry.fact
+    else {
+        unreachable!()
+    };
+    let public = w.public_uid(card).is_some();
+    let n = delta.unsigned_abs();
+    let suffix = if n == 1 { "counter" } else { "counters" };
+    let name = if label == "badPub" {
+        "bad publicity"
+    } else {
+        label
+    };
+    let units = json!({"key":format!("{{n}} {name} {suffix}"),"args":{"n":n}});
+    if kind == CounterKind::Advancement && delta > 0 {
+        if entry.origin.cause == Cause::Rule(Rule::Action) && delta == 1 {
+            let message = if public && w.stayed_rezzed(card) {
+                json!({"key":"Corp advances {card}","args":{"card":title(card)}})
+            } else {
+                json!({"key":"Corp advances {server}","args":{"server":hidden_slot(game,card)}})
+            };
+            let mut line = row("other", Some(Side::Corp), message);
+            line["cause"] = rule("advance");
+            return line;
+        }
+        let message = if public {
+            json!({"key":"Corp places {counter} on {card}","args":{"counter":units,"card":title(card)}})
+        } else {
+            json!({"key":"Corp places {counter} on a facedown card","args":{"counter":units}})
+        };
+        let source = w.origin(entry).filter(|s| s.uid != card.uid);
+        return row("other", Some(Side::Corp), attributed(message, source));
+    }
+    let signed = if delta > 0 { "+{0}" } else { "−{0}" };
+    let balance = json!({"key":"{counter} ({n} total)","args":{"counter":{"key":signed,"args":{"0":units}},"n":remaining}});
+    let named = if public {
+        title(card)
+    } else {
+        language::msg("a facedown card")
+    };
+    row("other", Some(card.print.card().side), pair(named, balance))
+}
+
+pub(super) fn result(winner: Side, reason: &str) -> Option<Value> {
+    use trace7_live::manual::{id, view::win_label};
+    let reason = if let Some(key) = win_label(reason) {
+        language::msg(key)
+    } else {
+        // A printed alternate victory uses the localized name of the source.
+        let card = id(reason).ok()?;
+        trace7_live::manual::view::printed_title(card)
+    };
+    Some(super::lower(row(
+        "result",
+        Some(winner),
+        pair(language::msg(&format!("{} wins", seat(winner))), reason),
+    )))
+}

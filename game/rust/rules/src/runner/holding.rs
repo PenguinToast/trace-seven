@@ -56,8 +56,8 @@ pub(super) fn release(g: &mut Game, host: Uid) -> Result<()> {
 
 pub(super) fn reveal(g: &mut Game, source: Uid, count: u8) -> Result<()> {
     let mut candidates = Vec::new();
+    g.reveal_top(crate::Side::Runner, crate::Side::Runner, usize::from(count));
     for card in g.runner.deck.iter().take(usize::from(count)) {
-        g.revealed.push(card.id);
         if card.id.card().kind == Kind::Program {
             candidates.push(card.uid);
         }
@@ -87,20 +87,21 @@ pub(crate) fn complete_project(g: &mut Game, uid: Uid) -> Result<()> {
     p.host = None;
     g.runner_state.free_install = true;
     g.runner_state.return_to = Some((g.phase, g.side));
-    install::begin(g, p)
+    install::begin(g, p, crate::Location::Hosted)
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Grant {
+    Equipment {
+        connections: bool,
+    },
     Required,
     Optional,
-    /// Before card pool 7 the chosen card alone survives the cost.
-    ChooseBeforeTrash,
     /// Physical cards are held outside all piles until installation finishes.
     Detached(Vec<Uid>),
 }
 
-pub(crate) fn can_release(g: &Game, source: Uid, discount: i16) -> bool {
+pub fn can_release(g: &Game, source: Uid, discount: i16) -> bool {
     g.hosted
         .iter()
         .any(|p| p.host == Some(source) && install::eligible_with(g, p, discount))
@@ -114,7 +115,6 @@ fn choices<'a>(
     g.hosted.iter().filter(move |p| {
         let offered = match grant {
             Grant::Detached(ids) => p.host.is_none() && ids.contains(&p.uid),
-            Grant::ChooseBeforeTrash => p.host == Some(source),
             _ => p.host == Some(source) && p.faceup,
         };
         offered && install::eligible(g, p)
@@ -122,16 +122,6 @@ fn choices<'a>(
 }
 
 pub(super) fn pay_host(g: &mut Game, source: Uid, discount: i16) -> Result<()> {
-    if g.pool_version < 7 {
-        g.runner_state.install_discount = discount;
-        return interrupt(
-            g,
-            Pending::InstallHeld {
-                source,
-                grant: Grant::ChooseBeforeTrash,
-            },
-        );
-    }
     let cards = detach_held(g, source)?;
     g.queue.push(Task::ChooseHeldInstall {
         source,
@@ -160,10 +150,67 @@ pub(crate) fn released(
     }
 }
 
-pub(crate) fn start_chosen(g: &mut Game, mut card: crate::Piece) -> Result<()> {
+fn start_chosen(g: &mut Game, mut card: crate::Piece) -> Result<()> {
     card.faceup = true;
     card.host = None;
-    install::begin(g, card)
+    install::begin(g, card, crate::Location::Hosted)
+}
+
+fn connection_discount(g: &Game, host: &crate::Piece) -> i16 {
+    if g.active != Runner || host.used == Some(g.serial) {
+        return 0;
+    }
+    g.rig
+        .iter()
+        .filter(|p| p.faceup && p.id.card().unique && p.id.card().has_subtype("connection"))
+        .count() as i16
+}
+
+pub fn equipment<'a>(
+    g: &'a Game,
+    host: &crate::Piece,
+    connections: bool,
+    activation: i16,
+) -> impl Iterator<Item = (&'a crate::Piece, i16)> + Clone {
+    let discount = if connections {
+        connection_discount(g, host)
+    } else {
+        0
+    };
+    let source = host.uid;
+    g.hosted.iter().filter_map(move |p| {
+        if p.host != Some(source) || !p.faceup {
+            return None;
+        }
+        let reserve = crate::pay::shared_install_cost(g, source, p.id, activation);
+        if !install::eligible_with(g, p, discount - reserve) {
+            return None;
+        }
+        Some((
+            p,
+            (install::cost(g, p) - discount).max(install::extra_cost(g, p)),
+        ))
+    })
+}
+
+pub(super) fn offer_equipment(g: &mut Game, source: Uid, connections: bool) -> Result<()> {
+    let host = g.piece(source).ok_or(INVALID)?;
+    let discount = if connections {
+        connection_discount(g, host)
+    } else {
+        0
+    };
+    if equipment(g, host, connections, 0).next().is_none() {
+        return Ok(());
+    }
+    g.runner_state.install_discount = discount;
+    interrupt(
+        g,
+        Pending::InstallHeld {
+            source,
+            grant: Grant::Equipment { connections },
+        },
+    )
 }
 
 pub(super) fn offer_install(
@@ -273,12 +320,11 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             if choices(g, source, &grant).any(|p| p.uid == *uid) =>
         {
             let card = g.take(*uid)?;
-            if matches!(grant, Grant::ChooseBeforeTrash) {
-                g.queue.push(Task::StartHeldInstall(card));
-                g.trash_as_cost(source)
-            } else {
-                start_chosen(g, card)
+            if matches!(grant, Grant::Equipment { connections: true }) {
+                let serial = g.serial;
+                g.piece_mut(source).ok_or(INVALID)?.used = Some(serial);
             }
+            start_chosen(g, card)
         }
         _ => Err(INVALID),
     }

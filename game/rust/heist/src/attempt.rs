@@ -1,13 +1,12 @@
 //! Facts that carry between raids. The server owns the deal key. Only
 //! successful scouting can transfer information from that deal to a brief.
 use crate::{
-    EDITION, Ice, Job, Outcome, Route,
+    Ice, Job, Outcome, Route,
     loadout::Loadout,
     opponent::{Opponent, Plan, print},
     setup::{Briefing, Central, Intel},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use trace7_catalog::PrintId;
 
@@ -194,48 +193,6 @@ impl Attempt {
             site.trial = Some(pool[index]);
         }
     }
-
-    /// Project the browser's flattened contract explicitly. The private
-    /// placement and the deal key have no representation in this type.
-    pub fn brief(&self) -> Value {
-        let mut result = json!(&self.route);
-        let map = result.as_object_mut().expect("route is an object");
-        for part in [json!(&self.opponent), json!(&self.loadout)] {
-            if let Value::Object(fields) = part {
-                map.extend(fields);
-            }
-        }
-        result["security"] = json!(self.security);
-        result["edition"] = json!(EDITION);
-        result["rule"] = json!(if self.route.attempt.is_multiple_of(2) {
-            "subsidy"
-        } else {
-            "surveillance"
-        });
-        result["caches"] = json!(self.caches);
-        result["intel"] = json!(self.intel);
-        if self.bonus {
-            result["bonus"] = json!(true);
-        }
-        if self.system_scored {
-            result["systemScored"] = json!(true);
-        }
-        if let Some(pay) = self.payload {
-            result["payload"] = json!(pay);
-        }
-        if let Some(response) = self.response {
-            result["response"] = match response {
-                Response::First => json!(1),
-                Response::Late => json!("late"),
-                Response::Triggered => json!(2),
-            };
-        }
-        if !self.scouts.is_empty() {
-            result["scouts"] = json!(self.scouts);
-            result["dossier"] = json!(self.dossier);
-        }
-        result
-    }
 }
 
 const TRIALS: [(u64, &str); 12] = [
@@ -287,11 +244,11 @@ mod tests {
             .heist_intel
             .unwrap();
         attempt.report(&intel, &[Central::Hq, Central::Hq]);
-        let mut saved: Attempt = serde_json::from_value(json!(attempt)).unwrap();
+        let mut saved: Attempt = serde_json::from_value(serde_json::json!(attempt)).unwrap();
         saved.report(&intel, &[Central::Hq]);
         assert_eq!(saved.response, Some(Response::First));
         assert!(saved.dossier.ice.is_none());
-        assert!(saved.brief()["scouts"].get("rd").is_none());
+        assert!(!saved.scouts.contains_key(&Central::Rd));
         let next = saved.route.next()[0].job;
         let mut later = saved.advance(false, Some(next), None).unwrap();
         later.report(&intel, &[Central::Hq]);

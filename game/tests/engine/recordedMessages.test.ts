@@ -5,9 +5,63 @@ import { promoteView } from '../../engine/promoteReplay.ts'
 import { cardAlias, english, msg } from '../../engine/messages.ts'
 import { compactLog, concede, event, restoreLog, turn } from '../../engine/logMessages.ts'
 import { packBoard } from '../../engine/playback.ts'
+import { movementOwner } from '../../engine/recordedLinks.ts'
 import { checkStoredBoard, positionBudget, view } from '../../engine/replayBoard.ts'
 import { playbackVersion } from '../../protocol.ts'
 import { fixture, live } from '../rulings/corpRulingsHelpers.ts'
+
+test('Stable event links survive recording and reject forged targets in a complete window', () => {
+  const baseline = fixture(true).frame().runner
+  const reveal = { kind: 'reveal', side: 'runner', at: 1, ids: ['mayfly'], from: 'deck', eventId: 'zzzzzzzzzzzzzz' } as const
+  const transfer = {
+    kind: 'transfer', side: 'runner', at: 2, from: 'deck', destination: 'hand', revealed: true,
+    eventId: 'aaaaaaaaaaaaaa', revealEvent: reveal.eventId,
+  } as const
+  const board = { ...baseline, events: [reveal, transfer], eventCount: 2 }
+  const valid = (events: unknown[]) => view({ ...board, events }, positionBudget())
+  assert.ok(view(board, positionBudget()))
+  const stored = JSON.parse(JSON.stringify(compactView(board)))
+  checkStoredBoard(stored)
+  const restored = restoreView(stored)
+  assert.deepEqual(restored.events, board.events)
+  assert.equal(movementOwner(restored, restored.events![1], 0), 1)
+  assert.ok(!valid([transfer, reveal]))
+  assert.ok(!valid([{ ...reveal, eventId: transfer.eventId }, transfer]))
+  assert.ok(!valid([{ kind: 'draw', side: 'runner', at: 1, count: 1, eventId: reveal.eventId }, transfer]))
+  for (const eventId of [undefined, 'short', '.'.repeat(14), 'x'.repeat(65)])
+    assert.ok(!valid([reveal, { ...transfer, eventId }]))
+  for (const revealEvent of [1, undefined, transfer.eventId, 'bbbbbbbbbbbbbb'])
+    assert.ok(!valid([reveal, { ...transfer, revealEvent }]))
+  const expired = { ...transfer, revealEvent: 'bbbbbbbbbbbbbb', revealAt: 1 }
+  const clipped = { ...board, eventCount: 3, events: [reveal, expired] }
+  assert.ok(view(clipped, positionBudget()))
+  assert.equal(movementOwner(clipped, expired, 0), undefined)
+  const legacy = [{ ...reveal, eventId: undefined }, { ...transfer, eventId: undefined, revealEvent: 1 }]
+  assert.ok(valid(legacy))
+  assert.equal(movementOwner({ ...board, events: legacy }, legacy[1], 0), 1)
+})
+
+test('Structured caption and receipt causes use the exact prior play, even if another copy has the same name', () => {
+  const play = { kind: 'play', side: 'runner', id: 'deep_dive', uid: 'copy1', at: 0, eventId: 'zzzzzzzzzzzzzz' } as const
+  const other = { ...play, uid: 'copy2', eventId: 'aaaaaaaaaaaaaa' }
+  const cause = { kind: 'card', id: play.id, uid: play.uid, playEvent: play.eventId } as const
+  const charge = { kind: 'effect', type: 'payment', at: 0, eventId: 'bbbbbbbbbbbbbb', cause } as const
+  const line = { ...event(msg('Cost')), cause: { kind: 'event', event: charge.eventId } } as const
+  const board = {
+    ...fixture().frame().runner, log: [line.raw], logCount: 1, logMessages: [line],
+    events: [play, other, charge], eventCount: 3,
+  }
+  const stored = { ...packBoard(board), actions: [] }
+  checkStoredBoard(stored)
+  const expanded = restoreView(structuredClone(stored))
+  assert.deepEqual(expanded.logMessages?.[0].cause, line.cause)
+  assert.deepEqual(expanded.events?.[2].cause, cause)
+  for (const invalid of [
+    { ...cause, playEvent: other.eventId }, { ...cause, playEvent: charge.eventId },
+    { ...cause, playEvent: undefined, playAt: 1 }, { kind: 'entry', at: 1 },
+  ]) assert.ok(!view({ ...board, events: [play, other, { ...charge, cause: invalid }] }, positionBudget()))
+  assert.ok(!view({ ...board, events: [play, other, { ...charge, at: 1 }] }, positionBudget()))
+})
 
 test('stored positions drop captions without changing live views or exposing another seat’s log', () => {
   const g = fixture(true)

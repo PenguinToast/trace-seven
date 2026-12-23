@@ -1,6 +1,7 @@
 //! A recorded pair has stable, location-based slots. The caller authorizes
 //! the requested perspective before reading either private annotation.
 use super::{ManualMatch, SIDES};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use trace7_live::manual::card;
 
@@ -23,7 +24,7 @@ pub(super) fn reveal_decks(game: &ManualMatch, view: &mut Value) {
 /// Printing pins were checked against the player's deck when they readied.
 /// Only a physical disclosure or authorized decklist can expose one. A
 /// title in a prompt, in chat or in a named-card choice is insufficient.
-pub(super) fn printings(seats: &Value, snapshot: &Value) -> Value {
+pub(super) fn printings(pins: [Option<&Value>; 2], snapshot: &Value) -> Value {
     fn face(card: &Value, add: &mut impl FnMut(&str)) {
         for key in ["id", "seenId"] {
             if let Some(id) = card[key].as_str() {
@@ -39,7 +40,7 @@ pub(super) fn printings(seats: &Value, snapshot: &Value) -> Value {
             }
         }
     }
-    let catalogs = SIDES.map(|side| seats[side.name()]["printings"].as_object());
+    let catalogs = pins.map(|pins| pins.and_then(Value::as_object));
     let mut result = Map::new();
     if catalogs.iter().flatten().any(|pins| !pins.is_empty()) {
         let mut add = |id: &str| {
@@ -81,6 +82,50 @@ pub(super) fn printings(seats: &Value, snapshot: &Value) -> Value {
     Value::Object(result)
 }
 
+// Access identifies a print, never a physical copy or its slot in HQ.
+// A private R&D access is present only on the Runner's annotation.
+#[derive(Deserialize, Serialize)]
+struct Access<'a> {
+    id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<&'a str>,
+    index: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<usize>,
+}
+
+#[derive(Deserialize, Serialize, PartialEq)]
+struct GripCard<'a> {
+    uid: &'a str,
+    id: &'a str,
+}
+
+fn public_hand(side: &str, views: &[Value; 2]) -> Result<Value, String> {
+    let [corp, runner] = views.each_ref().map(|v| v[side]["hand"].as_array());
+    let (corp, runner) = (corp.ok_or(INVALID)?, runner.ok_or(INVALID)?);
+    if corp.len() != runner.len() {
+        return Err(INVALID.into());
+    }
+    // Board::hand_visible grants the Corp the entire grip for openGrip.
+    // Even if every card in HQ has been accessed, that grant is Runner-only.
+    if side == "runner" && corp.first().is_some_and(|face| face["id"].is_string()) {
+        let grip: Option<Vec<_>> = corp
+            .iter()
+            .zip(runner)
+            .map(|(seen, owned)| {
+                let card = GripCard::deserialize(seen).ok()?;
+                (card == GripCard::deserialize(owned).ok()?).then_some(card)
+            })
+            .collect();
+        if let Some(cards) = grip {
+            return Ok(json!(cards));
+        }
+    }
+    Ok((0..corp.len())
+        .map(|i| json!({"uid":format!("hidden-{side}-{i}")}))
+        .collect())
+}
+
 // Keep only facts independently visible at the same location in both views.
 // Equal-sized piles retain every slot, including cards with just a uid.
 fn common(a: &Value, b: &Value) -> Result<Option<Value>, String> {
@@ -103,6 +148,19 @@ fn common(a: &Value, b: &Value) -> Result<Option<Value>, String> {
                     fields.insert(key.clone(), value);
                 }
             }
+            // Only the viewer missing the face receives its owner's side.
+            // Preserve that marker on an otherwise anonymous attachment.
+            if fields.contains_key("uid")
+                && fields.contains_key("hostedState")
+                && !fields.contains_key("id")
+            {
+                let hidden = if left.contains_key("id") { right } else { left };
+                if let Some(side @ ("corp" | "runner")) =
+                    hidden.get("hostedSide").and_then(Value::as_str)
+                {
+                    fields.insert("hostedSide".into(), side.into());
+                }
+            }
             Some(Value::Object(fields))
         }
         (Value::Array(left), Value::Array(right)) => {
@@ -119,35 +177,26 @@ fn common(a: &Value, b: &Value) -> Result<Option<Value>, String> {
     })
 }
 
-// Both seats receive one line per recorded event. Only the acting
-// seat has the full label for a private choice, regardless of who acts next.
-fn captions(views: &[Value; 2], full: bool) -> Result<Value, String> {
-    let [a, b] = views.each_ref().map(|v| v["log"].as_array());
-    let (Some(a), Some(b)) = (a, b) else {
-        return Err(INVALID.into());
-    };
-    if a.len() != b.len() {
-        return Err(INVALID.into());
-    }
-    let mut log = Vec::with_capacity(a.len());
-    for (x, y) in a.iter().zip(b) {
-        let (x, y) = (x.as_str().ok_or(INVALID)?, y.as_str().ok_or(INVALID)?);
-        log.push(Value::from(if x == y {
-            x
-        } else if !full {
-            "Decision"
-        } else if matches!(x, "Opponent decision" | "Runner decision") {
-            y
-        } else {
-            x
-        }));
-    }
-    Ok(Value::Array(log))
-}
-
 mod transcript;
 
 pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, String> {
+    recorded(views, &Default::default(), perspective)
+}
+
+pub(super) fn recorded(
+    views: &[Value; 2],
+    masked: &[Vec<usize>; 2],
+    perspective: &str,
+) -> Result<Value, String> {
+    with_history(views, views, masked, perspective)
+}
+
+pub(super) fn with_history(
+    views: &[Value; 2],
+    history: &[Value; 2],
+    masked: &[Vec<usize>; 2],
+    perspective: &str,
+) -> Result<Value, String> {
     let [corp, runner] = views;
     if corp["side"] != "corp" || runner["side"] != "runner" {
         return Err(INVALID.into());
@@ -165,15 +214,24 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
             seat["actions"] = json!([]);
             // Following a seat, even with both players' permission, does
             // not grant access to its uncommitted or interrupted answer.
-            seat.as_object_mut().ok_or(INVALID)?.remove("earlyChoice");
+            let fields = seat.as_object_mut().ok_or(INVALID)?;
+            fields.remove("earlyChoice");
+            fields.remove("movementChoice");
             return Ok(seat);
         }
         "public" => false,
         "omni" => true,
         _ => return Err("Unknown replay perspective".into()),
     };
-    let mut out = json!({"actions":[],"log":captions(views, full)?});
-    transcript::project(&mut out, views, full);
+    let mut out = json!({"actions":[]});
+    transcript::captions(&mut out, history, full, masked)?;
+    transcript::project(&mut out, history, full);
+    if history[0]["logCount"] != history[1]["logCount"] {
+        return Err(INVALID.into());
+    }
+    if let Some(n) = history[0].get("logCount") {
+        out["logCount"] = n.clone();
+    }
     // The rules engine omits a private declaration from the other
     // player's annotation. Never infer publicity from the source card.
     let annotations = |seat: usize| -> Result<&[Value], String> {
@@ -211,7 +269,6 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         "winner",
         "winCondition",
         "mission",
-        "logCount",
         "run",
         "archivesRevealed",
     ] {
@@ -249,9 +306,15 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
     if out["archivesRevealed"].is_array() && views.iter().all(super::receipts::archives::occurred) {
         super::receipts::archives::append(&mut out);
     }
+    // Access may outlive Runner priority, e.g. a Corp reaction on R&D.
+    if let Some(value) = runner.get("accessing")
+        && (full || corp.get("accessing") == Some(value))
+        && let Ok(access) = Access::deserialize(value)
+    {
+        out["accessing"] = json!(access);
+    }
     if full {
         // Each owner has all faces for their piles and installations.
-        // Only the current decision owner can see a temporary access.
         let acting = match corp["decision"].as_str() {
             Some("corp") => corp,
             Some("runner") => runner,
@@ -262,10 +325,11 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         out["runner"] = runner["runner"].clone();
         out["servers"] = corp["servers"].clone();
         out["rig"] = runner["rig"].clone();
-        for key in ["focus", "accessing"] {
-            if let Some(value) = acting.get(key) {
-                out[key] = value.clone();
-            }
+        if let Some(focus) = acting.get("focus") {
+            out["focus"] = focus.clone();
+        }
+        if let Some(prior) = acting.get("priorAccess") {
+            out["priorAccess"] = prior.clone();
         }
     } else {
         // Public boards use Runner orientation. During a breach both seats
@@ -275,13 +339,7 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
             out[key] = common(&corp[key], &runner[key])?.ok_or(INVALID)?;
         }
         for side in ["corp", "runner"] {
-            let count = corp[side]["hand"].as_array().ok_or(INVALID)?.len();
-            if runner[side]["hand"].as_array().map(Vec::len) != Some(count) {
-                return Err(INVALID.into());
-            }
-            out[side]["hand"] = (0..count)
-                .map(|i| json!({"uid":format!("hidden-{side}-{i}")}))
-                .collect();
+            out[side]["hand"] = public_hand(side, views)?;
         }
     }
     Ok(out)
@@ -343,13 +401,13 @@ mod tests {
         runner["runner"]["hand"][0]["id"] = "secret-grip".into();
         runner["rig"][0]["hosted"][0]["id"] = "secret-hosted".into();
         runner["focus"] = json!({"id":"secret-hq"});
-        runner["accessing"] = json!({"id":"secret-hq","from":"hq"});
+        runner["accessing"] = json!({"id":"secret-hq","from":"hq","index":1});
         runner["log"] = json!(["secret bid"]);
         [corp, runner]
     }
 
     #[test]
-    fn public_replay_hides_shared_hq_access_and_all_private_faces() {
+    fn public_replay_hides_unconfirmed_access_and_all_private_faces() {
         let views = recording();
         let public = project(&views, "public").unwrap();
         assert!(!public.to_string().contains("secret"));
@@ -364,7 +422,7 @@ mod tests {
             json!({"uid":"rig.0.hosted.0"})
         );
         assert_eq!(public["log"], json!(["Decision"]));
-        let omni = project(&views, "omni").unwrap();
+        let omni = recorded(&views, &[vec![0], vec![]], "omni").unwrap();
         assert_eq!(omni["side"], "runner");
         assert_eq!(omni["corp"], views[0]["corp"]);
         for key in ["focus", "accessing", "log", "rig", "runner"] {
@@ -374,6 +432,89 @@ mod tests {
         for (i, name) in ["corp", "runner"].into_iter().enumerate() {
             assert_eq!(project(&views, name).unwrap(), views[i]);
         }
+    }
+
+    #[test]
+    fn a_public_hq_access_names_the_card_without_identifying_its_hand_slot() {
+        // As in tests/engine/observables.test.ts, even an entirely breached HQ
+        // has anonymous spectator slots during and after the access.
+        let mut views = recording();
+        views[0]["corp"]["hand"][0]["id"] = "hedge_fund".into();
+        views[1]["corp"]["hand"] = views[0]["corp"]["hand"].clone();
+        for v in &mut views {
+            v["accessing"] = json!({"id":"hedge_fund","from":"hq","index":1,"total":1,
+                "uid":"corp.hand.0"});
+        }
+        let view = project(&views, "public").unwrap();
+        assert_eq!(
+            view["accessing"],
+            json!({"id":"hedge_fund","from":"hq","index":1,"total":1})
+        );
+        assert_eq!(view["corp"]["hand"], json!([{"uid":"hidden-corp-0"}]));
+        assert!(!view.to_string().contains("corp.hand.0"));
+        for v in &mut views {
+            v.as_object_mut().unwrap().remove("accessing");
+        }
+        let closed = project(&views, "public").unwrap();
+        assert!(closed.get("accessing").is_none());
+        assert_eq!(closed["corp"]["hand"], view["corp"]["hand"]);
+    }
+
+    #[test]
+    fn private_rd_access_stays_with_the_runner_across_a_corp_decision() {
+        let mut views = recording();
+        for v in &mut views {
+            v["decision"] = "corp".into();
+        }
+        views[1]["accessing"] = json!({"id":"project_beale","from":"rd","index":1});
+        for mode in ["public", "corp"] {
+            assert!(project(&views, mode).unwrap().get("accessing").is_none());
+        }
+        for mode in ["runner", "omni"] {
+            assert_eq!(
+                project(&views, mode).unwrap()["accessing"],
+                views[1]["accessing"]
+            );
+        }
+    }
+
+    #[test]
+    fn only_an_entire_open_grip_can_be_followed_by_spectators() {
+        let mut views = recording();
+        let grip = json!([{"uid":"g1","id":"sure_gamble"},{"uid":"g2","id":"unity"}]);
+        for v in &mut views {
+            v["runner"]["hand"] = grip.clone();
+        }
+        assert_eq!(project(&views, "public").unwrap()["runner"]["hand"], grip);
+        for masked in [json!({"uid":"hidden-1"}), json!({"uid":"g1","id":"unity"})] {
+            views[0]["runner"]["hand"][1] = masked;
+            assert_eq!(
+                project(&views, "public").unwrap()["runner"]["hand"],
+                json!([{"uid":"hidden-runner-0"},{"uid":"hidden-runner-1"}])
+            );
+        }
+    }
+
+    #[test]
+    fn a_hidden_attachment_keeps_its_side_but_never_its_face() {
+        let mut views = recording();
+        for seat in &mut views {
+            seat["rig"][0]["hosted"][0]["hostedState"] = "held".into();
+            seat["servers"][0]["root"][0]["hosted"] =
+                json!([{"uid":"child","hostedState":"installed"}]);
+        }
+        views[0]["rig"][0]["hosted"][0]["hostedSide"] = "runner".into();
+        views[0]["servers"][0]["root"][0]["hosted"][0]["id"] = "offworld_office".into();
+        views[1]["servers"][0]["root"][0]["hosted"][0]["hostedSide"] = "corp".into();
+        let public = project(&views, "public").unwrap();
+        assert_eq!(
+            public["rig"][0]["hosted"][0],
+            json!({"uid":"rig.0.hosted.0","hostedState":"held","hostedSide":"runner"})
+        );
+        assert_eq!(
+            public["servers"][0]["root"][0]["hosted"][0],
+            json!({"uid":"child","hostedState":"installed","hostedSide":"corp"})
+        );
     }
 
     #[test]
@@ -390,6 +531,40 @@ mod tests {
         assert_eq!(v["phase"], "approach-server");
         assert!(v.get("earlyChoice").is_none());
         assert!(v.get("focus").is_none());
+    }
+
+    #[test]
+    fn the_previous_access_is_private_to_runner_and_omniscient_views() {
+        let mut views = recording();
+        views[1]["priorAccess"] = json!({"id":"secret-rd","index":1,"summary":"Left in R&D"});
+        for viewer in ["public", "corp"] {
+            assert!(
+                project(&views, viewer)
+                    .unwrap()
+                    .get("priorAccess")
+                    .is_none()
+            );
+        }
+        for viewer in ["runner", "omni"] {
+            assert_eq!(
+                project(&views, viewer).unwrap()["priorAccess"],
+                views[1]["priorAccess"]
+            );
+        }
+    }
+
+    #[test]
+    fn following_a_seat_never_reveals_a_conditional_movement_choice() {
+        let mut views = recording();
+        views[1]["movementChoice"] = json!({"state":"queued","choice":"jack-out"});
+        for audience in ["runner", "corp", "omni", "public"] {
+            assert!(
+                project(&views, audience)
+                    .unwrap()
+                    .get("movementChoice")
+                    .is_none()
+            );
+        }
     }
 
     #[test]
@@ -410,12 +585,13 @@ mod tests {
         let seats = json!({"corp":{"printings":{"secret-hq":"x","secret-root":"y"}},
             "runner":{"printings":{"secret-hosted":"z","host":"a"}}});
         let views = recording();
+        let pins = SIDES.map(|s| seats[s.name()].get("printings"));
         let mut out = json!({"view":project(&views,"public").unwrap()});
         out["view"]["actions"] = json!([{"id":"secret-hq"}]);
-        assert_eq!(printings(&seats, &out), json!({"host":"a"}));
+        assert_eq!(printings(pins, &out), json!({"host":"a"}));
         out["view"] = project(&views, "omni").unwrap();
         assert_eq!(
-            printings(&seats, &out),
+            printings(pins, &out),
             json!({"secret-hq":"x","secret-root":"y","secret-hosted":"z","host":"a"})
         );
     }

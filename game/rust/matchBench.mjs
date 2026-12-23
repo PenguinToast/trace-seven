@@ -1,4 +1,4 @@
-// From game/ with a --release --features native trace7-server:
+// From game/ with a --release trace7-server:
 // env -u DATABASE_URL -u TEST_DATABASE_URL ./with-bun ./postgres run node --experimental-strip-types rust/matchBench.mjs [pairs] [moves] [smart|manual] [--debug] [--board]
 // Two signed WebSocket peers per server. Each server restarts against its
 // own disposable schema. Use the native test deal as a private fixture for
@@ -54,7 +54,7 @@ function selectServer(kind) {
 
 async function start(t, kind) {
   selectServer(kind)
-  const server = await localServer(t, { TRACE7_BACKEND: kind === 'native' ? 'native' : '' })
+  const server = await localServer(t, {})
   return connect(server, kind)
 }
 

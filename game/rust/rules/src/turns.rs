@@ -117,7 +117,19 @@ impl Game {
         Ok(())
     }
 
+    /// Legal decisions at the current priority boundary. Excludes optional
+    /// shortcuts such as pre-answering a question in a paid window.
+    pub fn legal_actions(&self) -> Vec<Action> {
+        self.enumerate(false)
+    }
+
+    /// Interactive offers include pre-authorized shortcuts. Resolution
+    /// still requires the underlying legal transition and its full cost.
     pub fn actions(&self) -> Vec<Action> {
+        self.enumerate(true)
+    }
+
+    fn enumerate(&self, shortcuts: bool) -> Vec<Action> {
         if let Some(pending) = &self.funding
             && self.winner.is_none()
         {
@@ -135,7 +147,7 @@ impl Game {
             }
             Phase::Mulligan => out.extend([Action::Keep, Action::Mulligan]),
             Phase::Start | Phase::Response | Phase::End => {
-                if let Some(question) = self.start_question() {
+                if shortcuts && let Some(question) = self.start_question() {
                     question.options(self, &mut out);
                 }
                 self.paid(self.side, &mut out);
@@ -144,6 +156,7 @@ impl Game {
             Phase::Choice => self.prompt_options(&mut out),
             Phase::Replace => self.replace_options(&mut out),
             Phase::Runner => runner::options(self, &mut out),
+            Phase::Run if shortcuts => run::offers(self, &mut out),
             Phase::Run => run::actions(self, &mut out),
             Phase::Discard => {
                 out.extend(
@@ -225,8 +238,10 @@ impl Game {
             return Err("Invalid or stale action");
         }
         let mut next = self.clone();
+        next.known_pick = self.announced_pick(&action);
         next.revealed.clear();
         next.looks.iter_mut().for_each(Vec::clear);
+        let action = run::prepare_offer(&mut next, action)?;
         match batch {
             Batch::Single => next.advance(action)?,
             Batch::DeclineArchives(offers) => next.decline_archives(&offers)?,
@@ -255,7 +270,18 @@ impl Game {
             }
         }
         let offer = next.resolve_forced()?;
+        if next.funding.is_none()
+            && next.prevention.is_none()
+            && matches!(next.phase, Phase::Response | Phase::Action)
+        {
+            next.observed.finish_action();
+        }
+        next.known_pick = None;
+        if !next.revealed.is_empty() || next.looks.iter().any(|looks| !looks.is_empty()) {
+            next.disclose();
+        }
         next.observe_raid();
+        next.observed.check_grip_size(next.runner.hand.len());
         next.generation = next.generation.checked_add(1).ok_or("Decision limit")?;
         if next.winner.is_none() && offer.is_empty() {
             return Err("Unresolved decision");
@@ -273,42 +299,29 @@ impl Game {
                 self.settle()?;
             }
             let menu = self.actions();
-            let forced = match menu.as_slice() {
-                [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
-                    runner::forced(self, *uid)
-                }
-                [Action::Runner(runner::Choice::Resource(runner::resource::Choice::Card(_)))] => {
-                    matches!(self.runner_pending.as_ref(), Some(runner::Pending::Resource(p))
-                        if matches!(p.question, runner::resource::Question::Recover { top:true }))
-                }
-                [Action::Select(_)] if self.phase == Phase::Run => {
-                    self.run.as_ref().is_some_and(|r| {
-                        matches!(
-                            r.phase,
-                            run::Window::CopyIce(_)
-                                | run::Window::Pick(
-                                    trace7_cards::ice::Pick::RemoveHeap
-                                        | trace7_cards::ice::Pick::Advance
-                                )
-                        )
-                    })
-                }
-                [Action::Select(_)] => self.prompt.is_some_and(|p| p.forced_target(self)),
-                [
-                    Action::Install {
-                        uid,
-                        server: Some(server),
-                        cost: 0,
-                    },
-                ] if self.phase == Phase::Choice => self.uncontested_destination(*uid, server),
-                _ => false,
-            };
-            if !forced || self.manual_windows[self.side as usize] {
-                return Ok(menu);
+            if self.automation().smart(self.side)
+                && matches!(self.phase, Phase::Choice | Phase::Runner)
+                && priority::take_reaction(self, &menu)?
+            {
+                continue;
             }
-            self.advance(menu.into_iter().next().ok_or("Missing forced choice")?)?;
+            let Some(index) = self.automation().selection(&menu) else {
+                return Ok(menu);
+            };
+            let selected = menu.into_iter().nth(index).ok_or("Missing forced choice")?;
+            if self.activity.is_some()
+                && let Action::Select(uid) = &selected
+            {
+                self.record_forced_target(*uid);
+            }
+            self.advance(selected)?;
         }
-        Err("Too many forced selections")
+        // Exhausting the automation budget must never undo a legal move.
+        // Large piles can require more than 128 individual access decisions.
+        if self.funding.is_none() {
+            self.settle()?;
+        }
+        Ok(self.actions())
     }
 
     pub(crate) fn advance(&mut self, action: Action) -> Result<()> {
@@ -333,9 +346,13 @@ impl Game {
                 | Action::Rez { uid, .. } => self.start_card(*uid),
                 Action::Keep | Action::Mulligan => self.start_rule(Rule::Mulligan),
                 Action::EndTurn => self.start_rule(Rule::Turn),
+                // Host or destination choices belong to the suspended
+                // operation, including any install discount or tax.
+                Action::Install { .. } if self.phase == Phase::Action => {
+                    self.start_rule(Rule::Install)
+                }
                 Action::Credit
                 | Action::Draw
-                | Action::Install { .. }
                 | Action::Advance(_)
                 | Action::Score(_)
                 | Action::Trash(_)
@@ -343,8 +360,13 @@ impl Game {
                 | Action::Purge => self.start_rule(Rule::Action),
                 _ => (),
             }
+            if self.phase == Phase::Action
+                && let Action::Install { uid, .. } | Action::Ability { uid, .. } = &action
+            {
+                self.queue.click_target(*uid);
+            }
         }
-        if self.phase != Phase::Run && pay::reserve(self, &action) {
+        if self.phase != Phase::Run && pay::reserve(self, &action)? {
             return Ok(());
         }
         if self.prevention.is_some() {
@@ -375,6 +397,7 @@ impl Game {
         // Pending event prompts above resume their originating action. A
         // fresh action or priority choice closes first-click refunds.
         self.runner_state.action_income.clear();
+        self.runner_state.first_action_open = false;
         let paid_runner = seat == Runner
             && matches!(action,Action::Ability{uid,index} if runner::is_paid(self,uid,index));
         let paid_corp = seat == Corp
@@ -389,6 +412,12 @@ impl Game {
         {
             self.phase = Phase::Response;
         }
+        if self.phase == Phase::Action && !matches!(action, Action::Continue | Action::EndTurn) {
+            self.observed.begin_action();
+        }
+        if self.combined && self.phase == Phase::Action {
+            self.runner_state.damage_window = false;
+        }
         if seat == Corp && (self.combined || self.phase == Phase::Action) && !paid_corp {
             self.operation_window = false;
             self.record_corp_action(&action);
@@ -402,6 +431,7 @@ impl Game {
             Action::RaidPayout(payout) => self.choose_payout(payout)?,
             Action::Keep | Action::Mulligan => {
                 if action == Action::Mulligan {
+                    self.record_occurrence(crate::Occurrence::Mulligan(seat));
                     self.deal(seat)?;
                 }
                 if seat == Corp {
@@ -458,6 +488,7 @@ impl Game {
                 } else {
                     self.discard_step()?;
                     self.scored_reactions(Event::ScoredActionPhaseEnded, true)?;
+                    self.trigger_rezzed_roots(event)?;
                 }
             }
             Action::Discard(uid) => {
@@ -513,6 +544,12 @@ impl Game {
     }
     pub(crate) fn begin_turn(&mut self, seat: Side) -> Result<()> {
         self.serial += 1;
+        self.runner_state
+            .temporary_blanks
+            .retain(|(_, _, until, _)| *until >= self.serial);
+        self.runner_state
+            .muted
+            .retain(|&(_, turn)| turn >= self.serial);
         if seat == Corp {
             self.expire_lockdown()?;
         }
@@ -527,16 +564,18 @@ impl Game {
         self.runner_state.click_losses = 0;
         self.scored_points = 0;
         self.scored_this_turn = false;
+        self.scored_older_agenda = false;
+        self.runner_state.memory_loss = None;
         self.central_extra_access = 0;
         self.received_tag = false;
         self.acted = false;
         self.traced = false;
-        self.scoring_blocked = false;
         if seat == Corp {
-            self.locked_until_corp.clear();
+            self.score_locks.clear();
         } else {
-            self.locked_until_corp.retain(|lock| !lock.this_turn_only);
-            for lock in &mut self.locked_until_corp {
+            self.score_locks
+                .retain(|lock| lock.scope == crate::ScoreScope::ScoreAndRezUntilCorp);
+            for lock in &mut self.score_locks {
                 lock.declaration = None;
             }
         }
@@ -551,6 +590,7 @@ impl Game {
         self.runner_state.boost_granted = false;
         self.runner_state.drawn = 0;
         self.runner_state.runs_blocked = false;
+        self.runner_state.blocked_servers.clear();
         if seat == Runner {
             self.runner_state.expiring_installs.clear();
             self.runner_state.next_turn_hand_penalty = 0;
@@ -563,6 +603,7 @@ impl Game {
             history.clear();
         }
         self.operation_played = false;
+        self.play_rewards.clear();
         self.different_action = false;
         self.installed_hq = false;
         self.installed_roots.clear();
@@ -570,7 +611,7 @@ impl Game {
         self.removed_tag = false;
         self.agenda_op_credit = false;
         self.corp_income = false;
-        self.psi_played = false;
+        self.observed.new_turn();
         self.installed_ice = false;
         self.drew_corp = false;
         self.draw_batch = None;
@@ -603,16 +644,21 @@ impl Game {
         self.successful.clear();
         self.ran.clear();
         self.runner_state.damage_hits = 0;
+        self.runner_state.damage_points = 0;
+        self.runner_state.damage_window = false;
         self.runner_state.damage_attempts = 0;
+        self.runner_state.tag_attempts = 0;
         self.runner_state.ice_rezzed = false;
         self.runner_state.assignments.clear();
         self.runner_state.painted.clear();
         self.runner_state.primary_types.clear();
         self.runner_state.no_rez.clear();
         self.runner_state.no_access.clear();
+        self.runner_state.access_from_heap.clear();
         self.runner_state.rez_observers.clear();
         self.runner_state.gained_virus.clear();
         self.runner_state.event_played = false;
+        self.runner_state.played_run = None;
         self.runner_state.mark_success = false;
         self.runner_state.installed_virus = false;
         self.runner_state.mark_run_ended = false;
@@ -658,6 +704,7 @@ impl Game {
         }
         self.passed = false;
         self.side = self.active;
+        self.runner_state.damage_window = false;
         match self.phase {
             Phase::Start => {
                 self.after_action()?;
@@ -739,7 +786,7 @@ impl Game {
             return Ok(());
         }
         if side == Runner && runner::grip_limit(self) < 0 {
-            self.win(Corp, "flatline");
+            self.fatal_hand_size(runner::grip_limit(self));
             return Ok(());
         }
         if self.player(side).hand.len() > self.hand_limit(side) + self.selected.len() {
@@ -754,20 +801,25 @@ impl Game {
     /// after the last card has moved, including during a mid-run discard.
     pub(crate) fn discard_selected(&mut self, side: Side) -> Result<()> {
         let discarded = std::mem::take(&mut self.selected);
-        if !discarded.is_empty() {
-            self.start_rule(Rule::Discard);
-            self.record_occurrence(Occurrence::Discard {
-                side,
-                count: discarded.len(),
-            });
+        if !discarded.is_empty() && self.phase == Phase::End {
+            self.start_rule(Rule::Turn);
         }
         for &uid in &discarded {
             let mut p = self.take(uid)?;
+            self.record_occurrence(Occurrence::DiscardedFromHand(crate::Source::from(&p)));
             p.faceup = side == Runner;
             if !p.faceup {
                 self.rotate(&mut p);
             }
             self.discard_card(p);
+        }
+        // A card effect can force a discard during a run. Only the turn
+        // discard step reports an additional aggregate announcement.
+        if !discarded.is_empty() && self.phase == Phase::End {
+            self.record_occurrence(Occurrence::Discard {
+                side,
+                count: discarded.len(),
+            });
         }
         if side == Runner && !discarded.is_empty() {
             runner::install_from_discard(self, discarded)?;
@@ -784,7 +836,7 @@ impl Game {
         use trace7_cards::selection::Inspection::Name;
         match (self.prompt?.effect, action) {
             (Effect::Inspect(step @ Name(_)), Action::CorpChoice(Choice::Amount(i))) => {
-                crate::effects::inspect::types(self, step)
+                crate::effects::inspect::types(step)
                     .get(usize::try_from(*i).ok()?)
                     .map(|kind| kind.name().to_owned())
             }

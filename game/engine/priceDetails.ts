@@ -1,5 +1,3 @@
-import { nativePayments } from './native.ts'
-import { nativeQuote } from './nativePayments.ts'
 import { cards, printedFace, type Card } from '../catalog.ts'
 import type { ModifierPart } from '../types.ts'
 import type { Game, ModifierObserver, Piece } from './api.ts'
@@ -91,7 +89,6 @@ export function collectPrice(g: Game, disclosed: Piece | undefined, evaluate: (o
 // ordinary cost (CR 1.16.4–5). They are included among the positive parts.
 export function quotePrice(base: number, parts: PricePart[], minimum = 0): Price {
   if (!parts.length) return { base, paid: base, parts }
-  if (nativePayments) return nativeQuote(base, parts, minimum)
   const publicParts: PricePart[] = []
   let hidden = 0
   for (const part of parts) {

@@ -2,6 +2,98 @@ use crate::behavior::{Decision, when};
 use crate::shared::prelude::*;
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "bling",
+        &Definition {
+            modifiers: &[Modifier::Memory(1), Modifier::HeldAsHand],
+            triggers: &[
+                when(Event::ZeroCreditInstall, |_| {
+                    Decision::runner_confirm(
+                        crate::ability::Text::Source("Host the top stack card on {0}?"),
+                        |g| g.queue(&[Effect::Runner(RunnerEffect::HostStackFacedown(1))]),
+                    )
+                }),
+                on(Event::DiscardEnded, Effect::TrashHosted),
+            ],
+            reactions: &[Reaction::optional(Event::ZeroCreditInstall, |g| {
+                g.has_stack()
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "detente",
+        &Definition {
+            modifiers: &[Modifier::Memory(1)],
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "HQ capture",
+                crate::limits::Usage::SuccessfulServer("hq"),
+            )],
+            triggers: &[when(Event::FirstHqSuccess, |_| {
+                Decision::runner_confirm(
+                    crate::ability::Text::Source("Host a random HQ card faceup on {0}?"),
+                    |g| g.queue(&[Effect::HostRandomHq]),
+                )
+            })],
+            reactions: &[Reaction::optional(Event::FirstHqSuccess, |g| {
+                g.hq_size() > 0
+            })],
+            abilities: &[
+                action(Cost::Click(1), &[Effect::ReturnHeldHq(2)], |_| Offer {
+                    badge: Badge::Verb(Key("Return")),
+                    cost: Some(Number("Return {0} hosted cards to HQ", 2)),
+                    ..Offer::new(Key("Runner may access 1 random card from HQ"))
+                })
+                .requires(Requirement::HeldCards(2))
+                .usable_by(crate::ability::Activator::Either),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "madani",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Hosted install",
+                crate::limits::Usage::Source,
+            )],
+            abilities: &[
+                click(
+                    &[Effect::RunnerPile(
+                        crate::selection::RunnerPile::HostPrograms,
+                    )],
+                    |_| Offer {
+                        label: Label::Custom(Key("Spend 1 click to host programs from your grip")),
+                        cue: Some("host"),
+                        badge: Badge::Verb(Key("Host")),
+                        detail: Some(Key(
+                            "Choose any number from your grip. They stay uninstalled.",
+                        )),
+                        ..Offer::new(Key("Host programs faceup"))
+                    },
+                )
+                .requires(Requirement::GripProgram)
+                .mode("host", 0)
+                .identified(0),
+                action(
+                    Cost::Pay(0),
+                    &[Effect::Runner(RunnerEffect::OfferEquipmentInstall)],
+                    |_| Offer {
+                        cue: Some("install"),
+                        badge: Badge::Hidden,
+                        cost: Some(Key("install cost")),
+                        detail: Some(Key("Once per turn")),
+                        ..Offer::new(Key("Install a hosted card"))
+                    },
+                )
+                .requires(Requirement::ReadyHostedProgram)
+                .once()
+                .mode("install", 1)
+                .identified(1),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "gamedragon_pro",
         &Definition {
             board_target: Some(&crate::selection::BoardTarget {

@@ -3,6 +3,10 @@ use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_self_destruct",
+        &crate::historical::upgrade::self_destruct::<4>(),
+    ),
+    (
         "reboot_consolidation",
         &Definition {
             modifiers: &[

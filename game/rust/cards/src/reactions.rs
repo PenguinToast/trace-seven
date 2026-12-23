@@ -7,18 +7,21 @@ use trace7_catalog::Side;
 
 pub trait Facts {
     fn successful_last_turn(&self) -> bool;
+    fn ran_last_turn(&self) -> bool;
     fn faceup_points(&self) -> i16;
     fn successful_here_last_turn(&self) -> bool;
     fn hq_at_limit(&self) -> bool;
     fn may_score_installed(&self) -> bool;
     fn has_hq_or_facedown_archive(&self) -> bool;
     fn facedown_archive(&self) -> bool;
+    fn visible_transaction(&self) -> bool;
     fn runner_clicks(&self) -> u8;
     fn lost_click_in_run_last_turn(&self) -> bool;
     fn runner_credits(&self) -> i16;
     fn credits(&self) -> i16;
     fn viruses(&self) -> i16;
     fn local_viruses(&self) -> i16;
+    fn installed_viruses(&self) -> i16;
     fn virus_program(&self) -> bool;
     fn power(&self) -> i16;
     fn at_designated_server(&self) -> bool;
@@ -27,6 +30,8 @@ pub trait Facts {
     fn unused_memory(&self) -> i16;
     fn ice_passed(&self) -> usize;
     fn protecting_ice(&self) -> usize;
+    fn has_rezzed_protector(&self) -> bool;
+    fn can_restore_ice(&self) -> bool;
     fn installed_ice(&self) -> usize;
     fn ice_in_hq(&self) -> bool;
     fn expiring_install(&self) -> bool;
@@ -38,6 +43,7 @@ pub trait Facts {
     fn other_rezzed_ice(&self) -> bool;
     fn can_move_advancement(&self) -> bool;
     fn can_shift_advancement(&self) -> bool;
+    fn other_advanceable(&self) -> bool;
     fn unprotected_root(&self) -> bool;
     fn attacked_chosen_server(&self) -> bool;
     fn has_resource(&self) -> bool;
@@ -55,6 +61,7 @@ pub trait Facts {
     fn host_is_ice(&self) -> bool;
     fn host_rezzed(&self) -> bool;
     fn host_protects_attacked(&self) -> bool;
+    fn own_run(&self) -> bool;
     fn unused_in_run(&self) -> bool;
     fn encountering_subtype(&self, subtype: &str) -> bool;
     fn fully_broken_by_source(&self) -> bool;
@@ -73,9 +80,19 @@ pub trait Facts {
     fn observes(&self, change: Change) -> bool;
     fn corp_credits(&self) -> i16;
     fn advancement(&self) -> i16;
+    fn excess_counters(&self) -> Option<i16>;
     fn used(&self) -> bool;
+    fn pending_trace(&self) -> i16;
+    fn first_active_copy(&self) -> bool;
+    fn first_of_tag_or_net(&self) -> bool;
+    fn successful_hq(&self) -> bool;
+    fn own_turn(&self) -> bool;
     fn successful_this_turn(&self) -> bool;
     fn successful_run(&self) -> bool;
+    fn unsuccessful_run(&self) -> bool;
+    fn attacked_server(&self) -> Option<&str>;
+    fn during_run(&self) -> bool;
+    fn subject_rez_cost(&self) -> Option<i16>;
     fn ability_credits(&self) -> i16;
     fn resolved_subroutine(&self) -> bool;
     fn breached_target(&self) -> bool;
@@ -213,6 +230,15 @@ impl Reaction {
         self
     }
 
+    pub(crate) const fn excess_placement() -> Self {
+        Self::new(Event::Scored, |g| {
+            Some(Hint {
+                group: (g.excess_counters()? == 0).then_some(Group::Inert),
+                ..Hint::FIXED
+            })
+        })
+    }
+
     pub(crate) const fn fixed(event: Event) -> Self {
         Self::new(event, |_| Some(Hint::FIXED))
     }
@@ -240,4 +266,20 @@ impl Definition {
     pub fn reaction(&self, event: Event) -> Option<&Reaction> {
         self.reactions.iter().find(|rule| rule.event == event)
     }
+}
+
+/// An instruction may expand into separately orderable parts at the
+/// beginning of a turn. Freeze the expansion at trigger time, then quote
+/// each part against the current counters when an order is requested.
+#[derive(Debug)]
+pub struct Split {
+    pub when: fn(&dyn Facts) -> bool,
+    pub parts: &'static [Part],
+}
+
+#[derive(Debug)]
+pub struct Part {
+    pub event: Event,
+    pub key: &'static str,
+    pub label: fn(&dyn Facts) -> crate::ability::Text,
 }

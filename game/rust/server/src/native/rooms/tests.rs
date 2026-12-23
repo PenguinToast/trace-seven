@@ -184,26 +184,24 @@ fn supported_pairings_keep_both_registered_editions() {
 
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
-async fn missing_rules_block_selection_solo_and_both_ready_votes_without_leaking_a_card() {
+async fn malformed_counts_block_selection_solo_and_both_ready_votes_without_leaking_a_card() {
     crate::native::testdb::isolated(|mut db| async move {
         let tx = db.transaction().await.unwrap();
         let mut corp = deck::opponent(&json!("built"), Side::Corp).unwrap();
         let mut runner = deck::opponent(&json!("docklands"), Side::Runner).unwrap();
         corp["format"] = json!("open");
         runner["format"] = json!("open");
-        // Keep the fixture legal while the supported card pool expands.
-        // Each choice is in-faction and available in Open.
-        use trace7_live::manual::{cards, id};
-        let missing = ["boomerang", "baklan_bochkin", "jeitinho"]
-            .into_iter()
-            .find(|name| cards::definition(id(name).unwrap()).is_none())
-            .expect("the missing-rules fixture needs a print without rules");
-        runner["cards"][missing] = json!(1);
-        assert!(trace7_formats::valid(&serde_json::to_vec(&runner).unwrap()));
-        let reason = deck::clean(&runner, Side::Runner, None).unwrap_err();
-        assert!(reason.contains("unavailable"), "{reason}");
+        let accepted = deck::clean(&runner, Side::Runner, Some("open")).unwrap();
+        runner["cards"]["sure_gamble"] = json!(2.5);
+        let reason = "Choose a legal deck for this side and format.";
         let solo_request = json!({"side":"corp","deck":corp,"enemy":runner,"level":1});
-        assert!(solo(&tx, player("a", "A"), &solo_request).await.is_err());
+        assert_eq!(
+            solo(&tx, player("a", "A"), &solo_request)
+                .await
+                .err()
+                .as_deref(),
+            Some(reason)
+        );
         let mut room = Room::open(
             player("a", "A"),
             &json!({
@@ -212,16 +210,28 @@ async fn missing_rules_block_selection_solo_and_both_ready_votes_without_leaking
         )
         .unwrap();
         let mut earlier = player("b", "B");
-        earlier.deck = Some(runner);
+        earlier.deck = Some(accepted.clone());
         room.seats.insert(Side::Runner, earlier);
         room.seats.get_mut(&Side::Corp).unwrap().deck = Some(corp);
+        let selection = json!({"deck":runner});
+        assert_eq!(
+            room.change(&tx, player("b", "B"), "deck", &selection)
+                .await
+                .err()
+                .as_deref(),
+            Some(reason)
+        );
+        assert_eq!(room.seats[&Side::Runner].deck.as_ref(), Some(&accepted));
+
+        // Stored seats also cross the admission boundary at each ready vote.
+        room.seats.get_mut(&Side::Runner).unwrap().deck = Some(runner);
+        let mut room: Room = serde_json::from_value(json!(room)).unwrap();
         let vote = json!({"ready":true});
         assert_eq!(
             room.ready(&tx, Side::Runner, &vote).await.unwrap_err(),
             reason
         );
-        // The prior server accepted this list. Recheck it when the opponent
-        // votes, without exposing the private card or its identity.
+        // The opponent gets no information about the contents of the bad list.
         room.seats.get_mut(&Side::Runner).unwrap().ready = true;
         assert_eq!(
             room.ready(&tx, Side::Corp, &vote).await.unwrap_err(),

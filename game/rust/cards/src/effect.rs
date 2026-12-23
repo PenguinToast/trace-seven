@@ -17,6 +17,11 @@ pub enum Effect {
     ScoreInstalled,
     MarkUsed,
     SetTraceBase(i16),
+    Interrupt(crate::selection::Interrupt),
+    TagThenNet {
+        tags: u8,
+        net: u8,
+    },
     OfferRevealDraw {
         target: u32,
         price: i16,
@@ -26,6 +31,8 @@ pub enum Effect {
     Predict(crate::selection::Prediction),
     RandomGripToBottomIfAble(u8),
     SetFace(u8),
+    /// Change the active side in place, preserving the copy and counters.
+    FlipTo(trace7_catalog::PrintId),
     InstallReverse(trace7_catalog::PrintId),
     /// Change the physical card's visible print while preserving counters.
     TurnOver {
@@ -39,9 +46,14 @@ pub enum Effect {
     StackFromGrip(u8),
     DiscardExcessGrip,
     ReplaceBreach(crate::selection::Instead),
+    RunInstruction(crate::selection::RunInstruction),
     OrderRd {
         side: Side,
         count: u8,
+    },
+    SiftRd {
+        count: u8,
+        step: crate::selection::Sift,
     },
     OfferOrderRd(u8),
     TrashThenOrderStack(u16),
@@ -60,6 +72,13 @@ pub enum Effect {
     EncounterIce(u32),
     /// The first secret commitment stays sealed until the second bid.
     Psi(Option<i16>),
+    /// The bid remains sealed until the opposing player names its parity.
+    Wager(Option<i16>),
+    PayToStop {
+        cause: u32,
+        count: u16,
+    },
+    OfferResourceSearch(Option<crate::selection::ResourceSubtype>),
     LoseClicks(Side, u8),
     /// Resume the card's own handler by the event that triggered it.
     Resolve(Event),
@@ -76,6 +95,8 @@ pub enum Effect {
     Gain(i16),
     RepayIncome(i16),
     GainFor(Side, i16),
+    GainCombinedScore(Side),
+    BlockAdvancementNextTurn,
     DrawFor(Side, u8),
     TrashFromRd(u16),
     TrashRandomHq {
@@ -89,6 +110,13 @@ pub enum Effect {
     },
     NetPerGrip,
     DerezSelf,
+    RequireRez(u32),
+    HostRandomHq,
+    ReturnHeldHq(u8),
+    OptionalRandomHqAccess,
+    OfferDerezLock(u32),
+    RemoveFromRig,
+    DerezAndLock(u32),
     DerezTarget(u32),
     TrashChosen(u32),
     TrashExposedAsset(u32),
@@ -104,6 +132,7 @@ pub enum Effect {
     TrashProtectingIce(usize),
     PreventDamageUntilRunnerTurn,
     TrashBrokenIce(u32),
+    TrashInstalledIce(u32),
     StrengthenBreakers(i16),
     GainPerTag,
     GainClicks(u8),
@@ -117,6 +146,11 @@ pub enum Effect {
     DrawPerAccess,
     LoseClick,
     Load(i16),
+    Deposit(i16),
+    Interest {
+        minimum: i16,
+        amount: i16,
+    },
     CompanionUpkeep,
     Take(i16),
     TakeAll,
@@ -148,6 +182,8 @@ pub enum Effect {
     TrashSourceAsCost,
     DelayUntilTurnEnd,
     BadPublicity(u8),
+    PreventBadPublicity,
+    TraceForPrevention,
     RemoveBadPublicity(u8),
     RemoveTags(u8),
     /// A tag paid to enter cannot be prevented. A tag taken as an effect can be.
@@ -171,6 +207,12 @@ pub enum Effect {
     RedirectOutside(crate::ice::Outside),
     OfferJackOut {
         named: bool,
+    },
+    OfferExtraBreak(i16),
+    TrashForRun {
+        target: crate::Target,
+        minimum: u8,
+        per_access: u8,
     },
     OnceJackedOut,
     MoveAndTrashIce,
@@ -237,11 +279,14 @@ pub enum Effect {
         target: u32,
     },
     CollectHostedAgenda,
+    InstallRevealedTop(u32),
     OfferBottomStack,
+    TrashIfNoPower,
+    RevealAndOfferBottom,
     ChooseReplacement,
     OfferReplacement(crate::AlternativeBreach),
     OrderPerCopy,
-    PredictStack(i16),
+    InspectStackForTrash(u8),
     DrawThenBottom(u8),
     RevealPrograms(u8),
     ClickToBypass,
@@ -257,6 +302,7 @@ pub enum Effect {
     ReturnInstalled(u32),
     ShuffleDeck(Side),
     ShuffleHandAndDiscard,
+    RemoveFromTop(u8),
     AddVirus(u8),
     AddVirusToTarget {
         target: u32,
@@ -268,6 +314,7 @@ pub enum Effect {
     OptionalPower(i16),
     OptionalPurgeCredits,
     ClaimAndTrash,
+    ChooseFiringOrder,
     Runner(RunnerEffect),
     Corp(CorpEffect),
     EndForCreditsAndTrash {
@@ -303,6 +350,9 @@ pub enum Effect {
     },
     BottomBeforeSharedDraw(u16),
     ExtraCentralAccess(u8),
+    /// Use current totals at resolution, after any intervening triggers.
+    LoseAllCredits,
+    RemoveAllTags,
 }
 
 impl Effect {
@@ -413,6 +463,10 @@ pub enum CorpEffect {
     ChooseServer {
         focus: bool,
     },
+    ChooseRunToDeny,
+    DenyRunWithRez {
+        selected: Option<u32>,
+    },
     TrashApproachedIce,
     RedirectEncounter,
     RedirectArchives,
@@ -521,13 +575,21 @@ pub enum Response {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RunnerEffect {
+    RecycleTrashPerPower(u8),
+    ChallengeServer(u8),
+    HostIdentity(trace7_catalog::PrintId),
+    ReserveTop {
+        count: u8,
+        discount: i16,
+        keep: u8,
+    },
+    ReserveToProgram(i16),
+    ReturnReserved,
     TradeRig,
     BlockOuterIce,
     ReplenishRecurring,
     BoardTarget,
     ChooseBreachServer,
-    TrashGripAndEquipment,
-    LosePoolAndTags,
     RewardEmptyPool(i16),
     TrashIfEmpty,
     TrashIfTagged,
@@ -535,7 +597,11 @@ pub enum RunnerEffect {
     RunBoost(crate::selection::RunBoost),
     RemoveFromHeapForCredits(i16),
     DepletePower(u8),
+    DrawPerPower {
+        credit_change: i16,
+    },
     SpendPowerIfAny,
+    PayInstalledVirusPair,
     DrawForBadPublicity(u8),
     TrashInstalled,
     Boost(i16),
@@ -543,6 +609,13 @@ pub enum RunnerEffect {
     PlaceVirus(crate::selection::VirusGrant),
     CheckHost,
     DesignateServer,
+    RunAtZeroPower(Run),
+    RunAt {
+        target: crate::selection::Site,
+        spec: Run,
+    },
+    StoreRunCreditsFromPower,
+    ClearRunCredits,
     ChooseServerForIceTrash,
     OptionalRunTarget,
     RunSelected(crate::Run),
@@ -572,11 +645,24 @@ pub enum RunnerEffect {
     },
     RevealAndHostPrograms(u8),
     InstallHostedProgram,
+    OfferEquipmentInstall,
+    TakeHeld,
+    InstallOnSource,
+    ReturnFromSource,
+    TrashHostedPrograms,
+    OfferConnectionInstall,
     OfferHeldInstall(i16),
     AdvanceProject,
     RetrieveHeld,
     HostStackFacedown(u8),
     OfferHeapProgram,
+    SearchTemporaryProgram,
+    ReturnRunProgram,
+    #[serde(alias = "ReturnAtTurnEnd")]
+    ReturnProgramToStack,
+    OfferGripUntilRunEnd,
+    TrashTemporaryPrograms,
+    TrashUsedProgram,
     HostGripCopy,
     RestoreHeldCopies,
     ReplaceFromStack {
@@ -586,6 +672,7 @@ pub enum RunnerEffect {
     GainHalfPrice,
     ReinstallProgram,
     InstallTopOrTrash(i16),
+    RevealEquipment,
     FreeGripInstall(i16),
     StackInstalled(crate::selection::Program),
     SearchToGrip(crate::selection::Program),
@@ -594,6 +681,7 @@ pub enum RunnerEffect {
     InstallProgramFromHeap,
     InstallFromHeapFree,
     OfferHeapInstall,
+    OfferReinstall,
     MarkIce,
     LimitIceRezzes(u8),
     BuyPower,
@@ -623,6 +711,7 @@ pub enum RunnerEffect {
         draw: u8,
     },
     OptionalAccessCredits,
+    MillForDamage,
     GainForLink {
         minimum: i16,
         amount: i16,
@@ -639,7 +728,12 @@ pub enum RunnerEffect {
     RevealAccess,
     RequireTrash,
     BottomAccess,
+    BottomAfterRun {
+        power: u8,
+        draw_when_empty: u8,
+    },
     OfferJackOut,
+    ApproachBypass(bool),
     JackOut,
     DerezHostAt(u8),
 }

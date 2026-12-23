@@ -250,11 +250,11 @@ fn repeated_ice_rewards_honor_the_selected_order_across_search_and_charging() {
     let prompt = crate::view::view(&g, Runner, &g.actions());
     assert_eq!(prompt["effectChoices"]["limit"], 3);
     assert_eq!(
-        prompt["effectChoices"]["rows"][1]["warning"],
+        prompt["effectChoices"]["rows"][1]["warningMessage"]["key"],
         "Shuffle only"
     );
     assert_eq!(
-        prompt["effectChoices"]["rows"][2]["warning"],
+        prompt["effectChoices"]["rows"][2]["warningMessage"]["key"],
         "No card to charge"
     );
     assert_eq!(prompt["actions"][1]["terms"]["cue"], "install");
@@ -272,7 +272,11 @@ fn repeated_ice_rewards_honor_the_selected_order_across_search_and_charging() {
     g = restore(&g);
     let prompt = crate::view::view(&g, Runner, &g.actions());
     assert_eq!(prompt["effectChoices"]["rows"][0]["taken"], 1);
-    assert!(prompt["effectChoices"]["rows"][1].get("warning").is_none());
+    assert!(
+        prompt["effectChoices"]["rows"][1]
+            .get("warningMessage")
+            .is_none()
+    );
     assert_eq!(
         prompt["actions"][0]["mode"],
         "install-a-program-from-the-stack"

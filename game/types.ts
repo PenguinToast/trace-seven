@@ -1,5 +1,8 @@
 import type { Message } from './engine/messages.ts'
 export type Side = 'corp' | 'runner'
+export type RowId = string
+export const validOpaqueId = (v: unknown): v is string =>
+  typeof v === 'string' && /^[a-zA-Z0-9_-]{14,64}$/.test(v)
 // A draw ends the match without assigning either seat a win.
 export type Winner = Side | 'draw'
 export type MissionId =
@@ -93,7 +96,8 @@ export type Face = {
   advancement?: number
   // More advancement can improve this installed agenda. Corp shortcut hint only.
   overadvanceBenefit?: true
-  subs?: { label: string; labelMessage?: Message; broken: boolean; fired: boolean; granted?: true; subEffect?: SubEffect }[]
+  // Present on the actual rows of a live encounter, including granted rows.
+  subs?: { rowId?: RowId; label: string; labelMessage?: Message; broken: boolean; fired: boolean; granted?: true; subEffect?: SubEffect }[]
   selected?: boolean
   face?: number
   title?: string
@@ -134,8 +138,9 @@ export type Server = {
   /** Public upgrades trashed on access whose text lasts for the run. */
   persistentUpgrades?: string[]
 }
-// Indices always refer to the complete list on this ice, including broken rows.
-export type BreakPlan = { ice: string; subs: number[] }
+// Authored plans and price quotes index the full list, including broken rows.
+// Live commands bind those picks to the identities on that exact snapshot.
+export type BreakPlan<Row = number> = { ice: string; subs: Row[] }
 export type ArchivesPlan = { key: string; source?: string }[]
 export type ArchivesOffer = {
   safe: boolean
@@ -145,14 +150,14 @@ export type ArchivesOffer = {
 // Every unassigned account, in any order. A card source is its physical UID.
 export type FundingPlan = { source: string; amount: number }[]
 // Only one plan may accompany a move. IDs refer to physical cards.
-export type MovePlan = {
+export type MovePlan<Row = number> = {
   reverseGroups?: true
   orderKeys?: string[]
   pickKeys?: string[]
   trashInstalled?: string[]
   // A UID preselects one copy in the review. Only trashInstalled commits it.
   reviewPrograms?: true | string
-  breakPlan?: BreakPlan
+  breakPlan?: BreakPlan<Row>
   fundingPlan?: FundingPlan
   discards?: string[]
   passOnApproach?: true
@@ -489,7 +494,7 @@ export type TransferEvent = {
   revealed?: true
   // Only needed when another line intervened for this viewer.
   revealAt?: number
-  revealEvent?: number
+  revealEvent?: EventRef
 }
 // Neither bid is revealed until both players commit. Public funds are
 // quoted before payment, including any run credits and restrictions.
@@ -543,7 +548,7 @@ export type PlayEvent =
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string; effectMessage?: Message }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; action?: CardAction; grantedBy?: CardAction; zone?: string; clickCost?: number }
-  | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed'; owner?: number; ownerEvent?: number }
+  | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed'; owner?: number; ownerEvent?: EventRef }
   | { kind: 'forfeit'; side: Side; id: string; uid?: string; points?: number }
   | { kind: 'remove'; side: Side; id?: string; uid?: string; zone?: string; from?: string }
   // The now-public handle, source server and value on entry. Older
@@ -574,16 +579,20 @@ export type SeatEvent = EffectEvent | PlayEvent | DamageHit | DrawEvent | TrashE
 // One public invocation, shared across perspectives and independent of captions.
 export type CardAction = Readonly<{ kind: 'play' | 'ability' | 'subroutine'; key: string; id: string; uid: string }>
 export type PublicOutcome = (Exclude<PlayEvent, { kind: 'look' }> | SabotageEvent) & { action?: CardAction }
+// Stable within this audience's history. A positive viewer-local number
+// addresses a legacy counted stream only. Neither is a caption position.
+export type EventId = string
+export type EventRef = EventId | number
 export type CardCause =
-  | { kind: 'card'; id: string; uid?: string; face?: number; playAt?: number; playEvent?: number }
+  | { kind: 'card'; id: string; uid?: string; face?: number; playAt?: number; playEvent?: EventRef }
   | { kind: 'hidden' }
 export type EffectCause = CardCause
   | { kind: 'sources'; sources: CardCause[] }
   | { kind: 'rule'; rule: string }
-  | { kind: 'event'; event: number }
+  | { kind: 'event'; event: EventRef }
   // Caption projection and older recordings only.
   | { kind: 'entry'; at: number }
-export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number; action?: CardAction; cause?: EffectCause }>
+export type BoardEvent = Readonly<SeatEvent & { eventId?: EventId; at: number; offset?: number; action?: CardAction; cause?: EffectCause }>
 // Continuous effects are evaluated at decision boundaries. A change has
 // an explicit action link or the sources contributing to the new value.
 export type StatChange = { action?: CardAction; side: Side; uid?: string; cause: EffectCause } & (
@@ -608,7 +617,7 @@ export type BoardDetail =
 type LegacyBoardDetail =
   | { kind: 'boost' | 'resolve'; uid: string }
   | { kind: 'transfer'; side: Side; eventAt: number; offset: number }
-export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number; event?: number; action?: CardAction }>
+export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number; event?: EventRef; action?: CardAction }>
 
 export type ResourceChange = {
   action?: CardAction
@@ -618,7 +627,7 @@ export type ResourceChange = {
   // Gains already described by their caption. Earlier tapes also classified payments.
   activation?: 'boost' | 'break' | 'refund' | 'credit' | 'system'
   fundingAt?: number
-  fundingEvent?: number
+  fundingEvent?: EventRef
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags' | 'badPub'
   amount: number
@@ -665,7 +674,7 @@ export type CascadeRow = {
 }
 export type Cascade = {
   seq: number
-  event?: number
+  event?: EventRef
   action?: CardAction
   // Display anchor for the last instruction fired, in this viewer's transcript. A
   // pre-receipt save can resume in the middle of an instruction.
@@ -702,119 +711,34 @@ export type UnavailableAction = {
   reason: Message
 }
 
-export type View = {
-  /** Live explanations for this seat only. Never part of an offer or a recording. */
-  unavailable?: Record<string, UnavailableAction[]>
-  prohibitedRuns?: Record<string, Message>
-  choices?: PersistentChoice[]
-  // Only the deciding seat sees an answer given before its trigger.
-  earlyChoice?:
-    | { state: 'open'; id: string }
-    | { state: 'queued' | 'interrupted'; id: string; answer: Message; interruptedBy?: string; changed?: true }
-  // Only the Runner sees an intention while 6.9.4b is still open.
-  movementChoice?:
-    | { state: 'open' }
-    | { state: 'queued' | 'interrupted'; choice: 'continue' | 'jack-out'; id?: string }
-  // Signed changes from this decision, with seat-visible causes only.
-  receipts?: true
-  resources?: ResourceChange[]
-  boardReceipts?: BoardReceipt[]
-  statChanges?: StatChange[]
-  // Public printings and slots when the last Archives breach this turn
-  // turned them faceup. A later move never updates these old handles.
-  archivesRevealed?: { uid: string; id: string }[]
-  clickChanges?: ClickChange[]
-  advancements?: Advancement[]
-  cascades?: Cascade[]
+export type BoardView = {
   side: Side
-  mission?: MissionView
-  puzzleCount?: number
-  // Opponent only. Priority can return several times on one approach.
-  puzzleApproach?: number
-  heist?: import('./heist/rules.ts').HeistView
-  // Initial composition for the viewing seat. Never shuffled order or the other deck.
-  decklist?: Record<string, number>
+  corp: Player
+  runner: Player
+  rig: Face[]
+  servers: Server[]
+  choices?: PersistentChoice[]
+}
+
+export type TurnView = {
+  turn: number
+  active: Side
+  decision: Side
+  phase: string
+  window?: import('./engine/timing.ts').Stop
+  turnPasses?: Side[]
   // Successful centrals this turn, including a run without an access menu.
   centralRuns?: string[]
   /** Includes a successful remote even when no access decision followed. */
   successfulRun?: true
   /** On the Corp turn, whether the last Runner turn had a success. */
   lastSuccessfulRun?: true
-  turn: number
-  active: Side
-  decision: Side
-  phase: string
-  corp: Player
-  runner: Player
-  rig: Face[]
-  servers: Server[]
-  actions: Action[]
-  // Live authorization for an Archives plan. Ordinary order keys are unchanged.
-  archivesQuote?: string
-  // Acting seat only. Each copy keeps its own action key and board target.
-  interchangeable?: string[][]
-  // Only the waiting seat sees these. An empty list still permits a bluff.
-  responses?: Action[]
-  responding?: Side
-  // Live seat controls. A planned click is private until it is actually played.
-  nextActions?: Action[]
-  nextUnavailable?: View['unavailable']
-  nextAction?: Action
-  turnPasses?: Side[]
-  // Private, one-shot choices while the other seat decides. The selected
-  // key is live only and never appears in a shared replay.
-  prepare?: {
-    when: 'continue' | 'pass' | 'rez' | 'act' | 'resolve'
-    window: import('./engine/timing.ts').Stop
-    ice?: string
-    actions: Action[]
-  }
-  prepared?: string
-  log: string[]
-  logMessages?: import('./engine/logMessages.ts').StructuredLog[]
-  // Total captions. Event at/offset fields locate related transcript rows.
-  logCount?: number
-  // Last viewer-local event ordinal. The array is a contiguous suffix.
-  // Absent on recordings that only stored caption positions.
-  eventCount?: number
-  events?: BoardEvent[]
-  prompt?: string
-  promptMessage?: Message
-  reaction?: {
-    ordering?: boolean
-    source?: string
-    parent?: string
-    pending?: string[]
-    // The deciding seat alone sees its saved and scheduled order.
-    order?: { cards: string[]; previous: boolean; added: string[]; changed: string[]; missing: number }
-    queued?: { id: string; uid: string; subject?: string }[]
-  }
-  // Printed order for each action's splitMask.
-  splitEffects?: Message[]
-  // When choosing between the two groups, identifies A independently of menu order.
-  splitGroupA?: number
-  effectChoices?: {
-    step: number
-    limit?: number
-    rows: { mode: string; label: string; labelMessage?: Message; taken: number; warning?: string; warningMessage?: Message }[]
-  }
-  funding?: Funding
-  traceBid?: TraceBid
-  // During an interrupt, amount is the damage still pending. An unknown
-  // source stays anonymous under the same rule as the final damage receipt.
-  incomingDamage?: { type: DamageType; amount: number; prevented: number; source?: string }
-  psiBid?: PsiBid
-  pickGroup?: { minimum?: number; commit: string; commitMessage?: Message; distinct?: boolean; remainder?: string; remainderMessage?: Message }
-  pickHint?: string
-  pickHintMessage?: Message
-  /** Live title picker. The group suggests useful names, never limits eligibility. */
-  naming?: 'heap' | 'archives' | 'runner' | 'agenda'
-  // Private destinations for a sequence of picks. Completed steps name prints only.
-  pickSteps?: { zone: string; zoneMessage?: Message; task: string; taskMessage?: Message; id?: string }[]
-  pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
-  focus?: Face
-  accessing?: CardAccess
-  priorAccess?: Readonly<{ id: string; index: number; summary: string; summaryMessage?: Message }>
+  // Public printings and slots when the last Archives breach this turn
+  // turned them faceup. A later move never updates these old handles.
+  archivesRevealed?: { uid: string; id: string }[]
+}
+
+export type RunView = {
   // Public source while choosing a server and throughout the resulting run.
   runSource?: Readonly<{ uid: string; id: string }>
   run?: {
@@ -835,20 +759,137 @@ export type View = {
     // Off-run encounters and breaches have no path. Older frames omit it.
     traversal?: RunTraversal | null
   }
+  accessing?: CardAccess
+  priorAccess?: Readonly<{ id: string; index: number; summary: string; summaryMessage?: Message }>
+  prohibitedRuns?: Record<string, Message>
+  // Only the Runner sees an intention while 6.9.4b is still open.
+  movementChoice?:
+    | { state: 'open' }
+    | { state: 'queued' | 'interrupted'; choice: 'continue' | 'jack-out'; id?: string }
+  cascades?: Cascade[]
+}
+
+export type SeatTiming = {
   // Only the deciding seat sees which policy or legal play opened a run window.
   pause?: { reason: 'held' | 'always' | 'able' | 'board' | 'ability'; key?: string }
   holding?: boolean
   reviewPrograms?: boolean
-  programInstall?: import('./programInstall.ts').ProgramInstall
   manualFunding?: boolean
   manualWindows?: boolean
   stops?: import('./engine/timing.ts').Policies
-  window?: import('./engine/timing.ts').Stop
+}
+
+type UnavailableActions = Record<string, UnavailableAction[]>
+
+export type LiveControls = {
+  /** Live explanations for this seat only. Never part of an offer or a recording. */
+  unavailable?: UnavailableActions
+  // Live authorization for an Archives plan. Ordinary order keys are unchanged.
+  archivesQuote?: string
+  // Only the waiting seat sees these. An empty list still permits a bluff.
+  responses?: Action[]
+  responding?: Side
+  // Live seat controls. A planned click is private until it is actually played.
+  nextActions?: Action[]
+  nextUnavailable?: UnavailableActions
+  nextAction?: Action
+  // Private, one-shot choices while the other seat decides. The selected
+  // key is live only and never appears in a shared replay.
+  prepare?: {
+    when: 'continue' | 'pass' | 'rez' | 'act' | 'resolve'
+    window: import('./engine/timing.ts').Stop
+    ice?: string
+    actions: Action[]
+  }
+  prepared?: string
+  // Initial composition for the viewing seat. Never shuffled order or the other deck.
+  decklist?: Record<string, number>
+}
+
+export type DecisionView = {
+  actions: Action[]
+  // Acting seat only. Each copy keeps its own action key and board target.
+  interchangeable?: string[][]
+  prompt?: string
+  promptMessage?: Message
+  focus?: Face
+  reaction?: {
+    ordering?: boolean
+    source?: string
+    parent?: string
+    pending?: string[]
+    // The deciding seat alone sees its saved and scheduled order.
+    order?: { cards: string[]; previous: boolean; added: string[]; changed: string[]; missing: number }
+    queued?: { id: string; uid: string; subject?: string }[]
+  }
+  // Only the deciding seat sees an answer given before its trigger.
+  earlyChoice?:
+    | { state: 'open'; id: string }
+    | { state: 'queued' | 'interrupted'; id: string; answer: Message; interruptedBy?: string; changed?: true }
+  funding?: Funding
+  traceBid?: TraceBid
+  // During an interrupt, amount is the damage still pending. An unknown
+  // source stays anonymous under the same rule as the final damage receipt.
+  incomingDamage?: { type: DamageType; amount: number; prevented: number; source?: string }
+  psiBid?: PsiBid
+  programInstall?: import('./programInstall.ts').ProgramInstall
+}
+
+export type SelectionView = {
+  pickGroup?: { minimum?: number; commit: string; commitMessage?: Message; distinct?: boolean; remainder?: string; remainderMessage?: Message }
+  pickHint?: string
+  pickHintMessage?: Message
+  /** Live title picker. The group suggests useful names, never limits eligibility. */
+  naming?: 'heap' | 'archives' | 'runner' | 'agenda'
+  // Private destinations for a sequence of picks. Completed steps name prints only.
+  pickSteps?: { zone: string; zoneMessage?: Message; task: string; taskMessage?: Message; id?: string }[]
+  pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
+  // Printed order for each action's splitMask.
+  splitEffects?: Message[]
+  // When choosing between the two groups, identifies A independently of menu order.
+  splitGroupA?: number
+  effectChoices?: {
+    step: number
+    limit?: number
+    rows: { mode: string; label: string; labelMessage?: Message; taken: number; warning?: string; warningMessage?: Message }[]
+  }
+}
+
+export type ModeView = {
+  mission?: MissionView
+  puzzleCount?: number
+  // Opponent only. Priority can return several times on one approach.
+  puzzleApproach?: number
+  heist?: import('./heist/rules.ts').HeistView
+}
+
+export type ReceiptView = {
+  // Signed changes from this decision, with seat-visible causes only.
+  receipts?: true
+  resources?: ResourceChange[]
+  boardReceipts?: BoardReceipt[]
+  statChanges?: StatChange[]
+  clickChanges?: ClickChange[]
+  advancements?: Advancement[]
+}
+
+export type TranscriptView = {
+  log: string[]
+  logMessages?: import('./engine/logMessages.ts').StructuredLog[]
+  // Total captions. Event at/offset fields locate related transcript rows.
+  logCount?: number
+  // Last viewer-local event ordinal. The array is a contiguous suffix.
+  // Absent on recordings that only stored caption positions.
+  eventCount?: number
+  events?: BoardEvent[]
+}
+
+export type OutcomeView = {
   // Local ordinal of the decisive award. Older recordings may only have
   // the agenda and, briefly, a Deep Dive count.
   resultAction?: CardAction
   resultCause?: EffectCause
-  agendaWin?: { source: string; from?: string; previous: number; at?: number; event?: number; deepDive?: 1 | 2 }
+  agendaWin?: { source: string; from?: string; previous: number; at?: number; event?: EventRef; deepDive?: 1 | 2 }
   failedDraw?: number
   winner?: Winner
   winCondition?: import('./outcomes.ts').WinCondition
@@ -857,4 +898,20 @@ export type View = {
     | { kind: 'damage'; source?: string; amount: number; type: DamageType; grip: number; tags: number }
     | { kind: 'handSize'; limit: number }
 }
+
+// The browser and saved frames use one flat object. Each field belongs
+// to a single part of the projection.
+export type View =
+  & BoardView
+  & TurnView
+  & RunView
+  & SeatTiming
+  & LiveControls
+  & DecisionView
+  & SelectionView
+  & ModeView
+  & ReceiptView
+  & TranscriptView
+  & OutcomeView
+
 export type Frame = { corp: View; runner: View; omni?: View; spectator?: View; reversible: boolean }

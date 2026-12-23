@@ -76,7 +76,7 @@ async function reference(db, id, last, sideboard) {
 
 test('Heist entry, partial redraw, recovery, abandonment and fresh deal', { timeout: 45000 }, async t => {
   const data = await testDB(t)
-  const server = await localServer(t, { TRACE7_BACKEND: 'native', GAME_MULTI_ACTIVE: '', PATH: '/usr/bin:/bin' }, data)
+  const server = await localServer(t, { GAME_MULTI_ACTIVE: '', PATH: '/usr/bin:/bin' }, data)
   let player = await server.peer('pilot')
   const start = (heist = opening) => player.send('solo', { heist })
   for (const patch of [

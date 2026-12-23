@@ -4,6 +4,7 @@ use super::super::{Timing, board, bot, playback};
 mod author;
 mod bundle;
 mod locations;
+mod payment;
 use super::super::plan::{self, Choice as BoardChoice};
 use locations::{location, slot_of};
 mod controls;
@@ -127,6 +128,8 @@ enum Command {
     Pay {
         account: String,
         source: Option<Print>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        remaining: Option<Vec<payment::Share>>,
     },
     Credit {},
     Draw {},
@@ -248,13 +251,6 @@ fn approaching(v: &Value) -> Option<&Value> {
         .get(position)
 }
 
-fn payment_source(v: &Value) -> Option<&Value> {
-    v["funding"]["sources"]
-        .as_array()?
-        .iter()
-        .find(|s| s.get("assigned").is_none())
-}
-
 impl Command {
     fn matches(&self, v: &Value, a: &Value) -> bool {
         use Command::*;
@@ -307,18 +303,14 @@ impl Command {
                         _ => false,
                     }
             }
-            Pay { account, source } => {
+            Pay {
+                account, source, ..
+            } => {
                 a["kind"] == "choice"
                     && a["mode"].is_number()
-                    && payment_source(v).is_some_and(|s| {
-                        if s["kind"] != *account {
-                            return false;
-                        }
-                        match source {
-                            None => matches!(account.as_str(), "run" | "pool"),
-                            Some(p) => account == "card" && p.visible(v, &s["uid"]),
-                        }
-                    })
+                    && payment::unassigned(v)
+                        .next()
+                        .is_some_and(|s| payment::matches(v, s, account, source.as_ref()))
             }
             Credit {} => a["kind"] == "credit",
             Draw {} => a["kind"] == "draw",
@@ -362,8 +354,26 @@ impl Command {
                     && purpose.as_deref() == a["pickPurpose"].as_str()
                     && *answer == a["answer"].as_bool()
                     && match (amount, server, mode) {
-                        (Some(n), None, None) => a["mode"] == *n,
-                        (None, Some(site), None) => a["mode"] == *site || a["server"] == *site,
+                        // The portable format normalizes decimal option keys
+                        // to numbers (engine/playbackMove.ts, playedMove).
+                        (Some(n), None, None) => {
+                            a["mode"] == *n
+                                || a["mode"].as_str().is_some_and(|s| {
+                                    (1..=6).contains(&s.len())
+                                        && s.bytes().all(|b| b.is_ascii_digit())
+                                        && s.parse::<u16>() == Ok(*n)
+                                })
+                        }
+                        (None, Some(site), None) => {
+                            a["mode"] == *site || a["server"] == *site
+                                // The portable central access choice records the attacked
+                                // server, even when the actual breach was redirected.
+                                || (purpose.as_deref() == Some("access")
+                                    && a["mode"].is_null() && a["server"].is_null()
+                                    && a["card"].is_null() && a["id"].is_null()
+                                    && a["cardPick"] != true
+                                    && v["run"]["server"] == *site)
+                        }
                         (None, None, Some(id)) => a["mode"] == *id,
                         (None, None, None) => a["mode"].is_null() && a["subIndex"].is_null(),
                         _ => false,
@@ -419,6 +429,20 @@ impl Command {
                     }
             }
             Subroutine { ice, index, effect } => {
+                // Some effects fire a printed subroutine outside an encounter.
+                // The legal offer then belongs to the focused ice. A nested
+                // encounter can still have a different current ice.
+                if effect == "fire"
+                    && a["pickPurpose"] == "fireSub"
+                    && v["focus"]["id"]
+                        .as_str()
+                        .and_then(|s| trace7_live::manual::id(s).ok())
+                        .is_some_and(|id| id.card().kind == trace7_live::manual::Kind::Ice)
+                {
+                    return a["kind"] == "choice"
+                        && focused(ice)
+                        && a.get("subIndex").unwrap_or(&a["mode"]) == index;
+                }
                 let Some(live) = current_ice(v) else {
                     return false;
                 };
@@ -469,7 +493,18 @@ impl Command {
 
 impl Step {
     pub(super) fn resolve(&self, v: &Value) -> Option<usize> {
-        self.bundle.is_none().then(|| self.index(v)).flatten()
+        if self.bundle.is_some()
+            || matches!(
+                self.command,
+                Command::Pay {
+                    remaining: Some(_),
+                    ..
+                }
+            )
+        {
+            return None;
+        }
+        self.index(v)
     }
 
     fn index(&self, v: &Value) -> Option<usize> {
@@ -535,11 +570,12 @@ pub(super) fn verify(def: &Value, side: Side, line: usize) -> Result<()> {
 
 fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Result<Value> {
     let request = playback.unwrap_or(&Value::Null);
-    let mut game = ManualMatch::from_puzzle(def)?;
+    let mut game = ManualMatch::from_recorded_puzzle(def)?;
     let mut timing = Timing::puzzle(def)?;
     timing.configure(&mut game);
     timing.settle(&mut game)?;
     let mut plan = Plan::load(def)?;
+    let mut memory = trace7_ai::Memory::default();
     let mut lines = super::lines(def).enumerate();
     let selected = lines.clone().nth(line).ok_or(UNAVAILABLE)?;
     let defense = selected.1["defense"] == true && playback.is_none();
@@ -617,10 +653,7 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
                 Some(p) => p.choose(&game, &view, rev)?,
                 None => None,
             };
-            let i = match selected {
-                Some(i) => i,
-                None => bot::choose(&view, 2)?,
-            };
+            let i = bot::puzzle_decision(&game, &mut memory, selected)?;
             let label = if actor.is_corp() {
                 "Corp decision"
             } else {
@@ -633,10 +666,7 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
             )
         };
         timing.configure(&mut game);
-        let offer = &view["actions"][choice.index];
-        choice
-            .apply(&mut game, actor, offer)
-            .map_err(|_| UNAVAILABLE)?;
+        choice.apply(&mut game, actor).map_err(|_| UNAVAILABLE)?;
         timing.settle(&mut game)?;
         latest = frame(&game, side, rev, movement, label)?;
     }
@@ -655,6 +685,22 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redirected_breach_uses_the_run_server_and_never_selects_a_root_by_accident() {
+        let step = json!({"actor":"runner","kind":"choice","purpose":"access","server":"archives"});
+        let mut board = json!({"side":"runner","run":{"server":"archives"},"actions":[
+            {"kind":"choice","pickPurpose":"access","id":"flagship","card":"root","cardPick":true},
+            {"kind":"choice","pickPurpose":"access"},
+        ]});
+        let step = Step::deserialize(&step).unwrap();
+        assert_eq!(step.resolve(&board), Some(1));
+        board["run"]["server"] = "rd".into();
+        assert_eq!(step.resolve(&board), None);
+        board["run"]["server"] = "archives".into();
+        board["actions"].as_array_mut().unwrap().pop();
+        assert_eq!(step.resolve(&board), None);
+    }
 
     #[test]
     fn duplicate_choices_require_a_visible_position_on_the_acting_board() {
@@ -693,43 +739,24 @@ mod tests {
     #[test]
     fn completed_solutions_are_solver_only_and_cannot_advertise_an_invalid_line() {
         let mut invalid = Vec::new();
-        let mut cases = vec![
-            "express-delivery",
-            "double-exposure",
-            "incubation",
-            "side-channel",
-            "paid-in-full",
-            "critical-mass",
-            "cover-charge",
-            "change-of-address",
-            "paid-overtime",
-            "late-edition",
-            "third-from-the-top",
-            "stress-fracture",
-            "fresh-coat",
-            "seed-money",
-            "after-hours",
-            "scar-tissue",
-            "leapfrog",
-            "wet-paint",
-            "musical-chairs",
-            "match-point",
-            "dead-drop",
-            "perfect-pitch",
-            "branch-office",
-            "replacement-cost",
-        ];
         for book in [
             include_str!("../../../../../../puzzles/catalog.json"),
             include_str!("../../../../../../puzzles/expansion.json"),
         ] {
             for mut p in serde_json::from_str::<Vec<Value>>(book).unwrap() {
-                let Some(i) = cases.iter().position(|key| p["id"] == *key) else {
-                    continue;
-                };
-                let key = cases.remove(i);
+                let key = p["id"].as_str().unwrap();
                 let side = Side::deserialize(&p["side"]).unwrap();
                 let options = json!({"formatVersion":3,"perspective":"omni"});
+                // An alternate line can include a defense. A public tape
+                // substitutes a winning line in that case, so verify each
+                // script directly before testing the public demonstration.
+                for (line, script) in super::super::lines(&p).enumerate() {
+                    if (line > 0 || script["defense"] == true)
+                        && let Err(error) = super::verify(&p, side, line)
+                    {
+                        invalid.push(format!("{key} line {line} {error}"));
+                    }
+                }
                 let reply = match tape(&p, side, 0, &options) {
                     Ok(reply) => reply,
                     Err(e) => {
@@ -756,7 +783,6 @@ mod tests {
                 assert!(tape(&p, side, 0, &options).is_err());
             }
         }
-        assert!(cases.is_empty(), "missing fixtures {cases:?}");
         assert!(invalid.is_empty(), "failed solutions {invalid:?}");
     }
 }

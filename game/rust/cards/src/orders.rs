@@ -99,7 +99,17 @@ pub enum Batch {
     TrashRezzed {
         per: i16,
     },
+    TrashForTags,
+    OrderTop(u8),
+    OrderIce {
+        first: u32,
+    },
+    DerezForDiscount(i16),
+    RunnerTrashKind(Kind),
     DerezIceForCost(u8),
+    RevealTrashHq(u8),
+    ConcealForRecycle(u8),
+    RevealForAdvance(u8),
     ExchangeHand(u16),
     ExchangeArchives(u16),
     ShuffleRig(u16),
@@ -112,6 +122,9 @@ pub enum Batch {
     Advance {
         max: u8,
         each: i16,
+        #[serde(default)]
+        single_prompt: bool,
+        focus: bool,
     },
     RecycleArchives(u8),
     RecycleAgendas(u8),
@@ -123,14 +136,22 @@ pub enum Batch {
         max: u8,
     },
     RecoverFacedown(u16),
+    NominatePair,
+    RecoverFromArchives(u16),
+    ShuffleHand(u16),
 }
 
 impl Batch {
     pub fn verb(self) -> &'static str {
         match self {
-            Self::RevealAgendas { .. } | Self::RevealHq { .. } | Self::GrantFromHq { .. } => {
-                "Reveal"
-            }
+            Self::TrashForTags | Self::RunnerTrashKind(_) => "Trash",
+            Self::OrderTop(_) => "Top",
+            Self::OrderIce { .. } => "Apply order",
+            Self::DerezForDiscount(_) => "Derez",
+            Self::RevealForAdvance(_)
+            | Self::RevealAgendas { .. }
+            | Self::RevealHq { .. }
+            | Self::GrantFromHq { .. } => "Reveal",
             Self::ExchangeHand(_) | Self::ExchangeArchives(_) => "Swap",
             Self::ShuffleRig(_) => "Shuffle",
             Self::CycleHq(_)
@@ -139,6 +160,7 @@ impl Batch {
             | Self::TrashHq { .. }
             | Self::TrashRezzed { .. } => "Trash",
             Self::DiscardHq(_) => "Discard",
+            Self::RevealTrashHq(_) | Self::ConcealForRecycle(_) => "Trash",
             Self::TrashExceptProgram(_) | Self::TrashInstalledKind { .. } => "Trash",
             Self::DerezIceForCost(_) => "Derez",
             Self::Advance { .. } => "Advance",
@@ -146,11 +168,17 @@ impl Batch {
                 "Shuffle"
             }
             Self::RecoverFacedown(_) => "Add",
+            Self::RecoverFromArchives(_) => "Add to HQ",
+            Self::ShuffleHand(_) => "Shuffle",
+            Self::NominatePair => "Choose",
         }
     }
 
     pub fn purpose(self) -> &'static str {
         match self {
+            Self::TrashForTags => "trash",
+            Self::OrderIce { .. } => "order",
+            Self::RunnerTrashKind(_) | Self::DerezForDiscount(_) | Self::OrderTop(_) => "",
             Self::GrantFromHq { .. } | Self::RevealHq { .. } | Self::TrashHq { max: None, .. } => {
                 ""
             }
@@ -160,8 +188,15 @@ impl Batch {
             | Self::TrashHq { .. }
             | Self::TrashRezzed { .. }
             | Self::TrashInstalledKind { .. } => "trash",
-            Self::ExchangeHand(_) | Self::ExchangeArchives(_) | Self::ShuffleRig(_) => "",
+            Self::ExchangeHand(_)
+            | Self::ExchangeArchives(_)
+            | Self::ShuffleRig(_)
+            | Self::RecoverFromArchives(_)
+            | Self::ShuffleHand(_)
+            | Self::NominatePair => "",
             Self::DiscardHq(_) | Self::TrashExceptProgram(_) => "",
+            Self::RevealTrashHq(_) | Self::ConcealForRecycle(_) => "trash",
+            Self::RevealForAdvance(_) => "recycle",
             Self::DerezIceForCost(_) => "derez",
             Self::Advance { .. } => "advance",
             Self::RecycleForDraw(_) | Self::RecycleArchives(_) => "recycle",
@@ -300,19 +335,22 @@ pub enum InstallPrice {
 }
 
 impl InstallPrice {
-    pub fn fee(self, full: i16) -> i16 {
+    /// Additional costs survive a discount or waiver of the install cost.
+    /// Only effects ignoring all costs waive the server charge.
+    pub fn fee(self, full: i16, additional: i16) -> i16 {
         match self {
             Self::Standard => full,
-            Self::Discount(n) | Self::Split(n) => (full - n).max(0),
-            _ => 0,
+            Self::Discount(n) | Self::Split(n) => (full - n).max(additional),
+            Self::WaiveCredits => additional,
+            Self::Free | Self::FreeAfterSelection => 0,
         }
     }
 
-    pub fn quote(self, full: i16) -> i16 {
+    pub fn quote(self, full: i16, additional: i16) -> i16 {
         if self == Self::FreeAfterSelection {
             full
         } else {
-            self.fee(full)
+            self.fee(full, additional)
         }
     }
 }
@@ -326,6 +364,9 @@ pub struct Install {
     pub pick: Option<(&'static str, Text)>,
     pub note: Option<Text>,
     pub top_prompt: Option<&'static str>,
+    /// From the top of R&D, offer just eligible cards. There is no
+    /// separate instruction to look at the entire group first.
+    pub only_installable: bool,
     /// Offer the same source zone again after each successful selection.
     pub repeat: bool,
     /// No site prompt when the effect specifies a fresh remote.
@@ -360,6 +401,7 @@ impl Install {
         pick: None,
         note: None,
         top_prompt: None,
+        only_installable: false,
         new_remote: false,
         prompt: "Choose a card to install",
         filter: Filter::Any,
@@ -398,6 +440,7 @@ impl crate::Definition {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
+    RezzableSubtype(&'static str),
     Agenda,
     Any,
     ExceptUpgrade,
@@ -417,6 +460,7 @@ pub struct Installed {
 }
 
 pub enum Benefit {
+    MoveSourceHere,
     Attach,
     RezAndRemoveCopies,
     AdvanceAndLockUntilCorp(i16),
@@ -432,14 +476,21 @@ pub struct Reordered {
     pub protected: bool,
 }
 
-/// Public facts available when quoting a Corp amount. The menu and the
+/// Corp-only facts available when quoting an amount. The menu and the
 /// payment use the same quote, rebuilt when a choice is committed.
 #[derive(Clone, Copy)]
 pub struct Budget {
+    /// The selectable X is the printed price before play discounts.
+    pub event_adjustment: i16,
+    pub additional: i16,
+    pub cheapest_rezzed: Option<i16>,
+    pub unrezzed: bool,
     pub power: i16,
     /// The currently attacked location can have several contributing fees.
     pub run_fee: i16,
     pub run_fee_per_power: i16,
+    /// How many of the requested installations current credits can also rez.
+    pub planned_installs: i16,
     pub credits: i16,
     pub bad_pub: i16,
     pub tags: i16,
@@ -509,6 +560,34 @@ pub struct Quote {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Bonus {
+    GainClick,
+    LoseClick,
+    ShuffleGrip,
+}
+
+impl Bonus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::GainClick => "gain a click",
+            Self::LoseClick => "remove another click",
+            Self::ShuffleGrip => "shuffle another card away",
+        }
+    }
+
+    pub fn effect(self) -> Effect {
+        match self {
+            Self::GainClick => Effect::GainClicks(1),
+            Self::LoseClick => Effect::Corp(crate::CorpEffect::NextActions(-1)),
+            Self::ShuffleGrip => order(Orders::RevealToStack {
+                count: 1,
+                shuffle: true,
+            }),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Transfer {
     Deposit,
     Withdraw { trash: bool, reserve: bool },
@@ -526,11 +605,40 @@ impl Transfer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Orders {
+    OfferAtThreat {
+        minimum: i16,
+        credits: i16,
+        reward: Bonus,
+    },
+    RevealToStack {
+        count: u8,
+        shuffle: bool,
+    },
+    PlayNonterminal,
+    PlayTopOperations(u8),
+    TrashIceForSlot,
+    InstallFirstIce(Option<(crate::selection::Site, u16)>),
+    RezInstalledIce(u32),
+    ClearViruses,
+    PlayOrInstallAtThreat(i16),
+    TrashForScoredAdvancement(u32),
+    ReduceMemory(u8),
+    ChooseIceToOrder,
+    ChooseRigKind,
+    GainForInstalled(Kind, i16),
+    RezForDiscount(i16),
+    TrashStackPerPurged(u8),
+    RevealAccessInRd,
+    TrashIceForInstall,
+    InstallIfInArchives(u32),
+    PriceSearch,
+    PayToSearch(i16),
     TransferCredits(Transfer),
     ChooseReverse,
     InstallReverse(Option<trace7_catalog::PrintId>),
     Modes(modes::Progress),
     ShuffleOneFromHq,
+    ShuffleHandPick,
     DerezWithSource,
     Place(u8),
     PlaceOn {
@@ -576,6 +684,19 @@ pub enum Orders {
     RezAndIntercept,
     RedirectAndTaxExit,
     ReturnForExit,
+    MuteResource(i16),
+    TakeHostedProgram,
+    SwapOther,
+    SwapPartner(u32),
+    InheritDefense,
+    ShuffleGripOrEnd,
+    ForbidRunnerInstall,
+    StackNominated([u32; 2]),
+    DrawUpTo(u16),
+    OrderOrShuffle(u8),
+    OfferHqForResource,
+    ChooseTrashResource,
+    TrashIfInstalled,
     Intercept,
     DamageOrEnd(u8),
     AdvanceThenAccess {
@@ -658,7 +779,7 @@ pub enum Orders {
     },
     InstallSeveral {
         origin: Origin,
-        left: u8,
+        left: u16,
     },
     KeepHidden,
     AdvanceForTag {
@@ -666,6 +787,7 @@ pub enum Orders {
     },
     OfferRez,
     OfferScore(u32),
+    DerezOrPublicity(u8),
     DivideDiscount {
         total: i16,
         full: i16,
@@ -689,6 +811,8 @@ pub enum Counter {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Origin {
     Hand,
+    /// The previous successful install fixes the site for each later one.
+    HandTogether(Option<u32>),
     Top(u8),
     HandOrArchives,
     Score,
@@ -703,12 +827,13 @@ pub enum Origin {
 /// choose from the same pile. Every R&D search finishes with a shuffle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Search {
+    Sysops(u16),
+    AgendaOrOperation(i16),
     IceUnder {
         cost: i16,
         archives: bool,
     },
     Product,
-    Reclaim,
     /// For R&D, first is the physical copy already selected. Archives
     /// starts with a named print, so every physical copy remains optional.
     Copies {
@@ -743,7 +868,6 @@ impl Search {
         matches!(
             self,
             Self::IceUnder { archives: true, .. }
-                | Self::Reclaim
                 | Self::Copies { first: None, .. }
                 | Self::Archives
                 | Self::FromArchives
@@ -754,10 +878,11 @@ impl Search {
         )
     }
 
-    pub fn optional(self, pool_version: u8) -> bool {
+    pub fn optional(self) -> bool {
         matches!(
             self,
             Self::Agenda
+                | Self::AgendaOrOperation(_)
                 | Self::RevealAgenda
                 | Self::RevealIce
                 | Self::RecoverOperation
@@ -767,11 +892,11 @@ impl Search {
                     ..
                 }
                 | Self::Product
-                | Self::Reclaim
                 | Self::Copies { .. }
                 | Self::UpTo(_)
+                | Self::Sysops(_)
                 | Self::Many { optional: true, .. }
-        ) || (self == Self::Any && pool_version < 5)
+        )
     }
 }
 

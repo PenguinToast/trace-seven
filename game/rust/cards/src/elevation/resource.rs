@@ -4,6 +4,38 @@ const SIDE_HUSTLE_TARGET: i16 = 6;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "cacophony",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Power gain",
+                crate::limits::Usage::StealOrTrash,
+            )],
+            reactions: &[Reaction::optional(Event::RunnerActionPhaseEnded, |g| {
+                g.power() >= 2
+            })],
+            triggers: &[
+                on(
+                    Event::FirstInterference,
+                    Effect::Runner(RunnerEffect::Power(1)),
+                ),
+                crate::behavior::when(Event::RunnerActionPhaseEnded, |_| {
+                    crate::behavior::Decision::runner_confirm(
+                        Key("Spend 2 power counters to sabotage 3?"),
+                        |g| {
+                            g.queue(&[
+                                Effect::Runner(RunnerEffect::Power(-2)),
+                                Effect::Runner(RunnerEffect::Response(crate::Response::Sabotage(
+                                    3,
+                                ))),
+                            ])
+                        },
+                    )
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "knickknack_obrian",
         &Definition {
             rig_trade: Some(crate::selection::RigTrade {
@@ -29,6 +61,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::IceRezTax(1)],
             bypass: Some(crate::ice::Bypass {
+                decline: None,
                 subtypes: &[],
                 target: crate::ice::BypassTarget::CorpCreditsAtLeast(15),
                 once: false,

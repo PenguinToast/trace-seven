@@ -204,7 +204,7 @@ impl Game {
                         continue;
                     }
                     let p = self.piece(uid)?;
-                    let ability = definition(p.id)?.abilities.get(index)?;
+                    let ability = definition(p.id)?.ability(index)?;
                     match ability.pass_coverage? {
                         PassCoverage::Counters => (),
                         PassCoverage::StackInstall => installs = true,
@@ -296,7 +296,7 @@ impl Game {
                     installed: p.installed,
                     faceup: p.faceup,
                     advancement: p.advancement,
-                    blocked: p.cannot_score == Some(self.serial),
+                    blocked: self.cannot_score(p.uid),
                 });
                 if self.active == Corp
                     && usize::try_from(p.advancement).is_ok_and(|n| n >= self.runner.hand.len())
@@ -306,9 +306,7 @@ impl Game {
             }
         }
         if slots {
-            let pool =
-                trace7_catalog::Scope::solo(self.pool_version, &self.formats[0], &self.formats[1])
-                    .ok()?;
+            let pool = self.pool_scope().ok()?;
             price = self.corp.credits.clamp(0, pool.root_price());
             if self.corp.hand.len() >= 3 {
                 offers.push(Offer::PayHq);
@@ -327,7 +325,7 @@ impl Game {
                     offers.push(Offer::TrashInstalled);
                 }
                 offers.push(Offer::Score {
-                    blocked: self.scoring_blocked,
+                    blocked: self.scoring_blocked(),
                     tags: self.runner.tags,
                     core: self.runner.core,
                     bad_pub: self.bad_pub,

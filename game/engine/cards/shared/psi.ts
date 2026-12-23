@@ -1,5 +1,5 @@
 import { duringRun, type CardContext, type Flow } from '../../api.ts'
-import { psiAward, type PsiQuestion, type PsiRule } from '../../nativeCards.ts'
+import { psiAward, type PsiQuestion, type PsiRule } from '../../contests.ts'
 import { addCounters } from './counters.ts'
 
 // Execute a printed psi result on the actual source, including an ice

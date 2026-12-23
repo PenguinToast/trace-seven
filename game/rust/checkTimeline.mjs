@@ -6,7 +6,8 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { cards } from '../catalog.ts'
 import { playbackBoard } from '../engine/playback.ts'
-import { collectLog } from '../logEvents.ts'
+import { validMessageData } from '../engine/messages.ts'
+import { structured } from './rules/structured.mjs'
 import { compactReplayVersion, playbackVersion } from '../protocol.ts'
 import { localServer, optOutOfReplaySharing, session, testDB } from '../tests/server/testServer.ts'
 import { openReplay } from '../ui/table/replayFile.ts'
@@ -24,12 +25,36 @@ const sides = ['corp', 'runner']
 const other = side => side === 'corp' ? 'runner' : 'corp'
 const both = async read => Object.fromEntries(await Promise.all(sides.map(async side => [side, await read(side)])))
 
+const board = view => structured(playbackBoard(view))
+const snapshot = ({ view, ...state }) => ({ ...state, view: structured(view) })
+
+function recordingData({ views, decisions, ...tape }) {
+  assert.equal(tape.decisionMessages.length, views.length)
+  if (decisions) assert.equal(tape.decisionMessages.length, decisions.length)
+  assert(tape.decisionMessages.every(validMessageData))
+  return { ...tape, views: views.map(structured) }
+}
+
+// Reassemble each seat's rolling window by its own caption count. Equal
+// adjacent entries are distinct and a silent event consumes no caption.
+function transcript(views) {
+  const rows = []
+  for (const { logCount, logMessages } of views) {
+    const added = logCount - rows.length
+    assert(added >= 0 && added <= logMessages.length)
+    if (added) rows.push(...logMessages.slice(-added))
+  }
+  return structured({ logMessages: rows })
+}
+
 function checkPrivate(views, side) {
   for (const v of views) {
     assert.equal(v.side, side)
     assert(v[other(side)].hand.every(card => !card.id))
     assert(!v.corp.deckOrder && !v.runner.deckOrder)
     if (v.decision !== side) assert.deepEqual(v.actions, [])
+    assert(v.logMessages.every(line => validMessageData(line.message)))
+    if (v.log) assert.equal(v.log.length, v.logMessages.length)
   }
   const accesses = views.filter(v => v.phase === 'access')
   assert(accesses.length > 0)
@@ -42,7 +67,14 @@ function checkPrivate(views, side) {
       assert.equal(view.accessing, undefined)
     }
   }
-  assert.equal(collectLog(views).some(line => line.startsWith('Access ')), side === 'runner')
+  const disclosures = views.flatMap(view => (view.events ?? []).filter(e => e.kind === 'run' && e.access))
+  if (side === 'corp') assert.deepEqual(disclosures, [])
+  else for (const view of accesses) {
+    const disclosure = view.events.find(e => e.kind === 'run' && e.access?.id === view.focus.id)
+    assert(disclosure)
+    const index = disclosure.at - (view.logCount - view.logMessages.length) - 1
+    assert.equal(view.logMessages[index]?.kind, 'run')
+  }
 }
 
 async function recordings(peer, match, side, views) {
@@ -52,7 +84,7 @@ async function recordings(peer, match, side, views) {
   const original = await replay(side)
   const compressed = await replay(side, { formatVersion: compactReplayVersion, compression: 'gzip' })
   assert.equal(compressed.encoding, 'gzip')
-  assert.deepEqual((await openReplay(compressed)).tape, original)
+  assert.deepEqual(recordingData((await openReplay(compressed)).tape), recordingData(original))
   const current = await replay(side, { formatVersion: playbackVersion, compression: 'gzip' })
   assert.equal(current.encoding, 'gzip')
   const { tape } = await openReplay(current)
@@ -63,11 +95,10 @@ async function recordings(peer, match, side, views) {
     assert.equal(recording.views.length, views.length)
     for (const [i, recorded] of recording.views.entries()) {
       assert.deepEqual(recorded.actions, [])
-      assert.deepEqual(recorded.log, views[i].log)
-      assert.deepEqual(playbackBoard(recorded), playbackBoard(views[i]), side + ' board at position ' + i)
+      assert.deepEqual(board(recorded), board(views[i]), side + ' board at position ' + i)
     }
   }
-  return { original, tape }
+  return { original: recordingData(original), tape: recordingData(tape) }
 }
 
 async function openStarter(t) {
@@ -75,7 +106,7 @@ async function openStarter(t) {
   const { db } = isolated
   const schema = (await db.query('SELECT current_schema() AS name')).rows[0].name
   assert.match(schema, /^nr_test_[0-9a-f]{32}$/)
-  const server = await localServer(t, { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: isolated.url }, isolated)
+  const server = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: isolated.url }, isolated)
   const connect = () => both(side => server.peer(side === 'corp' ? 'north' : 'south'))
   const peers = await connect()
   await optOutOfReplaySharing(db, peers.corp, peers.runner)
@@ -110,9 +141,19 @@ test('seat-private native timelines survive restart, branch from the selected pa
     const archive = () => both(async side => {
       const peer = peers[side], views = seen.map(pair => pair[side].view)
       checkPrivate(views, side)
-      const log = await peer.send('log', stamp(last()[side]))
-      const decisions = await history(peer)
-      assert.deepEqual(log, collectLog(views))
+      const lines = await peer.send('log', { ...stamp(last()[side]), structured: true })
+      const log = structured({ logMessages: lines })
+      const decisions = (await history(peer)).map(({ label, event, ...point }) => {
+        assert(validMessageData(point.labelMessage))
+        if (event !== undefined) assert(point.eventMessage)
+        if (point.eventMessage) {
+          const [line] = structured({ logMessages: [point.eventMessage] }).logMessages
+          assert(validMessageData(line.message), JSON.stringify({ rev: point.rev, line }))
+          point.eventMessage = line
+        }
+        return point
+      })
+      assert.deepEqual(log, transcript(views))
       assert.deepEqual(decisions.map(d => d.rev), seen.slice(0, -1).map(pair => pair[side].step))
       const replays = last()[side].brief.winner && await recordings(peer, match, side, views)
       return { log, decisions, replays }
@@ -121,7 +162,8 @@ test('seat-private native timelines survive restart, branch from the selected pa
       const before = await archive()
       await server.restart()
       peers = await connect()
-      assert.deepEqual(await read(), last())
+      const resumed = await read()
+      for (const side of sides) assert.deepEqual(snapshot(resumed[side]), snapshot(last()[side]))
       assert.deepEqual(await archive(), before)
     }
 
@@ -143,7 +185,7 @@ test('seat-private native timelines survive restart, branch from the selected pa
     for (const side of sides) {
       assert.equal(rewound[side].step, fork[side].step)
       assert.equal(rewound[side].brief.branch, fork[side].brief.branch + 1)
-      assert.deepEqual(playbackBoard(rewound[side].view), playbackBoard(fork[side].view))
+      assert.deepEqual(board(rewound[side].view), board(fork[side].view))
     }
     await assert.rejects(peers.runner.send('log', stamp(abandoned.runner)), /rewound/)
     await assert.rejects(peers.runner.send('move', { ...stamp(rewound.runner), key: oldKey }))
@@ -221,7 +263,7 @@ test('a private turn pass and its cancellation survive a restart without changin
     await assert.rejects(move(peers.runner, 'forget-turn/corp'))
     await move(peers.corp, 'forget-turn/corp')
     await assert.rejects(move(peers.corp, 'forget-turn/corp'))
-    assert.deepEqual((await watch(peers.runner)).view, waiting.view)
+    assert.deepEqual(structured((await watch(peers.runner)).view), structured(waiting.view))
     await server.restart()
     peers = await connect()
     const cancelled = await watch(peers.corp)

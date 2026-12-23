@@ -6,6 +6,19 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "asmund_pudlat",
+        &Definition {
+            triggers: &[
+                on(
+                    Event::Installed,
+                    Effect::RunnerPile(crate::selection::RunnerPile::HostFromStack),
+                ),
+                on(Event::TurnStarted, Effect::Runner(RunnerEffect::TakeHeld)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "the_twinning",
         &Definition {
             ai: &[Hint::ExtraAccess],
@@ -159,6 +172,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Runner(RunnerEffect::IdentifyMark),
             )],
             bypass: Some(crate::ice::Bypass {
+                decline: Some(crate::ice::JointDecline::Quoted(|_| {
+                    crate::ability::Text::Key("Trash this resource to bypass the ice.")
+                })),
                 subtypes: &[],
                 target: crate::ice::BypassTarget::MarkedServer,
                 once: false,
@@ -174,21 +190,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 smart_stop: Some(|w| {
                     if w.mode == Some("remove-tag") {
-                        w.tags > 0
-                            && if w.server.is_some() {
-                                !w.passed_removal
-                            } else {
-                                w.name == "response"
-                                    || (w.name == "end-window" && w.active == Side::Runner)
-                            }
+                        w.remove_tag()
                     } else {
                         w.runner.emergency_credits(w.name, w.source, 3)
                     }
                 }),
-                on_pass: Some(|w| {
-                    (w.tags > 0 && w.server.is_some())
-                        .then_some(crate::eligibility::Pass::UntilNextTag)
-                }),
+                on_pass: Some(|w| w.pass_removal()),
                 ..Timing::DEFAULT
             },
             abilities: &[
@@ -198,7 +205,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     badge: Badge::Hidden,
                     ..Offer::gain(3)
                 })
-                .mode("gain", 0),
+                .mode("gain", 0)
+                .identified(0),
                 action(Cost::TrashAndPay(0), &[Effect::RemoveTags(1)], |_| Offer {
                     cue: Some("tag"),
                     cost: Some(Key("Trash this card")),
@@ -206,7 +214,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Number("Remove {0} tag", 1))
                 })
                 .requires(Requirement::Tagged)
-                .mode("remove-tag", 1),
+                .mode("remove-tag", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -287,7 +296,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Number("Draw {0} cards", 2))
                 })
                 .mode("draw", 0)
-                .keep_pass(PassCoverage::BeforeDraw),
+                .keep_pass(PassCoverage::BeforeDraw)
+                .identified(0),
                 action(
                     Cost::TrashAndPay(0),
                     &[Effect::Runner(RunnerEffect::Charge { optional: false })],
@@ -300,7 +310,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 )
                 .requires(Requirement::CanCharge)
                 .mode("charge", 1)
-                .keep_pass(PassCoverage::BeforeDraw),
+                .keep_pass(PassCoverage::BeforeDraw)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },

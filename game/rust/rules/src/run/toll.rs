@@ -27,7 +27,7 @@ fn advanced_price(g: &Game, rate: i16) -> i16 {
 
 /// A queued price is only a preview. Recalculate it when the triggering
 /// window closes in case another ability moved advancement counters.
-pub(crate) fn advanced_toll(g: &Game) -> Option<i16> {
+pub fn advanced_toll(g: &Game) -> Option<i16> {
     let r = g.run.as_ref()?;
     let offer = match r.phase {
         Window::ApproachServer => preview(g)?.1,
@@ -98,7 +98,7 @@ pub(super) fn runner_approach(g: &Game, ice: Uid) -> Option<Event> {
         .then_some(event)
 }
 
-pub(crate) fn ice_preview(g: &Game) -> Option<Uid> {
+pub fn ice_preview(g: &Game) -> Option<Uid> {
     let r = g.run.as_ref()?;
     if g.phase != Phase::Run
         || g.side != Side::Corp
@@ -220,7 +220,7 @@ pub(crate) fn next(g: &mut Game) -> Result<()> {
             g.side = Side::Runner;
             success(g)
         }
-        [trigger] => resolve(g, trigger.uid),
+        [trigger] => resolve(g, trigger.order()),
         _ => {
             current(g)?.open(Window::ApproachOrder);
             g.side = Side::Corp;
@@ -229,13 +229,14 @@ pub(crate) fn next(g: &mut Game) -> Result<()> {
     }
 }
 
-fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
+fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let pending = &mut current(g)?.pending;
     let i = pending
         .iter()
-        .position(|trigger| trigger.uid == uid)
+        .position(|trigger| trigger.order() == choice)
         .ok_or("Missing approach trigger")?;
     let trigger = pending.remove(i);
+    let uid = trigger.uid;
     if let RunEvent::Emit(event @ (Event::ServerReached | Event::FirstApproachHere)) = trigger.event
     {
         g.effects(Side::Corp, uid, &[Effect::ContinueApproach])?;
@@ -266,6 +267,13 @@ fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
     Ok(())
 }
 
+// If a Runner interrupts this effect the paid toll has still been used.
+// Resume with the next server reaction instead of asking for the cost again.
+fn stop(g: &mut Game, uid: Uid) -> Result<()> {
+    g.effects(Side::Corp, uid, &[Effect::ContinueApproach])?;
+    super::end_from_card(g, uid)
+}
+
 pub(super) fn offer(g: &mut Game, uid: Uid, instruction: ApproachOffer) -> Result<()> {
     if !instruction.available(g.corp.credits, g.corp.hand.len()) {
         return next(g);
@@ -275,7 +283,7 @@ pub(super) fn offer(g: &mut Game, uid: Uid, instruction: ApproachOffer) -> Resul
         ApproachOffer::AdvancedIce(rate) => {
             let price = advanced_price(g, rate);
             if price > available(g) {
-                return finish(g);
+                return stop(g, uid);
             }
             current(g)?.ask(
                 Window::ApproachCost,
@@ -304,10 +312,15 @@ pub(super) fn offer(g: &mut Game, uid: Uid, instruction: ApproachOffer) -> Resul
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Action::Encounter;
     match a {
-        Encounter(Choice::Order(uid)) => return resolve(g, uid),
+        Encounter(choice @ (Choice::Order(_) | Choice::OrderPart(..))) => {
+            return resolve(g, choice);
+        }
         Encounter(Choice::Pay(n)) => crate::pay::demand(g, n)?,
-        Encounter(Choice::Spend(n)) => g.spend(Side::Runner, n)?,
-        Encounter(Choice::EndRun) => return finish(g),
+        Encounter(Choice::Spend(n)) => g.spend_toll(n)?,
+        Encounter(Choice::EndRun) => {
+            let uid = active(g)?.focus.ok_or("Missing approach source")?;
+            return stop(g, uid);
+        }
         Action::Answer(false) => current(g)?.toll = None,
         Action::Answer(true) => {
             let r = current(g)?;
@@ -323,6 +336,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             if toll.selected.len() < usize::from(toll.cards) {
                 return Ok(());
             }
+            let source = r.focus.ok_or("Missing approach source")?;
             let batch = r.toll.take().ok_or("Missing payment")?;
             for uid in batch.selected {
                 let mut card = g.take(uid)?;
@@ -330,7 +344,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 card.faceup = false;
                 g.discard_card(card);
             }
-            return finish(g);
+            return stop(g, source);
         }
         _ => return Err("Invalid approach action"),
     }

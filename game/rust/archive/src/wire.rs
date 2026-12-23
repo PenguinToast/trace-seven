@@ -1,7 +1,7 @@
 //! Shared archive dictionary and limits. The v4 and v5 dictionary is frozen.
 //! Encode every new key as literal UTF-8 so existing readers can decode it.
 use crate::{Error, MAX_BYTES, Node, state::Data};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -31,24 +31,9 @@ pub(crate) static KEYS: LazyLock<[&str; 224]> = LazyLock::new(|| {
         .try_into()
         .expect("the v4/v5 key dictionary is frozen")
 });
-static INDICES: LazyLock<HashMap<&[u8], u64>> = LazyLock::new(|| {
-    KEYS.iter()
-        .enumerate()
-        .map(|(i, k)| (k.as_bytes(), i as u64))
-        .collect()
-});
 thread_local! {
     // Nodes retain shared keys without allocating a string on each row.
     pub(crate) static NAMES: Vec<Rc<str>> = KEYS.iter().copied().map(Rc::from).collect();
-}
-
-pub(crate) fn index(key: &[u8]) -> Option<u64> {
-    INDICES.get(key).copied()
-}
-
-/// Postcard uses one byte for a known field and 255 for a literal.
-pub fn key_index(key: &[u8]) -> Option<u8> {
-    u8::try_from(index(key)?).ok().filter(|&id| id != 255)
 }
 
 pub(crate) fn float(n: f64) -> Result<Node, Error> {
@@ -177,6 +162,6 @@ mod tests {
             crate::digest(&serde_json::to_vec(&KEYS[..]).unwrap()),
             "OTu7ww8ZVoOhwldDjrCsCk99hbB6P-0ZzaqUET0uoGU"
         );
-        assert_eq!(KEYS.len(), INDICES.len());
+        assert_eq!(KEYS.len(), KEYS.iter().collect::<HashSet<_>>().len());
     }
 }

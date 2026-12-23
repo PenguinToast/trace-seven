@@ -30,7 +30,7 @@ function position() {
 
 test('only a server-verified line can produce a public or link-only edition', async t => {
   const db = await testDB(t)
-  const { peer } = await localServer(t, { TRACE7_BACKEND: '', PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
+  const { peer } = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
   const author = await peer('author')
   const reader = await peer('reader')
   const multi = position()

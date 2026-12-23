@@ -47,7 +47,7 @@ impl Record {
             side,
             outcome: outcome(side, game.winner.map(Side::name)),
             opponent: rival(opponent, game.option("level")),
-            identity: game.deck(side)["identity"].as_str().map(str::to_owned),
+            identity: game.deck(side).identity.clone(),
             finish: game.win_condition.as_deref().and_then(finish),
             totals: game
                 .scorecard()
@@ -177,7 +177,8 @@ mod tests {
     fn only_regular_solo_counts_as_skirmish_before_and_after_raid_retention() {
         let mut data = json!({
             "id":"solo","seed":"private","title":"Solo","revision":1,"branch":0,"head":1,"at":1,
-            "seats":{"corp":{"owner":"AI"},"runner":{"owner":"owner","deck":{"identity":"id"}}},
+            "seats":{"corp":{"owner":"AI","name":"AI","account":false,"deck":{"format":"standard"}},
+            "runner":{"owner":"owner","name":"Runner","account":true,"deck":{"identity":"id","format":"standard"}}},
             "winner":"runner","score":{},"winCondition":"points",
             "scorecard":{"branch":0,"totals":{"runner":{"spent":3},"corp":{"spent":9}}}
         });

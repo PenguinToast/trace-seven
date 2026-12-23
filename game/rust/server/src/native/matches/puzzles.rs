@@ -36,8 +36,8 @@ pub(super) fn solution(m: &Match, side: Side, p: &Value) -> Result<Value> {
     if seed(m)? != m.seed || definition["side"] != side.name() || m.owner(side.other()) != "AI" {
         return Err(ARCHIVE.into());
     }
-    let line = if let Some(stored) = m.settings.get("puzzlePlan") {
-        Plan::deserialize(stored).map_err(|_| ARCHIVE)?.selected()
+    let line = if let Some(plan) = &m.puzzle_plan {
+        plan.selected()
     } else {
         m.option("puzzleLine").as_u64().unwrap_or(0) as usize
     };
@@ -47,12 +47,11 @@ pub(super) fn solution(m: &Match, side: Side, p: &Value) -> Result<Value> {
 impl Match {
     // Keep the chosen defense for the demonstration. No bot instructions
     // or mutable branch history are needed after the rewind deadline.
-    pub(super) fn compact_plan(&mut self) -> Result<()> {
-        if let Some(stored) = self.settings.remove("puzzlePlan") {
-            let line = Plan::deserialize(&stored).map_err(|_| ARCHIVE)?.selected();
+    pub(super) fn compact_plan(&mut self) {
+        if let Some(plan) = self.puzzle_plan.take() {
+            let line = plan.selected();
             self.settings.insert("puzzleLine".into(), json!(line));
         }
-        Ok(())
     }
 }
 
@@ -92,7 +91,7 @@ const UNAVAILABLE: &str = "This puzzle's opponent plan is unavailable.";
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Plan {
+pub(super) struct Plan {
     scripts: Vec<Script>,
     tie_break: usize,
     // At most one entry per published reply. Rewind drops only the
@@ -402,38 +401,32 @@ pub(super) fn init(m: &mut Match) -> Result<()> {
             getrandom::fill(&mut bytes).map_err(|_| UNAVAILABLE)?;
             plan.tie_break = u32::from_ne_bytes(bytes) as usize % plan.scripts.len();
         }
-        m.settings.insert("puzzlePlan".into(), json!(plan));
+        m.puzzle_plan = Some(plan);
     }
     Ok(())
 }
 
 impl Match {
     pub(super) fn puzzle_reply(&mut self, game: &ManualMatch) -> Result<Option<usize>> {
-        let Some(stored) = self.settings.get_mut("puzzlePlan") else {
+        let Some(plan) = &mut self.puzzle_plan else {
             return Ok(None);
         };
-        let g = game.trusted_game();
-        let mut plan = Plan::deserialize(&*stored).map_err(|_| ARCHIVE)?;
-        let prior = plan.history.len() + plan.visits.len();
         let revision = self.revision.checked_add(1).ok_or(ARCHIVE)?;
-        let choice = if plan.scripts.iter().any(|s| !s.decisions.is_empty()) {
-            plan.choose(game, &game.acting_view(g.side).ok_or(ARCHIVE)?, revision)?
+        if plan.scripts.iter().any(|s| !s.decisions.is_empty()) {
+            // Authored scripts can match a localized prompt key.
+            let view = game.acting_view(game.trusted_game().side).ok_or(ARCHIVE)?;
+            plan.choose(game, &view, revision)
         } else {
-            plan.reply(g, game.menu(g.side), revision)
-        };
-        if prior != plan.history.len() + plan.visits.len() {
-            *stored = json!(plan);
+            let g = game.trusted_game();
+            Ok(plan.reply(g, game.menu(g.side), revision))
         }
-        Ok(choice)
     }
     pub(super) fn puzzle_branch(&mut self, to: i32, restart: bool) -> Result<()> {
         if self.option("puzzle").is_null() {
             return Ok(());
         }
-        if let Some(stored) = self.settings.get_mut("puzzlePlan") {
-            let mut plan = Plan::deserialize(&*stored).map_err(|_| ARCHIVE)?;
+        if let Some(plan) = &mut self.puzzle_plan {
             plan.rewind(to, restart);
-            *stored = json!(plan);
         }
         if self
             .option("puzzleOpeningThrough")
@@ -469,7 +462,7 @@ impl Match {
             if d.by == side {
                 return Ok(current.parent);
             }
-            previous = self.position(tx, current.parent).await?.1;
+            previous = self.historical_point(tx, current.parent).await?;
             current = &previous;
         }
         Err("No puzzle decision to take back".into())

@@ -6,7 +6,7 @@ use trace7_cards::{
     selection::Prediction::{self, *},
 };
 
-pub(crate) const CLASSES: [Class; 3] = [Class::Sentry, Class::CodeGate, Class::Barrier];
+pub const CLASSES: [Class; 3] = [Class::Sentry, Class::CodeGate, Class::Barrier];
 const INVALID: &str = "Invalid prediction";
 
 fn candidates(g: &Game) -> impl Iterator<Item = Uid> + '_ {
@@ -78,8 +78,7 @@ pub(super) fn answer(g: &mut Game, source: Uid, rule: Prediction, a: Action) -> 
             if g.piece(uid).is_some_and(|p| g.can_expose(p)) {
                 // Only a successful expose can lead to an uninstall. Resolve
                 // any reactions before checking the current subtype.
-                g.effects(Runner, source, &[Effect::Predict(ReturnMatch(uid, class))])?;
-                g.expose(uid)?;
+                g.attempt_exposure(uid, runner::Exposure::Return(source, class))?;
             }
             Ok(())
         }

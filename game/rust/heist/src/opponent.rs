@@ -189,16 +189,22 @@ fn draw(domain: &str, seed: &str) -> usize {
     u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize
 }
 
-#[derive(Deserialize)]
 struct List {
     prep: PrintId,
     finale: PrintId,
     cards: BTreeMap<PrintId, u8>,
 }
-static LISTS: LazyLock<BTreeMap<Plan, List>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../heist/corpLists.json"))
-        .expect("invalid Heist deck list")
-});
+
+impl List {
+    fn new(prep: &str, finale: &str, cards: &[(&str, u8)]) -> Self {
+        Self {
+            prep: print(prep),
+            finale: print(finale),
+            cards: cards.iter().map(|&(name, n)| (print(name), n)).collect(),
+        }
+    }
+}
+include!(concat!(env!("OUT_DIR"), "/corpLists.rs"));
 
 #[derive(Serialize)]
 pub struct CorpDeck {
@@ -271,7 +277,7 @@ impl Opponent {
         let team = self.corp.team();
         let strategy = self.division.strategy();
         let Profile { plan, ice } = self.profile(seed);
-        let list = &LISTS[&plan];
+        let list = plan.list();
         let mut cards = list.cards.clone();
         if plan == Plan::Overwrite {
             cards.remove(&print("nico_campaign"));

@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { boardJumpMessage, gameTips, type TableTipId } from '../../gameTips.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
@@ -11,7 +12,7 @@ export function useGameTip(match: TableProps, controls: TableControls, keyboard:
   const { decisionId, v } = board
   const { claimTip, seenTips } = match
   const clear = controls.onMove && !board.chosen && !board.reading && !picker.picking && !board.discard
-  const turn = clear && v.phase === 'action' && !v.run && !v.prompt
+  const turn = clear && v.phase === 'action' && !v.run && !decisionPrompt(v)
   const offers: Record<TableTipId, boolean> = {
     'opponent-moves': clear && !!match.snap.opponentPaceOpening && !!controls.opponentPace?.shouldOffer,
     'program-install': tips.program,

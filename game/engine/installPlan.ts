@@ -1,5 +1,3 @@
-import { nativeActions } from './native.ts'
-import { nativeIceCosts, nativeProgramFunding, nativeReplacements } from './nativeActions.ts'
 import { installKey, installHostUid, type InstallLocation, type InstallServer } from './installLocation.ts'
 import { needPayment, sourcedReason } from './requirements.ts'
 import { programMemory } from './memory.ts'
@@ -144,7 +142,6 @@ export function canFundRootInstall(g: Game, p: Piece, fee: number, replacing: Pi
 // positional-cost curve. Only the final ice can remove an outer-ice tax.
 function iceCosts(fee: number, count: number, removable: number, free: boolean, tax: number,
   floor: number, available: number) {
-  if (nativeActions) return nativeIceCosts(fee, count, removable, free, tax, floor, available)
   const cheapest = Math.max(floor, fee - (free ? 0 : removable) - (removable === count ? tax : 0))
   let minimum = Math.max(0, fee - available)
   if (tax && minimum > count && minimum <= count + tax) minimum = count
@@ -221,10 +218,6 @@ function programFunds(g: Game, p: Piece, discount: number, available: number, re
   const credits = review?.credits ?? g.money(p.owner, 'install', p)
   const shortfall = printedInstallCost(g, p) + installModifiers(g, p) + installTax(g, p) - credits - discount
   const excluded = new Set(removed.map(q => q.uid))
-  if (nativeActions) {
-    const { funded, targets } = nativeProgramFunding(available, shortfall, rows, excluded, host?.uid, !!review)
-    return { funded, targets: targets.map(i => programs[i]) }
-  }
 
   const needed = rows.reduce((n, q) => n + q.credits, shortfall)
   function canFund(gone: Set<string>) {
@@ -440,7 +433,6 @@ export function planServerInstall(g: Game, current: Decision, a: Option, uids: s
 export function serverReplacements<T extends { uid: string }>(
   quote: NonNullable<Option['serverInstall']>, cards: T[], uids: string[],
 ) {
-  if (nativeActions) return nativeReplacements(cards, uids, quote.required ?? [], quote.minimum)
   if (uids.length < quote.minimum)
     throw new InvalidInstall('Trash at least ' + quote.minimum + ' ice to afford this install')
   const available = new Map(cards.map((p) => [p.uid, p]))

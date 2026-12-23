@@ -1,10 +1,13 @@
 //! Resolve all instructions from one source before the next simultaneous
 //! ability. The remaining sources stay below any nested payments or prompts.
+mod instruction;
+pub(crate) use instruction::Binding;
+pub use instruction::InstructionId;
 mod ordering;
 mod schedule;
 pub use schedule::{Schedule, TriggerPlan};
 
-use crate::{Effect, Event, Game, Piece, Result, Side, Side::Corp, Uid, effects::Task};
+use crate::{Action, Effect, Event, Game, Piece, Result, Side, Side::Corp, Uid, effects::Task};
 
 use serde::{Deserialize, Serialize};
 
@@ -14,12 +17,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct History {
     serial: u32,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    occurrences: bool,
     resolved: Vec<Source>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub(super) struct Source {
-    pub(super) uid: Uid,
+pub struct Source {
+    pub uid: Uid,
     id: crate::PrintId,
     installed: u32,
     handle: u64,
@@ -49,7 +54,7 @@ impl Source {
             review: g.order_quote(p, Event::TurnStarted).and_then(|q| q.review),
         }
     }
-    pub(super) fn changed(&self, g: &Game) -> bool {
+    pub fn changed(&self, g: &Game) -> bool {
         g.piece(self.uid)
             .is_none_or(|p| Self::capture(g, p) != *self)
     }
@@ -63,17 +68,56 @@ impl Game {
         }
     }
 
-    pub(super) fn previous_order(&self, side: Side) -> &[Source] {
+    /// Reuse normal choice validation, but learn an order only after the
+    /// player actually chooses a first source. A confirmed prefix still
+    /// records any automatic tail so it can be reviewed next turn.
+    pub(crate) fn advance_reaction(&mut self, action: crate::Action) -> Result<()> {
+        fn history(g: &mut Game, side: Side) -> &mut Option<Box<History>> {
+            match side {
+                Corp => &mut g.turn_order,
+                Side::Runner => &mut g.runner_turn_order,
+            }
+        }
+        let side = self.side;
+        if self.history(side).is_some_and(|h| h.serial == self.serial) {
+            return self.advance(action);
+        }
+        let previous = history(self, side).take();
+        let result = self.advance(action);
+        *history(self, side) = previous;
+        result
+    }
+
+    pub fn previous_order(&self, side: Side) -> &[Source] {
         self.history(side)
             .filter(|h| h.serial != self.serial)
             .map_or(&[], |h| &h.resolved)
+    }
+
+    /// Orders remembered across turns are keyed by physical copy. When a
+    /// copy repeats in the matched list, suspend learning for the whole
+    /// window, including its automatic tail. Preserve the last usable order.
+    pub(crate) fn separate_turn_triggers(&mut self, side: Side) {
+        let history = match side {
+            Corp => &mut self.turn_order,
+            Side::Runner => &mut self.runner_turn_order,
+        };
+        let history = history.get_or_insert_with(|| {
+            Box::new(History {
+                serial: 0,
+                occurrences: false,
+                resolved: Vec::new(),
+            })
+        });
+        history.serial = self.serial;
+        history.occurrences = true;
     }
 
     /// Learn from the first explicit choice through the automatic tail.
     /// A wholly automatic window leaves the prior preference intact.
     pub(super) fn note_turn_trigger(&mut self, side: Side, uid: Uid, selected: bool) -> Result<()> {
         let fresh = self.history(side).is_none_or(|h| h.serial != self.serial);
-        if fresh && !selected {
+        if (fresh && !selected) || self.history(side).is_some_and(|h| !fresh && h.occurrences) {
             return Ok(());
         }
         let p = match side {
@@ -89,6 +133,7 @@ impl Game {
         if fresh {
             *history = Some(Box::new(History {
                 serial: self.serial,
+                occurrences: false,
                 resolved: vec![offer],
             }));
         } else if let Some(h) = history {
@@ -119,16 +164,61 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn trigger_attacked_roots(&mut self, event: Event) -> Result<()> {
-        let sources = self
-            .run
+    /// The passed ice and the server's upgrades share a single timing point.
+    /// An upgrade can start a nested encounter. Bind the outer ice now but
+    /// recheck the remaining reactions after that encounter resolves.
+    pub(crate) fn pass_ice_reactions(&mut self, ice: Uid) -> Result<()> {
+        use Event::{PassedHere, PassedIce, PassedIceHere};
+        let Some((server, passed)) = self
+            .servers
+            .iter()
+            .find_map(|s| s.ice.iter().find(|p| p.uid == ice).map(|p| (s, p)))
+        else {
+            return Ok(());
+        };
+        let mut remaining = Vec::new();
+        let mut include = |card: &Piece, event| {
+            if self.matches_subject(card, event, Some(ice)) {
+                remaining.push(CorpInstruction {
+                    source: card.uid,
+                    event,
+                    binding: Binding::default(),
+                    target: None,
+                });
+            }
+        };
+        if passed.rezzed {
+            include(passed, PassedIce);
+        }
+        for p in server.root.iter().filter(|p| p.rezzed) {
+            if passed.rezzed {
+                include(p, PassedHere);
+            }
+            include(p, PassedIceHere);
+        }
+        match remaining.as_slice() {
+            [] => (),
+            [t] => return self.trigger_on(t.source, t.event, Some(ice)),
+            _ => self.queue.push(Task::Triggers {
+                event: PassedIce,
+                subject: Some(ice),
+                remaining,
+            }),
+        }
+        Ok(())
+    }
+
+    pub(crate) fn attacked_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
+        self.run
             .as_ref()
             .and_then(|r| self.server(&r.server))
             .into_iter()
             .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed && self.matches_trigger(p, event))
-            .map(|p| p.uid)
-            .collect();
+            .filter(move |p| p.rezzed && self.matches_trigger(p, event))
+    }
+
+    pub(crate) fn trigger_attacked_roots(&mut self, event: Event) -> Result<()> {
+        let sources = self.attacked_root_observers(event).map(|p| p.uid).collect();
         self.order_triggers(event, sources, Vec::new())
     }
 
@@ -156,9 +246,7 @@ impl Game {
             self.queue.push(Task::Triggers {
                 event,
                 subject: None,
-                sources,
-                offered: None,
-                observers: Vec::new(),
+                remaining: occurrences(sources, event, &[]),
             });
             return Ok(());
         }
@@ -266,16 +354,14 @@ impl Game {
         }
         match &sources[..] {
             [] => (),
-            [source] => self.trigger(
+            [source] if observers.len() <= 1 => self.trigger(
                 *source,
                 matched(CorpCardTrashedByRunner, *source, &observers),
             )?,
             _ => self.queue.push(Task::Triggers {
                 event: CorpCardTrashedByRunner,
                 subject: None,
-                sources,
-                offered: None,
-                observers,
+                remaining: occurrences(sources, CorpCardTrashedByRunner, &observers),
             }),
         }
         Ok(())
@@ -296,14 +382,23 @@ impl Game {
                     .filter(|p| p.rezzed || installed_start(p)),
             )
             .chain(self.corp_scored_observers())
+            .chain(self.copied_agenda())
             .chain(self.archive_observers(Event::TurnStarted))
             .chain(self.hand_observers(Event::TurnStarted))
             .filter(|p| self.matches_trigger(p, Event::TurnStarted))
     }
 
     pub(super) fn corp_start_triggers(&mut self) -> Result<()> {
-        let sources = self.corp_start_sources().map(|p| p.uid).collect();
-        self.order_triggers(Event::TurnStarted, sources, Vec::new())
+        let mut sources = Vec::new();
+        let mut events = Vec::new();
+        for p in self.corp_start_sources() {
+            sources.push(p.uid);
+            events.extend(self.split_start(p).iter().map(|part| (p.uid, part.event)));
+        }
+        if !events.is_empty() {
+            self.separate_turn_triggers(Corp);
+        }
+        self.order_triggers(Event::TurnStarted, sources, events)
     }
 
     fn corp_scored_observers(&self) -> impl Iterator<Item = &Piece> {
@@ -311,7 +406,7 @@ impl Game {
             self.runner
                 .scored
                 .iter()
-                .filter(|p| p.score_active(Side::Runner, self.pool_version)),
+                .filter(|p| p.score_active(Side::Runner)),
         )
     }
 
@@ -333,9 +428,7 @@ impl Game {
             self.queue.push(Task::Triggers {
                 event,
                 subject: None,
-                sources,
-                offered: None,
-                observers: Vec::new(),
+                remaining: occurrences(sources, event, &[]),
             });
         }
     }
@@ -361,8 +454,7 @@ impl Game {
                 || (crate::definition(p.id).is_some_and(|d| d.archives_event == Some(event))
                     && self.corp.discard.iter().any(|q| q.uid == uid))
                 || self.corp.scored.iter().any(|agenda| agenda.uid == uid)
-                || (p.score_active(Side::Runner, self.pool_version)
-                    && self.runner.scored.iter().any(|a| a.uid == uid))
+                || (p.score_active(Side::Runner) && self.runner.scored.iter().any(|a| a.uid == uid))
         })
     }
 
@@ -380,122 +472,101 @@ impl Game {
         &mut self,
         event: Event,
         subject: Option<Uid>,
-        mut sources: Vec<Uid>,
+        sources: Vec<Uid>,
         observers: Vec<(Uid, Event)>,
     ) -> Result<()> {
+        self.resume_triggers(event, subject, occurrences(sources, event, &observers))
+    }
+
+    pub(super) fn resume_triggers(
+        &mut self,
+        event: Event,
+        subject: Option<Uid>,
+        mut remaining: Vec<CorpInstruction>,
+    ) -> Result<()> {
         if event != Event::CorpCardTrashedByRunner {
-            // A delayed subroutine is independent of whether its ice is
-            // still rezzed. Other sources must remain active to take part.
-            sources.retain(|uid| {
+            remaining.retain(|t| {
                 matches!(
-                    matched(event, *uid, &observers),
+                    t.event,
                     Event::DelayedSuccess | Event::NextEncounterUnbroken
-                ) || self
-                    .active_source(*uid, matched(event, *uid, &observers))
-                    .is_some()
+                ) || self.active_source(t.source, t.event).is_some()
             });
         }
-        if sources.is_empty() {
+        let Some(first) = remaining.first().map(|t| t.source) else {
             return Ok(());
-        }
-        // Preserve the original matched order. A sibling can add a target
-        // (e.g. Longevity Serum trashes a card for Precision Design).
-        let manual = self.manual_windows[Corp as usize];
-        let available = |&uid: &Uid| self.trigger_available(uid, matched(event, uid, &observers));
-        let offered = if manual || sources.len() == 1 || sources.iter().all(available) {
-            None
-        } else {
-            Some(
-                sources
-                    .iter()
-                    .copied()
-                    .filter(available)
-                    .collect::<Box<[_]>>(),
-            )
         };
-        let ready = offered.as_deref().unwrap_or(&sources);
-        let selected = self
-            .scheduled(Corp, ready.iter().copied())
-            .or_else(|| match ready {
-                [] => Some(sources[0]),
-                [uid] => Some(*uid),
-                _ if manual => None,
-                _ => self
-                    .automatic_first(
-                        ready
-                            .iter()
-                            .map(|&uid| self.order_hint(uid, matched(event, uid, &observers))),
-                    )
-                    .map(|index| ready[index]),
-            });
-        if let Some(first) = selected {
-            let effect = matched(event, first, &observers);
-            if sources.len() > 1 {
-                sources.remove(
-                    sources
-                        .iter()
-                        .position(|&uid| uid == first)
-                        .ok_or("Unknown ability source")?,
-                );
+        self.bind_instructions(&mut remaining, |t| t.source, |t| &mut t.binding)?;
+        let selected = self.scheduled(Corp, remaining.iter().map(|t| t.binding.id));
+        let index = selected
+            .and_then(|id| remaining.iter().position(|t| t.binding.id == id))
+            .or_else(|| (remaining.len() == 1).then_some(0));
+        if let Some(i) = index {
+            let t = remaining.remove(i);
+            if !remaining.is_empty() {
                 self.queue.push(Task::Triggers {
                     event,
                     subject,
-                    sources,
-                    offered: None,
-                    observers,
+                    remaining,
                 });
             }
             if event == Event::TurnStarted {
-                self.note_turn_trigger(Corp, first, false)?;
+                self.note_turn_trigger(Corp, t.source, false)?;
             }
-            return self.trigger_on(first, effect, subject);
+            return t.resolve(self, subject);
         }
-        let first = ready[0];
         self.queue.push(Task::Triggers {
             event,
             subject,
-            offered,
-            sources,
-            observers,
+            remaining,
         });
         self.ask(Corp, Corp, first, Effect::Order(event))
     }
 
-    pub(crate) fn trigger_order(&self) -> &[Uid] {
+    pub(crate) fn corp_instructions(&self) -> &[CorpInstruction] {
         match (self.prompt, self.queue.last()) {
             (
                 Some(prompt),
                 Some(Task::Triggers {
-                    event,
-                    sources,
-                    offered,
-                    ..
+                    event, remaining, ..
                 }),
             ) if self.side == Corp
                 && prompt.owner == Corp
                 && prompt.effect == Effect::Order(*event)
-                && offered.as_deref().unwrap_or(sources).first() == Some(&prompt.source) =>
+                && remaining.iter().any(|t| t.source == prompt.source) =>
             {
-                offered.as_deref().unwrap_or(sources)
+                remaining
             }
             _ => &[],
         }
     }
 
-    pub(crate) fn ordered_event(&self, event: Event, uid: Uid) -> Event {
-        match self.queue.last() {
-            Some(Task::Triggers { observers, .. }) => matched(event, uid, observers),
-            _ => event,
-        }
+    pub fn trigger_order(&self) -> Vec<Uid> {
+        self.corp_instructions().iter().map(|t| t.source).collect()
     }
 
-    pub(super) fn select_trigger(&mut self, event: Event, uid: Uid) -> Result<()> {
+    pub fn order_occurrences(&self) -> impl Iterator<Item = (Uid, Event)> + '_ {
+        self.corp_instructions().iter().map(|t| (t.source, t.event))
+    }
+
+    pub(super) fn order_options(&self, out: &mut Vec<Action>) {
+        out.extend(self.corp_instructions().iter().map(CorpInstruction::action));
+    }
+
+    pub(crate) fn ordered_instruction(&self, action: &Action) -> Option<&CorpInstruction> {
+        self.corp_instructions()
+            .iter()
+            .find(|t| t.action() == *action)
+    }
+
+    pub fn ordered_event(&self, action: &Action) -> Option<Event> {
+        self.ordered_instruction(action).map(|t| t.event)
+    }
+
+    pub(super) fn select_trigger(&mut self, event: Event, action: Action) -> Result<()> {
         let Some(Task::Triggers {
             event: pending,
             subject,
-            sources,
-            observers,
-            offered,
+            remaining,
         }) = self.queue.last_mut()
         else {
             return Err("No pending abilities");
@@ -503,22 +574,79 @@ impl Game {
         if *pending != event {
             return Err("Unexpected trigger event");
         }
-        if offered.as_deref().is_some_and(|ids| !ids.contains(&uid)) {
-            return Err("Unavailable ability source");
-        }
-        *offered = None;
-        let index = sources
+        let i = remaining
             .iter()
-            .position(|id| *id == uid)
-            .ok_or("Unknown ability source")?;
-        sources.remove(index);
-        let effect = matched(event, uid, observers);
+            .position(|t| t.action() == action)
+            .ok_or("Unknown trigger instruction")?;
+        let t = remaining.remove(i);
         let subject = *subject;
+        self.queue.resume_pending();
         if event == Event::TurnStarted {
-            self.note_turn_trigger(Corp, uid, true)?;
+            self.note_turn_trigger(Corp, t.source, true)?;
         }
-        self.trigger_on(uid, effect, subject)
+        t.resolve(self, subject)
     }
+}
+
+/// Most windows have one shared subject. A batch that moves several cards
+/// earns a separate instruction from each movement, even for equal prints.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct TriggerTarget {
+    pub(crate) uid: Uid,
+    pub(crate) movement: Option<crate::EventRef>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct CorpInstruction {
+    pub(crate) source: Uid,
+    pub(crate) event: Event,
+    pub(crate) binding: Binding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) target: Option<TriggerTarget>,
+}
+
+impl CorpInstruction {
+    fn resolve(self, g: &mut Game, subject: Option<Uid>) -> Result<()> {
+        match self.target {
+            Some(t) => g.during_event(t.movement, |g| {
+                g.trigger_on(self.source, self.event, Some(t.uid))
+            }),
+            None => g.trigger_on(self.source, self.event, subject),
+        }
+    }
+
+    pub(crate) fn action(&self) -> Action {
+        match self.binding.part() {
+            Some(id) => Action::CorpChoice(crate::corp_extra::orders::Choice::OrderPart(
+                self.source,
+                id,
+            )),
+            None => Action::Select(self.source),
+        }
+    }
+}
+
+fn occurrences(
+    sources: Vec<Uid>,
+    event: Event,
+    observers: &[(Uid, Event)],
+) -> Vec<CorpInstruction> {
+    sources
+        .into_iter()
+        .flat_map(|source| {
+            let mut parts = observers
+                .iter()
+                .filter_map(move |&(uid, e)| (source == uid).then_some(e));
+            std::iter::once(parts.next().unwrap_or(event))
+                .chain(parts)
+                .map(move |event| CorpInstruction {
+                    source,
+                    event,
+                    binding: Binding::default(),
+                    target: None,
+                })
+        })
+        .collect()
 }
 
 fn matched(event: Event, uid: Uid, observers: &[(Uid, Event)]) -> Event {
@@ -537,6 +665,7 @@ fn installed_start(p: &Piece) -> bool {
 
 #[cfg(test)]
 mod tests {
+    mod eligibility;
     use super::*;
     use crate::{
         Action,
@@ -556,6 +685,91 @@ mod tests {
             g.piece_mut(uid).unwrap().credits = credits;
             uid
         })
+    }
+
+    #[test]
+    fn two_trashed_copies_offer_two_distinct_payments_from_the_same_observer() {
+        use crate::{Occurrence, Receipt};
+        for manual in [false, true] {
+            let mut g = table();
+            let watcher = install(&mut g, "yakov_erikovich_avdakov");
+            let a = install(&mut g, "palisade");
+            let b = install(&mut g, "palisade");
+            let balance = g.corp.credits;
+            g.manual_windows[Corp as usize] = manual;
+            g.begin_recording();
+            g.trash_corp_group(Corp, vec![a, b], false).unwrap();
+            let mut causes = g
+                .activity()
+                .events
+                .iter()
+                .filter_map(|e| matches!(e.fact, Occurrence::Trash { .. }).then_some(e.id))
+                .collect::<Vec<_>>();
+            assert_eq!(causes.len(), 2);
+            // Finish the enclosing instruction through the same policy used by
+            // a live move. This basic Runner action has no Corp income of its own.
+            g.apply(Action::Credit).unwrap();
+            if manual {
+                assert_eq!(g.corp.credits, balance);
+                assert_eq!(g.trigger_order(), [watcher, watcher]);
+                let offers = g.actions();
+                assert_eq!(offers.len(), 2);
+                assert_ne!(offers[0], offers[1]);
+                let shown = crate::view::view(&g, Corp, &offers);
+                assert_eq!(
+                    shown["actions"][0]["labelMessage"],
+                    shown["actions"][1]["labelMessage"]
+                );
+                g = restore(&g);
+                assert!(
+                    causes
+                        .iter()
+                        .all(|id| g.pending_receipts().any(|r| r == Receipt::Event(*id)))
+                );
+                g.begin_recording();
+                g.apply(offers[1].clone()).unwrap();
+                causes.reverse();
+            }
+            assert_eq!(g.corp.credits, balance + 4);
+            assert_eq!(
+                g.activity()
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e.fact, Occurrence::Credits(_)))
+                    .filter_map(|e| e.parent)
+                    .collect::<Vec<_>>(),
+                causes
+            );
+        }
+    }
+
+    #[test]
+    fn a_saved_campaign_order_remains_a_choice_even_when_smart_would_accept_it() {
+        for (seat, print, amount) in [(Corp, "nico_campaign", 3), (Runner, "daily_casts", 2)] {
+            let mut manual = table();
+            let copies = campaigns(&mut manual, print, [amount * 2; 2]);
+            let before = manual.player(seat).credits;
+            let mut smart = manual.clone();
+            smart.manual_windows = [false; 2];
+            start(&mut smart, seat);
+            assert_eq!(smart.player(seat).credits, before + 2 * amount);
+            assert!(smart.history(seat).is_none());
+
+            start(&mut manual, seat);
+            let options = manual.legal_actions();
+            assert_eq!(options.len(), 2);
+            let mut reopened = restore(&manual);
+            reopened.manual_windows = [false; 2];
+            assert_eq!(reopened.legal_actions(), options);
+            assert_eq!(reopened.actions(), options);
+            reopened.apply(options[1].clone()).unwrap();
+            assert_eq!(reopened.player(seat).credits, smart.player(seat).credits);
+            let order = &reopened.history(seat).unwrap().resolved;
+            assert_eq!(
+                order.iter().map(|s| s.uid).collect::<Vec<_>>(),
+                [copies[1], copies[0]]
+            );
+        }
     }
 
     #[test]

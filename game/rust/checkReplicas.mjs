@@ -186,7 +186,7 @@ test('two independent loopback replicas deliver seat-specific moves and revoke r
     const schema = (await db.query('SELECT current_schema() AS name')).rows[0].name
     assert.match(schema, /^nr_test_[0-9a-f]{32}$/)
     const boot = () => localServer(t, {
-      DATABASE_URL: isolated.url, TRACE7_BACKEND: 'native', GAME_MULTI_ACTIVE: '1', PATH: '/usr/bin:/bin',
+      DATABASE_URL: isolated.url, GAME_MULTI_ACTIVE: '1', PATH: '/usr/bin:/bin',
     }, isolated)
     const [left, right] = await Promise.all([boot(), boot()])
     const corp = await left.peer('north')

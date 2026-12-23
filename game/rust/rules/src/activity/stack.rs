@@ -2,15 +2,24 @@
 //! Popping a reaction restores its own parent, so sibling triggers never
 //! acquire one another's effects as causes. A prompt suspends the current
 //! scope until its answer, even when the game is saved and reopened.
-use super::{Cause, JournalEntry, Occurrence, Origin, Rule, Source};
+use super::{Cause, EventId, EventRef, JournalEntry, Occurrence, Origin, Receipt, Rule, Source};
 use crate::effects::Task;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-struct Scope {
+pub(crate) struct Scope {
     origin: Origin,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    parent: Option<u64>,
+    parent: Option<EventId>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    announced: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    play_clicks: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    click_target: Option<crate::Uid>,
+    /// A subroutine selection or its prevention may interrupt a paid break.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    break_paid: u16,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -22,27 +31,257 @@ struct Pending {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Stack {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cascades: Option<Box<crate::run::cascade::Log>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pending: Vec<Pending>,
+    /// Only an explicitly designated public effect in the current decision
+    /// may own a delayed cleanup. Usually at most one play is resolving.
+    #[serde(skip)]
+    resolutions: Vec<(u64, EventId)>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     sequence: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     current: Option<Scope>,
 }
 
+impl crate::Game {
+    /// Schedule a reaction to a specific event. Instructions copy this parent
+    /// when queued. Restore the original parent afterwards without undoing a
+    /// cost consumed by the enclosing action or a newly opened invocation.
+    pub(crate) fn during_event<T>(
+        &mut self,
+        event: Option<EventRef>,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let Some(event) = event else {
+            return f(self);
+        };
+        let previous = self.queue.current;
+        let scoped = self
+            .queue
+            .current
+            .get_or_insert(Scope::new(event.origin, None));
+        scoped.parent = Some(event.id);
+        let origin = scoped.origin;
+        let result = f(self);
+        if let Some(current) = &mut self.queue.current
+            && current.origin == origin
+            && current.parent == Some(event.id)
+        {
+            if let Some(previous) = previous {
+                current.parent = previous.parent;
+            } else {
+                self.queue.current = None;
+            }
+        }
+        result
+    }
+
+    /// An additional cost can itself open a reaction. Give that payment
+    /// its own source without consuming the pending play's clicks or ID.
+    pub(crate) fn pay_before_play(
+        &mut self,
+        card: crate::Uid,
+        pay: impl FnOnce(&mut Self) -> crate::Result<()>,
+    ) -> crate::Result<()> {
+        let play = self.queue.current;
+        self.start_source(card, Cause::PrintOnly);
+        let result = pay(self);
+        self.queue.current = play;
+        result
+    }
+}
+
+impl Scope {
+    fn new(origin: Origin, parent: Option<EventId>) -> Self {
+        Self {
+            origin,
+            parent,
+            announced: false,
+            play_clicks: 0,
+            click_target: None,
+            break_paid: 0,
+        }
+    }
+}
+
 impl Stack {
+    pub(super) fn reset_resolutions(&mut self) {
+        self.resolutions.clear();
+    }
+
+    pub(super) fn resolved_by(&mut self, event: EventRef) {
+        if !matches!(event.origin.cause, Cause::Play(_)) || self.origin() != Some(event.origin) {
+            return;
+        }
+        self.resolve_play(event.origin.invocation, event.id);
+    }
+
+    pub(super) fn resolve_play(&mut self, invocation: u64, event: EventId) {
+        if let Some((_, owner)) = self
+            .resolutions
+            .iter_mut()
+            .rev()
+            .find(|(id, _)| *id == invocation)
+        {
+            *owner = event;
+        } else {
+            self.resolutions.push((invocation, event));
+        }
+    }
+
+    pub(super) fn take_resolution(&mut self, card: Source) -> Option<EventId> {
+        let origin = self.origin()?;
+        if !matches!(origin.cause, Cause::Play(source) if source.uid == card.uid) {
+            return None;
+        }
+        let index = self
+            .resolutions
+            .iter()
+            .rposition(|(id, _)| *id == origin.invocation)?;
+        Some(self.resolutions.swap_remove(index).1)
+    }
+
+    pub(super) fn begin_revision(&mut self, revision: u32) {
+        // Reopening a recording window must never reuse a number, even when
+        // resuming work within the same committed revision.
+        self.sequence = self.sequence.max(u64::from(revision) << 32);
+    }
+
     fn next(&mut self) -> u64 {
+        assert_ne!(self.sequence as u32, u32::MAX, "exhausted journal revision");
         self.sequence += 1;
         self.sequence
     }
 
-    fn scope(&mut self, cause: Cause, parent: Option<u64>) -> Scope {
-        Scope {
-            origin: Origin {
+    fn scope(&mut self, cause: Cause, parent: Option<EventId>) -> Scope {
+        Scope::new(
+            Origin {
                 invocation: self.next(),
                 cause,
             },
             parent,
+        )
+    }
+
+    pub(crate) fn current_parent(&self) -> Option<EventId> {
+        self.current.and_then(|scope| scope.parent)
+    }
+
+    pub(super) fn announced(&mut self, id: EventId) {
+        if let Some(scope) = &mut self.current {
+            scope.announced = true;
+            scope.parent = Some(id);
+        }
+    }
+
+    /// A paid target choice can outlive the interrupt opened by the debit.
+    pub(crate) fn suspend(&self) -> Option<Scope> {
+        self.current
+    }
+
+    pub(crate) fn resume(&mut self, scope: Option<Scope>) {
+        self.current = scope;
+    }
+
+    pub(crate) fn paid_break(&mut self, uid: crate::Uid, amount: u16) {
+        if let Some(scope) = &mut self.current
+            && matches!(scope.origin.cause, Cause::Card(source) if source.uid == uid)
+        {
+            scope.break_paid = amount;
+        }
+    }
+
+    pub(crate) fn take_break_price(&mut self, source: Source) -> u16 {
+        self.current
+            .as_mut()
+            .filter(|scope| scope.origin.cause == Cause::Card(source))
+            .map_or(0, |scope| std::mem::take(&mut scope.break_paid))
+    }
+
+    // Variable costs and funding can suspend an action between spending its
+    // clicks and announcing the card. Later click losses are effects.
+    pub(crate) fn click_target(&mut self, uid: crate::Uid) {
+        if let Some(scope) = &mut self.current {
+            scope.click_target = Some(uid);
+        }
+    }
+
+    /// Subsequent effects of this activation share its public payment
+    /// receipt. A toll or click loss cannot take over that ownership.
+    pub(crate) fn anchor_activation(&mut self, click: EventRef) {
+        if let Some(current) = &mut self.current
+            && current.origin == click.origin
+        {
+            current.parent = Some(click.id);
+        }
+    }
+
+    pub(crate) fn activation_paid(&mut self, side: crate::Side, amount: u8) -> bool {
+        let Some(scope) = &mut self.current else {
+            return false;
+        };
+        match scope.origin.cause {
+            Cause::Play(card) if !scope.announced && card.print.card().side == side => {
+                scope.play_clicks = amount
+            }
+            Cause::Rule(Rule::Action | Rule::Install) if scope.click_target.is_some() => {
+                scope.play_clicks = amount
+            }
+            Cause::Card(card)
+                if scope.click_target == Some(card.uid) && card.print.card().side == side =>
+            {
+                scope.click_target = None;
+                return true;
+            }
+            _ => (),
+        }
+        false
+    }
+
+    pub(super) fn installed_clicks(&mut self, uid: crate::Uid) -> u8 {
+        let Some(scope) = &mut self.current else {
+            return 0;
+        };
+        if scope.click_target != Some(uid) || scope.origin.cause != Cause::Rule(Rule::Install) {
+            return 0;
+        }
+        scope.click_target = None;
+        std::mem::take(&mut scope.play_clicks)
+    }
+
+    pub(super) fn play_clicks(&self, card: Source) -> u8 {
+        self.current
+            .filter(|s| s.origin.cause == Cause::Play(card))
+            .map_or(0, |s| s.play_clicks)
+    }
+
+    pub(crate) fn origin(&self) -> Option<Origin> {
+        self.current.map(|scope| scope.origin)
+    }
+
+    pub(crate) fn resume_event(&mut self, started: EventRef) {
+        let mut scope = Scope::new(started.origin, Some(started.id));
+        scope.announced = true;
+        self.current = Some(scope);
+    }
+
+    pub(super) fn reminder(&mut self, fact: Occurrence, owner: Option<EventRef>) -> JournalEntry {
+        let origin = owner
+            .map(|event| event.origin)
+            .or_else(|| self.origin())
+            .unwrap_or_else(|| Origin {
+                invocation: self.next(),
+                cause: Cause::Rule(Rule::Action),
+            });
+        JournalEntry {
+            id: EventId(self.next()),
+            parent: owner
+                .map(|event| event.id)
+                .or_else(|| self.current_parent()),
+            origin,
+            fact,
         }
     }
 
@@ -50,61 +289,95 @@ impl Stack {
         self.current?.origin.cause.source().filter(|c| c.uid == uid)
     }
 
-    /// Invocations and facts share one sequence. A suspended play can
-    /// reference its original announcement. An action may reference its
-    /// previous fact. Keep only the anchors needed by live continuations.
-    pub(super) fn pending_receipts(&self) -> impl Iterator<Item = u64> + '_ {
+    /// A suspended task may refer both to the invocation it belongs to
+    /// and to the event that triggered it. Keep each key independently.
+    pub(super) fn pending_receipts(&self) -> impl Iterator<Item = Receipt> + '_ {
         self.current
             .iter()
             .chain(self.pending.iter().filter_map(|p| p.scope.as_ref()))
-            .filter_map(|s| match s.origin.cause {
-                Cause::Play(_) => Some(s.origin.invocation),
-                Cause::Rule(Rule::Action) => s.parent,
-                _ => None,
+            .flat_map(|s| {
+                std::iter::once(Receipt::Invocation(s.origin.invocation))
+                    .chain(s.parent.map(Receipt::Event))
             })
+            .chain(
+                self.pending
+                    .iter()
+                    .filter_map(|p| match &p.task {
+                        Task::RunnerTriggers(triggers) => Some(triggers.as_slice()),
+                        _ => None,
+                    })
+                    .flatten()
+                    .filter_map(|trigger| trigger.parent)
+                    .flat_map(EventRef::receipts),
+            )
+            .chain(
+                self.pending
+                    .iter()
+                    .filter_map(|p| match &p.task {
+                        Task::Triggers { remaining, .. } => Some(remaining.as_slice()),
+                        _ => None,
+                    })
+                    .flatten()
+                    .filter_map(|t| t.target?.movement)
+                    .flat_map(EventRef::receipts),
+            )
     }
 
     pub(super) fn start(&mut self, cause: Cause) {
-        self.current = Some(self.scope(cause, None));
+        self.start_child(cause, None);
     }
 
-    /// A passive reward is its own invocation, caused by this payment or
-    /// reveal. Subsequent instructions still belong to the original action.
+    pub(super) fn start_child(&mut self, cause: Cause, parent: Option<EventRef>) {
+        let scope = self.scope(cause, parent.map(|event| event.id));
+        if matches!(cause, Cause::Play(_))
+            && let Some(parent) = self.current
+            && let Some(log) = &mut self.cascades
+        {
+            log.grant_play(parent.origin.invocation, scope.origin.invocation);
+        }
+        self.current = Some(scope);
+    }
+
+    /// A passive reward is its own invocation. It cannot own the
+    /// subsequent instructions of the interrupted action.
     pub(super) fn record_modifier(&mut self, source: Source, fact: Occurrence) -> JournalEntry {
-        let invocation = self.current;
-        self.current = Some(self.scope(Cause::Card(source), invocation.and_then(|s| s.parent)));
-        let entry = self.record(fact);
-        self.current = invocation;
-        entry
+        let scope = self.scope(Cause::Card(source), self.current_parent());
+        JournalEntry {
+            id: EventId(self.next()),
+            parent: scope.parent,
+            origin: scope.origin,
+            fact,
+        }
     }
 
-    pub(super) fn record(&mut self, fact: Occurrence) -> JournalEntry {
-        if self.current.is_none() {
-            self.start(Cause::Rule(Rule::Setup));
-        }
-        let id = self.next();
-        let scope = self.current.as_mut().expect("active invocation");
-        let parent = scope.parent.replace(id);
-        // A nested trigger may interrupt this invocation before its remaining
-        // instructions resume. Preserve the last actual effect, even on disk.
-        for pending in self.pending.iter_mut().rev() {
-            if let Some(saved) = &mut pending.scope
-                && saved.origin == scope.origin
-            {
-                saved.parent = Some(id);
+    /// Most facts use the active instruction's invocation. A completed
+    /// run can supply its own owner without changing the interrupted queue.
+    pub(super) fn record(
+        &mut self,
+        fact: Occurrence,
+        parent: Option<EventId>,
+        owner: Option<EventRef>,
+    ) -> JournalEntry {
+        let (origin, parent) = match owner {
+            Some(event) => (event.origin, Some(event.id)),
+            None => {
+                if self.current.is_none() {
+                    self.start(Cause::Rule(Rule::Setup));
+                }
+                (self.current.expect("active invocation").origin, parent)
             }
-        }
+        };
         JournalEntry {
-            id,
+            id: EventId(self.next()),
             parent,
-            origin: scope.origin,
+            origin,
             fact,
         }
     }
 
     pub(crate) fn extend_card(
         &mut self,
-        card: Option<Source>,
+        cause: Option<Cause>,
         nested: bool,
         tasks: impl Iterator<Item = Task>,
     ) {
@@ -112,9 +385,14 @@ impl Stack {
         if tasks.peek().is_none() {
             return;
         }
-        let scope = match card {
-            Some(source) if nested || self.source(source.uid).is_none() => {
-                Some(self.scope(Cause::Card(source), self.current.and_then(|s| s.parent)))
+        let scope = match cause {
+            Some(cause)
+                if nested
+                    || cause
+                        .source()
+                        .is_some_and(|card| self.source(card.uid).is_none()) =>
+            {
+                Some(self.scope(cause, self.current_parent()))
             }
             _ => self.current,
         };
@@ -124,10 +402,28 @@ impl Stack {
 
     pub(crate) fn pop(&mut self) -> Option<Task> {
         let Pending { task, scope } = self.pending.pop()?;
-        if scope.map(|s| s.origin) != self.current.map(|s| s.origin) {
+        self.enter_scope(scope);
+        Some(task)
+    }
+
+    /// A manual or automatic order decision runs one instruction while
+    /// leaving its siblings in place, so it does not pop the scheduled task.
+    pub(crate) fn resume_pending(&mut self) {
+        if let Some(pending) = self.pending.last() {
+            self.enter_scope(pending.scope);
+        }
+    }
+
+    fn enter_scope(&mut self, scope: Option<Scope>) {
+        // Causal ownership is per scheduled instruction. Mutable payments
+        // belong to the invocation and must not be consumed twice.
+        if let (Some(current), Some(saved)) = (&mut self.current, scope)
+            && current.origin == saved.origin
+        {
+            current.parent = saved.parent;
+        } else {
             self.current = scope;
         }
-        Some(task)
     }
 
     pub(crate) fn push(&mut self, task: Task) {

@@ -5,6 +5,47 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "shred",
+        &Definition {
+            play: &[Effect::StartRun(Run::ANY)],
+            run_notes: crate::RunNotes {
+                first_stop_price: Some("First Corp stop"),
+                ..crate::RunNotes::CHOOSE
+            },
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "illumination",
+        &Definition {
+            play: &[Effect::StartRun(Run {
+                target: Target::Rd,
+                ..Run::ANY
+            })],
+            triggers: &[on(
+                Event::OwnTargetSuccessful,
+                Effect::Runner(crate::RunnerEffect::DiscountInstall {
+                    cards: crate::selection::GripInstall::UpTo(3),
+                    amount: 1,
+                    review_target: false,
+                }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "charm_offensive",
+        &Definition {
+            play: &[ARCHIVES],
+            modifiers: &[Modifier::RememberArchivedCopies],
+            triggers: &[on(
+                Event::OwnRunEnded,
+                Effect::RunnerPile(crate::selection::RunnerPile::TrashArchivedCopy),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "lie_low",
         &Definition {
             triggers: &[when(Event::Played, |ctx| {

@@ -25,21 +25,24 @@ impl Match {
             && identifier(self.option("fullKey")).is_some()
     }
 
-    fn spectator_chat(&self) -> bool {
+    pub(super) fn spectator_chat(&self) -> bool {
         self.option("spectators") == true && self.option("allowSpectatorChat") != false
     }
 
     fn cosmetics(&self, out: &mut Value) {
-        out["printings"] = perspective::printings(&self.seats, out);
+        out["printings"] =
+            perspective::printings(SIDES.map(|s| self.seats[s].style.printings.as_ref()), out);
         for side in SIDES {
             let key = side.name();
-            let seat = &self.seats[key];
-            out["cardBacks"][key] = seat["cardBack"]
-                .as_str()
+            let seat = &self.seats[side];
+            out["cardBacks"][key] = seat
+                .style
+                .card_back
+                .as_deref()
                 .filter(|s| crate::native::rooms::deck::card_back(s))
                 .unwrap_or("Classic")
                 .into();
-            if let Some(animations) = seat.get("cardAnimations") {
+            if let Some(animations) = seat.style.card_animations.as_ref() {
                 out["cardAnimations"][key] = animations.clone();
             }
         }
@@ -70,11 +73,7 @@ impl Match {
         let time = now();
         if frame["match"] != self.id
             || !self.active(time)
-            || self.option("replayExpired") == true
-            || self
-                .option("replayExpiresAt")
-                .as_u64()
-                .is_some_and(|t| t <= time)
+            || self.recording_retired(time)
             || !self.option("room").is_string()
             || self.option("spectators") != true
         {
@@ -118,33 +117,34 @@ impl Match {
         perspective: &str,
         viewer: Option<&str>,
     ) -> Result<Value> {
-        let mut view = perspective::project(&point.views, perspective)?;
+        let mut view = point.perspective(perspective)?;
         if perspective == "omni" {
             perspective::reveal_decks(game, &mut view);
         }
         let mut brief = json!({
             "id":self.id,"title":self.title,"at":self.at,"revision":self.revision,"branch":self.branch,
-            "deckFormats":{"corp":self.deck(Side::Corp)["format"],"runner":self.deck(Side::Runner)["format"]},
+            "deckFormats":{"corp":self.deck(Side::Corp).format,"runner":self.deck(Side::Runner).format},
             "side":view["side"],"winner":view["winner"],"winCondition":view["winCondition"],"reason":view["reason"],
             "shared":false,"share":false,"rematch":false
         });
         board::omit_nulls(&mut brief);
         let mut out = json!({"brief":brief,"perspective":perspective,"step":self.head,"recordedAt":point.at,"undo":false});
+        super::wire::live(&mut view);
         out["view"] = view;
         for side in SIDES {
-            let seat = &self.seats[side.name()];
-            let name = seat["name"].as_str().unwrap_or("Guest");
+            let seat = &self.seats[side];
+            let name = seat.name.as_str();
             out["spectator"][side.name()] =
-                if self.owner(side) == "AI" || (seat["account"] != true && name == "Guest") {
+                if self.owner(side) == "AI" || (!seat.account && name == "Guest") {
                     name.to_owned()
-                } else if seat["account"] == true {
+                } else if seat.account {
                     format!("@{name}")
                 } else {
                     format!("Guest · {name}")
                 }
                 .into();
             if perspective == side.name() {
-                out["decklist"] = self.deck(side)["cards"].clone();
+                out["decklist"] = json!(self.deck(side).cards);
             }
         }
         if let Some(owner) = viewer {
@@ -203,11 +203,15 @@ pub(in crate::native) async fn watch(
     tx: &Transaction<'_>,
     identity: &Identity,
     frame: &Value,
-) -> Result<Value> {
+) -> Result<Update> {
     let m = load(tx, identity, frame, false).await?;
     let perspective = m.authorize_viewer(&identity.owner, frame)?;
     let (game, point) = m.position(tx, m.head).await?;
-    m.observer(&game, &point, perspective, Some(&identity.owner))
+    Ok(Update {
+        board: Some(m.delivery(&game, &point, super::delivery::Audience::Viewer)),
+        value: m.observer(&game, &point, perspective, Some(&identity.owner))?,
+        ..Default::default()
+    })
 }
 
 pub(in crate::native) async fn chat(
@@ -251,48 +255,11 @@ pub(in crate::native) async fn close(
 ) -> Result<Update> {
     let id = identifier(&frame["match"]).ok_or(UNAVAILABLE)?;
     let mut m = Match::load(tx, id, &identity.owner, true).await?;
-    let room = m.option("room").as_str().ok_or(UNAVAILABLE)?.to_owned();
+    m.player(&identity.owner, identity.user.is_some())?;
     if m.option("spectators") != true {
         return Err("Spectating is already closed".into());
     }
-    let row = tx
-        .query_opt(
-            "SELECT data FROM native_rooms WHERE id=$1 FOR UPDATE",
-            &[&room],
-        )
-        .await
-        .map_err(database)?
-        .ok_or(UNAVAILABLE)?;
-    let Json(mut saved): Json<Value> = row.try_get(0).map_err(database)?;
-    if saved["match"] != id || saved["id"] != room {
-        return Err("This room has moved on".into());
-    }
-    match frame["scope"].as_str() {
-        Some("all") => {
-            if saved["private"] != true && saved["publicSeats"] != true {
-                return Err("Public games always allow public-card viewing.".into());
-            }
-            saved["private"] = true.into();
-            saved["spectators"] = false.into();
-            saved["publicSpectators"] = false.into();
-            saved.as_object_mut().unwrap().remove("watchInvite");
-            m.settings.insert("spectators".into(), false.into());
-            m.settings.remove("publicSpectators");
-            m.settings.remove("watchKey");
-        }
-        Some("full") if m.option("fullKey").is_string() => {}
-        _ => return Err("Invalid viewing scope".into()),
-    }
-    saved["fullInfo"] = false.into();
-    saved["publicFullInfo"] = false.into();
-    m.settings.remove("fullKey");
-    m.settings.remove("publicFullInfo");
-    tx.execute(
-        "UPDATE native_rooms SET data=$2 WHERE id=$1",
-        &[&room, &Json(saved)],
-    )
-    .await
-    .map_err(database)?;
+    crate::native::rooms::close_viewing(tx, &mut m, frame["scope"].as_str()).await?;
     m.persist(tx).await?;
     let (game, point) = m.position(tx, m.head).await?;
     Ok(m.publish(&game, &point, Value::Null, true))
@@ -305,7 +272,7 @@ mod tests {
     fn table() -> Match {
         serde_json::from_value(json!({
             "id":"game", "room":"table", "title":"Title", "at":100, "seed":"not-for-viewers",
-            "revision":0, "branch":0, "head":0, "score":null, "spectators":true,
+            "revision":0, "branch":0, "head":0, "score":{}, "spectators":true,
             "seats":{"corp":{"name":"C","owner":"player1","account":true,"deck":{"format":"system_gateway","cards":{"private-list":1}}},
                 "runner":{"name":"R","owner":"player2","account":true,"deck":{"format":"system_gateway","cards":{"second-list":1}}}},
             "watchKey":"board_grant", "fullKey":"full_grant", "livePointers":true
@@ -323,7 +290,7 @@ mod tests {
             let who=Identity{owner:"staff".into(),user:Some("Staff".into()),session:None};
             let mut m=table();
             m.settings.insert("spectators".into(),false.into());
-            for side in ["corp","runner"]{m.seats[side]["deck"]["format"]="starter".into();}
+            for side in SIDES { m.seats[side].deck.format = "starter".into(); }
             let game=super::super::fixed_game(&m.seed,"starter");
             tx.execute("INSERT INTO native_matches(id,data,owners,updated) VALUES('game',$1,ARRAY['player1','player2'],100)",&[&Json(&m)]).await.unwrap();
             m.record(&tx,&game,-1,None,None,super::super::Timing::manual()).await.unwrap();
@@ -338,7 +305,9 @@ mod tests {
                 assert!(elevated.get(key).is_none());
             }
             let log=board(&tx,&who,Some(&p),"adminLog",&p).await.unwrap().value;
-            assert_eq!(log,elevated["view"]["log"]);
+            let messages=elevated["view"]["logMessages"].as_array().unwrap();
+            let lines=messages.iter().cloned().map(|entry|super::super::playback::messages::line(entry).unwrap()["raw"].take()).collect();
+            assert_eq!(log,Value::Array(lines));
             let tape=board(&tx,&who,None,"adminReplay",&p).await.unwrap().value;
             assert_eq!(tape["perspective"],"omni");
             for side in ["corp","runner"]{assert!(elevated["view"][side]["deckOrder"].is_array());}
@@ -382,6 +351,10 @@ mod tests {
         let m = table();
         let game = super::super::fixed_game("spectator", "starter");
         let point = Point {
+            memory: None,
+            masked: Default::default(),
+            observers: None,
+            resources: Default::default(),
             anchors: Default::default(),
             frame: trace7_live::manual::Binding {
                 id: &m.id,
@@ -399,6 +372,15 @@ mod tests {
             decision: None,
             views: SIDES.map(|s| board::view(&game, s)),
         };
+        use super::super::delivery::Audience;
+        let admin = m.delivery(&game, &point, Audience::Admin);
+        let viewer = m.delivery(&game, &point, Audience::Viewer);
+        assert!(admin.pointers.is_none() && !admin.spectator_chat && admin.opponent.is_none());
+        assert!(admin.portraits.is_none());
+        let art = viewer.portraits.as_ref().unwrap();
+        assert!(art.includes("player1") && art.includes("player2"));
+        assert!(!art.includes("viewer"));
+        assert!(viewer.pointers.is_some() && viewer.spectator_chat && viewer.opponent.is_none());
         let out = m.observer(&game, &point, "public", Some("viewer")).unwrap();
         assert_eq!(out["view"]["actions"], json!([]));
         assert_eq!(out["livePointers"], true);
@@ -419,7 +401,17 @@ mod tests {
             let private = m.observer(&game, &point, side, Some("viewer")).unwrap();
             assert!(out["view"][side].get("deckOrder").is_none());
             assert!(private["view"][side].get("deckOrder").is_none());
-            assert_eq!(private["decklist"], m.seats[side]["deck"]["cards"]);
+            assert_eq!(
+                private["decklist"],
+                json!(
+                    m.deck(if side == "corp" {
+                        Side::Corp
+                    } else {
+                        Side::Runner
+                    })
+                    .cards
+                )
+            );
             assert!(private["view"][side]["hand"][0]["id"].is_string());
             assert!(!private.to_string().contains("_grant"));
         }
@@ -461,7 +453,7 @@ mod tests {
         assert!(out["chat"][0].get("side").is_none());
         assert!(out["chat"][0].get("owner").is_none());
         assert_eq!(out["chat"][6]["side"], "corp");
-        m.settings.insert("votes".into(), json!(["corp", "runner"]));
+        m.votes = serde_json::from_value(json!(["corp", "runner"])).unwrap();
         assert!(m.chat(&player, Some(Side::Corp), &frame).is_err());
     }
 }

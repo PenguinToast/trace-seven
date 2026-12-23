@@ -1,4 +1,5 @@
 use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit, Count, Menu, Progress};
 use crate::shared::prelude::*;
 
@@ -34,6 +35,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
             ],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::RepeatIce,
                 Key("Continue toward the server"),
                 crate::ability::Text::Alias("Corp may trash {0} to send the Runner back outside"),
                 &[],
@@ -63,7 +65,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::Modes(Menu {
                 count: Count::One,
-                rows: &[("gain", Benefit::Credits(2)), ("draw", Benefit::Draw(1))],
+                rows: &[
+                    (ModeId::Gain, Benefit::Credits(2)),
+                    (ModeId::Draw, Benefit::Draw(1)),
+                ],
                 install: None,
                 public_trigger: Some(Event::FirstRootInstallHere),
             })),
@@ -141,9 +146,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "cayambe_grid",
         &Definition {
             triggers: &[
-                on(
+                crate::Trigger::question(
                     Event::TurnStarted,
-                    selection(Selection::AdvanceProtectingIce),
+                    CorpEffect::SelectCards(Selection::AdvanceProtectingIce),
                 ),
                 on(Event::ApproachServer, Effect::PayPerAdvancedIce(2)),
             ],
@@ -153,6 +158,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "increased_drop_rates",
         &Definition {
+            ai: &[crate::ai::Hint::Optional(
+                crate::ai::Optional::TagToKeepBadPublicity,
+            )],
             modifiers: &[Modifier::RevealFromRd],
             triggers: &[when(Event::Accessed, |_| {
                 Decision::Choose(Choice {
@@ -173,7 +181,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "la_costa_grid",
         &Definition {
             modifiers: &[Modifier::RemoteOnly],
-            triggers: &[on(Event::TurnStarted, selection(Selection::AdvanceRoot))],
+            triggers: &[crate::Trigger::question(
+                Event::TurnStarted,
+                CorpEffect::SelectCards(Selection::AdvanceRoot),
+            )],
             ..Definition::EMPTY
         },
     ),

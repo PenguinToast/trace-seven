@@ -72,6 +72,7 @@ pub enum Balance {
     IceProtecting(crate::Central),
     Remotes,
     RunnerLink,
+    PerRunnerPoints(std::num::NonZeroU8),
 }
 
 #[derive(Clone, Copy)]
@@ -102,6 +103,7 @@ pub enum Spend {
     },
     PlayEvent,
     PlayRunEvent,
+    OwnRun,
     Trace,
     RemoveTag,
 }

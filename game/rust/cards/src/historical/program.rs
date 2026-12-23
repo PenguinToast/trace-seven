@@ -1244,7 +1244,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         badge: Badge::Hidden,
                         ..Offer::new(Number("Break {0}", 1))
                     },
-                ),
+                )
+                .identified(0),
                 action(
                     Cost::AnyInstalledVirus,
                     &[Effect::Runner(RunnerEffect::Boost(1))],
@@ -1252,7 +1253,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         badge: Badge::Hidden,
                         ..Offer::new(Number("+{0} strength", 1))
                     },
-                ),
+                )
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -1272,7 +1274,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         badge: Badge::Hidden,
                         ..Offer::new(Number("Break {0}", 1))
                     },
-                ),
+                )
+                .identified(0),
                 action(
                     Cost::AnyInstalledVirus,
                     &[Effect::Runner(RunnerEffect::Boost(1))],
@@ -1280,7 +1283,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         badge: Badge::Hidden,
                         ..Offer::new(Number("+{0} strength", 1))
                     },
-                ),
+                )
+                .identified(1),
             ],
             ..Definition::EMPTY
         },
@@ -1612,6 +1616,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Sentry, 1, 1, 2, 1)),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::MarkIce))],
             bypass: Some(crate::ice::Bypass {
+                decline: None,
                 subtypes: &[],
                 target: crate::ice::BypassTarget::ChosenIce,
                 once: false,
@@ -2342,9 +2347,9 @@ pub(crate) const CARDS: crate::Definitions = &[
 ];
 
 const DEUS_X: crate::prevention::Rule = |f| {
-    (f.kind == Damage::Net).then_some(Prevention {
-        limit: f.remaining,
-        cost: PreventionCost::Trash,
-        choice: crate::prevention::Choice::TrashAmount,
-    })
+    (f.kind == Damage::Net).then_some(Prevention::new(
+        f.remaining,
+        PreventionCost::Trash,
+        crate::prevention::Choice::TrashAmount,
+    ))
 };

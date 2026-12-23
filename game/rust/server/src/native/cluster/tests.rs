@@ -1,5 +1,25 @@
 use super::*;
+use crate::native::delivery::{Board, Snapshot};
 use serde_json::json;
+
+fn seat(owner: &str, id: &str, wire: serde_json::Value) -> Notice {
+    Notice::Seat {
+        owner: owner.to_owned(),
+        snapshot: Snapshot {
+            board: Board {
+                id: id.to_owned(),
+                revision: 52,
+                room: true,
+                finished: false,
+                spectator_chat: false,
+                opponent: None,
+                portraits: None,
+                pointers: None,
+            },
+            wire,
+        },
+    }
+}
 
 #[test]
 fn public_notice_contains_only_routing_hints_and_skips_its_publisher() {
@@ -8,7 +28,7 @@ fn public_notice_contains_only_routing_hints_and_skips_its_publisher() {
     let board = |side| {
         json!({
             "snapshot":{
-                "brief":{"id":"match-id","revision":52,"side":side},
+                "brief":{"id":"bogus-wire-id","revision":52,"side":side},
                 "view":{"hand":["private"]},"chat":[{"text":"secret"}],
                 "decklist":{"secret":3},"watchKey":"key"
             }
@@ -17,8 +37,8 @@ fn public_notice_contains_only_routing_hints_and_skips_its_publisher() {
     let update = Update {
         value: json!({"receipt":"secret"}),
         notifications: vec![
-            (owner.clone(), board("corp")),
-            (other.clone(), board("runner")),
+            seat(&owner, "match-id", board("corp")),
+            seat(&other, "match-id", board("runner")),
         ],
         refresh_lobby: true,
         ..Update::default()
@@ -41,7 +61,7 @@ fn public_notice_contains_only_routing_hints_and_skips_its_publisher() {
 fn private_preferences_cannot_be_routed_to_another_owner_or_spectator() {
     let owner = "a".repeat(64);
     let update = Update {
-        notifications: vec![(owner.clone(), json!({"snapshot":{"brief":{"id":"m"}}}))],
+        notifications: vec![seat(&owner, "m", json!({}))],
         private: true,
         ..Update::default()
     };

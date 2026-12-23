@@ -7,27 +7,16 @@ import type { Side } from '../types.ts'
 import { seatProjection } from './boardStorage.ts'
 import { visitBranch } from './archiveBranch.ts'
 import { checkSeatView, savedScorecards, type Match, type Scorecards } from './model.ts'
-import { cursor, expandCounts, nativeScores } from './nativeScores.ts'
 import { timelineReader } from './timeline.ts'
 import { check } from './validation.ts'
 
 export type Backfill = { id: string; xmin: string; scorecards: Scorecards }
 
-// The binary counters live only in the per-revision cache. Old references,
-// saved results and seat-specific responses all use the same JSON totals.
-export type Counts = Record<Side, TotalsState> | Float64Array
+export type Counts = Record<Side, TotalsState>
 
 export function countPosition(previous: Counts | undefined, views: Record<Side, StatsView>, move: PlaybackMove): Counts | undefined {
   // Only an opening can start a complete count. Never report a cold tail.
   if (!previous && move.kind !== 'opening') return
-  if (previous && move.kind === 'preference') return previous
-  if (nativeScores && (!previous || previous instanceof Float64Array)) {
-    const next = nativeScores(previous, views, move)
-    if (next) return next
-  }
-  // A caption-indexed recording or oversized event window can switch to
-  // the reference implementation without rescanning earlier decisions.
-  if (previous instanceof Float64Array) previous = expandCounts(previous)
   return {
     corp: advanceTotals(previous?.corp, views.corp, move),
     runner: advanceTotals(previous?.runner, views.runner, move),
@@ -35,7 +24,6 @@ export function countPosition(previous: Counts | undefined, views: Record<Side, 
 }
 
 export function scorecards(branch: number, counts: Counts): Scorecards {
-  if (counts instanceof Float64Array) counts = expandCounts(counts)
   return { branch, corp: finishTotals(counts.corp), runner: finishTotals(counts.runner) }
 }
 
@@ -57,7 +45,7 @@ export async function recoverTotals(db: Client, id: string): Promise<Backfill | 
     const boards = project(saved, base)
     for (const side of sides) {
       const view = boards[side]
-      const previous = counts instanceof Float64Array ? cursor(counts, side) : counts?.[side]
+      const previous = counts?.[side]
       checkSeatView(view, side)
       check(d.rev === m.head ? view.winner === m.winner : !view.winner)
       check(!previous || (view.turn >= previous.turn && !eventRewind(previous, view)))

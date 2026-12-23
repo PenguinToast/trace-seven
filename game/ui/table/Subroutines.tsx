@@ -57,9 +57,11 @@ class EncounterPicker extends Component<PickerProps> {
 
 // A selection is local to this decision. The board and the sidebar always
 // quote the same targets, including when only part of the ice is affordable.
-export function useBreakSelection(actions: Action[] | undefined, chosen?: Face) {
-  const [picked, pick] = useState(none)
+export function useBreakSelection(decision: string, actions: Action[] | undefined, chosen?: Face) {
+  const [draft, setDraft] = useState<{ decision: string; indices: number[] }>()
+  const picked = draft?.decision === decision ? draft.indices : none
   return useMemo(() => {
+    const pick = (indices: number[]) => setDraft(indices.length ? { decision, indices } : undefined)
     const offers = (actions ?? []).filter((a): a is Offer => !!a.breakQuote && (!chosen || a.card === chosen.uid))
     const sources = picked.length ? offers.filter(a => canBreak(a.breakQuote, picked)) : []
     const toggle = (index: number) => pick(
@@ -72,7 +74,7 @@ export function useBreakSelection(actions: Action[] | undefined, chosen?: Face) 
       a.card === uid && a.breakQuote && a.breakQuote.ice === sources[0].breakQuote.ice &&
       canBreak(a.breakQuote, picked))
     return { picked, sources, offers, pick, toggle, supportsSelection, clear: () => pick(none) }
-  }, [actions, chosen, picked])
+  }, [actions, chosen, decision, picked])
 }
 
 export { SubStatus, SubroutineChoice }
@@ -156,8 +158,8 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
           ? !!action
           : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i], true))
         const resolved = sub.broken ? 'Broken' : sub.fired ? 'Fired' : undefined
-        if (statusOnly || resolved && !paid) return <SubStatus sub={sub} index={i} key={i} />
-        return <SubroutineChoice key={i} index={i} sub={sub} controls={controls} action={action}
+        if (statusOnly || resolved && !paid) return <SubStatus sub={sub} index={i} key={sub.rowId ?? i} />
+        return <SubroutineChoice key={sub.rowId ?? i} index={i} sub={sub} controls={controls} action={action}
           resolved={resolved}
           numbered={!!numbered && keyboard.keys[slots[i]] === String(i + 1)}
           selected={manual.length ? undefined : selected} disabled={disabled}

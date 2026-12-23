@@ -1,35 +1,51 @@
 //! An Archives order lasts for one request. Validate every key, source and
 //! price against the same private menu *before* resolving its first card.
 //! Every answer goes through the normal transaction and timing path.
-use super::super::{Point, quota, signing_key};
+use super::super::{Point, quota};
 use super::{Action, INVALID, ManualMatch, Match, Result, Side, board};
 use Side::Runner;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+#[cfg(test)]
 use serde_json::Value;
 use subtle::ConstantTimeEq;
 use tokio_postgres::Transaction;
-use trace7_entropy::tag;
 use trace7_live::manual::{ArchiveOffer, ArchiveTool, Game, RunChoice, funding};
 
-pub(in super::super) fn quote(m: &Match, offers: &[Value]) -> Option<String> {
-    if !offers.iter().any(|a| a["archives"].is_object()) {
+/// Order validation consumes the same typed offers that were authenticated.
+/// Each plan is scoped to the whole private menu, including decline buttons.
+struct Terms {
+    signature: String,
+    cards: Vec<Option<(u32, ArchiveOffer)>>,
+}
+
+fn terms(signed: &board::SignedMenu, game: &ManualMatch) -> Option<Terms> {
+    let g = game.trusted_game();
+    if !g.archives_order() {
         return None;
     }
-    let terms = offers
+    let cards: Vec<_> = game
+        .menu(Runner)
         .iter()
-        .map(|a| (&a["key"], &a["archives"], &a["accessSource"]))
-        .collect::<Vec<_>>();
-    let hash = tag(
-        signing_key(),
-        b"archives",
-        &[
-            m.id.as_bytes(),
-            &m.branch.to_be_bytes(),
-            &m.head.to_be_bytes(),
-            &serde_json::to_vec(&terms).ok()?,
-        ],
-    );
-    Some(URL_SAFE_NO_PAD.encode(hash))
+        .map(|action| {
+            let Action::Encounter(RunChoice::Archives(card)) = action else {
+                return None;
+            };
+            Some((*card, g.archives_offer(*card)?))
+        })
+        .collect();
+    if !cards.iter().any(Option::is_some) {
+        return None;
+    }
+    Some(Terms {
+        signature: signed.archive_quote(&cards),
+        cards,
+    })
+}
+
+pub(in super::super) fn quote(m: &Match, game: &ManualMatch) -> Option<String> {
+    if !game.trusted_game().archives_order() {
+        return None;
+    }
+    Some(terms(&board::SignedMenu::new(m, game, Runner), game)?.signature)
 }
 
 #[derive(Clone)]
@@ -43,7 +59,13 @@ struct Pick {
 pub(in super::super) struct Order(Vec<Pick>);
 
 impl Order {
-    pub(super) fn read(m: &Match, game: &ManualMatch, side: Side, plan: &Value) -> Result<Self> {
+    pub(super) fn read(
+        m: &Match,
+        game: &ManualMatch,
+        side: Side,
+        plan: trace7_command::board_move::Archives<'_>,
+        signed: &board::SignedMenu,
+    ) -> Result<Self> {
         let g = game.trusted_game();
         if side != Runner
             || !g.archives_order()
@@ -51,17 +73,15 @@ impl Order {
         {
             return Err(INVALID.into());
         }
-        let offers = board::menu(m, game, Runner);
-        let expected = quote(m, &offers).ok_or(INVALID)?;
-        if !bool::from(
-            expected
-                .as_bytes()
-                .ct_eq(plan["quote"].as_str().ok_or(INVALID)?.as_bytes()),
-        ) {
+        let Terms {
+            signature,
+            mut cards,
+        } = terms(signed, game).ok_or(INVALID)?;
+        if !bool::from(signature.as_bytes().ct_eq(plan.quote.as_bytes())) {
             return Err(INVALID.into());
         }
-        let entries = plan["picks"].as_array().ok_or(INVALID)?;
-        if entries.is_empty() || entries.len() > offers.len() {
+        let entries = plan.picks;
+        if entries.is_empty() || entries.len() > cards.len() {
             return Err(INVALID.into());
         }
         let mut picks = Vec::with_capacity(entries.len());
@@ -69,19 +89,17 @@ impl Order {
         let mut price = 0i16;
         let mut available = i16::MAX;
         for request in entries {
-            let i = board::authorize(m, game, side, request["key"].as_str().ok_or(INVALID)?)?;
-            let Action::Encounter(RunChoice::Archives(card)) = game.menu(side)[i] else {
-                return Err(INVALID.into());
-            };
-            if !offers[i]["archives"].is_object() || picks.iter().any(|p: &Pick| p.card == card) {
+            let i = signed.authorize(request.key)?;
+            // A second use of the same menu slot fails before any payment.
+            let (card, quoted) = cards.get_mut(i).and_then(Option::take).ok_or(INVALID)?;
+            if picks.iter().any(|p: &Pick| p.card == card) {
                 return Err(INVALID.into());
             }
-            let quoted = g.archives_offer(card).ok_or(INVALID)?;
-            let tool = if let Some(slot) = request.get("source") {
+            let tool = if let Some(slot) = request.source {
                 let tool = quoted
                     .tools
                     .iter()
-                    .find(|t| g.uid(t.source) == slot.as_str().unwrap_or_default())
+                    .find(|t| g.uid(t.source) == slot)
                     .copied()
                     .ok_or(INVALID)?;
                 if used.contains(&tool.source) {
@@ -385,7 +403,7 @@ mod tests {
         crate::native::KEY.get_or_init(|| [42; 32]);
         let m: Match = serde_json::from_value(json!({
             "id":"order","title":"Archives","seed":"seed","at":10,
-            "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+            "revision":5,"branch":0,"head":5,"score":{},"seats":crate::native::matches::test_seats()
         }))
         .unwrap();
         let mut game = ManualMatch::from_puzzle(&json!({
@@ -432,7 +450,7 @@ mod tests {
         let first = rows.next().unwrap();
         let second = rows.next().unwrap();
         let source = second["archives"]["tools"][0]["uid"].as_str().unwrap();
-        let order = json!({"quote":quote(&m,&menu),"picks":[
+        let order = json!({"quote":quote(&m,&game),"picks":[
             {"key":first["key"]},{"key":second["key"],"source":source}
         ]});
         m.branch += 1;
@@ -489,7 +507,7 @@ mod tests {
         let mut sequence = sequence(
             &m,
             &game,
-            &json!({"quote":quote(&m,&menu),
+            &json!({"quote":quote(&m,&game),
             "picks":[{"key":row["key"],"source":tool["uid"]}]}),
         )
         .unwrap();
@@ -525,7 +543,7 @@ mod tests {
             &m,
             &game,
             &json!({
-                "quote":quote(&m,&menu),
+                "quote":quote(&m,&game),
                 "picks":[pick(1,"remove"),pick(0,"host")]
             }),
         )
@@ -547,6 +565,8 @@ mod tests {
     fn a_scoped_decline_never_answers_an_access_or_other_tool() {
         let (m, mut game, _) = fixture(vec!["cupellation", "heliamphora"]);
         let menu = board::menu(&m, &game, Runner);
+        let before = quote(&m, &game);
+        assert!(before.is_some());
         let decline = menu
             .iter()
             .find(|a| a["accessSource"] == "cupellation")
@@ -557,8 +577,9 @@ mod tests {
             .unwrap()
             .resolve(&m, &game, Runner)
             .unwrap();
-        choice.apply(&mut game, Runner, decline).unwrap();
+        choice.apply(&mut game, Runner).unwrap();
         let updated = board::menu(&m, &game, Runner);
+        assert_ne!(before, quote(&m, &game));
         let tools = &updated[0]["archives"]["tools"];
         assert_eq!(tools.as_array().unwrap().len(), 1);
         assert_eq!(tools[0]["id"], "heliamphora");

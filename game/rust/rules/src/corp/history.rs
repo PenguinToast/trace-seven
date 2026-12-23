@@ -111,6 +111,23 @@ mod tests {
     }
 
     #[test]
+    fn the_same_mining_action_refunds_a_click_even_when_its_displayed_balance_changes() {
+        use crate::test_support::install;
+        let mut g = game("the_syndicate_profit_over_principle");
+        install(&mut g, "wage_workers");
+        let uid = install(&mut g, "regolith_mining_license");
+        g.piece_mut(uid).unwrap().credits = 15;
+        for n in 1..=3 {
+            next(&mut g);
+            g.apply(Action::Ability { uid, index: 0 }).unwrap();
+            assert_eq!(g.action_count(), n);
+            g = restore(&g);
+        }
+        assert_eq!(g.piece(uid).unwrap().credits, 6);
+        assert_eq!(g.corp.clicks, 1);
+    }
+
+    #[test]
     fn fourth_click_only_offers_unused_actions_or_converts_to_income() {
         for installable in [true, false] {
             let mut g = game("mirrormorph_endless_iteration");
@@ -171,6 +188,6 @@ mod tests {
         assert!(g.secret_server.is_none());
         let waiting = view(&g, Runner, &[]);
         assert!(waiting["focus"].is_null());
-        assert!(waiting["prompt"].is_null());
+        assert!(waiting["promptMessage"].is_null());
     }
 }

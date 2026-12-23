@@ -1,0 +1,641 @@
+[
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:13",
+    "title": "Drug Dealer can leave too little for Algernon, even in a scheduled order",
+    "assertions": [
+      18,
+      19,
+      20,
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_planned_turn_order_rechecks_after_losing_money"
+    ],
+    "digest": "9b9f59e35d6dbdc9e6970e95"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:13",
+    "title": "Drug Dealer can leave too little for Algernon, even in a scheduled order",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_planned_turn_order_rechecks_after_losing_money"
+    ],
+    "digest": "9b9f59e35d6dbdc9e6970e95"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:13",
+    "title": "Drug Dealer can leave too little for Algernon, even in a scheduled order",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_planned_turn_order_rechecks_after_losing_money"
+    ],
+    "digest": "9b9f59e35d6dbdc9e6970e95"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:13",
+    "title": "Drug Dealer can leave too little for Algernon, even in a scheduled order",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_planned_turn_order_rechecks_after_losing_money"
+    ],
+    "digest": "9b9f59e35d6dbdc9e6970e95"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:23",
+    "title": "Algernon can go first, or accept or decline after Drug Dealer leaves exactly two credits",
+    "assertions": [
+      26,
+      27,
+      30
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::the_program_can_go_first_or_spend_exactly_the_remaining_credits"
+    ],
+    "digest": "cb19c7677a2eea62588716ac"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:23",
+    "title": "Algernon can go first, or accept or decline after Drug Dealer leaves exactly two credits",
+    "params": [
+      {},
+      {
+        "buy": true
+      },
+      {
+        "buy": false
+      }
+    ],
+    "assertions": [
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::the_program_can_go_first_or_spend_exactly_the_remaining_credits"
+    ],
+    "digest": "cb19c7677a2eea62588716ac"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:23",
+    "title": "Algernon can go first, or accept or decline after Drug Dealer leaves exactly two credits",
+    "matrix": {
+      "count": 5,
+      "digest": "b411a3ce527654359f86692e"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::the_program_can_go_first_or_spend_exactly_the_remaining_credits"
+    ],
+    "digest": "cb19c7677a2eea62588716ac"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:23",
+    "title": "Algernon can go first, or accept or decline after Drug Dealer leaves exactly two credits",
+    "matrix": {
+      "count": 5,
+      "digest": "b411a3ce527654359f86692e"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::the_program_can_go_first_or_spend_exactly_the_remaining_credits"
+    ],
+    "digest": "cb19c7677a2eea62588716ac"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:23",
+    "title": "Algernon can go first, or accept or decline after Drug Dealer leaves exactly two credits",
+    "matrix": {
+      "count": 5,
+      "digest": "b411a3ce527654359f86692e"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::the_program_can_go_first_or_spend_exactly_the_remaining_credits"
+    ],
+    "digest": "cb19c7677a2eea62588716ac"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:23",
+    "title": "Algernon can go first, or accept or decline after Drug Dealer leaves exactly two credits",
+    "params": [
+      {
+        "buy": true
+      },
+      {
+        "buy": false
+      }
+    ],
+    "assertions": [
+      34,
+      35
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::the_program_can_go_first_or_spend_exactly_the_remaining_credits"
+    ],
+    "digest": "cb19c7677a2eea62588716ac"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:39",
+    "title": "Rezeki can enable Algernon in the same turn-start window",
+    "assertions": [
+      41,
+      44,
+      45,
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::income_can_enable_an_optional_trigger_in_the_same_window"
+    ],
+    "digest": "62353c8f038368105c322b2c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:39",
+    "title": "Rezeki can enable Algernon in the same turn-start window",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::income_can_enable_an_optional_trigger_in_the_same_window"
+    ],
+    "digest": "62353c8f038368105c322b2c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:39",
+    "title": "Rezeki can enable Algernon in the same turn-start window",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::income_can_enable_an_optional_trigger_in_the_same_window"
+    ],
+    "digest": "62353c8f038368105c322b2c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:39",
+    "title": "Rezeki can enable Algernon in the same turn-start window",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::income_can_enable_an_optional_trigger_in_the_same_window"
+    ],
+    "digest": "62353c8f038368105c322b2c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:48",
+    "title": "Algernon respects the spending restrictions on Multithreader and Spinal Modem",
+    "params": [
+      {
+        "source": "multithreader"
+      },
+      {
+        "source": "spinal_modem"
+      }
+    ],
+    "assertions": [
+      54,
+      55,
+      56,
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::only_recurring_credits_eligible_for_program_abilities_count"
+    ],
+    "digest": "39985c6e190c64fa332e6d43"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:48",
+    "title": "Algernon respects the spending restrictions on Multithreader and Spinal Modem",
+    "matrix": {
+      "count": 6,
+      "digest": "a233cac2fa38c83e7417c764"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::only_recurring_credits_eligible_for_program_abilities_count"
+    ],
+    "digest": "39985c6e190c64fa332e6d43"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:48",
+    "title": "Algernon respects the spending restrictions on Multithreader and Spinal Modem",
+    "matrix": {
+      "count": 6,
+      "digest": "a233cac2fa38c83e7417c764"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::only_recurring_credits_eligible_for_program_abilities_count"
+    ],
+    "digest": "39985c6e190c64fa332e6d43"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:48",
+    "title": "Algernon respects the spending restrictions on Multithreader and Spinal Modem",
+    "matrix": {
+      "count": 6,
+      "digest": "a233cac2fa38c83e7417c764"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::only_recurring_credits_eligible_for_program_abilities_count"
+    ],
+    "digest": "39985c6e190c64fa332e6d43"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:60",
+    "title": "An older game saved on an unaffordable Algernon offer can still decline",
+    "assertions": [
+      65,
+      68,
+      69,
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_resumed_unaffordable_offer_still_allows_declining"
+    ],
+    "digest": "acf4253bee3cf1e14af2ae36"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:60",
+    "title": "An older game saved on an unaffordable Algernon offer can still decline",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_resumed_unaffordable_offer_still_allows_declining"
+    ],
+    "digest": "acf4253bee3cf1e14af2ae36"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:60",
+    "title": "An older game saved on an unaffordable Algernon offer can still decline",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_resumed_unaffordable_offer_still_allows_declining"
+    ],
+    "digest": "acf4253bee3cf1e14af2ae36"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:60",
+    "title": "An older game saved on an unaffordable Algernon offer can still decline",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_resumed_unaffordable_offer_still_allows_declining"
+    ],
+    "digest": "acf4253bee3cf1e14af2ae36"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:72",
+    "title": "Early Premiere spends the last credit before Embolus can buy a power counter",
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::advancing_a_root_consumes_the_last_credit_before_the_power_offer"
+    ],
+    "digest": "5d6fa129f9ca47923b89bb0c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:72",
+    "title": "Early Premiere spends the last credit before Embolus can buy a power counter",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::advancing_a_root_consumes_the_last_credit_before_the_power_offer"
+    ],
+    "digest": "5d6fa129f9ca47923b89bb0c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:72",
+    "title": "Early Premiere spends the last credit before Embolus can buy a power counter",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::advancing_a_root_consumes_the_last_credit_before_the_power_offer"
+    ],
+    "digest": "5d6fa129f9ca47923b89bb0c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:72",
+    "title": "Early Premiere spends the last credit before Embolus can buy a power counter",
+    "matrix": {
+      "count": 3,
+      "digest": "b3012fd17fcf52babda877c8"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::advancing_a_root_consumes_the_last_credit_before_the_power_offer"
+    ],
+    "digest": "5d6fa129f9ca47923b89bb0c"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:85",
+    "title": "PAD Campaign can fund Embolus before the mandatory draw",
+    "assertions": [
+      90,
+      93,
+      94,
+      95,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::campaign_income_can_fund_a_counter_before_mandatory_draw"
+    ],
+    "digest": "345f365fa5ed4b2d7504f466"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:98",
+    "title": "Laamb and Engolo cannot both buy a subtype with the same two credits",
+    "params": [
+      {
+        "first": "laamb"
+      },
+      {
+        "first": "engolo"
+      }
+    ],
+    "assertions": [
+      102,
+      103,
+      105,
+      106
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::subtype_painters_cannot_pay_twice_with_the_same_credits"
+    ],
+    "digest": "07a164189c4032dec1237428"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:98",
+    "title": "Laamb and Engolo cannot both buy a subtype with the same two credits",
+    "matrix": {
+      "count": 6,
+      "digest": "4e6b8769f0843f7beffadf61"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::subtype_painters_cannot_pay_twice_with_the_same_credits"
+    ],
+    "digest": "07a164189c4032dec1237428"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:98",
+    "title": "Laamb and Engolo cannot both buy a subtype with the same two credits",
+    "matrix": {
+      "count": 6,
+      "digest": "4e6b8769f0843f7beffadf61"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::subtype_painters_cannot_pay_twice_with_the_same_credits"
+    ],
+    "digest": "07a164189c4032dec1237428"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:98",
+    "title": "Laamb and Engolo cannot both buy a subtype with the same two credits",
+    "matrix": {
+      "count": 6,
+      "digest": "4e6b8769f0843f7beffadf61"
+    },
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::subtype_painters_cannot_pay_twice_with_the_same_credits"
+    ],
+    "digest": "07a164189c4032dec1237428"
+  },
+  {
+    "ts": "tests/matches/triggerCosts.test.ts:98",
+    "title": "Laamb and Engolo cannot both buy a subtype with the same two credits",
+    "matrix": {
+      "count": 4,
+      "digest": "e37bfb896bcd3d55b6624fa0"
+    },
+    "assertions": [
+      107
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::subtype_painters_cannot_pay_twice_with_the_same_credits"
+    ],
+    "digest": "07a164189c4032dec1237428"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:5",
+    "title": "The Tungsten Tailor can fund E3 on the break that spent the last credit",
+    "assertions": [
+      16,
+      25,
+      26,
+      27,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::the_first_weak_break_funds_a_followup_break"
+    ],
+    "digest": "b1082d4ec620cc50b44e3484"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:30",
+    "title": "Globalsec Security Clearance can lose only the clicks left after Wyldside and Qianju PT",
+    "assertions": [
+      40,
+      41,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::only_the_clearances_with_remaining_clicks_may_look"
+    ],
+    "digest": "5e9a895f6034d4be6161462e"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:44",
+    "title": "Overseer Matrix in pool 5 cannot spend the same credit for two trashes",
+    "assertions": [
+      50,
+      51,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::two_hq_trashes_cannot_pay_the_same_observer_twice"
+    ],
+    "digest": "ca54b697aced3e4681720dba"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:54",
+    "title": "Overseer Matrix in pool 5 can use credits gained from the same trash",
+    "assertions": [
+      62,
+      63,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_trash_reward_can_pay_for_a_tag_on_the_same_trash"
+    ],
+    "digest": "cb54bc6217e73ef91b493412"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:66",
+    "title": "Almenara rechecks its cost after a Security Nexus trace during The Twins’ repeat encounter",
+    "params": [
+      {
+        "credits": 1
+      },
+      {
+        "credits": 2
+      }
+    ],
+    "assertions": [
+      83,
+      84,
+      85,
+      86,
+      87,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::a_repeat_encounter_trace_can_spend_the_credit_needed_to_tag_on_pass"
+    ],
+    "digest": "710e2a2d8c025e80a4b3597b"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:91",
+    "title": "Tech Trader pays for New Angeles City Hall after Forger prevents the first tag",
+    "assertions": [
+      101,
+      102,
+      103,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::selling_hardware_to_avoid_a_tag_can_fund_a_second_prevention"
+    ],
+    "digest": "a911ff1c48c7a9cffdf044dd"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:106",
+    "title": "Tech Trader can fund Net Shield during the first instance of net damage",
+    "assertions": [
+      116,
+      119,
+      120,
+      121,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::selling_the_network_funds_net_shield_in_the_same_damage_instance"
+    ],
+    "digest": "243c661ad68d8b429fd88165"
+  },
+  {
+    "ts": "tests/engine/triggerEligibility.test.ts:124",
+    "title": "A second Labyrinthine Servers cannot spend a counter after the jack-out was prevented",
+    "assertions": [
+      132,
+      133,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/triggers/tests/eligibility.rs::only_one_scored_copy_can_prevent_the_same_jack_out"
+    ],
+    "digest": "bb03fb435c297f7609331fa3"
+  }
+]

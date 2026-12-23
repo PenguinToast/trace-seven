@@ -1,21 +1,32 @@
 //! A timeline is a chain of authenticated positions and historical facts.
 //! Derive each view from its own step, without replaying old moves.
+mod observers;
+#[cfg(test)]
+mod reference;
 mod storage;
+#[cfg(test)]
+pub(super) use observers::test_views;
 #[cfg(test)]
 mod tests;
 
+use super::events::{Events, Slots};
+use super::lifecycle::{DecisionPoint, FreeRewind, LastRewind, Proposal};
 use super::{
-    ARCHIVE, INVALID, ManualMatch, Match, Result, SIDES, Side, Timing, board, bot, now, playback,
-    random,
+    ARCHIVE, INVALID, ManualMatch, Match, Result, SIDES, Side, Timing, board, bot, grants::View,
+    now, playback, random,
 };
+use playback::Batch;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Action, Frame, Phase, TriggerPlan};
+use trace7_live::manual::{Action, Frame, Phase, RunChoice, TriggerPlan};
 
 pub(super) enum Input<'a> {
     Move(super::plan::Choice),
-    Respond(Option<Action>, Option<(String, String)>),
+    Respond(
+        Option<(Action, super::timing::Offer)>,
+        Option<(String, String)>,
+    ),
     Concede,
     CancelOrder,
     Preference(&'a str),
@@ -23,6 +34,7 @@ pub(super) enum Input<'a> {
 
 /// Transaction-local materialization. Never serialize a board or a menu.
 pub(super) struct Point {
+    pub memory: Option<Box<trace7_ai::Memory>>,
     pub anchors: [super::receipts::Anchors; 2],
     pub frame: Frame,
     pub timing: Timing,
@@ -30,6 +42,10 @@ pub(super) struct Point {
     pub at: u64,
     pub decision: Option<Decision>,
     pub views: [Value; 2],
+    /// Transient metadata. Never stored in a replay or a seat's board.
+    pub masked: [Vec<usize>; 2],
+    pub resources: [bool; 2],
+    pub observers: Option<Box<observers::Tracks>>,
 }
 
 /// Only intent and explicit arguments go into a native frame. The parent
@@ -60,18 +76,90 @@ pub(super) struct Decision {
 
 enum Chosen {
     Move {
-        kind: String,
-        label: String,
-        message: Option<Value>,
+        kind: &'static str,
+        message: Value,
         early: bool,
     },
-    Group(playback::Group),
+    Group(Batch, Option<playback::Group>),
+    Detail(Box<playback::Detail>),
     Respond,
     Concede,
     CancelOrder,
     Preference,
     Imported(String),
     Pass,
+}
+
+impl Chosen {
+    fn single(selected: &super::plan::Selected, early: bool, mut row: Value) -> Self {
+        // Optional presentation data never authorizes an action. Basic
+        // actions keep their meaning even when the view lacks a caption.
+        let kind = match &selected.action {
+            Action::Keep => "keep",
+            Action::Mulligan => "mulligan",
+            Action::Credit => "credit",
+            Action::Draw => "draw",
+            Action::EndTurn => "end-turn",
+            Action::Continue => "continue",
+            Action::Play { .. } => "play",
+            Action::Rez { .. } => "rez",
+            Action::Advance(_) => "advance",
+            Action::Score(_) => "score",
+            Action::Run(_) => "run",
+            Action::Trash(_) => "trash-resource",
+            Action::Discard(_) => "select",
+            Action::Purge => "purge",
+            Action::RemoveTag => "remove-tag",
+            Action::Encounter(RunChoice::JackOut) => "jack-out",
+            // These families have several actor-facing wire forms. Preserve
+            // those forms without ever promoting a prompt to a public move.
+            Action::Install { .. }
+            | Action::Ability { .. }
+            | Action::Encounter(_)
+            | Action::Runner(_)
+            | Action::CorpChoice(_)
+            | Action::Prevent(_)
+            | Action::Select(_) => match row["kind"].as_str() {
+                Some("ability") => "ability",
+                Some("runner-ability") => "runner-ability",
+                Some("dynamic-ability") => "dynamic-ability",
+                Some("expend") => "expend",
+                Some("select") => "select",
+                Some("play") => "play",
+                Some("run") => "run",
+                _ => "choice",
+            },
+            _ => "choice",
+        };
+        let mut message = row
+            .get_mut("labelMessage")
+            .filter(|v| v["key"].is_string())
+            .map(Value::take)
+            .unwrap_or_else(|| {
+                row["label"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(playback::literal)
+                    .unwrap_or_else(|| json!({"key":board::caption(&json!({"kind":kind}))}))
+            });
+        if selected.pass_on_approach() {
+            message = json!({"key":"@join","args":{
+                "0":message,"1":{"key":"Pass if unchanged"},"separator":" · "
+            }});
+        }
+        Self::Move {
+            kind,
+            message,
+            early,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Resolution {
+    Live,
+    RecordedMove,
+    RecordedPass,
 }
 
 impl Command {
@@ -94,56 +182,55 @@ impl Command {
         ))
     }
 
-    fn describe(
+    fn describe(self, by: Side, before: &ManualMatch, views: Option<&[Value; 2]>) -> Decision {
+        self.materialize(by, before, views, Resolution::Live)
+    }
+
+    fn materialize(
         self,
         by: Side,
         before: &ManualMatch,
-        views: &[Value; 2],
-        offer: Option<&Value>,
-    ) -> Result<Decision> {
+        views: Option<&[Value; 2]>,
+        resolution: Resolution,
+    ) -> Decision {
         let state = before.trusted_game();
         let render = |action: &Action| trace7_live::manual::view::action(state, action);
-        let prior = &views[by as usize];
+        // A grouped pick or printed mode can refer to the actor's previous
+        // visible cards. Other moves never need to construct this board.
+        let prior = || match views {
+            Some(v) => std::borrow::Cow::Borrowed(&v[by as usize]),
+            None => std::borrow::Cow::Owned(board::view(before, by)),
+        };
         let choice = match &self {
-            Self::Move(selected) => {
-                let projected;
-                let row = if let Some(offer) = offer {
-                    offer
-                } else {
-                    projected = render(&selected.action);
-                    &projected
-                };
-                let mut label = row["label"].as_str().ok_or(ARCHIVE)?.to_owned();
-                let mut message = row.get("labelMessage").cloned();
-                if selected.pass_on_approach() {
-                    let original = message.unwrap_or_else(|| json!({"key":label}));
-                    message = Some(json!({"key":"@join","args":{
-                        "0":original,"1":{"key":"Pass if unchanged"},"separator":" · "
-                    }}));
-                    label.push_str(" · Pass if unchanged");
-                }
-                Chosen::Move {
-                    kind: row["kind"].as_str().ok_or(ARCHIVE)?.into(),
-                    label,
-                    message,
-                    early: row["earlyAnswer"] == true,
-                }
-            }
+            Self::Move(_) if matches!(resolution, Resolution::RecordedPass) => Chosen::Pass,
+            Self::Move(selected) => match playback::Detail::capture(before, selected, prior) {
+                Some(detail) => Chosen::Detail(Box::new(detail)),
+                None => Chosen::single(
+                    selected,
+                    matches!(resolution, Resolution::Live) && state.early_answer(&selected.action),
+                    render(&selected.action),
+                ),
+            },
             Self::Picks(picks) => {
                 let offers = picks.iter().map(|&uid| render(&Action::Select(uid)));
-                Chosen::Group(playback::Group::selection(prior, offers)?)
+                Chosen::Group(
+                    Batch::Select,
+                    playback::Group::capture(&prior(), offers, Batch::Select),
+                )
             }
             Self::Order(actions) | Self::Collect(actions) => {
-                let plan = if matches!(self, Self::Order(_)) {
-                    TriggerPlan::Order
+                let batch = if matches!(self, Self::Order(_)) {
+                    Batch::Order
+                } else if matches!(
+                    actions.first(),
+                    Some(Action::Encounter(RunChoice::SkipFaceup(_)))
+                ) {
+                    Batch::SkipFaceup
                 } else {
-                    TriggerPlan::Collect
+                    Batch::Collect
                 };
-                Chosen::Group(playback::Group::capture(
-                    prior,
-                    actions.iter().map(render),
-                    plan,
-                )?)
+                let detail = playback::Group::capture(&prior(), actions.iter().map(render), batch);
+                Chosen::Group(batch, detail)
             }
             Self::Respond(_) => Chosen::Respond,
             Self::Concede => Chosen::Concede,
@@ -151,14 +238,14 @@ impl Command {
             Self::Preference(_) => Chosen::Preference,
             Self::Imported(kind) => Chosen::Imported(kind.clone()),
         };
-        Ok(Decision {
+        Decision {
             by,
             command: self,
             turn: state.turn,
             phase: state.phase_name().into(),
             choice,
             reversible: false,
-        })
+        }
     }
 }
 
@@ -166,53 +253,33 @@ impl Command {
 /// the author can change seats between offers without revealing a private
 /// choice from the previous seat.
 pub(super) struct PendingLog {
-    prior: [Value; 2],
+    prior: Slots,
     decision: Decision,
-    chance: u64,
-    credits: i16,
+    disclosure: u64,
 }
 
 impl PendingLog {
     pub(super) fn begin(game: &mut ManualMatch, actor: Side, index: usize) -> Result<Self> {
-        let prior = SIDES.map(|s| board::view(game, s));
+        let prior = Slots::capture(game);
         let choice = super::plan::Choice::from(index);
-        let decision =
-            Command::select(&choice, game.menu(actor))?.describe(actor, game, &prior, None)?;
-        let state = game.trusted_game();
-        let chance = state.random_index;
-        let credits = state.player(actor).credits;
+        let decision = Command::select(&choice, game.menu(actor))?.describe(actor, game, None);
+        let disclosure = game.trusted_game().disclosure();
         game.begin_recording();
         Ok(Self {
             prior,
             decision,
-            chance,
-            credits,
+            disclosure,
         })
     }
     pub(super) fn finish(mut self, game: &ManualMatch, logs: &mut [Vec<Value>; 2]) {
-        self.decision.finish(game, self.chance, self.credits);
+        self.decision.finish(game, self.disclosure);
         let by = self.decision.by;
         let kind = self.decision.kind();
-        let boards = SIDES.map(|s| board::view(game, s));
-        let events = super::events::Events::derive(
-            game,
-            by,
-            kind,
-            Some(&self.prior),
-            &boards,
-            game.trusted_game().activity(),
-        );
+        let mut events = Events::capture(game);
+        events.bind_slots(&self.prior);
         for viewer in SIDES {
             let i = viewer as usize;
-            let lines = super::transcript::lines(
-                game,
-                viewer,
-                by,
-                kind,
-                self.decision.caption(viewer),
-                &boards[i],
-                &events,
-            );
+            let lines = super::transcript::lines(game, viewer, by, kind, &events);
             logs[i].extend(lines.into_iter().map(|line| json!({"key":line})));
         }
     }
@@ -221,20 +288,39 @@ impl PendingLog {
 impl Decision {
     /// A queued answer is private until resolved. The persisted command
     /// remains intact even when the public history only shows a pass.
-    fn finish(&mut self, game: &ManualMatch, chance: u64, before: i16) {
+    fn finish(&mut self, game: &ManualMatch, disclosure: u64) {
         let state = game.trusted_game();
-        if self.phase == Phase::Start.name()
-            && let Chosen::Move { kind, early, .. } = &self.choice
-            && (kind == "continue" || (*early && state.queued_start().is_some()))
+        if let Command::Move(selected) = &self.command
+            && let Chosen::Move { early, .. } = &self.choice
+            && (self.phase == Phase::Start.name()
+                && (selected.action == Action::Continue
+                    || (*early && state.queued_start().is_some()))
+                || self.phase == "movement"
+                    && self.by == Side::Runner
+                    && matches!(
+                        selected.action,
+                        Action::Continue | Action::Encounter(RunChoice::JackOut)
+                    )
+                    && state.movement_choice(Side::Runner).is_some())
         {
             self.choice = Chosen::Pass;
         }
-        self.reversible = matches!(&self.choice, Chosen::Move {kind,..} if kind=="credit")
-            && state.winner.is_none()
-            && state.turn == self.turn
-            && state.random_index == chance
-            && state.player(self.by).credits == before.saturating_add(1)
-            && matches!(state.phase_name(), "response" | "action");
+        self.evaluate_undo(game, disclosure);
+    }
+
+    fn evaluate_undo(&mut self, game: &ManualMatch, disclosure: u64) {
+        let state = game.trusted_game();
+        // Eligibility is a property of a typed decision and its signed
+        // engine positions. Presentation (including a masked queued pass)
+        // cannot grant or remove consent.
+        self.reversible = matches!(
+            &self.command,
+            Command::Move(_)
+                | Command::Picks(_)
+                | Command::Order(_)
+                | Command::Collect(_)
+                | Command::CancelOrder
+        ) && state.reversible_since(disclosure);
     }
 
     pub(super) fn imported(by: Side, turn: u32, phase: &str, kind: &str) -> Self {
@@ -250,7 +336,8 @@ impl Decision {
     fn kind(&self) -> &str {
         match &self.choice {
             Chosen::Move { kind, .. } => kind,
-            Chosen::Group(group) => group.kind(),
+            Chosen::Group(batch, _) => batch.kind(),
+            Chosen::Detail(detail) => detail.kind(),
             Chosen::Respond => "respond",
             Chosen::Concede => "concede",
             Chosen::CancelOrder => "cancel-order",
@@ -262,8 +349,14 @@ impl Decision {
     fn caption(&self, viewer: Side) -> String {
         if self.by == viewer || matches!(self.choice, Chosen::Concede) {
             return match &self.choice {
-                Chosen::Move { label, .. } => label.clone(),
-                Chosen::Group(group) => group.caption(),
+                Chosen::Move { message, .. } => {
+                    playback::messages::english(message).expect("valid decision message")
+                }
+                Chosen::Detail(detail) => {
+                    playback::messages::english(&detail.message()).expect("valid detail message")
+                }
+                Chosen::Group(_, Some(group)) => group.caption(),
+                Chosen::Group(batch, None) => batch.caption().into(),
                 Chosen::Respond => "Respond between clicks".into(),
                 Chosen::Concede => "Concede".into(),
                 Chosen::CancelOrder => "Stop planned order".into(),
@@ -289,32 +382,56 @@ impl Decision {
     }
     fn actor_message(&self) -> Option<Value> {
         match &self.choice {
-            Chosen::Move { message, .. } => message.clone(),
-            Chosen::Group(group) => Some(group.message()),
+            Chosen::Move { message, .. } => Some(message.clone()),
+            Chosen::Group(_, Some(group)) => Some(group.message()),
+            Chosen::Detail(detail) => Some(detail.message()),
             _ => None,
         }
     }
 
-    fn info(&self, parent: i32, viewer: Side) -> Value {
+    fn info(&self, parent: i32, viewer: Side) -> DecisionPoint {
         let label = self.caption(viewer);
         let message = (viewer == self.by)
             .then(|| self.actor_message())
             .flatten()
             .unwrap_or_else(|| json!({"key":label}));
-        json!({"rev":parent,"turn":self.turn,"phase":self.phase,"side":self.by,"label":label,
-            "labelMessage":message})
+        DecisionPoint {
+            rev: parent,
+            turn: i64::from(self.turn),
+            phase: self.phase.clone(),
+            side: self.by,
+            label,
+            label_message: message,
+            event: None,
+            event_message: None,
+            free: false,
+        }
     }
 }
 
 impl Point {
-    fn info(&self, d: &Decision, side: Side) -> Value {
-        let mut info = d.info(self.parent, side);
-        if let Some(event) = self.views[side as usize]["log"]
-            .as_array()
-            .and_then(|a| a.first())
+    pub(super) fn perspective(&self, perspective: &str) -> Result<Value> {
+        if let Some(tracks) = &self.observers
+            && matches!(perspective, "public" | "omni")
         {
-            info["event"] = event.clone();
-            info["eventMessage"] = json!({"raw":event});
+            let track = &tracks[usize::from(perspective == "omni")];
+            return super::perspective::with_history(
+                &self.views,
+                &track.history,
+                &track.masked,
+                perspective,
+            );
+        }
+        super::perspective::recorded(&self.views, &self.masked, perspective)
+    }
+
+    fn info(&self, d: &Decision, side: Side) -> DecisionPoint {
+        let mut info = d.info(self.parent, side);
+        if let Some(line) = self.views[side as usize]["logMessages"]
+            .as_array()
+            .and_then(|rows| rows.first())
+        {
+            info.event_message = Some(line.clone());
         }
         info
     }
@@ -333,45 +450,42 @@ impl Match {
         if !matches!(input, Input::Concede) {
             super::quota::recording(self.revision, 0)?;
         }
-        game.begin_recording();
+        let before_rewards = self.reward_progress.before(game);
+        // Allocate on the match's monotonic revision, independent of
+        // the selected parent. Sibling moves cannot reuse private IDs.
+        let next = self.revision.checked_add(1).ok_or("Match limit reached")?;
+        game.begin_revision(u32::try_from(next).map_err(|_| INVALID)?);
         let state = game.trusted_game();
-        let chance = state.random_index;
-        let before = state.player(side).credits;
+        let disclosure = state.disclosure();
         let mut timing = previous.timing.committed();
         self.pending_timing = None;
         let command = match &input {
             Input::Move(choice) => Command::select(choice, game.menu(side))?,
-            Input::Respond(action, _) => Command::Respond(action.clone()),
+            Input::Respond(action, _) => Command::Respond(action.as_ref().map(|(a, _)| a.clone())),
             Input::Concede => Command::Concede,
             Input::CancelOrder => Command::CancelOrder,
             Input::Preference(key) => Command::Preference((*key).into()),
         };
-        let offer = if let Input::Move(choice) = &input {
-            Some(trace7_live::manual::view::action(
-                state,
-                game.menu(side).get(choice.index).ok_or(INVALID)?,
-            ))
-        } else {
-            None
-        };
-        let mut decision = command.describe(side, game, &previous.views, offer.as_ref())?;
+        #[cfg(feature = "native-metrics")]
+        let choice = matches!(input, Input::Move(_));
+        let mut decision = command.describe(side, game, Some(&previous.views));
+        let slots = Slots::capture(game);
         match input {
             Input::Move(choice) => {
                 let progress = self.follow(game, side, &choice)?;
                 timing.configure(game);
                 timing.before_choice(game, choice.index)?;
                 timing.plan_approach(game, choice.index, choice.pass_on_approach())?;
-                choice
-                    .apply(game, side, offer.as_ref().ok_or(INVALID)?)
-                    .map_err(|_| INVALID)?;
-                if timing.settle_move(game)? {
-                    self.settings.remove("nextAction");
+                choice.apply(game, side).map_err(|_| INVALID)?;
+                if timing.settle_move(game, Some(side))? {
+                    self.next_action = None;
                 }
                 self.completed(progress, game)?;
             }
             Input::Respond(action, _) => {
                 timing.configure(game);
-                timing.respond(game, side, action)?;
+                timing.respond(game, side, action.map(|(_, offer)| offer))?;
+                game.disclose();
             }
             Input::Concede => game.concede(side)?,
             Input::CancelOrder => game.cancel_order(side)?,
@@ -383,7 +497,7 @@ impl Match {
                 timing.reconfigure(game, key);
             }
         }
-        decision.finish(game, chance, before);
+        decision.finish(game, disclosure);
         self.bump()?;
         let parent = std::mem::replace(&mut self.head, self.revision);
         if self.option("puzzle").is_string()
@@ -393,7 +507,7 @@ impl Match {
             self.settings
                 .insert("puzzleOpeningThrough".into(), self.head.into());
         }
-        let preference = matches!(decision.choice, Chosen::Preference);
+        let preference = matches!(decision.command, Command::Preference(_));
         if !preference {
             if self.is_heist() && game.trusted_game().winner == Some(Side::Runner) {
                 game.offer_trial(&self.id);
@@ -403,39 +517,55 @@ impl Match {
                 self.snapshot_sharing(tx).await?;
             }
         }
+        FreeRewind::append(
+            &mut self.free_rewind,
+            side,
+            parent,
+            self.winner.is_none() && decision.reversible,
+        );
         let next = self
-            .record(tx, game, parent, Some(decision), Some(previous), timing)
+            .record(
+                tx,
+                game,
+                parent,
+                Some(decision),
+                Some((previous, &slots)),
+                timing,
+            )
             .await?;
+        #[cfg(feature = "native-metrics")]
+        if !preference {
+            crate::native::metrics::game::moved(self, game, self.at, side, choice);
+        }
+        self.record_rewards(tx, game, before_rewards).await?;
         self.pace(side, preference, previous, &next);
         Ok(next)
     }
     pub(super) fn bot_turn(&self, game: &ManualMatch) -> bool {
         self.winner.is_none() && self.owner(game.trusted_game().side) == "AI"
     }
-    pub(super) async fn play_opponent(
+    pub(super) async fn apply_opponent(
         &mut self,
         tx: &Transaction<'_>,
         game: &mut ManualMatch,
-        point: &Point,
+        mut point: Point,
+        plan: bot::Plan,
     ) -> Result<Point> {
+        // The planning snapshot is local to this request. Only the append
+        // commits the new memory. A failed or stale choice drops it.
+        point.memory = plan.memory;
         let side = game.trusted_game().side;
-        let view = game.acting_view(side).ok_or(INVALID)?;
-        let planned = if self.option("puzzle").is_string() {
-            self.puzzle_reply(game)?
-        } else {
-            self.guided_bot(&view)?
-        };
-        let i = match planned {
-            Some(i) => i,
-            None => bot::choose(&view, self.option("level").as_u64().unwrap_or(1) as u8)?,
-        };
-        self.advance(tx, game, point, side, Input::Move(i.into()))
+        self.advance(tx, game, &point, side, Input::Move(plan.index.into()))
             .await
     }
 
     pub(super) fn can_take_back(&self, point: &Point, side: Side) -> bool {
         self.winner.is_none()
             && (!self.is_heist() || side == Side::Runner && self.option("heistAbandoned") != true)
+            && self
+                .free_rewind
+                .as_ref()
+                .is_some_and(|w| w.allows(side, point.parent))
             && point
                 .decision
                 .as_ref()
@@ -446,13 +576,13 @@ impl Match {
         if self.is_heist() && (self.winner.is_some() || self.option("heistAbandoned") == true) {
             return Err("Completed Heist raids are final.".into());
         }
-        if self.both("votes") {
+        if self.votes.both() {
             return Err("Rewind is closed because both players agreed to a rematch.".into());
         }
-        if self.both("shares") {
+        if self.shares.both() {
             return Err("Rewind is closed because both players shared the full replay.".into());
         }
-        if !self.option("grantedView").is_null() || self.option("replayRevealed") == true {
+        if self.granted_view.is_some() || self.replay_revealed {
             return Err("Rewind is closed because a private replay view was shared.".into());
         }
         if self.reopen_expires_at.is_some_and(|t| t <= now()) {
@@ -473,19 +603,30 @@ impl Match {
         if op == "history" {
             self.check_rewind()?;
         }
-        let mut brief = self.brief(side);
-        if self.is_heist() && side == Side::Runner {
-            let (game, _) = self.position(tx, 0).await?;
-            self.add_heist(&mut brief, &game);
-        }
-        let perspective = if op == "replay" {
-            playback::perspective(p, &brief)?
+        let view = if op == "replay" {
+            self.recording_access(tx, side)
+                .await?
+                .authorize(&p["perspective"])?
         } else {
-            side.name()
+            View::Seat(side)
         };
-        let result = self
-            .read_steps(tx, side, op, p, perspective, &brief)
-            .await?;
+        self.read_recording(tx, side, op, p, view).await
+    }
+
+    pub(super) async fn read_recording(
+        &self,
+        tx: &Transaction<'_>,
+        side: Side,
+        op: &str,
+        p: &Value,
+        view: View,
+    ) -> Result<Value> {
+        let mut metadata =
+            json!({"branch":self.branch,"revision":self.revision,"winner":self.winner,"side":side});
+        if op == "replay" {
+            metadata["deckFormats"] = json!({"corp":self.deck(Side::Corp).format,"runner":self.deck(Side::Runner).format});
+        }
+        let result = self.read_steps(tx, side, op, p, view, &metadata).await?;
         // A long recording may cross its deadline while loading the branch.
         self.check_recording()?;
         if op == "history" {
@@ -502,15 +643,14 @@ impl Match {
         perspective: &str,
         p: &Value,
     ) -> Result<Value> {
-        let side = if perspective == "corp" {
-            Side::Corp
-        } else {
-            Side::Runner
+        let (side, view) = match perspective {
+            "corp" => (Side::Corp, View::Seat(Side::Corp)),
+            "runner" => (Side::Runner, View::Seat(Side::Runner)),
+            "omni" => (Side::Runner, View::Full),
+            "public" => (Side::Runner, View::Public),
+            _ => return Err(INVALID.into()),
         };
-        let brief = json!({"side":side,"branch":self.branch,"revision":self.revision,
-            "winner":self.winner,"spectatorPerspective":perspective});
-        self.read_steps(tx, side, "log", p, perspective, &brief)
-            .await
+        self.read_recording(tx, side, "log", p, view).await
     }
 
     pub(super) async fn read_steps(
@@ -519,16 +659,30 @@ impl Match {
         side: Side,
         op: &str,
         p: &Value,
-        perspective: &str,
+        view: View,
         brief: &Value,
     ) -> Result<Value> {
+        #[cfg(feature = "native-metrics")]
+        let started = crate::native::metrics::observe::start();
+        let perspective = view.name();
         let path = self.branch(tx).await?;
         let page = playback::projection_range(op, p, brief, &path)?;
         let mut history = Vec::new();
         let mut first_free = 0;
-        let heist = self.is_heist();
         let mut stream = (op != "history")
-            .then(|| playback::Stream::new(op, p, brief))
+            .then(|| {
+                playback::Stream::granted(
+                    op,
+                    p,
+                    brief,
+                    side.name(),
+                    if view == View::Public {
+                        side.name()
+                    } else {
+                        perspective
+                    },
+                )
+            })
             .transpose()?;
         let mut puzzle_turn = None;
         let mut last = None;
@@ -542,7 +696,7 @@ impl Match {
             let (game, mut point) =
                 self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
             if let Some(out) = &mut stream {
-                let mut view = super::perspective::project(&point.views, perspective)?;
+                let mut view = point.perspective(perspective)?;
                 if perspective == "omni" {
                     super::perspective::reveal_decks(&game, &mut view);
                     view["side"] = side.name().into();
@@ -570,15 +724,16 @@ impl Match {
                     })
                     .unwrap_or_default();
                 let by = point.decision.as_ref().map(|d| d.by);
-                let (group, message) = match point.decision.take() {
+                let (group, message, detail) = match point.decision.take() {
                     Some(d) if perspective == "omni" || perspective == d.by.name() => {
                         match d.choice {
-                            Chosen::Group(group) => (Some(group), None),
-                            Chosen::Move { message, .. } => (None, message),
-                            _ => (None, None),
+                            Chosen::Group(_, detail) => (detail, None, None),
+                            Chosen::Move { message, .. } => (None, Some(message), None),
+                            Chosen::Detail(detail) => (None, None, Some(detail)),
+                            _ => (None, None, None),
                         }
                     }
-                    _ => (None, None),
+                    _ => (None, None, None),
                 };
                 out.push(playback::Step {
                     rev,
@@ -589,21 +744,22 @@ impl Match {
                     kind,
                     by,
                     group,
+                    detail,
                 })?;
             } else {
                 if let Some(d) = &point.decision {
                     let mut info = point.info(d, side);
                     if let Some(turn) = puzzle_turn {
-                        info["turn"] = Value::from(turn);
+                        info.turn = turn;
                     }
                     history.push(info);
-                    // In a Heist, every uninterrupted reversible Runner
-                    // decision is selectable, even across gaps after a fork.
-                    if !(self.can_take_back(&point, side) && (heist || rev == self.head)) {
+                    // The free suffix ends at an opposing decision or a
+                    // disclosure, even across revision gaps after a fork.
+                    if !self.can_take_back(&point, side) {
                         first_free = history.len();
                     }
                 }
-                if brief["puzzle"].is_string() {
+                if self.option("puzzle").is_string() {
                     puzzle_turn = Some(super::puzzle_turn(
                         &point.views[side as usize],
                         side.name(),
@@ -614,11 +770,18 @@ impl Match {
             Ok(())
         })
         .await?;
+        #[cfg(feature = "native-metrics")]
+        crate::native::metrics::observe::reconstructed(
+            started,
+            op,
+            p["details"] == true,
+            path.len(),
+        );
         match stream {
             Some(out) => out.finish(),
             None => {
                 for info in &mut history[first_free..] {
-                    info["free"] = true.into();
+                    info.free = true;
                 }
                 Ok(json!({"history":history}))
             }
@@ -634,20 +797,20 @@ impl Match {
         head: &Point,
     ) -> Result<Option<i32>> {
         let (to, by, approved) = if op == "answer" {
-            self.settings.remove("rewindPrivate");
+            self.rewind_private = None;
             let vote = self
                 .rewind
                 .take()
-                .filter(|v| v["proposal"] == p["proposal"])
+                .filter(|v| p["proposal"] == v.proposal)
                 .ok_or("That request is no longer pending")?;
             if !p["agree"].as_bool().ok_or(INVALID)? {
                 self.bump()?;
                 return Ok(None);
             }
-            if vote["by"] == side.name() {
+            if vote.by == side {
                 return Err("Only the other player can approve a rewind".into());
             }
-            (vote["to"].as_i64(), side.other(), true)
+            (Some(i64::from(vote.to)), vote.by, true)
         } else {
             if self.rewind.is_some() {
                 return Err("Resolve the pending rewind first".into());
@@ -668,8 +831,9 @@ impl Match {
         // A valid position may belong to a discarded future. Checking only
         // the requested target cannot establish membership in this branch.
         let mut last = None;
+        let mut free = !approved && (heist || !self.option("room").is_null());
         self.visit_branch(tx, &path, |i, frame, parent| {
-            if heist && i >= index {
+            if free && i >= index {
                 // Recompute eligibility from the signed positions and intents.
                 // Reuse the head and each preceding board we already decoded.
                 let step = if frame.step() == head.frame.step() {
@@ -679,39 +843,46 @@ impl Match {
                     &last.insert(previous).1
                 };
                 if !self.can_take_back(step, side) {
-                    return Err("You can only rewind your own moves since the last reveal or Corp decision.".into());
+                    if heist {
+                        return Err("You can only rewind your own moves since the last reveal or Corp decision.".into());
+                    }
+                    free = false;
                 }
             }
             Ok(())
         }).await?;
         let count = path.len() - index;
-        self.settings.remove("nextAction");
+        self.next_action = None;
         self.bump()?;
-        if !approved
-            && !self.option("room").is_null()
-            && !(count == 1 && self.can_take_back(head, side))
-        {
-            let (_, point) = self.position(tx, path[index].0).await?;
+        if !approved && !self.option("room").is_null() && !free {
+            let point = self.historical_point(tx, path[index].0).await?;
             let decision = point.decision.as_ref().ok_or(ARCHIVE)?;
-            self.settings
-                .insert("rewindPrivate".into(), point.info(decision, decision.by));
-            self.rewind = Some(
-                json!({"to":to,"by":side,"count":count,"proposal":random::<18>()?,
-                "point":decision.info(to,decision.by.other())}),
-            );
+            self.rewind_private = Some(point.info(decision, decision.by));
+            self.rewind = Some(Proposal {
+                to,
+                by: side,
+                count,
+                proposal: random::<18>()?,
+                point: decision.info(to, decision.by.other()),
+            });
             return Ok(None);
         }
         if self.winner.is_some() {
             self.admit(tx, Some(self.owner(side)), super::quota::Admission::Reopen)
                 .await?;
         }
-        for k in ["shares", "votes", "swapSides", "replayLinks"] {
-            self.settings.remove(k);
-        }
-        self.settings.insert(
-            "lastRewind".into(),
-            json!({"by":by,"count":count,"branch":self.branch+1}),
-        );
+        FreeRewind::fork(&mut self.free_rewind, by, to, approved);
+        self.shares = Default::default();
+        self.votes = Default::default();
+        self.swap_sides = None;
+        self.settings.remove("replayLinks");
+        self.last_rewind = Some(LastRewind {
+            by,
+            count,
+            branch: self.branch.checked_add(1).ok_or(INVALID)?,
+            turn: None,
+        });
+        self.reward_progress.rewind(to);
         self.puzzle_branch(to, p["restart"] == true)?;
         Ok(Some(to))
     }

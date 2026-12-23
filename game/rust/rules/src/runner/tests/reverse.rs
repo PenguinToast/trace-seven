@@ -94,3 +94,66 @@ fn successful_event_installs_its_reverse_and_pays_only_for_icebreakers() {
         id("reboot_futureproofing").unwrap()
     );
 }
+
+#[test]
+fn a_current_turns_over_on_the_third_central_and_restores_the_front_after_a_steal() {
+    let mut g = table();
+    let uid = play(&mut g, "reboot_on_the_trail");
+    let initial = g.runner.credits;
+    g.piece_mut(uid).unwrap().credits = 2;
+    g.corp.hand.clear();
+    advance(&mut g);
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..32 {
+        if g.run.is_none() {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let mut g = restore(&g);
+    assert_eq!(
+        g.current(Runner).unwrap().id,
+        id("reboot_moment_of_truth").unwrap(),
+        "balance {} pool {} successes {:?}",
+        g.current(Runner).unwrap().credits,
+        g.runner.credits,
+        g.successful.servers()
+    );
+    assert_eq!(g.runner.credits, initial + 3);
+    notify(&mut g, crate::Event::Stolen).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.credits, initial + 10);
+    assert!(g.current(Runner).is_none());
+    assert_eq!(
+        g.runner.discard.last().unwrap().id,
+        id("reboot_on_the_trail").unwrap()
+    );
+}
+
+#[test]
+fn a_terminal_event_waits_for_all_four_runs_even_after_an_interrupted_run() {
+    let mut g = table();
+    g.corp.hand.clear();
+    let source = play(&mut g, "reboot_by_popular_demand");
+    for i in 0..4 {
+        g = restore(&g);
+        assert!(g.runner.resolving.iter().any(|p| p.uid == source));
+        g.apply(Action::Runner(Choice::Run("hq".into()))).unwrap();
+        assert!(g.run.is_some());
+        assert!(g.runner_pending.is_none());
+        if i == 1 {
+            crate::run::finish(&mut g).unwrap();
+            g.settle().unwrap();
+        }
+        for _ in 0..32 {
+            if g.run.is_none() {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        assert!(g.run.is_none());
+    }
+    assert_eq!(g.runner.discard.last().unwrap().uid, source);
+    assert_eq!(g.runner.clicks, 0);
+    assert_eq!(g.successful.len(), 3);
+}

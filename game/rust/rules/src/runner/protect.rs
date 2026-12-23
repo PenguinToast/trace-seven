@@ -14,14 +14,14 @@ pub struct Batch {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(crate) enum Cost {
+pub enum Cost {
     Grip,
     SelfTrash,
     Hardware(i16),
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(crate) enum Step {
+pub enum Step {
     Protect,
     TrashFromGrip(Uid),
     Fund(Uid),
@@ -30,9 +30,9 @@ pub(crate) enum Step {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Offer {
     batch: Batch,
-    pub(crate) source: Uid,
-    pub(crate) cost: Cost,
-    pub(crate) step: Step,
+    pub source: Uid,
+    pub cost: Cost,
+    pub step: Step,
     resume: (crate::Phase, Side),
 }
 
@@ -98,22 +98,26 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid) -> bool {
 impl Batch {
     /// Snapshot both zones before protection. A protection cost can move
     /// one of these physical cards or draw a new card into the grip.
-    pub(super) fn grip_and_equipment(g: &Game) -> Self {
+    pub(crate) fn select(
+        g: &Game,
+        actor: Side,
+        grip: bool,
+        installed: fn(PrintId) -> bool,
+    ) -> Self {
         Self {
-            actor: Side::Runner,
+            actor,
             targets: g
                 .rig
                 .iter()
-                .filter(|p| {
-                    p.faceup
-                        && (p.id.card().kind == Kind::Hardware
-                            || (p.id.card().kind == Kind::Resource
-                                && !p.id.card().has_subtype("virtual")))
-                })
+                .filter(|p| p.faceup && installed(p.id))
                 .map(|p| p.uid)
                 .collect(),
             skipped: Vec::new(),
-            grip: g.runner.hand.iter().map(|p| p.uid).collect(),
+            grip: if grip {
+                g.runner.hand.iter().map(|p| p.uid).collect()
+            } else {
+                Vec::new()
+            },
         }
     }
     pub(crate) fn offer(mut self, g: &mut Game) -> Result<()> {
@@ -148,11 +152,12 @@ impl Batch {
             }
         }
         if !self.grip.is_empty() {
-            let hand = g
+            let hand: Vec<_> = g
                 .runner
                 .hand
                 .extract_if(.., |p| self.grip.contains(&p.uid))
                 .collect();
+            g.runner_state.check_grip |= !hand.is_empty() && g.runner.hand.is_empty();
             g.trash_hand_batch(Side::Runner, hand)?;
         }
         Ok(())

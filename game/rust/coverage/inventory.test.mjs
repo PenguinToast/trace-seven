@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { inventory } from './inventory.mjs'
+import { registrationSignature, review, signature } from './review.mjs'
+
+function scenarios(file, line) {
+  return inventory({ select: (path, ts) => path === file && (!ts || ts === file + ':' + line) }).scenarios
+}
+
+test('dynamic matrices pin each title and every choice on its path', () => {
+  const rows = scenarios('tests/matches/rigPrograms.test.ts', 16)
+  const data = rows.map(row => ({ ...row, observed: true,
+    assertions: row.assertions.map(a => ({ ...a, hits: 1 })) }))
+  const map = { ts: rows[0].ts, assertions: [19], matrix: registrationSignature(data, 19),
+    rust: ['rules/src/test_support/rig.rs::a_paid_install_charges_the_printed_cost_and_loads_the_initial_counters'] }
+  assert.throws(() => review(rows, map, 'missing'), /observed titles/)
+  const [first, ...rest] = data
+  assert.throws(() => review([{ ...first, title: 'substitution' }, ...rest], map, 'title'), /generated matrix/)
+  const twice = first.assertions.map(a => ({ ...a, hits: 2 }))
+  assert.throws(() => review([{ ...first, assertions: twice }, ...rest], map, 'twice'), /generated matrix/)
+  review(data, map, 'initial')
+  assert.ok(data.every(s => s.assertions.filter(a => a.mapping).length === 1))
+})
+
+test('paid install checks bind the print, counter and amount even under nested generated titles', () => {
+  const rows = scenarios('tests/matches/rigPrograms.test.ts', 16)
+  const [first, second, third] = rows
+  assert.deepEqual(first.params, { kind: 'virus', id: 'botulus', n: 1 })
+  const pair = [first, second].map(row => ({ title: row.title, params: [row.params] }))
+  const mapping = { ts: first.ts, assertions: [19],
+    rust: ['rules/src/test_support/rig.rs::a_paid_install_charges_the_printed_cost_and_loads_the_initial_counters'] }
+  const stale = [pair[0], { ...pair[1], params: [{ ...second.params, n: 4 }] }]
+  assert.throws(() => review(rows, { ...mapping, variants: stale }, 'stale'), /parameter set/)
+  assert.ok(first.assertions.every(a => !a.mapping))
+  review(rows, { ...mapping, variants: pair }, 'pair')
+  assert.ok([first, second].every(r => r.assertions.filter(a => a.mapping === 'pair').length === 1))
+  assert.ok(third.assertions.every(a => !a.mapping))
+})
+
+test('reviewing one saved Pelangi menu does not cover its other pool or another assertion', () => {
+  const checks = scenarios('tests/engine/auditProgramEffects.test.ts', 10)
+  const [live, saved] = checks
+  assert.deepEqual(checks.map(s => s.params), [{ legacy: false }, { legacy: true }])
+  const mapping = { ts: live.ts, title: live.title, params: [live.params], assertions: [23],
+    rust: ['rules/src/run/tests/programs.rs::pelangi_uses_the_saved_pool_and_the_granted_name_expires_on_movement'] }
+  assert.throws(() => review(checks, { ...mapping, digest: 'before-a-rule-change' }, 'outdated'), /source changed/)
+  assert.throws(() => review(checks, { ...mapping, rust: ['rules/src/test_support.rs::table'] }, 'helper'), /native/)
+  review(checks, mapping, 'live')
+  assert.equal(live.assertions[0].mapping, 'live')
+  assert.equal(live.assertions[1].mapping, undefined)
+  assert.ok(saved.assertions.every(a => !a.mapping))
+  assert.throws(() => review(checks, mapping, 'again'), /duplicate/)
+})
+
+test('review of a generation matrix goes stale on substitution even at identical size', () => {
+  const rows = scenarios('tests/engine/auditOperationOptional.test.ts', 578)
+  const first = rows[0]
+  const mapping = { ts: first.ts, title: first.title, assertions: [585], matrix: signature(rows),
+    rust: ['rules/src/runner/tests.rs::announced_pool_controls_complete_image_even_for_absent_cards'] }
+  assert.deepEqual(rows.map(s => s.params.format), ['standard', 'open', 'unlimited'])
+  assert.throws(() => review([...rows.slice(1), first], mapping, 'reordered'), /generated matrix/)
+  review(rows, mapping, 'formats')
+  assert.ok(rows.every(r => r.assertions[0].mapping === 'formats'))
+})
+
+test('an older pool with changed live gameplay requires an explicit migration test', () => {
+  const rows = scenarios('tests/engine/archivesQuick.test.ts', 295)
+  const mapping = { ts: rows[0].ts, title: rows[0].title, assertions: [303],
+    reason: { kind: 'obsolete', detail: 'Quick picks are available on every live pool' } }
+  assert.throws(() => review(rows, mapping, 'removed'), /resumed current rules/)
+})
+
+test('each frozen sample has both an owner check and an independent continuation check', () => {
+  const cases = inventory({ select: file => file === 'tests/server/frozenPositions.test.ts' }).scenarios
+  const owners = cases.filter(s => s.ts.endsWith(':55'))
+  const continuations = cases.filter(s => s.ts.endsWith(':91') || s.ts.endsWith(':105'))
+  assert.ok(owners.length >= 1839)
+  assert.equal(new Set(owners.map(c => c.params.index)).size, owners.length)
+  assert.deepEqual(continuations.map(c => c.params.index).sort((a, b) => a - b), owners.map(c => c.params.index))
+  assert.ok(continuations.every(c => c.assertions[0].at.endsWith(':80:5')))
+})

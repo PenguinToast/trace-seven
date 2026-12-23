@@ -1,4 +1,3 @@
-import { native } from './native.ts'
 import { InvalidPick } from './errors.ts'
 import { choiceValue, type Decision, type Option, type PickDetails, type Piece } from './api.ts'
 import type { Match } from './match.ts'
@@ -75,22 +74,11 @@ export function validatePicks<T extends Pick<Option, 'card' | 'id' | 'kind' | 't
 ) {
   const group = d.pickGroup, progress = d.pickProgress
   if (incomeOrder) {
-    const invalid = native
-      ? native('batch', { income: true, choices: selected.map(a => ({ key: a.card, eligible: !!a.triggerIncome })) }) === 'invalid'
-      : !selected.length || selected.some(a => !a.triggerIncome || !a.card) || new Set(selected.map(a => a.card)).size !== selected.length
+    const invalid = !selected.length || selected.some(a => !a.triggerIncome || !a.card) || new Set(selected.map(a => a.card)).size !== selected.length
     if (invalid) throw new InvalidPick('Choose distinct income sources')
     return false
   }
   if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
-  if (native) {
-    const result = native<'partial' | 'complete' | 'invalid'>('batch', {
-      limit: progress.limit, picked: progress.picked.length, ordered: progress.orderedPrints?.length,
-      minimum: group.minimum, decline: d.options.some(a => a.mode === 'decline'), distinct: !!group.distinct,
-      choices: selected.map(a => ({ key: identity(a), title: a.id, eligible: a.kind === 'select' || !!a.cardPick })),
-    })
-    if (result === 'invalid') throw new InvalidPick('Choose distinct eligible cards within the limit')
-    return result === 'partial'
-  }
   const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
   const partial = selected.length < left
   // A nonempty pile can be submitted before the server has offered

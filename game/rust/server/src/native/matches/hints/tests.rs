@@ -28,6 +28,51 @@ fn install(game: &mut Game, print: &str, balance: i16) -> String {
 }
 
 #[test]
+fn combined_window_uses_the_seats_own_responses_and_shows_affordability() {
+    let mut game = runner();
+    let uid = install(&mut game, "cleaver", 0);
+    let mut view = json!({
+        "turn":game.turn, "side":"runner","active":"runner","decision":"runner",
+        "phase":"action","window":"response","runner":{"credits":1},
+        "rig":[{"uid":uid,"id":"cleaver"}]
+    });
+    let hints = explain(&view, &game).unwrap();
+    assert!(
+        rows(&hints[&uid])
+            .iter()
+            .any(|hint| hint["kind"] == "pump" && hint["reason"] == short(credits(2), credits(1)))
+    );
+    game.active = Side::Corp;
+    game.runner.credits = 2;
+    view["runner"]["credits"] = 2.into();
+    view["active"] = "corp".into();
+    view["decision"] = "corp".into();
+    view["responses"] = json!([{"kind":"ability","dynamic":"pump","card":uid}]);
+    let hints = explain(&view, &game).unwrap();
+    assert!(!rows(&hints[&uid]).iter().any(|hint| hint["kind"] == "pump"));
+    assert!(
+        rows(&hints[&uid])
+            .iter()
+            .any(|hint| hint["kind"] == "break")
+    );
+}
+
+#[test]
+fn a_pending_discount_cannot_change_other_hand_prices() {
+    let mut game = runner();
+    game.runner_state.install_discount = 3;
+    let view = json!({
+        "turn":game.turn, "side":"runner","active":"runner","decision":"runner",
+        "phase":"choice","runner":{"hand":[{"uid":"program","id":"cleaver"}]}
+    });
+    let printed = id("cleaver").unwrap().card().cost.unwrap();
+    assert_eq!(
+        explain(&view, &game).unwrap()["program"][0]["terms"]["cost"]["args"]["1"],
+        credits(printed as u64)
+    );
+}
+
+#[test]
 fn success_expires_for_carmen_but_not_last_turn_operations() {
     let mut game = boosted();
     game.active = Side::Runner;
@@ -517,4 +562,53 @@ fn one_click_can_require_additional_credits_or_several_power_counters() {
         explain(&owner, &g).unwrap()[&grid][0]["reason"],
         short(clicks(1), clicks(0))
     );
+}
+
+/// tests/engine/selectiveBreak.test.ts:178 – The disabled pump still quotes both fees.
+#[test]
+fn a_declined_combined_break_retains_the_fully_taxed_price() {
+    use super::super::selective::{offered, position};
+    use trace7_live::manual::{RunChoice, Side::Runner};
+    let mut game = position("viktor_2_0", json!(["black_orchestra"]), 17, false, true);
+    for _ in 0..2 {
+        let index = offered(&game, |v| v["creditCost"] == 6);
+        game.apply(Runner, game.revision(), index).unwrap();
+    }
+    let index = game
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == Action::Encounter(RunChoice::Done))
+        .unwrap();
+    game.apply(Runner, game.revision(), index).unwrap();
+    let board = game.acting_view(Runner).unwrap();
+    let slot = board["rig"][0]["uid"].as_str().unwrap();
+    let hints = explain(&board, game.trusted_game()).unwrap();
+    assert_eq!(game.trusted_game().runner.credits, 5);
+    assert_eq!(
+        hints[slot][0]["terms"]["cost"],
+        json!({"key":"{0}₡","args":{"0":6}}),
+        "{hints}"
+    );
+}
+
+/// tests/engine/selectiveBreak.test.ts:417 – The printed-row limit cites the encountered ice before and after restore.
+#[test]
+fn a_spent_printed_limit_names_the_restricting_ice() {
+    use super::super::selective::{encounter, offered, restore, rows as select};
+    let mut game = encounter("afshar", json!(["unity", "stick_and_poke"]), 10);
+    let index = offered(&game, |v| v["breakQuote"].is_object());
+    select(&mut game, index, &[0, 2]);
+    for position in [&game, &restore(&game)] {
+        let board = position.acting_view(Side::Runner).unwrap();
+        let slot = board["rig"][0]["uid"].as_str().unwrap();
+        let hints = explain(&board, position.trusted_game()).unwrap();
+        let hint = rows(&hints[slot])
+            .iter()
+            .find(|v| v["kind"] == "break")
+            .unwrap();
+        assert_eq!(
+            hint["reason"]["args"]["0"],
+            view::printed_title(id("afshar").unwrap())
+        );
+    }
 }

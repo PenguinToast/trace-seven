@@ -1,0 +1,210 @@
+//! A queued click commits the owner to the exact set of offers, including
+//! locations and prices. A replacement card with the same name is a new offer.
+use super::ActionTerms;
+use crate::{Action, Effect, Game, Kind, Piece, Uid, definition, runner};
+use serde::Serialize;
+use trace7_cards::{CorpEffect, Modifier, Orders, orders::InstallPrice};
+
+#[derive(Serialize)]
+pub struct ClickTerms<'a> {
+    pub price: ActionTerms,
+    servers: Option<Vec<&'a str>>,
+    install: Option<Placement>,
+    discard: Option<usize>,
+}
+
+#[derive(Default, Serialize)]
+pub struct Placement {
+    pub server: Option<ServerInstall>,
+    pub replaces: Vec<Uid>,
+    pub ice_hosts: Option<Vec<Uid>>,
+    pub rig_hosts: Vec<(Uid, i16)>,
+    pub review: Option<runner::ProgramReview>,
+}
+
+#[derive(Serialize)]
+pub struct ServerInstall {
+    pub ice: bool,
+    pub minimum: i16,
+    pub price: Option<i16>,
+    pub empty_price: Option<i16>,
+}
+
+impl ClickTerms<'_> {
+    /// Target lists are sets. Display order is allowed to change on recovery.
+    pub(super) fn canonical(mut self, g: &Game) -> (Self, Vec<u64>) {
+        let mut handles = Vec::new();
+        if let Some(servers) = &mut self.servers {
+            servers.sort_unstable();
+        }
+        if let Some(p) = &mut self.install {
+            p.replaces.sort_unstable();
+            if let Some(hosts) = &mut p.ice_hosts {
+                hosts.sort_unstable();
+            }
+            p.rig_hosts.sort_unstable();
+            if let Some(review) = &mut p.review {
+                review.targets.sort_unstable();
+            }
+            let copies = p
+                .replaces
+                .iter()
+                .chain(p.ice_hosts.iter().flatten())
+                .chain(p.rig_hosts.iter().map(|(id, _)| id))
+                .chain(p.review.iter().flat_map(|r| &r.targets));
+            handles.extend(copies.filter_map(|uid| g.piece(*uid).map(|p| p.handle)));
+        }
+        (self, handles)
+    }
+}
+
+impl Game {
+    /// Private, signed alongside the executable action. Never send this object
+    /// to a client: server replacements and host bindings use internal IDs.
+    pub fn click_terms(&self, action: &Action) -> ClickTerms<'_> {
+        ClickTerms {
+            price: self.action_terms(action),
+            servers: self.offered_servers(action),
+            install: match action {
+                Action::Install { uid, server, cost } => self.piece(*uid).map(|p| match server {
+                    Some(site) => self.server_placement(p, site, *cost),
+                    None => self.rig_placement(p, true),
+                }),
+                _ => None,
+            },
+            discard: self.discard_count(action),
+        }
+    }
+
+    pub fn offered_servers(&self, action: &Action) -> Option<Vec<&str>> {
+        let effects = match *action {
+            Action::Play { uid, .. } => {
+                let p = self.piece(uid)?;
+                let d = definition(p.id)?;
+                if d.run_notes.deferred_target || runner::additional_run_cost(p) {
+                    return None;
+                }
+                d.play
+            }
+            Action::Ability { uid, index } => {
+                let d = definition(self.ability_print(self.piece(uid)?))?;
+                let ability = d.ability(index)?;
+                if d.run_notes.deferred_target || ability.extra.is_some() {
+                    return None;
+                }
+                ability.effects()
+            }
+            _ => return None,
+        };
+        effects.iter().rev().find_map(|effect| match effect {
+            Effect::StartRun(spec) => Some(runner::targets(self, spec.target).collect()),
+            _ => None,
+        })
+    }
+
+    pub fn discard_count(&self, action: &Action) -> Option<usize> {
+        if !matches!(action, Action::Discard(_) | Action::EndTurn) {
+            return None;
+        }
+        let count = self
+            .player(self.side)
+            .hand
+            .len()
+            .saturating_sub(self.hand_limit(self.side) + self.selected.len());
+        match action {
+            Action::Discard(_) => Some(count),
+            // An action-phase-end trigger can still change the hand or limit.
+            Action::EndTurn
+                if count > 0 && !self.skip_discard && !self.has_end_action_observer() =>
+            {
+                Some(count)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn install_destination(&self, p: &Piece) -> Option<Uid> {
+        match self.prompt?.effect {
+            Effect::Corp(CorpEffect::Orders(Orders::DestinationFor { source }))
+                if self.prompt?.source == p.uid =>
+            {
+                Some(source)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn split_install(&self, source: Option<Uid>) -> bool {
+        source.is_some_and(|uid| {
+            matches!(
+                crate::corp_extra::orders::install::terms(self, uid).price,
+                InstallPrice::Split(_)
+            )
+        })
+    }
+
+    pub fn server_placement(&self, p: &Piece, id: &str, cost: i16) -> Placement {
+        let Some(site) = self.server(id) else {
+            return Placement::default();
+        };
+        let ice = p.id.card().kind == Kind::Ice;
+        let pile = if ice { &site.ice } else { &site.root };
+        if pile.is_empty() || pile.iter().any(Piece::immune_to_trash) {
+            return Placement::default();
+        }
+        let split = self.split_install(self.install_destination(p));
+        let (minimum, empty_price) = if ice {
+            let funds = if cost > self.corp.credits {
+                self.installation_funds(p.id, id)
+            } else {
+                self.corp.credits
+            };
+            self.ice_install_review(id, cost, pile.len(), funds, split)
+        } else {
+            // A bulk review permits any replacement subset. If a removed
+            // card could be needed for funding, use the individual picker.
+            if cost > self.corp.credits {
+                let removed = pile.iter().map(|p| p.uid).collect::<Vec<_>>();
+                if self.install_funds_after(p.id, id, &removed) < cost {
+                    return Placement::default();
+                }
+            }
+            (0, None)
+        };
+        Placement {
+            server: Some(ServerInstall {
+                ice,
+                minimum,
+                price: (!split).then_some(cost),
+                empty_price,
+            }),
+            replaces: pile
+                .iter()
+                .filter(|q| {
+                    q.host.is_none() && crate::Replacement::required(p.id.card(), q.id.card())
+                })
+                .map(|q| q.uid)
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    pub fn rig_placement(&self, p: &Piece, direct: bool) -> Placement {
+        let mut placement = Placement {
+            replaces: runner::conflicts(self, p).map(|p| p.uid).collect(),
+            review: self.review_offer(p, direct),
+            ..Default::default()
+        };
+        if direct && p.id.card().kind == Kind::Program {
+            if placement.replaces.is_empty() {
+                placement.rig_hosts = runner::program_hosts::choices(self, p, 0)
+                    .map(|(host, price)| (host.uid, price))
+                    .collect();
+            }
+            if definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce)) {
+                placement.ice_hosts = Some(self.ice_hosts_for(p.id).map(|p| p.uid).collect());
+            }
+        }
+        placement
+    }
+}

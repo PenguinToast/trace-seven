@@ -1,0 +1,3 @@
+# Migration checksums cover the exact bytes of each SQL fragment.
+*.sql text eol=lf
+*.tsv text eol=lf

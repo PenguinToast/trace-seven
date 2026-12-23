@@ -4,6 +4,41 @@ use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
 
 pub(crate) const CARDS: crate::Definitions = &[
+    ("perfect_recall", &Definition {
+        timing:Timing{
+            smart_rez:Some(|w|w.name=="approach-server" && w.hq>0),
+            smart_stop:Some(|w|w.name=="approach-server"),
+            ..Timing::DEFAULT
+        },
+        triggers:&[on(Event::Rezzed,Effect::Corp(CorpEffect::ChangePower(1))),
+                   on(Event::ScoredFromServer,Effect::Corp(CorpEffect::ChangePower(1))),
+                   on(Event::StolenFromServer,Effect::Corp(CorpEffect::ChangePower(1)))],
+        abilities:&[action(Cost::SelectPayment,&[selection(Selection::ProtectCopies(1))], |_|Offer {
+            cost:Some(crate::ability::Text::Nested("Spend {0}","{0} power counter",Some(1))),
+            detail:Some(Key("The Runner can’t steal or trash copies of this card for the rest of the run.")),
+            ..Offer::new(Key("Reveal 1 card from HQ"))
+        }).requires(Requirement::RevealFromHqDuringRun(1))],
+        ..Definition::EMPTY
+    }),
+    ("shackleton_grid",&Definition {
+        timing:Timing {
+            before_encounter:true,
+            smart_rez:Some(|w|w.at_server && w.name=="encounter-ice" && w.runner.can_spend_outside_pool()),
+            ..Timing::DEFAULT
+        },
+        turn_limits:&[TurnLimit::new("Meat damage",Usage::Source)],
+        reactions:&[Reaction::when(Event::OutsideSpent,|f|!f.used())],
+        triggers:&[crate::behavior::when(Event::OutsideSpent,|_|{
+            use crate::behavior::{Branch,Choice,Damage,Decision,Label,Prompt};
+            Decision::Choose(Choice {
+                side:Side::Corp,
+                prompt:Prompt::Message(Number("Do {0} meat damage?",4)),
+                yes:Branch::new(Label::Answer,|g|g.queue(&[Effect::MarkUsed,Effect::Damage(Damage::Meat,4)])),
+                no:Branch::new(Label::Answer,|_|Ok(()))
+            })
+        })],
+        ..Definition::EMPTY
+    }),
     (
         "hype_machine",
         &Definition {

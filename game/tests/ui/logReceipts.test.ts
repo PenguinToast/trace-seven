@@ -10,7 +10,7 @@ import type { View } from '../../types.ts'
 import { cardPayouts, changeHistory, paymentReceipt, paymentTally, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
-import { clickCaptions, logReceipts, playCaptions } from '../../ui/table/logReceipts.ts'
+import { clickCaptions, logReceipts, playCaptions, playWithGain } from '../../ui/table/logReceipts.ts'
 import { pricedReceipt, quotedPayments } from '../../ui/table/logPrice.ts'
 import { add, exercise, fixture, identity, idx, install, live, pass, pick, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
@@ -258,6 +258,18 @@ test('Play costs and destinations stay with the play when the same card pays out
     const gain = all.get(view.log.length)![0].rows
     assert.deepEqual(play.map(r => [r.destination, r.deltas.map(d => d.amount)]), [['discard', [-5]]])
     assert.deepEqual(gain.map(r => [r.destination, r.deltas.map(d => d.amount)]), [[undefined, [9]]])
+    const playEvent = 'hedge_fund_event_id'
+    const receipt = all.get(view.log.length - 1)![0]
+    const payout = all.get(view.log.length)![0]
+    const line = logWindow(view).at(-1)!
+    const cost = { ...play[0].deltas[0], cause: { kind: 'event', event: playEvent } as const }
+    const linked = { ...receipt, rows: [{ ...play[0], deltas: [cost] }] }
+    const cause = { kind: 'card', id: card.id, playEvent } as const
+    assert.deepEqual(playWithGain(linked, view.logCount! - 1, { ...line, cause }, payout)?.rows[0].deltas
+      .map(d => d.amount), [-5, 9])
+    assert.equal(playWithGain(linked, view.logCount! - 1, { ...line, cause: {
+      ...cause, playEvent: 'different_play_id', playAt: view.logCount! - 1,
+    } }, payout), undefined)
     const tail = receipts(view, before[seat], 'replay', logWindow(view).slice(-1))
     assert.deepEqual(tail.get(1)?.[0].rows, gain)
   }

@@ -108,7 +108,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 badge: Badge::Verb(Number("Place {0}", 1)),
                 ..Offer::new(Key("Place 1 advancement counter on an installed card"))
             },
-        ).requires(Requirement::AdvancementTarget(crate::orders::Placement::Installed))],
+        ).useful_when(Requirement::AdvancementTarget(crate::orders::Placement::Installed))],
         ..Definition::EMPTY
     }),
     ("cyberdex_sandbox", &Definition {
@@ -131,6 +131,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sting",
         &Definition {
+            ai: &[crate::ai::Hint::OnStealDamage {
+                base: 1,
+                per_corp_copy: true,
+            }],
             triggers: &[
                 when(Event::Scored, |_| Decision::Apply(|g| sting(g, Side::Runner))),
                 when(Event::Stolen, |_| Decision::Apply(|g| sting(g, Side::Corp))),
@@ -202,7 +206,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 smart_bluff: Some(|w| approach(w) && w.agenda > 0 && w.hq > 0 && w.occupied),
                 ..Timing::DEFAULT
             },
-            modifiers: &[Modifier::AgendaPerExcess(1)],
+            modifiers: &[Modifier::AgendaPerExcess { rate: 1, threshold: Some(3) }],
+            reactions: &[Reaction::excess_placement()],
+            triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.set_excess_counters()))],
             abilities: &[action(
                 Cost::Agenda(1),
                 &[selection(Selection::Swap)],

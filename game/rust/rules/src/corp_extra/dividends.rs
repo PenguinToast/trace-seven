@@ -1,45 +1,14 @@
 //! Dividends are earned only by scoring, and can be spent at most once
 //! per agenda at the end of each Corp turn. Queueing the next turn after
 //! the benefit lets installs use the regular replacement and host rules.
-use crate::{Action, Effect, Game, Kind, Piece, Result, Side::Corp, Uid, definition};
+use crate::{Action, Effect, Game, Kind, Piece, Result, Side::Corp, Uid};
 use trace7_cards::{
     CorpEffect::{self, *},
     Dividend::{self, *},
-    Modifier,
 };
 
-pub(crate) fn load(p: &mut Piece) {
-    let Some(rate) = definition(p.id).and_then(|d| {
-        d.modifiers.iter().find_map(|m| match m {
-            Modifier::AgendaPerExcess(n) => Some(*n),
-            _ => None,
-        })
-    }) else {
-        return;
-    };
-    let excess = (p.advancement - p.id.card().advancement.unwrap_or_default()).max(0);
-    p.agenda = rate * excess;
-}
-
-fn installable(p: &Piece) -> bool {
-    matches!(
-        p.id.card().kind,
-        Kind::Agenda | Kind::Asset | Kind::Ice | Kind::Upgrade
-    )
-}
-
-fn eligible(g: &Game, benefit: Dividend) -> bool {
-    // A facedown discard could be installable. Never distinguish its
-    // actual type with a Smart timing stop or an automatic pass.
-    g.manual_windows[Corp as usize]
-        || match benefit {
-            InstallFromArchives => g.corp.discard.iter().any(|p| !p.faceup || installable(p)),
-            Advance(_) => g
-                .servers
-                .iter()
-                .any(|s| !s.root.is_empty() || !s.ice.is_empty()),
-            FindOperation | FindCard => true,
-        }
+fn installable(g: &Game, p: &Piece) -> bool {
+    g.install_destinations(p).next().is_some()
 }
 
 fn picks(g: &Game, benefit: Dividend) -> impl Iterator<Item = Action> {
@@ -50,7 +19,7 @@ fn picks(g: &Game, benefit: Dividend) -> impl Iterator<Item = Action> {
     };
     pile.iter()
         .filter(move |p| match benefit {
-            InstallFromArchives => installable(p),
+            InstallFromArchives => installable(g, p),
             FindOperation => p.id.card().kind == Kind::Operation,
             _ => true,
         })
@@ -76,13 +45,16 @@ pub(super) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         }
         FreeInstall => {
             if let Some(p) = g.piece(source) {
-                let start = out.len();
-                g.install_options(p, out);
-                for a in &mut out[start..] {
-                    if let Action::Install { cost, .. } = a {
-                        *cost = 0;
-                    }
-                }
+                // Waive the price before testing affordability. A free
+                // outer install is legal even if the Corp has no credits.
+                out.extend(
+                    g.install_destinations(p)
+                        .map(|(server, _)| Action::Install {
+                            uid: p.uid,
+                            server: Some(server.into_owned()),
+                            cost: 0,
+                        }),
+                );
             }
         }
         _ => {}
@@ -98,20 +70,6 @@ fn add_to_hand(g: &mut Game, source: Uid) -> Result<()> {
 }
 
 fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>) -> Result<()> {
-    // Smart timing skips the forced target only. The destination remains a
-    // normal install choice, including replacement and ice cost previews.
-    if benefit == InstallFromArchives && answer.is_none() && !g.manual_windows[Corp as usize] {
-        let only = {
-            let mut choices = picks(g, benefit);
-            match (choices.next(), choices.next()) {
-                (Some(Action::Select(uid)), None) => Some(uid),
-                _ => None,
-            }
-        };
-        if let Some(uid) = only {
-            return g.ask(Corp, Corp, uid, Effect::Corp(FreeInstall));
-        }
-    }
     if answer.is_none() && picks(g, benefit).next().is_some() {
         return g.ask(Corp, Corp, source, Effect::Corp(ResolveDividend(benefit)));
     }
@@ -126,9 +84,9 @@ fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>)
     match benefit {
         InstallFromArchives => g.ask(Corp, Corp, uid, Effect::Corp(FreeInstall)),
         Advance(count) => {
-            // The only advancement benefit resolves in the discard phase.
-            // Scoring has already closed for this turn.
-            g.place_advancement(uid, i16::from(count))
+            g.place_advancement(uid, i16::from(count))?;
+            g.prevent_score(source, uid);
+            Ok(())
         }
         FindOperation => {
             let operation = g.take(uid)?;
@@ -138,7 +96,7 @@ fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>)
         }
         FindCard => {
             let p = g.piece(uid).ok_or("Missing revealed card")?;
-            let (print, can_install) = (p.id, installable(p));
+            let (print, can_install) = (p.id, installable(g, p));
             g.reveal_by_corp(print);
             if can_install {
                 g.ask(Corp, Corp, uid, Effect::Corp(ConfirmFreeInstall))
@@ -156,18 +114,19 @@ pub(super) fn apply(
     effect: CorpEffect,
 ) -> Result<()> {
     match (effect, answer) {
-        (SpendDividend(benefit), None) => {
-            if eligible(g, benefit)
-                && g.corp
-                    .scored
-                    .iter()
-                    .any(|p| p.uid == source && p.agenda > 0)
+        (SpendDividend(_), None) => {
+            // Paying the counter is legal independently of a later target.
+            // In particular do not signal what is facedown in Archives.
+            if g.corp
+                .scored
+                .iter()
+                .any(|p| p.uid == source && p.agenda > 0)
             {
                 g.ask(Corp, Corp, source, Effect::Corp(effect))?;
             }
         }
         (SpendDividend(benefit), Some(Action::Answer(true))) => {
-            g.change_agenda_counters(source, Corp, -1)?;
+            g.spend_agenda(source, 1)?;
             resolve(g, source, benefit, None)?;
         }
         (SpendDividend(_), Some(Action::Answer(false))) => {}

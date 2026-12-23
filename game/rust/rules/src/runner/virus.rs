@@ -69,7 +69,9 @@ pub(super) fn targets(g: &Game, source: Uid, kind: VirusGrant) -> impl Iterator<
         .chain([&g.runner.identity, &g.corp.identity])
         .filter(move |p| {
             p.uid != source
-                && if programs {
+                && if kind == VirusGrant::Installed {
+                    p.id.card().kind != Kind::Identity
+                } else if programs {
                     p.faceup
                         && p.id.card().kind == Kind::Program
                         && p.id.card().has_subtype("virus")
@@ -80,7 +82,8 @@ pub(super) fn targets(g: &Game, source: Uid, kind: VirusGrant) -> impl Iterator<
 }
 
 pub(super) fn offer(g: &mut Game, source: Uid, kind: VirusGrant) -> Result<()> {
-    if (kind != VirusGrant::Program && g.piece(source).is_none_or(|p| p.virus == 0))
+    if (matches!(kind, VirusGrant::Bearing | VirusGrant::Transfer)
+        && g.piece(source).is_none_or(|p| p.virus == 0))
         || targets(g, source, kind).next().is_none()
     {
         return Ok(());
@@ -90,9 +93,9 @@ pub(super) fn offer(g: &mut Game, source: Uid, kind: VirusGrant) -> Result<()> {
 
 pub(super) fn resolve(g: &mut Game, source: Uid, kind: VirusGrant, choice: &Choice) -> Result<()> {
     match *choice {
-        Choice::Pass if kind != VirusGrant::Bearing => (),
+        Choice::Pass if matches!(kind, VirusGrant::Program | VirusGrant::Transfer) => (),
         Choice::Pick(target) if targets(g, source, kind).any(|p| p.uid == target) => {
-            if kind != VirusGrant::Program {
+            if matches!(kind, VirusGrant::Bearing | VirusGrant::Transfer) {
                 g.change_virus(source, -1)?;
             }
             place(g, target, 1)?;
@@ -103,18 +106,10 @@ pub(super) fn resolve(g: &mut Game, source: Uid, kind: VirusGrant, choice: &Choi
 }
 
 pub(super) fn transfer(g: &mut Game, source: Uid, count: i16) -> Result<()> {
-    let target = {
-        let mut candidates = programs(g);
-        let Some(uid) = candidates.next().map(|p| p.uid) else {
-            return Ok(());
-        };
-        (candidates.next().is_none() && !g.manual_windows[Runner as usize]).then_some(uid)
-    };
-    if let Some(uid) = target {
-        place(g, uid, count)
-    } else {
-        interrupt(g, Pending::TransferViruses { source, count })
+    if programs(g).next().is_none() {
+        return Ok(());
     }
+    interrupt(g, Pending::TransferViruses { source, count })
 }
 
 pub(super) fn place(g: &mut Game, target: Uid, count: i16) -> Result<()> {
@@ -161,6 +156,7 @@ impl Game {
 /// break plan cannot consume a signed target before paying its counter.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) enum Then {
+    Trigger(u8),
     Done,
     Break(u8),
     Ability(Uid, usize),
@@ -243,6 +239,7 @@ pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<
     }
     g.change_virus(source, -own.min(n))?;
     match then {
+        Then::Trigger(_) => g.trigger(source, crate::Event::PaidInstalledViruses),
         Then::Done => Ok(()),
         Then::Swap(a, b) => super::reactions::exchange(g, a, b),
         Then::TrashAccess(target) => run::trash_after_payment(g, target),
@@ -261,20 +258,42 @@ pub(crate) fn spend_any(g: &mut Game, source: Uid, then: Then) -> Result<()> {
         then,
         batch: None,
     };
-    let only = {
-        let mut targets = payment.targets(g);
-        let first = targets.next().ok_or(INVALID)?;
-        (targets.next().is_none() && !g.manual_windows[Runner as usize]).then_some(first)
-    };
-    if let Some(target) = only {
-        g.change_virus(target, -1)?;
-        spend(g, source, 0, then)
-    } else {
-        interrupt(g, Pending::SpendVirus(Box::new(payment)))
+    payment.targets(g).next().ok_or(INVALID)?;
+    interrupt(g, Pending::SpendVirus(Box::new(payment)))
+}
+
+pub(crate) fn installed_count(g: &Game) -> i16 {
+    g.rig
+        .iter()
+        .filter(|p| p.faceup)
+        .fold(0i16, |n, p| n.saturating_add(p.virus))
+}
+
+pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8) -> Result<()> {
+    if installed_count(g) < i16::from(count) {
+        return Err(INVALID);
     }
+    interrupt(
+        g,
+        Pending::SpendVirus(Box::new(Payment {
+            source,
+            count,
+            pool: Pool::Installed,
+            then: Then::Trigger(count),
+            batch: None,
+        })),
+    )
 }
 
 impl Payment {
+    pub fn installment(&self) -> Option<u8> {
+        if let Then::Trigger(total) = self.then {
+            Some(total - self.count + 1)
+        } else {
+            None
+        }
+    }
+
     fn targets<'a>(&self, g: &'a Game) -> impl Iterator<Item = Uid> + 'a {
         let candidates = g
             .rig
@@ -316,8 +335,20 @@ impl Payment {
         if self.count == 0 || !self.targets(g).any(|target| target == uid) {
             return Err(INVALID);
         }
+        if self.batch.as_ref().is_some_and(|batch| !batch.available(g)) {
+            return finish(g);
+        }
         g.change_virus(uid, -1)?;
         finish(g)?;
+        if self.pool == Pool::Installed && self.count > 1 {
+            return interrupt(
+                g,
+                Pending::SpendVirus(Box::new(Self {
+                    count: self.count - 1,
+                    ..self
+                })),
+            );
+        }
         if self.pool == Pool::Board {
             return spend_board(g, self.source, self.count - 1, self.then);
         }

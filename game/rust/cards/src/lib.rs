@@ -21,6 +21,7 @@ pub mod prevention;
 pub mod psi;
 pub mod reactions;
 mod reboot;
+pub use reboot::rule_print;
 mod registry;
 pub mod rez;
 mod run;
@@ -33,8 +34,8 @@ pub use run::{
 };
 mod shared;
 pub use registry::{
-    before_approach_defenses, before_steal_defenses, definition, preventable_damage,
-    purge_defenses, strength_bluffs,
+    after_discard_defenses, before_approach_defenses, before_steal_defenses, definition,
+    preventable_damage, purge_defenses, strength_bluffs,
 };
 pub mod selection;
 pub use orders::{Orders, Origin};
@@ -92,8 +93,12 @@ pub struct Definition {
     pub access_amounts: Option<&'static AccessAmounts>,
     pub ai: &'static [ai::Hint],
     pub reactions: &'static [reactions::Reaction],
+    pub split_start: Option<&'static reactions::Split>,
     pub observes: fn(reactions::Change, &dyn reactions::Facts) -> bool,
     pub timing: eligibility::Timing,
+    /// Copies of this printed ability can decline all remaining faceup
+    /// Archives targets without selecting those cards individually.
+    pub decline_archives: bool,
     pub modes: Option<&'static modes::Menu>,
     pub order_rule: Option<&'static orders::Rule>,
     pub amount: Option<&'static orders::Amount>,
@@ -123,6 +128,9 @@ pub struct Definition {
     pub play: &'static [Effect],
     pub archive_play: Option<orders::ArchivePlay>,
     pub requires: &'static [Condition],
+    /// Eligibility for additional costs only. A granted play may waive those
+    /// costs without waiving the card's printed play conditions.
+    pub pay_requires: &'static [Condition],
     pub warning: Option<Warning>,
     pub triggers: &'static [Trigger],
     /// This event observes only while the copy is in Archives.
@@ -130,6 +138,8 @@ pub struct Definition {
     /// Observes these events only while this physical copy remains in HQ.
     pub hand_events: &'static [Event],
     pub opening_stack: bool,
+    /// Selection stays with the event. The engine additionally checks install legality.
+    pub stack_target: Option<fn(trace7_catalog::PrintId) -> bool>,
     pub starting_rig: &'static [&'static str],
     pub starting_upgrade: Option<&'static str>,
     pub identity_faces: &'static [(ability::Text, Effect)],
@@ -186,8 +196,10 @@ impl Definition {
         access_amounts: None,
         ai: &[],
         reactions: &[],
+        split_start: None,
         observes: |_, _| false,
         timing: eligibility::Timing::DEFAULT,
+        decline_archives: false,
         modes: None,
         order_rule: None,
         amount: None,
@@ -212,11 +224,13 @@ impl Definition {
         play: &[],
         archive_play: None,
         requires: &[],
+        pay_requires: &[],
         warning: None,
         triggers: &[],
         archives_event: None,
         hand_events: &[],
         opening_stack: false,
+        stack_target: None,
         starting_rig: &[],
         starting_upgrade: None,
         identity_faces: &[],
@@ -259,6 +273,9 @@ pub enum Condition {
     AccessedLastTurn,
     ResourceInstalledLastTurn,
     ScoredThisTurn,
+    ScoredOlderAgenda,
+    CardInRd,
+    RezzedIce,
     NoScoreLastTurn,
     InstalledSubtype(&'static str, &'static str),
     CanForfeit,
@@ -300,6 +317,7 @@ pub enum Condition {
     StoleThisTurn,
     InterferenceLastTurn,
     RunnerTagged,
+    RunnerUntagged,
     SuccessfulLastTurn,
     RunnerPoints(u8),
     Threat(u8),
@@ -314,9 +332,10 @@ pub enum Warning {
     NoIceToMark,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Event {
     Setup,
+    NameAgenda,
     TrashedOwnRezzed,
     OpeningStack,
     MatchingRunnerCard,
@@ -328,8 +347,11 @@ pub enum Event {
     SearchedStack,
     TaggedFromZero,
     BeforeTrace,
+    WouldEndRun,
     SuccessfulTrace,
     RunnerTagged,
+    MemoryFull,
+    OwnTagApplied,
     WhileTagged,
     Purged,
     BeforeArchivesAccess,
@@ -351,6 +373,11 @@ pub enum Event {
     DifferentSecretBids,
     FullBreak,
     Played,
+    /// After the last granted run and all its nested decisions have completed.
+    PlayEnded,
+    FirstMandate,
+    FirstPlayOfTitle,
+    RunRefused,
     CardRezzed,
     OtherRezzedHere,
     FirstRemoteInstall,
@@ -363,6 +390,8 @@ pub enum Event {
     FirstCorpInstall,
     FirstRunnerDraw,
     FirstBadPublicity,
+    BeforeBadPublicity,
+    OutsideSpent,
     FirstAdvancedEncounterEnded,
     FirstAdvanceHere,
     FurtherCorpDraw,
@@ -372,6 +401,8 @@ pub enum Event {
     CorpCardDrawn,
     RunnerCardInstalled,
     FirstRunnerInstall,
+    NonzeroCostInstall,
+    ZeroCreditInstall,
     GripHardwareInstalled,
     AgendaStolen,
     FirstRunOrBreaker,
@@ -381,6 +412,8 @@ pub enum Event {
     RunnerCreditAction,
     GeneticsDamage,
     TrashedFromRig,
+    Uninstalled,
+    RootRezzed,
     PaidTrash,
     OpponentTurnStarted,
     FirstRunStarted,
@@ -389,6 +422,7 @@ pub enum Event {
     FailedRunEndedHere,
     FullBreakHere,
     FirstInterference,
+    FirstRunHardwareUse,
     TrashedRezzedByRunner,
     RunnerTrashedHere,
     RunnerTrashedContentHere,
@@ -414,6 +448,8 @@ pub enum Event {
     FirstEventPlayed,
     AfterFirstEvent,
     FirstRunEventPlayed,
+    RunEventPlayed,
+    FirstCorpIncome,
     SuccessfulRunAfterActivation,
     DelayedSuccess,
     NextEncounterUnbroken,
@@ -447,6 +483,9 @@ pub enum Event {
     InstalledProgramTrashed,
     InstalledCorpTrashed,
     RunnerTrashedCorp,
+    CorpTrashedDuringCentralRun,
+    FirstCentralAccessTrash,
+    TurnEndedAfterTrash,
     FirstFullBreak,
     FirstRdRun,
     RdBreach,
@@ -489,7 +528,13 @@ pub enum Event {
     OwnRunStarted,
     OwnTargetSuccessful,
     OwnFirstMatchingBreak,
+    OwnPassInReach,
+    OwnHqAccessCount,
+    OwnFirstNonAgenda,
+    OwnFirstRemoteNonAgenda,
+    AccessFromHeap,
     OwnRunEnded,
+    OwnEncounter,
     SuccessfulCentral,
     SuccessfulHq,
     SuccessfulRd,
@@ -500,6 +545,7 @@ pub enum Event {
     FirstBrokenOuterPassed,
     PassedUnrezzed,
     PassedWithRezzedCopy,
+    PassedRezzedAtCentralDepth,
     Exposed,
     CleanBreach,
     AfterAttackedBreach,
@@ -516,6 +562,11 @@ pub enum Event {
     CoreDamageSuffered,
     DamageSuffered,
     NetDamageSuffered,
+    MeatDamageSuffered,
+    BeforeNetDamage,
+    FundDeposit,
+    FundInterest,
+    FirstNetDamageHere,
     Forfeited,
     SuccessfulRunAfterBreak,
     SuccessfulRdEnded,
@@ -536,6 +587,7 @@ pub enum Event {
     RunEndedWithSteal,
     Encountered,
     EncounteredIce,
+    FirstEncounterThisRun,
     EncounterFromHeap,
     BeforeEncounterAbility,
     EncounterEndedAfterBreak,
@@ -548,6 +600,7 @@ pub enum Event {
     FirstProgramInstalled,
     FirstHardwareInstalled,
     FirstWeakBreak,
+    PartialBreak,
     FirstIcePassed,
     PassedHere,
     FirstSuccessfulHqOrRdEnded,
@@ -559,6 +612,7 @@ pub enum Event {
     SponsoredInstall,
     VirusInstalled,
     FirstVirusInstalled,
+    PaidInstalledViruses,
     EquipmentInstalled,
     BreakerInstalled,
     NonAiBreakerInstalled,
@@ -577,6 +631,7 @@ pub enum Event {
     BypassFromHeap,
     ScoreFromHeap,
     BrokeAtStartFromHeap,
+    StartFromHeap,
     BypassedRezzedIce,
     FirstFullOuterBreak,
     ApproachRezzedIce,
@@ -691,6 +746,18 @@ pub enum CompanionSpend {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modifier {
+    PenaltyOnSameTurnScore(i16),
+    HeldAsHand,
+    TrashForDiscount(i16),
+    GripTrashReward {
+        gain: i16,
+        draw: u8,
+    },
+    HostsIdentity,
+    BuyPower {
+        per_credit: u8,
+        prefer_draw: bool,
+    },
     HostAssets {
         limit: u8,
         allow_restricted: bool,
@@ -698,6 +765,7 @@ pub enum Modifier {
         discount: i16,
     },
     AccessTrashForPrintedCostInViruses,
+    RemoveForTrashPrice,
     DemandIncome(i16),
     RevealIncome(i16),
     NamedTypeIncome(i16),
@@ -708,7 +776,10 @@ pub enum Modifier {
         amount: i16,
     },
     ShowGrip,
+    /// Trash the declared title outside Archives and earn power for doing so.
+    TrashNamedOnAccess(i16),
     NamedRunnerTax(i16),
+    NamedRunnerIncome(i16),
     MarkedServerToll(i16),
 
     OtherAdvanceDiscount {
@@ -741,6 +812,10 @@ pub enum Modifier {
     IceDiscountPerClick(&'static str),
     RepeatEventTax(i16),
     RevealAccessKind(trace7_catalog::Kind),
+    RememberArchivedCopies,
+    LockRunnerPool,
+    RandomTrashForRootRez,
+    HostedCondition,
     RootRezDiscountHere(i16),
     RootRezDiscountAtThreat {
         minimum: i16,
@@ -800,6 +875,8 @@ pub enum Modifier {
     OfferFaceup(trace7_catalog::Kind),
     FirstIceInstallFree,
     IceStrengthOf(&'static str, i16),
+    IceStrengthPerVirus(i16),
+    BreakerStrengthOf(&'static str, i16),
     PhysicalResourceTax(i16),
     IgnoreFirstTraceLink,
     ReverseTraceDuringRun,
@@ -843,10 +920,16 @@ pub enum Modifier {
     RunnerDrawLimit(u8),
     LockHeap,
     RunnerPointTax(i16),
+    /// Additive to the value of a scored host while attached.
+    HostPoints(i16),
     ExtraFirstCorpDraw,
     LockNonBreakerAbilities,
     FirstPsiRefund,
     FirstRunCentralOnly,
+    TrashScoreUnlessSuccessfulHq,
+    PreventExposure(i16),
+    ProtectBreakHere(&'static str),
+    HostIceSubtype(&'static str),
     FirstActionRun,
     FirstClickIncome(i16),
     FirstIceDiscountPerTag(i16),
@@ -910,6 +993,7 @@ pub enum Modifier {
     RunEventPumpDiscount(i16),
     EventDiscount(i16),
     MaxHand(i16),
+    ChooseFiringOrder,
     MaxHandWhileTagged(i16),
     ProtectCybernetics,
     Link(i16),
@@ -919,6 +1003,7 @@ pub enum Modifier {
     FirstDoubleDiscount,
     DoubleEventDiscount,
     BlankOpponentIdentity,
+    BlankIdentitiesWhileResolving,
     BlankUniqueNonRegion,
     PlayTax(i16),
     ResourceTrashCredits(i16),
@@ -978,12 +1063,17 @@ pub enum Modifier {
     ChooseFirstNet,
     RemoveBeforeHeap,
     EncounterBoostPerSubroutine(Class),
+    ProgramDiscount(i16),
+    FromHeapDiscount(i16),
+    InstallForVirus(i16),
+    FirstActionRunTrashDiscount(i16),
     FirstProgramDiscount(i16),
     SuccessfulRunDiscount(i16),
     FirstDraw(u8),
     HostIce,
     CopyHostedBreakers,
     SuppressHost,
+    SuppressHosted,
     FrontPrint(&'static str),
     ReplacesForfeit,
     HostGrantsSubtype(Class),
@@ -1009,7 +1099,12 @@ pub enum Modifier {
     BlocksSubSpending {
         threat: i16,
     },
-    AgendaPerExcess(i16),
+    /// Place agenda counters when scoring. A fixed threshold is distinct
+    /// from the modified advancement requirement used for dividends.
+    AgendaPerExcess {
+        rate: i16,
+        threshold: Option<i16>,
+    },
     CannotScoreOnInstallTurn,
     BlockFastScore,
     DesignatedInstallTax(i16),
@@ -1050,6 +1145,7 @@ pub enum Modifier {
     FreeAccessTrash {
         first_hq: bool,
     },
+    TrackProgramUse,
 }
 
 const fn on_print(on: Event, bind: fn(PrintId) -> Option<Effect>) -> Trigger {

@@ -14,6 +14,44 @@ const fn grip_choice(event: Event) -> crate::reactions::Reaction {
 }
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "moon_pool",
+        &Definition {
+            timing: Timing {
+                smart_rez: Some(|w| {
+                    w.name == "approach-server"
+                        && match w.server {
+                            Some("hq") => true,
+                            Some("archives") => w.runner.facedown_in_archives(),
+                            Some("rd") => w.hq > 0 || w.runner.facedown_in_archives(),
+                            _ => false,
+                        }
+                }),
+                smart_stop: Some(|w| {
+                    (w.name == "start-window" && (w.rd == 0 || w.early_advance))
+                        || (w.name == "approach-server"
+                            && (w.at_server || matches!(w.server, Some("hq" | "rd" | "archives"))))
+                }),
+                ..Timing::DEFAULT
+            },
+            abilities: &[action(
+                Cost::RemoveSelf,
+                &[Effect::Corp(CorpEffect::Batch(
+                    crate::orders::Batch::ConcealForRecycle(2),
+                ))],
+                |_| Offer {
+                    cue: Some("remove"),
+                    badge: Badge::Verb(Key("Remove")),
+                    detail: Some(Number(
+                        "Reveal and shuffle up to {0} facedown cards from Archives into R&D. You may place 1 advancement counter per agenda.",
+                        2,
+                    )),
+                    ..Offer::new(Number("Trash up to {0} cards from HQ", 2))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "vera_ivanovna_shuyskaya",
         &Definition {
             timing: Timing {

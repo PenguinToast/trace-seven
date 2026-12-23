@@ -2,6 +2,7 @@ use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 use crate::{Central, Redirect, RedirectOption};
 
+const CORSAIR_REDUCTION: i16 = 3;
 const GRIP_CAPACITY: u8 = 4;
 const HOLD_DRAW: Effect = Effect::Runner(RunnerEffect::HoldToDraw {
     capacity: GRIP_CAPACITY,
@@ -77,8 +78,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "corsair",
         &Definition {
+            timing: crate::eligibility::Timing::ice_removal(&[
+                crate::eligibility::IceRemoval::ReducePerStealth {
+                    subtype: "barrier",
+                    amount: CORSAIR_REDUCTION,
+                },
+            ]),
             breaker: Some(fixed(Class::Barrier, 1, 1, 0, 0)),
-            modifiers: &[Modifier::StealthPump(-3)],
+            modifiers: &[Modifier::StealthPump(-CORSAIR_REDUCTION)],
             ..Definition::EMPTY
         },
     ),

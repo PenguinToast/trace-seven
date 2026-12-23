@@ -5,7 +5,7 @@ the ignored build directory. Both commands run the native Rust registration
 and opening code on shipped content. They need no database, server or account.
 
 ```sh
-node --experimental-strip-types rust/coverage.mjs --summary
+node --experimental-strip-types rust/coverage.mjs --summary --require-all
 node --experimental-strip-types rust/coverage.mjs > rust/target/coverage.json
 ```
 

@@ -1,16 +1,16 @@
 //! Resolve one benefit at a time. A suspended draw, install, damage
 //! prevention or payment must finish before computing the next menu.
 use super::*;
-use cards::orders::modes::{Benefit, Count, Menu, Progress};
+use cards::orders::modes::{Benefit, Count, Menu, ModeId, Progress};
 
-pub(crate) fn menu(g: &Game, source: Uid) -> Option<&'static Menu> {
+pub fn menu(g: &Game, source: Uid) -> Option<&'static Menu> {
     match printed(g, source)? {
         Rule::Modes(menu) => Some(menu),
         _ => None,
     }
 }
 
-pub(crate) fn limit(g: &Game, source: Uid, progress: Progress) -> Option<u8> {
+pub fn limit(g: &Game, source: Uid, progress: Progress) -> Option<u8> {
     match (menu(g, source)?.count, progress) {
         (Count::MoreIfOnlyAsset { maximum, .. }, Progress::First) => {
             let other = g.servers.iter().flat_map(|s| &s.root).any(|p| {
@@ -30,15 +30,31 @@ pub(super) fn optional(g: &Game, source: Uid, progress: Progress) -> bool {
     limit(g, source, progress).is_some_and(|n| n > 1)
 }
 
-pub(crate) fn visible(g: &Game, benefit: Benefit) -> bool {
+pub fn reinstallation_targets(g: &Game) -> impl Iterator<Item = Uid> + '_ {
+    g.servers
+        .iter()
+        .flat_map(|s| &s.ice)
+        .filter(|p| p.rezzed && !p.immune_to_trash())
+        .map(|p| p.uid)
+}
+
+pub fn visible(g: &Game, benefit: Benefit) -> bool {
     !matches!(benefit, Benefit::AdvanceIce(_)) || g.servers.iter().any(|s| !s.ice.is_empty())
 }
 pub(super) fn options(g: &Game, source: Uid, progress: Progress, out: &mut Vec<Action>) {
     if let Some(menu) = menu(g, source) {
+        if let (Count::SecondAtThreat(minimum), Progress::AfterFirst(_)) = (menu.count, progress) {
+            if g.corp.points.max(g.runner.points) >= minimum {
+                out.extend([Action::Answer(true), Action::Answer(false)]);
+            }
+            return;
+        }
         out.extend(
-            (0..menu.rows.len())
-                .filter(|i| progress.available(*i) && visible(g, menu.rows[*i].1))
-                .map(|i| Action::CorpChoice(Choice::Mode(i as u8))),
+            menu.rows
+                .iter()
+                .copied()
+                .filter(|(id, benefit)| progress.available(*id) && visible(g, *benefit))
+                .map(|(id, _)| Action::CorpChoice(Choice::Mode(id))),
         );
         if optional(g, source, progress) {
             out.push(Action::CorpChoice(Choice::Done));
@@ -50,7 +66,7 @@ const INVALID: &str = "Invalid printed choice";
 pub(super) fn offer(g: &mut Game, source: Uid, progress: Progress) -> Result<()> {
     let menu = menu(g, source).ok_or(INVALID)?;
     let progress = match (menu.count, progress) {
-        (Count::RepeatPerDefendedRemote(_), Progress::AfterFirst(slot)) => {
+        (Count::RepeatPerDefendedRemote(_), Progress::AfterFirst(first)) => {
             let n = g
                 .servers
                 .iter()
@@ -59,10 +75,9 @@ pub(super) fn offer(g: &mut Game, source: Uid, progress: Progress) -> Result<()>
             if n == 0 {
                 return Ok(());
             }
-            let mut taken = [0; 2];
-            *taken.get_mut(usize::from(slot)).ok_or(INVALID)? = 1;
+            let (other, _) = menu.other(first).ok_or(INVALID)?;
             Progress::Repeating {
-                taken,
+                taken: [(first, 1), (other, 0)],
                 total: u16::try_from(n + 1).map_err(|_| INVALID)?,
             }
         }
@@ -71,31 +86,31 @@ pub(super) fn offer(g: &mut Game, source: Uid, progress: Progress) -> Result<()>
     ask(g, source, Modes(progress))
 }
 
-pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, index: u8) -> Result<()> {
+pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, id: ModeId) -> Result<()> {
     let menu = menu(g, source).ok_or(INVALID)?;
-    let slot = usize::from(index);
-    let (_, benefit) = menu
-        .rows
-        .get(slot)
-        .filter(|(_, benefit)| progress.available(slot) && visible(g, *benefit))
+    let benefit = menu
+        .benefit(id)
+        .filter(|benefit| progress.available(id) && visible(g, *benefit))
         .ok_or(INVALID)?;
     let next = match (menu.count, progress) {
         (Count::MoreIfOnlyAsset { .. }, _) => {
             let total = limit(g, source, progress).ok_or(INVALID)?;
-            let taken = if let Progress::Different { taken, .. } = progress {
+            let mut taken = if let Progress::Different { taken, .. } = progress {
                 taken
             } else {
-                0
+                cards::modes::Chosen::EMPTY
             };
-            (progress.step() < usize::from(total)).then_some(Progress::Different {
-                taken: taken | (1 << index),
-                total,
-            })
+            if !taken.insert(id) {
+                return Err(INVALID);
+            }
+            (taken.len() < usize::from(total)).then_some(Progress::Different { taken, total })
         }
-        (Count::One, Progress::First) | (Count::TwoDifferent, Progress::AfterFirst(_)) => None,
-        (_, Progress::First) => Some(Progress::AfterFirst(index)),
+        (Count::One, Progress::First)
+        | (Count::TwoDifferent | Count::SecondAtThreat(_), Progress::AfterFirst(_)) => None,
+        (_, Progress::First) => Some(Progress::AfterFirst(id)),
         (Count::RepeatPerDefendedRemote(_), Progress::Repeating { mut taken, total }) => {
-            *taken.get_mut(slot).ok_or(INVALID)? += 1;
+            let (_, count) = taken.iter_mut().find(|row| row.0 == id).ok_or(INVALID)?;
+            *count = count.checked_add(1).ok_or(INVALID)?;
             (progress.step() < usize::from(total)).then_some(Progress::Repeating { taken, total })
         }
         _ => return Err(INVALID),
@@ -104,7 +119,8 @@ pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, index: u8) -
         g.enqueue(Corp, source, menu.public_trigger, &[rule(Modes(next))]);
     }
     use Benefit::*;
-    match *benefit {
+    match benefit {
+        Targeted { effect, .. } => g.effects(Corp, source, &[effect]),
         Labeled(_, effects) => g.effects(Corp, source, effects),
         ReturnSource => g.return_to_hand(source).map(|_| ()),
         AdvanceIce(_) => {
@@ -129,5 +145,17 @@ pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, index: u8) -
             },
         ),
         DrawThenShuffle(_) => g.effects(Corp, source, &[Effect::Draw(1), rule(ShuffleOneFromHq)]),
+        DrawThenShuffleHand(_) => {
+            g.effects(Corp, source, &[Effect::Draw(1), rule(ShuffleHandPick)])
+        }
+        ReinstallIce => ask(g, source, TrashIceForInstall),
+        ArrangeRd(count) => g.effects(Corp, source, &[Effect::OrderRd { side: Corp, count }]),
+        PayToPurge(n) => {
+            if g.corp.credits >= n {
+                g.pay(Corp, n)?;
+                g.purge()?;
+            }
+            Ok(())
+        }
     }
 }

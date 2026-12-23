@@ -20,25 +20,49 @@ pub enum Grant {
     PerRow { index: usize, cost: i16, count: u8 },
 }
 
-pub(crate) fn ability(g: &Game, from: Uid, index: usize) -> Option<&'static Ability> {
-    let d = definition(g.piece(from)?.id)?;
-    let list = if d.grants_host.is_empty() {
-        d.abilities
+fn copies_breakers(p: &Piece) -> bool {
+    definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CopyHostedBreakers))
+}
+
+/// Resolve by the recipient, physical source and print-scoped ability ID.
+/// An attachment on a copied program grants its host ability, whereas
+/// the program itself contributes its printed abilities.
+pub fn ability(g: &Game, uid: Uid, from: Uid, index: usize) -> Option<&'static Ability> {
+    if uid == from {
+        return definition(g.piece(uid)?.id)?.ability(index);
+    }
+    let installed = |id| g.rig.iter().find(|p| p.uid == id && p.faceup);
+    let recipient = installed(uid)?;
+    let source = installed(from)?;
+    let d = definition(source.id)?;
+    let host = source.host?;
+    if host == uid {
+        return if copies_breakers(recipient) && source.id.card().has_subtype("icebreaker") {
+            d.ability(index)
+        } else {
+            d.granted_ability(index)
+        };
+    }
+    let program = installed(host)?;
+    if copies_breakers(recipient)
+        && program.host == Some(uid)
+        && program.id.card().has_subtype("icebreaker")
+    {
+        d.granted_ability(index)
     } else {
-        d.grants_host
-    };
-    list.get(index)
+        None
+    }
 }
 
 impl Grant {
-    pub(crate) fn payment(self, g: &Game, from: Uid) -> Option<(i16, bool)> {
+    pub(crate) fn payment(self, g: &Game, uid: Uid, from: Uid) -> Option<(i16, bool)> {
         let payment = match self {
             Self::Ability(index) => {
-                let a = ability(g, from, index)?;
+                let a = ability(g, uid, from, index)?;
                 if a.rehost_price().is_some() || a.swap_target().is_some() {
                     return None;
                 }
-                match a.cost {
+                match g.break_ability_cost(a) {
                     Cost::Pay(n) | Cost::TrashAndPay(n) => (n, false),
                     Cost::Stealth(n) => (n, true),
                     _ => return None,
@@ -93,9 +117,12 @@ impl Binding<'_> {
         if let Some(target) = &self.target {
             breakers::interactions(g, p, d, list, target, &mut choices);
         }
-        for (index, a) in list.iter().enumerate() {
+        for a in list {
             if a.encounter().is_none() && g.can_pay_ability(p, a) {
-                choices.push(Action::Ability { uid: p.uid, index });
+                choices.push(Action::Ability {
+                    uid: p.uid,
+                    index: a.id,
+                });
             }
         }
         for action in choices {
@@ -164,8 +191,7 @@ pub(crate) fn offers(g: &Game, recipient: &Piece, out: &mut Vec<Action>) {
     if !recipient.id.card().has_subtype("icebreaker") {
         return;
     }
-    let copy = definition(recipient.id)
-        .is_some_and(|d| d.modifiers.contains(&Modifier::CopyHostedBreakers));
+    let copy = copies_breakers(recipient);
     let mut binding = None;
     for from in g
         .rig
@@ -195,7 +221,7 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
     let print = g.piece(from).ok_or("Missing grantor")?.id;
     match grant {
         Grant::Ability(index) => {
-            let a = ability(g, from, index).ok_or("Missing granted activation")?;
+            let a = ability(g, uid, from, index).ok_or("Missing granted activation")?;
             if a.encounter().is_some() {
                 breakers::bound_ability(g, uid, from, index, a)
             } else {

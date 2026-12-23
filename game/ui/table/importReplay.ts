@@ -4,6 +4,7 @@ import { restoreDecisions, restoreView, stripViewMessages } from '../../engine/r
 import { english, recordedMessage } from '../../engine/messages.ts'
 import { legacyEnvelope, object, positionBudget, text, view } from '../../engine/replayBoard.ts'
 import { collectReplayPrintings } from '../../engine/replayPrintings.ts'
+import { eventStream } from '../../engine/eventWindow.ts'
 import {
   compactReplayVersion, defaultCardBack, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, tableAnimations,
   type CompactTape, type PlaybackTape, type Tape,
@@ -28,6 +29,7 @@ export function readLegacy(data: unknown): Tape {
     }
   }
   const recordPrints = collectReplayPrintings(tape.printings, tape)
+  const stream = eventStream()
   delete tape.printings
   for (const [i, v] of tape.views.entries()) {
     try {
@@ -35,7 +37,7 @@ export function readLegacy(data: unknown): Tape {
         if (!view(v, positionBudget(compactReplayVersion))) throw Error()
         restoreView(v)
       }
-      if (!view(v, positionBudget())) throw Error()
+      if (!view(v, positionBudget()) || !stream.accept(v)) throw Error()
       const previous = tape.views[i - 1]?.eventCount
       if (previous !== undefined && (v.eventCount === undefined || v.eventCount < previous)) throw Error()
       if (!compact) stripViewMessages(v)
@@ -69,8 +71,9 @@ function readPlayback(data: PlaybackTape) {
   // The optional admin cursor belongs to a particular server report.
   delete tape.reportedMove
   if (!tape.decisions.every(text)) throw Error('This replay is missing positions or decisions.')
+  const stream = eventStream()
   for (const [i, v] of tape.views.entries()) {
-    if (!view(v, positionBudget())) throw invalidPosition(i)
+    if (!view(v, positionBudget()) || !stream.accept(v)) throw invalidPosition(i)
     // Old v3 downloads can contain opaque captions. Live v3 traffic
     // needs neither the historical vocabulary nor English recognition.
     if (JSON.stringify(v).includes('"key":"@legacy"')) promoteView(v)

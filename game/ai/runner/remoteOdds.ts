@@ -2,8 +2,7 @@ import { cards } from '../../catalog.ts'
 import { cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { availableForfeits, canPayForIce } from '../corp/defense.ts'
-import { estimates } from '../native.ts'
+import { canPayForIce } from '../corp/defense.ts'
 import { iceFee } from '../encounters.ts'
 import { counters, isAgenda, remote } from '../shared.ts'
 import { hasRootRezzes, rootRezzes, type RootRez } from '../serverSteal.ts'
@@ -74,7 +73,7 @@ function assignments(x: Context, site: Server, limit: number): World[] | undefin
       if (result.length > limit) return
     }
   }
-  if (!estimates?.ice(ids, hidden.length, limit, picks, take)) visit(0, 1)
+  visit(0, 1)
   if (result.length > limit) {
     result.length = 0
     const pool = ids.flatMap(([id, copies]) => Array<string>(copies).fill(id))
@@ -167,11 +166,6 @@ export function defenses(x: Context, site: Server, via: string, reserveRoot: boo
       prices?.set(f, layer)
     }
     if (layer) pending.push(layer)
-  }
-  if (estimates && pending.length > 1) {
-    const forfeits = pending.some(p => p.forfeit) ? availableForfeits(x) : 0
-    const plans = estimates.defenses(site.ice, pending, bank, recurring, max, forfeits, reserveRoot)
-    if (plans) return plans
   }
   const result: number[][] = []
   // Declining just one ice can fund a root defense that costs the

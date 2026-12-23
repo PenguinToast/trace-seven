@@ -46,7 +46,295 @@ pub(crate) const fn freelancer(count: u8) -> CorpEffect {
     }
 }
 
+pub(crate) const fn play_top<const COUNT: u8>() -> Definition {
+    Definition {
+        play: const { &[order(Orders::PlayTopOperations(COUNT))] },
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "media_blitz",
+        &Definition {
+            play: &[selection(Selection::CopyRunnerScored)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "fast_break",
+        &Definition {
+            order_rule: Some(&Rule::Install(Install {
+                prompt: "Install",
+                destination: Some("Choose a remote"),
+                remote: true,
+                quote: true,
+                purpose: false,
+                ..Install::DEFAULT
+            })),
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    let n = g.count(Count::RunnerAgendas);
+                    if n > 0 {
+                        let left = u16::try_from(n).map_err(|_| "Agenda count limit")?;
+                        g.queue(&[
+                            Effect::Gain(n),
+                            order(Orders::DrawUpTo(left)),
+                            order(Orders::InstallSeveral {
+                                origin: Origin::HandTogether(None),
+                                left,
+                            }),
+                        ])?;
+                    }
+                    Ok(())
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "an_offer_you_cant_refuse",
+        &Definition {
+            play: &[selection(Selection::OfferRun(None))],
+            triggers: &[when(Event::RunRefused, |_| {
+                Decision::Apply(|g| g.add_to_score(trace7_catalog::Side::Corp, 1))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "subliminal_messaging",
+        &Definition {
+            archives_event: Some(Event::TurnStarted),
+            reactions: &[crate::reactions::Reaction::when(Event::TurnStarted, |g| {
+                !g.ran_last_turn()
+            })],
+            triggers: &[
+                when(Event::TurnStarted, |_| {
+                    crate::campaigns::public_question(Source("Add {0} to HQ?"), |g| {
+                        g.queue(&[Effect::RecoverSelf])
+                    })
+                }),
+                on(Event::FirstPlayOfTitle, Effect::GainClicks(1)),
+            ],
+            play: &[Effect::Gain(1)],
+            ..Definition::EMPTY
+        },
+    ),
+    ("accelerated_diagnostics", &play_top::<3>()),
+    (
+        "mutate",
+        &Definition {
+            pay_requires: &[Condition::RezzedIce],
+            pay_extra: &[order(Orders::TrashIceForSlot)],
+            play: &[
+                order(Orders::InstallFirstIce(None)),
+                Effect::ShuffleDeck(Side::Corp),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ad_blitz",
+        &Definition {
+            order_rule: Some(&Rule::Install(Install {
+                prompt: "Install and rez",
+                filter: Filter::RezzableSubtype("advertisement"),
+                price: crate::orders::InstallPrice::Split(0),
+                purpose: false,
+                optional: false,
+                ..Install::DEFAULT
+            })),
+            amount: Some(&crate::orders::Amount {
+                play_cost: true,
+                confirm_zero: false,
+                numeric: true,
+                prompt: |_| Some(Key("spend how many credits?")),
+                purpose: "",
+                limit: |b| b.credits,
+                preferred: |b, _| b.planned_installs,
+                quote: |_, n| crate::orders::Quote {
+                    label: None,
+                    pay: Some(n),
+                    remove_tags: 0,
+                    then: if n == 0 {
+                        smallvec::SmallVec::new()
+                    } else {
+                        smallvec::smallvec![order(Orders::InstallSeveral {
+                            origin: Origin::HandOrArchives,
+                            left: n as u16,
+                        })]
+                    },
+                },
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "recruiting_trip",
+        &Definition {
+            amount: Some(&crate::orders::Amount {
+                play_cost: true,
+                confirm_zero: false,
+                numeric: true,
+                prompt: |_| Some(Key("spend how many credits?")),
+                purpose: "",
+                limit: |b| b.credits,
+                // Suggest one before searching without revealing how many
+                // distinct matching cards are in the deck.
+                preferred: |b, _| 1.min(b.credits).min(b.rd),
+                quote: |_, n| crate::orders::Quote {
+                    label: None,
+                    pay: Some(n),
+                    remove_tags: 0,
+                    then: smallvec::smallvec![Effect::Corp(CorpEffect::ToHq(Search::Sysops(
+                        n as u16
+                    )))],
+                },
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hangeki",
+        &Definition {
+            requires: &[Condition::TrashedCorpLastTurn, Condition::TargetAvailable],
+            remove_after_play: true,
+            order_rule: Some(&Rule::Target(Pick {
+                prompt: "Access",
+                purpose: "",
+                owner: Some(trace7_catalog::Side::Corp),
+                destination: Destination::OfferPenalty(
+                    crate::selection::Penalty::AccessOrLosePoint,
+                ),
+                ..Pick::trash(|_| true)
+            })),
+            play: &[PICK],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "sunset",
+        &Definition {
+            play: &[order(Orders::ChooseIceToOrder)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "divert_power",
+        &Definition {
+            play: &[Effect::Corp(CorpEffect::Batch(Batch::DerezForDiscount(3)))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "biased_reporting",
+        &Definition {
+            play: &[order(Orders::ChooseRigKind)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hasty_relocation",
+        &Definition {
+            pay_requires: &[Condition::CardInRd],
+            pay_extra: &[Effect::TrashTopRd],
+            play: &[
+                Effect::Draw(3),
+                Effect::Corp(CorpEffect::Batch(Batch::OrderTop(3))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reverse_infection",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(Label::Choice(Key("Purge virus counters")), |g| {
+                        g.queue(&[
+                            Effect::Corp(CorpEffect::Purge),
+                            order(Orders::TrashStackPerPurged(3)),
+                        ])
+                    }),
+                    no: Branch::new(Label::Choice(Number("Gain {0} credits", 2)), |g| {
+                        g.gain(Side::Corp, 2)
+                    }),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "targeted_marketing",
+        &Definition {
+            triggers: &[
+                when(Event::Played, |_| Decision::Name {
+                    hint: Naming::Side(Side::Runner),
+                    historical: true,
+                    then: |g, print| {
+                        g.name_print(print);
+                        Ok(())
+                    },
+                }),
+                on(Event::MatchingRunnerCard, Effect::Gain(10)),
+            ],
+            modifiers: &[Modifier::NamedRunnerIncome(10)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "kill_switch",
+        &Definition {
+            trace: Some(&crate::trace::Trace::new(
+                3,
+                Key("Do 1 core damage"),
+                &[Effect::Damage(Damage::Core, 1)],
+            )),
+            triggers: &[
+                on(Event::AgendaAccessed, order(Orders::RevealAccessInRd)),
+                on(
+                    Event::AgendaAccessed,
+                    Effect::Trace(crate::trace::Bid::ABILITY),
+                ),
+                on(
+                    Event::AgendaScored,
+                    Effect::Trace(crate::trace::Bid::ABILITY),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bad_times",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            play: &[order(Orders::ReduceMemory(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "o_shortage",
+        &Definition {
+            triggers: &[when(Event::Played, |ctx| {
+                use crate::behavior::{Branch, Choice, Label, Prompt};
+                let clicks: crate::behavior::Handler = |g| g.gain_clicks(Side::Corp, 2);
+                if ctx.stats.grip == 0 {
+                    return Decision::Apply(clicks);
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Key("Trash a random card?")),
+                    yes: Branch::new(Label::Optional, |g| g.trash_random_grip_by(Side::Runner)),
+                    no: Branch::new(Label::Optional, clicks),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "psychokinesis",
         &Definition {
@@ -107,6 +395,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             requires: &[Condition::RunnerScored],
             play: &[Effect::Psi(None)],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::TrashResource,
                 Key("No effect"),
                 Key("Trash a resource"),
                 &[],
@@ -168,23 +457,16 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "reclamation_order",
         &Definition {
-            triggers: &[when(Event::Played, |cx| {
-                if cx.pool_version < 6 {
-                    return Decision::Apply(|g| {
-                        g.queue(&[Effect::Corp(CorpEffect::ToHq(Search::Reclaim))])
-                    });
-                }
-                Decision::Name {
-                    hint: Naming::ArchivesExceptSource,
-                    historical: true,
-                    then: |g, print| {
-                        g.name_print(print);
-                        g.queue(&[Effect::Corp(CorpEffect::ToHq(Search::Copies {
-                            print,
-                            first: None,
-                        }))])
-                    },
-                }
+            triggers: &[when(Event::Played, |_| Decision::Name {
+                hint: Naming::ArchivesExceptSource,
+                historical: true,
+                then: |g, print| {
+                    g.name_print(print);
+                    g.queue(&[Effect::Corp(CorpEffect::ToHq(Search::Copies {
+                        print,
+                        first: None,
+                    }))])
+                },
             })],
             ..Definition::EMPTY
         },
@@ -401,6 +683,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             requires: &[Condition::SuccessfulLastTurn],
             play: &[Effect::Psi(None)],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::CoreOrTag,
                 Key("No effect"),
                 Key("1 tag or 1 core damage"),
                 &[],
@@ -444,10 +727,11 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "observe_and_destroy",
         &Definition {
-            requires: &[
-                Condition::RunnerCreditsBelow(6, "Runner needs fewer than 6₡."),
-                Condition::RemovableTag,
-            ],
+            requires: &[Condition::RunnerCreditsBelow(
+                6,
+                "Runner needs fewer than 6₡.",
+            )],
+            pay_requires: &[Condition::RemovableTag],
             pay_extra: &[Effect::RemoveTags(1)],
             order_rule: Some(&Rule::Target(Pick {
                 owner: None,
@@ -714,6 +998,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::Corp(CorpEffect::Batch(Batch::Advance {
                 max: 2,
                 each: 1,
+                single_prompt: false,
+                focus: true,
             }))],
             ..Definition::EMPTY
         },
@@ -899,7 +1185,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "24_7_news_cycle",
         &Definition {
-            requires: &[Condition::CanForfeit],
+            pay_requires: &[Condition::CanForfeit],
             pay_extra: &[Effect::Corp(CorpEffect::Forfeit {
                 count: 1,
                 repeat_on_full: false,
@@ -1310,6 +1596,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sweeps_week",
         &Definition {
+            ai: &[crate::ai::Hint::IncomePerRunnerCard],
             triggers: &[when(Event::Played, |_| {
                 Decision::Apply(|g| g.gain(Side::Corp, g.context().stats.grip as i16))
             })],
@@ -1384,7 +1671,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sacrifice",
         &Definition {
-            requires: &[Condition::CanForfeitOrReplace],
+            pay_requires: &[Condition::CanForfeitOrReplace],
             pay_extra: &[Effect::Corp(CorpEffect::ForfeitCost)],
             play: &[Effect::Corp(CorpEffect::RemovePublicityForCredits(0))],
             ..Definition::EMPTY
@@ -1393,7 +1680,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "success",
         &Definition {
-            requires: &[Condition::CanForfeitOrReplace],
+            pay_requires: &[Condition::CanForfeitOrReplace],
             pay_extra: &[Effect::Corp(CorpEffect::ForfeitCost)],
             play: &[Effect::Corp(CorpEffect::AdvanceTimes {
                 target: None,
@@ -1524,7 +1811,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     cost: Some(Number("Pay {0}₡", 2)),
                     ..Offer::new(Key("Trash a resource"))
                 },
-            )],
+            )
+            .usable_by(crate::ability::Activator::Runner)],
             ..Definition::EMPTY
         },
     ),

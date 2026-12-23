@@ -258,17 +258,4 @@ impl<'a> Pieces<'a> {
     pub fn counters(&self, piece: &Piece<'a>) -> Option<&'a Node> {
         self.ordered.get(piece.counters)?.raw.get("counters")
     }
-
-    /// Zero-based [host or -1, installation owner, counter owner] per slot.
-    pub fn bindings(&self) -> Vec<[i32; 3]> {
-        self.iter()
-            .map(|p| {
-                [
-                    p.host.map_or(-1, |i| i as i32),
-                    p.installation as i32,
-                    p.counters as i32,
-                ]
-            })
-            .collect()
-    }
 }

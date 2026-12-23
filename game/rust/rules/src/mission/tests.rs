@@ -12,8 +12,8 @@ fn story(name: &str) -> Game {
     g
 }
 
-fn progress(g: &Game) -> Value {
-    g.mission_view().unwrap()["progress"].clone()
+fn progress(g: &Game) -> Progress {
+    g.mission_view().unwrap().progress
 }
 
 fn pass_to_access(g: &mut Game, site: &str) {
@@ -78,7 +78,7 @@ fn envelopes_remembers_distinct_remote_roots_even_when_the_last_card_is_removed(
     pass_to_access(&mut g, "remote4");
     g.apply(Answer(true)).unwrap();
     assert_eq!(g.runner.points, -1);
-    assert_eq!(progress(&g), json!([0]));
+    assert_eq!(progress(&g), Progress::Envelopes([0]));
 
     for i in 1..=3 {
         let site = format!("remote{i}");
@@ -91,7 +91,7 @@ fn envelopes_remembers_distinct_remote_roots_even_when_the_last_card_is_removed(
             .find(|a| matches!(a, Encounter(Choice::Trash(_))))
             .unwrap();
         g.apply(action).unwrap();
-        assert_eq!(progress(&g), json!([i]));
+        assert_eq!(progress(&g), Progress::Envelopes([i]));
         assert!(g.server(&site).is_none());
     }
     assert_eq!(g.winner, Some(Runner));
@@ -108,7 +108,7 @@ fn fraud_counts_tag_events_even_after_removal_and_waits_for_the_corp_reward() {
     g.received_tag = false;
     scored(&mut g, "tomorrows_headline", "remote1");
     assert_eq!(g.winner, None);
-    assert_eq!(progress(&g), json!([4, 1]));
+    assert_eq!(progress(&g), Progress::Fraud(4, 1));
     g.apply(Answer(true)).unwrap();
     assert_eq!(g.winner, Some(Corp));
 }
@@ -118,14 +118,14 @@ fn ballots_counts_distinct_servers_while_line_requires_ice_on_the_scored_server(
     let mut ballots = story("ballots");
     scored(&mut ballots, "offworld_office", "remote1");
     scored(&mut ballots, "offworld_office", "remote1");
-    assert_eq!(progress(&ballots), json!([1]));
+    assert_eq!(progress(&ballots), Progress::Ballots([1]));
     ballots.goal = 7;
     scored(&mut ballots, "offworld_office", "remote2");
     assert_eq!(ballots.reason.as_deref(), Some("missionComplete"));
 
     let mut line = story("line");
     scored(&mut line, "offworld_office", "remote1");
-    assert_eq!(progress(&line), json!([0]));
+    assert_eq!(progress(&line), Progress::Line([0]));
     let uid = remote(&mut line, "offworld_office", "remote2");
     install(&mut line, "palisade");
     let ice = line.server_mut("hq").unwrap().ice.pop().unwrap();
@@ -146,9 +146,9 @@ fn breach(g: &mut Game, site: &str, count: usize) {
 fn receipt_requires_the_order_and_terms_counts_rd_once_per_round() {
     let mut g = story("receipt");
     breach(&mut g, "archives", 0);
-    assert_eq!(g.mission_view().unwrap()["targets"], json!(["hq"]));
+    assert_eq!(g.mission_view().unwrap().targets, ["hq"]);
     breach(&mut g, "hq", 0);
-    assert_eq!(g.mission_view().unwrap()["targets"], json!(["archives"]));
+    assert_eq!(g.mission_view().unwrap().targets, ["archives"]);
     breach(&mut g, "archives", 0);
     assert_eq!(g.winner, Some(Runner));
 
@@ -157,7 +157,7 @@ fn receipt_requires_the_order_and_terms_counts_rd_once_per_round() {
         g.turn = i;
         breach(&mut g, "rd", 0);
         breach(&mut g, "rd", 0);
-        assert_eq!(progress(&g), json!([i, 1]));
+        assert_eq!(progress(&g), Progress::Terms(i, 1));
     }
     assert_eq!(g.winner, Some(Runner));
 }
@@ -172,7 +172,7 @@ fn license_requires_the_same_runner_turn_points_and_no_tags() {
     assert_eq!(g.winner, None);
     g.runner.tags = 0;
     finish_turn(&mut g);
-    assert_eq!(progress(&g), json!([2, 0, 0]));
+    assert_eq!(progress(&g), Progress::License(2, 0, 0));
     breach(&mut g, "hq", 0);
     assert_eq!(g.winner, None);
     finish_turn(&mut g);
@@ -187,7 +187,14 @@ fn defense_tracks_only_the_protected_pile_and_completed_runner_turns() {
         for _ in 0..2 {
             breach(&mut g, site, 0);
         }
-        assert_eq!(progress(&g), json!([0, 2]));
+        assert_eq!(
+            progress(&g),
+            if site == "hq" {
+                Progress::Vault(0, 2)
+            } else {
+                Progress::Clinic(0, 2)
+            }
+        );
         let mut lost = g.clone();
         breach(&mut lost, site, 0);
         assert_eq!(lost.reason.as_deref(), Some("missionBreach"));
@@ -202,7 +209,7 @@ fn defense_tracks_only_the_protected_pile_and_completed_runner_turns() {
 fn photo_freezes_the_starting_size_and_timed_goals_prioritize_completion() {
     let mut photo = story("photo");
     breach(&mut photo, "archives", 7);
-    assert_eq!(progress(&photo), json!([7]));
+    assert_eq!(progress(&photo), Progress::Photo([7]));
     assert_eq!(photo.winner, Some(Runner));
 
     let mut renew = story("renew");

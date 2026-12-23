@@ -1,0 +1,191 @@
+[
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": [96],
+    "matrix": {"registrations":true,"count":182,"digest":"29930d7f533b942625b05767"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": ["tests/matches/rigBoard.ts:63"],
+    "matrix": {"registrations":true,"count":182,"digest":"be1403e692e7e45fb07cc24f"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": [69],
+    "matrix": {"registrations":true,"count":345,"digest":"fbb1317dd7974c53e93fd590"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": [70],
+    "matrix": {"registrations":true,"count":341,"digest":"5fd060792f3d3ded91378669"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": [75],
+    "matrix": {"registrations":true,"count":686,"digest":"3c16a5094c678e282d4127de"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": [79],
+    "matrix": {"registrations":true,"count":43,"digest":"1e77b3bdb2b75759c9d273f9"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": [81],
+    "matrix": {"registrations":true,"count":686,"digest":"1e4bbe0ce40de6d899e6267c"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": [84],
+    "matrix": {"registrations":true,"count":1382,"digest":"66b4dcc51406504e71852e85"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"registrations":true,"count":868,"digest":"742fe838b2773cd1477f2f97"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"registrations":true,"count":868,"digest":"4f64eeec184cb382e63732bb"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:92",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"registrations":true,"count":868,"digest":"1da310bd7431bf61512ffd9c"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::every_offered_break_charges_its_quote_and_reports_each_selected_subroutine_once"],
+    "digest": "7f80e87a8695eb3eea3cb879"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:109",
+    "assertions": [116],
+    "matrix": {"registrations":true,"count":2,"digest":"355a9e08ee9c8d83cbc4156e"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::suppressing_or_derezzing_ice_reaches_movement_without_a_break_entry"],
+    "digest": "acc2557536a5daa69695b4c4"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:109",
+    "assertions": [117],
+    "matrix": {"registrations":true,"count":2,"digest":"236d4d04b9b65391fb8ce1b2"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::suppressing_or_derezzing_ice_reaches_movement_without_a_break_entry"],
+    "digest": "acc2557536a5daa69695b4c4"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:109",
+    "assertions": [118],
+    "matrix": {"registrations":true,"count":2,"digest":"27e3609c71e563becbb28bee"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::suppressing_or_derezzing_ice_reaches_movement_without_a_break_entry"],
+    "digest": "acc2557536a5daa69695b4c4"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:109",
+    "assertions": [119],
+    "matrix": {"registrations":true,"count":2,"digest":"ebc71a2e0358d338e19216b2"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::suppressing_or_derezzing_ice_reaches_movement_without_a_break_entry"],
+    "digest": "acc2557536a5daa69695b4c4"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:109",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"registrations":true,"count":2,"digest":"f815fa5b9a212cf4a1fff655"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::suppressing_or_derezzing_ice_reaches_movement_without_a_break_entry"],
+    "digest": "acc2557536a5daa69695b4c4"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:109",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"registrations":true,"count":2,"digest":"f8a56aea1d9e258dbbaef251"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::suppressing_or_derezzing_ice_reaches_movement_without_a_break_entry"],
+    "digest": "acc2557536a5daa69695b4c4"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:109",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"registrations":true,"count":2,"digest":"229eea822b6e8639db68e840"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::suppressing_or_derezzing_ice_reaches_movement_without_a_break_entry"],
+    "digest": "acc2557536a5daa69695b4c4"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": [135],
+    "matrix": {"registrations":true,"count":8,"digest":"f00fea5b19d0b5dfe4743c0a"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": [69],
+    "matrix": {"registrations":true,"count":8,"digest":"5aeea664ad052d3f2925517b"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": [70],
+    "matrix": {"registrations":true,"count":8,"digest":"63b5f4adebfcbc5fc9dccab8"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": [75],
+    "matrix": {"registrations":true,"count":8,"digest":"c050f471e71ed1a73dc5367d"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": [81],
+    "matrix": {"registrations":true,"count":8,"digest":"e850e9d49961ccc43f2c4966"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": [84],
+    "matrix": {"registrations":true,"count":28,"digest":"1e41d5bbd455f506a0445c45"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"registrations":true,"count":8,"digest":"08c3ff2c6b0d15aca3ed072f"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"registrations":true,"count":8,"digest":"40adbce2b5fc088d8f568969"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  },
+  {
+    "ts": "tests/matches/rigBreaks.test.ts:127",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"registrations":true,"count":8,"digest":"0977961f89cf87f474514132"},
+    "rust": ["rules/src/test_support/rig/breaks.rs::alternate_interfaces_apply_the_quoted_price_to_a_single_row"],
+    "digest": "e2bf060dc716392239c3db58"
+  }
+]

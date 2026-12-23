@@ -1,23 +1,11 @@
 import type { Side } from '../types.ts'
 import type { Game } from './api.ts'
-import { native } from './native.ts'
 import { bag } from './state.ts'
 
 // Preserve only history observed by the current deck lists. The previous
 // counters still supply nextClicks after the turn's lockdown cards expire.
 export function nextTurn(g: Game, side: Side): Record<string, number> {
   const prev = g.flags
-  if (native) {
-    const runner = side === 'runner'
-    const memory = {
-      score: runner && !prev.additionalRunnerTurns && !!prev.score && g.deckIncludes('runner', d => !!d.remembersScore),
-      runnerTurn: !runner && !!(prev['install:resource'] || prev.stolenPoints) && g.deckIncludes('corp', d => !!d.remembersRunnerTurn),
-      clickLoss: !runner && !!prev.firstRunClickLost && g.deckIncludes('corp', d => !!d.tracksRunClickLoss),
-      runs: !runner && !!prev.runs && g.deckIncludes('corp', d => !!d.remembersRuns),
-    }
-    const flags = native<Record<string, number>>('turns', { side, prev, servers: g.servers.map(s => s.id), memory })
-    return Object.assign(bag(), flags)
-  }
   const flags = Object.assign(bag(), {
     lastSuccess: prev.success ?? 0,
     ...(prev.accessed && { lastAccess: 1 }),

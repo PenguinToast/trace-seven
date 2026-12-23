@@ -39,9 +39,6 @@ impl Runner {
     pub fn faction(self) -> usize {
         self as usize / 4
     }
-    fn kit(self) -> &'static Kit {
-        &KITS[&self]
-    }
     fn tactics(self) -> &'static [&'static str] {
         match self {
             Self::Criminal => &["transfer_of_wealth", "pinhole_threading"],
@@ -51,18 +48,15 @@ impl Runner {
         }
     }
 }
-#[derive(Deserialize)]
 struct Kit {
-    name: String,
+    name: &'static str,
     identity: PrintId,
     engine: PrintId,
     breakers: [PrintId; 3],
     personal: Vec<PrintId>,
 }
 
-static KITS: LazyLock<BTreeMap<Runner, Kit>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../heist/runners.json")).expect("invalid runner kit")
-});
+include!(concat!(env!("OUT_DIR"), "/runners.rs"));
 
 #[derive(Deserialize, Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -399,7 +393,7 @@ impl Loadout {
         }
         Ok((
             Deck {
-                name: &kit.name,
+                name: kit.name,
                 identity: kit.identity,
                 cards,
                 side: "runner",

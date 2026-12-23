@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
 import { msg } from '../engine/messages.ts'
-import { decks, fixedList, knownFormat } from '../catalog.ts'
+import { decks, fixedList, knownFormat, validate } from '../catalog.ts'
 import { chosenFormat, validChoice } from '../ruleChoice.ts'
 import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent, type RoomDefaults } from '../protocol.ts'
 import type { Side } from '../types.ts'
@@ -9,7 +9,7 @@ import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { id, identityPrinting, newWatchInvite, roomActivityMinute, roomViewing, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
-import { check, cleanDeck, deckPrintings, plain, registrationIssues, selectCardBack, selectPrintings, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, deckPrintings, plain, selectCardBack, selectPrintings, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
   const deck = fixedList(format) ? cleanDeck(decks[format + '-' + side], side, format) : undefined
@@ -140,7 +140,7 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
     opponent.cardAnimations = await store.selectCardAnimations(opponent.owner, opponent.cardAnimations)
   // Do not expose the opposing deck or banned card in the reply.
   check(
-    opponent.deck?.format === room.format && !registrationIssues(opponent.deck).length,
+    opponent.deck?.format === room.format && !validate(opponent.deck).length,
     'Your opponent needs to choose a legal deck again.',
   )
   await quota.start(us.owner, opponent.owner)

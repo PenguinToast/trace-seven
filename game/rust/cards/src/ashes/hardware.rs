@@ -6,6 +6,88 @@ use crate::shared::prelude::*;
 const SWAP_DISCOUNT: i16 = 3;
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "gachapon",
+        &Definition {
+            timing:Timing{smart_stop:Some(|w|w.runner.hidden_install_window(w.name)),..Timing::DEFAULT},
+                        abilities:&[action(Cost::TrashAndPay(0),&[
+                            Effect::Runner(RunnerEffect::ReserveTop{count:6,discount:2,keep:3})
+                        ],|_|Offer{
+                            cue:Some("install"),badge:Badge::Verb(Key("See top 6")),
+                            detail:Some(crate::ability::Text::Numbers(
+                                "You may install 1 program or virtual resource for {0}₡ less. Shuffle {1} back. Remove the rest from the game.",2,3)),
+                            ..Offer::new(Number("Set aside the top {0} stack cards faceup",6))
+                        }).requires(Requirement::Stack)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "flip_switch",
+        &Definition {
+            timing:Timing {
+                smart_stop:Some(|w| match w.mode {
+                    Some("remove-tag")=>w.remove_tag(),
+                    _=>match w.name{
+                        "approach-ice"=>w.runner.encounter_effect(),
+                        "approach-server"=>w.runner.revealed_run_threat(),
+                        _=>false,
+                    },
+                }),
+                on_pass:Some(|w|w.pass_removal()),
+                ..Timing::DEFAULT
+            },
+            abilities:&[
+                action(Cost::TrashAndPay(0), &[Effect::Runner(RunnerEffect::JackOut)], |_| Offer {
+                    cue:Some("return"),
+                    cost:Some(Key("Trash this card")),
+                    badge:Badge::Hidden,
+                    ..Offer::new(Key("Jack out"))
+                }).requires(Requirement::OwnRun).mode("jack-out",0).identified(0),
+                action(Cost::TrashAndPay(0), &[Effect::RemoveTags(1)], |_| Offer {
+                    cue:Some("tag"),
+                    cost:Some(Key("Trash this card")),
+                    badge:Badge::Hidden,
+                    ..Offer::new(Number("Remove {0} tag",1))
+                }).requires(Requirement::OwnTagged).mode("remove-tag",1).identified(1),
+            ],
+            reactions:&[Reaction::when(Event::BeforeTrace, |g|g.own_turn() && g.pending_trace()>0 && g.first_active_copy())],
+            triggers:&[on(Event::BeforeTrace,Effect::Interrupt(crate::selection::Interrupt::TrashToReduce))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "lucky_charm",
+        &Definition {
+            reactions:&[Reaction {
+                quote:Some(|_|crate::reactions::Quote::text("May remove from the game to continue.")),
+                ..Reaction::when(Event::WouldEndRun,|g|g.successful_hq())
+            }],
+            triggers:&[on(Event::WouldEndRun,Effect::Interrupt(crate::selection::Interrupt::RemoveToContinue))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "prognostic_q_loop",
+        &Definition {
+            turn_limits:&[
+                TurnLimit::new("Stack preview",Usage::RunStarted),
+                TurnLimit::new("Reveal and install",Usage::Source)
+            ],
+            timing:Timing{smart_stop:Some(|w|w.runner.hidden_install_window(w.name)),..Timing::DEFAULT},
+            reactions:&[Reaction::optional(Event::FirstRunStarted,|g|g.has_stack())],
+            triggers:&[when(Event::FirstRunStarted,|_|Decision::runner_confirm(
+                Key("Privately look at the top 2 cards of your stack?"),
+                |g|g.queue(&[Effect::LookTop{pile:Side::Runner,count:2}])
+            ))],
+            abilities:&[action(Cost::Pay(1),&[Effect::Runner(RunnerEffect::RevealEquipment)],|_|Offer{
+                badge:Badge::Verb(Key("Reveal 1₡")),
+                cost:Some(Number("Pay {0}₡",1)),quote_credits:false,
+                detail:Some(Key("If it’s a program or hardware, you may pay to install it.")),
+                ..Offer::new(Key("Reveal the top card of your stack"))
+            }).requires(Requirement::Stack).once()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "masterwork_v37",
         &Definition {
             modifiers: &[Modifier::Memory(1)],
@@ -108,6 +190,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "demolisher",
         &Definition {
+            ai: &[crate::ai::Hint::TrashPayoff],
             turn_limits: &[TurnLimit::new(
                 "Trash refund",
                 Usage::CorpCardTrashedByRunner,
@@ -151,10 +234,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Gain 2 credits?")),
-                    yes: Branch::new(Label::Preview("Gain 2 credits"), |g| {
+                    yes: Branch::new(Label::Preview(crate::ability::Text::Key("Gain 2 credits")), |g| {
                         g.gain(Side::Runner, 2)
                     }),
-                    no: Branch::new(Label::Preview("Decline"), |_| Ok(())),
+                    no: Branch::new(Label::Preview(crate::ability::Text::Key("Decline")), |_| Ok(())),
                 })
             })],
             ..Definition::EMPTY

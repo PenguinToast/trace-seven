@@ -40,7 +40,13 @@ fn a_temporary_subtype_ends_after_a_run_at_a_different_server() {
     assert!(!g.actions().contains(&pick(hidden)));
     g.apply(pick(ice)).unwrap();
     let mut g = restore(&g);
-    g.apply(Action::Runner(runner::Choice::Amount(0))).unwrap();
+    assert_eq!(
+        g.actions(),
+        ["sentry", "code gate", "barrier"].map(runner::subtype_choice)
+    );
+    assert!(g.apply(runner::subtype_choice("psi")).is_err());
+    g.apply(runner::subtype_choice("sentry")).unwrap();
+    let mut g = restore(&g);
     assert!(g.ice_has_type(g.piece(ice).unwrap(), "sentry"));
     g.phase = Phase::Action;
     g.apply(Action::Run("rd".into())).unwrap();

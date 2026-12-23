@@ -1,4 +1,4 @@
-import { assessRez, iceRez, payRez } from './nativeRez.ts'
+import { assessRez, iceRez, payRez } from './rezPlan.ts'
 import { declaresRule } from '../reboot.ts'
 import { setDerezzed } from './pieces.ts'
 import { stampPrefix } from './encounterSubs.ts'

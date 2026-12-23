@@ -1,6 +1,6 @@
 pub(crate) mod agenda;
 pub(crate) mod asset;
-mod event;
+pub(crate) mod event;
 pub(crate) mod hardware;
 pub(crate) mod ice;
 pub(crate) mod identity;

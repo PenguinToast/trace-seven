@@ -1,19 +1,18 @@
 //! The rules catalog. Print identifiers in a running game are compact,
 //! ordered indices. An archive or protocol always carries the stable name.
 mod data;
+mod model;
 mod pool;
-pub use pool::{CURRENT_CARD_POOL, LAST_UNVERSIONED_POOL, Scope, nameable, solo_card_format};
-mod systems;
+pub use model::{CURRENT_CARD_POOL, Card, Face, Kind, Side};
+pub use pool::{ICE_TYPES, LAST_UNVERSIONED_POOL, Scope, nameable, solo_card_format};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::{fmt, num::NonZeroU16, str::FromStr};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-#[repr(u8)]
-pub enum Side {
-    Corp = 0,
-    Runner = 1,
+// The public print format omits absent collaboration and face subtype
+// fields. The build script always writes their positional Option tags.
+fn omit_missing<T>(value: &Option<T>) -> bool {
+    value.is_none()
 }
 
 impl Side {
@@ -34,21 +33,6 @@ impl Side {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Agenda,
-    Asset,
-    Event,
-    Hardware,
-    Ice,
-    Identity,
-    Operation,
-    Program,
-    Resource,
-    Upgrade,
-}
-
 impl Kind {
     pub const fn name(self) -> &'static str {
         match self {
@@ -66,50 +50,6 @@ impl Kind {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-pub struct Face {
-    pub title: String,
-    pub text: String,
-    pub art: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub subtypes: Option<Vec<String>>,
-}
-
-/// Printed data only. Rules and effects belong to the card implementation.
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Card {
-    pub id: String,
-    pub code: String,
-    pub title: String,
-    pub text: String,
-    pub art: String,
-    pub faces: Vec<Face>,
-    pub designer: String,
-    pub artist: String,
-    #[serde(rename = "type")]
-    pub kind: Kind,
-    pub side: Side,
-    pub subtypes: Vec<String>,
-    pub set: String,
-    pub faction: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub collaboration: Option<Vec<String>>,
-    pub formats: Vec<String>,
-    pub cost: Option<i16>,
-    pub strength: Option<i16>,
-    pub link: i16,
-    pub memory: Option<i16>,
-    pub trash: Option<i16>,
-    pub advancement: Option<i16>,
-    pub points: Option<i16>,
-    pub unique: bool,
-    pub copies: u8,
-    pub min_size: u8,
-    pub limit: Option<u8>,
-    pub influence: Option<u8>,
-}
-
 impl Card {
     pub fn has_subtype(&self, subtype: &str) -> bool {
         self.subtypes.iter().any(|s| s == subtype)
@@ -124,6 +64,10 @@ impl PrintId {
     /// For indexing per-print tables within this process only.
     pub const fn index(self) -> usize {
         self.0.get() as usize - 1
+    }
+    /// Distinguish ambiguous or renamed Heist prints in replay captions.
+    pub fn requires_card_id(self) -> bool {
+        data::CATALOG.requires_card_id[self.index()]
     }
     pub fn card(self) -> &'static Card {
         card(self)

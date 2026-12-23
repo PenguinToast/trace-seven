@@ -4,29 +4,30 @@ use super::*;
 use trace7_cards::selection::Aside;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Access {
+pub struct Access {
     cards: Vec<Uid>,
+    pub second: bool,
     first: Option<Uid>,
     pub(super) current: Option<Uid>,
     pub(super) grip: Option<Payment>,
 }
 
 impl Game {
-    pub(crate) fn accessed_card(&self) -> Option<Uid> {
+    pub fn accessed_card(&self) -> Option<Uid> {
         self.run
             .as_ref()
             .and_then(|r| r.access)
             .or_else(|| self.runner_state.aside.as_ref()?.current)
     }
 
-    pub(crate) fn aside_pieces(&self) -> impl Iterator<Item = &Piece> {
+    pub fn aside_pieces(&self) -> impl Iterator<Item = &Piece> {
         self.corp
             .resolving
             .iter()
             .filter(|p| self.is_set_aside(p.uid))
     }
 
-    pub(crate) fn is_set_aside(&self, uid: Uid) -> bool {
+    pub fn is_set_aside(&self, uid: Uid) -> bool {
         // An installable card selected from R&D is set aside until the
         // destination is committed. A played operation instead resolves.
         if self
@@ -35,6 +36,7 @@ impl Game {
             .iter()
             .any(|p| p.uid == uid && p.id.card().kind != crate::Kind::Operation)
             || self.runner_state.held_install.contains(&uid)
+            || self.runner_state.reserved.iter().any(|&(_, t)| t == uid)
         {
             return true;
         }
@@ -44,13 +46,13 @@ impl Game {
             .is_some_and(|s| s.cards.contains(&uid))
     }
 
-    pub(crate) fn aside_second(&self) -> bool {
+    pub fn aside_second(&self) -> bool {
         self.runner_state
             .aside
             .as_ref()
             .is_some_and(|s| s.first.is_some())
     }
-    pub(crate) fn aside_grip(&self) -> Option<(u8, &[Uid])> {
+    pub fn aside_grip(&self) -> Option<(u8, &[Uid])> {
         let p = self.runner_state.aside.as_ref()?.grip.as_ref()?;
         Some((p.count, &p.selected))
     }
@@ -104,36 +106,47 @@ fn finish(g: &mut Game) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn set_aside(g: &mut Game, source: Uid, n: u8, second: bool) -> Result<()> {
+    if g.runner_state.aside.is_some() {
+        return Err("Already accessing cards");
+    }
+    let mut cards = Vec::new();
+    for mut p in g.corp.deck.drain(..usize::from(n).min(g.corp.deck.len())) {
+        p.faceup = true;
+        cards.push(p.uid);
+        g.corp.resolving.push(p);
+    }
+    if cards.is_empty() {
+        return Ok(());
+    }
+    g.disclose();
+    g.runner_state.aside = Some(Access {
+        cards,
+        second,
+        first: None,
+        current: None,
+        grip: None,
+    });
+
+    if g.run.as_ref().is_some_and(|r| !r.access_only.is_empty()) {
+        return finish(g);
+    }
+    g.ask(
+        Side::Runner,
+        Side::Runner,
+        source,
+        Effect::Aside(Aside::Pick),
+    )
+}
+
 pub(crate) fn advance(g: &mut Game, source: Uid, step: Aside) -> Result<()> {
     match step {
-        Aside::FromTop(n) => {
-            if g.run.is_some() || g.runner_state.aside.is_some() {
-                return Err("Already accessing cards");
-            }
-            let mut cards = Vec::new();
-            for mut p in g.corp.deck.drain(..usize::from(n).min(g.corp.deck.len())) {
-                p.faceup = true;
-                cards.push(p.uid);
-                g.corp.resolving.push(p);
-            }
-            if cards.is_empty() {
-                return Ok(());
-            }
-            g.runner_state.aside = Some(Access {
-                cards,
-                first: None,
-                current: None,
-                grip: None,
-            });
-            g.ask(
-                Side::Runner,
-                Side::Runner,
-                source,
-                Effect::Aside(Aside::Pick),
-            )
-        }
+        Aside::FromTop(n) => set_aside(g, source, n, true),
         Aside::Resume => {
-            if g.runner.clicks > 0 && choices(g).next().is_some() {
+            if g.runner_state.aside.as_ref().is_some_and(|s| s.second)
+                && g.runner.clicks > 0
+                && choices(g).next().is_some()
+            {
                 g.ask(
                     Side::Runner,
                     Side::Runner,
@@ -145,7 +158,9 @@ pub(crate) fn advance(g: &mut Game, source: Uid, step: Aside) -> Result<()> {
             }
         }
         Aside::Access => {
-            let uid = g.accessed_card().ok_or("Missing access")?;
+            let Some(uid) = g.accessed_card() else {
+                return Ok(());
+            };
             if g.aside_pieces().any(|p| p.uid == uid) {
                 g.ask(
                     Side::Runner,
@@ -185,6 +200,9 @@ pub(crate) fn respond(g: &mut Game, source: Uid, step: Aside, a: Action) -> Resu
                 &[Effect::Aside(Aside::Access), Effect::Aside(next)],
             )?;
             start_access(g, uid)?;
+            if g.accessed_card() != Some(uid) {
+                return Ok(());
+            }
             g.trigger(uid, Event::AccessedOutsideArchives)?;
             crate::runner::agenda_accessed(g, uid)
         }

@@ -31,7 +31,12 @@ fn sealed_bids_resume_the_fired_subroutine_after_restoring_both_prompts() {
         .origin;
     assert!(matches!(fire.cause, crate::Cause::Subroutine(card) if card.uid == ice));
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Bid(2)).unwrap();
+    assert!(
+        g.activity().events.is_empty(),
+        "the first bid must remain sealed"
+    );
     let mut g = restore(&g);
     g.begin_recording();
     g.apply(Action::Bid(1)).unwrap();
@@ -45,6 +50,16 @@ fn sealed_bids_resume_the_fired_subroutine_after_restoring_both_prompts() {
         })
         .collect::<Vec<_>>();
     assert_eq!(paid, [fire, fire]);
+    let disclosed = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|entry| match entry.fact {
+            crate::Occurrence::Psi(p) => Some((entry.origin, p.source.uid, p.corp, p.runner)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(disclosed, [(fire, ice, 2, 1)]);
 }
 
 #[test]
@@ -73,6 +88,69 @@ fn the_sealed_psi_bid_neither_spends_nor_changes_the_other_seats_menu() {
     );
 }
 
+/// tests/server/frozenPositions.test.ts:91 (psi). The second commitment
+/// authorizes the Corp debit, not the Runner's still-private allocation.
+#[test]
+fn psi_funding_collects_the_corp_bid_once_before_the_private_split() {
+    use crate::{Occurrence, PaymentReason};
+    let mut g = bidding_encounter("snowflake");
+    g.run.as_mut().unwrap().credits = 1;
+    g.manual_funding[Runner as usize] = true;
+    let balances = (g.corp.credits, g.runner.credits);
+    g.begin_recording();
+    g.apply(Action::Bid(1)).unwrap();
+    assert_eq!(g.corp.credits, balances.0);
+    assert!(g.activity().events.is_empty());
+    g.apply(Action::Bid(2)).unwrap();
+    assert_eq!(
+        (g.corp.credits, g.runner.credits),
+        (balances.0 - 1, balances.1)
+    );
+    assert_eq!(
+        g.activity()
+            .events
+            .iter()
+            .filter(|e| matches!(e.fact, Occurrence::Credits(tx)
+        if tx.side==Corp && tx.delta == -1 && tx.purpose==Some(PaymentReason::Psi)))
+            .count(),
+        1
+    );
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, Occurrence::Psi(_)))
+    );
+    assert!(crate::view::view(&g, Corp, &[])["funding"].is_null());
+    assert!(crate::view::view(&g, Runner, &g.actions())["funding"].is_object());
+    for amount in [0, 1] {
+        let mut fork = restore(&g);
+        fork.begin_recording();
+        assert!(fork.apply(Action::Funding(2)).is_err());
+        fork.apply(Action::Funding(amount)).unwrap();
+        assert_eq!(
+            (fork.corp.credits, fork.runner.credits),
+            (balances.0 - 1, balances.1 - 2 + amount)
+        );
+        assert!(
+            !fork
+                .activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact,Occurrence::Credits(tx) if tx.side==Corp))
+        );
+        assert_eq!(
+            fork.activity()
+                .events
+                .iter()
+                .filter(|e| matches!(e.fact,Occurrence::Psi(result)
+            if result.corp==1 && result.runner==2))
+                .count(),
+            1
+        );
+    }
+}
+
 #[test]
 fn trace_threshold_is_independent_of_beating_link() {
     for (runner_bid, suffered) in [(0, 2), (5, 1)] {
@@ -82,6 +160,41 @@ fn trace_threshold_is_independent_of_beating_link() {
         let mut g = restore(&g);
         g.apply(Action::Bid(runner_bid)).unwrap();
         assert_eq!(g.runner.hand.len() + suffered, before);
+    }
+}
+
+#[test]
+fn a_restored_heap_pick_keeps_its_removal_and_skips_a_locked_heap() {
+    for (ice, announce) in [("ansel_2_0", true), ("hailstorm", false)] {
+        let mut g = table();
+        install(&mut g, ice);
+        let target = g.runner.hand.pop().unwrap();
+        let uid = target.uid;
+        g.runner.discard.push(target);
+        let mut blocked = restore(&g);
+        install(&mut blocked, "blacklist");
+        for game in [&mut g, &mut blocked] {
+            game.begin_recording();
+            game.apply(Action::Run("hq".into())).unwrap();
+            pass(game, Window::EncounterIce);
+        }
+        while !g.actions().contains(&Action::Select(uid)) {
+            g.apply(Continue).unwrap();
+        }
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(Action::Select(uid)).unwrap();
+        assert!(g.runner.removed.iter().any(|p| p.uid == uid));
+        assert!(g.activity().events.iter().any(|e| matches!(
+            e.fact, crate::Occurrence::Removed {
+                card, from: crate::Location::Discard, public: true, announce: logged
+            } if card.uid == uid && logged == announce && e.parent.is_some()
+        )));
+        while blocked.run.is_some() {
+            assert!(!blocked.actions().contains(&Action::Select(uid)));
+            blocked.apply(Continue).unwrap();
+        }
+        assert!(blocked.runner.discard.iter().any(|p| p.uid == uid));
     }
 }
 
@@ -139,6 +252,36 @@ fn copied_rows_fire_in_pairs_and_only_the_originals_count_as_printed() {
     assert_eq!(g.runner.hand.len(), before.0 - 2);
     assert_eq!(g.corp.credits, before.1 + 2);
     assert_eq!(live_subroutines(&g, g.piece(target).unwrap()).count(), 2);
+}
+
+#[test]
+fn a_removed_grant_cannot_move_a_recorded_break_to_the_next_printed_row() {
+    let mut g = table();
+    let ice = install(&mut g, "eli_1_0");
+    let grant = install(&mut g, "warden_fatuma");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let first = active(&g).unwrap().row_id(1).unwrap();
+    g.apply_break(Encounter(Choice::ClickBreak(1)), &g.uid(ice), vec![1])
+        .unwrap();
+    assert!(active(&g).unwrap().subs[1].broken);
+
+    // The snapshot still has the historical prefix. Simulate loading it
+    // against an edition in which the same card no longer grants a row.
+    let mut g = restore(&g);
+    g.piece_mut(grant).unwrap().rezzed = false;
+    for seat in [Corp, Runner] {
+        let board = crate::view::view(&g, seat, &[]);
+        let rows = board["servers"][0]["ice"][0]["subs"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["rowId"], g.row_handle(first));
+        assert_eq!(rows[0]["broken"], true);
+        assert_eq!(rows[1]["broken"], false);
+    }
+    assert_eq!(active(&g).unwrap().subs.len(), 3);
+    encounter::refresh_rows(&mut g).unwrap();
+    assert_eq!(active(&g).unwrap().row_id(0), Some(first));
+    assert!(active(&g).unwrap().subs[0].broken);
 }
 
 #[test]
@@ -209,7 +352,12 @@ fn returning_grip_copies_stages_a_private_order_across_recovery() {
     install(&mut g, "data_loop");
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
-    let order = [g.runner.hand[2].uid, g.runner.hand[0].uid];
+    let hand = [
+        crate::Source::from(&g.runner.hand[2]),
+        crate::Source::from(&g.runner.hand[0]),
+    ];
+    let order = hand.map(|card| card.uid);
+    g.begin_recording();
     assert_eq!(g.picks_remaining(), Some(2));
     let mut batch = g.clone();
     batch.apply_picks(order.to_vec()).unwrap();
@@ -218,9 +366,21 @@ fn returning_grip_copies_stages_a_private_order_across_recovery() {
     assert_eq!(g.picks_remaining(), Some(1));
     assert!(!g.actions().contains(&Action::Select(order[0])));
     assert!(crate::view::view(&g, Corp, &[])["pickGroup"].is_null());
+    g.begin_recording();
     g.apply(Action::Select(order[1])).unwrap();
     for state in [&batch, &g] {
         assert_eq!([state.runner.deck[0].uid, state.runner.deck[1].uid], order);
+        let transfers = state
+            .activity()
+            .events
+            .iter()
+            .filter_map(|e| match e.fact {
+                crate::Occurrence::HandToDeck(card) => Some(card),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(transfers, [hand[1], hand[0]]);
+        assert_ne!(state.runner.deck[0].handle, hand[0].handle);
         assert_eq!(state.picks_remaining(), None);
     }
 }
@@ -424,10 +584,38 @@ fn click_tolls_resume_at_priority_on_entry_and_next_row_after_firing() {
     assert_eq!(g.runner.clicks, 2);
     let mut g = table();
     install(&mut g, "pulse");
+    g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::IceToll);
     assert_eq!(g.runner.credits, 11);
+    let fired = g
+        .activity()
+        .events
+        .iter()
+        .rfind(|e| matches!(e.fact, crate::Occurrence::Fired { .. }))
+        .unwrap()
+        .id;
+    let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Encounter(Choice::Spend(1))).unwrap();
+    let paid: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.fact,
+                crate::Occurrence::Clicks {
+                    side: Runner,
+                    amount: -1,
+                    spent: true
+                }
+            )
+        })
+        .collect();
+    assert_eq!(paid.len(), 1);
+    assert!(matches!(paid[0].origin.cause, crate::Cause::Subroutine(_)));
+    assert_eq!(paid[0].parent, Some(fired));
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
     assert_eq!(g.runner.clicks, 2);
 }
@@ -686,7 +874,10 @@ fn optional_install_uses_its_printed_zones_after_recovery() {
         assert!(menu.contains(&Action::Select(g.corp.hand[0].uid)));
         assert_eq!(menu.contains(&Action::Select(discard)), archives);
         assert!(menu.contains(&Encounter(Choice::Decline)));
-        assert_eq!(crate::view::view(&g, Corp, &menu)["prompt"], prompt);
+        assert_eq!(
+            crate::view::view(&g, Corp, &menu)["promptMessage"]["key"],
+            prompt
+        );
         assert!(
             crate::view::view(&g, Runner, &menu)["actions"]
                 .as_array()
@@ -762,6 +953,42 @@ fn unaffordable_encounter_ends_before_breaking_without_partial_payment() {
 }
 
 #[test]
+fn a_runner_grip_reveal_does_not_consume_the_corps_first_reveal() {
+    use crate::corp_extra::orders::Choice as CorpChoice;
+    for ice in ["engram_flush", "peeping_tom"] {
+        let mut g = table();
+        g.corp.identity.id = id("hyoubu_institute_absolute_clarity").unwrap();
+        install(&mut g, ice);
+        let credits = g.corp.credits;
+        g.apply(Action::Run("hq".into())).unwrap();
+        let choose = Action::CorpChoice(CorpChoice::Type(Kind::Hardware));
+        while !g.actions().contains(&choose) {
+            g.apply(Continue).unwrap();
+        }
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(choose).unwrap();
+        pass(&mut g, Window::Movement);
+        let reveals: Vec<_> = g
+            .activity()
+            .events
+            .iter()
+            .filter_map(|e| match e.fact {
+                crate::Occurrence::Reveal { side, .. } => Some(side),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            reveals,
+            vec![Runner; if ice == "engram_flush" { 2 } else { 1 }]
+        );
+        assert_eq!(g.corp.credits, credits);
+        g.reveal_grip_by_corp();
+        assert_eq!(g.corp.credits, credits + 1);
+    }
+}
+
+#[test]
 fn chosen_type_adds_a_separate_nonrecursive_damage_packet_per_hit() {
     use crate::corp_extra::orders::Choice as CorpChoice;
     for (kind, n) in [(Kind::Event, 6), (Kind::Hardware, 3)] {
@@ -777,7 +1004,12 @@ fn chosen_type_adds_a_separate_nonrecursive_damage_packet_per_hit() {
         }
         g.apply(choose).unwrap();
         let mut g = restore(&g);
+        assert_eq!(
+            crate::view::view(&g, Side::Runner, &[])["choices"][0]["valueMessage"]["key"],
+            kind.name()
+        );
         pass(&mut g, Window::Movement);
+        assert!(crate::view::view(&g, Side::Runner, &[])["choices"].is_null());
         assert_eq!(g.runner.hand.len(), 7 - n);
     }
 }

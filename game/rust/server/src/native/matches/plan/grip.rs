@@ -2,57 +2,53 @@
 //! Never persist the Runner's list of unspent cards. Recheck the active
 //! encounter and the live costs after every payment and reaction.
 use super::super::{Input, Point, quota};
+use super::Action;
 use super::{Choice, INVALID, ManualMatch, Match, Plan, Result, Side::Runner};
-use serde::Deserialize;
-use serde_json::Value;
 use std::collections::HashSet;
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Game, Occurrence, PrintId, view};
+use trace7_live::manual::{Game, GripFollow, GripPump, Occurrence, PrintId, RowId, Source};
 
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone)]
 pub(in super::super) struct Selection {
-    ice: Option<String>,
-    cards: Vec<String>,
-    subs: Vec<usize>,
+    pub(super) ice: Option<String>,
+    pub(super) cards: Vec<String>,
+    pub(super) subs: Vec<String>,
 }
 
-#[derive(PartialEq)]
+/// Physical targets for the lifetime of this request. The server never
+/// reinterprets a numeric position after an intervening trigger.
 struct Encounter {
-    source: u32,
+    source: Source,
     print: PrintId,
+    pump: Action,
+    ice: Source,
     server: String,
-    ice: u32,
-    rows: Vec<(bool, Option<PrintId>)>,
+    rows: Vec<RowId>,
 }
 
 impl Encounter {
-    fn current(g: &Game, first: &Value, plan: &Selection) -> Option<Self> {
+    fn indices(&self, g: &Game) -> Option<Vec<usize>> {
         let run = g.run.as_ref()?;
-        let ice = run.ice?;
-        let card = first["card"].as_str()?;
-        let source = g.rig.iter().find(|p| g.handle(p) == card && p.faceup)?;
         if g.window() != Some("encounter-ice")
-            || plan.ice.as_ref()? != &g.uid(ice)
-            || !g.piece(ice)?.rezzed
+            || self.server != run.server
+            || run.ice != Some(self.ice.uid)
+            || !g.rig.iter().any(|p| {
+                p.faceup && Source::from(p) == self.source && g.ability_print(p) == self.print
+            })
+            || !g
+                .piece(self.ice.uid)
+                .is_some_and(|p| p.rezzed && Source::from(p) == self.ice)
         {
             return None;
         }
-        let mut rows = Vec::with_capacity(plan.subs.len());
-        for &i in &plan.subs {
-            let row = run.subs.get(i)?;
-            if row.broken || row.fired {
-                return None;
-            }
-            rows.push((row.granted, row.replacement));
-        }
-        Some(Self {
-            source: source.uid,
-            print: source.id,
-            server: run.server.clone(),
-            ice,
-            rows,
-        })
+        self.rows
+            .iter()
+            .map(|&id| {
+                let index = run.row_index(id)?;
+                let row = run.subs.get(index)?;
+                (!row.broken && !row.fired).then_some(index)
+            })
+            .collect()
     }
 }
 
@@ -64,121 +60,101 @@ fn holds(g: &Game, cards: &[String]) -> bool {
     cards.iter().all(|c| hand.remove(c))
 }
 
-fn accepts(q: &Value, subs: &[usize]) -> bool {
-    let n = subs.len() as u64;
-    if n == 0
-        || !subs.windows(2).all(|w| w[0] < w[1])
-        || q["max"].as_u64().unwrap_or(0) < n
-        || q["exact"].as_u64().is_some_and(|exact| exact != n)
-        || q["fixedBatch"] == true
-            && q["max"] != n
-            && !q["per"]
-                .as_u64()
-                .is_some_and(|per| per != 0 && n.is_multiple_of(per))
-    {
-        return false;
-    }
-    let contains = |rows: &Value, i: usize| {
-        rows.as_array()
-            .is_some_and(|rows| rows.iter().any(|row| row.as_u64() == Some(i as u64)))
-    };
-    subs.iter().all(|&i| contains(&q["eligible"], i))
-        && q["nativeLimit"].as_u64().is_none_or(|limit| {
-            subs.iter().filter(|&&i| contains(&q["native"], i)).count() as u64 <= limit
-        })
-}
-
 impl Selection {
-    fn validate(&self, game: &ManualMatch, first: &Value) -> Result<Option<Encounter>> {
-        let g = game.trusted_game();
-        if !holds(g, &self.cards)
-            || !first["gripPump"].is_number()
-            || !g
-                .rig
-                .iter()
-                .any(|p| p.faceup && first["card"] == g.handle(p))
-        {
+    fn source(&self, g: &Game, first: &GripPump) -> Result<Source> {
+        if !holds(g, &self.cards) {
             return Err(INVALID.into());
         }
-        if self.subs.is_empty() {
-            return if self.cards.len() == 1 && self.ice.is_none() {
-                Ok(None)
-            } else {
-                Err(INVALID.into())
-            };
-        }
-        let q = &first["gripBreak"];
-        if q["ice"].as_str() != self.ice.as_deref()
-            || !q["breakCounter"].is_object()
-            || q["cards"].as_u64() != Some(self.cards.len() as u64)
-            || !accepts(q, &self.subs)
-        {
-            return Err(INVALID.into());
-        }
-        Encounter::current(g, first, self)
-            .map(Some)
-            .ok_or_else(|| INVALID.into())
+        let p = g
+            .rig
+            .iter()
+            .find(|p| p.faceup && p.uid == first.source)
+            .ok_or(INVALID)?;
+        Ok(Source::from(p))
     }
 
-    pub(super) fn payment(self, game: &ManualMatch, offer: &Value) -> Result<(String, String)> {
-        if self.validate(game, offer)?.is_some() {
+    fn validate(
+        &self,
+        game: &ManualMatch,
+        action: &Action,
+    ) -> Result<(Box<GripPump>, Option<Encounter>)> {
+        let g = game.trusted_game();
+        let first = g.action_terms(action).grip_pump.ok_or(INVALID)?;
+        let source = self.source(g, &first)?;
+        if self.single() {
+            return Ok((first, None));
+        }
+        let run = g.run.as_ref().ok_or(INVALID)?;
+        let ice = g.piece(run.ice.ok_or(INVALID)?).ok_or(INVALID)?;
+        let intent = Encounter {
+            source,
+            print: g.ability_print(g.piece(source.uid).ok_or(INVALID)?),
+            pump: action.clone(),
+            ice: Source::from(ice),
+            server: run.server.clone(),
+            rows: game.break_rows(&self.subs).ok_or(INVALID)?,
+        };
+        let indices = intent.indices(g).ok_or(INVALID)?;
+        if !first.accepts(
+            g,
+            self.ice.as_deref().ok_or(INVALID)?,
+            self.cards.len(),
+            &indices,
+        ) {
             return Err(INVALID.into());
         }
+        Ok((first, Some(intent)))
+    }
+
+    fn single(&self) -> bool {
+        self.cards.len() == 1 && self.subs.is_empty() && self.ice.is_none()
+    }
+
+    /// An off-turn response can pay for one activation only.
+    pub(super) fn payment(self, game: &Game, action: &Action) -> Result<(String, String)> {
+        let first = game.action_terms(action).grip_pump.ok_or(INVALID)?;
+        if !self.single() {
+            return Err(INVALID.into());
+        }
+        let source = self.source(game, &first)?;
         Ok((
-            offer["card"].as_str().ok_or(INVALID)?.to_owned(),
+            game.uid(source.uid),
             self.cards.into_iter().next().ok_or(INVALID)?,
         ))
     }
 
-    fn same_terms(&self, q: &Value, original: &Value) -> bool {
-        q["ice"] == original["ice"]
-            && q["per"] == original["per"]
-            && q["breakCounter"] == original["breakCounter"]
-            && q["boost"] == 0
-            && q["price"] == 0
-            && (q["clicks"].is_null() || q["clicks"] == 0)
-            && q["otherCost"].is_null()
-            && q["otherCostMessage"].is_null()
-            && q["counterBoost"].is_null()
-            && accepts(q, &self.subs)
-    }
-
-    fn follow(&self, game: &ManualMatch, first: &Value, remaining: &[String]) -> Option<Choice> {
-        if !remaining.is_empty() && !holds(game.trusted_game(), remaining) {
+    fn follow(
+        &self,
+        game: &ManualMatch,
+        first: &GripPump,
+        intent: &Encounter,
+        remaining: &[String],
+    ) -> Option<Choice> {
+        let g = game.trusted_game();
+        if !remaining.is_empty() && !holds(g, remaining) {
             return None;
         }
-        let original = &first["gripBreak"];
-        for (i, action) in game.menu(Runner).iter().enumerate() {
-            let offer = view::action(game.trusted_game(), action);
-            if offer["card"] != first["card"] {
-                continue;
-            }
-            if !remaining.is_empty() {
-                if offer["gripPump"] == first["gripPump"]
-                    && offer["gripBreak"]["cards"].as_u64() == Some(remaining.len() as u64)
-                    && self.same_terms(&offer["gripBreak"], original)
-                {
-                    return Some(i.into());
+        let indices = intent.indices(g)?;
+        game.menu(Runner)
+            .iter()
+            .enumerate()
+            .find_map(|(index, action)| {
+                // The combo's count and price change as the pump resolves.
+                // Only the original ability can spend another chosen card.
+                if !remaining.is_empty() && *action != intent.pump {
+                    return None;
                 }
-            } else if self.same_terms(&offer["breakQuote"], original) {
-                return Some(Choice {
-                    index: i,
-                    plan: Plan::Break {
-                        ice: self.ice.clone()?,
-                        subs: self.subs.clone(),
-                    },
-                });
-            } else if game.trusted_game().run.as_ref()?.subs.len() == 1
-                && offer["dynamic"] == "auto-pump-and-break"
-                && offer["creditCost"].as_i64().unwrap_or(0) == 0
-                && offer["clickCost"].as_i64().unwrap_or(0) == 0
-                && offer["counterBoost"].is_null()
-                && offer["breakCounter"] == original["breakCounter"]
-            {
-                return Some(i.into());
-            }
-        }
-        None
+                match first.follow(g, action, remaining.len(), &indices)? {
+                    GripFollow::Activate => Some(index.into()),
+                    GripFollow::PickRows => Some(Choice {
+                        index,
+                        plan: Plan::Break {
+                            ice: self.ice.clone()?,
+                            subs: self.subs.clone(),
+                        },
+                    }),
+                }
+            })
     }
 
     pub(super) async fn play(
@@ -189,36 +165,34 @@ impl Selection {
         previous: &Point,
         index: usize,
     ) -> Result<Point> {
-        let first = view::action(
-            game.trusted_game(),
-            game.menu(Runner).get(index).ok_or(INVALID)?,
-        );
-        let encounter = self.validate(game, &first)?;
+        let g = game.trusted_game();
+        let action = game.menu(Runner).get(index).ok_or(INVALID)?;
+        let (first, encounter) = self.validate(game, action)?;
+        let source = g.uid(first.source);
         let reserve = 2 * self.cards.len() - usize::from(encounter.is_none());
         quota::recording(m.revision, u8::try_from(reserve).map_err(|_| INVALID)?)?;
         let mut point = m
             .advance_one(tx, game, previous, Runner, Input::Move(index.into()))
             .await?;
         for (i, card) in self.cards.iter().enumerate() {
-            let Some(pick) = payment_index(game, first["card"].as_str().ok_or(INVALID)?, card)
-            else {
+            let Some(pick) = payment_index(game, &source, card) else {
                 break;
             };
             point = m
                 .advance_one(tx, game, &point, Runner, Input::Move(pick.into()))
                 .await?;
-            if encounter.is_none()
-                || game.trusted_game().activity().events.iter().any(|e| {
-                    matches!(
-                        e.fact,
-                        Occurrence::RunStarted(_) | Occurrence::RunEnded { .. }
-                    )
-                })
-                || Encounter::current(game.trusted_game(), &first, &self) != encounter
-            {
+            let Some(intent) = &encounter else {
+                break;
+            };
+            if game.trusted_game().activity().events.iter().any(|e| {
+                matches!(
+                    e.fact,
+                    Occurrence::RunStarted(_) | Occurrence::RunEnded { .. }
+                )
+            }) {
                 break;
             }
-            let Some(next) = self.follow(game, &first, &self.cards[i + 1..]) else {
+            let Some(next) = self.follow(game, &first, intent, &self.cards[i + 1..]) else {
                 break;
             };
             point = m
@@ -230,21 +204,17 @@ impl Selection {
 }
 
 pub(super) fn payment_index(game: &ManualMatch, source: &str, card: &str) -> Option<usize> {
-    let picker = game.acting_view(Runner)?;
-    if picker["focus"]["uid"] != source {
-        return None;
-    }
-    picker["actions"]
-        .as_array()?
+    let g = game.trusted_game();
+    game.menu(Runner)
         .iter()
-        .position(|a| a["pickPurpose"] == "trash" && a["card"] == card)
+        .position(|action| g.grip_payment(source, action, card))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-    use trace7_live::manual::Action;
+    use trace7_live::manual::view;
 
     #[test]
     fn grip_pump_revalidates_rows_and_selects_the_exact_copy_before_spending_a_counter() {
@@ -270,41 +240,61 @@ mod tests {
             game.apply(side, game.revision(), i).unwrap();
         }
         let g = game.trusted_game();
-        let (i, first) = game
+        let (i, row) = game
             .menu(Runner)
             .iter()
             .enumerate()
             .map(|(i, a)| (i, view::action(g, a)))
             .find(|(_, row)| row["gripBreak"].is_object())
             .unwrap();
+        let action = &game.menu(Runner)[i];
         let uid = g.runner.hand[1].uid;
         let card = g.uid(uid);
+        let run = g.run.as_ref().unwrap();
+        let rows: Vec<_> = (0..2)
+            .map(|index| g.row_handle(run.row_id(index).unwrap()))
+            .collect();
         let mut pick = Selection {
             cards: vec![card.clone()],
-            ice: first["gripBreak"]["ice"].as_str().map(str::to_owned),
-            subs: vec![1, 0],
+            ice: row["gripBreak"]["ice"].as_str().map(str::to_owned),
+            subs: vec![rows[1].clone(), rows[0].clone()],
         };
-        assert!(pick.validate(&game, &first).is_err());
-        pick.subs = vec![0, 1];
+        assert!(pick.validate(&game, action).is_err());
+        pick.subs = vec![rows[0].clone(); 2];
+        assert!(pick.validate(&game, action).is_err());
+        pick.subs = vec!["stale".into()];
+        assert!(pick.validate(&game, action).is_err());
+        pick.subs = rows;
         pick.cards.push(card.clone());
-        assert!(pick.validate(&game, &first).is_err());
+        assert!(pick.validate(&game, action).is_err());
         pick.cards.pop();
-        assert!(pick.validate(&game, &first).unwrap().is_some());
+        let (first, intent) = pick.validate(&game, action).unwrap();
+        let intent = intent.unwrap();
+        let source = g.uid(first.source);
+        // Inserting another row can move the original targets. A replacement
+        // at the same position may look identical but cannot inherit a pick.
+        let mut changed = g.clone();
+        let replaced = changed.run.as_mut().unwrap();
+        replaced.subs.insert(0, Default::default());
+        assert_eq!(intent.indices(&changed), Some(vec![1, 2]));
+        changed.run.as_mut().unwrap().subs.remove(1);
+        assert_eq!(intent.indices(&changed), None);
         game.apply(Runner, game.revision(), i).unwrap();
         let picker = game.acting_view(Runner).unwrap();
-        assert_eq!(picker["focus"]["uid"], first["card"]);
+        assert_eq!(picker["focus"]["uid"], row["card"]);
+        assert!(payment_index(&game, "wrong-source", &card).is_none());
         let second = picker["actions"]
             .as_array()
             .unwrap()
             .iter()
             .position(|a| a["card"] == card && a["pickPurpose"] == "trash")
             .unwrap();
+        assert_eq!(payment_index(&game, &source, &card), Some(second));
         game.apply(Runner, game.revision(), second).unwrap();
         assert_eq!(game.trusted_game().runner.discard[0].uid, uid);
         assert_eq!(game.trusted_game().rig[0].virus, 1);
-        let choice = pick.follow(&game, &first, &[]).unwrap();
-        let offer = view::action(game.trusted_game(), &game.menu(Runner)[choice.index]);
-        choice.apply(&mut game, Runner, &offer).unwrap();
+        let choice = pick.follow(&game, &first, &intent, &[]).unwrap();
+        choice.apply(&mut game, Runner).unwrap();
         let g = game.trusted_game();
         assert_eq!(g.rig[0].virus, 0);
         assert!(g.run.as_ref().unwrap().subs.iter().all(|s| s.broken));

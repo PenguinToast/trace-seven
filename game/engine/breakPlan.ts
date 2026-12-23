@@ -1,11 +1,16 @@
-import type { BreakQuote, CounterCost } from '../types.ts'
-import { nativeBreakers } from './native.ts'
-import { nativeCost, nativeSelection } from './nativeBreakers.ts'
+import { validOpaqueId, type BreakQuote, type CounterCost, type Face, type RowId } from '../types.ts'
+
+// A grant can introduce another copy of a printed instruction. Never match
+// by wording, source or ordinal when an encounter supplies row identities.
+export function rowIds(rows: Face['subs']): RowId[] | undefined {
+  if (!rows?.length) return
+  const ids = rows.map(row => row.rowId)
+  if (ids.every(validOpaqueId) && new Set(ids).size === ids.length) return ids
+}
 
 type Cost = { credits: number; clicks: number; counterBoost?: CounterCost; breakCounter?: CounterCost }
 
 export function breakCost(quote: BreakQuote, count: number): Cost {
-  if (nativeBreakers) return nativeCost(quote, count)
   const batches = Math.ceil(count / quote.per)
   return {
     credits: count ? quote.boost + quote.price * batches : 0,
@@ -18,7 +23,6 @@ export function breakCost(quote: BreakQuote, count: number): Cost {
 }
 
 export function canBreak(quote: BreakQuote, subs: number[], picking = false, ordered = false) {
-  if (nativeBreakers) return nativeSelection(quote, subs, picking, ordered)
   return (
     subs.length > 0 && subs.length <= quote.max &&
     (quote.exact === undefined || quote.exact === subs.length) &&

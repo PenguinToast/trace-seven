@@ -8,51 +8,36 @@ use trace7_cards::{Effect, Event, effects};
 
 mod visits;
 pub use visits::Visits;
+mod automation;
+mod movement;
+pub(crate) use automation::{offers, prepare_offer};
+pub use movement::{Movement, MovementChoice};
 mod batch;
+pub use batch::{ExtraBreak, ResumeBreak};
+pub use breakers::PaidActivation;
 mod delayed;
 mod forced;
 pub(crate) use forced::{encounter_copy, encounter_ice, fire_captured, fire_external};
 pub(crate) mod alternatives;
 pub(crate) mod at_pass;
+pub mod cascade;
 mod copying;
 pub(crate) use batch::Batch;
 pub(crate) mod archive_host;
 mod archives;
 mod breach;
+pub mod instructions;
 pub use archives::{ArchiveOffer, ArchiveTool};
-pub(crate) mod replacement;
+pub mod replacement;
 pub(crate) use breach::aside;
 pub(crate) use breach::trash_after_payment;
 pub(crate) use breach::{hq_candidates, select_hq};
 mod breakers;
-pub(crate) use breakers::report_break;
+pub(crate) use breakers::{confirm_break, report_break};
 pub mod interface;
 pub(crate) use breakers::apply_boost as boost;
 
-/// Stable public menu order, shared with the card-pool manifest (v5+).
-pub(crate) const ICE_TYPES: &[&str] = &[
-    "barrier",
-    "code gate",
-    "sentry",
-    "bioroid",
-    "ap",
-    "destroyer",
-    "observer",
-    "harmonic",
-    "mythic",
-    "trap",
-    "tracer",
-    "advertisement",
-    "ambush",
-    "deep net",
-    "deflector",
-    "expendable",
-    "grail",
-    "liability",
-    "morph",
-    "next",
-    "psi",
-];
+use trace7_catalog::ICE_TYPES;
 
 fn bypass_encounter(g: &mut Game, target: Uid) -> Result<()> {
     let run = current(g)?;
@@ -63,11 +48,16 @@ fn bypass_encounter(g: &mut Game, target: Uid) -> Result<()> {
 }
 
 impl Game {
+    /// Encounter choices are pinned to the pool of the original deal.
+    pub fn ice_subtypes(&self) -> &'static [&'static str] {
+        self.pool_scope()
+            .map(|pool| pool.ice_subtypes())
+            .unwrap_or_default()
+    }
+
     /// Reconstruct the same public choices for every versioned game, including replays.
-    pub(crate) fn secondary_subtypes(&self) -> Vec<&'static str> {
-        let Ok(pool) =
-            trace7_catalog::Scope::solo(self.pool_version, &self.formats[0], &self.formats[1])
-        else {
+    pub fn secondary_subtypes(&self) -> Vec<&'static str> {
+        let Ok(pool) = self.pool_scope() else {
             return Vec::new();
         };
         pool.subtypes()
@@ -75,6 +65,17 @@ impl Game {
             .copied()
             .filter(|name| !matches!(*name, "barrier" | "sentry" | "code gate"))
             .collect()
+    }
+
+    /// Mechanical text may have been copied onto another physical piece.
+    /// Public handles, paid costs and trigger ownership stay on that piece.
+    pub fn instruction_print(&self, source: Uid) -> Option<trace7_catalog::PrintId> {
+        if let Some((uid, id)) = self.run.as_ref().and_then(|r| r.copied_rule)
+            && uid == source
+        {
+            return Some(id);
+        }
+        self.piece(source).map(|p| p.id)
     }
 
     pub fn ice_has_type(&self, ice: &Piece, subtype: &str) -> bool {
@@ -121,21 +122,20 @@ impl Game {
             })
             || self.run.as_ref().is_some_and(|run| {
                 run.run_types.iter().any(|(uid, name)| ice.uid == *uid && name == subtype)
-                || run.added_types.iter().any(|&(_, uid, index)| {
-                    ice.uid == uid && ICE_TYPES.get(usize::from(index)).copied() == Some(subtype)
-                })
+                || run.added_types.iter().any(|(_, uid, name)| ice.uid == *uid && name.as_ref() == subtype)
             })
     }
 }
 
 mod encounter;
 pub(crate) use encounter::Assignment;
+pub(crate) use encounter::{firing_options, rank_subroutine};
 mod events;
-pub(crate) mod fees;
-pub(crate) mod granted;
+pub mod fees;
+pub mod granted;
 mod grants;
 pub use granted::Grant;
-pub(crate) use grants::grant;
+pub(crate) use grants::{grant, inherit};
 mod limits;
 mod preview;
 pub use limits::BreakLimits;
@@ -143,31 +143,38 @@ pub(crate) mod reroute;
 pub(crate) use reroute::{reapproach, redirect_encounter, redirect_outside};
 mod routes;
 pub(crate) use routes::can_bypass;
+pub(crate) use routes::resume_bypasses;
 mod strength;
 mod targets;
 pub(crate) use targets::{install as install_ice, lease_inward};
 #[cfg(test)]
 mod tests;
 mod toll;
+pub(crate) use breach::needs_access_credits;
+pub use breach::prior::{AccessResult, PriorAccess, Restriction};
+pub use breach::viewed_access;
 pub use breach::{StealQuote, access_visible, finish_access};
 pub(crate) use breach::{complete_steal, pay_printed};
-pub(crate) use breach::{needs_access_credits, viewed_access};
-pub(crate) use breakers::{BreakPlan, break_plan, resume_virus_ability, select, tool_plan};
+pub use breakers::{BreakPlan, break_plan, tool_plan};
 pub use breakers::{breaker, pump_options};
+pub(crate) use breakers::{resume_virus_ability, select};
 pub(crate) use encounter::after_damage;
 pub(crate) use encounter::fire_printed;
-pub use encounter::live_subroutines;
-pub(crate) use events::finish;
+pub use encounter::{displayed_subroutines, live_subroutines};
+pub use events::RunStop;
+pub(crate) use events::{finish, finish_by, finish_jack};
 use events::{resolve, success};
 pub(crate) use routes::bypass_price;
+pub(super) use routes::{approach_target, may_access, may_steal, root_at_risk};
 pub use routes::{extra_access, passed_count, remaining, stealth_cost};
-pub(super) use routes::{may_steal, root_at_risk};
 pub(crate) use strength::Context as IceContext;
 pub use strength::strength;
-pub(crate) use strength::{Source as StrengthSource, with_sources};
+pub use strength::{Source as StrengthSource, with_sources};
+pub use toll::advanced_toll;
+pub(crate) use toll::approach_offers;
 pub use toll::early;
-pub(crate) use toll::{advanced_toll, approach_offers};
-pub(crate) use toll::{ice_preview, next as continue_approach};
+pub use toll::ice_preview;
+pub(crate) use toll::next as continue_approach;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Window {
@@ -301,6 +308,7 @@ pub enum Choice {
     BypassPower,
     BypassRemove,
     BypassDecline,
+    SkipBypasses(Uid),
     KeepSub {
         uid: Uid,
         except: usize,
@@ -339,6 +347,10 @@ pub enum Choice {
         uid: Uid,
         count: u8,
     },
+    RemoveAccess {
+        uid: Uid,
+        cost: i16,
+    },
     TrashWithVirus(Uid),
     HostAccess {
         uid: Uid,
@@ -351,10 +363,24 @@ pub enum Choice {
     },
     FreeTrash(Uid),
     Order(Uid),
+    OrderPart(Uid, crate::InstructionId),
 }
+
+/// One physical subroutine in one encounter. Never recycled, even when a
+/// source stops granting an instruction and then starts granting it again.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct RowId(pub(crate) u64);
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Sub {
+    id: RowId,
+    origin: grants::RowOrigin,
+    /// Higher ranks resolve first. Zero retains ordinary printed order.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) fire_rank: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replacement: Option<crate::PrintId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -366,6 +392,7 @@ pub struct Sub {
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Trigger {
+    binding: crate::triggers::Binding,
     uid: Uid,
     event: RunEvent,
 }
@@ -376,12 +403,21 @@ enum RunEvent {
     Source,
     Trash,
     Income(i16),
+    BottomRd(Uid),
     BuyAccess(i16),
     FollowUp,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Run {
+    /// Keep the initiating occurrence distinct from subsequent click actions,
+    /// even if a nested breach temporarily suspends the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) started: Option<crate::EventRef>,
+    /// A bypass prompt or either seat's reaction order can suspend the
+    /// encounter, success or run-end event that opened the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trigger_parent: Option<crate::EventRef>,
     /// A run-end trigger can start another run before the remaining
     /// reactions, including the Corp's, have finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -392,6 +428,8 @@ pub struct Run {
     forced: Vec<forced::Outer>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     external: Vec<forced::Firing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copied_rule: Option<(Uid, trace7_catalog::PrintId)>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     encounter_index: u16,
     /// Keyed by encounter, not ice. Nested encounters restore the outer
@@ -400,7 +438,7 @@ pub struct Run {
     no_end: Vec<u16>,
     pub server: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) breach_target: Option<trace7_cards::Central>,
+    pub breach_target: Option<trace7_cards::Central>,
     pub source: Option<Uid>,
     pub position: usize,
     pub phase: Window,
@@ -409,7 +447,7 @@ pub struct Run {
     pub(crate) breaker_tax: i16,
     // Retain the physical source through forfeiture and subsequent activations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) grip_fee: Option<(Uid, u8)>,
+    pub grip_fee: Option<(Uid, u8)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) stack_exit: Vec<Uid>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -423,9 +461,11 @@ pub struct Run {
     /// Capture at breach. Moving or trashing the source during an access
     /// cannot expand this breach, and only the physical source is exempt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) one_other: Option<(Uid, crate::PrintId)>,
+    pub one_other: Option<(Uid, crate::PrintId)>,
     pub subs: Vec<Sub>,
     pub access: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prior_access: Option<Box<PriorAccess>>,
     pub index: usize,
     /// Accessing an upgrade in the root does not count as seeing a card
     /// from the deck. This survives multiple breaches on the same run.
@@ -444,36 +484,59 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) hq_selector: Option<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    first_hq: Option<Uid>,
+    pub first_hq: Option<Uid>,
     pub seen_hq: Vec<Uid>,
     pub stolen: bool,
     pub focus: Option<Uid>,
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lock_source: Option<crate::PrintId>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) prevent_steal: bool,
     pub(crate) no_jack_out: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub stopped_once: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub prevented_stop: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) first_corp_net: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) no_install: bool,
     jack_until_encounter: bool,
-    pub(crate) no_spend: bool,
+    pub no_spend: bool,
     pub ice_strength: Vec<(Uid, i16)>,
+    /// A public activated ability may remove its own source. Its effect and
+    /// action handle are still relevant when the adjustment expires.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lasting_strength: Vec<(crate::Source, crate::Origin, i16)>,
     /// Public source handle and print at resolution, current target and strength.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) ice_boosts: Vec<(String, crate::PrintId, Uid, i16)>,
+    pub ice_boosts: Vec<(String, crate::PrintId, Uid, i16)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub card_types: Vec<(Uid, Kind)>,
     #[serde(default)]
     pub passed_tag: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub passed_removal: bool,
+    #[serde(default)]
+    pub(crate) passed_setup: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub encounters: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_encountered: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_ice: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) prepaid_bypass: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore_ice: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) archived_copies: Option<Vec<trace7_catalog::PrintId>>,
     /// A removed ice may still have just finished an advanced encounter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) advanced_before_removal: Option<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) assigned: Vec<Uid>,
+    pub assigned: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ice_rezzes_left: Option<u8>,
     /// An attempted tag, even when the first tag was avoided entirely.
@@ -482,7 +545,11 @@ pub struct Run {
     #[serde(default)]
     manual: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    moving: Option<bool>,
+    pub(crate) moving: Option<MovementChoice>,
+    /// A paid ability can remove the attacked remote while the window is
+    /// suspended for payment or targets. Only an already open window survives.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    in_priority: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     redirecting: Option<reroute::Arrival>,
     toll: Option<toll::Payment>,
@@ -493,18 +560,18 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     grip: Option<breach::Payment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) trash: Option<trace7_cards::ice::Trash>,
+    pub trash: Option<trace7_cards::ice::Trash>,
     trash_limit_reached: bool,
-    pub(crate) install_source: trace7_cards::ice::InstallFrom,
+    pub install_source: trace7_cards::ice::InstallFrom,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     leased: Vec<(crate::Source, crate::Source)>,
-    pub(crate) installing: Option<Uid>,
-    spec: trace7_cards::Run,
-    boosts: Vec<(Uid, i16)>,
+    pub installing: Option<Uid>,
+    pub(crate) spec: trace7_cards::Run,
+    pub(crate) boosts: Vec<(Uid, i16)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) retained_boosts: Vec<(Uid, i16)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) added_types: Vec<(Uid, Uid, u8)>,
+    pub(crate) added_types: Vec<(Uid, Uid, std::borrow::Cow<'static, str>)>,
     /// Unlike encounter-only grants, these persist across movement and redirects.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) run_types: Vec<(Uid, String)>,
@@ -515,22 +582,28 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) breaks: breakers::History,
     pub(crate) trash_on_end: Vec<Uid>,
+    /// Program instances tracked by the initiating card, for its own run-end trigger.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) marked_programs: Vec<Uid>,
     #[serde(default)]
     pub(crate) encounter_prevented: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) deferred: Vec<Uid>,
+    /// A delayed move remains pending if the ability's source leaves play.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) deferred_rd: Vec<(Uid, Uid)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     on_success: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     following: Vec<delayed::Encounter>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) activated: Vec<Uid>,
+    pub activated: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) used_breakers: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     passed_ice: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) approached_servers: Vec<String>,
+    pub approached_servers: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) rezzed_ice: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -569,10 +642,14 @@ pub struct Run {
     pub bypassed: Option<Uid>,
     #[serde(default)]
     pub single_access: bool,
+    /// A replacement can buy a bounded sequence of individual accesses.
+    /// This budget is shared by central cards and roots, unlike multiaccess.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_accesses: Option<u8>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) replaced: bool,
+    pub replaced: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) breach_choices: Vec<Uid>,
+    pub breach_choices: Vec<Uid>,
     /// A breach observer matched at entry. A steal or access trash cancels it.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     clean_breach: bool,
@@ -599,20 +676,25 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) schedule: Option<crate::triggers::Schedule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) access_only: Vec<Uid>,
+    pub access_only: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     toll_resume: Option<(Window, Side)>,
     persistent: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) lingering: Vec<(String, crate::PrintId)>,
+    pub lingering: Vec<(String, crate::PrintId)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) persistent_trash: Vec<(String, Uid)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) protected_prints: Vec<(crate::PrintId, crate::PrintId)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub free_steals: Vec<(crate::PrintId, crate::Source)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     corp_end: Vec<Trigger>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     grants: Vec<grants::Grant>,
     copies: u16,
-    global_prefixes: usize,
+    /// Printed plus generated rows fixed by encounter-time conditions.
+    encounter_rows: usize,
     next_copies: u16,
     // A run can change target. A chosen access bonus follows the
     // breached server, regardless of where the run started.
@@ -621,11 +703,46 @@ pub struct Run {
     remaining: usize,
     visited: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    archive_uses: Vec<Uid>,
+    pub(crate) archive_uses: Vec<Uid>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    claimed_pass: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    claimed_nonagenda: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bypass_once: Option<Uid>,
+    /// The first approached unrezzed copy, even if later moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first_unrezzed: Option<(Option<Uid>, i16)>,
 }
 
 impl Run {
-    pub(crate) fn exit_programs(&self, g: &Game) -> usize {
+    pub fn row_id(&self, index: usize) -> Option<RowId> {
+        self.subs.get(index).map(|sub| sub.id)
+    }
+
+    pub fn row_index(&self, id: RowId) -> Option<usize> {
+        self.subs.iter().position(|sub| sub.id == id)
+    }
+
+    pub fn ice_ahead(&self, game: &Game) -> usize {
+        let passed = matches!(self.phase, Window::Movement | Window::JackOut) && self.ice.is_some();
+        self.position
+            .saturating_sub(usize::from(passed))
+            .min(game.server(&self.server).map_or(0, |site| site.ice.len()))
+    }
+
+    pub(crate) fn starts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
+        std::iter::successors(Some(self), |r| r.suspended.as_deref())
+            .flat_map(|r| {
+                r.started
+                    .into_iter()
+                    .chain(r.trigger_parent)
+                    .chain(r.forced.iter().filter_map(|outer| outer.trigger_parent))
+            })
+            .flat_map(crate::EventRef::receipts)
+    }
+
+    pub fn exit_programs(&self, g: &Game) -> usize {
         g.server(&self.server)
             .into_iter()
             .flat_map(|site| &site.root)
@@ -649,7 +766,7 @@ impl Run {
 
     /// An event's credits are hosted on the public source. Bad publicity
     /// is a separate account and is spent first by automatic payments.
-    pub(crate) fn funded_event<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+    pub fn funded_event<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
         if self.spec.credits == 0 || self.phase == Window::RunEnd {
             return None;
         }
@@ -660,11 +777,32 @@ impl Run {
             .find(|p| p.uid == source && p.credits > 0)
     }
 
+    pub fn retries_with_bypass(&self) -> bool {
+        self.spec.follow_up == Some(trace7_cards::FollowUp::RetryWithBypass)
+    }
+
     pub(crate) fn follow_up_target(&self) -> Option<trace7_cards::Target> {
         self.spec.follow_up.map(trace7_cards::FollowUp::target)
     }
 
+    // A direct transfer to the score area has no intervening trash
+    // checkpoint. The first movement offer precedes the remote disappearing.
+    // Later passes in that paid window must not reopen the offer.
+    fn leaving_scored_ice(&self, g: &Game) -> bool {
+        matches!(
+            self.phase,
+            Window::Fire | Window::LeaveEncounter | Window::Movement
+        ) && !self.in_priority
+            && self.ice.is_some_and(|uid| g.score_owner(uid).is_some())
+    }
+
     fn open(&mut self, phase: Window) {
+        if phase != Window::Movement {
+            self.moving = None;
+        }
+        if phase != Window::Displaced {
+            self.in_priority = false;
+        }
         if phase != Window::ApproachIce {
             self.approach_pass = None;
         }
@@ -742,7 +880,7 @@ pub(crate) fn complete_jack_out(g: &mut Game) -> Result<()> {
 fn current(g: &mut Game) -> Result<&mut Run> {
     g.run.as_mut().ok_or("Missing run")
 }
-pub(crate) fn central(server: &str) -> bool {
+pub fn central(server: &str) -> bool {
     matches!(server, "hq" | "rd" | "archives")
 }
 
@@ -772,8 +910,11 @@ pub fn set_smart(g: &mut Game, movement: bool, approach_server: [bool; 2]) {
 pub fn combined_movement(g: &Game) -> bool {
     g.phase == Phase::Run
         && g.side == Side::Runner
+        && g.funding.is_none()
         && g.run.as_ref().is_some_and(|r| {
-            r.phase == Window::Movement && !r.manual && !r.jack_locked() && r.can_afford_exit(g)
+            r.phase == Window::Movement
+                && !r.manual
+                && (g.server(&r.server).is_some() || r.leaving_scored_ice(g))
         })
 }
 
@@ -824,7 +965,7 @@ pub fn start(
                 },
             );
         }
-        fee.pay(g)?;
+        fee.pay(g, server, true)?;
     }
     enter(g, server, position, source, spec)
 }
@@ -847,12 +988,21 @@ impl Run {
         !self.forced.is_empty()
     }
 
-    pub(crate) fn displayed(&self) -> &Self {
+    pub fn displayed(&self) -> &Self {
         if self.interrupted.is_some_and(|i| i.during_run) {
             self.suspended.as_deref().unwrap_or(self)
         } else {
             self
         }
+    }
+
+    pub fn is_deferred_rd(&self, target: Uid) -> bool {
+        std::iter::successors(Some(self), |r| r.suspended.as_deref())
+            .any(|r| r.deferred_rd.iter().any(|&(_, uid)| uid == target))
+    }
+
+    pub fn access_blocked(&self) -> bool {
+        self.breaks.no_access || self.access_limit == Some(0)
     }
 
     pub fn off_run(&self) -> bool {
@@ -890,11 +1040,31 @@ pub(crate) fn breach_hq_first(g: &mut Game, uid: Uid) -> Result<()> {
 }
 
 /// A single direct access does not breach a server or inherit a run target.
+pub(crate) fn access_random_hq(g: &mut Game) -> Result<()> {
+    interrupt(g, "hq", true, g.run.is_some())?;
+    let r = current(g)?;
+    r.single_access = true;
+    r.total = 1;
+    r.remaining = 1;
+    breach::access(g, Choice::Central)
+}
+
 pub(crate) fn access_root(g: &mut Game, uid: Uid) -> Result<()> {
+    if !g
+        .servers
+        .iter()
+        .any(|s| s.root.iter().any(|p| p.uid == uid))
+    {
+        return Err("Missing root access target");
+    }
+    access_installed(g, uid)
+}
+
+pub(crate) fn access_installed(g: &mut Game, uid: Uid) -> Result<()> {
     let site = g
         .servers
         .iter()
-        .find(|s| s.root.iter().any(|p| p.uid == uid))
+        .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
         .ok_or("Missing access target")?
         .id
         .clone();
@@ -937,10 +1107,13 @@ fn open_window(
     g.passed = false;
     let suspended = g.run.take().map(Box::new);
     g.run = Some(Run {
+        started: None,
+        trigger_parent: None,
         suspended,
         interrupted: None,
         forced: Vec::new(),
         external: Vec::new(),
+        copied_rule: None,
         encounter_index: 0,
         no_end: Vec::new(),
         server: server.to_owned(),
@@ -961,6 +1134,7 @@ fn open_window(
         one_other: None,
         subs: Vec::new(),
         access: None,
+        prior_access: None,
         index: 0,
         rd_accessed: 0,
         hq_accessed: 0,
@@ -974,28 +1148,46 @@ fn open_window(
         stolen: false,
         focus: None,
         locked: false,
+        lock_source: None,
         prevent_steal: false,
-        no_jack_out: false,
+        no_jack_out: spec.no_jack_out,
+        stopped_once: false,
+        prevented_stop: false,
+        first_corp_net: false,
         no_install: false,
         jack_until_encounter: false,
         no_spend: false,
         ice_strength: Vec::new(),
+        lasting_strength: Vec::new(),
         ice_boosts: Vec::new(),
         card_types: Vec::new(),
         grants: Vec::new(),
         copies: 0,
-        global_prefixes: 0,
+        encounter_rows: 0,
         next_copies: 0,
         passed_tag: false,
         passed_removal: false,
+        passed_setup: false,
         encounters: 0,
         last_encountered: None,
+        retry_ice: None,
+        prepaid_bypass: None,
+        restore_ice: None,
+        archived_copies: source
+            .and_then(|uid| g.piece(uid))
+            .and_then(|p| definition(p.id))
+            .filter(|d| {
+                d.modifiers
+                    .contains(&trace7_cards::Modifier::RememberArchivedCopies)
+            })
+            .map(|_| Vec::new()),
         advanced_before_removal: None,
         assigned: Vec::new(),
         ice_rezzes_left: spec.ice_rez_limit,
         tag_attempted: false,
-        manual: g.manual_windows[Side::Runner as usize],
+        manual: true,
         moving: None,
+        in_priority: false,
         redirecting: None,
         toll: None,
         early: None,
@@ -1015,8 +1207,10 @@ fn open_window(
         breaking: None,
         breaks: breakers::History::default(),
         trash_on_end: Vec::new(),
+        marked_programs: Vec::new(),
         encounter_prevented: false,
         deferred: Vec::new(),
+        deferred_rd: Vec::new(),
         on_success: Vec::new(),
         following: Vec::new(),
         activated: Vec::new(),
@@ -1042,6 +1236,7 @@ fn open_window(
         full_break_triggered: false,
         bypassed: None,
         single_access: false,
+        direct_accesses: None,
         replaced: false,
         breach_choices: Vec::new(),
         clean_breach: false,
@@ -1061,11 +1256,17 @@ fn open_window(
         persistent: Vec::new(),
         lingering: Vec::new(),
         persistent_trash: Vec::new(),
+        protected_prints: Vec::new(),
+        free_steals: Vec::new(),
         corp_end: Vec::new(),
         central_access: [0; 2],
         remaining: 0,
         visited: Vec::new(),
         archive_uses: Vec::new(),
+        claimed_pass: false,
+        claimed_nonagenda: false,
+        bypass_once: None,
+        first_unrezzed: None,
     });
 }
 
@@ -1077,10 +1278,31 @@ pub(crate) fn enter(
     spec: trace7_cards::Run,
 ) -> Result<()> {
     if g.server(server)
-        .is_some_and(|site| fees::restricted(g, site))
+        .is_some_and(|site| fees::prohibition(g, site).is_some())
     {
-        return Err("Run on HQ successfully first.");
+        return Err("Invalid run target");
     }
+    if let Some(owner) = g.server(server).and_then(|site| fees::score_toll(g, site)) {
+        return crate::runner::ask(
+            g,
+            crate::runner::Pending::ScoreToll {
+                owner,
+                source,
+                spec,
+                server: server.into(),
+            },
+        );
+    }
+    begin(g, server, position, source, spec)
+}
+
+pub(crate) fn begin(
+    g: &mut Game,
+    server: &str,
+    position: usize,
+    source: Option<Uid>,
+    spec: trace7_cards::Run,
+) -> Result<()> {
     if source.is_none() {
         g.runner_state.basic_run = true;
     }
@@ -1101,15 +1323,24 @@ pub(crate) fn enter(
     }
     g.ran.push(server.to_owned());
     open_window(g, server, position, source, spec, credits);
+    if let Some((uid, n)) = g.runner_state.next_ice_tax.take()
+        && source == Some(uid)
+    {
+        current(g)?.first_unrezzed = Some((None, n));
+    }
     if let Some((event, uid, amount)) = g.runner_state.next_boost.take()
         && source == Some(event)
         && g.boost_targets(true).any(|p| p.uid == uid)
     {
         current(g)?.breaks.strengthen_event(uid, amount)?;
     }
-    if g.activity.is_some() {
-        g.record_occurrence(crate::Occurrence::RunStarted(server.to_owned()));
-    }
+    let started = g.record_run_event(crate::Occurrence::RunStarted(server.to_owned()));
+    current(g)?.started = started;
+    g.resolved_by(started);
+    g.during_event(started, start_reactions)
+}
+
+fn start_reactions(g: &mut Game) -> Result<()> {
     crate::heist::systems::run_start(g)?;
     // The active player resolves their run-start effects before the
     // defender. Queue the defender first so a Runner choice can suspend.
@@ -1161,8 +1392,12 @@ pub use crate::pay::debit as payment;
 impl Game {
     /// Rehosting, trashing and undo all change this relationship. Never
     /// persist a copy of the SuppressHost flag on the affected card.
-    pub(crate) fn silenced_by_host(&self, uid: Uid) -> bool {
-        self.rig.iter().any(|p| {
+    pub fn silenced_by_host(&self, uid: Uid) -> bool {
+        self.host_suppressor(uid).is_some()
+    }
+
+    pub fn host_suppressor(&self, uid: Uid) -> Option<&Piece> {
+        self.rig.iter().find(|p| {
             p.host == Some(uid)
                 && p.faceup
                 && definition(p.id)
@@ -1181,8 +1416,30 @@ impl Game {
 
     /// Losing abilities depends on the current root, not the original
     /// server or the cards installed when the run started.
-    pub(crate) fn suppressed(&self, uid: Uid) -> bool {
+    pub fn suppressed(&self, uid: Uid) -> bool {
         self.runner_state.muted.contains(&(uid, self.serial))
+            || self
+                .runner_state
+                .temporary_blanks
+                .iter()
+                .any(|&(_, target, until, _)| target == uid && self.serial <= until)
+            || self
+                .rig
+                .iter()
+                .find(|p| p.uid == uid)
+                .is_some_and(|program| {
+                    program.host.is_some_and(|host| {
+                        self.piece(host).is_some_and(|p| {
+                            p.rezzed
+                                && definition(p.id).is_some_and(|d| {
+                                    d.modifiers
+                                        .contains(&trace7_cards::Modifier::SuppressHosted)
+                                })
+                        })
+                    }) && !definition(program.id).is_some_and(|d| {
+                        d.modifiers.contains(&trace7_cards::Modifier::SuppressHost)
+                    }) && !self.silenced_by_host(program.host.unwrap_or_default())
+                })
             || self.silenced_by_host(uid)
             || self.suppressed_root(uid)
             || self.marked_by(uid, trace7_cards::Modifier::BlankMarked)
@@ -1199,14 +1456,17 @@ impl Game {
     }
 
     fn suppressed_root(&self, uid: Uid) -> bool {
-        self.current_suppresses(uid)
-            || self.run.as_ref().is_some_and(|r| {
-                r.spec.suppress_root
-                    && r.phase != Window::RunEnd
-                    && self
-                        .server(&r.server)
-                        .is_some_and(|s| s.root.iter().any(|p| p.uid == uid))
-            })
+        self.current_suppresses(uid) || self.run_suppresses(uid)
+    }
+
+    pub fn run_suppresses(&self, uid: Uid) -> bool {
+        self.run.as_ref().is_some_and(|r| {
+            r.spec.suppress_root
+                && r.phase != Window::RunEnd
+                && self
+                    .server(&r.server)
+                    .is_some_and(|s| s.root.iter().any(|p| p.uid == uid))
+        })
     }
 
     pub fn steal_fee(&self, p: &Piece) -> i16 {
@@ -1223,6 +1483,13 @@ impl Game {
     }
 
     fn steal_price(&self, base: i16, advancement: i16) -> i16 {
+        self.steal_modifiers(advancement)
+            .fold(base, |price, (_, tax)| price.saturating_add(tax))
+    }
+
+    /// One contributor per active card, even when both its flat and
+    /// per-advancement modifiers apply to the accessed agenda.
+    fn steal_modifiers(&self, advancement: i16) -> impl Iterator<Item = (crate::PrintId, i16)> {
         self.servers
             .iter()
             .flat_map(|s| &s.root)
@@ -1231,20 +1498,27 @@ impl Game {
             .chain(self.current(Side::Corp))
             .chain(self.lockdown())
             .chain(crate::runner::active(self))
-            .filter_map(|source| definition(source.id))
-            .flat_map(|d| d.modifiers)
-            .fold(base, |price, modifier| match modifier {
-                trace7_cards::Modifier::StealTaxPerAdvancement(n) => {
-                    price.saturating_add(n.saturating_mul(advancement))
-                }
-                trace7_cards::Modifier::StealTax(n) => price.saturating_add(*n),
-                _ => price,
+            .filter_map(move |p| {
+                let tax = definition(p.id)?
+                    .modifiers
+                    .iter()
+                    .fold(0i16, |sum, modifier| match modifier {
+                        trace7_cards::Modifier::StealTaxPerAdvancement(n) => {
+                            sum.saturating_add(n.saturating_mul(advancement))
+                        }
+                        trace7_cards::Modifier::StealTax(n) => sum.saturating_add(*n),
+                        _ => sum,
+                    });
+                (tax != 0).then_some((p.id, tax))
             })
     }
 
-    pub(crate) fn runner_trash_blocked(&self, p: &Piece) -> bool {
+    pub fn runner_trash_blocked(&self, p: &Piece) -> bool {
         p.immune_to_trash()
-            || self.run.as_ref().is_some_and(|r| r.locked)
+            || self
+                .run
+                .as_ref()
+                .is_some_and(|r| r.locked || r.protected_prints.iter().any(|(id, _)| *id == p.id))
             || (p.rezzed
                 && !self.suppressed(p.uid)
                 && definition(p.id).is_some_and(|d| {
@@ -1257,6 +1531,9 @@ impl Game {
     pub fn ice_rez_tax(&self, ice: &Piece) -> i16 {
         let tax = self.run.as_ref().map_or(0, |r| {
             r.spec.rez_tax
+                + r.first_unrezzed
+                    .filter(|(uid, _)| *uid == Some(ice.uid))
+                    .map_or(0, |(_, n)| n)
                 + if r.spec.add_printed_rez {
                     ice.id.card().cost.unwrap_or(0)
                 } else {
@@ -1279,16 +1556,6 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
     use Window::*;
     let Some(run) = &g.run else { return };
     if run.phase.paid().is_some() {
-        if combined_movement(g) {
-            out.extend([Action::Continue, Encounter(Choice::JackOut)]);
-            crate::runner::paid(g, out);
-            return;
-        }
-        if run.phase == ApproachServer {
-            toll::previews(g, out);
-        } else if ice_preview(g).is_some() {
-            out.extend([Action::Answer(true), Action::Answer(false)]);
-        }
         if g.side == Side::Corp {
             crate::corp_extra::paid_options(g, out);
             // The movement priority window before the jack-out choice and
@@ -1311,13 +1578,12 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
         JackOut if run.jack_locked() || !run.can_afford_exit(g) => out.push(Action::Continue),
         JackOut => out.extend([Action::Continue, Encounter(Choice::JackOut)]),
         OtherRoot => routes::other_roots(g, run, out),
-        Bypass if routes::bypass_modes(g, run, out) => (),
+        Bypass => routes::bypass_modes(g, run, out),
         LeaveIce
         | JackOutOrDamage(_)
         | CorpToll
         | AccessCost
         | RootFee { .. }
-        | Bypass
         | AdditionalAccess => out.extend([Action::Answer(true), Action::Answer(false)]),
         CostCards => toll::options(g, run, out),
         Install | InstallAt | SelectTrash | Pick(_) => targets::options(g, run, out),
@@ -1325,32 +1591,21 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
         Break => breakers::rows(g, run, out),
         SelectAccess | Access | GripCost => breach::options(g, run, out),
         Success | RunEnd | ApproachOrder => {
-            out.extend(run.pending.iter().map(|t| Encounter(Choice::Order(t.uid))))
+            out.extend(run.pending.iter().map(|t| Encounter(t.order())))
         }
         _ => out.extend(run.choices.iter().copied().map(Encounter)),
     }
 }
 
-pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
+pub fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Action::Encounter;
     use Window::*;
-    if combined_movement(g) && matches!(a, Action::Continue | Encounter(Choice::JackOut)) {
-        current(g)?.moving = Some(a == Action::Continue);
-        a = Action::Continue;
-    }
-    if g.run
-        .as_ref()
-        .is_some_and(|r| matches!(r.phase, ApproachServer | Initiation | Inward))
-        && a != Action::Continue
+    // Pumps and granted abilities may be used in an ordinary paid window,
+    // including before a run exists. Only an actual run can own priority.
+    if let Some(run) = g.run.as_ref()
+        && run.phase.paid().is_some()
     {
-        // An early answer is just a pass until the opponent also passes.
-        // Intervening paid or rez actions invalidate the original quote.
-        current(g)?.early = None;
-        if let Some(answer) = toll::Answer::from_action(&a) {
-            let source = early(g).ok_or("Missing approach question")?;
-            current(g)?.early = Some((source, answer));
-            a = Action::Continue;
-        }
+        current(g)?.in_priority = true;
     }
     if let Encounter(Choice::FullBreak { uid, .. }) = a
         && batch::split_full(g, uid)?
@@ -1371,11 +1626,17 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
                 | Choice::KeepSub { uid, .. }
                 | Choice::FullBreak { uid, .. }
                 | Choice::TrashToDraw { uid, .. }
+                | Choice::RemoveAccess { uid, .. }
                 | Choice::TrashWithStealth { uid, .. }
                 | Choice::TrashWithGrip { uid, .. }
                 | Choice::FreeTrash(uid)
                 | Choice::TrashWithVirus(uid),
-            ) => g.start_card(uid),
+            ) => {
+                g.record_program_use(uid);
+                g.used_hardware(uid)?;
+                g.start_card(uid);
+            }
+            Action::Ability { uid, .. } => g.record_program_use(uid),
             Encounter(Choice::ClickBreak(_) | Choice::CreditBreak(_) | Choice::GripBreak) => {
                 let uid = active(g)?.ice.ok_or("Missing ice")?;
                 g.start_card(uid);
@@ -1384,6 +1645,8 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
                 if active(g)?.phase == Bypass =>
             {
                 let uid = active(g)?.focus.ok_or("Missing bypass source")?;
+                g.record_program_use(uid);
+                g.used_hardware(uid)?;
                 g.start_card(uid);
             }
             Encounter(Choice::JackOut) if active(g)?.phase == JackOut => {
@@ -1392,7 +1655,7 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
             _ => {}
         }
     }
-    if crate::pay::reserve(g, &a) {
+    if crate::pay::reserve(g, &a)? {
         return Ok(());
     }
     if a != Action::Continue
@@ -1411,8 +1674,14 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
         if a == Action::Continue {
             crate::priority::record_pass(g);
             if g.passed {
+                // A Corp pass exposing the Runner's private choice cannot
+                // be undone independently after learning that choice.
+                if g.side == Side::Corp && g.movement_queued(Side::Runner) {
+                    g.disclose();
+                }
                 g.passed = false;
                 g.side = Side::Runner;
+                g.runner_state.damage_window = false;
                 return advance(g, phase);
             }
             g.passed = true;
@@ -1420,7 +1689,6 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
             return Ok(());
         }
         g.passed = false;
-        current(g)?.moving = None;
         if let Action::Rez { uid, cost } = a {
             return g.begin_rez(uid, cost);
         }
@@ -1456,7 +1724,9 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
         (RootFee { uid, price }, Action::Answer(yes)) => breach::pay_access(g, uid, price, yes),
         (SelectAccess | Access, Encounter(choice)) => breach::apply(g, choice),
         (GripCost, Action::Select(uid)) => breach::select(g, uid),
-        (Success | RunEnd, Encounter(Choice::Order(uid))) => resolve(g, uid),
+        (Success | RunEnd, Encounter(choice @ (Choice::Order(_) | Choice::OrderPart(..)))) => {
+            resolve(g, choice)
+        }
         (EncounterIce | Break, a) => breakers::apply(g, a),
         (TrashProgram | SelectTrash | InwardInstall | Pick(_) | Install | InstallAt, a) => {
             targets::apply(g, a)
@@ -1496,6 +1766,12 @@ pub(crate) fn approach_corp(g: &mut Game, ice: Uid) -> Result<()> {
 
 fn advance(g: &mut Game, phase: Window) -> Result<()> {
     use Window::*;
+    let r = active(g)?;
+    // CR 4.6.8e. The two passes close the window, not a movement
+    // instruction, approach or jack-out against a nonexistent server.
+    if !r.off_run() && g.server(&r.server).is_none() {
+        return finish(g);
+    }
     match phase {
         Initiation | Inward => {
             let r = active(g)?;
@@ -1509,6 +1785,14 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
             r.approached_ice |= uid.is_some();
             r.open(if uid.is_some() { ApproachIce } else { Movement });
             if let Some(ice) = uid {
+                if let Some(objective) = &mut g.objective {
+                    objective.approach += 1;
+                }
+                if let Some((None, n)) = active(g)?.first_unrezzed
+                    && g.piece(ice).is_some_and(|p| !p.rezzed)
+                {
+                    current(g)?.first_unrezzed = Some((Some(ice), n));
+                }
                 if let Some(event) = toll::runner_approach(g, ice) {
                     g.queue.push(crate::effects::Task::ApproachCorp(ice));
                     crate::runner::notify_on(g, event, Some(ice))?;
@@ -1519,21 +1803,25 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
                 g.trigger_attacked_roots(Event::PassedAllIceHere)?;
             }
         }
-        ApproachIce => encounter::enter(g)?,
+        ApproachIce => {
+            // Passing priority ends the last paid ability (often the rez).
+            // A forced encounter instead keeps its initiating effect.
+            g.start_rule(crate::Rule::Run);
+            encounter::enter(g)?;
+        }
         EncounterIce | Displaced => current(g)?.open(Fire),
-        Movement if g.server(&active(g)?.server).is_none() => return finish(g),
         Movement => {
             let r = current(g)?;
+            let movement = r.moving.take();
             r.open(JackOut);
-            if let Some(onward) = r.moving.take() {
-                return apply(
-                    g,
-                    if onward {
-                        Action::Continue
-                    } else {
-                        Action::Encounter(Choice::JackOut)
-                    },
-                );
+            if let Some(MovementChoice::Queued { choice }) = movement {
+                // An early answer cannot override a newly unaffordable exit.
+                let answer = choice.action();
+                let mut legal = Vec::new();
+                actions(g, &mut legal);
+                if legal.contains(&answer) {
+                    return apply(g, answer);
+                }
             }
         }
         ApproachServer => routes::approach(g)?,
@@ -1550,13 +1838,88 @@ impl Run {
 
 /// Only the encountered ice's own subroutines are affected. Jacking out,
 /// other cards and an unprotected nested encounter can still end the run.
+/// Attempting to end a run consumes the first opportunity even if the
+/// Corp cannot pay. Jacking out and unsuccessful attacks bypass this hook.
+pub(crate) fn after_prohibition(g: &mut Game, cause: Uid) -> Result<()> {
+    let r = active(g)?;
+    if !r.stopped_once
+        && !r.off_run()
+        && let Some(p) = r.source.and_then(|uid| g.piece(uid))
+        && definition(p.id).is_some_and(|d| d.run_notes.first_stop_price.is_some())
+    {
+        let source = p.uid;
+        let count = g.server(&r.server).map_or(0, |site| site.root.len());
+        current(g)?.stopped_once = true;
+        if count > g.corp.hand.len() {
+            current(g)?.prevented_stop = true;
+            return Ok(());
+        }
+        let count = u16::try_from(count).map_err(|_| "Too many cards in the attacked root")?;
+        return g.ask(
+            Side::Corp,
+            Side::Runner,
+            source,
+            Effect::PayToStop { cause, count },
+        );
+    }
+    after_stop_cost(g, cause)
+}
+
+pub(crate) fn stop_payment(g: &mut Game, cause: Uid, count: u16, pay: bool) -> Result<()> {
+    if !pay {
+        current(g)?.prevented_stop = true;
+        return Ok(());
+    }
+    if usize::from(count) > g.corp.hand.len() {
+        return Err("Not enough cards in HQ.");
+    }
+    let chosen = g.sample_hq(count);
+    for &uid in &chosen {
+        let print = g.piece(uid).ok_or("Missing card in HQ")?.id;
+        g.reveal_by_corp(print);
+    }
+    // No observer sees a partially sampled hand. Finish the stop only
+    // once all trash triggers have completed, even across a checkpoint.
+    g.queue.push(crate::effects::Task::ContinueStop(cause));
+    for uid in chosen {
+        g.trash_by(Side::Corp, uid)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn end_from_card(g: &mut Game, source: Uid) -> Result<()> {
     let r = active(g)?;
     if r.ice == Some(source) && r.phase == Window::Fire && r.subroutine_end_prevented() {
         Ok(())
     } else {
-        finish(g)
+        after_prohibition(g, source)
     }
+}
+
+/// Paid run stops and subroutines share this interrupt. Natural completion
+/// and a Runner's choice to jack out never enter this path.
+pub(crate) fn after_stop_cost(g: &mut Game, source: Uid) -> Result<()> {
+    if !g
+        .piece(source)
+        .is_some_and(|p| p.id.card().side == Side::Runner)
+        && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::WouldEndRun))
+    {
+        g.queue.push(crate::effects::Task::ForcedStop {
+            source,
+            prevented: false,
+        });
+        crate::runner::notify(g, Event::WouldEndRun)
+    } else {
+        finish_by(g, source)
+    }
+}
+
+fn lock_access(g: &mut Game, source: Uid) -> Result<()> {
+    let print = g.piece(source).map(|p| p.id);
+    let run = current(g)?;
+    run.locked = true;
+    run.lock_source = print;
+    Ok(())
 }
 
 pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
@@ -1565,7 +1928,7 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
         return toll::offer(g, source, offer);
     }
     match instruction {
-        Effect::LockAccess => current(g)?.locked = true,
+        Effect::LockAccess => lock_access(g, source)?,
         Effect::AccessOnlySource => current(g)?.access_only.push(source),
         Effect::SkipAccessSource => current(g)?.visited.push(source),
         Effect::StrengthenAttackedServer(n) => {
@@ -1666,16 +2029,16 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         && active(g)?.phase != RunEnd
         && active(g)?.forced.is_empty()
     {
+        cascade::finish_run(g, false);
         current(g)?.external.clear();
         reroute::continue_outside(g)?;
         return Ok(true);
     }
-    let manual = match (g.run_timing, active(g)?.phase) {
-        (Some(timing), Movement) => !timing.movement,
-        (Some(timing), ApproachServer) => !timing.approach_server[g.side as usize],
-        _ => g.manual_windows[g.side as usize],
-    };
-    current(g)?.manual = manual;
+    automation::pin(g)?;
+    if active(g)?.phase == Fire {
+        cascade::resume(g);
+        current(g)?.copied_rule = None;
+    }
     if active(g)?.phase == Fire && forced::resume_external(g)? {
         return Ok(true);
     }
@@ -1683,13 +2046,11 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         encounter::refresh_rows(g)?;
     }
     let r = active(g)?;
-    // Trashing the last card destroys the remote at its trash checkpoint.
-    // A transfer directly to the score area has no such checkpoint; finish
-    // the encounter and its movement offer before ending the vanished run.
+    // A vanished server ends the run after any open paid window closes.
     if !matches!(r.phase, Success | RunEnd)
         && g.server(&r.server).is_none()
-        && !(matches!(r.phase, Fire | LeaveEncounter | Movement)
-            && r.ice.is_some_and(|uid| g.score_owner(uid).is_some()))
+        && !(r.in_priority && r.phase.paid().is_some() && !r.off_run())
+        && !r.leaving_scored_ice(g)
     {
         finish(g)?;
         return Ok(true);
@@ -1707,13 +2068,8 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         }
         Fire => encounter::fire(g)?,
         LeaveEncounter => encounter::leave(g)?,
-        Success | RunEnd
-            if r.pending.len() > 1
-                && (manual || r.phase != Success || !events::automatic_success(g, r)) =>
-        {
-            return Ok(false);
-        }
-        Success | RunEnd if !r.pending.is_empty() => resolve(g, r.pending[0].uid)?,
+        Success | RunEnd if r.pending.len() > 1 => return Ok(false),
+        Success | RunEnd if !r.pending.is_empty() => resolve(g, r.pending[0].order())?,
         Success if g.server(&r.server).is_none() => finish(g)?,
         Success if !r.successful => begin_breach(g)?,
         Success => {
@@ -1796,20 +2152,24 @@ pub fn resume(g: &mut Game) -> Result<bool> {
                 sources.push(source);
                 observers.push((source, Event::DelayedSuccess));
             }
+            let success = current(g)?.trigger_parent.take();
             g.queue.push(crate::effects::Task::BeginBreach);
-            g.order_triggers(Event::SuccessfulRun, sources, observers)?;
+            g.during_event(success, |g| {
+                g.order_triggers(Event::SuccessfulRun, sources, observers)
+            })?;
         }
         Breach => breach::next(g)?,
         RunEnd if !r.corp_end.is_empty() || (r.stolen && !r.persistent.is_empty()) => {
             let run = current(g)?;
             let mut pending = std::mem::take(&mut run.corp_end);
             if run.stolen {
-                pending.extend(run.persistent.drain(..).map(|uid| Trigger {
-                    uid,
-                    event: RunEvent::Emit(Event::RunEndedWithSteal),
-                }));
+                pending.extend(
+                    run.persistent
+                        .drain(..)
+                        .map(|uid| Trigger::new(uid, RunEvent::Emit(Event::RunEndedWithSteal))),
+                );
             }
-            run.replace_pending(pending);
+            events::replace_pending(g, pending)?;
             g.side = Side::Corp;
         }
         RunEnd if !r.leased.is_empty() => targets::release_inward(g)?,

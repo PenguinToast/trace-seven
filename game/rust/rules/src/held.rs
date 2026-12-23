@@ -14,6 +14,9 @@ impl Game {
         if !faceup {
             self.rotate(&mut card);
         }
+        if faceup {
+            self.apply_host_points(host, card.id, 1)?;
+        }
         self.hosted.push(card);
         Ok(())
     }
@@ -60,13 +63,16 @@ impl Game {
     }
 
     pub(crate) fn install_facedown(&mut self, uid: Uid) -> Result<()> {
+        let from = self.location_before_move(uid);
         let mut p = self.take(uid)?;
+        let original = crate::Source::from(&p);
         self.rotate(&mut p);
         p.faceup = false;
         p.runner_seen = false;
         p.installed = self.serial;
-        self.record_occurrence(crate::Occurrence::Installed(crate::Source::from(&p)));
+        let installed = crate::Source::from(&p);
         self.rig.push(p);
+        self.record_install(installed, original, from, None);
         Ok(())
     }
 }
@@ -124,7 +130,18 @@ mod tests {
         g.trash_grip_cost(&[card]).unwrap();
         g.settle().unwrap();
         assert!(g.actions().contains(&Action::Select(card)));
+        let check_heap = |g: &Game, expected: usize| {
+            for seat in [Side::Corp, Side::Runner] {
+                let board = view(g, seat, &[]);
+                assert_eq!(
+                    board["runner"]["discard"].as_array().unwrap().len(),
+                    expected
+                );
+            }
+        };
+        check_heap(&g, 0);
         g.apply(Action::Answer(false)).unwrap();
+        check_heap(&g, 1);
         assert!(g.runner.discard.iter().any(|p| p.uid == card));
         let host = crate::test_support::install(&mut g, "cleaver");
         let child = g.runner.hand[0].uid;
@@ -135,7 +152,9 @@ mod tests {
         assert_eq!(g.side, Side::Corp);
         assert!(g.actions().contains(&Action::Select(host)));
         assert!(g.actions().contains(&Action::Select(child)));
+        check_heap(&g, 1);
         g.apply(Action::Select(child)).unwrap();
+        check_heap(&g, 2);
         assert!(g.runner.discard.iter().any(|p| p.uid == host));
         assert!(g.runner.removed.iter().any(|p| p.uid == child));
         let next = g.runner.hand[0].uid;

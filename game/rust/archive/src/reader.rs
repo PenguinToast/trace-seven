@@ -1,27 +1,14 @@
 use crate::state::{Node, apply};
-use crate::{history::Position, wire::MAX_ROW};
+use crate::{MAX_BYTES, history::Position, wire::MAX_ROW};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use flate2::{Decompress, FlushDecompress, Status};
 use std::cell::Cell;
-use std::time::{Duration, Instant};
 
 pub fn digest(json: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(digest_bytes(json))
 }
 
 pub fn digest_bytes(json: &[u8]) -> [u8; 32] {
-    #[cfg(target_os = "macos")]
-    if let Ok(len) = u32::try_from(json.len()) {
-        unsafe extern "C" {
-            fn CC_SHA256(src: *const u8, len: u32, dest: *mut u8) -> *mut u8;
-        }
-        let mut bytes = [0; 32];
-        // Source and digest buffers live for this synchronous call.
-        unsafe {
-            CC_SHA256(json.as_ptr(), len, bytes.as_mut_ptr());
-        }
-        return bytes;
-    }
     use sha2::{Digest, Sha256};
     Sha256::digest(json).into()
 }
@@ -61,10 +48,6 @@ fn canonical_position(
     out.push(b'}');
 }
 
-// Limits on native scratch space, not on the on-disk format. A caller can
-// retry a branch with the old reader when a historic row exceeds them.
-const MAX_STATE: usize = 8 * 1024 * 1024;
-
 #[derive(Debug, PartialEq)]
 pub enum Error {
     Invalid,
@@ -85,36 +68,11 @@ impl std::fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-pub(crate) enum Read {
-    History,
-    Playback,
-    Recovery { head: bool },
-}
-
-pub(crate) struct Step {
-    pub header: Node,
-    pub position: Option<Position>,
-}
-
-#[derive(Default)]
-pub struct Verification {
-    pub count: usize,
-    pub elapsed: Duration,
-    pub digest: Duration,
-}
-
 pub struct Reader {
-    prev: Option<(i64, Node)>,
     inflater: Decompress,
     raw: Vec<u8>,
     canonical: Vec<u8>,
     cache_budget: Cell<usize>,
-}
-
-struct Row {
-    pub saved: Node,
-    pub state: Node,
-    pub preference: bool,
 }
 
 fn token(v: &Node, size: usize) -> bool {
@@ -128,18 +86,17 @@ fn token(v: &Node, size: usize) -> bool {
 impl Reader {
     pub fn new() -> Self {
         Self {
-            prev: None,
             inflater: Decompress::new(true),
             raw: vec![0; 32768],
             canonical: Vec::new(),
-            cache_budget: Cell::new(8 * 1024 * 1024),
+            cache_budget: Cell::new(MAX_BYTES),
         }
     }
 
     pub(crate) fn inflate(&mut self, frame: &[u8]) -> Result<Node, Error> {
         let saved = self.decode_frame(frame)?;
         // Optional envelope metadata is opaque. No mandatory extensions
-        // exist yet. Never ignore a requirement, even for skipped revisions.
+        // exist yet. Never ignore an unknown requirement.
         if saved.get("formatVersion").and_then(Node::as_i64) != Some(3)
             || saved
                 .get("requires")
@@ -182,8 +139,7 @@ impl Reader {
                     return crate::packed::decode(&self.raw[..len]);
                 }
                 // Older JavaScript strings may include isolated UTF-16
-                // surrogates unsupported by Serde. Let the original checked
-                // reader handle those or report malformed JSON.
+                // surrogates unsupported by Serde.
                 return serde_json::from_slice(&self.raw[..len]).map_err(|_| Error::Unsupported);
             }
             if len == self.raw.len() {
@@ -197,55 +153,22 @@ impl Reader {
         }
     }
 
-    /// Advance only after all requested checks succeed. The native history
-    /// verifies every revision. A streaming consumer can skip positions it
-    /// never exposes, but receives no state for such steps.
-    pub fn advance(
+    /// The retained head is the only possible base of a new position.
+    pub fn read(
         &mut self,
+        previous: Option<&Position>,
         rev: i32,
         parent: i32,
         frame: &[u8],
-        mode: Read,
-        stats: &mut Verification,
-    ) -> Result<Step, Error> {
-        let row = self.read(rev.into(), parent.into(), frame)?;
-        let selected = match mode {
-            Read::History => true,
-            Read::Playback => !row.preference,
-            Read::Recovery { head } => head,
-        };
-        if selected {
-            self.verify(&row, rev.into(), stats)?;
-        }
-        if matches!(mode, Read::History) {
-            crate::history::validate(&row.saved, &row.state)?;
-        }
-        // Retain only the move, never the entire delta or private caption.
-        let playback = row.saved.get("playback").ok_or(Error::Invalid)?.clone();
-        let offer = row.saved.get("offer").cloned();
-        self.prev = Some((rev.into(), row.state.clone()));
-        Ok(Step {
-            header: row.saved,
-            position: selected.then_some(Position {
-                rev,
-                parent,
-                state: row.state,
-                playback,
-                offer,
-            }),
-        })
-    }
-
-    fn read(&mut self, rev: i64, parent: i64, frame: &[u8]) -> Result<Row, Error> {
+    ) -> Result<Position, Error> {
         let saved = self.inflate(frame)?;
         let delta = saved.get("delta").ok_or(Error::Invalid)?;
         let base = saved.get("base");
-        let kind = saved
-            .get("playback")
-            .and_then(|p| p.get("kind"))
+        let playback = saved.get("playback").ok_or(Error::Invalid)?;
+        let kind = playback
+            .get("kind")
             .and_then(Node::as_str)
             .ok_or(Error::Invalid)?;
-        let preference = kind == "preference";
         if saved.get("reversible").and_then(Node::as_bool).is_none()
             || !saved.get("hash").is_some_and(|v| token(v, 43))
             || saved.get("offer").is_some_and(|v| !token(v, 22))
@@ -253,15 +176,15 @@ impl Reader {
         {
             return Err(Error::Invalid);
         }
-        let old = if let Some((last, state)) = &self.prev {
-            if *last != parent
+        let old = if let Some(last) = previous {
+            if last.rev != parent
                 || rev <= parent
-                || base.and_then(Node::as_i64) != Some(parent)
+                || base.and_then(Node::as_i64) != Some(parent.into())
                 || (delta.as_object().is_none() && !matches!(delta.as_array(), Some([])))
             {
                 return Err(Error::Invalid);
             }
-            Some(state)
+            Some(&last.state)
         } else {
             if rev != 0 || parent != -1 || base.is_some() || !matches!(delta.as_array(), Some([_]))
             {
@@ -270,7 +193,7 @@ impl Reader {
             None
         };
         let state = apply(old, delta).map_err(|_| Error::Invalid)?;
-        if state.weight() > MAX_STATE {
+        if state.weight() > MAX_BYTES {
             return Err(Error::Unsupported);
         }
         let engine = state.get("engine").is_some();
@@ -286,29 +209,23 @@ impl Reader {
         {
             return Err(Error::Invalid);
         }
-        Ok(Row {
-            saved,
-            state,
-            preference,
-        })
-    }
-
-    fn verify(&mut self, row: &Row, rev: i64, stats: &mut Verification) -> Result<(), Error> {
-        let start = Instant::now();
         canonical_position(
-            rev,
-            &row.saved,
-            &row.state,
+            rev.into(),
+            &saved,
+            &state,
             &mut self.canonical,
             &self.cache_budget,
         );
-        let encoded = Instant::now();
-        if row.saved.get("hash").and_then(Node::as_str) != Some(&digest(&self.canonical)) {
+        if saved.get("hash").and_then(Node::as_str) != Some(&digest(&self.canonical)) {
             return Err(Error::Invalid);
         }
-        stats.count += 1;
-        stats.digest += encoded.elapsed();
-        stats.elapsed += start.elapsed();
-        Ok(())
+        crate::history::validate(&saved, &state)?;
+        Ok(Position {
+            rev,
+            parent,
+            state,
+            playback: playback.clone(),
+            offer: saved.get("offer").cloned(),
+        })
     }
 }

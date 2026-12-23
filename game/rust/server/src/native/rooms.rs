@@ -19,11 +19,14 @@ mod talk;
 use super::{Identity, Update, matches, plain};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use deck::{Seat, Side, Style};
+use trace7_live::manual::Pair;
+pub(super) type Seats = BTreeMap<Side, Seat>;
 pub use directory::lobby;
 use directory::{refresh, rewards};
 pub(in crate::native) use import::import_room;
 use policy::Policy;
 pub(in crate::native) use profile::resolve_links;
+pub(in crate::native) use result::close_viewing;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -117,7 +120,7 @@ struct Room {
     format: String,
     title: String,
     last_active_at: i64,
-    seats: BTreeMap<Side, Seat>,
+    seats: Seats,
     #[serde(flatten)]
     policy: Policy,
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
@@ -240,11 +243,15 @@ impl Room {
         if !ready && !us.ready {
             return Err("You are already unready.".into());
         }
-        let (consent, style) = if ready {
-            deck::clean(selected, side, Some(&self.format))?;
-            (self.policy.consent(p)?, Style::select(tx, us, p).await?)
+        let (consent, style, registration) = if ready {
+            let deck = deck::admit(selected, side, Some(&self.format))?;
+            (
+                self.policy.consent(p)?,
+                Style::select(tx, us, p).await?,
+                Some(deck.registration),
+            )
         } else {
-            (None, Style::default())
+            (None, Style::default(), None)
         };
         if ready && us.ready && us.viewing_consent == consent && us.style == style {
             return Err("You are already ready.".into());
@@ -252,23 +259,21 @@ impl Room {
         us.ready = ready;
         us.style = style;
         us.viewing_consent = consent.clone();
-        let Some(other) = self
-            .seats
-            .get(&side.other())
-            .filter(|other| ready && other.ready)
-        else {
+        let Some(registration) = registration else {
+            return Ok(());
+        };
+        let Some(other) = self.seats.get(&side.other()).filter(|other| other.ready) else {
             return Ok(());
         };
         if other.viewing_consent != consent {
             return Err("Your opponent must review the viewing policy and ready up again.".into());
         }
-        if other
+        let opponent = other
             .deck
             .as_ref()
-            .is_none_or(|d| deck::clean(d, side.other(), Some(&self.format)).is_err())
-        {
-            return Err("Your opponent needs to choose a legal deck again.".into());
-        }
+            .and_then(|d| deck::admit(d, side.other(), Some(&self.format)).ok())
+            .ok_or("Your opponent needs to choose a legal deck again.")?;
+        let decks = Pair::new(registration, opponent.registration)?;
         let mut options = self.policy.match_options(&self.id)?;
         if !self.messages.is_empty() {
             options["messages"] = Value::Array(std::mem::take(&mut self.messages));
@@ -276,7 +281,8 @@ impl Room {
         self.game = Some(
             matches::create(
                 tx,
-                &json!(self.seats),
+                &self.seats,
+                decks,
                 &self.title,
                 &options,
                 &self.seats[&side].owner,
@@ -362,6 +368,7 @@ impl Room {
 }
 
 struct SoloDeal {
+    opening: matches::Opening,
     side: Side,
     deck: Value,
     enemy: Value,
@@ -370,34 +377,41 @@ struct SoloDeal {
 }
 
 impl SoloDeal {
-    fn lesson(p: &Value, side: Side) -> Result<Self> {
-        let deal = matches::lessons::select(p, side)?;
+    fn registered(
+        side: Side,
+        deck: deck::Admitted,
+        enemy: deck::Admitted,
+        title: Option<String>,
+        options: Value,
+    ) -> Result<Self> {
+        let pair = Pair::new(deck.registration, enemy.registration)?;
         Ok(Self {
             side,
-            deck: deal.player,
-            enemy: deal.opponent,
-            title: Some(deal.title.into()),
-            options: deal.options,
+            deck: deck.wire,
+            enemy: enemy.wire,
+            title,
+            options,
+            opening: matches::Opening::Registered(pair),
         })
     }
 
-    async fn start(
-        self,
-        tx: &Transaction<'_>,
-        player: Seat,
-        level: &Value,
-        choices: &Value,
-    ) -> Result<Update> {
-        self.start_with(tx, player, level, choices, None).await
+    fn lesson(p: &Value, side: Side) -> Result<Self> {
+        let deal = matches::lessons::select(p, side)?;
+        Self::registered(
+            side,
+            deal.player,
+            deal.opponent,
+            Some(deal.title.into()),
+            deal.options,
+        )
     }
 
-    async fn start_with(
+    async fn start(
         mut self,
         tx: &Transaction<'_>,
         mut player: Seat,
         level: &Value,
         choices: &Value,
-        opening: Option<matches::heist::Opening>,
     ) -> Result<Update> {
         let (level, name) = match level.as_u64() {
             Some(0) => (0, "Apprentice"),
@@ -424,7 +438,7 @@ impl SoloDeal {
         };
         let title = self.title.unwrap_or_else(|| format!("Skirmish · {name}"));
         let seats = BTreeMap::from([(self.side, player), (self.side.other(), bot)]);
-        matches::start_solo(tx, &json!(seats), &title, &self.options, opening).await
+        matches::start_solo(tx, &seats, &title, &self.options, self.opening).await
     }
 }
 
@@ -441,12 +455,11 @@ async fn solo(tx: &Transaction<'_>, player: Seat, p: &Value) -> Result<Update> {
             side: Side::Runner,
             deck: json!(opening.deal.runner),
             enemy: json!(opening.deal.corp),
+            opening: matches::Opening::Heist(Box::new(opening)),
             title: Some(title),
             options: json!({}),
         };
-        return deal
-            .start_with(tx, player, &json!(level), p, Some(opening))
-            .await;
+        return deal.start(tx, player, &json!(level), p).await;
     }
     if p.get("puzzle").is_some() {
         return puzzle::open(tx, player, p).await;
@@ -461,13 +474,13 @@ async fn solo(tx: &Transaction<'_>, player: Seat, p: &Value) -> Result<Update> {
     } else if p.get("chapter").is_some() {
         campaign::select(p)?
     } else {
-        SoloDeal {
+        SoloDeal::registered(
             side,
-            deck: deck::clean(&p["deck"], side, None)?,
-            enemy: deck::opponent(&p["enemy"], side.other())?,
-            title: None,
-            options: json!({}),
-        }
+            deck::admit(&p["deck"], side, None)?,
+            deck::resolve(&p["enemy"], side.other())?,
+            None,
+            json!({}),
+        )?
     };
     deal.start(tx, player, &p["level"], p).await
 }

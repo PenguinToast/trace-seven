@@ -7,7 +7,7 @@ fn grouped_rez_authenticates_every_key_against_one_private_menu() {
     crate::native::KEY.get_or_init(|| [42; 32]);
     let mut m: Match = serde_json::from_value(json!({
         "id":"priority", "title":"Priority", "seed":"seed", "at":10,
-        "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+        "revision":5,"branch":0,"head":5,"score":{},"seats":crate::native::matches::test_seats()
     }))
     .unwrap();
     let mut game = ManualMatch::from_puzzle(&json!({
@@ -32,7 +32,7 @@ fn grouped_rez_authenticates_every_key_against_one_private_menu() {
     let submit = |side, game: &mut ManualMatch, keys: Value| -> Result<()> {
         let frame = json!({"key":format!("pick/{a}"),"pickKeys":keys});
         let choice = Request::parse(side, &frame)?.resolve(&m, game, side)?;
-        choice.apply(game, side, &Value::Null)
+        choice.apply(game, side)
     };
     let before = game.revision();
     for invalid in [
@@ -59,7 +59,7 @@ fn keeping_a_turn_pass_authenticates_the_exact_smart_offer_and_cancels_privately
     crate::native::KEY.get_or_init(|| [42; 32]);
     let mut m: Match = serde_json::from_value(json!({
         "id":"pass", "title":"Pass", "seed":"seed", "at":10,
-        "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+        "revision":5,"branch":0,"head":5,"score":{},"seats":crate::native::matches::test_seats()
     }))
     .unwrap();
     let mut game = ManualMatch::from_puzzle(&json!({
@@ -115,7 +115,7 @@ fn keeping_a_turn_pass_authenticates_the_exact_smart_offer_and_cancels_privately
     assert!(request().resolve(&m, &game, Corp).is_err());
     game.set_start_smart([true; 2]);
     let choice = request().resolve(&m, &game, Corp).unwrap();
-    choice.apply(&mut game, Corp, pass).unwrap();
+    choice.apply(&mut game, Corp).unwrap();
     assert_eq!(game.trusted_game().kept_turns(Corp), ["corp"]);
     assert!(game.trusted_game().kept_turns(Runner).is_empty());
     assert!(board::view(&game, Corp).get("turnPasses").is_none());
@@ -150,7 +150,7 @@ fn funding_requires_one_exact_pair_and_cannot_stand_in_for_an_ordinary_move() {
     let mut game = super::super::fixed_game("unrelated", "starter");
     let before = game.view(Side::Corp);
     let choice = Choice { index: 0, plan };
-    assert!(choice.apply(&mut game, Side::Corp, &Value::Null).is_err());
+    assert!(choice.apply(&mut game, Side::Corp).is_err());
     assert_eq!(game.view(Side::Corp), before);
     for invalid in [
         json!([pool]),
@@ -192,7 +192,7 @@ fn discard_batch_uses_original_slots_and_rejects_repeat_before_end_turn() {
                     index,
                     plan: Plan::Discards(vec![game.trusted_game().uid(uids[0]); count])
                 }
-                .apply(&mut game, side, offer)
+                .apply(&mut game, side)
                 .is_err()
             );
             assert_eq!(game.revision(), before);
@@ -207,7 +207,7 @@ fn discard_batch_uses_original_slots_and_rejects_repeat_before_end_turn() {
                         .collect(),
                 ),
             }
-            .apply(&mut game, side, offer)
+            .apply(&mut game, side)
             .unwrap();
             assert_eq!(hand(&game), keep);
             return;
@@ -228,7 +228,7 @@ fn trigger_plans_authenticate_the_whole_offer_for_one_seat_and_branch() {
     crate::native::KEY.get_or_init(|| [42; 32]);
     let mut m: Match = serde_json::from_value(json!({
         "id":"order", "title":"Order", "seed":"seed", "at":10,
-        "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+        "revision":5,"branch":0,"head":5,"score":{},"seats":crate::native::matches::test_seats()
     }))
     .unwrap();
     let mut game = ManualMatch::from_puzzle(&json!({
@@ -271,7 +271,7 @@ fn trigger_plans_authenticate_the_whole_offer_for_one_seat_and_branch() {
     let order = |keys: Value| json!({"key":format!("order/{trap}"),"orderKeys":keys});
     let submit = |side, game: &mut ManualMatch, frame: &Value| -> Result<()> {
         let choice = Request::parse(side, frame)?.resolve(&m, game, side)?;
-        choice.apply(game, side, &Value::Null)
+        choice.apply(game, side)
     };
     let before = game.revision();
     for invalid in [
@@ -330,7 +330,7 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
     crate::native::KEY.get_or_init(|| [42; 32]);
     let mut m: Match = serde_json::from_value(json!({
         "id":"queue", "title":"Queue", "seed":"seed", "at":10,
-        "revision":5,"branch":0,"head":5,"score":null,"seats":{}
+        "revision":5,"branch":0,"head":5,"score":{},"seats":crate::native::matches::test_seats()
     }))
     .unwrap();
     let mut game = ManualMatch::from_puzzle(&json!({
@@ -371,7 +371,7 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
     );
     let pass = request().start(&mut m, &game, Runner).unwrap();
     assert_eq!(game.menu(Runner)[pass.index], Action::Continue);
-    pass.apply(&mut game, Runner, &Value::Null).unwrap();
+    pass.apply(&mut game, Runner).unwrap();
     m.head += 1;
     assert!(m.after_pass(&game, true).is_none());
     assert_eq!(game.trusted_game().runner.credits, 5);
@@ -380,6 +380,9 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
     let saved = serde_json::to_value(&m).unwrap();
     let restore = || serde_json::from_value::<Match>(saved.clone()).unwrap();
 
+    let mut corrupt = saved.clone();
+    corrupt["nextAction"]["plan"] = json!("PassOnApproach");
+    assert!(serde_json::from_value::<Match>(corrupt).is_err());
     let mut cancelled = restore();
     assert!(cancelled.cancel_click(Corp, "next/cancel").is_err());
     cancelled.cancel_click(Runner, "next/cancel").unwrap();
@@ -409,6 +412,6 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
     assert_eq!(side, Runner);
     assert_eq!(game.menu(side)[click.index], Action::Credit);
     assert!(recovered.after_pass(&game, true).is_none());
-    click.apply(&mut game, Runner, &Value::Null).unwrap();
+    click.apply(&mut game, Runner).unwrap();
     assert_eq!(game.trusted_game().runner.credits, 6);
 }

@@ -6,9 +6,13 @@ use trace7_cards::reactions::{Change, Facts, Group, Hint, Quote};
 struct Context<'a> {
     game: &'a Game,
     source: &'a Piece,
+    target: Option<Uid>,
 }
 
 impl Facts for Context<'_> {
+    fn ran_last_turn(&self) -> bool {
+        self.game.ran_last_turn
+    }
     fn successful_last_turn(&self) -> bool {
         self.game.successful_last_turn
     }
@@ -27,6 +31,11 @@ impl Facts for Context<'_> {
             })
     }
 
+    fn visible_transaction(&self) -> bool {
+        self.game.corp.discard.iter().any(|p| {
+            p.faceup && p.id.card().has_subtype("transaction") && self.game.can_grant_operation(p)
+        })
+    }
     fn facedown_archive(&self) -> bool {
         self.game.corp.discard.iter().any(|p| !p.faceup)
     }
@@ -59,6 +68,9 @@ impl Facts for Context<'_> {
         crate::runner::virus::programs(self.game).next().is_some()
     }
 
+    fn installed_viruses(&self) -> i16 {
+        crate::runner::virus::installed_count(self.game)
+    }
     fn local_viruses(&self) -> i16 {
         self.source.virus
     }
@@ -95,6 +107,16 @@ impl Facts for Context<'_> {
 
     fn installed_ice(&self) -> usize {
         self.game.servers.iter().map(|s| s.ice.len()).sum()
+    }
+
+    fn has_rezzed_protector(&self) -> bool {
+        crate::run::instructions::protectors(self.game)
+            .next()
+            .is_some()
+    }
+
+    fn can_restore_ice(&self) -> bool {
+        crate::run::instructions::restore_ice(self.game).is_some()
     }
 
     fn protecting_ice(&self) -> usize {
@@ -213,6 +235,12 @@ impl Facts for Context<'_> {
             .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == self.source.uid))
     }
 
+    fn other_advanceable(&self) -> bool {
+        self.game
+            .corp_targets()
+            .any(|p| p.uid != self.source.uid && self.game.advanceable(p))
+    }
+
     fn can_shift_advancement(&self) -> bool {
         // Only the private pick tests actual eligibility. A public order
         // prompt may not disclose the type of an unrezzed target.
@@ -260,6 +288,12 @@ impl Facts for Context<'_> {
         self.game.installed_resource()
     }
 
+    fn own_run(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|run| run.source == Some(self.source.uid))
+    }
     fn unused_in_run(&self) -> bool {
         self.game
             .run
@@ -357,6 +391,10 @@ impl Facts for Context<'_> {
         self.game.corp.credits
     }
 
+    fn excess_counters(&self) -> Option<i16> {
+        self.source.excess_counters()
+    }
+
     fn advancement(&self) -> i16 {
         self.source.advancement
     }
@@ -442,8 +480,39 @@ impl Facts for Context<'_> {
         self.game.run.as_ref().is_some_and(|r| r.breached_target)
     }
 
+    fn unsuccessful_run(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|run| {
+            !run.successful && !run.prevent_success && self.game.server(&run.server).is_some()
+        })
+    }
+    fn during_run(&self) -> bool {
+        self.game.run.as_ref().is_some_and(|run| !run.off_run())
+    }
+    fn subject_rez_cost(&self) -> Option<i16> {
+        self.game.ice_rez_cost(self.game.piece(self.target?)?)
+    }
+    fn attacked_server(&self) -> Option<&str> {
+        self.game.run.as_ref().map(|run| run.server.as_str())
+    }
     fn successful_run(&self) -> bool {
         self.game.run.as_ref().is_some_and(|r| r.successful)
+    }
+    fn pending_trace(&self) -> i16 {
+        crate::trace::pending(self.game).unwrap_or(0)
+    }
+    fn first_active_copy(&self) -> bool {
+        crate::runner::active(self.game)
+            .find(|p| p.id == self.source.id)
+            .is_some_and(|p| p.uid == self.source.uid)
+    }
+    fn first_of_tag_or_net(&self) -> bool {
+        crate::prevention::interrupt::first_threat(self.game)
+    }
+    fn own_turn(&self) -> bool {
+        self.game.active == self.source.id.card().side
+    }
+    fn successful_hq(&self) -> bool {
+        self.game.successful.servers().iter().any(|s| s == "hq")
     }
     fn successful_this_turn(&self) -> bool {
         !self.game.successful.is_empty()
@@ -492,12 +561,21 @@ impl Facts for Context<'_> {
         [&g.corp.identity, &g.runner.identity]
             .into_iter()
             .chain(&g.corp.scored)
+            .chain(g.copied_agenda())
             .chain(installed)
             .chain(g.rig.iter().filter(|p| p.faceup))
             .chain(run_event)
             .any(|source| {
-                definition(source.id)
-                    .is_some_and(|d| (d.observes)(change, &Context { game: g, source }))
+                definition(g.ability_print(source)).is_some_and(|d| {
+                    (d.observes)(
+                        change,
+                        &Context {
+                            game: g,
+                            source,
+                            target: None,
+                        },
+                    )
+                })
             })
     }
 }
@@ -506,35 +584,63 @@ impl Game {
     /// Check eligibility once, when the triggering event occurs. An earlier
     /// resolution can change the ordering hints without unmatching a trigger.
     pub(crate) fn matches_trigger(&self, source: &Piece, event: Event) -> bool {
+        self.matches_subject(source, event, None)
+    }
+
+    pub(crate) fn matches_subject(
+        &self,
+        source: &Piece,
+        event: Event,
+        target: Option<Uid>,
+    ) -> bool {
         !self.suppressed(source.uid)
-            && definition(source.id).is_some_and(|d| {
+            && definition(self.ability_print(source)).is_some_and(|d| {
                 d.triggers.iter().any(|t| t.on == event)
                     && (!d.hand_events.contains(&event)
                         || self.corp.hand.iter().any(|p| p.uid == source.uid))
                     && (d.archives_event != Some(event)
                         || self.corp.discard.iter().any(|p| p.uid == source.uid))
-                    && d.reaction(event)
-                        .is_none_or(|rule| (rule.eligible)(&Context { game: self, source }))
+                    && d.reaction(event).is_none_or(|rule| {
+                        (rule.eligible)(&Context {
+                            game: self,
+                            source,
+                            target,
+                        })
+                    })
             })
     }
 
     pub(crate) fn trigger_available(&self, uid: Uid, event: Event) -> bool {
         self.piece(uid).is_some_and(|source| {
-            definition(source.id)
+            definition(self.ability_print(source))
                 .and_then(|d| d.reaction(event))
-                .is_none_or(|rule| (rule.available)(&Context { game: self, source }))
+                .is_none_or(|rule| {
+                    (rule.available)(&Context {
+                        game: self,
+                        source,
+                        target: None,
+                    })
+                })
         })
     }
 
     pub(crate) fn order_hint(&self, uid: Uid, event: Event) -> Option<Hint> {
         let source = self.piece(uid)?;
-        let rule = definition(source.id)?.reaction(event)?;
-        (rule.hint)(&Context { game: self, source })
+        let rule = definition(self.ability_print(source))?.reaction(event)?;
+        (rule.hint)(&Context {
+            game: self,
+            source,
+            target: None,
+        })
     }
 
-    pub(crate) fn order_quote(&self, source: &Piece, event: Event) -> Option<Quote> {
-        let rule = definition(source.id)?.reaction(event)?;
-        let facts = Context { game: self, source };
+    pub fn order_quote(&self, source: &Piece, event: Event) -> Option<Quote> {
+        let rule = definition(self.ability_print(source))?.reaction(event)?;
+        let facts = Context {
+            game: self,
+            source,
+            target: None,
+        };
         if !(rule.available)(&facts) {
             return Some(Quote::text("Can’t use this ability right now."));
         }
@@ -543,10 +649,6 @@ impl Game {
 
     /// Independent instructions can resolve alongside one compatible group.
     /// Count all required draws together to avoid choosing who decks out.
-    pub(crate) fn automatic_order(&self, hints: impl Iterator<Item = Option<Hint>>) -> bool {
-        self.automatic_first(hints).is_some()
-    }
-
     pub(crate) fn automatic_first(
         &self,
         hints: impl Iterator<Item = Option<Hint>>,
@@ -579,5 +681,53 @@ impl Game {
             0
         };
         (!needs_choice && self.corp.deck.len() >= draws).then_some(first)
+    }
+}
+
+impl Game {
+    pub(crate) fn split_start(&self, source: &Piece) -> &'static [trace7_cards::reactions::Part] {
+        definition(source.id)
+            .and_then(|d| d.split_start)
+            .filter(|s| {
+                (s.when)(&Context {
+                    game: self,
+                    source,
+                    target: None,
+                })
+            })
+            .map_or(&[], |s| s.parts)
+    }
+    pub fn order_label(
+        &self,
+        source: &Piece,
+        event: Event,
+    ) -> Option<(&'static str, trace7_cards::ability::Text)> {
+        let part = definition(source.id)?
+            .split_start?
+            .parts
+            .iter()
+            .find(|p| p.event == event)?;
+        Some((
+            part.key,
+            (part.label)(&Context {
+                game: self,
+                source,
+                target: None,
+            }),
+        ))
+    }
+}
+
+impl Game {
+    pub fn ability_warning(
+        &self,
+        source: &Piece,
+        ability: &trace7_cards::Ability,
+    ) -> Option<&'static str> {
+        (ability.warning?)(&Context {
+            game: self,
+            source,
+            target: None,
+        })
     }
 }

@@ -55,8 +55,8 @@ impl Trace {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Bid {
-    /// Printed row, independent of granted rows and the current firing index.
-    pub row: Option<u16>,
+    /// Fixed when the instruction fires, including a donor's granted rows.
+    pub row: Option<crate::ice::Template>,
     pub corp: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner: Option<i16>,

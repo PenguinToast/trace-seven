@@ -1,4 +1,4 @@
-import { eventNumber } from '../../engine/eventWindow.ts'
+import { eventRef } from '../../engine/eventWindow.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as L from '../../engine/logMessages.ts'
@@ -87,7 +87,7 @@ test('After Light the Fire! leaves play the hand limit and its animation refer t
     const now = g.project(seat)
     const hit = now.events!.find(e => e.kind === 'damage')!
     const change = boardChanges(before[seat], now).find(c => c.handLimit)!
-    assert.equal(change.handLimit?.damageOrdinal, eventNumber(now, hit))
+    assert.equal(change.handLimit?.damageEvent, eventRef(now, hit))
     assert.equal(change.parts?.[0].logAt, hit.at)
     const silent = { ...now, log: [], logMessages: [], logCount: 0, events: now.events!.map(e => ({ ...e, at: 0 })) }
     assert.deepEqual(boardChanges(before[seat], silent).find(c => c.handLimit)?.handLimit, change.handLimit)

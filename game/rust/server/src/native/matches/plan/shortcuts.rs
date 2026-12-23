@@ -4,7 +4,7 @@
 use super::super::{Input, Point, quota};
 use super::{Action, Choice, INVALID, ManualMatch, Match, Plan, Result, Side};
 use tokio_postgres::Transaction;
-use trace7_live::manual::{Occurrence, view};
+use trace7_live::manual::Occurrence;
 
 impl Match {
     pub(in super::super) async fn advance(
@@ -80,7 +80,7 @@ impl Match {
             return Err(INVALID.into());
         }
         let action = game.menu(side).get(choice.index).ok_or(INVALID)?;
-        let card = view::action(game.trusted_game(), action)["card"].take();
+        let bound = target.bind(game.trusted_game(), action).ok_or(INVALID)?;
         let first = Input::Move(choice.index.into());
         let point = self.advance_one(tx, game, previous, side, first).await?;
         if !game
@@ -89,7 +89,7 @@ impl Match {
             .events
             .iter()
             .any(|entry| matches!(entry.fact, Occurrence::RunStarted(_)))
-            && let Some(index) = target.follow(game, &card)
+            && let Some(index) = bound.follow(game.trusted_game(), game.menu(side))
         {
             return self
                 .advance_one(tx, game, &point, side, Input::Move(index.into()))

@@ -1,4 +1,7 @@
-use super::super::{SIDES, board, fixed_game, perspective};
+mod outcome;
+mod selective;
+
+use super::super::{SIDES, board, events::Slots, fixed_game, perspective};
 use super::*;
 use trace7_live::manual::Binding;
 
@@ -12,9 +15,9 @@ fn puzzle_hands_are_placed_without_drawing() {
     .unwrap();
     assert_eq!(game.trusted_game().corp.hand.len(), 1);
     let mut views = SIDES.map(|viewer| board::view(&game, viewer));
-    let opening = Events::capture(&game, Side::Corp, "opening", None, &views);
+    let opening = Events::capture(&game);
     for (viewer, view) in SIDES.into_iter().zip(&mut views) {
-        opening.project(&game, viewer, Side::Corp, "opening", String::new(), view);
+        opening.project(&game, viewer, Side::Corp, "opening", view);
         for key in ["log", "events"] {
             assert!(
                 view[key].as_array().is_none_or(Vec::is_empty),
@@ -27,20 +30,18 @@ fn puzzle_hands_are_placed_without_drawing() {
 
 #[test]
 fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
+    use super::super::receipts::Anchors;
     let mut game = fixed_game("private-archives", "starter");
+    let mut anchors: [Anchors; 2] = Default::default();
+    let mut start = [None, None];
+    let mut discarded = [false; 2];
     let mut previous = SIDES.map(|viewer| board::view(&game, viewer));
     let mut logs = SIDES.map(|_| Vec::new());
-    let opening = Events::capture(&game, Side::Corp, "opening", None, &previous);
+    let mut observed = None;
+    let opening = Events::capture(&game);
     for viewer in SIDES {
         let i = viewer as usize;
-        opening.project(
-            &game,
-            viewer,
-            Side::Corp,
-            "opening",
-            String::new(),
-            &mut previous[i],
-        );
+        opening.project(&game, viewer, Side::Corp, "opening", &mut previous[i]);
         logs[i].extend_from_slice(previous[i]["log"].as_array().unwrap());
         let deal = previous[i]["events"].as_array().unwrap();
         assert_eq!(deal.len(), 2);
@@ -63,6 +64,7 @@ fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
             })
             .unwrap_or(0);
         let kind = menu[pick]["kind"].as_str().unwrap();
+        let slots = Slots::capture(&game);
         game.begin_recording();
         game.apply(actor, game.revision(), pick).unwrap();
         // Recreate visibility from the authenticated game, with only
@@ -80,19 +82,40 @@ fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
         let (restored, activity) = binding
             .read_step::<trace7_live::manual::Activity>(&frame)
             .unwrap();
-        let boards = SIDES.map(|seat| board::view(&restored, seat));
-        let events = Events::derive(&restored, actor, kind, Some(&previous), &boards, &activity);
+        let mut events = Events::derive(&restored, &activity);
+        events.bind_slots(&slots);
+        events.offsets(&previous);
+        events.anchors = std::mem::take(&mut anchors);
         let mut next = SIDES.map(|viewer| board::view(&restored, viewer));
         for viewer in SIDES {
             let i = viewer as usize;
-            events.project(
-                &restored,
-                viewer,
-                actor,
-                kind,
-                "private choice".into(),
-                &mut next[i],
-            );
+            let projection = events.project(&restored, viewer, actor, kind, &mut next[i]);
+            anchors[i] = projection.anchors;
+            let rows = next[i]["events"].as_array().unwrap();
+            for (j, event) in rows.iter().enumerate() {
+                if event["kind"] == "transfer" {
+                    assert_eq!(event["from"], "hand");
+                    assert_eq!(event["destination"], "discard");
+                    assert_eq!(event["handUid"].is_string(), viewer == Side::Corp);
+                    assert_eq!(event["offset"], 1);
+                    assert_eq!(rows[j + 1]["kind"], "discard");
+                    assert_eq!(rows[j + 1]["at"], event["at"].as_u64().unwrap() + 1);
+                    discarded[i] = true;
+                }
+                if event.get("start").is_some() {
+                    start[i] = Some(event["eventId"].as_str().unwrap().to_owned());
+                }
+                if event["kind"] == "successfulRun" {
+                    assert_eq!(
+                        event["outcome"],
+                        json!({"kind":"success","server":"rd","iceAhead":0})
+                    );
+                    assert_eq!(
+                        event["cause"],
+                        json!({"kind":"event","event":start[i].as_ref().unwrap()})
+                    );
+                }
+            }
             logs[i].extend_from_slice(next[i]["log"].as_array().unwrap());
             assert_eq!(next[i]["logCount"], logs[i].len());
             let count = previous[i]["eventCount"].as_u64().unwrap()
@@ -105,9 +128,13 @@ fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
         }
         previous = next;
         if previous[1]["phase"] == "access" {
+            observed = Some(super::super::timeline::test_views(
+                &restored, events, actor, kind, &previous,
+            ));
             break;
         }
     }
+    assert_eq!(discarded, [true; 2]);
     let common = [
         "corp draws 5 cards",
         "runner draws 5 cards",
@@ -123,13 +150,13 @@ fn opening_to_rd_access_masks_discard_and_card_across_priority_passes() {
         "Runner runs R&D",
         "Successful run on R&D",
     ];
-    assert_eq!(logs[0].pop().unwrap(), "Opponent decision");
     assert_eq!(logs[1].pop().unwrap(), "Access Urtica Cipher");
-    let public = perspective::project(&previous, "public").unwrap();
-    let full = perspective::project(&previous, "omni").unwrap();
+    let [public, full] = observed.unwrap();
+    assert_eq!(public["logCount"], previous[0]["logCount"]);
+    assert_eq!(full["logCount"], previous[1]["logCount"]);
     assert_eq!(
-        public["log"].as_array().unwrap().last().unwrap(),
-        "Decision"
+        public["eventCount"].as_u64().unwrap() + 1,
+        full["eventCount"]
     );
     assert_eq!(
         full["log"].as_array().unwrap().last().unwrap(),
@@ -178,7 +205,7 @@ fn completed_accesses_keep_their_own_origin_and_audience_across_identical_prints
     .enumerate()
     {
         activity.events.push(JournalEntry {
-            id: i as u64 + 1,
+            id: trace7_rules::EventId::from_raw(i as u64 + 1),
             origin: Origin {
                 invocation: i as u64 + 1,
                 cause: Cause::Rule(Rule::Access),
@@ -194,7 +221,7 @@ fn completed_accesses_keep_their_own_origin_and_audience_across_identical_prints
         });
     }
     activity.events.push(JournalEntry {
-        id: 5,
+        id: trace7_rules::EventId::from_raw(5),
         origin: Origin {
             invocation: 5,
             cause: Cause::Rule(Rule::Access),
@@ -205,44 +232,48 @@ fn completed_accesses_keep_their_own_origin_and_audience_across_identical_prints
             index: 2,
         },
     });
-    let events = Events::derive(&game, Side::Runner, "continue", None, &boards, &activity);
+    let events = Events::derive(&game, &activity);
     for viewer in SIDES {
         events.project(
             &game,
             viewer,
             Side::Runner,
             "continue",
-            String::new(),
             &mut boards[viewer as usize],
         );
     }
-    let public = perspective::project(&boards, "public").unwrap();
-    let omni = perspective::project(&boards, "omni").unwrap();
-    for view in [&boards[0], &boards[1], &public, &omni] {
+    let [public, omni] =
+        super::super::timeline::test_views(&game, events, Side::Runner, "continue", &boards);
+    for (view, private) in [
+        (&boards[0], false),
+        (&boards[1], true),
+        (&public, false),
+        (&omni, true),
+    ] {
         let entries = view["events"].as_array().unwrap();
-        assert_eq!(entries.len(), 5);
+        let next = 1 + usize::from(private);
+        assert_eq!(entries.len(), next + 3);
         assert_eq!(
             entries[0]["access"],
             json!({"id":"hedge_fund","from":"hq","index":1,"total":1})
         );
         assert_eq!(
-            entries[2]["access"],
+            entries[next]["access"],
             json!({"id":"hedge_fund","from":"rd","index":2,"total":2})
         );
         assert_eq!(
-            entries[3]["access"],
+            entries[next + 1]["access"],
             json!({"id":"hedge_fund","from":"archives","index":1})
         );
-        assert!(entries[4].get("access").is_none());
-        for i in [0, 2, 3] {
+        assert!(entries[next + 2].get("access").is_none());
+        for i in [0, next, next + 1] {
             assert_eq!(view["log"][i], "Access Hedge Fund");
             assert_eq!(view["logMessages"][i]["side"], "runner");
         }
-        assert_eq!(view["log"][4], "Access 2 remaining cards in Archives");
-    }
-    for view in [&boards[0], &public] {
-        assert!(view["events"][1].get("access").is_none());
-        assert!(!view["logMessages"][1].to_string().contains("Hedge Fund"));
+        assert_eq!(
+            view["log"][next + 2],
+            "Access 2 remaining cards in Archives"
+        );
     }
     for view in [&boards[1], &omni] {
         assert_eq!(
@@ -281,6 +312,7 @@ fn campaign_last_payment_binds_its_draw_and_trash_before_the_compulsory_draw() {
         else {
             break;
         };
+        let slots = Slots::capture(&game);
         game.begin_recording();
         game.apply(actor, game.revision(), i).unwrap();
         let binding = Binding {
@@ -297,16 +329,11 @@ fn campaign_last_payment_binds_its_draw_and_trash_before_the_compulsory_draw() {
             .read_step::<trace7_live::manual::Activity>(&frame)
             .unwrap();
         let mut boards = SIDES.map(|side| board::view(&restored, side));
-        let events = Events::derive(&restored, actor, "pass", Some(&prior), &boards, &activity);
+        let mut events = Events::derive(&restored, &activity);
+        events.bind_slots(&slots);
+        events.offsets(&prior);
         for side in SIDES {
-            events.project(
-                &restored,
-                side,
-                actor,
-                "pass",
-                String::new(),
-                &mut boards[side as usize],
-            );
+            events.project(&restored, side, actor, "pass", &mut boards[side as usize]);
         }
         let view = perspective::project(&boards, "public").unwrap();
         for line in view["logMessages"].as_array().unwrap() {
@@ -370,23 +397,24 @@ fn a_rez_and_derez_in_one_decision_have_separate_receipts_even_if_the_board_is_u
     .unwrap();
     let p = &game.trusted_game().server("remote1").unwrap().root[0];
     let card = Source::from(p);
-    let before = SIDES.map(|side| board::view(&game, side));
-    let mut after = before.clone();
+    let mut after = SIDES.map(|side| board::view(&game, side));
     let origin = Origin {
         invocation: 1,
         cause: Cause::Rule(Rule::Action),
     };
     let history = Activity {
+        clicks: vec![],
+        modifiers: vec![],
         events: vec![
             JournalEntry {
-                id: 1,
+                id: trace7_rules::EventId::from_raw(1),
                 parent: None,
                 origin,
                 fact: Fact::Rezzed { card, paid: 2 },
             },
             JournalEntry {
-                id: 2,
-                parent: Some(1),
+                id: trace7_rules::EventId::from_raw(2),
+                parent: Some(trace7_rules::EventId::from_raw(1)),
                 origin,
                 fact: Fact::Derezzed {
                     card,
@@ -395,24 +423,27 @@ fn a_rez_and_derez_in_one_decision_have_separate_receipts_even_if_the_board_is_u
             },
         ],
     };
-    let events = Events::derive(&game, Side::Corp, "rez", Some(&before), &after, &history);
+    let events = Events::derive(&game, &history);
     for side in SIDES {
         let view = &mut after[side as usize];
-        events.project(&game, side, Side::Corp, "rez", String::new(), view);
+        events.project(&game, side, Side::Corp, "rez", view);
         assert_eq!(view["boardReceipts"][0]["kind"], "rez");
         assert_eq!(view["boardReceipts"][1]["kind"], "derez");
         assert_eq!(
             view["boardReceipts"][0]["uid"],
             game.trusted_game().journal_handle(card)
         );
-        assert_eq!(view["boardReceipts"][1]["event"], 2);
+        assert_eq!(
+            view["boardReceipts"][1]["event"],
+            view["events"][1]["eventId"]
+        );
         assert_eq!(
             view["events"][1]["cause"],
-            json!({"kind":"event","event":1})
+            json!({"kind":"event","event":view["events"][0]["eventId"]})
         );
         assert_eq!(
             view["logMessages"][0]["message"]["args"]["credits"],
-            language::credits(2)
+            json!({"key":"{n} credits","args":{"n":2}})
         );
         let mut compressed = playback::compact(view.clone()).unwrap();
         playback::messages::expand(&mut compressed).unwrap();
@@ -443,7 +474,7 @@ fn repeated_effects_share_only_their_own_disclosure_and_local_links() {
             cause: Cause::Card(card),
         };
         activity.events.push(JournalEntry {
-            id: invocation * 2,
+            id: trace7_rules::EventId::from_raw(invocation * 2),
             parent: None,
             origin,
             fact: Fact::Credits(Transaction {
@@ -451,40 +482,31 @@ fn repeated_effects_share_only_their_own_disclosure_and_local_links() {
                 pool: Pool::Credits,
                 delta: 1,
                 loss: false,
+                purpose: None,
             }),
         });
         activity.events.push(JournalEntry {
-            id: invocation * 2 + 1,
-            parent: Some(invocation * 2),
+            id: trace7_rules::EventId::from_raw(invocation * 2 + 1),
+            parent: Some(trace7_rules::EventId::from_raw(invocation * 2)),
             origin,
             fact: Fact::Draw {
                 side: Side::Corp,
-                count: 1,
+                cards: vec![card],
             },
         });
     }
-    let events = Events::derive(
-        &game,
-        Side::Corp,
-        "choice",
-        Some(&prior),
-        &boards,
-        &activity,
-    );
+    let mut events = Events::derive(&game, &activity);
+    events.offsets(&prior);
     for viewer in SIDES {
         let i = viewer as usize;
-        events.project(
-            &game,
-            viewer,
-            Side::Corp,
-            "choice",
-            "must not name a hidden card".into(),
-            &mut boards[i],
-        );
+        events.project(&game, viewer, Side::Corp, "choice", &mut boards[i]);
         let view = &boards[i];
         for n in 0..2 {
             assert_eq!(view["resources"][n]["owner"], i * 50 + 13 + n * 2);
-            assert_eq!(view["resources"][n]["cause"]["event"], i * 30 + 8 + n * 2);
+            assert_eq!(
+                view["resources"][n]["cause"]["event"],
+                view["events"][n * 2]["eventId"]
+            );
         }
         assert_eq!(view["events"][1]["kind"], "draw");
         if viewer == Side::Corp {
@@ -508,7 +530,6 @@ fn repeated_effects_share_only_their_own_disclosure_and_local_links() {
                     &game.trusted_game().handle(piece),
                     "8901001",
                     "8901002",
-                    "must not name",
                 ] {
                     assert!(!text.contains(secret), "{key} exposed {secret}");
                 }
@@ -528,9 +549,11 @@ fn adjacent_unrelated_bank_loss_and_income_have_distinct_owners() {
         cause: Cause::Rule(Rule::Action),
     };
     let activity = Activity {
+        clicks: vec![],
+        modifiers: vec![],
         events: vec![
             JournalEntry {
-                id: 2,
+                id: trace7_rules::EventId::from_raw(2),
                 parent: None,
                 origin,
                 fact: Fact::Counter {
@@ -541,21 +564,22 @@ fn adjacent_unrelated_bank_loss_and_income_have_distinct_owners() {
                 },
             },
             JournalEntry {
-                id: 3,
-                parent: Some(2),
+                id: trace7_rules::EventId::from_raw(3),
+                parent: Some(trace7_rules::EventId::from_raw(2)),
                 origin,
                 fact: Fact::Credits(Transaction {
                     side: Side::Corp,
                     pool: Pool::Credits,
                     delta: 2,
                     loss: false,
+                    purpose: None,
                 }),
             },
         ],
     };
-    let events = Events::derive(&game, Side::Corp, "play", Some(&boards), &boards, &activity);
+    let events = Events::derive(&game, &activity);
     for (side, view) in SIDES.into_iter().zip(&mut boards) {
-        events.project(&game, side, Side::Corp, "play", String::new(), view);
+        events.project(&game, side, Side::Corp, "play", view);
         let rows = view["resources"].as_array().unwrap();
         assert_eq!(rows.len(), 2);
         assert_ne!(rows[0]["owner"], rows[1]["owner"]);
@@ -573,8 +597,10 @@ fn hosted_payment_has_one_debit_and_no_private_bank_identity() {
         cause: Cause::Rule(Rule::Action),
     };
     let activity = Activity {
+        clicks: vec![],
+        modifiers: vec![],
         events: vec![JournalEntry {
-            id: 2,
+            id: trace7_rules::EventId::from_raw(2),
             parent: None,
             origin,
             fact: Fact::Credits(Transaction {
@@ -582,13 +608,14 @@ fn hosted_payment_has_one_debit_and_no_private_bank_identity() {
                 pool: Pool::Hosted { card, remaining: 1 },
                 delta: -2,
                 loss: false,
+                purpose: None,
             }),
         }],
     };
-    let events = Events::derive(&game, Side::Corp, "play", Some(&boards), &boards, &activity);
+    let events = Events::derive(&game, &activity);
     for viewer in SIDES {
         let view = &mut boards[viewer as usize];
-        events.project(&game, viewer, Side::Corp, "play", String::new(), view);
+        events.project(&game, viewer, Side::Corp, "play", view);
         let rows = view["resources"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["kind"], "storedCredits");
@@ -604,30 +631,28 @@ fn hosted_payment_has_one_debit_and_no_private_bank_identity() {
 
 #[test]
 fn score_journal_retains_the_two_physical_copies_and_delayed_points() {
-    use trace7_live::manual::{Activity, Cause, Origin, Rule, id};
-    let game = fixed_game("stolen-agenda", "starter");
+    use trace7_live::manual::{Activity, Cause, Origin, Rule};
+    let game = ManualMatch::from_puzzle(&json!({
+        "id":"stolen-agenda","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+            "scored":["project_vacheron","project_vacheron"]}
+    }))
+    .unwrap();
     let g = game.trusted_game();
-    let print = id("project_vacheron").unwrap();
-    let card = |i: usize| Source {
-        print,
-        ..Source::from(&g.corp.hand[i])
-    };
-    let [left, joined] = [card(0), card(1)];
-    let mut before = SIDES.map(|side| board::view(&game, side));
-    let mut after = before.clone();
-    for i in 0..2 {
-        before[i]["run"] = json!({"server":"hq"});
-        before[i]["runner"]["scored"] = json!([{"uid":g.journal_handle(left),"id":print.name()}]);
-        after[i]["runner"]["scored"] = json!([{"uid":g.journal_handle(joined),"id":print.name()}]);
-    }
+    let left = Source::from(&g.runner.scored[0]);
+    let joined = Source::from(&g.runner.scored[1]);
+    let mut after = SIDES.map(|side| board::view(&game, side));
     let origin = Origin {
         invocation: 1,
         cause: Cause::Rule(Rule::Action),
     };
     let activity = Activity {
+        clicks: vec![],
+        modifiers: vec![],
         events: vec![
             JournalEntry {
-                id: 2,
+                id: trace7_rules::EventId::from_raw(2),
                 parent: None,
                 origin,
                 fact: Fact::ScoreLeft {
@@ -638,8 +663,8 @@ fn score_journal_retains_the_two_physical_copies_and_delayed_points() {
                 },
             },
             JournalEntry {
-                id: 3,
-                parent: Some(2),
+                id: trace7_rules::EventId::from_raw(3),
+                parent: Some(trace7_rules::EventId::from_raw(2)),
                 origin,
                 fact: Fact::Scored {
                     from: trace7_live::manual::Location::Hand,
@@ -649,8 +674,8 @@ fn score_journal_retains_the_two_physical_copies_and_delayed_points() {
                 },
             },
             JournalEntry {
-                id: 4,
-                parent: Some(3),
+                id: trace7_rules::EventId::from_raw(4),
+                parent: Some(trace7_rules::EventId::from_raw(3)),
                 origin,
                 fact: Fact::Counter {
                     card: joined,
@@ -661,23 +686,9 @@ fn score_journal_retains_the_two_physical_copies_and_delayed_points() {
             },
         ],
     };
-    let events = Events::derive(
-        &game,
-        Side::Runner,
-        "choice",
-        Some(&before),
-        &after,
-        &activity,
-    );
+    let events = Events::derive(&game, &activity);
     let view = &mut after[1];
-    events.project(
-        &game,
-        Side::Runner,
-        Side::Runner,
-        "choice",
-        String::new(),
-        view,
-    );
+    events.project(&game, Side::Runner, Side::Runner, "choice", view);
     let rows = view["events"].as_array().unwrap();
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0]["kind"], "forfeit");
@@ -701,8 +712,10 @@ fn damage_identifies_lost_prints_but_only_the_runner_can_link_a_grip_handle() {
     let game = fixed_game("damage-privacy", "starter");
     let card = Source::from(&game.trusted_game().runner.hand[0]);
     let activity = Activity {
+        clicks: vec![],
+        modifiers: vec![],
         events: vec![JournalEntry {
-            id: 1,
+            id: trace7_rules::EventId::from_raw(1),
             parent: None,
             origin: Origin {
                 invocation: 1,
@@ -712,19 +725,144 @@ fn damage_identifies_lost_prints_but_only_the_runner_can_link_a_grip_handle() {
                 kind: DamageType::Meat,
                 amount: 1,
                 lethal: false,
+                installed_source: false,
                 lost: vec![card],
             },
         }],
     };
     let mut views = SIDES.map(|side| board::view(&game, side));
-    let events = Events::derive(&game, Side::Corp, "choice", Some(&views), &views, &activity);
+    let events = Events::derive(&game, &activity);
     for side in SIDES {
         let view = &mut views[side as usize];
-        events.project(&game, side, Side::Corp, "choice", "Damage".into(), view);
+        events.project(&game, side, Side::Corp, "choice", view);
         let hit = &view["events"][0];
         assert_eq!(hit["type"], "meat");
         assert_eq!(hit["lost"][0]["id"], card.print.name());
         assert_eq!(hit["lost"][0]["uid"].is_string(), side == Side::Runner);
+        assert_eq!(view["eventCount"], 1);
+        assert_eq!(view["logCount"], 2);
+        assert_eq!(
+            view["logMessages"][1]["cause"],
+            json!({"kind":"event","event":view["events"][0]["eventId"]})
+        );
+        assert_eq!(
+            view["log"][1],
+            format!("Trashed {}", card.print.card().title)
+        );
+    }
+}
+
+#[test]
+fn lethal_extra_cost_keeps_the_payment_without_claiming_a_play() {
+    use trace7_live::manual::{Action, Side::Runner};
+    for (print, price) in [("finality", 2), ("running_hot", 1)] {
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"lethal-cost", "target":{"kind":"points"}, "side":"runner", "clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+                "hand":[print],"deck":["sure_gamble"]}
+        }))
+        .unwrap();
+        for _ in 0..2 {
+            let actor = game.trusted_game().side;
+            let Some(i) = game.menu(actor).iter().position(|a| a == &Action::Continue) else {
+                break;
+            };
+            game.apply(actor, game.revision(), i).unwrap();
+        }
+        let play = game
+            .menu(Runner)
+            .iter()
+            .position(|a| matches!(a, Action::Play { .. }))
+            .unwrap();
+        let slots = Slots::capture(&game);
+        game.begin_recording();
+        game.apply(Runner, game.revision(), play).unwrap();
+        let mut events = Events::capture(&game);
+        events.bind_slots(&slots);
+        for viewer in SIDES {
+            let mut view = board::view(&game, viewer);
+            events.project(&game, viewer, Runner, "play", &mut view);
+            assert_eq!(view["events"][0]["kind"], "damage");
+            assert_eq!(
+                view["resultCause"],
+                json!({"kind":"event","event":view["events"][0]["eventId"]})
+            );
+            let debit = &view["resources"][0];
+            assert_eq!(debit["amount"], -price);
+            assert_eq!(debit["owner"], "payment");
+            assert_eq!(debit["cause"], json!({"kind":"hidden"}));
+            assert_eq!(debit["sourceId"], print);
+            assert!(debit.get("sourceUid").is_none() && debit.get("action").is_none());
+        }
+    }
+}
+
+#[test]
+fn paying_to_play_has_one_announcement_and_keeps_the_effect_separate() {
+    use trace7_live::manual::{Action, Side::Corp};
+
+    for (print, price, clicks) in [("boom", 4, 2), ("ipo", 8, 1)] {
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"paid-play", "target":{"kind":"points"}, "side":"corp", "clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+                "hand":[print],"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+                "tags":2,"deck":["sure_gamble"]}
+        }))
+        .unwrap();
+        for _ in 0..2 {
+            let actor = game.trusted_game().side;
+            let Some(i) = game.menu(actor).iter().position(|a| a == &Action::Continue) else {
+                break;
+            };
+            game.apply(actor, game.revision(), i).unwrap();
+        }
+        let play = game
+            .menu(Corp)
+            .iter()
+            .position(|a| matches!(a, Action::Play { .. }))
+            .unwrap();
+        let slots = Slots::capture(&game);
+        game.begin_recording();
+        game.apply(Corp, game.revision(), play).unwrap();
+        let mut events = Events::capture(&game);
+        events.bind_slots(&slots);
+        for side in SIDES {
+            let mut view = board::view(&game, side);
+            events.project(&game, side, Corp, "play", &mut view);
+            let played = &view["events"][0];
+            assert_eq!(played["kind"], "play");
+            assert_eq!(played["id"], print);
+            assert_eq!(played["cause"], rule("play"));
+            assert_eq!(played["clickCost"], clicks);
+            let debit = &view["resources"][0];
+            assert_eq!(debit["owner"], played["at"]);
+            assert_eq!(
+                debit["cause"],
+                json!({"kind":"event","event":view["events"][0]["eventId"]})
+            );
+            assert_eq!(debit["action"], played["action"]);
+            assert_eq!(debit["amount"], -price);
+            assert_eq!(debit["reason"], "paid");
+            assert!(debit.get("sourceUid").is_none());
+            let effect = &view["events"][1];
+            assert_eq!(effect["cause"]["playEvent"], played["eventId"]);
+            assert_eq!(effect["action"], played["action"]);
+            if print == "ipo" {
+                assert_eq!(effect["type"], "gain");
+                let cleanup = &view["events"][2];
+                assert_eq!(cleanup["kind"], "resolve");
+                assert_eq!(cleanup["ownerEvent"], played["eventId"]);
+                assert_eq!(cleanup["at"], effect["at"]);
+                assert_eq!(cleanup["offset"], 1);
+                assert_eq!(cleanup["action"], played["action"]);
+                assert_eq!(view["resources"][1]["amount"], 13);
+                assert_eq!(view["resources"][1]["owner"], effect["at"]);
+            } else {
+                assert_eq!(effect["kind"], "damage");
+            }
+        }
     }
 }
 
@@ -758,19 +896,17 @@ fn restored_play_keeps_local_receipts_across_a_triggered_event_in_the_heap() {
     let play = game.menu(Runner).iter().position(|a| {
         matches!(a, Action::Play { uid, .. } if game.trusted_game().runner.hand.iter().any(|p| p.uid == *uid && p.id == print))
     }).unwrap();
+    let slots = Slots::capture(&game);
     game.begin_recording();
     game.apply(Runner, game.revision(), play).unwrap();
     let mut played = SIDES.map(|side| board::view(&game, side));
-    let events = Events::capture(&game, Runner, "play", Some(&prior), &played);
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
+    events.offsets(&prior);
     let anchors = SIDES.map(|s| {
-        events.project(
-            &game,
-            s,
-            Runner,
-            "play",
-            String::new(),
-            &mut played[s as usize],
-        )
+        events
+            .project(&game, s, Runner, "play", &mut played[s as usize])
+            .anchors
     });
     let binding = Binding {
         key: &[7; 32],
@@ -781,24 +917,27 @@ fn restored_play_keeps_local_receipts_across_a_triggered_event_in_the_heap() {
     };
     let (_, frame) = binding.save_step(&game, &anchors, None).unwrap();
     let (mut game, anchors) = binding.resume_step::<[Anchors; 2]>(&frame).unwrap();
+    let slots = Slots::capture(&game);
     game.begin_recording();
     assert_eq!(game.menu(Runner).len(), 2);
     game.apply(Runner, game.revision(), 0).unwrap(); // accept Steelskin's draw
     let mut after = SIDES.map(|side| board::view(&game, side));
-    let mut events = Events::capture(&game, Runner, "choice", Some(&played), &after);
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
+    events.offsets(&played);
     events.anchors = anchors;
     for side in SIDES {
         let i = side as usize;
         let view = &mut after[i];
-        events.project(&game, side, Runner, "choice", String::new(), view);
-        let (n, play) = played[i]["events"]
+        events.project(&game, side, Runner, "choice", view);
+        let (_, play) = played[i]["events"]
             .as_array()
             .unwrap()
             .iter()
             .enumerate()
             .find(|(_, e)| e["kind"] == "play")
             .unwrap();
-        let play_event = prior[i]["eventCount"].as_u64().unwrap() + n as u64 + 1;
+        let play_event = play["eventId"].as_str().unwrap();
         assert_eq!(play["action"]["kind"], "play");
         let rows = view["events"].as_array().unwrap();
         let draw = rows.iter().find(|e| e["kind"] == "draw").unwrap();
@@ -815,7 +954,544 @@ fn restored_play_keeps_local_receipts_across_a_triggered_event_in_the_heap() {
             .iter()
             .find(|e| e["action"] == play["action"])
             .unwrap();
-        assert_eq!(msg["cause"]["playAt"], play["at"]);
+        assert_eq!(msg["cause"]["playEvent"], play["eventId"]);
         assert_eq!(view["resources"][0]["action"], play["action"]);
+    }
+}
+
+#[test]
+fn a_hidden_exchange_keeps_the_public_install_but_does_not_identify_the_old_slot() {
+    use super::super::events::Audience;
+    use Side::{Corp, Runner};
+    use trace7_live::manual::{Activity, Cause, Location, Origin, Rule};
+    let game = ManualMatch::from_puzzle(&json!({
+        "id":"exchange","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"hand":["enigma"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"hq","ice":[{"id":"palisade"}],"root":[]}]
+    }))
+    .unwrap();
+    let state = game.trusted_game();
+    let card = Source::from(&state.server("hq").unwrap().ice[0]);
+    let hand = Source::from(&state.corp.hand[0]);
+    let incoming = Source {
+        handle: card.handle + 100,
+        ..card
+    };
+    let old = Source {
+        handle: hand.handle + 100,
+        ..hand
+    };
+    let origin = Origin {
+        invocation: 1,
+        cause: Cause::Rule(Rule::Action),
+    };
+    for announces_hq in [false, true] {
+        let history = Activity {
+            events: vec![
+                JournalEntry {
+                    id: trace7_rules::EventId::from_raw(2),
+                    parent: None,
+                    origin,
+                    fact: Fact::Returned {
+                        card: old,
+                        hand: Some(hand),
+                        public: false,
+                        reported: false,
+                    },
+                },
+                JournalEntry {
+                    id: trace7_rules::EventId::from_raw(3),
+                    parent: Some(trace7_rules::EventId::from_raw(2)),
+                    origin,
+                    fact: Fact::Installed {
+                        public: false,
+                        server: Some("hq".to_string()),
+                        card,
+                        from: Location::Hand,
+                        hand: Some(incoming),
+                        host: None,
+                        click_cost: 0,
+                        swap: Some((old, announces_hq)),
+                    },
+                },
+            ],
+            ..Default::default()
+        };
+        for (viewer, audience, private) in [
+            (Corp, Audience::Player, true),
+            (Runner, Audience::Player, false),
+            (Corp, Audience::Public, false),
+            (Runner, Audience::Omniscient, true),
+        ] {
+            let mut facts = Events::derive(&game, &history);
+            facts.audience = audience;
+            let mut view = board::view(&game, viewer);
+            facts.project(&game, viewer, Corp, "choice", &mut view);
+            let events = view["events"].as_array().unwrap();
+            let install = events.last().unwrap();
+            assert_eq!(install["kind"], "install");
+            assert_eq!(install.get("zone").is_some(), private);
+            assert_eq!(install.get("handUid").is_some(), private);
+            if private || announces_hq {
+                assert_eq!(events[0]["kind"], "return");
+                assert_eq!(events[0].get("handUid").is_some(), private);
+                assert_eq!(view["boardReceipts"][0]["uid"], state.journal_handle(old));
+            } else {
+                assert_eq!(events.len(), 1);
+                assert!(view["boardReceipts"].as_array().is_none_or(Vec::is_empty));
+            }
+        }
+    }
+}
+
+#[test]
+fn private_looks_surround_a_public_reveal_without_exposing_the_draw_handles() {
+    use Side::{Corp, Runner};
+    use trace7_live::manual::{Activity, Cause, Location, Origin, Rule, id};
+    let game = fixed_game("private-inspections", "starter");
+    let public = id("sure_gamble").unwrap();
+    let hidden = id("the_class_act").unwrap();
+    let card = Source::from(&game.trusted_game().runner.hand[0]);
+    let origin = Origin {
+        invocation: 75,
+        cause: Cause::Rule(Rule::Action),
+    };
+    let facts = [
+        Fact::Look {
+            side: Runner,
+            deck: Corp,
+            ids: vec![hidden],
+            public_count: true,
+        },
+        Fact::Reveal {
+            side: Runner,
+            ids: vec![public],
+            from: Some(Location::Deck),
+            by_source: false,
+        },
+        Fact::Look {
+            side: Runner,
+            deck: Corp,
+            ids: vec![public],
+            public_count: false,
+        },
+        Fact::Draw {
+            side: Runner,
+            cards: vec![card],
+        },
+    ];
+    let history = Activity {
+        clicks: vec![],
+        modifiers: vec![],
+        events: facts
+            .into_iter()
+            .enumerate()
+            .map(|(i, fact)| JournalEntry {
+                origin,
+                id: trace7_rules::EventId::from_raw(i as u64 + 1),
+                parent: None,
+                fact,
+            })
+            .collect(),
+    };
+    let mut views = SIDES.map(|seat| board::view(&game, seat));
+    let events = Events::derive(&game, &history);
+    let audience = SIDES.map(|side| {
+        events
+            .project(&game, side, Runner, "choice", &mut views[side as usize])
+            .masked
+    });
+    assert!(audience[Corp as usize].is_empty());
+    assert!(audience[Runner as usize].is_empty());
+    let runner = &views[Runner as usize]["events"];
+    assert_eq!(runner[0]["kind"], "look");
+    assert_eq!(runner[1]["ids"], json!(["sure_gamble"]));
+    assert_eq!(runner[2]["kind"], "look");
+    let handle = game.trusted_game().journal_handle(card);
+    assert_eq!(runner[3]["uids"], json!([handle]));
+    let corp = &views[Corp as usize];
+    assert_eq!(corp["events"][0]["kind"], "peek");
+    assert_eq!(corp["events"][0]["count"], 1);
+    assert!(corp["events"][2].get("ids").is_none());
+    let [public, omni] =
+        super::super::timeline::test_views(&game, events, Runner, "choice", &views);
+    for view in [corp, &public] {
+        assert_eq!(view["events"][1]["kind"], "reveal");
+        assert_eq!(view["events"][2]["kind"], "draw");
+        assert_eq!(view["events"].as_array().unwrap().len(), 3);
+        assert_eq!(view["log"].as_array().unwrap().len(), 2);
+        assert!(view["events"][2].get("uids").is_none());
+        assert!(!view["events"].to_string().contains("the_class_act"));
+        assert!(!view["log"].to_string().contains("The Class Act"));
+    }
+    assert_eq!(omni["log"], views[Runner as usize]["log"]);
+    assert_eq!(omni["events"][0], runner[0]);
+    assert_eq!(omni["events"][3], runner[3]);
+}
+
+#[test]
+fn a_shuffle_owns_the_whole_private_batch_and_erases_hand_links() {
+    use super::super::events::Audience;
+    use Side::{Corp, Runner};
+    use trace7_live::manual::{Activity, EventId, Origin, Rule};
+
+    let game = fixed_game("placement", "starter");
+    let state = game.trusted_game();
+    let card = Source::from(&state.runner.hand[0]);
+    let entry = |id, fact| JournalEntry {
+        id: EventId::from_raw(id),
+        parent: None,
+        origin: Origin {
+            invocation: 1,
+            cause: Cause::Rule(Rule::Action),
+        },
+        fact,
+    };
+    for shuffle in [true, false] {
+        let mut activity = Activity::default();
+        activity.events.push(entry(1, Fact::HandToDeck(card)));
+        if shuffle {
+            activity.events.push(entry(2, Fact::Shuffled(Runner)));
+        }
+        for (viewer, audience, private) in [
+            (Runner, Audience::Player, true),
+            (Corp, Audience::Player, false),
+            (Runner, Audience::Public, false),
+            (Corp, Audience::Omniscient, true),
+        ] {
+            let mut events = Events::derive(&game, &activity);
+            events.audience = audience;
+            let mut view = board::view(&game, viewer);
+            events.project(&game, viewer, Runner, "choice", &mut view);
+            let [event] = view["events"].as_array().unwrap().as_slice() else {
+                panic!("expected one board move: {}", view["events"]);
+            };
+            assert_eq!(event["kind"], if shuffle { "shuffle" } else { "transfer" });
+            assert_eq!(event["side"], "runner");
+            assert_eq!(event.get("from").is_some(), !shuffle);
+            assert_eq!(event.get("handUid").is_some(), private && !shuffle);
+            assert!(event.get("id").is_none());
+            assert!(event.get("uid").is_none());
+        }
+    }
+}
+
+#[test]
+fn a_transfer_after_a_private_peek_resumes_each_seats_event_offset() {
+    use Side::{Corp, Runner};
+    use trace7_live::manual::{Activity, Cause, Location, Origin, Rule};
+    let game = fixed_game("peek-transfer", "starter");
+    let card = Source::from(&game.trusted_game().runner.hand[0]);
+    let history = |id, fact| Activity {
+        clicks: vec![],
+        modifiers: vec![],
+        events: vec![JournalEntry {
+            id: trace7_rules::EventId::from_raw(id),
+            parent: None,
+            origin: Origin {
+                invocation: 1,
+                cause: Cause::Rule(Rule::Action),
+            },
+            fact,
+        }],
+    };
+    let peek = history(
+        2,
+        Fact::Look {
+            side: Runner,
+            deck: Runner,
+            ids: vec![card.print],
+            public_count: true,
+        },
+    );
+    let events = Events::derive(&game, &peek);
+    let mut views = SIDES.map(|side| board::view(&game, side));
+    let anchors = SIDES.map(|side| {
+        events
+            .project(&game, side, Runner, "play", &mut views[side as usize])
+            .anchors
+    });
+    let transfer = history(
+        3,
+        Fact::ToHand {
+            card,
+            from: Location::Deck,
+            revealed: false,
+        },
+    );
+    let mut events = Events::derive(&game, &transfer);
+    events.anchors = serde_json::from_value(json!(anchors)).unwrap();
+    events.offsets(&views);
+    for (side, offset) in [(Corp, 2), (Runner, 1)] {
+        let mut view = board::view(&game, side);
+        events.project(&game, side, Runner, "choice", &mut view);
+        let move_event = &view["events"][0];
+        assert_eq!(move_event["kind"], "transfer");
+        assert_eq!(move_event["offset"], offset);
+        assert_eq!(move_event["at"], views[side as usize]["logCount"]);
+        assert_eq!(move_event.get("handUid").is_some(), side == Runner);
+        assert!(move_event.get("id").is_none());
+    }
+}
+
+#[test]
+fn identity_selection_logs_the_new_public_print_with_the_original_event() {
+    use trace7_live::manual::{Action, Side::Runner, id};
+
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"new-identity", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"andromeda_dispossessed_ristie","credits":5,"hand":["rebirth"]}
+    }))
+    .unwrap();
+    for _ in 0..2 {
+        let actor = game.trusted_game().side;
+        let Some(i) = game.menu(actor).iter().position(|a| a == &Action::Continue) else {
+            break;
+        };
+        game.apply(actor, game.revision(), i).unwrap();
+    }
+    let pick = game
+        .menu(Runner)
+        .iter()
+        .position(|a| matches!(a, Action::Play { .. }))
+        .unwrap();
+    let before = SIDES.map(|s| board::view(&game, s));
+    let slots = Slots::capture(&game);
+    game.begin_recording();
+    game.apply(Runner, game.revision(), pick).unwrap();
+    let mut played = SIDES.map(|s| board::view(&game, s));
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
+    events.offsets(&before);
+    let anchors = SIDES.map(|s| {
+        events
+            .project(&game, s, Runner, "play", &mut played[s as usize])
+            .anchors
+    });
+    let identity = id("gabriel_santiago_consummate_professional").unwrap();
+    let choice = game
+        .menu(Runner)
+        .iter()
+        .position(|a| a == &Action::Name(identity))
+        .unwrap();
+    let menu = game.acting_view(Runner).unwrap();
+    assert_eq!(menu["actions"][choice]["cardPick"], true);
+    assert_eq!(menu["actions"][choice]["id"], identity.name());
+    assert!(played[0]["actions"].as_array().unwrap().is_empty());
+    let slots = Slots::capture(&game);
+    game.begin_recording();
+    game.apply(Runner, game.revision(), choice).unwrap();
+    let mut after = SIDES.map(|s| board::view(&game, s));
+    let mut events = Events::capture(&game);
+    events.bind_slots(&slots);
+    events.offsets(&played);
+    events.anchors = anchors;
+    for side in SIDES {
+        let i = side as usize;
+        let view = &mut after[i];
+        events.project(&game, side, Runner, "choice", view);
+        assert_eq!(view["runner"]["identity"]["id"], identity.name());
+        let index = view["log"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|line| line == identity.card().title.as_str())
+            .unwrap();
+        let receipt = &view["logMessages"][index];
+        assert_eq!(receipt["side"], "runner");
+        assert_eq!(receipt["action"]["id"], "rebirth");
+        assert_eq!(receipt["action"]["kind"], "play");
+        assert!(receipt["cause"]["playEvent"].is_string());
+    }
+}
+
+fn firing_steps(ice: &str) -> Vec<[Value; 2]> {
+    use trace7_live::manual::{Action, Activity};
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"arrows","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["sure_gamble","jailbreak"]},
+        "servers":[{"id":"hq","ice":[{"id":ice,"rezzed":true}],"root":[]}]
+    })).unwrap();
+    let mut frames = Vec::new();
+    let mut anchors = Default::default();
+    for _ in 0..20 {
+        let actor = game.trusted_game().side;
+        let index = game
+            .menu(actor)
+            .iter()
+            .position(|a| matches!(a,Action::Run(site) if site=="hq"))
+            .or_else(|| {
+                game.menu(actor)
+                    .iter()
+                    .position(|a| matches!(a, Action::Continue | Action::Bid(0)))
+            })
+            .expect("run or paid window");
+        let before = Slots::capture(&game);
+        game.begin_recording();
+        game.apply(actor, game.revision(), index).unwrap();
+        if game.trusted_game().cascades().next().is_none() {
+            continue;
+        }
+        let binding = Binding {
+            key: &[3; 32],
+            id: "arrows",
+            seed: "puzzle/arrows",
+            formats: ["puzzle"; 2],
+            step: game.revision() as u32,
+        };
+        let (_, frame) = binding
+            .save_step(&game, game.trusted_game().activity(), None)
+            .unwrap();
+        let (restored, activity) = binding.resume_step::<Activity>(&frame).unwrap();
+        let mut events = Events::derive(&restored, &activity);
+        events.bind_slots(&before);
+        events.anchors = anchors;
+        if let Some(last) = frames.last() {
+            events.offsets(last);
+        } else {
+            events.log = [20; 2];
+            events.counts = [10; 2];
+        }
+        let mut views = SIDES.map(|v| board::view(&restored, v));
+        anchors = std::array::from_fn(|i| {
+            events
+                .project(&restored, SIDES[i], actor, "continue", &mut views[i])
+                .anchors
+        });
+        let complete = restored.trusted_game().cascades().any(|c| c.complete);
+        frames.push(views);
+        if complete {
+            return frames;
+        }
+        game = restored;
+    }
+    panic!("no completed firing");
+}
+
+#[test]
+fn a_restored_cascade_follows_the_last_firing_not_its_credit_gain() {
+    let mut views = firing_steps("tithe").pop().unwrap();
+    for view in &views {
+        let c = &view["cascades"][0];
+        assert_eq!(c["owner"], view["logCount"].as_u64().unwrap() - 1);
+        let events = view["events"].as_array().unwrap();
+        let slot = events
+            .iter()
+            .position(|e| e["eventId"] == c["event"])
+            .unwrap();
+        assert_eq!(slot + 2, events.len());
+        assert_eq!(c["action"], view["events"][slot]["action"]);
+        assert_eq!(
+            view["events"][slot + 1]["cause"],
+            json!({"kind":"event","event":c["event"]})
+        );
+        assert_eq!(
+            view["logMessages"].as_array().unwrap().last().unwrap()["cause"],
+            json!({"kind":"event","event":c["event"]})
+        );
+        assert_eq!(
+            c["rows"][0]["effects"][0],
+            json!({"kind":"damage","type":"net","amount":1})
+        );
+        assert_eq!(
+            c["rows"][1]["effects"][0],
+            json!({"kind":"credits","side":"corp","before":5,"after":6})
+        );
+        assert_eq!(
+            playback::compact(view.clone()).unwrap()["cascades"],
+            view["cascades"]
+        );
+    }
+    let public = perspective::project(&views, "public").unwrap();
+    assert_eq!(public["cascades"], views[0]["cascades"]);
+    views[1]["cascades"][0]["ice"]["uid"] = "private".into();
+    assert!(
+        perspective::project(&views, "public")
+            .unwrap()
+            .get("cascades")
+            .is_none()
+    );
+}
+
+#[test]
+fn each_restored_trace_points_to_its_own_firing_through_both_bids() {
+    let steps = firing_steps("winchester");
+    for perspective in ["corp", "runner", "omni", "public"] {
+        let mut bases = Vec::new();
+        for pair in steps.windows(2) {
+            let view = |views: &[Value; 2]| match perspective {
+                "corp" => views[0].clone(),
+                "runner" => views[1].clone(),
+                _ => perspective::project(views, perspective).unwrap(),
+            };
+            let after = view(&pair[1]);
+            let Some(trace) = after["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["kind"] == "trace")
+            else {
+                continue;
+            };
+            let before = view(&pair[0]);
+            let firing = &before["cascades"][0];
+            assert!(firing["event"].is_string());
+            assert_eq!(trace["uid"], firing["ice"]["uid"]);
+            assert_eq!(trace["action"], firing["action"]);
+            assert_eq!(
+                trace["cause"],
+                json!({"kind":"event","event":firing["event"]})
+            );
+            assert_eq!(trace["success"], true);
+            assert!(trace["consequenceMessage"]["key"].is_string());
+            bases.push(trace["base"].as_i64().unwrap());
+        }
+        assert_eq!(bases, [4, 3, 3]);
+    }
+}
+
+#[test]
+fn community_titles_are_literal_after_restore_and_silent_decisions_remain_silent() {
+    let game = ManualMatch::from_puzzle(&json!({
+        "id":"user-00000000-0000-0000-0000-000000000000","title":"@join {0}",
+        "target":{"kind":"points"},"side":"corp","clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5}
+    }))
+    .unwrap();
+    let binding = Binding {
+        key: &[7; 32],
+        id: "opening",
+        seed: "puzzle/user-00000000-0000-0000-0000-000000000000",
+        formats: ["puzzle"; 2],
+        step: 0,
+    };
+    let (_, frame) = binding
+        .save_step(&game, game.trusted_game().activity(), None)
+        .unwrap();
+    let (mut game, journal) = binding
+        .read_step::<trace7_live::manual::Activity>(&frame)
+        .unwrap();
+    let mut views = SIDES.map(|viewer| board::view(&game, viewer));
+    for (viewer, view) in SIDES.into_iter().zip(&mut views) {
+        Events::derive(&game, &journal).project(&game, viewer, Side::Corp, "opening", view);
+        assert_eq!(view["log"], json!(["Puzzle · @join {0}"]));
+        assert_eq!(
+            view["logMessages"][0]["message"]["args"]["1"],
+            json!({"key":"{0}","args":{"0":"@join {0}"}})
+        );
+        assert_eq!(view["eventCount"], 0);
+    }
+    game.begin_recording();
+    let mut events = Events::capture(&game);
+    events.offsets(&views);
+    for viewer in SIDES {
+        let mut view = board::view(&game, viewer);
+        events.project(&game, viewer, Side::Corp, "choice", &mut view);
+        assert_eq!(view["logCount"], 1);
+        assert_eq!(view["log"], json!([]));
     }
 }

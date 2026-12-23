@@ -90,13 +90,13 @@ async fn exercise(config: Config) -> Setup<()> {
         .await?;
     // The standalone installer has already applied these schemas except
     // for the old hosted asset bundle store. Recreate only that table.
-    peer.batch_execute(sql::legacyBundleSchema).await?;
-    for (i, (parts, minimum)) in sql::MIGRATIONS.iter().take(25).enumerate() {
-        let ddl = parts.concat();
+    peer.batch_execute(sql::LEGACY_BUNDLE).await?;
+    for (i, migration) in sql::MIGRATIONS.iter().take(25).enumerate() {
+        let ddl = migration.parts.concat();
         peer.execute(
             "INSERT INTO netrunner_migrations
             VALUES ($1, $2, encode(sha256(convert_to($3, 'UTF8')), 'hex'))",
-            &[&(i as i32 + 1), minimum, &ddl],
+            &[&(i as i32 + 1), &migration.minimum, &ddl],
         )
         .await?;
     }
@@ -125,7 +125,7 @@ async fn exercise(config: Config) -> Setup<()> {
 
 async fn legacy(config: Config) -> Setup<()> {
     let mut db = primary(&config, None).await?;
-    db.batch_execute(sql::originalGameSchema).await?;
+    db.batch_execute(sql::GAME).await?;
     db.batch_execute(
         r#"
         INSERT INTO matches (id,c,r,data)

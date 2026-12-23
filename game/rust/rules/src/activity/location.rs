@@ -11,6 +11,7 @@ pub enum Location {
     Installed(Option<String>),
     Hosted,
     Resolving,
+    Scored,
     Other,
 }
 
@@ -23,6 +24,7 @@ impl Location {
             Self::Installed(_) => "installed",
             Self::Hosted => "hosted",
             Self::Resolving => "resolving",
+            Self::Scored => "scored",
             Self::Other => "other",
         }
     }
@@ -56,6 +58,9 @@ impl Game {
             return Location::Hosted;
         }
         for player in [&self.corp, &self.runner] {
+            if contains(&player.scored) {
+                return Location::Scored;
+            }
             if contains(&player.hand) {
                 return Location::Hand;
             }
@@ -70,5 +75,53 @@ impl Game {
             }
         }
         Location::Other
+    }
+}
+
+impl Game {
+    /// The pre-move hand copy and new board slot may have different handles.
+    /// Resolve the host now, before install abilities can move either copy.
+    pub(crate) fn record_install(
+        &mut self,
+        card: super::Source,
+        original: super::Source,
+        from: Location,
+        swap: Option<(super::Source, bool)>,
+    ) -> Option<crate::EventRef> {
+        self.activity.as_ref()?;
+        let hand = (from == Location::Hand).then_some(original);
+        let installed = self.piece(card.uid);
+        let public = installed.is_some_and(|p| {
+            crate::visibility::Board {
+                g: self,
+                seat: card.print.card().side.other(),
+            }
+            .visible(p, crate::visibility::Zone::Installed)
+        });
+        let host = installed
+            .and_then(|p| p.host)
+            .and_then(|uid| self.piece(uid))
+            .map(super::Source::from);
+        let click_cost = self.queue.installed_clicks(card.uid);
+        let server = if card.print.card().side == Side::Corp {
+            self.servers
+                .iter()
+                .find(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == card.uid))
+                .map(|s| s.id.clone())
+        } else {
+            None
+        };
+        let receipt = self.record_occurrence(super::Occurrence::Installed {
+            public,
+            server,
+            click_cost,
+            card,
+            from,
+            hand,
+            host,
+            swap,
+        });
+        self.resolved_by(receipt);
+        receipt
     }
 }

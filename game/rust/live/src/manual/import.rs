@@ -2,18 +2,60 @@
 //! alone is insufficient. Before accepting each decision, independently
 //! check the complete rules image, private and visible piles, chance counter
 //! and the commitment to the outstanding menu. Unknown state fails closed.
-use super::ManualMatch;
+use super::{ManualMatch, Pair};
 use crate::{Checkpoint, Error, MatchHistory, Viewer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use trace7_archive::Position;
-use trace7_rules::{Action, Game, Phase, Piece, Side, view};
+use trace7_rules::{Action, Game, Phase, Piece, Side};
+use trace7_view::view;
 
 type Result<T> = std::result::Result<T, Error>;
 const SIDES: [Side; 2] = [Side::Corp, Side::Runner];
 
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err(Error::Unsupported) }
+}
+
+/// Older rooms predate both pins and scoped wire handles. Never downgrade a
+/// partially missing header, or let a later frame change the opening's scope.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RoomPool {
+    Original,
+    Pinned(u8),
+}
+
+impl RoomPool {
+    fn read(root: &Value, published: Option<u8>) -> Result<Self> {
+        let root = root.as_object().ok_or(Error::Invalid)?;
+        match (root.get("cardPoolVersion"), root.get("wire")) {
+            (None, None) if published.is_none() => Ok(Self::Original),
+            (Some(pin), Some(_)) => {
+                let version = pin
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or(Error::Invalid)?;
+                require(
+                    (1..=super::CURRENT_CARD_POOL).contains(&version)
+                        && published.is_none_or(|active| active == version),
+                )?;
+                Ok(Self::Pinned(version))
+            }
+            _ => Err(Error::Unsupported),
+        }
+    }
+
+    fn open(self, seed: &str, decks: &[u8]) -> Result<ManualMatch> {
+        let pair = Pair::parse(decks).map_err(|_| Error::Unsupported)?;
+        match self {
+            Self::Pinned(super::CURRENT_CARD_POOL) => ManualMatch::from_room(seed, pair),
+            Self::Pinned(version) => ManualMatch::from_room_at(seed, pair, version),
+            Self::Original => {
+                ManualMatch::from_room_at(seed, pair, trace7_rules::LAST_UNVERSIONED_POOL)
+            }
+        }
+        .map_err(|_| Error::Unsupported)
+    }
 }
 
 impl ManualMatch {
@@ -25,9 +67,22 @@ impl ManualMatch {
     /// two registrations in Corp, Runner order and authenticate the ordinary
     /// human room (including its match id) before calling. Return no partial
     /// branch if *any* decision is outside the supported opening sequence.
-    pub fn import(history: &MatchHistory, seed: &str, decks: &[u8], id: &str) -> Result<Vec<Self>> {
+    pub fn import(
+        history: &MatchHistory,
+        seed: &str,
+        decks: &[u8],
+        id: &str,
+        published: Option<u8>,
+    ) -> Result<Vec<Self>> {
         require(!id.is_empty() && (1..=Self::MAX_IMPORT_STEPS).contains(&history.len()))?;
-        let mut current = Self::from_decks(seed, decks).map_err(|_| Error::Unsupported)?;
+        let root = history
+            .positions()
+            .next()
+            .and_then(|p| p.engine())
+            .and_then(|image| image.get("root"))
+            .ok_or(Error::Unsupported)?;
+        let pool = RoomPool::read(&root.to_json(), published)?;
+        let mut current = pool.open(seed, decks)?;
         // The checked root below requires manual windows for both seats.
         current.set_priority([true; 2], false, false);
         #[derive(serde::Deserialize)]
@@ -77,7 +132,7 @@ impl ManualMatch {
                 proof.advance(side, chosen, before, &current.game)?;
             }
             require(chance.counter() == current.game.random_index)?;
-            proof.verify(position, &current, id)?;
+            proof.verify(position, &current, id, pool)?;
         }
         branch.push(current);
         Ok(branch)
@@ -168,7 +223,13 @@ impl Opening {
         flags
     }
 
-    fn verify(&self, position: &Position, current: &ManualMatch, scope: &str) -> Result<()> {
+    fn verify(
+        &self,
+        position: &Position,
+        current: &ManualMatch,
+        scope: &str,
+        pool: RoomPool,
+    ) -> Result<()> {
         let g = &current.game;
         require(
             g.active == Side::Corp
@@ -179,7 +240,7 @@ impl Opening {
                 && g.bad_pub == 0
                 && g.scored_points == 0
                 && !g.received_tag
-                && !g.scoring_blocked
+                && !g.scoring_blocked()
                 && g.runner_pending.is_none()
                 && g.replacement.is_none()
                 && g.revealed.is_empty()
@@ -210,11 +271,16 @@ impl Opening {
             "installs":{"lastRemote":0,"pending":[]},"delayed":[],"reversible":self.reversible,
             "goal":g.goal,"active":"corp","turn":g.turn,"serial":g.serial,"rig":[],
             "payments":{"events":[],"emptied":[]},"transcript":transcript,"firstEncounters":[],"actionIndex":0,
-            "cardPoolVersion":g.pool_version,"publicFormat":g.formats[0],"timingVersion":11,
+            "cardPoolVersion":g.pool_version,"publicFormat":g.formats[0],"timingVersion":trace7_rules::CURRENT_TIMING,
             "wire":{"version":"h1","scope":scope,"branch":0},"flags":self.flags(g),
             "servers":[{"id":"hq","root":[],"ice":[]},{"id":"rd","root":[],"ice":[]},{"id":"archives","root":[],"ice":[]}],
             "cascades":{"serial":0,"open":[],"closed":[]}
         });
+        if pool == RoomPool::Original {
+            let object = expected.as_object_mut().unwrap();
+            object.remove("cardPoolVersion");
+            object.remove("wire");
+        }
         let omni = position.trusted_omni()?;
         let boards = [
             position.project(Viewer::Corp)?,
@@ -433,4 +499,106 @@ fn resolution(g: &Game) -> Result<Value> {
         }
         _ => return Err(Error::Unsupported),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(feature = "checkpoint")]
+    /// tests/server/cardPoolRewind.test.ts:10. A restored branch must not
+    /// take its public pool from the version of the process writing it.
+    #[test]
+    fn a_cold_rewind_and_the_replacement_credit_keep_the_unpinned_rooms_pool() {
+        use crate::manual::Binding;
+        let decks: Value =
+            serde_json::from_str(include_str!("../../../../data/decks.json")).unwrap();
+        let bytes =
+            serde_json::to_vec(&[&decks["starter-corp"], &decks["starter-runner"]]).unwrap();
+        let binding = |step| Binding {
+            key: &[17; 32],
+            id: "frozen",
+            seed: "old-pool",
+            formats: ["starter"; 2],
+            step,
+        };
+        let mut game = RoomPool::read(&json!({}), None)
+            .unwrap()
+            .open("old-pool", &bytes)
+            .unwrap();
+        let mut frames = Vec::new();
+        for _ in 0..12 {
+            let side = game.trusted_game().side;
+            let options = game.menu(side);
+            let index = options
+                .iter()
+                .position(|a| matches!(a, Action::Keep | Action::Credit | Action::Continue))
+                .unwrap();
+            let credit = matches!(options[index], Action::Credit);
+            let (bytes, frame) = binding(frames.len() as u32)
+                .save_step(&game, &(), frames.last().map(|(_, frame)| frame))
+                .unwrap();
+            frames.push((bytes, frame));
+            game.apply(side, game.revision(), index).unwrap();
+            if credit {
+                break;
+            }
+        }
+        let (parent_bytes, parent) = frames.pop().unwrap();
+        let step = frames.len() as u32;
+        let (old, _) = binding(step + 1)
+            .save_step(&game, &(), Some(&parent))
+            .unwrap();
+        let original = binding(step + 1).open_step(&old, Some(&parent)).unwrap();
+        assert_eq!(original.parent(), Some(step));
+        let cold = binding(step)
+            .open_step(&parent_bytes, frames.last().map(|(_, frame)| frame))
+            .unwrap();
+        let (mut resumed, ()): (_, ()) = binding(step).resume_step(&cold).unwrap();
+        assert_eq!(resumed.trusted_game().pool_version, 1);
+        assert_eq!(resumed.trusted_game().corp.credits, 5);
+        let credit = resumed
+            .menu(Side::Corp)
+            .iter()
+            .position(|a| *a == Action::Credit)
+            .unwrap();
+        resumed
+            .apply(Side::Corp, resumed.revision(), credit)
+            .unwrap();
+        let writer = binding(step + 2);
+        let (branch, _) = writer.save_step(&resumed, &(), Some(&cold)).unwrap();
+        let fork = writer.open_step(&branch, Some(&cold)).unwrap();
+        assert_eq!(fork.parent(), Some(step));
+        let (restarted, ()): (_, ()) = writer.resume_step(&fork).unwrap();
+        assert_eq!(restarted.trusted_game().pool_version, 1);
+        assert_eq!(restarted.trusted_game().corp.credits, 6);
+    }
+
+    /// tests/server/cardPoolRewind.test.ts:10. Only the original unpinned
+    /// writer omits both the pool and public wire scope.
+    #[test]
+    fn an_unpinned_room_starts_in_the_original_pool_before_its_first_decision() {
+        let decks: Value =
+            serde_json::from_str(include_str!("../../../../data/decks.json")).unwrap();
+        let bytes =
+            serde_json::to_vec(&[&decks["starter-corp"], &decks["starter-runner"]]).unwrap();
+        let legacy = RoomPool::read(&json!({}), None).unwrap();
+        let game = legacy.open("old-pool", &bytes).unwrap();
+        let scope = game.trusted_game().pool_scope().unwrap();
+        assert_eq!(scope.version(), 1);
+        assert_eq!(scope.format(), Some("starter"));
+        assert!(!game.menu(Side::Corp).is_empty());
+
+        let pinned =
+            json!({"cardPoolVersion": 2, "wire": {"version":"h1","scope":"table","branch":0}});
+        assert_eq!(
+            RoomPool::read(&pinned, Some(2)).unwrap(),
+            RoomPool::Pinned(2)
+        );
+        assert!(RoomPool::read(&pinned, Some(1)).is_err());
+        assert!(RoomPool::read(&json!({}), Some(2)).is_err());
+        assert!(RoomPool::read(&json!({"wire":{}}), None).is_err());
+        assert!(RoomPool::read(&json!({"cardPoolVersion":2}), None).is_err());
+        assert!(RoomPool::read(&json!({"wire":{}, "cardPoolVersion":0}), None).is_err());
+    }
 }

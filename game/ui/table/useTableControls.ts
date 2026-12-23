@@ -1,4 +1,5 @@
 import { runIce } from '../../decisionLabels.ts'
+import { encounterRows } from '../../liveMove.ts'
 import { pending as pendingRequest } from '../disabled.ts'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
@@ -78,8 +79,8 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   // A reconnect can replace the legal choices at this revision. A partial
   // pick or bid belongs to the offer whose buttons the player used.
   const decisionId = useMemo(() => JSON.stringify([
-    b.id, b.branch, b.revision, view.actions.map(a => a.key),
-  ]), [b.id, b.branch, b.revision, view.actions])
+    b.id, b.branch, b.revision, view.actions.map(a => a.key), encounterRows(view),
+  ]), [b.id, b.branch, b.revision, view])
   const learning = b.runId === 'lessons'
   const [tutorial, setTutorial] = useStored(learning ? 'coaching' : 'campaign-tips', learning)
   const instruction = command && snap.instruction
@@ -217,7 +218,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const breakActions = useMemo(() => canPickGrip
     ? exceptionQuotes(v, actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a))
     : actions, [actions, canPickGrip, v])
-  const breaks = useBreakSelection(instruction && !instruction.practice ? undefined : breakActions, chosen)
+  const breaks = useBreakSelection(decisionId, instruction && !instruction.practice ? undefined : breakActions, chosen)
   const [grip, setGrip] = useState<{ decision: string; source: Action; subs: number[] }>()
   const startGrip = (source: Action, subs: number[]) => {
     if (canPickGrip && !busy && !waiting && !snap.rewind)

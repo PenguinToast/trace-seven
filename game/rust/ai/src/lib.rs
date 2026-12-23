@@ -1,0 +1,449 @@
+//! The opponent receives only an acting seat's projection. All tactical
+//! estimates derive from this menu, public board facts and visible prints.
+//! A missing id never gets resolved against a deck, a private slot or a log.
+mod choices;
+mod intent;
+mod knowledge;
+mod psi;
+mod runs;
+#[cfg(test)]
+mod tests;
+mod variation;
+mod visits;
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Only registered quantities, never draw order, hidden slots, or RNG state.
+pub type List = BTreeMap<PrintId, u16>;
+
+/// Private to one AI seat on the active branch. A caller commits a candidate
+/// only together with the move that produced it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Memory {
+    runs: runs::Runs,
+    knowledge: knowledge::Knowledge,
+    intent: intent::Intent,
+    visits: visits::Visits,
+    psi: psi::History,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Context<'a> {
+    pub level: u8,
+    pub practice: bool,
+    pub own: Option<&'a List>,
+    pub opponent: Option<&'a List>,
+    /// A single sample derived outside the policy. No access to the seed.
+    pub roll: Option<f64>,
+}
+
+#[derive(Debug)]
+pub struct Decision {
+    pub index: usize,
+    pub memory: Memory,
+}
+
+mod corp;
+mod encounter;
+mod optional;
+mod runner;
+mod tactics;
+mod tolls;
+
+use trace7_rules::cards::{
+    Class, Definition, Effect, Modifier,
+    ai::{Hint, Payout},
+    definition,
+};
+use trace7_rules::observation::{Card as Seen, Observation, Offer, Player, Row, Server};
+use trace7_rules::{Card, Kind, PrintId};
+
+const APPRENTICE: u8 = 0;
+const ARCHITECT: u8 = 2;
+
+trait Visible {
+    fn print(&self) -> Option<PrintId>;
+    fn damage_play(&self) -> bool {
+        false
+    }
+}
+impl Visible for Offer {
+    fn print(&self) -> Option<PrintId> {
+        self.id
+    }
+    fn damage_play(&self) -> bool {
+        self.kind == "play" && !self.play_warning
+    }
+}
+impl Visible for Seen {
+    fn print(&self) -> Option<PrintId> {
+        self.id.or(self.seen_id)
+    }
+}
+impl<T: Visible> Visible for &T {
+    fn print(&self) -> Option<PrintId> {
+        T::print(*self)
+    }
+    fn damage_play(&self) -> bool {
+        T::damage_play(*self)
+    }
+}
+
+fn printed(piece: &impl Visible) -> Option<&'static Card> {
+    piece.print().map(PrintId::card)
+}
+fn rules(piece: &impl Visible) -> Option<&'static Definition> {
+    piece.print().and_then(definition)
+}
+fn agenda(piece: &impl Visible) -> bool {
+    printed(piece).is_some_and(|p| p.kind == Kind::Agenda)
+}
+fn cost(action: &Offer) -> i64 {
+    action.credit_cost
+}
+fn income(d: &Definition) -> bool {
+    d.ai.iter().any(|h| {
+        matches!(
+            h,
+            Hint::DeferredIncome
+                | Hint::EconomyAction { .. }
+                | Hint::FlexibleIncome
+                | Hint::Refill { credits: 1.., .. }
+        )
+    })
+}
+fn near_win(player: &Player, points: i64) -> bool {
+    player.points + points >= player.goal
+}
+
+struct Seat<'a> {
+    view: &'a Observation,
+    memory: &'a Memory,
+    own: Option<&'a List>,
+    opponent: Option<&'a List>,
+    practice: bool,
+    roll: Option<f64>,
+    hand: &'a [Seen],
+    credits: i64,
+    clicks: i64,
+    level: u8,
+    /// A new remote has no installed defenses yet.
+    new_server: Server,
+}
+impl Seat<'_> {
+    fn corp(&self) -> bool {
+        self.view.side.is_corp()
+    }
+    fn server(&self, name: &str) -> &Server {
+        self.view
+            .servers
+            .iter()
+            .find(|s| s.id == name)
+            .unwrap_or(&self.new_server)
+    }
+    fn rig(&self) -> impl Iterator<Item = &Seen> {
+        self.view
+            .rig
+            .iter()
+            .chain(self.view.servers.iter().flat_map(|s| &s.ice))
+            .flat_map(|p| std::iter::once(p).chain(&p.hosted))
+            .filter(|p| printed(p).is_some_and(|c| !c.side.is_corp()))
+    }
+    fn installed(&self, id: &str) -> bool {
+        self.rig()
+            .any(|p| p.id.is_some_and(|print| print.name() == id))
+    }
+
+    fn profitable_ability(&self, action: &Offer) -> bool {
+        let Some(d) = rules(action) else { return false };
+        let Some(uid) = action.card.as_deref() else {
+            return false;
+        };
+        let balance = || {
+            self.rig()
+                .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                .find(|p| p.uid == uid)
+                .map_or(0, |p| p.counters.credit)
+        };
+        d.ai.iter().any(|hint| {
+            let Hint::EconomyAction { mode, payout } = *hint else {
+                return false;
+            };
+            if mode != action.ability_mode {
+                return false;
+            }
+            match payout {
+                Payout::FromCounters(limit) => balance().min(i64::from(limit)) > 1,
+                Payout::TakeAllPlus(extra) => balance() + i64::from(extra) > 1,
+                Payout::Fixed(n) => n > 1 && self.credits < 5,
+            }
+        })
+    }
+
+    fn redraw(&self) -> bool {
+        if self.level == APPRENTICE || self.hand.is_empty() {
+            return false;
+        }
+        if self.corp() {
+            let protected = self.view.servers.iter().any(|s| !s.ice.is_empty());
+            return self.hand.iter().filter(agenda).count() >= 3
+                || !protected
+                    && !self
+                        .hand
+                        .iter()
+                        .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice));
+        }
+        !self.hand.iter().filter_map(rules).any(|d| {
+            income(d)
+                || d.ai.iter().any(|h| {
+                    matches!(
+                        h,
+                        Hint::RunIncome { .. } | Hint::ExtraDraw | Hint::Refill { draw: 3.., .. }
+                    )
+                })
+        })
+    }
+
+    fn play(&self, action: &Offer) -> i64 {
+        if action.secondary || action.play_warning {
+            return 0;
+        }
+        let Some(face) = printed(action) else {
+            return 0;
+        };
+        let Some(d) = rules(action) else {
+            return 0;
+        };
+        let price = cost(action);
+        // The menu already accounts for restricted funds. Never assume
+        // that the credits used to install a card can also pay for a run.
+        let corp = face.side.is_corp();
+        let deck = if corp {
+            self.view.corp.deck
+        } else {
+            self.view.runner.deck
+        };
+        let mut draw = 0;
+        let mut gain = 0;
+        let mut lose_click = false;
+        for effect in d.play {
+            match effect {
+                Effect::Gain(n) => gain += i64::from(*n),
+                Effect::Draw(n) => draw += i64::from(*n),
+                Effect::GainAndDraw { credits, cards } => {
+                    draw += i64::from(*cards);
+                    gain += i64::from(*credits);
+                }
+                Effect::DamageCost(_, n) | Effect::CyberneticDamage(_, n)
+                    if !corp && usize::from(*n) >= self.hand.len() =>
+                {
+                    return 0;
+                }
+                Effect::LoseClick => lose_click = true,
+                _ => (),
+            }
+        }
+        for &hint in d.ai {
+            if let Hint::Refill {
+                credits,
+                draw: n,
+                lose_click: loses,
+            } = hint
+            {
+                gain = gain.max(i64::from(credits));
+                draw = draw.max(i64::from(n));
+                lose_click |= loses;
+            }
+        }
+        if draw > 0 && deck < draw + i64::from(corp) {
+            return 0;
+        }
+        if !corp && let Some(score) = self.event_priority(d) {
+            return score;
+        }
+        let profit = gain - price;
+        if profit > 1 && (!lose_click || self.clicks == 1 || self.credits < 3) {
+            return 114 + profit.min(10);
+        }
+        if draw >= 2 && self.hand.len() <= 3 && (!corp || deck > 7) {
+            return 99;
+        }
+        if corp {
+            self.corp_play(action, face, d)
+        } else {
+            self.runner_play(action, face, d)
+        }
+    }
+
+    fn rank(&self, action: &Offer) -> i64 {
+        // Prefer the actual timing decision over an early answer, which
+        // can change if the other seat activates a paid ability first.
+        if action.early_answer {
+            return -1;
+        }
+        if let Some(value) = self.breaker_pick(action).or_else(|| self.choice(action)) {
+            return value;
+        }
+        match action.kind {
+            "keep" if self.redraw() => 0,
+            "keep" => 100,
+            "mulligan" => 50,
+            "score" if self.lethal_score(action) => 425,
+            "score" => 400,
+            "advance" if agenda(action) => self.advance(action),
+            "rez" => self.rez(action),
+            "dynamic-ability" if action.auto_break => self.full_break(action),
+            "ability" if action.break_count > 0 => self.partial_break(action),
+            "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
+            "ability" if self.view.phase == "action" && self.profitable_ability(action) => 103,
+            "continue"
+            | "pass"
+            | "start-turn"
+            | "end-phase-12"
+            | "unbroken-subroutines"
+            | "start-next-phase" => 60,
+            "end-turn" => 40,
+            "credit" | "draw" if !self.corp() => self.basic_priority(action.kind == "draw"),
+            "credit" if self.credits < 3 => 101,
+            "credit" if self.credits < 5 => 73,
+            "credit" => 49,
+            "draw" if self.corp() && self.hand.len() < 4 && self.view.corp.deck > 6 => 67,
+            "play" => self.play(action),
+            "run" => self.offered_route(action, action.server.as_deref().unwrap_or_default()),
+            "jack-out" => self.jack_out(),
+            "remove-tag" => self.tag_priority(),
+            "trash-resource" if self.level > APPRENTICE => 104,
+            "purge" if !action.empty_purge => self.purge(),
+            "undo" | "concede" | "hold" => -1000,
+            // Unknown/free actions may leave the same paid window open.
+            _ => 0,
+        }
+    }
+}
+
+impl<'a> Seat<'a> {
+    fn new(view: &'a Observation, memory: &'a Memory, ctx: Context<'a>) -> Self {
+        let actor = if view.side.is_corp() {
+            &view.corp
+        } else {
+            &view.runner
+        };
+        let practice = ctx.practice && !view.heist && !view.mission;
+        Self {
+            view,
+            memory,
+            practice,
+            own: ctx.own,
+            opponent: ctx.opponent.filter(|_| practice && ctx.level == ARCHITECT),
+            roll: ctx
+                .roll
+                .filter(|roll| practice && (0.0..1.0).contains(roll)),
+            hand: &view.hand,
+            credits: actor.credits,
+            clicks: actor.clicks,
+            level: ctx.level,
+            new_server: Server::default(),
+        }
+    }
+
+    fn preferred(&self) -> Option<usize> {
+        if self.practice
+            && self.view.psi.is_some()
+            && let Some(i) = self.psi_bid()
+        {
+            return Some(i);
+        }
+        if let Some(i) = self.memory.intent.follow(self.view, self.level) {
+            return Some(i);
+        }
+        if self.corp()
+            && let Some(i) = self.corp_plan()
+        {
+            return Some(i);
+        }
+        if !self.corp()
+            && let Some(i) = self.runner_plan()
+        {
+            return Some(i);
+        }
+        let ranks: Vec<_> = self.view.offers.iter().map(|a| self.rank(a)).collect();
+        // Match the first legal action on ties before applying variation.
+        let preferred = (0..ranks.len()).rev().max_by_key(|i| ranks[*i])?;
+        Some(if self.roll.is_some() {
+            self.vary(preferred, &ranks)
+        } else {
+            preferred
+        })
+    }
+}
+
+pub fn decide(view: &Observation, saved: &Memory, ctx: Context<'_>) -> Result<Decision, String> {
+    observe_choice(view, saved, ctx, None)
+}
+
+/// Advance one seat's observations and intent after a recorded legal
+/// action. Replay uses the chosen offer even if this policy would have
+/// selected another, including when avoiding an optional loop.
+pub fn memory_after(
+    view: &Observation,
+    saved: &Memory,
+    ctx: Context<'_>,
+    index: usize,
+) -> Result<Memory, String> {
+    observe_choice(view, saved, ctx, Some(index)).map(|d| d.memory)
+}
+
+fn observe_choice(
+    view: &Observation,
+    saved: &Memory,
+    ctx: Context<'_>,
+    replay: Option<usize>,
+) -> Result<Decision, String> {
+    let level = ctx.level;
+    let mut memory = saved.clone();
+    let practice = ctx.practice && !view.heist && !view.mission;
+    let listed = practice && level == ARCHITECT && ctx.opponent.is_some();
+    memory.runs.observe(view, level);
+    memory.knowledge.observe(view, level, listed);
+    if listed {
+        memory.psi.observe(view, level);
+    }
+    memory.intent.observe(view, level);
+    let preferred = match replay {
+        Some(i) => i,
+        None => Seat::new(view, &memory, ctx)
+            .preferred()
+            .ok_or("Missing acting menu")?,
+    };
+    let guarded = if practice {
+        memory.visits.avoid(view, level, preferred)
+    } else {
+        preferred
+    };
+    let index = replay.unwrap_or(guarded);
+    let selected = view.offers.get(index).ok_or("Invalid selected offer")?;
+    let mut intent = std::mem::take(&mut memory.intent);
+    intent.remember_for(&Seat::new(view, &memory, ctx), selected);
+    memory.intent = intent;
+    memory.knowledge.remember(view, level, selected);
+    memory.runs.remember(view, level, selected);
+    if listed {
+        memory.psi.remember(view, level, selected);
+    }
+    Ok(Decision { index, memory })
+}
+
+/// A single non-practice choice, including a scripted solution fallback.
+pub fn choose(board: &Observation, level: u8) -> Result<usize, String> {
+    decide(
+        board,
+        &Memory::default(),
+        Context {
+            level,
+            ..Default::default()
+        },
+    )
+    .map(|d| d.index)
+}

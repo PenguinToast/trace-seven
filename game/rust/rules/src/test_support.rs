@@ -1,5 +1,8 @@
 use crate::{Deck, Game, Kind, Phase, Side::Runner, Uid, id};
 
+mod board;
+mod rig;
+
 const SEED: &str = "production-rules";
 pub(crate) fn table() -> Game {
     let deck = |identity, print| Deck {
@@ -28,7 +31,7 @@ pub(crate) fn table() -> Game {
 
 pub(crate) fn restore(g: &Game) -> Game {
     let mut next: Game = serde_json::from_slice(&serde_json::to_vec(g).unwrap()).unwrap();
-    next.bind(SEED, ["starter"; 2]).unwrap();
+    next.bind(SEED, [&g.formats[0], &g.formats[1]]).unwrap();
     assert_eq!(next.actions(), g.actions());
     next
 }

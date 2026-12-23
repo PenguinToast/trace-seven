@@ -1,0 +1,184 @@
+use crate::{
+    Action,
+    Side::{Corp, Runner},
+    id,
+    test_support::{install, restore, table},
+};
+
+#[test]
+fn a_paid_steal_exposes_its_grip_cost_only_at_the_runners_access() {
+    use crate::run::Choice;
+    let mut g = table();
+    let print = id("obokata_protocol").unwrap();
+    let identity = id("jinteki_personal_evolution").unwrap();
+    g.corp.identity.id = identity;
+    g.corp.deck[0].id = print;
+    g.runner.hand.truncate(4);
+    g.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..32 {
+        if g.actions().contains(&Action::Encounter(Choice::Steal)) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    let g = restore(&g);
+    let menu = g.actions();
+    assert!(g.observe(Corp, &menu).is_err());
+    let actor = g.observe(Runner, &menu).unwrap();
+    assert_eq!(actor.focus.as_ref().unwrap().uid, "access");
+    assert_eq!(actor.corp.active_identity, Some(identity));
+    let steal = actor
+        .offers
+        .iter()
+        .find(|o| o.access == Some("steal"))
+        .unwrap();
+    assert_eq!(steal.id, Some(print));
+    let quote = steal.steal.unwrap();
+    assert_eq!(quote.cards, 4);
+    assert_eq!(quote.points, 3);
+    assert!(
+        actor
+            .offers
+            .iter()
+            .any(|o| o.access == Some("leave") && o.steal.is_none())
+    );
+}
+
+#[test]
+fn only_accesses_of_a_visible_slot_share_its_handle_with_the_board() {
+    use crate::run::Choice;
+    for rooted in [false, true] {
+        let mut g = table();
+        let root = rooted.then(|| install(&mut g, "regolith_mining_license"));
+        if let Some(root) = root {
+            g.piece_mut(root).unwrap().rezzed = false;
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        for _ in 0..32 {
+            let menu = g.actions();
+            if menu.contains(&Action::Encounter(Choice::Leave)) {
+                break;
+            }
+            if let Some(uid) = root
+                && menu.contains(&Action::Encounter(Choice::Root(uid)))
+            {
+                g.apply(Action::Encounter(Choice::Root(uid))).unwrap();
+            } else {
+                g.apply(Action::Continue).unwrap();
+            }
+        }
+        let menu = g.actions();
+        let observation = g.observe(Runner, &menu).unwrap();
+        let board = crate::view::view(&g, Runner, &menu);
+        let focus = observation.focus.unwrap();
+        assert_eq!(board["focus"]["uid"], focus.uid);
+        if rooted {
+            let slot = &observation
+                .servers
+                .iter()
+                .find(|s| s.id == "hq")
+                .unwrap()
+                .root[0];
+            assert_eq!(slot.uid, focus.uid);
+            assert!(slot.id.is_none());
+        } else {
+            assert!(
+                observation
+                    .corp
+                    .visible_hand
+                    .iter()
+                    .any(|p| p.uid == focus.uid)
+            );
+        }
+        assert!(g.observe(Corp, &menu).is_err());
+    }
+}
+
+#[test]
+fn optional_mark_quotes_only_the_announced_server_after_restore() {
+    let mut g = table();
+    let print = id("carpe_diem").unwrap();
+    g.runner.hand[0].id = print;
+    let uid = g.runner.hand[0].uid;
+    let play = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Play {uid:p,..} if *p == uid))
+        .unwrap();
+    g.apply(play).unwrap();
+    let g = restore(&g);
+    let mark = g.runner_state.mark.as_deref().unwrap();
+    let board = g.observe(Runner, &g.actions()).unwrap();
+    assert_eq!(board.focus.as_ref().unwrap().id, Some(print));
+    assert_eq!(board.offers.len(), 2);
+    let run = board
+        .offers
+        .iter()
+        .find(|o| o.answer == Some(true))
+        .unwrap();
+    assert_eq!(run.pick_purpose, Some("run"));
+    assert_eq!(run.run_targets, [mark]);
+    assert!(
+        board
+            .offers
+            .iter()
+            .any(|o| o.answer == Some(false) && o.run_targets.is_empty())
+    );
+}
+
+#[test]
+fn an_acting_observation_preserves_facedown_knowledge_without_guessing_hidden_ice() {
+    let mut g = table();
+    let ice = install(&mut g, "palisade");
+    let known = install(&mut g, "offworld_office");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let office = g.piece_mut(known).unwrap();
+    office.rezzed = false;
+    office.runner_seen = true;
+    let held = install(&mut g, "cleaver");
+    let cards = g.actions();
+    assert!(g.observe(Corp, &cards).is_err());
+    let before = g.observe(Runner, &cards).unwrap();
+    let hq = before.servers.iter().find(|s| s.id == "hq").unwrap();
+    assert_eq!(before.corp.hand_size, g.corp.hand.len());
+    assert_eq!(before.hand.len(), g.runner.hand.len());
+    assert_eq!(before.rig[0].uid, g.uid(held));
+    assert!(
+        before
+            .hand
+            .iter()
+            .all(|c| c.id.unwrap().card().side == Runner)
+    );
+    assert!(hq.ice[0].id.is_none() && hq.ice[0].seen_id.is_none());
+    assert!(hq.ice[0].strength.is_none() && hq.ice[0].subs.is_empty());
+    assert!(hq.root[0].id.is_none());
+    assert_eq!(hq.root[0].seen_id, Some(id("offworld_office").unwrap()));
+    // Change only hidden information, including card type.
+    g.piece_mut(ice).unwrap().id = id("enigma").unwrap();
+    g.corp.hand[0].id = id("offworld_office").unwrap();
+    let g = restore(&g);
+    let after = g.observe(Runner, &g.actions()).unwrap();
+    let hq = after.servers.iter().find(|s| s.id == "hq").unwrap();
+    assert!(hq.ice[0].id.is_none() && hq.ice[0].subs.is_empty());
+    assert_eq!(before.offers.len(), after.offers.len());
+    for (a, b) in before.offers.iter().zip(&after.offers) {
+        assert_eq!((a.kind, a.id, a.credit_cost), (b.kind, b.id, b.credit_cost));
+    }
+}
+
+#[test]
+fn actor_learns_subroutine_consequences_only_when_the_ice_is_visible() {
+    let mut g = table();
+    let uid = install(&mut g, "palisade");
+    let before = g.observe(Runner, &g.actions()).unwrap();
+    let ice = &before.servers.iter().find(|s| s.id == "hq").unwrap().ice[0];
+    assert_eq!(ice.uid, g.uid(uid));
+    assert_eq!(ice.subs[0].effect.end, Some("run"));
+    let card = g.piece_mut(uid).unwrap();
+    card.rezzed = false;
+    card.runner_seen = true;
+    let after = g.observe(Runner, &g.actions()).unwrap();
+    let ice = &after.servers.iter().find(|s| s.id == "hq").unwrap().ice[0];
+    assert_eq!(ice.seen_id, Some(id("palisade").unwrap()));
+    assert!(ice.id.is_none() && ice.strength.is_none() && ice.subs.is_empty());
+}

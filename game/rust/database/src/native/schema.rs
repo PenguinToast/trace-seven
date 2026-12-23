@@ -8,10 +8,7 @@ use tokio_postgres::{Client, GenericClient, SimpleQueryMessage, Transaction};
 mod managed;
 pub(super) use managed::initialize_owner;
 
-#[allow(non_upper_case_globals)]
-mod sql {
-    include!(concat!(env!("OUT_DIR"), "/schema.rs"));
-}
+mod sql;
 
 const PERMISSIONS: &str =
     "Run trace7-init as the schema owner to install the native tables and runtime grants.";
@@ -197,62 +194,62 @@ async fn inspect(db: &impl GenericClient, requires_key: bool) -> Setup<bool> {
 }
 
 async fn install(db: &Transaction<'_>) -> Setup<()> {
-    db.batch_execute(sql::originalGameSchema).await?;
+    db.batch_execute(sql::GAME).await?;
     if !exists(db, "receipts_recent").await? {
-        db.batch_execute(sql::storageUpgradeSchema).await?;
+        db.batch_execute(sql::STORAGE_UPGRADE).await?;
     }
     if !column(db, "steps", "reported").await? {
-        db.batch_execute(sql::reportPathSchema).await?;
+        db.batch_execute(sql::REPORT_PATH).await?;
     }
     if !exists(db, "puzzle_catalog").await? {
-        db.batch_execute(sql::puzzleCatalogSchema).await?;
+        db.batch_execute(sql::PUZZLE_CATALOG).await?;
         seed_puzzles(db).await?;
     }
     if !exists(db, "player_rewards").await? {
-        db.batch_execute(sql::playerRewardsSchema).await?;
+        db.batch_execute(sql::PLAYER_REWARDS).await?;
         super::rewards::seed(db).await?;
     }
-    db.batch_execute(sql::accountSchema).await?;
+    db.batch_execute(sql::ACCOUNT).await?;
     if !exists(db, "game_releases").await? {
-        db.batch_execute(sql::releaseSchema).await?;
+        db.batch_execute(sql::RELEASE).await?;
     }
     if !column(db, "game_releases", "notes_id").await? {
-        db.batch_execute(sql::releaseHistorySchema).await?;
+        db.batch_execute(sql::RELEASE_HISTORY).await?;
     }
     if !exists(db, "game_release_changes").await? {
-        db.batch_execute(sql::releaseChangesSchema).await?;
+        db.batch_execute(sql::RELEASE_CHANGES).await?;
     }
     for (name, ddl) in [
-        ("bug_reports", sql::bugReportSchema),
-        ("bug_report_mail", sql::bugReportMailSchema),
-        ("lobby_messages", sql::lobbyChatSchema),
-        ("choice_signing", sql::standaloneSigningSchema),
-        ("puzzle_drafts", sql::puzzleAuthorSchema),
-        ("puzzle_comments", sql::puzzleSocialSchema),
-        ("puzzle_stats", sql::puzzleStatsSchema),
-        ("player_cards", sql::playerCardSchema),
-        ("game_start_guards", sql::startGuardSchema),
-        ("account_attempts", sql::authClusterSchema),
-        ("email_verifications", sql::emailSchema),
-        ("join_push_deliveries", sql::joinPushSchema),
+        ("bug_reports", sql::BUG_REPORT),
+        ("bug_report_mail", sql::BUG_REPORT_MAIL),
+        ("lobby_messages", sql::LOBBY_CHAT),
+        ("choice_signing", sql::STANDALONE_SIGNING),
+        ("puzzle_drafts", sql::PUZZLE_AUTHOR),
+        ("puzzle_comments", sql::PUZZLE_SOCIAL),
+        ("puzzle_stats", sql::PUZZLE_STATS),
+        ("player_cards", sql::PLAYER_CARD),
+        ("game_start_guards", sql::START_GUARD),
+        ("account_attempts", sql::AUTH_CLUSTER),
+        ("email_verifications", sql::EMAIL),
+        ("join_push_deliveries", sql::JOIN_PUSH),
     ] {
         if !exists(db, name).await? {
             db.batch_execute(ddl).await?;
         }
     }
     for (table, field, ddl) in [
-        ("account_attempts", "pool", sql::attemptSchema),
-        ("accounts", "auto_share_replay", sql::replaySharingSchema),
-        ("accounts", "timing_defaults", sql::timingDefaultsSchema),
-        ("accounts", "room_defaults", sql::roomDefaultsSchema),
-        ("sessions", "signed_in_at", sql::sessionSignInSchema),
+        ("account_attempts", "pool", sql::ATTEMPT),
+        ("accounts", "auto_share_replay", sql::REPLAY_SHARING),
+        ("accounts", "timing_defaults", sql::TIMING_DEFAULTS),
+        ("accounts", "room_defaults", sql::ROOM_DEFAULTS),
+        ("sessions", "signed_in_at", sql::SESSION_SIGN_IN),
     ] {
         if !column(db, table, field).await? {
             db.batch_execute(ddl).await?;
         }
     }
     if !exists(db, "admin_accounts").await? || !exists(db, "admin_reports").await? {
-        db.batch_execute(sql::adminSchema).await?;
+        db.batch_execute(sql::ADMIN).await?;
     }
     Ok(())
 }
@@ -327,12 +324,12 @@ async fn upgrade_summaries(db: &Client, quoted_role: Option<&str>) -> Setup<()> 
                 let statement = format!(
                     "{} GRANT EXECUTE ON FUNCTION
                     match_summary_for(text,text,text,text), record_match_summary() TO {role}; {}",
-                    sql::matchSummaryFunctions,
-                    sql::installMatchSummary
+                    sql::MATCH_SUMMARY_FUNCTIONS,
+                    sql::INSTALL_MATCH_SUMMARY
                 );
                 step(db, &statement).await?;
             } else {
-                step(db, sql::matchSummarySchema).await?;
+                step(db, sql::MATCH_SUMMARY).await?;
             }
         }
         _ => {}

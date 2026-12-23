@@ -7,8 +7,8 @@ const INVALID_PUZZLE: &str = "Invalid puzzle";
 const MISSING: &str = "This puzzle is no longer available.";
 const INCOMPLETE: &str = "Complete the puzzle and record a winning solution before sharing.";
 const CHANGED: &str = "This draft changed. Reopen it before saving.";
-pub(super) const TIMING: u64 = 11;
-pub(super) const POOL: u64 = 10;
+pub(super) const TIMING: u64 = trace7_live::manual::CURRENT_TIMING as u64;
+pub(super) const POOL: u64 = trace7_live::manual::CURRENT_CARD_POOL as u64;
 
 fn recording(p: &Value) -> bool {
     lines(p).any(|line| {
@@ -90,7 +90,11 @@ pub(super) fn author_input(request: &Value) -> Result<Value, String> {
         puzzle["moves"] = json!([]);
     }
     check_format(&puzzle)?;
-    migrate(&mut puzzle);
+    // Starting a single empty line updates its timing only. Unlike loading a
+    // saved draft, an editor replay must not invent a missing pool pin.
+    if !recording(&puzzle) && lines(&puzzle).nth(1).is_none() {
+        puzzle["solutionVersion"] = json!(TIMING);
+    }
     Ok(puzzle)
 }
 

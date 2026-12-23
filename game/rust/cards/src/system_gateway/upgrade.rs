@@ -11,6 +11,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "anoetic_void",
         &Definition {
+            ai: &[Hint::TrashPriority],
             triggers: &[on(
                 Event::ApproachServer,
                 Effect::EndForCreditsAndTrash {
@@ -37,6 +38,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "manegarm_skunkworks",
         &Definition {
+            ai: &[Hint::TrashPriority],
             timing: crate::eligibility::Timing {
                 click_threat: Some(0),
                 ..crate::eligibility::Timing::DEFAULT

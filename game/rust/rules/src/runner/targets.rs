@@ -7,7 +7,7 @@ use super::{
 use crate::{Kind, Piece, Side, pay, run};
 use trace7_cards::selection::{BoardAction as Mode, BoardCard, BoardTarget};
 
-pub(crate) fn rule(g: &Game, source: Uid) -> Option<&'static BoardTarget> {
+pub fn rule(g: &Game, source: Uid) -> Option<&'static BoardTarget> {
     definition(g.piece(source)?.id)?.board_target
 }
 

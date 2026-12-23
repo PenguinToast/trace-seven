@@ -1,7 +1,46 @@
 use crate::behavior::{Decision, when};
 use crate::shared::prelude::*;
 
+fn tag_for_access(g: &crate::behavior::Context) -> Decision {
+    use crate::behavior::{Branch, Choice, Label, Prompt};
+    let purpose = if g.access_at_limit {
+        "accessLimit"
+    } else {
+        "optional"
+    };
+    Decision::Choose(Choice {
+        side: Side::Runner,
+        prompt: Prompt::Message(Key("Take 1 tag for an additional access?")),
+        yes: Branch::new(Label::Purpose(purpose), |g| {
+            g.queue(&[Effect::Tag(1), Effect::Runner(RunnerEffect::ExtraAccess(1))])
+        }),
+        no: Branch::new(Label::Purpose(purpose), |_| Ok(())),
+    })
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "rotary",
+        &Definition {
+            ai: &[crate::ai::Hint::Optional(crate::ai::Optional::TagForAccess)],
+            modifiers: &[Modifier::Memory(1)],
+            triggers: &[
+                when(Event::HqBreach, tag_for_access),
+                when(Event::RdBreach, tag_for_access),
+            ],
+            abilities: &[
+                action(Cost::ClickAndPay(2), &[Effect::TrashSelf], |_| Offer {
+                    cost: Some(Number("{0}₡", 2)),
+                    cue: Some("trash"),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Trash this card"))
+                })
+                .requires(Requirement::Tagged)
+                .usable_by(crate::ability::Activator::Corp),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "methuselah",
         &Definition {

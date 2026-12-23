@@ -21,14 +21,26 @@ fn runner_start_quotes_physical_copies_and_reviews_only_the_changed_payout() {
     begin(&mut g);
     let board = view(&g, Runner, &g.actions());
     let actions = &board["actions"];
-    assert_eq!(actions[0]["label"], "Daily Casts · #1");
-    assert_eq!(actions[1]["triggerText"], "Place 1 virus counter here.");
-    assert_eq!(actions[2]["label"], "Daily Casts · #2");
+    let copy = |n: u8| {
+        json!({"key":"@join","args":{"separator":" · ",
+            "0":{"key":"@card","args":{"0":"Daily Casts"}},"1":{"key":"#{0}","args":{"0":n}}
+        }})
+    };
+    assert_eq!(actions[0]["labelMessage"], copy(1));
+    assert_eq!(
+        actions[1]["triggerMessage"]["key"],
+        "Place 1 virus counter here."
+    );
+    assert_eq!(actions[2]["labelMessage"], copy(2));
     assert_eq!(actions[2]["trigger"], "turnStart");
     assert_eq!(actions[2]["triggerIncome"], 2);
-    assert_eq!(actions[3]["triggerText"], "+2₡ · Trash this card");
+    assert_eq!(
+        actions[3]["triggerMessage"],
+        json!({"key":"@join","args":{"separator":" · ",
+            "0":{"key":"{0}₡","args":{"0":"+2"}},"1":{"key":"Trash this card"}
+        }})
+    );
     assert!(actions[3].get("triggerIncome").is_none());
-    assert_eq!(actions[3]["triggerMessage"]["key"], "@join");
     assert_eq!(
         view(&g, Corp, &g.actions())["reaction"],
         json!({"ordering":true})
@@ -37,8 +49,8 @@ fn runner_start_quotes_physical_copies_and_reviews_only_the_changed_payout() {
     assert_eq!(g.piece(first).unwrap().credits, 8);
     assert_eq!(g.piece(second).unwrap().credits, 2);
     assert_eq!(
-        view(&g, Runner, &g.actions())["actions"][2]["label"],
-        "Daily Casts · #3"
+        view(&g, Runner, &g.actions())["actions"][2]["labelMessage"],
+        copy(3)
     );
 
     g = restore(&g);
@@ -72,10 +84,66 @@ fn charge_without_a_target_is_a_manual_choice_only() {
             let board = view(&g, Runner, &g.actions());
             let charge = &board["actions"][0];
             assert_eq!(charge["trigger"], "runStart");
-            assert_eq!(charge["triggerText"], "Can’t use this ability right now.");
+            assert_eq!(
+                charge["triggerMessage"]["key"],
+                "Can’t use this ability right now."
+            );
             g.apply(Action::Runner(Choice::Order(uid))).unwrap();
         }
         assert_eq!(g.phase, Phase::Run);
         assert_eq!(g.piece(uid).unwrap().credits, 1);
+    }
+}
+
+#[test]
+fn a_runner_can_choose_interest_before_the_deposit_and_restore_both_prompts() {
+    for first in [false, true] {
+        let mut g = table();
+        let source = install(&mut g, "algo_trading");
+        g.piece_mut(source).unwrap().credits = 3;
+        begin(&mut g);
+        let menu = g.actions();
+        let v = view(&g, Runner, &menu);
+        assert_eq!(v["actions"][0]["trigger"], "fundDeposit");
+        assert_eq!(v["actions"][1]["trigger"], "fundInterest");
+        let mut g = restore(&g);
+        g.apply(menu[usize::from(first)].clone()).unwrap();
+        let mut g = restore(&g);
+        let pool = g.runner.credits;
+        g.apply(Action::Deposit(3)).unwrap();
+        assert_eq!(g.runner.credits, pool - 3);
+        assert_eq!(g.piece(source).unwrap().credits, if first { 6 } else { 8 });
+    }
+}
+
+#[test]
+fn smart_install_resolves_fixed_power_before_the_optional_reward() {
+    for manual in [true, false] {
+        let mut g = table();
+        g.manual_windows = [manual; 2];
+        play(&mut g, "in_the_groove");
+        for _ in 0..2 {
+            if g.phase == crate::Phase::Response {
+                g.apply(Action::Continue).unwrap();
+            }
+        }
+        let uid = play(&mut g, "poison_vial");
+        let menu = view(&g, Runner, &g.actions());
+        if manual {
+            assert_eq!(menu["actions"][0]["pickPurpose"], "order");
+            assert_eq!(g.piece(uid).unwrap().power, 0);
+        } else {
+            assert_eq!(g.piece(uid).unwrap().power, 3);
+            let mut g = restore(&g);
+            let before = g.runner.hand.len();
+            let pick = menu["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|a| a["mode"] == "draw-1-card")
+                .unwrap();
+            g.apply(g.actions()[pick].clone()).unwrap();
+            assert_eq!(g.runner.hand.len(), before + 1);
+        }
     }
 }

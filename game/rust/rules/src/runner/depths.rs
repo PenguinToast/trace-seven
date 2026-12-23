@@ -1,7 +1,7 @@
 //! Power counters, program searches and ordered run rewards.
 //! A choice can suspend another reward or a paid window. Follow-ups run
 //! only after the chosen installation and its own triggers have resolved.
-use super::{Choice, INVALID, Pending, finish, install, notify, reactions::interrupt};
+use super::{Choice, HeapOffer, INVALID, Pending, finish, install, notify, reactions::interrupt};
 use crate::{
     Action, Effect, Event, Game, Kind, Piece, Result, Side::Runner, Uid, effects::Task, run,
 };
@@ -11,42 +11,48 @@ use super::resource;
 pub use trace7_cards::modes::Key as Mode;
 use trace7_cards::{
     definition,
-    modes::{Menu, OptionText, Reward},
+    modes::{Chosen, Menu, OptionText, Reward},
 };
 
 /// Preserve the run's original count across nested installs and searches.
-/// The choice resolves by key, while a single bit records each spent slot.
+/// Spent benefits use the same stable keys as the submitted decisions.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Modes {
     pub source: Uid,
     pub passed: u16,
-    pub picked: u8,
+    pub picked: Chosen<Mode>,
 }
 
 impl Modes {
     pub fn count(self) -> usize {
-        self.picked.count_ones() as usize
+        self.picked.len()
     }
 
-    pub(crate) fn menu(self, g: &Game) -> Option<&'static Menu> {
+    pub fn menu(self, g: &Game) -> Option<&'static Menu> {
         let menu = definition(g.piece(self.source)?.id)?.modes?;
-        ((u16::from(self.picked) >> menu.choices.len()) == 0
-            && self.count() < menu.limit(self.passed.into()))
-        .then_some(menu)
+        (menu.recognizes(self.picked) && self.count() < menu.limit(self.passed.into()))
+            .then_some(menu)
     }
 
-    pub(crate) fn option(self, g: &Game, key: Mode) -> Option<(u8, &'static OptionText)> {
+    pub fn option(self, g: &Game, key: Mode) -> Option<&'static OptionText> {
         self.menu(g)?
             .available(self.picked)
-            .find(|(_, option)| option.reward.key() == key)
+            .find(|option| option.reward.key() == key)
     }
 }
 
 /// An ineffective mode still consumes a choice. Evaluate warnings on
 /// demand: an earlier draw, install, or credit gain may change the targets.
-pub(crate) fn mode_warning(g: &Game, option: &OptionText) -> Option<&'static str> {
+pub fn mode_warning(g: &Game, option: &OptionText) -> Option<&'static str> {
     let warning = option.warning?;
     let useful = match option.reward {
+        Reward::InstallFromHeap { kind, discount } => {
+            !g.heap_locked()
+                && g.runner
+                    .discard
+                    .iter()
+                    .any(|p| p.id.card().kind == kind && install::eligible_with(g, p, discount))
+        }
         Reward::Program => programs(g).next().is_some(),
         Reward::Charge => g.rig.iter().any(|p| p.power > 0),
         Reward::Install { discount } => install::discounted_grip(g, discount).next().is_some(),
@@ -58,6 +64,12 @@ pub(crate) fn mode_warning(g: &Game, option: &OptionText) -> Option<&'static str
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum After {
+    TrashInspected(Vec<u64>),
+    AttachInstalled {
+        source: Uid,
+        target: Uid,
+    },
+    DiscountCost(Box<super::discount::Payment>),
     SearchToGrip {
         source: Uid,
         filter: trace7_cards::selection::Program,
@@ -70,12 +82,17 @@ pub enum After {
         discount: i16,
         searched: bool,
     },
+    StackPurchase {
+        offer: super::stack::Offer,
+        target: Uid,
+    },
     StackChoice {
         source: Uid,
         search: trace7_cards::selection::StackChoice,
     },
     SearchBreaker(Uid),
     SearchHost(Uid),
+    SearchForTurn(Uid),
     ShuffleHeld,
     Modes(Modes),
     ChargeInstalled {
@@ -91,6 +108,7 @@ pub enum After {
 pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
     match next {
         After::SearchToGrip { source, filter } => super::routes::search_to_grip(g, source, filter),
+        After::StackPurchase { offer, target } => offer.paid(g, target),
         After::StackChoice { source, search } => super::stack::select(g, source, search),
         After::SearchProgram(source) => search(g, source),
         After::ReplaceFromStack {
@@ -122,6 +140,9 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             )
         }
         After::SearchBreaker(source) => super::routes::search(g, source),
+        After::SearchForTurn(source) => {
+            super::temporary::offer(g, source, super::ProgramPrompt::Stack)
+        }
         After::SearchHost(source) => super::ask(
             g,
             Pending::HostFromPile {
@@ -129,17 +150,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
                 area: Some(trace7_cards::selection::ProgramArea::Stack),
             },
         ),
-        After::Modes(progress) => {
-            let menu = progress.menu(g).ok_or(INVALID)?;
-            if progress.picked != 0
-                && progress.count() + 1 == menu.choices.len()
-                && !g.manual_windows[Runner as usize]
-            {
-                let (_, last) = menu.available(progress.picked).next().ok_or(INVALID)?;
-                return resolve_mode(g, progress.source, last.reward);
-            }
-            interrupt(g, Pending::Modes(progress))
-        }
+        After::Modes(progress) => interrupt(g, Pending::Modes(progress)),
         After::ExpireProgram { target } => {
             if let Some(run) = &mut g.run
                 && g.rig
@@ -157,6 +168,28 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             }
             Ok(())
         }
+        After::AttachInstalled { source, target } => {
+            if g.rig.iter().any(|p| p.uid == target)
+                && g.runner.resolving.iter().any(|p| p.uid == source)
+            {
+                let condition = g.take(source)?;
+                g.host_card(condition, target, true)?;
+            }
+            Ok(())
+        }
+        After::DiscountCost(offer) => offer.resume(g),
+        After::TrashInspected(handles) => {
+            let start = g.runner.discard.len();
+            for handle in handles {
+                // An intervening shuffle changes all hidden handles.
+                if let Some(i) = g.runner.deck.iter().position(|p| p.handle == handle) {
+                    let mut card = g.runner.deck.remove(i);
+                    card.faceup = true;
+                    g.runner.discard.push(card);
+                }
+            }
+            super::trashed(g, start)
+        }
         After::ShuffleHeld => super::set_aside::shuffle(g),
         After::CountAccess => {
             if run::remaining(g) >= 2 {
@@ -165,6 +198,16 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             Ok(())
         }
     }
+}
+
+pub(crate) fn threat_modes(g: &mut Game, source: Uid, threshold: u8) -> Result<()> {
+    if g.corp.points.max(g.runner.points) >= i16::from(threshold) {
+        return modes(g, source);
+    }
+    let first = definition(g.piece(source).ok_or(INVALID)?.id)
+        .and_then(|d| d.modes?.choices.first())
+        .ok_or(INVALID)?;
+    resolve_mode(g, source, first.reward)
 }
 
 pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
@@ -196,13 +239,23 @@ pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
         After::Modes(Modes {
             source,
             passed: u16::try_from(passed).map_err(|_| INVALID)?,
-            picked: 0,
+            picked: Chosen::EMPTY,
         }),
     )
 }
 
 fn resolve_mode(g: &mut Game, source: Uid, reward: Reward) -> Result<()> {
     match reward {
+        Reward::InstallFromHeap { kind, discount } => {
+            let cards = g
+                .runner
+                .discard
+                .iter()
+                .filter(|p| p.id.card().kind == kind)
+                .map(|p| p.uid)
+                .collect();
+            offer_batch(g, source, cards, discount, false, Some(kind))
+        }
         Reward::Instructions(_, sequence) => g.effects(Runner, source, sequence),
         Reward::Gain(credits) => g.effects(Runner, source, &[Effect::Gain(credits)]),
         Reward::Program => search(g, source),
@@ -259,7 +312,7 @@ fn eligible_program(g: &Game, p: &Piece) -> bool {
     p.id.card().kind == Kind::Program && install::eligible(g, p)
 }
 
-pub(crate) fn stack_choices(
+pub fn stack_choices(
     g: &Game,
     replacing: Option<(trace7_catalog::PrintId, bool)>,
 ) -> impl Iterator<Item = &Piece> {
@@ -301,13 +354,16 @@ pub(super) fn shuffle_copy(g: &mut Game, source: Uid) -> Result<()> {
     interrupt(g, Pending::ShuffleCopy { source })
 }
 
-pub(crate) fn heap_installable(g: &Game, uid: Uid) -> bool {
-    g.runner.clicks > 0
-        && !g.heap_locked()
+pub(super) fn reinstallable(g: &Game, uid: Uid) -> bool {
+    !g.heap_locked()
         && g.runner
             .discard
             .iter()
             .any(|p| p.uid == uid && install::eligible(g, p))
+}
+
+pub(crate) fn heap_installable(g: &Game, uid: Uid) -> bool {
+    g.runner.clicks > 0 && reinstallable(g, uid)
 }
 
 pub(crate) fn install_from_discard(g: &mut Game, mut batch: Vec<Uid>) -> Result<()> {
@@ -331,7 +387,7 @@ pub(crate) fn install_from_discard(g: &mut Game, mut batch: Vec<Uid>) -> Result<
             .is_some_and(|p| kinds.contains(&p.id.card().kind))
     });
     let source = id.uid;
-    offer_batch(g, source, batch, 0, true)
+    offer_batch(g, source, batch, 0, true, None)
 }
 
 pub(crate) fn install_from_trash(
@@ -340,7 +396,7 @@ pub(crate) fn install_from_trash(
     candidates: Vec<Uid>,
     discount: i16,
 ) -> Result<()> {
-    offer_batch(g, source, candidates, discount, false)
+    offer_batch(g, source, candidates, discount, false, None)
 }
 
 fn offer_batch(
@@ -349,6 +405,7 @@ fn offer_batch(
     mut candidates: Vec<Uid>,
     discount: i16,
     discarded: bool,
+    kind: Option<Kind>,
 ) -> Result<()> {
     if g.heap_locked() {
         return Ok(());
@@ -370,6 +427,7 @@ fn offer_batch(
             source,
             candidates,
             discarded,
+            kind,
         },
     )
 }
@@ -424,19 +482,16 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             out.extend(matching_copies(g, *source).map(pick));
             out.push(Action::Runner(Choice::Pass));
         }
-        Pending::InstallFromHeap {
-            source,
-            on_encounter,
-        } => {
-            let eligible = if *on_encounter {
-                heap_programs(g).any(|p| p.uid == *source)
-            } else {
-                heap_installable(g, *source)
+        Pending::InstallFromHeap { source, offer } => {
+            let eligible = match offer {
+                HeapOffer::Encounter => heap_programs(g).any(|p| p.uid == *source),
+                HeapOffer::LoseClick => heap_installable(g, *source),
+                HeapOffer::Install => reinstallable(g, *source),
             };
             if eligible {
                 out.push(Action::Runner(Choice::Confirm(true)));
             }
-            if *on_encounter && super::reactions::can_skip_copies(g, *source) {
+            if *offer == HeapOffer::Encounter && super::reactions::can_skip_copies(g, *source) {
                 out.push(Action::Runner(Choice::SkipEncounterCopies(*source)));
             } else {
                 out.push(Action::Runner(Choice::Confirm(false)));
@@ -467,6 +522,15 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 out.push(Action::Runner(Choice::Pass));
             }
         }
+        Pending::DerezPower { source, .. } => {
+            if let Some(p) = g.piece(*source) {
+                out.extend(
+                    (0..=p.power)
+                        .rev()
+                        .map(|n| Action::Runner(Choice::Amount(n))),
+                );
+            }
+        }
         Pending::AccessPower { source, cost } if *cost > 1 || numbered_access(g, *source) => {
             out.extend((0..=i16::from(*cost)).map(|n| Action::Runner(Choice::Amount(n))));
         }
@@ -480,7 +544,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             if let Some(menu) = progress.menu(g) {
                 out.extend(
                     menu.available(progress.picked)
-                        .map(|(_, option)| Action::Runner(Choice::Mode(option.reward.key()))),
+                        .map(|option| Action::Runner(Choice::Mode(option.reward.key()))),
                 );
             }
         }
@@ -511,7 +575,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (
             Pending::InstallFromHeap {
                 source,
-                on_encounter: true,
+                offer: HeapOffer::Encounter,
             },
             Choice::SkipEncounterCopies(uid),
         ) if source == *uid && super::reactions::can_skip_copies(g, source) => {
@@ -522,26 +586,25 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (
             Pending::InstallFromHeap {
                 source,
-                on_encounter: true,
+                offer: HeapOffer::Encounter,
             },
             Choice::Confirm(true),
         ) if heap_programs(g).any(|p| p.uid == source) => {
             let mut card = g.take(source)?;
             card.faceup = true;
             g.runner_state.heap_install = Some(source);
-            install::begin(g, card)
+            install::begin(g, card, crate::Location::Discard)
         }
-        (
-            Pending::InstallFromHeap {
-                source,
-                on_encounter: false,
-            },
-            Choice::Confirm(true),
-        ) if heap_installable(g, source) => {
+        (Pending::InstallFromHeap { source, offer }, Choice::Confirm(true))
+            if offer == HeapOffer::LoseClick && heap_installable(g, source)
+                || offer == HeapOffer::Install && reinstallable(g, source) =>
+        {
             let piece = g.take(source)?;
-            g.lose_clicks(crate::Side::Runner, 1)?;
+            if offer == HeapOffer::LoseClick {
+                g.lose_clicks(crate::Side::Runner, 1)?;
+            }
             g.runner_state.heap_install = Some(source);
-            install::begin(g, piece)
+            install::begin(g, piece, crate::Location::Discard)
         }
         (Pending::HeapBatch { .. }, Choice::Pass) => {
             g.runner_state.install_discount = 0;
@@ -563,7 +626,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             }
             let piece = g.take(*uid)?;
             g.runner_state.heap_install = Some(*uid);
-            install::begin(g, piece)
+            install::begin(g, piece, crate::Location::Discard)
         }
         (Pending::RecycleInstalled { .. }, Choice::Pass) => finish(g),
         (Pending::RecycleInstalled { source, discount }, Choice::Pick(uid)) => {
@@ -591,7 +654,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             let mut incoming = g.take(*uid)?;
             incoming.faceup = true;
             g.shuffle(Runner);
-            install::begin(g, incoming)
+            install::begin(g, incoming, crate::Location::Deck)
         }
         (Pending::StackInstall { .. }, Choice::Pass) => {
             g.runner_state.install_discount = 0;
@@ -608,6 +671,18 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 add_power(g, target)?;
             }
             finish(g)
+        }
+        (
+            Pending::DerezPower {
+                source,
+                grantor,
+                target,
+                index,
+            },
+            Choice::Amount(n),
+        ) => {
+            finish(g)?;
+            g.resolve_power_derez(source, grantor, target, index, *n)
         }
         (Pending::AccessPower { source, cost }, Choice::Amount(n))
             if (cost > 1 || numbered_access(g, source)) && (0..=i16::from(cost)).contains(n) =>
@@ -626,9 +701,11 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)
         }
         (Pending::Modes(mut progress), Choice::Mode(key)) => {
-            let (slot, option) = progress.option(g, *key).ok_or(INVALID)?;
+            let option = progress.option(g, *key).ok_or(INVALID)?;
+            if !progress.picked.insert(*key) {
+                return Err(INVALID);
+            }
             finish(g)?;
-            progress.picked |= 1 << slot;
             if progress.menu(g).is_some() {
                 // Stack the next choice below this benefit and its reactions.
                 g.queue.push(Task::RunnerAfter(After::Modes(progress)));

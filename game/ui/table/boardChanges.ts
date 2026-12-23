@@ -8,11 +8,11 @@ import { drawnCards } from './drawFeedback.ts'
 import { breakMessage, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, boardReceipts, eventMessage } from '../../logEvents.ts'
-import { eventByNumber, eventNumber, eventRewind } from '../../engine/eventWindow.ts'
+import { eventByRef, eventPosition, eventRef, eventRewind } from '../../engine/eventWindow.ts'
 import { movementOwner, resourceBank, trashOwner } from '../../engine/recordedLinks.ts'
 import { hostChanges, hostedOwner } from './hosted.ts'
 import { sides } from '../../protocol.ts'
-import type { ActionLink, Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Side, StatChange, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
+import type { ActionLink, Advancement, BoardEvent, ClickChange, EventRef, Face, RunOutcome, Server, Side, StatChange, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { counterOn } from '../../cardCounters.ts'
 import { tokenKind } from '../cards/cardStats.ts'
 import { canonicalSpelling, originalIdentityName, titleMessage } from '../cards/names.ts'
@@ -26,7 +26,7 @@ export type RootPower = { from: Face; viewer: Side; rezzedId?: string }
 export type StrengthChange = { from: number; to: number }
 export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
-export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string }; damageOrdinal?: number }
+export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string }; damageEvent?: EventRef }
 export type BoardChange = {
   archiveFacedown?: boolean
   inlineMessage?: Message
@@ -43,7 +43,7 @@ export type BoardChange = {
   label?: string
   compactLabel?: string
   played?: string
-  playedEvent?: number
+  playedEvent?: EventRef
   destination?: 'discard' | 'removed'
   break?: SubroutineBreak
   bypass?: boolean
@@ -173,7 +173,7 @@ function hostedOn(host: Face, { site, area }: Spot) {
   return slot ? join([description, slot]) : description
 }
 
-type CounterFact = CounterDelta & { at: number; event?: number; covered: boolean }
+type CounterFact = CounterDelta & { at: number; event?: EventRef; covered: boolean }
 
 function counterDeltas(before: Face | undefined, after: Face, facts?: CounterFact[], banks?: Map<string, number>) {
   if (!before?.counters && !after.counters && !facts?.length && !banks?.has(after.uid)) return []
@@ -234,7 +234,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     kind: r.counter, amount: r.amount, at: r.at, event: r.initial ? undefined : r.event,
     covered: !r.initial && r.counter !== 'advancement' &&
       !events.some(e => e.kind === 'run' && e.break?.source.uid === r.uid &&
-        (r.event === undefined ? e.at === r.at : eventByNumber(current, r.event) === e)),
+        (r.event === undefined ? e.eventId === undefined && e.at === r.at : eventByRef(current, r.event) === e)),
   })
   for (const e of events) if (e.kind === 'purge') for (const victim of e.removed ?? [])
     record(victim.uid, { kind: 'virus', amount: -victim.amount, at: e.at, covered: false })
@@ -245,7 +245,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     if (!face.id || face.facedown || receipts?.length !== 1) return
     const { kind, amount, at, event } = receipts[0]
     if (amount <= 0 || (kind !== 'power' && kind !== 'virus')) return
-    const effect = eventByNumber(current, event)
+    const effect = eventByRef(current, event)
     if (effect?.at !== at || effect.kind !== 'effect' || effect.type !== 'board') return
     const cause = effect.cause
     if (cause?.kind !== 'card' || !cause.uid || cause.uid === face.uid) return
@@ -582,10 +582,12 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
       }
       case 'resolve': {
         const { side, id, uid, destination } = event
-        // A play can finish immediately or resume after several decisions.
-        // Only combine the two receipts for the same physical copy.
+        // A copy can be returned to hand and played again. Verify the
+        // exact invocation before combining its play with its destination.
         const play = plays.get(uid)
-        if (play) {
+        const origin = event.cause?.kind === 'card' ? event.cause.playEvent : undefined
+        if (play && (origin !== undefined ? play.playedEvent === origin :
+            event.eventId === undefined || play.playedEvent === event.ownerEvent)) {
           play.destination = destination
           play.target = destination
           plays.delete(uid)
@@ -690,7 +692,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
     for (let i = first; i < changes.length; i++) {
       const change = changes[i]
       if (!change.label) continue
-      if (change.played) change.playedEvent = eventNumber(current, event)
+      if (change.played) change.playedEvent = eventRef(current, event)
       if (!event.offset) change.logAt = event.at
       else if (!change.logAt) {
         change.logAt = movementOwner(current, event, previous.logCount ?? 0)
@@ -703,13 +705,13 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
 
 function handLimitFeedback(current: View, side: Side, handLimit: HandLimitMotion, events: BoardEvent[], steps: NumericStat[]): BoardChange {
   const causes = steps.flatMap(({ cause, from, to }) => {
-    const event = cause.kind === 'event' ? eventByNumber(current, cause.event) :
+    const event = cause.kind === 'event' ? eventByRef(current, cause.event) :
       cause.kind === 'entry' ? events.find(e => !e.offset && e.at === cause.at) : undefined
     const core = event?.kind === 'damage' && event.type === 'core'
     const card = cause.kind === 'card' ? cause : core && event.source ? { id: event.source, uid: event.sourceUid }
       : event && 'id' in event && event.id ? { id: event.id, uid: 'uid' in event ? event.uid : undefined } : undefined
     if (card && steps.length === 1) handLimit.source = { id: card.id, uid: card.uid }
-    if (core && steps.length === 1) handLimit.damageOrdinal = eventNumber(current, event) ?? event.at
+    if (core && steps.length === 1) handLimit.damageEvent = eventRef(current, event) ?? event.at
     const name = core ? msg('Core damage') : card ? compactName(card.id) : undefined
     return name ? [steps.length === 1 ? name : msg('{0} {1}', name, signed(to - from))] : []
   })
@@ -775,7 +777,7 @@ export function boardChanges(previous: View, current: View, consecutive = true):
     const facts = boardReceipts(previous, current)?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
       r.side === side ? [r] : []) ?? []
     for (const event of events) if ((event.kind === 'play' || event.kind === 'purge') && event.side === side && event.clickCost)
-      facts.push({ kind: 'clickCost', side, at: event.at, event: eventNumber(current, event), amount: -event.clickCost })
+      facts.push({ kind: 'clickCost', side, at: event.at, event: eventRef(current, event), amount: -event.clickCost })
     // The mat shows the balance. Each action owns its price even when a
     // refund cancels it out or a choice delayed the public caption.
     if (clicks) changes.push(clicks)
@@ -787,7 +789,10 @@ export function boardChanges(previous: View, current: View, consecutive = true):
       else clicks.standalone = 'click refresh'
     }
     if (facts.length) {
-      const parts: BoardChange[] = facts.sort((a, b) => a.event && b.event ? a.event - b.event : a.at - b.at).map(f => {
+      const parts: BoardChange[] = facts.sort((a, b) => {
+        const left = eventPosition(current, a.event), right = eventPosition(current, b.event)
+        return left !== undefined && right !== undefined ? left - right : a.at - b.at
+      }).map(f => {
         const amount = clickAmount(f.amount)
         return { side, target: 'clicks', ...(clicks?.label && labeled(amount)), logAt: f.at,
           captioned: true, ...(f.kind === 'clickCost' && { clickCost: -f.amount }) }

@@ -3,6 +3,14 @@ use crate::{
     runner::Mode,
     test_support::{restore, table},
 };
+
+fn play_label(title: &str, cost: i16) -> serde_json::Value {
+    serde_json::json!({"key":"@join","args":{"separator":" · ",
+        "0":{"key":"Play {0}","args":{"0":{"key":"@card","args":{"0":title}}}},
+        "1":{"key":"{0}₡","args":{"0":cost}}
+    }})
+}
+
 #[test]
 fn sabotage_hq_is_private_until_the_ordered_batch_finishes() {
     let mut g = table();
@@ -60,7 +68,7 @@ fn ghosttongue_discounts_events_only_and_rechecks_prices_against_the_live_rig() 
     assert!(g.actions().contains(&gamble));
     let row = crate::view::action(&g, &gamble);
     assert_eq!(row["creditCost"], 4);
-    assert_eq!(row["label"], "Play Sure Gamble · 4₡");
+    assert_eq!(row["labelMessage"], play_label("Sure Gamble", 4));
     assert!(row.get("costExplanation").is_none());
     assert_eq!(
         crate::runner::printed_cost(&g, crate::id("hyperbaric").unwrap()),
@@ -87,14 +95,33 @@ fn running_hot_pays_core_even_at_zero_credits_then_resumes_after_the_reaction() 
     let action = Action::Play { uid, cost: 0 };
     assert!(g.actions().contains(&action));
     let offer = crate::view::action(&g, &action);
-    assert_eq!(offer["label"], "Play Running Hot · 0₡");
+    assert_eq!(offer["labelMessage"], play_label("Running Hot", 0));
     assert_eq!(offer["creditCost"], 0);
+    g.begin_recording();
     g.apply(action).unwrap();
     assert_eq!((g.runner.core, g.runner.clicks), (1, 0));
     assert_eq!(g.runner.resolving[0].uid, uid);
     assert_eq!(g.runner.discard[0].id.name(), "steelskin_scarring");
+    assert!(
+        !g.activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::Played { .. }))
+    );
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Runner(Pick::Confirm(true))).unwrap();
+    let mut plays = g
+        .activity()
+        .events
+        .iter()
+        .filter(|e| matches!(e.fact, crate::Occurrence::Played { .. }));
+    let play = plays.next().unwrap();
+    assert!(matches!(
+        play.fact, crate::Occurrence::Played { card, click_cost: 1, .. } if card.uid == uid
+    ));
+    assert!(matches!(play.origin.cause, crate::Cause::Play(card) if card.uid == uid));
+    assert!(plays.next().is_none());
     assert_eq!((g.runner.hand.len(), g.runner.clicks), (2, 3));
     assert_eq!(g.runner.discard.last().unwrap().uid, uid);
     assert!(g.runner.resolving.is_empty());
@@ -135,7 +162,7 @@ fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
         cost: 1,
     };
     let offer = crate::view::action(&g, &action);
-    assert_eq!(offer["label"], "Play Finality · 1₡");
+    assert_eq!(offer["labelMessage"], play_label("Finality", 1));
     assert!(offer.get("runTargets").is_none());
     g.apply(action).unwrap();
     assert_eq!(g.runner_state.played_run, None);
@@ -268,7 +295,7 @@ fn start_rewards(g: &mut Game) {
     g.apply(Action::Runner(Pick::Run("archives".into())))
         .unwrap();
     for _ in 0..12 {
-        if matches!(&g.runner_pending, Some(Waiting::Modes(p)) if p.picked == 0) {
+        if matches!(&g.runner_pending, Some(Waiting::Modes(p)) if p.picked.is_empty()) {
             return;
         }
         g.apply(Action::Continue).unwrap();
@@ -286,10 +313,13 @@ fn unaffordable_install_consumes_only_the_reward_and_clears_its_discount() {
     let prompt = crate::view::view(&g, Runner, &g.actions());
     assert_eq!(prompt["effectChoices"]["limit"], 2);
     assert_eq!(
-        prompt["effectChoices"]["rows"][1]["warning"],
+        prompt["effectChoices"]["rows"][1]["warningMessage"]["key"],
         "Nothing to install"
     );
-    assert_eq!(prompt["effectChoices"]["rows"][2]["warning"], "No tags");
+    assert_eq!(
+        prompt["effectChoices"]["rows"][2]["warningMessage"]["key"],
+        "No tags"
+    );
     assert!(
         crate::view::view(&g, Corp, &g.actions())
             .get("effectChoices")
@@ -299,7 +329,11 @@ fn unaffordable_install_consumes_only_the_reward_and_clears_its_discount() {
     g = restore(&g);
     let prompt = crate::view::view(&g, Runner, &g.actions());
     assert_eq!(prompt["effectChoices"]["rows"][1]["taken"], 1);
-    assert!(prompt["effectChoices"]["rows"][1].get("warning").is_none());
+    assert!(
+        prompt["effectChoices"]["rows"][1]
+            .get("warningMessage")
+            .is_none()
+    );
     assert_eq!(prompt["actions"][1]["mode"], "remove-1-tag");
     assert_eq!(g.runner_state.install_discount, 0);
     assert_eq!(
@@ -349,7 +383,11 @@ fn reward_install_filters_costs_and_resumes_a_manual_split_before_installing() {
     g.apply(Action::Runner(Pick::Mode(Mode::TrashBudget)))
         .unwrap();
     let prompt = crate::view::view(&g, Runner, &g.actions());
-    assert!(prompt["effectChoices"]["rows"][1].get("warning").is_none());
+    assert!(
+        prompt["effectChoices"]["rows"][1]
+            .get("warningMessage")
+            .is_none()
+    );
     // The trash credit reward does not increase installation funds.
     g.apply(Action::Runner(Pick::Mode(Mode::Install))).unwrap();
     assert_eq!(

@@ -14,7 +14,10 @@ fn table() -> Match {
         "messages":["hidden-chat"],"watchKey":"hidden-watch","fullKey":"hidden-full",
         "watchInvite":"hidden-invite","puzzleDefinition":{"secret":"hidden-puzzle"},
         "replayLinks":{"branch":1,"corp":{"key":"hidden-link"}},"publicSeats":true,
-        "rewind":{"private":"hidden-plan"},"votes":["corp"],"shares":["runner"],
+        "rewind":{"proposal":"hidden-plan","to":1,"by":"corp","count":1,
+                  "point":{"rev":1,"turn":2,"phase":"corp","side":"corp","label":"Decision","labelMessage":{"key":"Decision"}}},
+        "rewindPrivate":{"rev":1,"turn":2,"phase":"corp","side":"corp","label":"hidden-choice","labelMessage":{"key":"hidden-choice"}},
+        "votes":["corp"],"shares":["runner"],"grantedView":"runner","swapSides":true,"replayRevealed":true,
         "scorecard":{"branch":1,"totals":{"runs":3}},"room":"table","winner":"corp",
         "lastActiveAt":2,"reopenExpiresAt":3,"replayExpiresAt":40
     })).unwrap()
@@ -26,12 +29,18 @@ fn expiry_removes_credentials_and_recovery_data_but_preserves_the_branch_result(
     assert_eq!(m.due(2), None);
     assert_eq!(m.due(3), Some(Due::Finalize));
     m.finalize(3).unwrap();
-    assert!(m.rewind.is_none());
+    assert!(m.rewind.is_none() && m.rewind_private.is_none());
+    assert!(m.shares.has(Side::Runner));
+    assert!(m.votes.has(Side::Corp));
     assert_eq!(m.option("replayLinks")["corp"]["key"], "hidden-link");
     assert_eq!(m.due(39), None);
     assert_eq!(m.due(40), Some(Due::Expire));
     m.history_only();
     assert_eq!(m.due(100), None);
+    let mut m: Match = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
+    assert!(m.votes.is_empty() && m.shares.is_empty());
+    assert!(m.granted_view.is_none() && !m.replay_revealed);
+    assert!(m.swap_sides.is_none());
     assert!(!serde_json::to_string(&m).unwrap().contains("hidden-"));
     let b = m.brief(Side::Corp);
     assert_eq!(b["winner"], "corp");
@@ -53,8 +62,8 @@ fn solved_guest_credit_remains_claimable_only_until_the_guest_deadline() {
     m.open_expires_at = Some(7);
     m.guest_expires_at = Some(30);
     m.settings.remove("room");
-    m.seats["runner"]["owner"] = "AI".into();
-    m.seats["corp"]["account"] = false.into();
+    m.seats[Side::Runner].owner = "AI".into();
+    m.seats[Side::Corp].account = false;
     m.settings.insert("puzzle".into(), "public".into());
     m.settings.insert("solved".into(), true.into());
     assert_eq!(m.due(7), Some(Due::Expire));
@@ -65,7 +74,7 @@ fn solved_guest_credit_remains_claimable_only_until_the_guest_deadline() {
     assert!(m.guest(&["wrong".into()]).is_err());
     assert_eq!(m.guest(&["first".into()]).unwrap(), Some("first"));
     assert_eq!(m.brief(Side::Corp)["solved"], true);
-    m.seats["corp"]["account"] = true.into();
+    m.seats[Side::Corp].account = true;
     assert!(m.guest(&["first".into()]).is_err());
     m.guest_expires_at = None;
     assert_eq!(m.due(30), None);
@@ -141,14 +150,9 @@ async fn recording(mut db: Client) {
             .is_some()
     );
 
-    maintain(
-        &mut db,
-        None,
-        "game",
-        m.option("replayExpiresAt").as_u64().unwrap(),
-    )
-    .await
-    .unwrap();
+    maintain(&mut db, None, "game", m.replay_expires_at.unwrap())
+        .await
+        .unwrap();
     assert!(
         db.query_opt("SELECT 1 FROM native_steps", &[])
             .await
@@ -191,8 +195,8 @@ async fn guests(mut db: Client) {
     guest.settings.insert("solved".into(), true.into());
     guest.settings.insert("puzzle".into(), "published".into());
     guest.winner = None;
-    guest.seats["runner"]["owner"] = "AI".into();
-    guest.seats["corp"]["account"] = false.into();
+    guest.seats[Side::Runner].owner = "AI".into();
+    guest.seats[Side::Corp].account = false;
     guest.open_expires_at = Some(7);
     guest.guest_expires_at = Some(30);
     for id in ["claim", "unclaimed"] {

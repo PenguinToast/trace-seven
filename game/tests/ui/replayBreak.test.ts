@@ -3,6 +3,9 @@ import test from 'node:test'
 import { english } from '../../engine/messages.ts'
 import { packBoard, playbackWriter, restorePlayback } from '../../engine/playback.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
+import { checkStoredBoard } from '../../engine/replayBoard.ts'
+import { runIce } from '../../decisionLabels.ts'
+import { boardMove, encounterRows } from '../../liveMove.ts'
 import { quotedPayment } from '../../ui/table/breakPayment.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import type { View } from '../../types.ts'
@@ -23,6 +26,45 @@ function encounter(ice: string, id: string, counter?: 'virus' | 'power') {
   run('hq')
   return g
 }
+
+test('Live breaks bind the chosen row copies, including grip payments and forced encounters', () => {
+  const view = encounter('pharos', 'boomerang').project('runner')
+  const face = runIce(view)!
+  const ice = face.uid
+  const plan = { breakPlan: { ice, subs: [1, 2] } }
+  // Legacy tapes have only display positions. None are valid live handles.
+  assert.throws(() => boardMove(view, 'K', plan), /selection/)
+  const same = face.subs![1]
+  const printed = { ...same, rowId: 'original_00001' }
+  const grant = { ...same, rowId: 'grant_row_0001', granted: true as const }
+  face.subs = [{ ...same, rowId: 'original_00000', broken: true }, grant, printed]
+  const receipt = { ice, subs: [grant.rowId, printed.rowId] }
+  const wire = boardMove(view, 'K', plan)
+  assert.deepEqual(wire, { key: 'break/K', breakPlan: receipt })
+  assert.deepEqual(plan.breakPlan.subs, [1, 2])
+  assert.deepEqual(boardMove(view, 'G', { gripBreak: { ...plan.breakPlan, cards: ['A'] } }),
+    { key: 'grip-break/G', gripBreak: { ...receipt, cards: ['A'] } })
+  assert.deepEqual(boardMove(view, 'G', { gripBreak: { subs: [], cards: ['A'] } }),
+    { key: 'grip-break/G', gripBreak: { subs: [], cards: ['A'] } })
+  const before = encounterRows(view)
+  const stored = { ...packBoard(view), actions: [] }
+  checkStoredBoard(stored)
+  assert.deepEqual(encounterRows(stored), before)
+  for (const subs of [[0], [1, 1], [3], []])
+    assert.throws(() => boardMove(view, 'K', { breakPlan: { ice, subs } }), /selection/)
+  const replacement = { ...grant, rowId: 'grant_row_0002' }
+  face.subs[1] = replacement
+  assert.notDeepEqual(encounterRows(view), before)
+  assert.deepEqual(wire.breakPlan, receipt)
+  face.subs[1] = printed
+  assert.throws(() => boardMove(view, 'K', plan), /selection/)
+  assert.throws(() => checkStoredBoard({ ...packBoard(view), actions: [] }))
+  const temporaryIce = { ...face, uid: 'temporary', subs: [grant] }
+  view.run = { ...view.run!, ice: temporaryIce.uid, temporaryIce }
+  assert.throws(() => boardMove(view, 'K', plan), /selection/)
+  const targeted = boardMove(view, 'T', { breakPlan: { ice: temporaryIce.uid, subs: [0] } })
+  assert.deepEqual(targeted.breakPlan?.subs, [grant.rowId])
+})
 
 function recorded(g: ReturnType<typeof encounter>, subs?: number[]) {
   const before = g.project('runner')

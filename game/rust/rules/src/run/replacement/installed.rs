@@ -25,6 +25,7 @@ fn available(g: &Game, p: &Piece, site: &str, hand: bool) -> bool {
     match rule {
         Install(_) => false,
         Payout => !super::super::central(site),
+        OrderTop { power, .. } => site == "rd" && p.power >= i16::from(power),
         Position(n) => site == "rd" && n != 0 && !g.corp.deck.is_empty(),
         ReturnArchive => site == "archives" && g.corp.discard.iter().any(|q| q.faceup),
         GainFirstChosen(_) | DrawFirstChosen(_) => {
@@ -108,13 +109,13 @@ pub(crate) fn select(g: &mut Game, uid: Uid) -> Result<()> {
         DrawFirstChosen(n) => Effect::Draw(n),
         _ => return g.ask(Runner, Runner, uid, Effect::OfferReplacement(rule)),
     };
-    commit(g)?;
+    commit(g, uid)?;
     g.effects(Runner, uid, &[effect])
 }
 
 pub(crate) fn options(g: &Game, uid: Uid, rule: Rule, out: &mut Vec<Action>) {
     match rule {
-        Install(_) => out.push(Action::Answer(true)),
+        Install(_) | OrderTop { .. } => out.push(Action::Answer(true)),
         Payout | Position(_) => {
             out.push(Action::Answer(false));
             let (start, max) = match rule {
@@ -144,8 +145,23 @@ pub(crate) fn answer(g: &mut Game, source: Uid, offer: Rule, action: Action) -> 
     if action == Action::Answer(false) {
         return next(g);
     }
-    commit(g)?;
+    commit(g, source)?;
     match (offer, action) {
+        (OrderTop { power, count }, Action::Answer(true)) => {
+            g.spend_power(source, power)?;
+            g.effects(
+                Runner,
+                source,
+                &[Effect::OrderRd {
+                    side: Runner,
+                    count,
+                }],
+            )?;
+            if g.piece(source).is_some_and(|p| p.power == 0) {
+                g.trigger(source, crate::Event::Emptied)?;
+            }
+            Ok(())
+        }
         (Install(_), Action::Answer(true)) => {
             let p = g
                 .runner
@@ -153,7 +169,7 @@ pub(crate) fn answer(g: &mut Game, source: Uid, offer: Rule, action: Action) -> 
                 .iter()
                 .find(|p| p.uid == source)
                 .ok_or(INVALID)?;
-            g.revealed.push(p.id);
+            g.reveal_one(crate::Side::Runner, p.id, Some(crate::Location::Hand));
             runner::install_free(g, source)
         }
         (Payout, Action::Runner(runner::Choice::Amount(n))) if n >= 0 => {

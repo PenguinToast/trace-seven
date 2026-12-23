@@ -1,6 +1,4 @@
-import { startBasic } from './nativeActionExecution.ts'
-import { nativeActions } from './native.ts'
-import { nativeBasics, nativePriority, nativeRez, nativeSelect, nativeTarget, type BasicFacts } from './nativeActions.ts'
+import { startBasic } from './actionExecution.ts'
 import { namedReason, needClicks, needCredits, sourcedReason } from './requirements.ts'
 import { reply, ask, mechanic } from './effects.ts'
 import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
@@ -90,7 +88,6 @@ export function playableHand(g: Match, side: Side) {
 function targetPrice(g: Match, full: number, discount: number, hq: number, advance?: Piece) {
   const { clicks, hand } = g.corp
   const money = clicks < 1 ? 0 : g.money('corp', advance ? 'advance' : '', advance)
-  if (nativeActions) return nativeTarget(clicks, money, hand.length, hq, full, discount)
   const price = Math.max(0, full - discount)
   const reason = clicks < 1 ? 'clicks' : money < price ? 'credits' : hand.length < hq ? 'hq' : undefined
   return { price, reason, money, alternative: !reason && full > price && money >= full }
@@ -146,7 +143,7 @@ function basicPlan(g: Match, side: Side, delayed: Piece[]) {
     (g.activeCards().some(p => def(p).on?.actionEnd) || delayed.some(p => def(p).on?.actionEnd))
   const deck = pl.deck.length
   const draws = clicks > 0 && runner && deck ? g.runnerDrawLimit() : 0
-  const sites: BasicFacts['sites'] = []
+  const sites: (ReturnType<typeof runCosts> | undefined)[] = []
   let runMoney = 0, tagMoney = 0, remove = 0
   if (runner && clicks > 0) {
     const corp = g.activeCards('corp')
@@ -163,8 +160,6 @@ function basicPlan(g: Match, side: Side, delayed: Piece[]) {
     }
   }
   const tags = pl.tags
-  if (nativeActions)
-    return nativeBasics({ runner, clicks, hand, limit, postpone, deck, draws, tags, remove, tagMoney, runMoney, sites })
   for (let i = 0; i < sites.length; i++) if (!canPayRun(sites[i]!, clicks - 1, () => runMoney)) sites[i] = undefined
   return {
     end: clicks <= 0, discard: !postpone && limit >= 0 && hand > limit ? hand - limit : 0,
@@ -270,7 +265,6 @@ export function clickActions(g: Match, side: Side, options: Option[], printed: O
   if (!first && !g.distinctAction) return options
   const used = (o: Option) => actionUsed(g, actionKind(o))
   const runEvent = (o: Option) => g.runner.hand.some(p => p.uid === o.card && sub(p, 'run'))
-  if (nativeActions) return nativeSelect(options, !!g.distinctAction, first, used, runEvent)
   const all = g.distinctAction ? options.filter(o => !used(o)) : options
   if (first) {
     const runs = all.filter(o => o.kind === 'run' || o.kind === 'play' && runEvent(o))
@@ -377,8 +371,7 @@ export function windowRez(g: Match, p: Piece, { phase, rez }: CardWindow) {
   const asNonIce = ice && !!def(p).rezAsNonIce?.(g, p)
   const approach = phase === 'approach-ice'
   const sameIce = g.run?.ice === p
-  const blocked = nativeActions ? nativeRez(ice, asNonIce, approach, sameIce, !!rez)
-    : ice && !asNonIce && !(approach && sameIce) ? 'ice' : !rez ? 'outsideRezWindow' : undefined
+  const blocked = ice && !asNonIce && !(approach && sameIce) ? 'ice' : !rez ? 'outsideRezWindow' : undefined
   if (blocked === 'ice') return { reason: msg('Only when the Runner approaches this ice.') }
   if (blocked === 'outsideRezWindow') return { reason: msg('Requires a rez window.') }
   const quote = rezQuote(g, p)
@@ -464,7 +457,6 @@ export const clickWindow: CardWindow = { phase: 'action-only' }
 export const responseWindow: CardWindow = { phase: 'response', rez: true }
 
 export function priorityCardWindow(g: Match, window: Stop, displaced = false): CardWindow {
-  if (nativeActions) return nativePriority(window, g.active === 'corp', displaced)
   return {
     phase: displaced ? 'movement' : priorityPhase(window),
     rez: window !== 'movement' && window !== 'encounter-ice',

@@ -2,7 +2,7 @@
 //! Retain the response and its immediate context, never a second full tape.
 use super::{
     INCOMPLETE, INVALID, PAGE_SIZE, Position, RECENT, Step, available, compact, first_new_line,
-    integer, log, log_through, messages, perspective, playback_move, seat, tape::Tape,
+    integer, log, log_through, messages, playback_move, seat, tape::Tape,
 };
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -68,9 +68,23 @@ impl<'a> Stream<'a> {
             "log" if brief["spectatorPerspective"] == "omni" => "omni",
             "log" => side,
             "adminReplay" => "omni",
-            "replay" => perspective(frame, brief)?,
+            "replay" => super::super::grants::Access::archived(brief)?
+                .authorize(&frame["perspective"])?
+                .name(),
             _ => return Err(INVALID.into()),
         };
+        Self::granted(op, frame, brief, side, selected)
+    }
+
+    /// The native caller already resolved both the seat and the requested
+    /// perspective under the transaction that fetched the match.
+    pub(in super::super) fn granted(
+        op: &str,
+        frame: &'a Value,
+        brief: &'a Value,
+        side: &'static str,
+        selected: &'static str,
+    ) -> Result<Self, String> {
         let (through, output) = if op == "log" {
             let through = log_through(frame, brief)?;
             let output = if frame["details"] == true {
@@ -107,6 +121,7 @@ impl<'a> Stream<'a> {
             kind,
             by,
             group,
+            detail,
         } = step;
         if i64::from(rev) > self.through {
             return Ok(());
@@ -131,6 +146,10 @@ impl<'a> Stream<'a> {
             json!({"kind":"opening"})
         } else if kind == "preference" {
             json!({"kind":"preference","actor":actor})
+        } else if let Some(detail) = detail
+            && (actor == self.selected || self.selected == "omni")
+        {
+            detail.movement(actor)
         } else if let Some(group) = group
             && (actor == self.selected || self.selected == "omni")
             && kind == group.kind()

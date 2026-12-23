@@ -143,6 +143,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cybersand_harvester",
         &Definition {
+            timing: Timing {
+                smart_stop: Some(|w| {
+                    w.name == "approach-server" && w.runner.approach_funding(w.uid)
+                }),
+                ..Timing::DEFAULT
+            },
             hosted_credits: Some(|spend| {
                 matches!(spend, crate::bonuses::Spend::CorpInstall { .. })
             }),
@@ -304,7 +310,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     cue: Some("credits"),
                     ..Offer::gain(3)
                 })
-                .mode("gain", 0),
+                .mode("gain", 0)
+                .identified(0),
                 action(
                     Cost::ClickPower(5),
                     &[Effect::Gain(6), order(Orders::ReturnResource)],
@@ -319,7 +326,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::gain(6)
                     },
                 )
-                .mode("return-resource", 1),
+                .mode("return-resource", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },

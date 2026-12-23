@@ -1,0 +1,364 @@
+//! Short funding searches. Compare banking with the actual probability
+//! of drawing each usable event. Unknown extra cards can absorb damage
+//! but cannot contribute income to a continuation.
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Income {
+    pub cost: i64,
+    pub credits: i64,
+    pub draw: i64,
+    pub clicks: i64,
+}
+
+impl Income {
+    fn from_print(print: PrintId, offer: Option<&Offer>) -> Option<Self> {
+        let def = definition(print)?;
+        if print.card().kind != Kind::Event
+            || !def.requires.is_empty()
+            || !def.pay_extra.is_empty()
+            || print.card().has_subtype("run")
+            || print.card().has_subtype("terminal")
+        {
+            return None;
+        }
+        let mut credits = 0;
+        let mut draw = 0;
+        for effect in def.play {
+            match effect {
+                Effect::Gain(n) => credits += i64::from(*n),
+                Effect::Draw(n) => draw += i64::from(*n),
+                Effect::GainAndDraw { credits: n, cards } => {
+                    credits += i64::from(*n);
+                    draw += i64::from(*cards);
+                }
+                _ => return None,
+            }
+        }
+        let cost = offer.map_or_else(|| i64::from(print.card().cost.unwrap_or(0)), cost);
+        let clicks = offer.map_or(1 + i64::from(def.extra_play_clicks), |a| {
+            a.click_cost.max(1)
+        });
+        (credits > cost || draw > 0).then_some(Self {
+            cost,
+            credits,
+            draw,
+            clicks,
+        })
+    }
+
+    pub(super) fn from_offer(action: &Offer) -> Option<Self> {
+        if action.kind != "play" || action.secondary || action.play_warning || action.early_answer {
+            return None;
+        }
+        Self::from_print(action.id?, Some(action))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Budget {
+    clicks: i64,
+    credits: i64,
+    grip: i64,
+}
+
+// Credit and event branches stop at four decisions. Keep a bit per distinct
+// physical copy, so a payout never funds a second play of the same card.
+fn bank(b: Budget, limit: i64, events: &[Income], mut left: u64, nodes: &mut u8) -> i64 {
+    let mut value = (b.credits + b.clicks) * 10 + 4 * b.grip.min(limit);
+    if b.clicks == 0 || *nodes == 0 {
+        return value;
+    }
+    *nodes -= 1;
+    let available = left;
+    while left != 0 {
+        let i = left.trailing_zeros() as usize;
+        left &= left - 1;
+        let e = events[i];
+        // Bank only as many clicks as necessary to enable this first play.
+        let save = (e.cost - b.credits).max(0);
+        if save + e.clicks > b.clicks {
+            continue;
+        }
+        let after = Budget {
+            clicks: b.clicks - save - e.clicks,
+            credits: b.credits + save + e.credits - e.cost,
+            grip: b.grip - 1 + e.draw,
+        };
+        value = value.max(bank(after, limit, events, available ^ (1u64 << i), nodes));
+    }
+    value
+}
+
+fn value(b: Budget, limit: i64, events: &[Income]) -> i64 {
+    bank(b, limit, events, (1u64 << events.len()) - 1, &mut 64)
+}
+
+impl Seat<'_> {
+    pub(super) fn basic_cards(&self, clicks: i64) -> i64 {
+        if clicks <= 0 {
+            return 0;
+        }
+        let mut count = clicks;
+        for p in self.rig().filter(|p| !p.suppressed) {
+            let Some(d) = rules(p) else {
+                continue;
+            };
+            for modifier in d.modifiers {
+                count += match *modifier {
+                    Modifier::FirstDraw(n) if !p.used.first().copied().unwrap_or(false) => {
+                        i64::from(n)
+                    }
+                    Modifier::BasicDraw(n) => clicks * i64::from(n),
+                    _ => 0,
+                };
+            }
+        }
+        count.min(self.view.runner.deck)
+    }
+
+    fn remaining_income(&self) -> Option<Vec<(u16, Income)>> {
+        let v = self.view;
+        let runner = &v.runner;
+        let mut remaining = self.own?.clone();
+        let mut outside = |card: &Seen| {
+            if let Some(n) = card.id.and_then(|id| remaining.get_mut(&id)) {
+                *n = n.saturating_sub(1);
+            }
+        };
+        for p in self
+            .hand
+            .iter()
+            .chain(self.rig())
+            .chain(&runner.other)
+            .chain(&runner.discard)
+            .chain(&runner.scored)
+        {
+            outside(p);
+        }
+        // An unaccounted facedown card is not a known card in the stack.
+        // Skip this search if the observed zones do not partition the list.
+        if remaining.values().map(|n| i64::from(*n)).sum::<i64>() != runner.deck {
+            return None;
+        }
+        let mut outs: Vec<_> = remaining
+            .into_iter()
+            .filter_map(|(id, count)| {
+                if count == 0 {
+                    return None;
+                }
+                let event = Income::from_print(id, None)?;
+                (event.credits - event.cost > event.clicks).then_some((count, id, event))
+            })
+            .collect();
+        outs.sort_unstable_by_key(|(count, id, _)| (std::cmp::Reverse(*count), id.name()));
+        Some(
+            outs.into_iter()
+                .take(6)
+                .map(|(count, _, income)| (count, income))
+                .collect(),
+        )
+    }
+
+    pub(crate) fn basic_priority(&self, draw: bool) -> i64 {
+        let grip = self.hand.len() as i64;
+        let runner = &self.view.runner;
+        let safe = runner.limit.max(0);
+        let defended = self.view.servers.iter().any(|s| !s.ice.is_empty());
+        if draw {
+            if runner.deck == 0 {
+                return 0;
+            }
+            if self.level != APPRENTICE
+                && self.opponent.is_none()
+                && grip < safe.min(3)
+                && self
+                    .view
+                    .corp
+                    .identity
+                    .is_some_and(|id| id.card().faction == "jinteki")
+            {
+                return if grip < 2 { 101 } else { 66 };
+            }
+            let exposed = self.level == ARCHITECT
+                && grip <= safe
+                && self.view.servers.iter().any(|site| {
+                    !matches!(site.id.as_str(), "rd" | "hq" | "archives")
+                        && site.root.iter().any(|p| {
+                            p.print().is_none()
+                                && self.memory.knowledge.known_root(&p.uid).is_none()
+                                && grip < 2 + p.counters.advancement
+                        })
+                });
+            if grip < 2 || exposed || runner.tags > 0 && grip < 4 {
+                return 67;
+            }
+            if grip >= safe {
+                return if self.credits >= self.money_goal() {
+                    15
+                } else {
+                    0
+                };
+            }
+            if self.opponent.is_some() && defended && self.credits < 7 && grip >= 3 {
+                return 26;
+            }
+            return if self.level == ARCHITECT { 42 } else { 32 };
+        }
+        let basic = if self.level == ARCHITECT
+            && (2..5).contains(&self.credits)
+            && self
+                .hand
+                .iter()
+                .filter_map(|p| Income::from_print(p.id?, None))
+                .any(|event| event.cost == 5 && event.credits - event.cost >= 4)
+        {
+            71
+        } else if self.credits < 2 {
+            50
+        } else if self.credits >= self.money_goal() {
+            8
+        } else if self.credits < 5 || self.level == ARCHITECT {
+            35
+        } else {
+            24
+        };
+        basic.max(self.fund_remote())
+    }
+
+    pub(super) fn economy_search(&self) -> Option<usize> {
+        let v = self.view;
+        let r = &v.runner;
+        let grip = self.hand.len() as i64;
+        if self.opponent.is_none()
+            || !(2..=4).contains(&self.clicks)
+            || self.credits > 4
+            || r.tags > 0
+            || grip >= r.limit
+            || r.deck <= r.limit
+            || r.limit <= 0
+        {
+            return None;
+        }
+        let draw = v
+            .offers
+            .iter()
+            .position(|o| o.kind == "draw" && !o.early_answer)?;
+        let credit = v
+            .offers
+            .iter()
+            .position(|o| o.kind == "credit" && !o.early_answer)?;
+        // Prefer a real available payout or a productive install/run.
+        let basic = self.basic_priority(false).max(self.basic_priority(true));
+        if v.offers.iter().any(|o| match o.kind {
+            "ability" | "play" | "run" => self.rank(o) >= basic,
+            _ => false,
+        }) {
+            return None;
+        }
+        let count = self.basic_cards(1);
+        if count > r.deck - r.limit {
+            return None;
+        }
+        let mut held: Vec<_> = self
+            .hand
+            .iter()
+            .filter_map(|p| {
+                let offer = v
+                    .offers
+                    .iter()
+                    .find(|o| o.kind == "play" && o.card.as_deref() == Some(&p.uid));
+                if offer.is_some_and(|o| o.secondary || o.play_warning) {
+                    return None;
+                }
+                let event = Income::from_print(p.id?, offer)?;
+                (event.credits - event.cost > event.clicks).then_some(event)
+            })
+            .take(62)
+            .collect();
+        let b = Budget {
+            credits: self.credits,
+            clicks: self.clicks,
+            grip,
+        };
+        let known = value(b, r.limit, &held);
+        let after = Budget {
+            clicks: b.clicks - 1,
+            grip: b.grip + count,
+            ..b
+        };
+        let miss = value(after, r.limit, &held);
+        let mut better = 0;
+        for (copies, event) in self.remaining_income()? {
+            held.push(event);
+            let hit = value(after, r.limit, &held);
+            held.pop();
+            better += i64::from(copies) * (hit - miss).max(0);
+        }
+        // TS asks for an expected improvement over banking of more
+        // than 0.15 credits. Keep both the score and probabilities exact.
+        if better > 0 && 2 * better > (2 * (known - miss) + 3) * r.deck {
+            Some(draw)
+        } else if self.hand.len() >= 3 && self.basic_priority(false) > self.basic_priority(true) {
+            Some(credit)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::position;
+    use trace7_rules::{Side::Runner, id};
+
+    #[test]
+    fn drawing_to_fund_a_held_payout_requires_enough_live_outs() {
+        let mut v = position(Runner, "action");
+        v.runner.limit = 5;
+        v.runner.deck = 10;
+        v.runner.clicks = 3;
+        v.runner.credits = 2;
+        v.offers = vec![
+            Offer {
+                kind: "credit",
+                ..Default::default()
+            },
+            Offer {
+                kind: "draw",
+                ..Default::default()
+            },
+        ];
+        let mut own = List::default();
+        for name in ["sure_gamble", "femme_fatale", "inti"] {
+            let print = id(name).unwrap();
+            own.insert(print, 1);
+            v.hand.push(Seen {
+                id: Some(print),
+                uid: name.into(),
+                ..Default::default()
+            });
+        }
+        let blanks = id("mayfly").unwrap();
+        own.insert(blanks, 9);
+        own.insert(id("easy_mark").unwrap(), 1);
+        let pick = |v: &Observation, own: &List| {
+            let list = List::default();
+            let ctx = Context {
+                level: ARCHITECT,
+                practice: true,
+                own: Some(own),
+                opponent: Some(&list),
+                ..Default::default()
+            };
+            crate::decide(v, &Memory::default(), ctx).unwrap().index
+        };
+        assert_eq!(pick(&v, &own), 0);
+        own.insert(blanks, 8);
+        own.insert(id("strike_fund").unwrap(), 1);
+        assert_eq!(pick(&v, &own), 1);
+        v.runner.credits = 3;
+        assert_eq!(pick(&v, &own), 0);
+    }
+}

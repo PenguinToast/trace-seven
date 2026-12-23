@@ -20,6 +20,7 @@ fn redirect(g: &mut Game, server: &str, mode: Arrival) -> Result<()> {
     r.redirecting = Some(mode);
     r.moving = None;
     r.early = None;
+    g.observed.event(crate::observation::RunEvent::Redirect);
     Ok(())
 }
 
@@ -83,6 +84,7 @@ pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
     r.ice = None;
     r.bypassed = None;
     r.added_types.clear();
+    r.card_types.clear();
     r.breaks.encounter_bonus.clear();
     r.breaks.blocked = false;
     r.weakened = 0;

@@ -148,7 +148,10 @@ pub(super) async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value)
     playback::available(&brief)?;
     let side = brief["side"].as_str().ok_or(UNAVAILABLE)?;
     let projection = match op {
-        "replay" => match playback::perspective(p, &brief)? {
+        "replay" => match super::grants::Access::archived(&brief)?
+            .authorize(&p["perspective"])?
+            .name()
+        {
             "omni" => Projection::Full(seat(side)?),
             selected => Projection::Seat(seat(selected)?),
         },
@@ -529,7 +532,8 @@ mod tests {
         let elevated = json!({"match":"old","formatVersion":3,"revision":1,"report":"r"});
         let archived = super::super::spectator::admin(&tx, "adminReplay", &elevated)
             .await
-            .unwrap();
+            .unwrap()
+            .value;
         assert_eq!(archived["branch"], 0);
         assert_eq!(archived["reportedMove"], 0);
         assert_eq!(archived["steps"].as_array().unwrap().len(), 1);
@@ -537,7 +541,8 @@ mod tests {
         assert!(!archived.to_string().contains("private-seed"));
         let live = super::super::spectator::admin(&tx, "adminReplay", &p)
             .await
-            .unwrap();
+            .unwrap()
+            .value;
         assert_eq!(live["steps"].as_array().unwrap().len(), 2);
         assert!(
             super::super::spectator::admin(&tx, "adminSpectate", &p)

@@ -5,7 +5,7 @@
 //! A pending reaction is identified by the physical source and event.
 //! Functions and UI text never enter a checkpoint.
 use crate::{Effect, Event, ability::Text};
-use trace7_catalog::{PrintId, Side};
+use trace7_catalog::{Kind, PrintId, Side};
 
 pub type Result<T = ()> = std::result::Result<T, &'static str>;
 pub type Handler = fn(&mut dyn Actions) -> Result;
@@ -18,8 +18,6 @@ pub type Callback = fn(&Context) -> Decision;
 pub struct Scoring {
     pub added_counters: fn(ScoreEntry) -> i16,
     pub active: fn(Side, i16) -> bool,
-    /// Before pool five these Corp bonuses remained active when stolen.
-    pub legacy_stolen_active: bool,
     pub points: fn(i16, i16) -> i16,
     /// Number of excess advancements per additional counter, if any.
     pub overadvance: Option<u8>,
@@ -41,7 +39,6 @@ impl Scoring {
     pub const DEFAULT: Self = Self {
         added_counters: |_| 0,
         active: |side, n| side == Side::Corp && n > 0,
-        legacy_stolen_active: false,
         points: |printed, _| printed,
         overadvance: None,
         ability_area: Some(Side::Corp),
@@ -56,27 +53,12 @@ impl Scoring {
     };
 
     pub const COUNTER_BONUS: Self = Self {
-        active: |_, n| n > 0,
         points: |printed, _| printed + 1,
         ..Self::DEFAULT
     };
 
-    pub const CORP_COUNTER_BONUS: Self = Self {
-        legacy_stolen_active: true,
-        points: Self::COUNTER_BONUS.points,
-        ..Self::DEFAULT
-    };
-
-    fn inherited_bonus(&self, side: Side, pool: u8) -> bool {
-        self.legacy_stolen_active && side == Side::Runner && pool < 5
-    }
-
-    pub fn active_at(&self, side: Side, counters: i16, pool: u8) -> bool {
-        (self.active)(side, counters) || (counters > 0 && self.inherited_bonus(side, pool))
-    }
-
-    pub fn value(&self, side: Side, counters: i16, printed: i16, pool: u8) -> i16 {
-        if self.active_at(side, counters, pool) {
+    pub fn value(&self, side: Side, counters: i16, printed: i16) -> i16 {
+        if (self.active)(side, counters) {
             (self.points)(printed, counters)
         } else {
             printed
@@ -85,9 +67,9 @@ impl Scoring {
 }
 
 impl crate::Definition {
-    pub fn abilities_in_score(&self, owner: Side, pool: u8) -> bool {
+    pub fn abilities_in_score(&self, owner: Side) -> bool {
         let rule = self.scoring.unwrap_or(&Scoring::DEFAULT);
-        rule.ability_area.is_none_or(|side| side == owner) || rule.inherited_bonus(owner, pool)
+        rule.ability_area.is_none_or(|side| side == owner)
     }
 }
 
@@ -111,6 +93,7 @@ pub struct Stats {
     pub corp_credits: i16,
     pub runner_credits: i16,
     pub runner_scored: usize,
+    pub runner_installed: usize,
     pub runner_clicks: u8,
     pub successful_run: bool,
     /// Higher of the two public agenda scores.
@@ -123,9 +106,9 @@ pub struct Stats {
 
 #[derive(Clone, Copy)]
 pub struct Context {
-    pub pool_version: u8,
     /// Names of face-down ice are never exposed to a card's offer.
     pub encountered: Option<(u32, PrintId)>,
+    pub approach_bypass_cost: Option<i16>,
     pub face: u8,
     pub available: bool,
     pub stats: Stats,
@@ -140,11 +123,9 @@ pub struct Context {
     pub ice_rezzed: bool,
     pub rd_size: usize,
     pub rd_accessed: i16,
+    pub access_at_limit: bool,
     pub stole_during_run: bool,
-    /// Smart timing can skip an ineffective offer only before it is shown.
-    pub skip_ineffective: bool,
     pub rezzed: bool,
-    pub effective_purge: bool,
     pub trace_base: Option<i16>,
 }
 
@@ -153,6 +134,7 @@ pub struct Context {
 #[derive(Clone, Copy)]
 pub enum Count {
     ClickGainsDuringRuns,
+    ClicksLostThisRun,
     SourcePower,
     SourceCredits,
     Hq,
@@ -187,7 +169,11 @@ pub enum Count {
 /// resulting triggers. A card never receives the underlying position.
 pub trait Actions {
     fn name_print(&mut self, id: PrintId);
+    fn waive_next_steal(&mut self, id: PrintId) -> Result;
     fn create_events(&mut self, print: &str, count: u8) -> Result;
+    /// Reveal a fixed sample. Take matching prints immediately, then offer
+    /// each remaining physical copy for the printed ability price.
+    fn offer_revealed_stack(&mut self, count: u8, fee: i16, free: fn(PrintId) -> bool) -> Result;
     fn context(&self) -> Context;
     fn flip(&mut self) -> Result<u8>;
     /// Counters held on the source are separate from the Corp's publicity.
@@ -202,8 +188,13 @@ pub trait Actions {
     /// Repeat after all reactions only if the named print was lost to this batch.
     fn damage_and_repeat_on_hit(&mut self, amount: usize, kind: Damage, named: PrintId) -> Result;
     fn reveal_source(&mut self) -> Result;
+    /// A public reveal returns the physical copy for further instructions.
+    /// This is a resolution action, never a fact visible when building an offer.
+    fn reveal_top(&mut self, side: Side) -> Option<(u32, PrintId)>;
+    fn trash(&mut self, uid: u32) -> Result;
     fn trash_source(&mut self) -> Result;
     fn trash_random_grip(&mut self) -> Result;
+    fn trash_random_grip_by(&mut self, by: Side) -> Result;
     /// Snapshot the attacked server at resolution, then apply one trash batch.
     fn trash_attacked_root(&mut self) -> Result;
     fn tag(&mut self, count: u8) -> Result;
@@ -218,11 +209,17 @@ pub trait Actions {
     fn prevent_advance_this_turn(&mut self);
     fn skip_discard_this_turn(&mut self);
     fn shuffle_hq_into_rd(&mut self);
+    fn shuffle_source_into_deck(&mut self) -> Result;
+    /// Prevent another run on this server this turn. Returns whether the run succeeded.
+    fn block_attacked_server(&mut self) -> Result<bool>;
     fn shuffle_from_score(&mut self) -> Result;
     fn forfeit_self(&mut self) -> Result;
     fn trash_resource_subtypes(&mut self, subtypes: &[&str]) -> Result {
         self.trash_runner_type(trace7_catalog::Kind::Resource, subtypes)
     }
+    /// Trash the matching faceup rig cards and, if requested, the grip as
+    /// a single batch. The selected copies are fixed before protection.
+    fn trash_runner_cards(&mut self, grip: bool, installed: fn(PrintId) -> bool) -> Result;
     fn trash_runner_type(&mut self, kind: trace7_catalog::Kind, subtypes: &[&str]) -> Result;
     fn mark_scored_this_turn(&mut self, pending: bool) -> Result;
     fn add_to_score(&mut self, side: Side, points: i16) -> Result;
@@ -234,6 +231,9 @@ pub trait Actions {
         reason: &'static str,
     );
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result;
+    /// Set the counter balance from the score-time excess. A printed
+    /// threshold takes precedence over the game's modified requirement.
+    fn set_excess_counters(&mut self) -> Result;
     fn add_counters_to_agendas(&mut self, side: Side, count: u8) -> Result;
     fn remove_agenda_counters(&mut self, side: Side, count: i16) -> Result;
     fn remove_from_heap(&mut self, named: Option<PrintId>);
@@ -243,6 +243,7 @@ pub trait Actions {
     /// Peek privately and leave the deck unchanged.
     fn runner_look(&mut self, owner: Side) -> Option<(u32, PrintId)>;
     fn lose_credits(&mut self, side: Side, amount: i16) -> i16;
+    fn switch_identity(&mut self, id: PrintId) -> Result;
     fn remove_from_game(&mut self) -> Result;
     fn change_ice_strength(&mut self, delta: i16) -> Result;
     fn return_to_hand(&mut self) -> Result;
@@ -285,6 +286,8 @@ impl DamageReport {
 
 #[derive(Clone, Copy)]
 pub enum Naming {
+    Agenda,
+    Archives,
     ArchivesExceptSource,
     Side(Side),
     Heap,
@@ -294,8 +297,9 @@ impl Naming {
     pub fn name(self) -> &'static str {
         match self {
             Self::Side(side) => side.name(),
+            Self::Agenda => "agenda",
             Self::Heap => "heap",
-            Self::ArchivesExceptSource => "archives",
+            Self::Archives | Self::ArchivesExceptSource => "archives",
         }
     }
 }
@@ -319,6 +323,22 @@ pub enum Decision {
     AssignServer,
     Apply(Handler),
     Choose(Choice),
+    /// Choose a type from an ordered list. Use the source's title for
+    /// prompts without their own text.
+    CardType {
+        kinds: &'static [Kind],
+        prompt: Option<&'static str>,
+        then: fn(&mut dyn Actions, Kind) -> Result,
+    },
+    /// A public design from this game's pinned pool. An empty menu resolves
+    /// immediately, so the card can still pay its remove-from-game cost.
+    Identity {
+        eligible: fn(PrintId, PrintId) -> bool,
+        prompt: &'static str,
+        /// Sorted identities are labels, not print pickers.
+        sort: bool,
+        then: fn(&mut dyn Actions, Option<PrintId>) -> Result,
+    },
     Name {
         /// Highlights likely names. Eligibility comes from the pinned pool.
         hint: Naming,
@@ -427,7 +447,7 @@ pub enum Label {
     Described(Text, &'static ModeTerms),
     Purpose(&'static str),
     /// An explicitly public yes/no choice. Only the preview uses this label.
-    Preview(&'static str),
+    Preview(Text),
     /// A public yes/no offer which keeps its normal pick purpose in both views.
     PublicPurpose(&'static str),
     Optional,

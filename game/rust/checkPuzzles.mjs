@@ -1,6 +1,5 @@
 // From game/ after building the native server:
 // ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs --debug
-// --strict also fails on unsupported card definitions and position fields.
 // --community runs only the published-edition access and play check.
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
@@ -8,6 +7,7 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { Match } from '../engine.ts'
+import { boardMove } from '../liveMove.ts'
 import { puzzles } from '../puzzles/index.ts'
 import { puzzleChoice } from '../puzzles/moves.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
@@ -115,18 +115,13 @@ async function play(solver, match, p) {
     const modes = step.kind === 'choice' && step.mode && !current.view.actions.some(a => a.mode === step.mode)
       ? playbackModes(p, index, current.view) : undefined
     const { action, plan } = puzzleChoice(current.view, step, stage, modes)
-    const key = (plan?.breakPlan ? 'break/' : '') + action.key
-    await solver.send('move', { ...stamp(current), key, ...plan })
+    await solver.send('move', { ...stamp(current), ...boardMove(current.view, action.key, plan) })
   }
 }
 
-const unsupported = new Set([
-  'Missing card definition', 'Unsupported puzzle setup', 'This puzzle needs rules unavailable in this version.',
-])
-
 async function server(t) {
   const db = await testDB(t)
-  return localServer(t, { TRACE7_BACKEND: 'native', PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
+  return localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
 }
 
 test('published puzzles through signed native WebSocket actions', { skip: communityOnly, timeout: 90000 }, async t => {
@@ -135,26 +130,20 @@ test('published puzzles through signed native WebSocket actions', { skip: commun
   // Reuse connections for multiple deals while respecting the per-account
   // limit on concurrent games and the socket handshake budget.
   t.after(() => solver?.ws.close())
-  for (const [n, p] of puzzles.entries()) await t.test(p.id, async t => {
+  for (const [n, p] of puzzles.entries()) await t.test(p.id, async () => {
     if (n % 8 === 0) {
       solver?.ws.close()
       solver = await peer('solver' + n)
     }
-    let match
-    try {
-      // A client cannot select an easier position, its own side or an instant win.
-      match = await solver.send('solo', {
-        puzzle: p.id, level: 0, side: p.side === 'runner' ? 'corp' : 'runner', solved: true, puzzleDefinition: {},
-      })
-    } catch (e) {
-      if (process.argv.includes('--strict') || !unsupported.has(e.message)) throw e
-      return t.skip(e.message)
-    }
+    // A client cannot select an easier position, its own side or an instant win.
+    const match = await solver.send('solo', {
+      puzzle: p.id, level: 0, side: p.side === 'runner' ? 'corp' : 'runner', solved: true, puzzleDefinition: {},
+    })
     ++admitted
     await solve(db, solver, match, p)
   })
   t.diagnostic(admitted + '/' + puzzles.length + ' published puzzles admitted')
-  assert.ok(admitted)
+  assert.equal(admitted, puzzles.length)
 })
 
 test('pinned attempt ownership, retry accounting and restart deadline', { skip: communityOnly }, async t => {

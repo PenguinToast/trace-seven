@@ -1,0 +1,700 @@
+//! Rank the investment independently of its eventual payout. A credit
+//! can be spent on either setup or passage, never both on the same run.
+use super::*;
+use trace7_rules::cards::ai::Setup;
+use trace7_rules::cards::eligibility::IceRemoval;
+
+fn virus_reduction(d: &Definition) -> bool {
+    d.timing
+        .ice_removal
+        .iter()
+        .any(|m| matches!(m, IceRemoval::ReducePerVirus))
+}
+
+impl Seat<'_> {
+    pub(super) fn money_goal(&self) -> i64 {
+        if self.level == ARCHITECT { 14 } else { 7 }
+    }
+
+    pub(super) fn breaker_count(&self) -> usize {
+        self.rig()
+            .filter(|p| !p.suppressed && rules(*p).is_some_and(|d| d.breaker.is_some()))
+            .count()
+    }
+
+    /// A tutor is a selection of a printed tool, not a purchase. Reserve
+    /// pricing applies later if the search also offers installation.
+    pub(crate) fn breaker_pick(&self, a: &Offer) -> Option<i64> {
+        let decline = a.kind == "choice" && a.mode.as_deref() == Some("decline");
+        if self.view.side.is_corp()
+            || !(decline || a.card_pick && a.kind == "select")
+            || !self
+                .view
+                .focus
+                .as_ref()
+                .and_then(rules)?
+                .ai
+                .iter()
+                .any(|h| matches!(h, Hint::Setup(Setup::BreakerSearch)))
+        {
+            return None;
+        }
+        if decline {
+            // Shuffling without finding a tool is the fallback for this
+            // search. No optional installation has been paid for yet.
+            return Some(7);
+        }
+        let breaker = rules(a)?.breaker?;
+        let value = self.breaker_install(a, breaker);
+        // A backup in the grip makes searching for this same tool less
+        // valuable. Easy deliberately ignores that opportunity cost.
+        let in_grip = self.level != APPRENTICE && self.hand.iter().any(|p| p.id == a.id);
+        Some(if value > 0 {
+            140 + value - 100 * i64::from(in_grip)
+        } else {
+            40 - 100 * i64::from(in_grip)
+        })
+    }
+
+    pub(crate) fn tag_priority(&self) -> i64 {
+        let tags = self.view.runner.tags;
+        if self.level == ARCHITECT && tags > 0 && tags <= self.clicks {
+            // Reserve the last window in which every tag can be cleared.
+            return if self.clicks == tags { 110 } else { 80 };
+        }
+        if self.level == APPRENTICE {
+            30
+        } else if self.level == ARCHITECT && (self.clicks == 1 || self.hand.len() < 4) {
+            66
+        } else {
+            46
+        }
+    }
+
+    /// Retain the tool that solves the current or a known upcoming
+    /// encounter. Ordinary grip value prices flexibility and duplicate
+    /// installations, independently of the immediate play ranking.
+    pub(crate) fn discard_from_grip(&self, a: &Offer) -> i64 {
+        let (Some(card), Some(d)) = (printed(a), rules(a)) else {
+            return 0;
+        };
+        let has_hint = |check: fn(&Hint) -> bool| d.ai.iter().any(check);
+        let keep = if card.kind == Kind::Event
+            && (income(d) || has_hint(|h| matches!(h, Hint::RunIncome { .. })))
+        {
+            70
+        } else if self.installed(&card.id) {
+            0
+        } else if let Some(b) = d.breaker {
+            if self
+                .view
+                .run
+                .as_ref()
+                .and_then(|r| r.ice.as_ref())
+                .is_some_and(|ice| matches_class(ice, b.class))
+            {
+                150
+            } else if self.layers().any(|ice| {
+                ice.id.is_some() && matches_class(ice, b.class) && self.route_price(ice).is_none()
+            }) {
+                100
+            } else if b.trash_after_run {
+                20
+            } else {
+                60
+            }
+        } else if has_hint(|h| matches!(h, Hint::Setup(Setup::GrowingAccess))) {
+            75
+        } else if has_hint(|h| {
+            matches!(
+                h,
+                Hint::EconomyAction { .. } | Hint::Setup(Setup::SellCounters) | Hint::RunFunding
+            )
+        }) {
+            71
+        } else {
+            let multi = has_hint(|h|matches!(h,Hint::ExtraAccess)) ||
+                d.play.iter().any(|e|matches!(e,Effect::StartRun(plan) if matches!(plan.extra_access,Access::Extra(_))));
+            let draws = has_hint(|h| matches!(h, Hint::ExtraDraw | Hint::Refill { draw: 1.., .. }))
+                || d.play
+                    .iter()
+                    .any(|e| matches!(e,Effect::StartRun(plan) if plan.draw_on_success>0));
+            let base = if card.has_subtype("console") {
+                600
+            } else {
+                285
+            };
+            let value = base
+                + 135 * i64::from(draws)
+                + 260 * i64::from(multi)
+                + 85 * i64::from(virus_reduction(d))
+                + 130
+                    * i64::from(
+                        income(d) || has_hint(|h| matches!(h, Hint::Setup(Setup::LoadIncome))),
+                    )
+                - 14 * i64::from(card.cost.unwrap_or(0));
+            (value + 5) / 10
+        };
+        200 - keep
+    }
+
+    pub(crate) fn event_priority(&self, d: &Definition) -> Option<i64> {
+        let hand = self.hand.len();
+        let last = self.clicks == 1;
+        d.ai.iter().find_map(|h| match *h {
+            Hint::Refill {
+                credits: 9,
+                lose_click: false,
+                draw: 0,
+            } => Some(100),
+            Hint::Refill {
+                credits: 1..,
+                lose_click: true,
+                ..
+            } => Some(if last {
+                100
+            } else if self.credits < 3 {
+                68
+            } else {
+                18
+            }),
+            Hint::Refill {
+                draw: 1..,
+                lose_click: true,
+                ..
+            } => Some(if last && hand <= 4 {
+                90
+            } else if hand < 2 {
+                62
+            } else {
+                18
+            }),
+            Hint::Setup(Setup::CreditsOrCards) => Some(if hand <= 4 || self.credits >= 5 {
+                65
+            } else {
+                36
+            }),
+            Hint::Setup(Setup::BreakerSearch) => Some(if self.breaker_count() >= 3 {
+                0
+            } else if self.memory.runs.successful() {
+                80
+            } else {
+                35
+            }),
+            _ => None,
+        })
+    }
+
+    /// Price one setup click in tenths of a plan point. Open-list Hard
+    /// reserves seven credits to exploit a concrete opportunity instead.
+    pub(super) fn priced(&self, value: i64, price: i64) -> i64 {
+        if self.opponent.is_none() || price <= 0 {
+            return value;
+        }
+        let reserved = (price - (self.credits - 7).max(0)).max(0);
+        (value - (22 * price + 95 * reserved + 5) / 10).max(0)
+    }
+
+    pub(super) fn setup_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        let easy = self.level == APPRENTICE;
+        let hard = self.level == ARCHITECT;
+        if let Some(payout) = d.ai.iter().find_map(|h| match *h {
+            Hint::Setup(Setup::LoadIncome) => Some(if easy { 44 } else { 31 }),
+            Hint::Setup(Setup::SellCounters) => Some(71),
+            Hint::RunFunding => Some(if hard { 75 } else { 53 }),
+            Hint::EconomyAction { .. } => Some(76),
+            _ => None,
+        }) {
+            return Some(payout);
+        }
+        if virus_reduction(d) {
+            return Some(38);
+        }
+        let access =
+            d.ai.iter()
+                .any(|h| matches!(h, Hint::Setup(Setup::GrowingAccess) | Hint::ExtraAccess));
+        let discount = d
+            .modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::FirstProgramDiscount(_)));
+        let draw = d.ai.iter().any(|h| matches!(h, Hint::ExtraDraw));
+        let score = if access {
+            if easy {
+                39
+            } else if hard {
+                79
+            } else {
+                63
+            }
+        } else if discount || draw {
+            let build = if self.breaker_count() < 2 { 54 } else { 27 };
+            // The rebate is available to a new program this turn.
+            build
+                + if discount
+                    && hard
+                    && self
+                        .hand
+                        .iter()
+                        .any(|p| printed(p).is_some_and(|card| card.kind == Kind::Program))
+                {
+                    9
+                } else {
+                    0
+                }
+        } else {
+            return None;
+        };
+        Some(self.priced(score, cost(a)))
+    }
+
+    pub(super) fn payout_priority(&self, a: &Offer, d: &Definition) -> Option<i64> {
+        let uid = a.card.as_deref()?;
+        let p = self.rig().find(|p| p.uid == uid)?;
+        let saving = self.credits < self.money_goal();
+        d.ai.iter().find_map(|hint| match *hint {
+            Hint::EconomyAction { mode, payout } if mode == a.ability_mode => Some(match payout {
+                Payout::FromCounters(n) => {
+                    let available = p.counters.credit.min(i64::from(n));
+                    if available >= 3 {
+                        if self.credits < 13 { 77 } else { 30 }
+                    } else if available > 1 && saving {
+                        76
+                    } else {
+                        0
+                    }
+                }
+                Payout::TakeAllPlus(_) => {
+                    if saving && p.counters.credit >= 2 {
+                        74
+                    } else {
+                        0
+                    }
+                }
+                Payout::Fixed(_) => {
+                    if self.profitable_ability(a) {
+                        103
+                    } else {
+                        0
+                    }
+                }
+            }),
+            Hint::Setup(Setup::LoadIncome) => Some(if p.counters.credit == 0 { 39 } else { 0 }),
+            Hint::Setup(Setup::SellCounters) => Some(if saving && p.counters.virus >= 3 {
+                73
+            } else {
+                0
+            }),
+            _ => None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::position;
+    use trace7_rules::{Side::Runner, id};
+
+    fn play(name: &str) -> Offer {
+        let print = id(name).unwrap();
+        Offer {
+            kind: "play",
+            card: Some(name.to_owned()),
+            id: Some(print),
+            credit_cost: i64::from(print.card().cost.unwrap_or(0)),
+            click_cost: 1,
+            ..Default::default()
+        }
+    }
+
+    fn opening(offers: Vec<Offer>) -> Observation {
+        let mut v = position(Runner, "action");
+        v.runner.credits = 5;
+        v.runner.clicks = 4;
+        v.runner.limit = 5;
+        v.runner.deck = 24;
+        for a in &offers {
+            if let Some(id) = a.id {
+                v.hand.push(Seen {
+                    uid: id.name().into(),
+                    id: Some(id),
+                    ..Default::default()
+                });
+            }
+        }
+        v.offers = offers;
+        v
+    }
+
+    #[test]
+    fn accept_a_tutored_breaker_install_but_not_an_unrecognized_optional_cost() {
+        let mut v = position(Runner, "choice");
+        v.offers = [false, true]
+            .map(|answer| Offer {
+                kind: "choice",
+                answer: Some(answer),
+                ..Default::default()
+            })
+            .into();
+        let ctx = Context {
+            level: 1,
+            practice: true,
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        assert_eq!(pick(&v), 0);
+        v.focus = Some(Seen {
+            id: Some(id("mutual_favor").unwrap()),
+            ..Default::default()
+        });
+        assert_eq!(pick(&v), 1);
+    }
+
+    #[test]
+    fn one_hundredth_of_a_point_separates_early_income_from_a_run() {
+        let mut run = play("tread_lightly");
+        run.run_targets = vec!["rd".into()];
+        let mut v = opening(vec![run, play("smartware_distributor")]);
+        v.hand.push(Seen::default());
+        v.corp.credits = 8;
+        v.corp.deck = 20;
+        v.servers.push(Server {
+            id: "rd".into(),
+            ice: vec![Seen::default()],
+            ..Default::default()
+        });
+        let list = List::from([(id("conduit").unwrap(), 1)]);
+        let ctx = Context {
+            practice: true,
+            own: Some(&list),
+            level: APPRENTICE,
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        // 4.55 for R&D, +0.45 synergy, +0.65 rez tax, -0.90
+        // uncertainty, -0.36 fee. 4.39 loses to the 4.40 install.
+        assert_eq!(pick(&v), 1);
+        // With the Corp unable to rez through the tax, the risk drops.
+        v.corp.credits = 2;
+        assert_eq!(pick(&v), 0);
+    }
+
+    #[test]
+    fn facedown_advancement_is_a_route_risk_before_it_is_a_reason_to_draw() {
+        let mut v = opening(vec![
+            Offer {
+                kind: "draw",
+                ..Default::default()
+            },
+            play("red_team"),
+        ]);
+        v.hand.push(Seen::default());
+        v.hand.push(Seen::default());
+        let mut hidden = Seen::default();
+        hidden.counters.advancement = 2;
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![hidden],
+            ..Default::default()
+        });
+        for level in [APPRENTICE, 1] {
+            let ctx = Context {
+                practice: true,
+                level,
+                ..Default::default()
+            };
+            assert_eq!(crate::decide(&v, &Memory::default(), ctx).unwrap().index, 1);
+        }
+    }
+
+    #[test]
+    fn tutor_for_the_registered_mix_until_a_visible_stop_needs_a_specific_answer() {
+        let mut v = position(Runner, "choice");
+        v.focus = Some(Seen {
+            id: Some(id("mutual_favor").unwrap()),
+            ..Default::default()
+        });
+        for name in ["cleaver", "unity"] {
+            v.offers.push(Offer {
+                kind: "select",
+                card_pick: true,
+                id: Some(id(name).unwrap()),
+                ..Default::default()
+            });
+        }
+        v.offers.push(Offer {
+            kind: "choice",
+            mode: Some("decline".into()),
+            ..Default::default()
+        });
+        let list = List::from([(id("palisade").unwrap(), 1), (id("whitespace").unwrap(), 3)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        assert_eq!(pick(&v), 1);
+        v.servers.push(Server {
+            id: "rd".into(),
+            ice: vec![Seen {
+                id: Some(id("palisade").unwrap()),
+                rezzed: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        assert_eq!(pick(&v), 0);
+    }
+
+    #[test]
+    fn tutoring_prioritizes_missing_tools_when_the_barrier_answer_is_already_in_the_grip() {
+        let mut v = position(Runner, "choice");
+        v.focus = Some(Seen {
+            id: play("mutual_favor").id,
+            ..Default::default()
+        });
+        for name in ["cleaver", "unity"] {
+            v.offers.push(Offer {
+                kind: "select",
+                card_pick: true,
+                id: play(name).id,
+                ..Default::default()
+            });
+        }
+        v.hand.push(Seen {
+            id: play("cleaver").id,
+            ..Default::default()
+        });
+        v.offers.push(Offer {
+            kind: "choice",
+            mode: Some("decline".into()),
+            ..Default::default()
+        });
+        for (level, expected) in [(APPRENTICE, 0), (1, 1)] {
+            let ctx = Context {
+                level,
+                practice: true,
+                ..Default::default()
+            };
+            assert_eq!(
+                crate::decide(&v, &Memory::default(), ctx).unwrap().index,
+                expected
+            );
+        }
+        // A second copy in the grip makes both targets less important,
+        // but searching for a usable backup still beats shuffling only.
+        v.hand.push(Seen {
+            id: play("unity").id,
+            ..Default::default()
+        });
+        let ctx = Context {
+            level: 1,
+            practice: true,
+            ..Default::default()
+        };
+        assert_eq!(crate::decide(&v, &Memory::default(), ctx).unwrap().index, 0);
+    }
+
+    #[test]
+    fn preparation_draw_only_changes_a_run_when_it_can_cover_the_ambush() {
+        let mut v = opening(vec![
+            Offer {
+                kind: "draw",
+                click_cost: 1,
+                ..Default::default()
+            },
+            play("red_team"),
+            Offer {
+                kind: "run",
+                server: Some("remote1".into()),
+                click_cost: 1,
+                ..Default::default()
+            },
+        ]);
+        let mut hidden = Seen::default();
+        hidden.counters.advancement = 2;
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![hidden],
+            ..Default::default()
+        });
+        let ctx = Context {
+            level: 1,
+            practice: true,
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        v.hand.resize_with(2, Seen::default);
+        assert_eq!(pick(&v), 1);
+        v.hand.push(Seen::default());
+        assert_eq!(pick(&v), 0);
+        v.runner.clicks = 1;
+        assert_eq!(pick(&v), 1);
+        v.hand.push(Seen::default());
+        assert_eq!(pick(&v), 2);
+    }
+
+    #[test]
+    fn run_credits_cannot_keep_the_pool_above_a_conditional_stop() {
+        let mut v = position(Runner, "choice");
+        v.corp.deck = 10;
+        v.focus = Some(Seen {
+            id: play("overclock").id,
+            ..Default::default()
+        });
+        for name in ["archives", "rd"] {
+            v.servers.push(Server {
+                id: name.into(),
+                ..Default::default()
+            });
+            v.offers.push(Offer {
+                kind: "choice",
+                pick_purpose: Some("run"),
+                mode: Some(name.into()),
+                ..Default::default()
+            });
+        }
+        let guard = || {
+            let mut stop = Row::default();
+            stop.effect.end = Some("conditional");
+            Seen {
+                id: play("whitespace").id,
+                rezzed: true,
+                subs: vec![stop],
+                ..Default::default()
+            }
+        };
+        v.servers[1].ice.push(guard());
+        let ctx = Context {
+            level: 1,
+            practice: true,
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        v.runner.credits = 9;
+        assert_eq!(pick(&v), 0);
+        v.runner.credits = 10;
+        assert_eq!(pick(&v), 1);
+        v.servers[1].ice.push(guard());
+        assert_eq!(pick(&v), 0);
+    }
+
+    #[test]
+    fn destination_can_use_the_pending_events_temporary_credits_only_once() {
+        let mut v = position(Runner, "choice");
+        for target in ["rd", "remote1"] {
+            v.offers.push(Offer {
+                kind: "choice",
+                pick_purpose: Some("run"),
+                mode: Some(target.into()),
+                ..Default::default()
+            });
+            v.servers.push(Server {
+                id: target.into(),
+                ..Default::default()
+            });
+        }
+        v.corp.deck = 12;
+        v.runner.credits = 1;
+        v.rig.push(Seen {
+            id: play("cleaver").id,
+            ..Default::default()
+        });
+        v.servers[1].root.push(Seen::default());
+        let mut row = Row::default();
+        row.effect.end = Some("run");
+        v.servers[1].ice.push(Seen {
+            id: play("palisade").id,
+            rezzed: true,
+            strength: Some(5),
+            subs: vec![row],
+            ..Default::default()
+        });
+        let ctx = Context {
+            level: 1,
+            practice: true,
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        assert_eq!(pick(&v), 0);
+        v.focus = Some(Seen {
+            id: play("overclock").id,
+            ..Default::default()
+        });
+        assert_eq!(pick(&v), 1);
+        v.servers[1].ice[0].strength = Some(10);
+        assert_eq!(pick(&v), 0);
+    }
+
+    #[test]
+    fn discard_a_single_run_before_losing_reusable_coverage() {
+        let mut v = position(Runner, "choice");
+        for name in ["carmen", "tread_lightly"] {
+            let print = id(name).unwrap();
+            v.hand.push(Seen {
+                uid: name.into(),
+                id: Some(print),
+                ..Default::default()
+            });
+            v.offers.push(Offer {
+                kind: "select",
+                card_pick: true,
+                card: Some(name.into()),
+                id: Some(print),
+                pick_purpose: Some("discard"),
+                ..Default::default()
+            });
+        }
+        assert_eq!(crate::choose(&v, APPRENTICE), Ok(1));
+        v.rig.push(Seen {
+            id: Some(id("carmen").unwrap()),
+            ..Default::default()
+        });
+        assert_eq!(crate::choose(&v, APPRENTICE), Ok(0));
+    }
+
+    #[test]
+    fn save_the_extra_click_cost_until_the_last_click() {
+        let mut v = opening(vec![play("creative_commission"), play("telework_contract")]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        assert_eq!(pick(&v), 1);
+        v.runner.clicks = 1;
+        assert_eq!(pick(&v), 0);
+    }
+
+    #[test]
+    fn an_open_rd_beats_idle_setup_only_when_the_install_would_drain_the_reserve() {
+        let mut v = opening(vec![
+            play("verbal_plasticity"),
+            Offer {
+                kind: "run",
+                server: Some("rd".into()),
+                click_cost: 1,
+                ..Default::default()
+            },
+        ]);
+        v.servers.push(Server {
+            id: "rd".into(),
+            ..Default::default()
+        });
+        v.corp.deck = 30;
+        let list = List::default();
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        };
+        let pick = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        assert_eq!(pick(&v), 1);
+        v.runner.credits = 12;
+        assert_eq!(pick(&v), 0);
+    }
+}

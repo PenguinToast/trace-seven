@@ -43,9 +43,16 @@ pub struct BypassLimit {
 pub struct RunNotes {
     pub automatic: Option<BypassAt>,
     pub first_approach: Option<&'static str>,
+    /// To end this run for the first time, the Corp must reveal and
+    /// trash one random HQ card per card in the attacked root.
+    pub first_stop_price: Option<&'static str>,
     pub first_matching_break: Option<crate::Class>,
+    pub first_encounter: Option<&'static str>,
     pub bypasses: &'static [BypassLimit],
     pub server_prompt: &'static str,
+    /// Choose on resolution, without an immediate run shortcut.
+    pub server_menu: bool,
+    pub install_before_run: Option<(&'static str, &'static str)>,
     /// A preceding effect reveals information before a server can be chosen.
     pub deferred_target: bool,
     pub instead: Option<crate::selection::Instead>,
@@ -64,12 +71,16 @@ impl RunNotes {
     pub const STANDARD: Self = Self {
         automatic: None,
         first_approach: None,
+        first_stop_price: None,
         first_matching_break: None,
         deferred_target: false,
         instead: None,
         retain_source: false,
+        first_encounter: None,
         bypasses: &[],
         server_prompt: "Choose a server to run",
+        server_menu: false,
+        install_before_run: None,
         redirect: None,
     };
     pub const CHOOSE: Self = Self {
@@ -81,6 +92,8 @@ impl RunNotes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Run {
     pub target: Target,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_jack_out: bool,
     /// Once this server is reached, redirect the success and breach together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub success_server: Option<Central>,
@@ -115,6 +128,7 @@ pub struct Run {
 impl Run {
     pub const ANY: Self = Self {
         target: Target::Any,
+        no_jack_out: false,
         success_server: None,
         suppress_root: false,
         rez_tax: 0,
@@ -136,6 +150,8 @@ impl Run {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FollowUp {
+    RetryWithBypass,
+    SuccessfulRemote,
     Remote,
     RepeatRd { gain: i16 },
 }
@@ -143,7 +159,8 @@ pub enum FollowUp {
 impl FollowUp {
     pub fn target(self) -> Target {
         match self {
-            Self::Remote => Target::Remote,
+            Self::RetryWithBypass => Target::Any,
+            Self::SuccessfulRemote | Self::Remote => Target::Remote,
             Self::RepeatRd { .. } => Target::Rd,
         }
     }
@@ -178,6 +195,7 @@ pub enum AlternativeBreach {
     Install(Central),
     Payout,
     Position(u8),
+    OrderTop { power: u8, count: u8 },
     ReturnArchive,
     GainFirstChosen(i16),
     DrawFirstChosen(u8),

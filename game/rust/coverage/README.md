@@ -1,0 +1,124 @@
+# TypeScript scenario migration
+
+Run these commands from `game/`. Use Node 25 with network permissions support
+for the optional isolated collector. The source inventory requires only the
+project's installed TypeScript parser.
+
+```sh
+node --test rust/coverage/inventory.test.mjs
+node rust/coverage/collect.mjs --mapped
+node rust/coverage/report.mjs --verify-maps
+node rust/coverage/report.mjs --list tests/engine/auditProgramEffects.test.ts:10
+node rust/coverage/report.mjs --check tests/engine/cardPool.test.ts
+```
+
+The parity check uses the first two **migration** commands, `collect --mapped`
+and `report --verify-maps`. This validates every submitted link and permits
+known open work. Add `--cargo-log /path/to/test.log` to the report to require
+one passing result per referenced test from a standard, uncolored Cargo test
+log. The report checks source declarations independently. It never runs Rust
+or considers a successful TS call to an FFI binding a Rust test.
+
+Use `--check` to require complete coverage in scope. Without a path selector
+this is the entire `tests/**/*.test.ts` tree, including frontend tests.
+A green `--verify-maps` alone does **not** indicate migration is complete.
+`--list` prints assertion-level links and gaps. `--json` includes the exact
+registration, title, parameter set, TS assertion line and column, hit count
+when observed, and all mapped Rust functions or the reviewed reason. A
+scenario with no identified assertion remains a separate review item. Counts
+are a navigation aid. They include each parameterized assertion separately.
+
+## Generated scenarios
+
+```sh
+node rust/coverage/collect.mjs engine matches rulings ai heist story
+node rust/coverage/report.mjs --observed --json tests/engine tests/matches tests/rulings tests/ai tests/heist tests/story > rust/target/test-coverage/observed.json
+```
+
+The default report parses source without loading test modules. It expands
+literal arrays, tuples, simple expressions and numeric loops. For frozen
+continuations it reads the reviewed `tests/recovery/cases.json` manifest.
+The sample index identifies both the owner check and the continuation check.
+It never opens saved positions.
+
+Only the six explicitly listed DB-free suites can be observed, individually
+or as directories. The collector runs one file per process with an empty
+environment and Node permissions restricting reads to public test inputs
+and implementation files, writes to the generated observation folder, and
+network, workers and child processes disabled. Run only trusted repository
+tests. Observations record registered names, assertion locations and loop
+ordinals with recognized public card IDs or format keys where available.
+For a helper advancing a generator until `step.done`, each decision step is
+listed under the assertion's `steps` in JSON and included in `hits`. The
+enclosing trial still identifies the review, preserving parameters on
+assertions reached through a decision callback.
+Assertion arguments, runtime objects and board contents are never recorded.
+Files in `rust/target/test-coverage/` are disposable. Successful observations
+are checked against source hashes and never replace the reviewed links.
+
+Use `--observed` to require observations for every selected file. Otherwise
+the report includes observations for mapped, isolated suites where available.
+Unknown dynamic expressions remain explicit gaps. Browser interaction and
+server tests that need their own harness stay on their normal verification
+paths. Review browser-only scenarios individually as frontend work. A source
+assertion that is unreachable in every observed case stays visible for
+review, including failure sentinels that are expected to stay silent.
+
+## Recording a review
+
+For match-driver examples, see `rules/src/test_support/board.rs` and
+`rules/src/test_support/rig.rs`. The native test supplies reviewed starting
+pieces, decisions and expected outcomes. The driver resolves each decision
+from the acting seat's menu, submits it on the live position and a reopened
+copy, and compares both seat views, private state and next actions. Cargo
+runs these cases independently of the collector.
+
+Each `maps/*.json` contains an array. Use one record per group of assertions
+that have exactly the same reviewed Rust tests. Here is a single assertion
+from the older and current Pelangi menus.
+
+```json
+{
+  "ts": "tests/engine/auditProgramEffects.test.ts:10",
+  "title": "Pelangi retains a pending older subtype menu and new matches can choose NEXT for one encounter",
+  "params": [{"legacy": false}, {"legacy": true}],
+  "assertions": [23],
+  "rust": ["rules/src/run/tests/programs.rs::pelangi_uses_the_saved_pool_and_the_granted_name_expires_on_movement"]
+}
+```
+
+* Copy `params` from the report, including registration parameters. Omission
+  means only the empty parameter set. Use a number for a line in this TS
+  file, `"23:5"` for a column, or `"tests/matches/driver.ts:43"` for an
+  observed helper. Explicitly list every assertion, including helper checks.
+* For one site registering different titles with the same checks, replace
+  `title` and `params` with `"variants": [{"title": "…", "params": [{"id": "…"}]}, …]`.
+  List each registration explicitly. The complete group is checked before
+  any assertion can receive coverage. See `maps/rig-installs.json`.
+* For a large generated set covered by a single native parameterized test,
+  replace `params` with `"matrix": {}` and select exactly one assertion.
+  Inspect the full generated set with `--json`, then copy the reported count
+  and ordered parameter digest into `matrix`. Replacing even one public
+  card/format pair requires review. Never use a wildcard.
+  For an observed assertion shared by many generated titles, omit `title`
+  and use `"matrix": {"registrations": true}`. Its signature also binds
+  each title, the assertion's source and digest, execution count and ordered
+  driver steps. Review individual records with `--json` and verify the Rust
+  test independently checks the same registrations and branches.
+* Keep historical membership, public naming, format and existing recorded
+  history. Resumed play always uses current rules and UX. For an assertion
+  whose old effect or prompt has intentionally changed, supply a Rust
+  regression exercising the legacy input and `"change": "…"` explaining
+  both behaviors. Those checks have status `migration` rather than `native`.
+* Only for genuinely inapplicable checks, replace `rust` with
+  `"reason": {"kind": "frontend", "detail": "…"}` or use `incorrect` or
+  `obsolete`. Explain the evidence for that exact exclusion. Keep frontend
+  tests in the frontend checks.
+* Run `node rust/coverage/report.mjs --pin my-file.json` after review.
+  This only adds missing source digests in that map. It refuses to refresh
+  changed digests automatically. Re-read changed cases before removing a
+  stale digest and pinning again. Keep generated reports out of source control.
+
+The tool checks provenance and completeness of the links. Equivalent setup,
+meaningful assertions, and the correctness of intentional changes remain
+review responsibilities.

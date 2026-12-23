@@ -2,6 +2,7 @@ import type { CardAction, Side, StatChange } from '../types.ts'
 import type { Piece } from './api.ts'
 import type { Match } from './match.ts'
 import type { History, EventRef } from './transcript.ts'
+import { eventPosition } from './eventWindow.ts'
 import { cardOrigin, originAction, projectOrigin, ruleOrigin, type LogOrigin } from './logOrigin.ts'
 import { isVisible } from './projection.ts'
 import { sampleCardStats } from './cardStats.ts'
@@ -127,7 +128,9 @@ export class StatTracker {
       // A console can raise the limit before its own core damage lowers
       // it. Keep the two links in resolution order, local to each viewer.
       if (steps.length > 1 && steps.every(s => 'entry' in s.origin)) {
-        const ordinal = ({ origin }: Direct) => 'entry' in origin ? origin.entry.events?.omni ?? origin.entry.omni : 0
+        const history = histories.find(h => h.viewer === 'omni') ?? histories[0]
+        const ordinal = ({ origin }: Direct) => 'entry' in origin
+          ? eventPosition(history, origin.entry.events?.[history.viewer]) ?? origin.entry[history.viewer] : 0
         steps.sort((a, b) => ordinal(a) - ordinal(b))
       }
       for (const { amount, origin } of steps) if (typeof from === 'number') emit(from + amount, origin)

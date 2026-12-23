@@ -1,13 +1,11 @@
 import type { Flow, Game, Piece } from '../../api.ts'
-import { nativeCards } from '../../native.ts'
 
 // A printed effect runs to its next interruptible instruction. The credit
 // ledger, hidden information and registered card continuations stay here.
-const rules = {
-  reserve: 0, cashOut: 1, installment: 2, dailyCasts: 3, nico: 4, otto: 5, anthill: 6, crowdfunding: 7,
-  sideHustle: 8, portfolio: 9, engagement: 10, trail: 11, jackpot: 12, trading: 13, dumont: 14,
-  deposit: 15, interest: 16,
-}
+type Rule =
+  | 'reserve' | 'cashOut' | 'installment' | 'dailyCasts' | 'nico' | 'otto' | 'anthill' | 'crowdfunding'
+  | 'sideHustle' | 'portfolio' | 'engagement' | 'trail' | 'jackpot' | 'trading' | 'dumont' | 'deposit'
+  | 'interest'
 type Suspended = 'nico' | 'otto' | 'anthill' | 'crowdfunding' | 'sideHustle' | 'trading'
 type Instruction =
   | { kind: 'reserve' | 'installment' | 'dailyCasts' | 'jackpot' | 'deposit'; amount: number }
@@ -15,34 +13,20 @@ type Instruction =
   | { kind: Suspended; resolve: (child: Flow) => Flow; action?: 'install' | 'runStart' }
   | { kind: 'portfolio' | 'trail' | 'dumont'; follow: () => Flow | void }
 
-const commands = ['done', 'trash', 'trashForBenefit', 'rememberAndTrash', 'tagBeforeTrash',
-  'corpDraw', 'runnerDraw', 'extraClicks', 'followUp', 'returnAndInstall'] as const
-type Command = typeof commands[number]
+type Command =
+  | 'done' | 'trash' | 'trashForBenefit' | 'rememberAndTrash' | 'tagBeforeTrash' | 'corpDraw'
+  | 'runnerDraw' | 'extraClicks' | 'followUp' | 'returnAndInstall'
 type Payment = {
   debit?: number; placed?: number; interest?: number; taken?: number; poolFirst?: boolean
   command: Command
 }
 
-const words = new Float64Array(6)
-function payment(kind: keyof typeof rules, p: Piece | undefined, amount = 0, resume = false): Payment {
+function payment(kind: Rule, p: Piece | undefined, amount = 0, resume = false): Payment {
   const held = p?.counters.credit || 0
   const discarded = p?.zone === 'discard'
   const split = !!p?.marks.separateInterest
-  if (nativeCards) {
-    words[0] = rules[kind]
-    words[1] = held
-    words[2] = amount
-    words[3] = Number(resume)
-    words[4] = Number(discarded)
-    words[5] = Number(split)
-    if (nativeCards(6, words, 6)) return {
-      debit: words[0], placed: words[1], interest: words[2], taken: words[3],
-      poolFirst: !!words[4], command: commands[words[5]],
-    }
-  }
 
-  // Browser rules use the same two phases as a native worker. Resuming
-  // always reads the source again, after any replacements or tag reactions.
+  // Resuming a suspended payout reads the source again, after any replacements or tag reactions.
   if (resume) {
     switch (kind) {
       case 'nico': return { command: discarded ? 'corpDraw' : 'done' }

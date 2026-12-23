@@ -200,7 +200,7 @@ pub(super) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Add 1 card from Archives to HQ"))
                 },
             )
-            .requires(Requirement::Archives)],
+            .useful_when(Requirement::Archives)],
             ..Definition::EMPTY
         },
     ),
@@ -525,7 +525,7 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             scoring: Some(&Scoring {
                 points: |printed, _| printed + 2,
-                ..Scoring::CORP_COUNTER_BONUS
+                ..Scoring::COUNTER_BONUS
             }),
             triggers: &[when(Event::Scored, |c| {
                 if c.stats.tags > 0 {

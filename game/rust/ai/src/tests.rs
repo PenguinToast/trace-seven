@@ -1,0 +1,112 @@
+use super::*;
+use trace7_rules::Side as Role;
+
+pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
+    Observation {
+        side,
+        phase,
+        window: None,
+        active: side,
+        turn: 1,
+        corp: Player {
+            goal: 7,
+            ..Default::default()
+        },
+        runner: Player {
+            goal: 7,
+            max_memory: 4,
+            ..Default::default()
+        },
+        hand: vec![],
+        rig: vec![],
+        servers: vec![],
+        offers: vec![],
+        central_runs: vec![],
+        focus: None,
+        accessing: None,
+        run: None,
+        trace: None,
+        psi: None,
+        suggested_funding: None,
+        access_server: None,
+        access_index: 0,
+        access_total: None,
+        heist: false,
+        mission: false,
+        run_events: vec![],
+        run_event_count: 0,
+        corp_shuffles: 0,
+        corp_draws: 0,
+        hq_changes: Default::default(),
+        run_bottom_access: false,
+        reveals: vec![],
+        ordering: false,
+        psi_result: None,
+    }
+}
+
+mod selective_break;
+mod timing;
+
+#[test]
+fn trashing_an_access_weighs_the_site_and_the_credits_still_needed_after_the_run() {
+    let mut v = position(Role::Runner, "access");
+    v.runner.credits = 2;
+    v.runner.clicks = 3;
+    v.offers = ["leave", "trash"]
+        .into_iter()
+        .map(|kind| Offer {
+            kind: "choice",
+            access: Some(kind),
+            credit_cost: if kind == "trash" { 2 } else { 0 },
+            ..Default::default()
+        })
+        .collect();
+    let list = List::new();
+    let pick = |v: &Observation, level| {
+        decide(
+            v,
+            &Memory::default(),
+            Context {
+                level,
+                practice: true,
+                opponent: Some(&list),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .index
+    };
+    let trap = trace7_rules::id("urtica_cipher").unwrap();
+    v.accessing = Some(Seen {
+        id: Some(trap),
+        ..Default::default()
+    });
+    // A central access can deny a future ambush, even at the last credit.
+    assert_eq!(pick(&v, 1), 1);
+    v.runner.credits = 9;
+    v.focus = Some(Seen {
+        uid: "root".into(),
+        id: Some(trap),
+        ..Default::default()
+    });
+    v.servers.push(Server {
+        id: "remote1".into(),
+        root: vec![Seen {
+            uid: "root".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(pick(&v, 1), 0);
+    // Paying from the pool can strand the next steal. Dedicated run money
+    // covers the same upgrade without touching that reserve.
+    v.focus = None;
+    v.runner.credits = 6;
+    v.accessing.as_mut().unwrap().id = Some(trace7_rules::id("manegarm_skunkworks").unwrap());
+    v.offers[1].credit_cost = 3;
+    assert_eq!(pick(&v, 1), 1);
+    assert_eq!(pick(&v, ARCHITECT), 0);
+    v.offers[1].trash_pool_cost = Some(0);
+    assert_eq!(pick(&v, ARCHITECT), 1);
+}

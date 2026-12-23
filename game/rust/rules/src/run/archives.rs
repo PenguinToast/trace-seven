@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{PrintId, cards::Modifier, pay};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
 pub struct ArchiveTool {
     pub source: Uid,
     pub print: PrintId,
@@ -16,11 +16,49 @@ pub struct ArchiveTool {
     pub safe: bool,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize)]
 pub struct ArchiveOffer {
     pub safe: bool,
     pub steal: bool,
     pub tools: Vec<ArchiveTool>,
+}
+
+impl ArchiveOffer {
+    /// Translate physical copies to public handles only for display.
+    pub fn public(&self, game: &Game) -> impl serde::Serialize + use<> {
+        #[derive(serde::Serialize)]
+        struct Tool {
+            id: PrintId,
+            uid: String,
+            price: i16,
+            action: &'static str,
+            safe: bool,
+            replace: bool,
+        }
+        #[derive(serde::Serialize)]
+        struct Offer {
+            safe: bool,
+            tools: Vec<Tool>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            steal: Option<bool>,
+        }
+        Offer {
+            safe: self.safe,
+            tools: self
+                .tools
+                .iter()
+                .map(|tool| Tool {
+                    id: tool.print,
+                    uid: game.uid(tool.source),
+                    price: tool.price,
+                    action: if tool.remove { "remove" } else { "host" },
+                    safe: tool.safe,
+                    replace: tool.replace,
+                })
+                .collect(),
+            steal: self.steal.then_some(true),
+        }
+    }
 }
 
 impl Game {
@@ -28,17 +66,26 @@ impl Game {
     /// faceup and trashes any cards previously hosted on it. This move
     /// does not count as trashing or installing the accessed card.
     pub(crate) fn host_corp(&mut self, card: Uid, host: Uid) -> Result<()> {
-        if !self.rig.iter().any(|p| p.uid == host && p.faceup)
-            || !self
-                .piece(card)
-                .is_some_and(|p| p.id.card().side == Side::Corp)
+        let host = self
+            .rig
+            .iter()
+            .find(|p| p.uid == host && p.faceup)
+            .map(crate::Source::from)
+            .ok_or("Invalid host")?;
+        if !self
+            .piece(card)
+            .is_some_and(|p| p.id.card().side == Side::Corp)
         {
             return Err("Invalid host");
         }
         let mut p = self.detach(card)?;
-        p.host = Some(host);
+        p.host = Some(host.uid);
         p.faceup = true;
         p.rezzed = false;
+        self.record_occurrence(crate::Occurrence::HostedFaceup {
+            card: crate::Source::from(&p),
+            host,
+        });
         self.hosted.push(p);
         Ok(())
     }
@@ -89,9 +136,13 @@ impl Game {
     }
 
     pub fn archives_quick(&self) -> bool {
+        self.automation().smart(Side::Runner) && self.can_group_archives()
+    }
+
+    pub(super) fn can_group_archives(&self) -> bool {
         self.run.as_ref().is_some_and(|r| {
             r.breach_server() == "archives"
-                && !self.manual_windows[Side::Runner as usize]
+                && r.direct_accesses.is_none()
                 && r.access_penalty == 0
                 && r.one_other.is_none()
                 && r.access_limit.is_none()
@@ -105,6 +156,10 @@ impl Game {
         if !self.archives_quick() {
             return None;
         }
+        self.archive_terms(uid, run)
+    }
+
+    fn archive_terms(&self, uid: Uid, run: &super::Run) -> Option<ArchiveOffer> {
         let p = self
             .corp
             .discard
@@ -168,48 +223,70 @@ impl Game {
             }
         }
         Some(ArchiveOffer {
-            safe: known && (!agenda || steal),
+            safe: known
+                && (!agenda || steal)
+                && super::instructions::matching_offer(self, uid).is_none(),
             steal,
             tools,
         })
     }
 
     pub fn archives_order(&self) -> bool {
-        if !self.archives_quick() {
-            return false;
-        }
-        self.run.as_ref().is_some_and(|r| {
-            r.phase == Window::SelectAccess
-                && (r.continuing_picks
-                    || crate::runner::active(self).any(|p| {
-                        definition(p.id).is_some_and(|d| {
-                            d.modifiers
-                                .iter()
-                                .any(|m| matches!(m, Modifier::HostAccess(_)))
-                                || d.triggers.iter().any(|t| {
-                                    matches!(
-                                        t.on,
-                                        Event::BeforeArchivesAccess | Event::AgendaAccessed
-                                    )
-                                })
-                        })
-                    }))
-        })
+        self.phase == crate::Phase::Run
+            && self.automation().smart(Side::Runner)
+            && self.can_order_archives()
+    }
+
+    pub(crate) fn may_decline_archives(&self, print: PrintId) -> bool {
+        definition(print).is_some_and(|d| d.decline_archives)
+    }
+
+    pub(super) fn can_order_archives(&self) -> bool {
+        self.can_group_archives()
+            && self.run.as_ref().is_some_and(|r| {
+                r.phase == Window::SelectAccess
+                    && (r.continuing_picks
+                        || crate::runner::active(self).any(|p| self.may_decline_archives(p.id)))
+            })
     }
 
     pub(super) fn decline_options(&self, out: &mut Vec<Action>) {
-        if !self.archives_order() {
+        if !self.automation().smart(Side::Runner) {
+            return;
+        }
+        // A running event can also decline multiple matching targets, but
+        // cannot be committed as a one-click host or removal operation.
+        if let Some(run) = self.run.as_ref()
+            && let Some(source) = run.source
+            && self.piece(source).is_some_and(|p| {
+                self.may_decline_archives(p.id)
+                    && self.matches_trigger(p, Event::BeforeArchivesAccess)
+            })
+            && run
+                .choices
+                .iter()
+                .filter(|choice| {
+                    matches!(choice,Choice::Archives(uid)
+                if super::instructions::matching_offer(self,*uid)==Some(source))
+                })
+                .nth(1)
+                .is_some()
+        {
+            out.push(Action::Encounter(Choice::SkipFaceup(source)))
+        }
+        if !self.can_order_archives() {
             return;
         }
         let mut counts: Vec<(PrintId, Uid, usize)> = Vec::new();
-        for c in &self.run.as_ref().unwrap().choices {
+        let Some(run) = &self.run else { return };
+        for c in &run.choices {
             let Choice::Archives(uid) = c else { continue };
-            let Some(offer) = self.archives_offer(*uid) else {
+            let Some(offer) = self.archive_terms(*uid, run) else {
                 continue;
             };
             let mut titles = Vec::new();
             for t in offer.tools {
-                if titles.contains(&t.print) {
+                if !self.may_decline_archives(t.print) || titles.contains(&t.print) {
                     continue;
                 }
                 titles.push(t.print);

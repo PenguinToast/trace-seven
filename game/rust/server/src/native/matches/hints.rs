@@ -4,7 +4,7 @@
 use super::language::{amount, credits, msg};
 use serde_json::{Map, Value, json};
 use trace7_live::manual::cards::{Condition, Cost, Modifier, definition};
-use trace7_live::manual::{Game, Kind, PrintId, funding, id, printed_cost, view};
+use trace7_live::manual::{Game, Kind, PrintId, funding, id, view};
 
 mod abilities;
 mod breakers;
@@ -23,6 +23,10 @@ fn clicks(n: u64) -> Value {
     amount("{0}[click]", n)
 }
 
+fn click_price(count: u64, cost: Value) -> Value {
+    json!({"key":"@join","args":{"0":clicks(count),"1":cost,"separator":" + "}})
+}
+
 fn short(required: Value, available: Value) -> Value {
     json!({"key":"Requires {0}. You have {1} available.","args":{"0":required,"1":available}})
 }
@@ -34,10 +38,7 @@ fn basic(effect: &str, count: u64, price: Option<u64>) -> Value {
     match (count, price) {
         (0, Some(n)) => terms["cost"] = credits(n),
         (0, None) => {}
-        (_, Some(n)) => {
-            terms["cost"] =
-                json!({"key":"@join","args":{"0":clicks(count),"1":credits(n),"separator":" + "}})
-        }
+        (_, Some(n)) => terms["cost"] = click_price(count, credits(n)),
         (_, None) => terms["cost"] = clicks(count),
     }
     terms
@@ -48,11 +49,16 @@ fn requirement(c: Condition) -> Option<Value> {
     Some(match c {
         Condition::StoleThisTurn => msg("Play only if you stole an agenda this turn."),
         Condition::ScoredThisTurn => msg("Score an agenda this turn first."),
+        Condition::CardInRd => msg("No eligible card"),
+        Condition::ScoredOlderAgenda => {
+            msg("Play only if you scored an agenda this turn that you did not install this turn.")
+        }
         Condition::NoScoreLastTurn => msg("Corp scored last turn"),
         Condition::InstalledSubtype(_, reason) => msg(reason),
         Condition::FacedownAgenda => msg("No eligible card"),
         Condition::NoLockdown => msg("A lockdown is already active."),
         Condition::CanForfeit | Condition::CanForfeitOrReplace => msg("Forfeit an agenda"),
+        Condition::RezzedIce => msg("No eligible ice"),
         Condition::ResourceInstalledLastTurn => {
             msg("The Runner must have installed a resource last turn.")
         }
@@ -90,6 +96,7 @@ fn requirement(c: Condition) -> Option<Value> {
             msg("Play only if the Runner made a successful run during their last turn.")
         }
         Condition::RunnerTagged => msg("The Runner must be tagged."),
+        Condition::RunnerUntagged => msg("The Runner must be untagged."),
         Condition::AnyCentral(reason) => msg(reason),
         Condition::BadPublicity => amount("{0} bad publicity", 1),
         Condition::CreditsBelow(10) => msg("Requires fewer than 10 credits."),
@@ -128,9 +135,27 @@ struct Seat<'a> {
     hints: Map<String, Value>,
 }
 
-impl Seat<'_> {
+impl<'a> Seat<'a> {
+    /// During a combined action window the responding seat can act via
+    /// its own live response menu. Preparation quotes belong to a later window.
+    fn menu(&self) -> &'a [Value] {
+        self.view["responses"]
+            .as_array()
+            .map_or_else(|| rows(&self.view["actions"]), Vec::as_slice)
+    }
+
+    fn paid_window(&self) -> Option<&str> {
+        if self.view["responses"].is_array() {
+            Some("response")
+        } else if !self.priority && self.phase == "action" {
+            None
+        } else {
+            self.view["window"].as_str()
+        }
+    }
+
     fn offered(&self, slot: &str, kinds: &[&str]) -> bool {
-        rows(&self.view["actions"])
+        self.menu()
             .iter()
             .any(|a| a["card"] == slot && a["kind"].as_str().is_some_and(|k| kinds.contains(&k)))
     }
@@ -179,7 +204,7 @@ impl Seat<'_> {
             return Some(0);
         }
         if !c.side.is_corp() {
-            return u64::try_from(printed_cost(self.game, print)).ok();
+            return u64::try_from(self.game.runner_hand_cost(print)).ok();
         }
         c.cost?;
         u64::try_from(self.game.operation_cost(print)).ok()
@@ -245,7 +270,11 @@ impl Seat<'_> {
             } else {
                 ("install", "Install")
             };
-            self.add(slot, kind, basic(effect, count, price), reason);
+            let mut terms = basic(effect, count, price);
+            if play && rule.variable_play_cost() {
+                terms["cost"] = click_price(count, json!({"key":"{0}₡","args":{"0":"X"}}));
+            }
+            self.add(slot, kind, terms, reason);
         }
     }
 
@@ -280,11 +309,12 @@ impl Seat<'_> {
         let needed = piece["advancement"].as_u64();
         let placed = piece["counters"]["advancement"].as_u64().unwrap_or(0);
         let reason = if self.view["active"] != "corp"
-            || !(matches!(self.phase, "start-window" | "response")
-                || self.view["window"] == "response")
-        {
+            || !matches!(
+                self.paid_window().unwrap_or(self.phase),
+                "start-window" | "response"
+            ) {
             msg("Requires a scoring window.")
-        } else if self.game.scoring_blocked {
+        } else if self.game.scoring_blocked() {
             msg("Prevented this turn.")
         } else if let Some((_, print)) = printed(piece)
             && definition(print)
@@ -345,15 +375,13 @@ impl Seat<'_> {
             .or_else(|| self.player["credits"].as_i64());
         let reason = if ice && !approach {
             msg("Only when the Runner approaches this ice.")
-        } else if self.phase == "movement" {
-            // Includes the inward window as well as movement itself.
-            return;
         } else if !matches!(
-            self.view["window"].as_str().unwrap_or(self.phase),
+            self.paid_window().unwrap_or(self.phase),
             "response"
                 | "start-window"
                 | "end-window"
                 | "initiation"
+                | "inward"
                 | "approach-ice"
                 | "approach-server"
         ) {
@@ -480,7 +508,7 @@ impl Seat<'_> {
                 && let Some(reason) = self.view.get("pickHintMessage")
             {
                 let mut terms = basic("Steal", 0, (q.fee > 0).then_some(q.fee as u64));
-                if let Some(cost) = q.cost_message() {
+                if let Some(cost) = view::cost_message(&q) {
                     terms["cost"] = cost;
                 }
                 self.hints.insert(
@@ -497,7 +525,7 @@ impl Seat<'_> {
         {
             return;
         }
-        if let Some((cost, reason)) = self.game.trash_shortfall(print) {
+        if let Some((cost, reason)) = view::trash_shortfall(self.game, print) {
             let mut terms = basic("Trash", 0, None);
             terms["cost"] = cost;
             self.hints.insert(
@@ -525,7 +553,7 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
         view,
         player,
         phase,
-        priority,
+        priority: priority || view["responses"].is_array(),
         action: phase == "action" && priority && view["active"] == side,
         game,
         hints: Map::new(),
@@ -546,8 +574,7 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
         for owner in [Side::Corp, Side::Runner] {
             for p in rows(&view[owner.name()]["scored"]) {
                 if let Some((slot, print)) = printed(p)
-                    && definition(print)
-                        .is_some_and(|d| d.abilities_in_score(owner, game.pool_version))
+                    && definition(print).is_some_and(|d| d.abilities_in_score(owner))
                 {
                     seat.abilities(slot, p, print, None);
                 }

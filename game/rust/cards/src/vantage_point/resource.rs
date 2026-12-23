@@ -4,6 +4,36 @@ const HANH_DRAW: u8 = 2;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "word_on_the_street",
+        &Definition {
+            modifiers: &[Modifier::PenaltyOnSameTurnScore(-1)],
+            triggers: &[
+                on(Event::Scored, Effect::TrashSelf),
+                on(Event::Scored, Effect::Gain(4)),
+                on(Event::Scored, Effect::Draw(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hackerspace",
+        &Definition {
+            program_host: Some(crate::selection::ProgramHost {
+                kind: trace7_catalog::Kind::Resource,
+                accepts: |id| {
+                    id.card().unique
+                        && (id.card().has_subtype("companion")
+                            || id.card().has_subtype("connection"))
+                },
+                discount: 1,
+                distinct: true,
+                hand_bonus: Some((&["companion", "connection"], 2)),
+                ..crate::selection::ProgramHost::ANY
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "stick_and_poke",
         &Definition {
             modifiers: &[Modifier::PrefixOnFirstEncounter],

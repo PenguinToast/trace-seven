@@ -5,7 +5,28 @@ use super::encounter::continue_firing;
 use super::*;
 use trace7_cards::ice::{InstallFrom, Pick as Target, Trash, TrashChoice, TrashTarget};
 
-fn installable(g: &Game, source: InstallFrom) -> impl Iterator<Item = &Piece> {
+impl Game {
+    /// A forced destination is the server of the firing ice, which can
+    /// differ from the attacked server during a nested encounter.
+    pub fn fixed_ice_install(&self) -> Option<(&str, i16)> {
+        let r = self.run.as_ref()?;
+        if r.phase != Window::Install || r.install_source != InstallFrom::FreeIceFromHq {
+            return None;
+        }
+        fixed_site(self, r.focus?)
+    }
+}
+
+fn fixed_site(g: &Game, source: Uid) -> Option<(&str, i16)> {
+    let s = g
+        .servers
+        .iter()
+        .find(|s| s.ice.iter().any(|ice| ice.uid == source))?;
+    let price = g.designated_install_tax(&s.id);
+    Some((&s.id, price))
+}
+
+fn installable(g: &Game, source: InstallFrom, focus: Option<Uid>) -> impl Iterator<Item = &Piece> {
     use crate::corp::install::fits;
     let hand = !matches!(
         source,
@@ -19,6 +40,9 @@ fn installable(g: &Game, source: InstallFrom) -> impl Iterator<Item = &Piece> {
             | InstallFrom::FreeProtectOther
     );
     let new_remote = g.can_create_remote();
+    let fixed = focus
+        .filter(|_| source == InstallFrom::FreeIceFromHq)
+        .and_then(|uid| fixed_site(g, uid));
     g.corp
         .hand
         .iter()
@@ -35,6 +59,12 @@ fn installable(g: &Game, source: InstallFrom) -> impl Iterator<Item = &Piece> {
             {
                 return false;
             }
+            if source == InstallFrom::FreeIceFromHq {
+                return fixed.is_some_and(|(site, price)| {
+                    g.install_destinations(p).any(|(id, _)| id == site)
+                        && g.affordable_site(p.id, site, price)
+                });
+            }
             (new_remote && fits(p, "new")) || g.servers.iter().any(|site| fits(p, &site.id))
         })
 }
@@ -50,7 +80,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                     .map(|p| Action::Select(p.uid)),
             ),
             Target::TrashGrip => out.extend(g.runner.hand.iter().map(|p| Action::Select(p.uid))),
-            Target::RemoveHeap => {
+            Target::RemoveHeap { .. } => {
                 out.extend(g.runner.discard.iter().map(|p| Action::Select(p.uid)))
             }
             Target::TopFromHq | Target::ReturnToDeck | Target::ShuffleIntoDeck => {
@@ -88,7 +118,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             }
         }
         Window::Install => {
-            out.extend(installable(g, r.install_source).map(|p| Action::Select(p.uid)));
+            out.extend(installable(g, r.install_source, r.focus).map(|p| Action::Select(p.uid)));
             if r.install_source != InstallFrom::Archives {
                 out.push(Action::Encounter(Choice::Decline));
             }
@@ -135,7 +165,7 @@ pub(super) fn pick(g: &mut Game, source: Uid, pick: Target) -> Result<()> {
     let unavailable = match pick {
         Target::Advance => false,
         Target::TrashGrip => g.runner.hand.is_empty(),
-        Target::RemoveHeap => g.runner.discard.is_empty(),
+        Target::RemoveHeap { .. } => g.runner.discard.is_empty() || g.heap_locked(),
         Target::TopFromHq | Target::ReturnToDeck => g.corp.hand.is_empty(),
         Target::ShuffleIntoDeck => g.corp.hand.is_empty() && g.corp.discard.is_empty(),
     };
@@ -156,7 +186,11 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Action::Encounter;
     use Window::*;
     match (active(g)?.phase, a) {
-        (TrashProgram | SelectTrash, Encounter(Choice::EndRun)) => finish(g)?,
+        (TrashProgram | SelectTrash, Encounter(Choice::EndRun)) => {
+            let source = active(g)?.focus.ok_or("Missing run stop source")?;
+            continue_firing(g)?;
+            super::end_from_card(g, source)?;
+        }
         (TrashProgram, Encounter(Choice::TakeDamage(n))) => {
             let source = active(g)?.focus.ok_or("Missing damage source")?;
             continue_firing(g)?;
@@ -213,18 +247,34 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             match pick {
                 Target::Advance => g.place_advancement(uid, 1)?,
                 Target::TrashGrip => g.trash_by(Side::Runner, uid)?,
-                Target::RemoveHeap => {
+                Target::RemoveHeap { announce } => {
+                    if g.heap_locked() || !g.runner.discard.iter().any(|p| p.uid == uid) {
+                        return Err("Missing heap target");
+                    }
                     let p = g.take(uid)?;
+                    g.record_occurrence(crate::Occurrence::Removed {
+                        card: crate::Source::from(&p),
+                        from: crate::Location::Discard,
+                        public: true,
+                        announce,
+                    });
                     g.runner.removed.push(p);
                 }
-                Target::TopFromHq | Target::ReturnToDeck | Target::ShuffleIntoDeck => {
+                Target::TopFromHq | Target::ReturnToDeck => {
+                    g.place_hand_on_deck(uid)?;
+                    g.record_occurrence(crate::Occurrence::DeckOrder {
+                        side: Side::Corp,
+                        actor: Side::Corp,
+                        bottom: false,
+                        public: None,
+                    });
+                }
+                Target::ShuffleIntoDeck => {
                     let mut p = g.take(uid)?;
                     p.faceup = false;
                     g.rotate(&mut p);
                     g.corp.deck.insert(0, p);
-                    if pick == Target::ShuffleIntoDeck {
-                        g.shuffle(Side::Corp);
-                    }
+                    g.shuffle(Side::Corp);
                 }
             }
         }
@@ -232,9 +282,10 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         (Install, Action::Select(uid)) => {
             let r = current(g)?;
             if r.install_source == InstallFrom::FreeIceFromHq {
-                let server = r.server.clone();
+                let (site, price) = g.fixed_ice_install().ok_or("Missing installation site")?;
+                let server = site.to_owned();
                 continue_firing(g)?;
-                g.install_corp(uid, server, 0)?;
+                g.install_corp(uid, server, price)?;
             } else {
                 r.installing = Some(uid);
                 r.phase = InstallAt;
@@ -301,7 +352,7 @@ pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
     if !eligible {
         match rule.alternative {
             TrashChoice::EndOrTrash | TrashChoice::DeclineEnds | TrashChoice::PayOrEnd { .. } => {
-                return finish(g);
+                return super::end_from_card(g, uid);
             }
             TrashChoice::Mill(n) => return g.effects(Side::Runner, uid, &[Effect::TrashStack(n)]),
             TrashChoice::None | TrashChoice::ThenEnd => return after_trash(g, uid, rule),
@@ -359,7 +410,7 @@ pub(crate) fn install(g: &mut Game, uid: Uid, source: InstallFrom) -> Result<()>
     ) {
         return inward_from(g, uid, source);
     }
-    if installable(g, source).next().is_none() {
+    if installable(g, source, Some(uid)).next().is_none() {
         return Ok(());
     }
     let r = current(g)?;

@@ -1,4 +1,4 @@
-import { psiStep, traceStep } from '../../nativeCards.ts'
+import { psiStep, traceStep } from '../../contests.ts'
 import { traceRule, traceSuccess, type TraceOrigin, type TraceResult, type TraceSource } from '../../trace.ts'
 export { traceRule, type TraceOrigin } from '../../trace.ts'
 import { stackSearch } from '../shared/stackSearch.ts'

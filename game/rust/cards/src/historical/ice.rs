@@ -326,9 +326,71 @@ pub(crate) const fn toll_on_encounter<const BASE: i16>() -> Definition {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "loki",
+        &Definition {
+            triggers: &[on(Event::Encountered, order(Orders::InheritDefense))],
+            ..printed(&[Dynamic(Risk::ConditionalEnd, |_| {
+                Some(order(Orders::ShuffleGripOrEnd))
+            })])
+        },
+    ),
+    (
+        "sadaka",
+        &Definition {
+            triggers: &[
+                on(Event::Subroutine, order(Orders::OfferHqForResource)),
+                on(Event::Subroutine, order(Orders::TrashIfInstalled)),
+            ],
+            ..printed(&[
+                Resolve(&[order(Orders::OrderOrShuffle(3)), Effect::OptionalDraw(1)]),
+                OnFire(Risk::TrashAndSelfTrash),
+            ])
+        },
+    ),
+    (
+        "jua",
+        &Definition {
+            triggers: &[on(Event::Encountered, order(Orders::ForbidRunnerInstall))],
+            ..printed(&[Resolve(&[Effect::Corp(CorpEffect::Batch(
+                crate::orders::Batch::NominatePair,
+            ))])])
+        },
+    ),
+    (
+        "next_sapphire",
+        &printed(&[
+            Dynamic(Risk::None, |p| {
+                Some(order(Orders::DrawUpTo(p.rezzed_subtype("next") as u16)))
+            }),
+            Dynamic(Risk::None, |p| {
+                Some(Effect::Corp(CorpEffect::Batch(
+                    crate::orders::Batch::RecoverFromArchives(p.rezzed_subtype("next") as u16),
+                )))
+            }),
+            Dynamic(Risk::None, |p| {
+                Some(Effect::Corp(CorpEffect::Batch(
+                    crate::orders::Batch::ShuffleHand(p.rezzed_subtype("next") as u16),
+                )))
+            }),
+        ]),
+    ),
+    (
+        "metamorph",
+        &printed(&[Resolve(&[order(Orders::SwapOther)])]),
+    ),
+    (
+        "magnet",
+        &Definition {
+            modifiers: &[Modifier::SuppressHosted],
+            triggers: &[on(Event::Rezzed, order(Orders::TakeHostedProgram))],
+            ..printed(&[EndRun])
+        },
+    ),
+    (
         "mind_game",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::Redirect,
                 Key("Run continues"),
                 Key("Choose a server"),
                 &[],
@@ -464,6 +526,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "bullfrog",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::MoveIce,
                 Key("Run continues"),
                 Key("Choose a server"),
                 &[],
@@ -730,6 +793,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "clairvoyant_monitor",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::AdvanceAndEndRun,
                 Key("Run continues"),
                 Text::Join(&Key("Place 1 advancement counter"), &Key("End the run")),
                 &[],
@@ -845,6 +909,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mganga",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::Damage {
+                    same: 1,
+                    different: 2,
+                },
                 Key("Do 1 net damage"),
                 Number("Deal {0} net damage", 2),
                 &[Effect::Damage(Net, 1), Effect::TrashSelf],
@@ -865,6 +933,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "upayoga",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::LoseCredits(2),
                 Key("Run continues"),
                 Text::Credits("Runner loses {credits}", 2),
                 &[],
@@ -1041,6 +1110,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             })
             .requires(Requirement::DuringRun)],
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::Damage {
+                    same: 0,
+                    different: 1,
+                },
                 Key("Run continues"),
                 Key("+1 power"),
                 &[],
@@ -1197,6 +1270,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "snowflake",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::EndRun,
                 Key("Run continues"),
                 Key("End the run"),
                 &[],
@@ -1209,6 +1283,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "aiki",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::DamageAfterDraw { draw: 2, damage: 2 },
                 Key("Run continues"),
                 Number("Draw {0} cards", 2),
                 &[],
@@ -1225,6 +1300,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "chetana",
         &Definition {
             psi: Some(&crate::psi::Psi::new(
+                crate::psi::Stakes::NetPerGrip,
                 Key("Run continues"),
                 Text::Opaque("Deal {0} net damage", "X"),
                 &[],
@@ -1343,6 +1419,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::ImmuneToTrash],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 prompt: "Install a card",
+                only_installable: true,
                 price: crate::orders::InstallPrice::WaiveCredits,
                 ..crate::orders::Install::DEFAULT
             })),
@@ -1429,8 +1506,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Subroutine, |_| {
                 Decision::Apply(|g| {
-                    g.change_next_clicks(1)?;
-                    g.queue(&[Effect::LoseClicks(Side::Runner, 1)])
+                    g.queue(&[
+                        Effect::LoseClicks(Side::Runner, 1),
+                        Effect::Corp(CorpEffect::NextActions(1)),
+                    ])
                 })
             })],
             ..printed(&[OnFire(Risk::None); 2])
@@ -1783,7 +1862,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
     (
         "hailstorm",
-        &printed(&[Resolve(&[Effect::IcePick(TargetCard::RemoveHeap)]), EndRun]),
+        &printed(&[
+            Resolve(&[Effect::IcePick(TargetCard::RemoveHeap { announce: false })]),
+            EndRun,
+        ]),
     ),
     (
         "tapestry",

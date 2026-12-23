@@ -72,6 +72,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "conduit",
         &Definition {
+            ai: &[Hint::Setup(crate::ai::Setup::GrowingAccess)],
             triggers: &[on(Event::SuccessfulRdEnded, Effect::OptionalVirus(1))],
             abilities: &[click(
                 &[Effect::StartRun(Run {
@@ -99,6 +100,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "fermenter",
         &Definition {
+            ai: &[Hint::Setup(crate::ai::Setup::SellCounters)],
             timing: Timing {
                 purge_at_response: Some(2),
                 ..Timing::DEFAULT

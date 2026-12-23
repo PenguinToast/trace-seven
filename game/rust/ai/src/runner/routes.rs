@@ -1,0 +1,232 @@
+//! Easy and Medium compare the whole menu directly. Carry hundredths
+//! through route comparisons: the 0.65 rez pressure and 0.36 entry tax
+//! can put two plans only 0.01 apart, before seeded variation.
+use super::*;
+use trace7_rules::cards::Run;
+
+/// Public resources still available after initiating the run. Discarding
+/// the event changes both grip size and possible damage results.
+pub(super) struct Entry<'a> {
+    pub event: Option<PrintId>,
+    pub clicks: i64,
+    pub cash: i64,
+    pub setup: preparation::Step<'a>,
+}
+
+impl Entry<'_> {
+    /// Losing credits draws from the pool. Run-only credits can pay
+    /// a breaker but cannot satisfy a pool threshold.
+    pub(super) fn loss(&self, ice: &Seen, budget: i64) -> Option<i64> {
+        if ice.suppressed {
+            return None;
+        }
+        rules(ice)?.ai.iter().find_map(|hint| match *hint {
+            Hint::PassWithLoss { loss, reserve }
+                if self.cash.min(budget) - i64::from(loss) >= i64::from(reserve) =>
+            {
+                Some(i64::from(loss))
+            }
+            _ => None,
+        })
+    }
+
+    pub(super) fn unbroken(&mut self, seat: &Seat<'_>, ice: &Seen, grip: i64) -> Option<i64> {
+        let consequences = || {
+            ice.subs
+                .iter()
+                .filter(|r| !r.fired && !r.broken && !r.effect.safe_to_fire)
+                .map(|r| &r.effect)
+        };
+        if consequences().any(|fx| fx.extra_condition == Some("endOnOddCost")) {
+            let mut played = self.event;
+            // The reference planner treats a speculative draw as a
+            // card with no printed cost. Never inspect the draw pile.
+            let even = self.setup.draw > 0
+                || seat.hand.iter().any(|face| {
+                    if self.setup.used.is_some_and(|p| std::ptr::eq(p, face)) {
+                        return false;
+                    }
+                    if played.is_some() && face.id == played {
+                        played = None;
+                        return false;
+                    }
+                    printed(face).and_then(|p| p.cost).unwrap_or_default() % 2 == 0
+                });
+            return (grip >= 3 && even).then_some(20);
+        }
+        let stops = consequences()
+            .filter(|fx| fx.end.is_some() || fx.no_steal)
+            .count();
+        if stops > 0 {
+            let rule = rules(ice)?.ice?;
+            if rule.break_clicks == 0 {
+                return None;
+            }
+            let clicks = |count: usize| {
+                count.div_ceil(usize::from(rule.break_count.max(1))) as i64
+                    * i64::from(rule.break_clicks)
+            };
+            let spent = clicks(stops);
+            if spent > self.clicks {
+                return None;
+            }
+            // Include possible new inward defenses when there are
+            // enough clicks. Otherwise cover only the mandatory stops.
+            let install = consequences().any(|fx| {
+                fx.install_from.is_some()
+                    && (fx.ice_only != Some("inward") || seat.possible_inward_ice())
+            });
+            let all = clicks(stops + usize::from(install));
+            if all <= self.clicks {
+                self.clicks -= all;
+                return Some(12 * all);
+            }
+            self.clicks -= spent;
+            return Some(12 * spent + 10 * i64::from(install));
+        }
+        let damage = seat.unbroken_damage(ice);
+        if damage > 0 && consequences().all(|fx| !fx.core && !fx.trash && !fx.tag) {
+            return Some(10 * damage);
+        }
+        let danger = seat.ice_threat(ice);
+        (danger < 75).then_some(if seat.level == APPRENTICE {
+            danger / 2
+        } else {
+            danger
+        })
+    }
+}
+
+impl Seat<'_> {
+    /// An exposed or previously accessed root is priced using the
+    /// current counters on the same opaque handle. Other roots still
+    /// carry independent uncertainty.
+    pub(super) fn known_access_damage(&self, site: &Server) -> i64 {
+        site.root
+            .iter()
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| {
+                let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
+                if id.card().kind == Kind::Agenda {
+                    return None;
+                }
+                definition(id)?.ai.iter().find_map(|h| match *h {
+                    Hint::AccessDamage {
+                        cost,
+                        base,
+                        per_advance,
+                        ..
+                    } if i64::from(cost) <= self.view.corp.credits => {
+                        Some(i64::from(base) + i64::from(per_advance) * p.counters.advancement)
+                    }
+                    _ => None,
+                })
+            })
+            .sum()
+    }
+
+    pub(super) fn route_menu(&self) -> Option<usize> {
+        let v = self.view;
+        let choosing = v
+            .offers
+            .iter()
+            .any(|a| a.pick_purpose == Some("run") && a.mode.is_some());
+        if v.phase != "action" && !choosing {
+            return None;
+        }
+        let scores: Vec<_> = v
+            .offers
+            .iter()
+            .map(|a| self.run_offer(a).unwrap_or_else(|| self.rank(a) * 10))
+            .collect();
+        let best = (0..scores.len()).rev().max_by_key(|&i| scores[i])?;
+        if let Some(step) = self.prepare_remote(scores[best]) {
+            return Some(step);
+        }
+        Some(self.vary_scored(best, |i| scores[i] as f64 / 100.0))
+    }
+
+    fn run_offer(&self, a: &Offer) -> Option<i64> {
+        if a.early_answer || a.secondary || a.play_warning {
+            return None;
+        }
+        if a.kind == "run" {
+            return Some(self.route_cents(
+                a.server.as_deref()?,
+                None,
+                cost(a),
+                a.click_cost,
+                None,
+                Launch::Now,
+            ));
+        }
+        if a.pick_purpose == Some("run") {
+            let name = a.mode.as_deref()?;
+            if self.server(name).id != name {
+                return None;
+            }
+            let via = self.memory.runs.pending_source(self.view);
+            // After choosing an event or ability, the destination is a
+            // separate decision. Reuse its effect but not its entry cost.
+            let plan = via.and_then(definition).and_then(|d| {
+                d.play
+                    .iter()
+                    .chain(d.abilities.iter().flat_map(|a| a.effects()))
+                    .find_map(|e| match e {
+                        Effect::StartRun(p) if runs::fixed(p.target).is_none_or(|s| s == name) => {
+                            Some(p)
+                        }
+                        _ => None,
+                    })
+            });
+            return Some(self.route_cents(name, via, cost(a), 0, plan, Launch::Now));
+        }
+        let plan = runs::run_plan(a)?;
+        a.run_targets
+            .iter()
+            .map(String::as_str)
+            .chain(runs::fixed(plan.target).filter(|_| a.run_targets.is_empty()))
+            .map(|site| {
+                self.route_cents(site, a.id, cost(a), a.click_cost, Some(plan), Launch::Now)
+            })
+            .max()
+    }
+
+    pub(super) fn route_access_value(
+        &self,
+        site: &Server,
+        plan: Option<&Run>,
+        via: Option<PrintId>,
+        mut reward: i64,
+    ) -> i64 {
+        let Some(p) = plan else {
+            return reward;
+        };
+        let extra = match p.extra_access {
+            Access::Extra(n) => i64::from(n),
+            Access::Virus => self
+                .rig()
+                .find(|t| t.id == via)
+                .map_or(0, |t| t.counters.virus),
+            _ => 0,
+        };
+        reward += 190 * extra.min(3) + i64::from(p.extra_access == Access::Virus) * 80;
+        if site.id == "rd"
+            && extra > 0
+            && self
+                .memory
+                .runs
+                .repeated(self.view, "rd", self.level, false, false)
+        {
+            // A deeper repeat reveals fresh cards but the prefix has
+            // already paid out. Do not award it all over again.
+            reward = 420;
+        }
+        reward
+            + if p.take_on_success > 0 {
+                290
+            } else {
+                i64::from(p.gain_after_success) * if self.credits < 10 { 135 } else { 65 }
+            }
+    }
+}

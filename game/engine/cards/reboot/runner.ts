@@ -157,7 +157,10 @@ function* survey({ g, p, n }: CardContext & { n: number }): Flow {
 }
 const cartographer = cardRule('reboot_cartographer', survey, child => child.draw)
 const cartoDisplay = abilityDisplay(
-  publicQuote((_g, p) => ({ effect: joinMessages([cash(6 - p.counters.power), draw(p.counters.power)]) })),
+  publicQuote((_g, p) => {
+    const power = p.counters.power ?? 0
+    return { effect: joinMessages([cash(6 - power), draw(power)]) }
+  }),
   3,
 )
 const hype = cardRule(
@@ -431,7 +434,7 @@ export const rebootRunner: Record<string, Definition> = {
         exec: function* () {
           g.spendClicks(R, 3, p)
           g.gain(R, 6, p)
-          return yield* survey({ g, p, n: p.counters.power })
+          return yield* survey({ g, p, n: p.counters.power ?? 0 })
         },
       },
     ]),

@@ -2,6 +2,7 @@ use crate::ability::Text::Numbers;
 use crate::behavior::{
     Branch, Choice, Damage, Decision, Detail, Label, ModeTerms, Price, Prompt, when,
 };
+use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit as Mode, Count, Menu, Progress};
 use crate::orders::{Amount, Benefit, Budget, Filter, Install, Quote, Rule};
 use crate::shared::prelude::*;
@@ -14,6 +15,25 @@ fn enforcement_limit(budget: Budget) -> i16 {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "top_down_solutions",
+        &Definition {
+            play: &[
+                Effect::Draw(2),
+                order(Orders::InstallSeveral {
+                    origin: Origin::Hand,
+                    left: 2,
+                }),
+            ],
+            order_rule: Some(&Rule::Install(Install {
+                focus: false,
+                quote: true,
+                decline: Some("Skip install"),
+                ..Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "touch_ups",
         &Definition {
@@ -34,21 +54,21 @@ pub(crate) const CARDS: crate::Definitions = &[
                 count: Count::TwoDifferent,
                 rows: &[
                     (
-                        "draw-and-shuffle",
+                        ModeId::DrawAndShuffle,
                         Mode::DrawThenShuffle("Draw 1, then shuffle 1 from HQ into R&D"),
                     ),
                     (
-                        "install-ice-for-free",
+                        ModeId::InstallIceForFree,
                         Mode::Install {
                             label: "Install ice from HQ for free",
                             empty: "No eligible ice",
                         },
                     ),
                     (
-                        "place-1-advancement-counter",
+                        ModeId::PlaceAdvancement,
                         Mode::Advance("Place 1 advancement"),
                     ),
-                    ("gain-2-credits", Mode::Credits(2)),
+                    (ModeId::GainCredits, Mode::Credits(2)),
                 ],
                 install: Some(Install {
                     filter: Filter::Ice,

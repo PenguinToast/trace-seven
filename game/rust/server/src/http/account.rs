@@ -1,7 +1,6 @@
 //! Route account requests only after transport admission has bound the
 //! Host, proxy address and any Origin to an exact configured origin.
 use super::{Body, full};
-use crate::bridge::App;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use bytes::Bytes;
 use http::{HeaderMap, Method, Request, Response, header::*};
@@ -9,7 +8,6 @@ use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{borrow::Cow, env};
-use trace7_database::auth::{Probe, Snapshot};
 
 #[cfg(test)]
 mod tests;
@@ -43,15 +41,10 @@ pub(super) enum Dispatch {
 
 // This record is created only from trusted transport state. No values from
 // request JSON, forwarded headers or URL parameters are copied into it.
-#[derive(Serialize)]
 pub(super) struct Access {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    operation: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    session: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    guest: Option<String>,
-    #[serde(skip)]
+    pub(super) operation: Option<&'static str>,
+    pub(super) session: Option<String>,
+    pub(super) guest: Option<String>,
     pub(super) cookie: String,
 }
 
@@ -123,7 +116,7 @@ fn hash(origin: Option<&str>, guest: bool, token: &str) -> String {
 
 // Keep equivalent to server/accounts/operations.ts. Return only constants,
 // including for POSTs, so an unknown path cannot become an operation name.
-fn operation(method: &Method, path: &str) -> Option<&'static str> {
+pub(super) fn operation(method: &Method, path: &str) -> Option<&'static str> {
     match (method, path) {
         (&Method::GET, "/api/account") => Some("account"),
         (&Method::GET, "/api/account/google/start") => Some("google_start"),
@@ -160,8 +153,7 @@ fn same_origin_fetch(headers: &HeaderMap) -> bool {
 }
 
 fn query_has(query: &str, key: &[u8]) -> bool {
-    // Only the presence of a key matters, even when it has no value. The
-    // worker reads URLSearchParams(req.url.split('?')[1]).
+    // Only the presence of a key matters, even when it has no value.
     query
         .split('?')
         .next()
@@ -175,8 +167,8 @@ fn query_has(query: &str, key: &[u8]) -> bool {
 
 impl Policy {
     pub(super) fn new(public: bool) -> Self {
-        // Startup waits for the worker to validate the complete Google and
-        // mail provider configuration. Only availability is needed here.
+        // Startup validates the full Google and mail provider configuration.
+        // Only availability is needed at admission.
         let enabled = |name| env::var_os(name).is_some_and(|v| !v.is_empty());
         let registration = env::var("PUBLIC_REGISTRATION").as_deref() == Ok("1");
         Self::configured(
@@ -272,50 +264,6 @@ impl Policy {
                 .insert(SET_COOKIE, header.parse().unwrap());
         }
         response
-    }
-
-    pub(super) async fn lookup(
-        &self,
-        app: &App,
-        access: &Access,
-        query: &str,
-    ) -> Option<Response<Body>> {
-        if access.operation != Some("account") {
-            return None;
-        }
-        let probe = match access.session.as_deref() {
-            Some(session) if query_has(query, b"refresh") => Probe::Identity {
-                session,
-                passive: query_has(query, b"passive"),
-            },
-            // An OAuth proof may add email and account-link details.
-            None if unique(&access.cookie, PROOF).is_none() => {
-                Probe::Guest(access.guest.as_deref()?)
-            }
-            _ => return None,
-        };
-        match app.account_snapshot(probe).await? {
-            Snapshot::Guest { claimed } => {
-                let current = if claimed {
-                    None
-                } else {
-                    token(&access.cookie, GUEST)
-                };
-                Some(self.bootstrap(current))
-            }
-            Snapshot::SignedOut => Some(json(200, r#"{"user":null}"#)),
-            Snapshot::SignedIn { user, account_id } => {
-                #[derive(Serialize)]
-                #[serde(rename_all = "camelCase")]
-                struct Identity {
-                    user: String,
-                    account_id: String,
-                }
-                let body = serde_json::to_vec(&Identity { user, account_id }).ok()?;
-                Some(json(200, body))
-            }
-            Snapshot::Renew => None,
-        }
     }
 
     pub(super) fn dispatch<T>(&self, req: &Request<T>, origin: &str) -> Dispatch {

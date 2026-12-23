@@ -42,10 +42,19 @@ const fn refill<const CREDITS: i16, const DRAW: u8>() -> Definition {
     }
 }
 
+/// A copied instruction names its rule's author even if an edition shares
+/// the same executable definition. The physical print is unchanged.
+pub fn rule_print(print: trace7_catalog::PrintId) -> trace7_catalog::PrintId {
+    let rows = inherited::SHARED;
+    rows.binary_search_by_key(&print.name(), |row| row.0)
+        .map_or(print, |i| id(rows[i].1).expect("registered base design"))
+}
+
 /// Bind once, after all explicit definitions have been validated. A missing
 /// base leaves the new print unavailable. Subroutines are immutable here:
 /// the run holds the current copy and each subroutine's resolution state.
 pub(super) fn inherit(by_print: &mut [Option<&'static Definition>]) {
+    assert!(inherited::SHARED.windows(2).all(|w| w[0].0 < w[1].0));
     for &(print, base) in inherited::SHARED {
         let base = id(base).expect("Reboot base design");
         let Some(rule) = by_print[base.index()] else {
@@ -99,13 +108,11 @@ mod tests {
         let base = scoring("market_research");
         let reboot = scoring("reboot_market_research");
         for side in [Side::Corp, Side::Runner] {
-            assert_eq!(base.value(side, 1, 2, 4), 3);
-            assert_eq!(reboot.value(side, 1, 2, 4), 4);
             let bonus = i16::from(side == Side::Corp);
-            assert_eq!(base.value(side, 1, 2, 5), 2 + bonus);
-            assert_eq!(reboot.value(side, 0, 2, 5), 2);
-            assert_eq!(reboot.value(side, 1, 2, 5), 2 + 2 * bonus);
-            assert_eq!(reboot.value(side, 2, 2, 5), 2 + 2 * bonus);
+            assert_eq!(base.value(side, 1, 2), 2 + bonus);
+            assert_eq!(reboot.value(side, 0, 2), 2);
+            assert_eq!(reboot.value(side, 1, 2), 2 + 2 * bonus);
+            assert_eq!(reboot.value(side, 2, 2), 2 + 2 * bonus);
         }
     }
 

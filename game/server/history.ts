@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
 import type { Viewer } from '../engine/projection.ts'
-import { basicClickCounter } from '../engine/playbackMove.ts'
+import { basicClickCounter, readPlaybackMove } from '../engine/playbackMove.ts'
 import { archivePlaybackWriter } from '../engine/playback.ts'
 import { collectReplayPrintings } from '../engine/replayPrintings.ts'
 import { archiveProjection, replayProjection } from './boardStorage.ts'
@@ -18,7 +18,6 @@ import { brief, deckFormats, canRewindFree, checkSeatView, matchCosmetics, priva
 import type { Recording } from './recording.ts'
 import { afterRevision, timelineReader, type Decision } from './timeline.ts'
 import { check, Invalid } from './validation.ts'
-import { UnsupportedArchive, visitPlayback } from './nativeArchive.ts'
 
 // Old URLs counted every entry on the selected branch, including changes
 // to timing settings. Resolve only the requested position while projecting.
@@ -135,38 +134,33 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   }
   async function playback(m: Match, s: Side, perspective: Side | 'omni', bookmark?: LegacyBookmark, stats = false) {
     authorizeReplay(m, s, perspective)
-    return playbackRecording(m, s, perspective, await timeline(m), undefined, bookmark, stats)
+    const clicks = stats && s === perspective ? basicClickCounter(rival(s)) : undefined
+    return playbackRecording(m, s, perspective, await timeline(m), undefined, bookmark, clicks)
   }
 
   // Project only the authorized perspective of the recorded branch.
   async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number,
-    bookmark?: LegacyBookmark, stats = false, native = true): Promise<PlaybackTape> {
-    const clicks = stats && s === perspective ? basicClickCounter(rival(s)) : undefined
+    bookmark?: LegacyBookmark, clicks?: ReturnType<typeof basicClickCounter>) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
     const writer = archivePlaybackWriter({ deckFormats: deckFormats(m), printings: m.printings,
       version: m.version, perspective, branch: m.branch, ...matchCosmetics(m) },
       () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
     const target = bookmark && path[Math.min(bookmark.move, path.length - 1)]
-    try {
-      await visitPlayback(db, m.id, path, perspective, (d, move, readBoard, at) => {
-        check(d.rev === 0 ? move.kind === 'opening'
-          : move.kind !== 'opening' && move.actor === d.side, 'This recording is incomplete.')
-        // Aggregate the two basic actions before masking every opponent input.
-        clicks?.add(move)
-        writer.append(move, () => {
-          const projected = writer.project(readBoard() as View)
-          if (perspective === 'omni') return { ...projected, side: s }
-          const { actions, log, responses, ...board } = privateBoard({ ...projected, actions: [], log: [] }, perspective)
-          return board
-        }, reported === d.rev, at)
-        if (bookmark && d === target) bookmark.step = writer.tape.steps.length - 1
-      }, native)
-    } catch (error) {
-      // Rebuild the writer, counters and bookmark from the same transaction.
-      if (native && error instanceof UnsupportedArchive)
-        return playbackRecording(m, s, perspective, path, reported, bookmark, stats, false)
-      throw error
-    }
+    const readBoard = archiveProjection(perspective)
+    await visitBranch(db, m.id, path, (d, saved, base) => {
+      const move = readPlaybackMove(saved.playback)
+      check(d.rev === 0 ? move.kind === 'opening'
+        : move.kind !== 'opening' && move.actor === d.side, 'This recording is incomplete.')
+      // Aggregate the two basic actions before masking every opponent input.
+      clicks?.add(move)
+      writer.append(move, () => {
+        const projected = writer.project(readBoard(saved, base) as View)
+        if (perspective === 'omni') return { ...projected, side: s }
+        const { actions, log, responses, ...board } = privateBoard({ ...projected, actions: [], log: [] }, perspective)
+        return board
+      }, reported === d.rev, base.state.recordedAt)
+      if (bookmark && d === target) bookmark.step = writer.tape.steps.length - 1
+    })
     if (clicks?.counts) writer.tape.opponentClicks = clicks.counts
     return writer.tape
   }

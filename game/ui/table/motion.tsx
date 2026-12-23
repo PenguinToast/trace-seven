@@ -1,3 +1,5 @@
+import { sameJSON } from '../../engine/playbackDelta.ts'
+import { decisionPrompt } from './prompts.ts'
 import type { RigOrder } from './rigOrder.ts'
 import { finaleFor } from './boundaryPolicy.ts'
 import type { BoardControls } from './useTableControls.ts'
@@ -201,7 +203,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // The Runner can keep playing while the Corp reads a loss. Only
     // supersede it when another receipt or a new prompt needs the space.
     if (receiptFlight.current && (rewound || p !== v)) {
-      if (rewound || !showPile || spread || flips || peek || publicEvents || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
+      const prompt = decisionPrompt(v)
+      if (rewound || !showPile || spread || flips || peek || publicEvents || archived.length || reveals.length || (prompt && !sameJSON(prompt, decisionPrompt(p))) ||
           (v.traceBid && !p.traceBid)) {
         receiptFlight.current()
         receiptFlight.current = undefined
@@ -302,7 +305,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
     const installs = events.filter(e => e.kind === 'install')
     const installed = installs.findLast(e => playback || e.side === v.side)
-    if (installed?.uid && !v.prompt && !v.run && !v.winner &&
+    if (installed?.uid && !decisionPrompt(v) && !v.run && !v.winner &&
         !document.querySelector('dialog[open], .table.guided, .arena [data-hint]')) {
       const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) ' + installedSelector(installed.uid))
       if (slot) {
@@ -381,7 +384,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       return { box, slot, install }
     }
     if (v !== p && showPile && step > previousStep)
-      landings.push(...hostArrivals(hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin))
+      landings.push(...hostArrivals(v, hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin))
     const movements: Animation[] = []
     if (p !== v && (v.heist || v.mission)) track(animateObjective(table.current!, p, v))
     if (!v.winner && p !== v) for (const side of ['corp', 'runner'] as const) {

@@ -1,9 +1,15 @@
 use crate::behavior::{Count, Damage, Decision, when};
 use crate::historical::operation::trace;
-use crate::orders::Search;
+use crate::orders::modes::ModeId;
+use crate::orders::modes::{Benefit as Mode, Count as Modes, Menu, Progress};
+use crate::orders::{Benefit, Filter, Install, InstallPrice, Rule, Search};
 use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
+    (
+        "reboot_accelerated_diagnostics",
+        &crate::historical::operation::play_top::<2>(),
+    ),
     (
         "reboot_crunch_time",
         &Definition {
@@ -50,6 +56,50 @@ pub(super) const CARDS: crate::Definitions = &[
             play: &[Effect::Corp(CorpEffect::Batch(
                 crate::orders::Batch::ConvertIce { max: 3 },
             ))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_mise_en_place",
+        &Definition {
+            order_rule: Some(&Rule::Modes(Menu {
+                public_trigger: None,
+                count: Modes::TwoDifferent,
+                rows: &[
+                    (
+                        ModeId::Draw,
+                        Mode::DrawThenShuffleHand("Draw 1, then shuffle 1 from HQ into R&D"),
+                    ),
+                    (ModeId::Reinstall, Mode::ReinstallIce),
+                    (ModeId::Arrange, Mode::ArrangeRd(3)),
+                    (ModeId::Purge, Mode::PayToPurge(1)),
+                ],
+                install: Some(Install {
+                    filter: Filter::Ice,
+                    optional: false,
+                    focus: false,
+                    price: InstallPrice::WaiveCredits,
+                    after: Some(|_| Some(Benefit::RezFree)),
+                    ..Install::DEFAULT
+                }),
+            })),
+            play: &[order(Orders::Modes(Progress::First))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_double_down",
+        &Definition {
+            triggers: &[crate::on_subject(Event::AgendaScored, |agenda| {
+                order(Orders::TrashForScoredAdvancement(agenda))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_rate_hike",
+        &Definition {
+            play: &[order(Orders::PriceSearch)],
             ..Definition::EMPTY
         },
     ),

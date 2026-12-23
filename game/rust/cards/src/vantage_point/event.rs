@@ -2,6 +2,83 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "beta_build",
+        &Definition {
+            run_notes: crate::RunNotes {
+                deferred_target: true,
+                ..crate::RunNotes::CHOOSE
+            },
+            play: &[
+                Effect::Runner(crate::RunnerEffect::SearchStack(
+                    crate::selection::StackChoice::RunProgram,
+                )),
+                Effect::StartRun(Run::ANY),
+            ],
+            triggers: &[on(
+                Event::OwnRunEnded,
+                Effect::Runner(crate::RunnerEffect::ReturnProgramToStack),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "aircheck",
+        &Definition {
+            modifiers: &[Modifier::LockRunnerPool],
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[
+                Effect::Load(4),
+                Effect::StartRun(Run {
+                    target: Target::HqOrRd,
+                    follow_up: Some(crate::FollowUp::SuccessfulRemote),
+                    ..Run::ANY
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "chain_reaction",
+        &Definition {
+            requires: &[Condition::AllCentrals],
+            play: &[
+                Effect::RunnerPile(crate::selection::RunnerPile::TrashCorp(2)),
+                selection(Selection::TrashInstalledRunner),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "take_a_dive",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                target: Target::HqOrRd,
+                ..Run::ANY
+            })],
+            reactions: &[Reaction::when(Event::OwnTargetSuccessful, |g| {
+                g.resolved_subroutine()
+            })],
+            triggers: &[on(Event::OwnTargetSuccessful, Effect::BadPublicity(1))],
+            remove_after_play: true,
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "kompromat",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                target: Target::Protected,
+                ..Run::ANY
+            })],
+            reactions: &[Reaction::when(Event::OwnRunEnded, |g| g.successful_run())],
+            triggers: &[on(Event::OwnRunEnded, order(Orders::DerezOrPublicity(1)))],
+            remove_after_play: true,
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "sell_out",
         &Definition {
             requires: &[Condition::InstalledKind(trace7_catalog::Kind::Resource)],

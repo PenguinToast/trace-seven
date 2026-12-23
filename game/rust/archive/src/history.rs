@@ -1,11 +1,6 @@
 //! A verified branch for native diagnostics and engine recovery. Positions
-//! share immutable subtrees. Streaming playback uses the same cursor without
-//! keeping every revision in memory.
-use crate::{
-    Error, Node, project,
-    reader::{Read, Reader, Verification},
-    seat,
-};
+//! share immutable subtrees across revisions.
+use crate::{Error, Node, project, reader::Reader, seat};
 use serde_json::Value;
 
 /// The caller must authorize the requested seat for this match first.
@@ -21,7 +16,7 @@ pub enum Viewer {
 /// A single branch in parent order. Use a new history for a different match
 /// or fork. An invalid row never advances the cursor.
 pub struct MatchHistory {
-    cursor: Reader,
+    reader: Reader,
     positions: Vec<Position>,
 }
 
@@ -34,21 +29,17 @@ impl Default for MatchHistory {
 impl MatchHistory {
     pub fn new() -> Self {
         Self {
-            cursor: Reader::new(),
+            reader: Reader::new(),
             positions: Vec::new(),
         }
     }
 
     /// Append a database step, including its T7 envelope.
     pub fn push(&mut self, rev: i32, parent: i32, frame: &[u8]) -> Result<(), Error> {
-        let step = self.cursor.advance(
-            rev,
-            parent,
-            frame,
-            Read::History,
-            &mut Verification::default(),
-        )?;
-        self.positions.push(step.position.ok_or(Error::Invalid)?);
+        let position = self
+            .reader
+            .read(self.positions.last(), rev, parent, frame)?;
+        self.positions.push(position);
         Ok(())
     }
 
@@ -108,7 +99,7 @@ impl Position {
             .as_ref()
             .and_then(Node::as_str)
             .is_some_and(|saved| {
-                saved == URL_SAFE_NO_PAD.encode(&crate::digest_bytes(canonical)[..16])
+                saved == URL_SAFE_NO_PAD.encode(&crate::reader::digest_bytes(canonical)[..16])
             })
     }
 

@@ -1,6 +1,9 @@
 //! Playback of one verified branch. Each checkpoint supplies the projection
 //! authorized for this request and its visible log line.
 //! The live menu and its signed credentials never belong to a recording.
+mod choice;
+mod detail;
+pub(super) use detail::Detail;
 pub(super) mod messages;
 mod stream;
 mod tape;
@@ -9,7 +12,7 @@ pub(super) use stream::Stream;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
-use trace7_live::manual::{PrintId, Side, TriggerPlan};
+use trace7_live::manual::{PrintId, Side};
 
 #[derive(Clone)]
 pub(super) struct Step {
@@ -21,15 +24,45 @@ pub(super) struct Step {
     pub kind: String,
     pub by: Option<Side>,
     pub group: Option<Group>,
+    pub detail: Option<Box<Detail>>,
 }
 
 #[derive(Clone, Serialize)]
-struct CardRef {
+pub(super) struct CardRef {
     id: PrintId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     uid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     face: Option<u64>,
+}
+
+/// Selected by the authenticated command, never inferred from button text
+/// or a projected mode. Detailed references are an optional presentation.
+#[derive(Clone, Copy)]
+pub(super) enum Batch {
+    Select,
+    SkipFaceup,
+    Order,
+    Collect,
+}
+
+impl Batch {
+    pub(super) fn kind(self) -> &'static str {
+        match self {
+            Self::Select | Self::SkipFaceup => "select",
+            Self::Order => "order",
+            Self::Collect => "collect",
+        }
+    }
+
+    pub(super) fn caption(self) -> &'static str {
+        match self {
+            Self::Select => "Choose",
+            Self::SkipFaceup => "Skip",
+            Self::Order => "Resolve in order",
+            Self::Collect => "Collect",
+        }
+    }
 }
 
 /// An ordered list of authenticated public references from the acting
@@ -51,65 +84,12 @@ enum GroupAction {
     },
 }
 
-impl Group {
-    pub(super) fn capture(
-        view: &Value,
-        offers: impl Iterator<Item = Value>,
-        plan: TriggerPlan,
-    ) -> Result<Self, &'static str> {
-        let mut offers = offers.peekable();
-        if plan == TriggerPlan::Collect && offers.peek().is_some_and(|o| o["mode"] == "skip-faceup")
-        {
-            return Self::from_offers(
-                view,
-                offers.map(|mut row| {
-                    if row["mode"] == "skip-faceup" {
-                        row["id"] = row["accessSource"].take();
-                    }
-                    row
-                }),
-                GroupAction::Select {
-                    verb: "Skip".into(),
-                    source: None,
-                    purpose: Some("access".into()),
-                },
-            );
-        }
-        let action = match plan {
-            TriggerPlan::Collect => GroupAction::Collect(0),
-            TriggerPlan::Order => GroupAction::Order,
-        };
-        Self::from_offers(view, offers, action)
-    }
+/// A private reveal permits naming a print. A trackable copy also needs
+/// a public or owner-visible face on the board at the time of the command.
+struct Faces<'a>(HashMap<&'a str, &'a Value>);
 
-    pub(super) fn selection(
-        view: &Value,
-        offers: impl Iterator<Item = Value>,
-    ) -> Result<Self, &'static str> {
-        let mut offers = offers.peekable();
-        let verb = view["pickGroup"]["commit"]
-            .as_str()
-            .ok_or(INVALID)?
-            .to_owned();
-        let purpose = offers.peek().ok_or(INVALID)?["pickPurpose"]
-            .as_str()
-            .map(str::to_owned);
-        Self::from_offers(
-            view,
-            offers,
-            GroupAction::Select {
-                verb,
-                source: None,
-                purpose,
-            },
-        )
-    }
-
-    fn from_offers(
-        view: &Value,
-        offers: impl Iterator<Item = Value>,
-        mut action: GroupAction,
-    ) -> Result<Self, &'static str> {
+impl<'a> Faces<'a> {
+    fn new(view: &'a Value) -> Self {
         fn index<'a>(card: &'a Value, visible: &mut HashMap<&'a str, &'a Value>) {
             if let Some(pile) = card.as_array() {
                 for entry in pile {
@@ -138,43 +118,73 @@ impl Group {
             }
         }
         index(&view["rig"], &mut visible);
+        Self(visible)
+    }
+    fn reference(&self, key: &Value, print: &Value) -> Option<CardRef> {
         // A search or a resolving operation can reveal a print without
         // making that particular copy trackable on the actor's board.
-        let reference = |key: &Value, print: &Value| -> Result<CardRef, &'static str> {
-            let face = key.as_str().and_then(|uid| visible.get(uid));
-            let id = face
-                .and_then(|p| p["id"].as_str())
-                .or_else(|| print.as_str())
-                .ok_or(INVALID)?
-                .parse()
-                .map_err(|_| INVALID)?;
-            Ok(CardRef {
-                id,
-                uid: face.and_then(|p| p["uid"].as_str()).map(str::to_owned),
-                face: face.and_then(|p| p["face"].as_u64()).filter(|n| *n != 0),
-            })
+
+        let face = key.as_str().and_then(|uid| self.0.get(uid));
+        let id = face
+            .and_then(|p| p["id"].as_str())
+            .or_else(|| print.as_str())?
+            .parse()
+            .ok()?;
+        Some(CardRef {
+            id,
+            uid: face.and_then(|p| p["uid"].as_str()).map(str::to_owned),
+            face: face.and_then(|p| p["face"].as_u64()).filter(|n| *n != 0),
+        })
+    }
+}
+
+impl Group {
+    /// The engine validates the complete batch. Never turn a missing face
+    /// or quote into an invalid move, a fabricated price, or a partial list.
+    pub(super) fn capture(
+        view: &Value,
+        offers: impl Iterator<Item = Value>,
+        batch: Batch,
+    ) -> Option<Self> {
+        let mut offers = offers.peekable();
+        let mut action = match batch {
+            Batch::SkipFaceup => GroupAction::Select {
+                verb: batch.caption().into(),
+                source: None,
+                purpose: Some("access".into()),
+            },
+            Batch::Select => GroupAction::Select {
+                verb: view["pickGroup"]["commit"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(batch.caption())
+                    .into(),
+                source: None,
+                purpose: offers.peek()?["pickPurpose"].as_str().map(str::to_owned),
+            },
+            Batch::Collect => GroupAction::Collect(0),
+            Batch::Order => GroupAction::Order,
         };
-        if let GroupAction::Select { source, .. } = &mut action
-            && let Some(focus) = view.get("focus").filter(|v| v.is_object())
-        {
-            *source = Some(reference(&focus["uid"], &focus["id"])?);
+
+        let visible = Faces::new(view);
+        if let GroupAction::Select { source, .. } = &mut action {
+            let focus = &view["focus"];
+            *source = visible.reference(&focus["uid"], &focus["id"]);
         }
-        let mut targets = Vec::new();
+        let mut targets = Vec::with_capacity(offers.size_hint().0);
         for offer in offers {
-            targets.push(reference(&offer["card"], &offer["id"])?);
+            let print = if matches!(batch, Batch::SkipFaceup) {
+                &offer["accessSource"]
+            } else {
+                &offer["id"]
+            };
+            targets.push(visible.reference(&offer["card"], print)?);
             if let GroupAction::Collect(total) = &mut action {
-                let n = offer["triggerIncome"]
-                    .as_u64()
-                    .and_then(|n| u32::try_from(n).ok())
-                    .filter(|n| *n > 0)
-                    .ok_or(INVALID)?;
-                *total = total.checked_add(n).ok_or(INVALID)?;
+                let n = offer["triggerIncome"].as_u64().filter(|n| *n > 0)?;
+                *total = total.checked_add(u32::try_from(n).ok()?)?;
             }
         }
-        if targets.is_empty() {
-            return Err(INVALID);
-        }
-        Ok(Self { targets, action })
+        (!targets.is_empty()).then_some(Self { targets, action })
     }
 
     pub(super) fn kind(&self) -> &'static str {
@@ -207,8 +217,7 @@ impl Group {
         };
         let mut names = json!({"key":"@join","args":{"separator":separator}});
         for (i, target) in self.targets.iter().enumerate() {
-            names["args"][i.to_string()] =
-                json!({"key":"@card","args":{"0":target.id.card().title}});
+            names["args"][i.to_string()] = trace7_live::manual::view::printed_title(target.id);
         }
         json!({"key":"@join","args":{"separator":" · ","0":prefix,"1":names}})
     }
@@ -278,26 +287,7 @@ fn seat(value: &Value) -> Result<&'static str, String> {
     }
 }
 
-// The requester owns brief.side. The requested perspective never selects
-// the authenticated seat. Keep in sync with protocol.ts canViewReplay.
-pub(super) fn perspective<'a>(frame: &'a Value, brief: &Value) -> Result<&'a str, String> {
-    let selected = match frame["perspective"].as_str() {
-        Some(p @ ("corp" | "runner" | "omni")) => p,
-        _ => return Err(INVALID.into()),
-    };
-    if brief["winner"].is_null() {
-        return Err("Complete the match first".into());
-    }
-    if brief["shared"] != true {
-        if selected == "omni" {
-            return Err("Both seats must share first".into());
-        }
-        if selected != brief["side"] && selected != brief["grantedView"] {
-            return Err("Your opponent hasn’t shared that view.".into());
-        }
-    }
-    Ok(selected)
-}
+pub(super) const EXPIRED: &str = "The recording expired. The result is still in Match history.";
 
 pub(super) fn available(brief: &Value) -> Result<(), String> {
     if brief["winner"].is_null() {
@@ -312,7 +302,7 @@ pub(super) fn available(brief: &Value) -> Result<(), String> {
 
 pub(super) fn check_deadline(expired: bool, deadline: Option<u64>, at: u64) -> Result<(), String> {
     if expired || deadline.is_some_and(|t| t <= at) {
-        return Err("The recording expired. The result is still in Match history.".into());
+        return Err(EXPIRED.into());
     }
     Ok(())
 }
@@ -418,7 +408,7 @@ fn pile(cards: Option<&mut Value>) {
     }
 }
 
-fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
+pub(super) fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
     let lines = view["log"].as_array().ok_or(INCOMPLETE)?;
     // Link captions to receipts by position, never by English text.
     // Public spectator views can contain plain redacted rows only.
@@ -430,7 +420,7 @@ fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
         let text = line.as_str().ok_or(INCOMPLETE)?;
         let mut entry = typed
             .and_then(|rows| rows.get(i))
-            .filter(|row| row.get("raw") == Some(line))
+            .filter(|row| row["message"].is_object())
             .cloned()
             .unwrap_or_else(|| json!({"kind":"other","message":literal(text)}));
         let fields = entry.as_object_mut().ok_or(INCOMPLETE)?;
@@ -500,6 +490,7 @@ pub(super) fn compact(mut view: Value) -> Result<Value, String> {
                     | "flatline"
                     | "agendaWin"
                     | "archivesRevealed"
+                    | "cascades"
                     | "advancements"
                     | "clickChanges"
                     | "statChanges"
@@ -775,7 +766,7 @@ fn legacy_caption(actor: &str, side: &str, label: &str, opening: bool) -> (Strin
 mod tests {
     use super::*;
 
-    fn recording(side: &str) -> (Value, Vec<Step>) {
+    pub(super) fn recording(side: &str) -> (Value, Vec<Step>) {
         // 2 and 3 were discarded by an earlier rewind. Both surviving
         // decisions have the same public caption, but distinct timestamps.
         let opening = json!({
@@ -802,6 +793,7 @@ mod tests {
                     kind: String::new(),
                     by: None,
                     group: None,
+                    detail: None,
                 },
                 Step {
                     rev: 1,
@@ -812,6 +804,7 @@ mod tests {
                     kind: "draw".into(),
                     by: Some(Side::Runner),
                     group: None,
+                    detail: None,
                 },
                 Step {
                     rev: 4,
@@ -822,9 +815,30 @@ mod tests {
                     kind: "select".into(),
                     by: Some(Side::Runner),
                     group: None,
+                    detail: None,
                 },
             ],
         )
+    }
+
+    #[test]
+    fn incomplete_group_projection_never_claims_a_partial_payout_or_links_a_hidden_focus() {
+        let view = json!({
+            "focus":{"uid":"hidden"},
+            "rig":[{"uid":"a","id":"daily_casts"},{"uid":"b","id":"daily_casts"}]
+        });
+        let offers = [json!({"card":"a","triggerIncome":2}), json!({"card":"b"})];
+        assert!(Group::capture(&view, offers.into_iter(), Batch::Collect).is_none());
+
+        let group =
+            Group::capture(&view, [json!({"card":"a"})].into_iter(), Batch::Select).unwrap();
+        assert_eq!(group.caption(), "Choose · Daily Casts");
+        assert_eq!(
+            group.movement("runner"),
+            json!({
+                "kind":"select","actor":"runner","targets":[{"uid":"a","id":"daily_casts"}]
+            })
+        );
     }
 
     #[test]
@@ -839,8 +853,7 @@ mod tests {
         });
         for side in ["runner", "corp"] {
             let (brief, mut steps) = recording(side);
-            let group =
-                Group::capture(&prior, offers.clone().into_iter(), TriggerPlan::Collect).unwrap();
+            let group = Group::capture(&prior, offers.clone().into_iter(), Batch::Collect).unwrap();
             assert_eq!(group.caption(), "Collect 4₡ · Daily Casts, Daily Casts");
             steps[1].label = group.caption();
             steps[1].kind = group.kind().into();
@@ -866,6 +879,49 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_trigger_preserves_the_order_of_visible_targets_only_for_the_actor() {
+        let prior =
+            json!({"rig":[{"uid":"fund","id":"algo_trading"},{"uid":"other","id":"daily_casts"}]});
+        for side in ["runner", "corp"] {
+            let offers = [
+                ("fund", "fundDeposit"),
+                ("other", "turnStart"),
+                ("fund", "fundInterest"),
+            ]
+            .map(|(card, trigger)| json!({"card":card,"trigger":trigger,"key":"private-key"}));
+            let group = Group::capture(&prior, offers.into_iter(), Batch::Order).unwrap();
+            let (brief, mut steps) = recording(side);
+            steps[1].kind = group.kind().into();
+            steps[1].label = group.caption();
+            steps[1].group = Some(group);
+            let tape = reply(
+                "replay",
+                &json!({"formatVersion":3,"perspective":side}),
+                &brief,
+                steps,
+            )
+            .unwrap();
+            let movement = &tape["steps"][1]["move"];
+            if side == "runner" {
+                assert_eq!(
+                    movement["targets"],
+                    json!([
+                        {"id":"algo_trading","uid":"fund"},
+                        {"id":"daily_casts","uid":"other"},
+                        {"id":"algo_trading","uid":"fund"}
+                    ])
+                );
+            } else {
+                assert_eq!(movement, &json!({"kind":"private","actor":"runner"}));
+                assert!(!tape.to_string().contains("algo_trading"));
+            }
+            for hidden in ["private-key", "fundDeposit", "fundInterest"] {
+                assert!(!tape.to_string().contains(hidden));
+            }
+        }
+    }
+
+    #[test]
     fn order_uses_visible_hosted_copies_and_cancellation_uses_the_recorded_actor() {
         let prior = json!({"servers":[{"ice":[{"uid":"hidden-slot",
             "hosted":[{"uid":"program","id":"botulus"}]
@@ -874,7 +930,7 @@ mod tests {
             json!({"id":"botulus","card":"program"}),
             json!({"id":"fermenter","card":"not-on-board"}),
         ];
-        let order = Group::capture(&prior, offers.into_iter(), TriggerPlan::Order).unwrap();
+        let order = Group::capture(&prior, offers.into_iter(), Batch::Order).unwrap();
         assert_eq!(order.caption(), "Resolve in order · Botulus → Fermenter");
         let (brief, mut steps) = recording("runner");
         steps[1].kind = order.kind().into();
@@ -917,6 +973,64 @@ mod tests {
         let last = &tape["steps"][2];
         assert_eq!(last["board"]["events"], json!([]));
         assert_eq!(last["recordedAt"], 104);
+    }
+
+    #[test]
+    fn event_links_survive_a_rewind_and_a_replay_page_boundary() {
+        let (brief, mut steps) = recording("corp");
+        let initial = json!({"kind":"reveal","eventId":"opening","at":1});
+        let result = json!({"kind":"toHand","eventId":"result","at":2,
+            "revealEvent":"opening","ownerEvent":"opening","cause":{"kind":"event","event":"opening"}});
+        steps[1].view["eventCount"] = 1.into();
+        steps[1].view["events"] = json!([initial]);
+        steps[2].view["eventCount"] = 2.into();
+        steps[2].view["events"] = json!([initial, result]);
+        steps[2].view["resources"] =
+            json!([{"fundingEvent":"result","cause":{"kind":"card","playEvent":"opening"}}]);
+        steps[2].view["boardReceipts"] = json!([{"event":"result","kind":"move"}]);
+
+        let cursor = json!({"details":true,"branch":1,"revision":4,"after":1});
+        let page = reply("log", &cursor, &brief, steps.clone()).unwrap();
+        assert_eq!(page["previous"]["board"]["events"], json!([initial]));
+        let frame = json!({"formatVersion":3,"perspective":"corp"});
+        let replay = reply("replay", &frame, &brief, steps).unwrap();
+        for patch in [&page["steps"][0]["board"], &replay["steps"][2]["board"]] {
+            assert_eq!(patch["events"], json!([result]));
+            assert_eq!(patch["eventCount"], 2);
+            assert_eq!(patch["resources"][0]["fundingEvent"], result["eventId"]);
+            assert_eq!(
+                patch["resources"][0]["cause"]["playEvent"],
+                initial["eventId"]
+            );
+            assert_eq!(patch["boardReceipts"][0]["event"], result["eventId"]);
+        }
+    }
+
+    #[test]
+    fn expanding_a_payment_must_not_substitute_another_visible_event() {
+        let compact = json!({
+            "logMessages":[],"eventCount":12,
+            "events":[
+                {"eventId":"12","cause":{"kind":"card","id":"daily_casts","uid":"one"}},
+                {"eventId":"second","cause":{"kind":"card","id":"telework_contract","uid":"two"}}
+            ],
+            "resources":[{"via":"copy","cause":{"kind":"event","event":"12"}}]
+        });
+        let mut view = compact.clone();
+        messages::expand(&mut view).unwrap();
+        assert_eq!(view["resources"][0]["sourceUid"], "one");
+        for reference in [json!("hidden"), json!(12)] {
+            let mut missing = compact.clone();
+            missing["resources"][0]["cause"]["event"] = reference;
+            assert!(messages::expand(&mut missing).is_err());
+        }
+        let mut legacy = compact;
+        for event in legacy["events"].as_array_mut().unwrap() {
+            event.as_object_mut().unwrap().remove("eventId");
+        }
+        legacy["resources"][0]["cause"]["event"] = 12.into();
+        messages::expand(&mut legacy).unwrap();
+        assert_eq!(legacy["resources"][0]["sourceUid"], "two");
     }
 
     #[test]

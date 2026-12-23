@@ -4,12 +4,15 @@
 mod admission;
 mod wire;
 
-use crate::{bridge::App, empty};
+use crate::{
+    app::{App, Input, Request as Admission},
+    empty,
+};
 use admission::{Full, Pending, Route};
 use bytes::Bytes;
 use http::{Request, Response};
 use hyper::body::Incoming;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{Utf8Bytes, protocol::CloseFrame};
@@ -20,7 +23,7 @@ use wire::{End, Outbound};
 const MIB: usize = 1024 * 1024;
 const PER_SOCKET: usize = 40 * MIB;
 const SHARED: usize = 72 * MIB;
-// A single pipe read can deliver both a target and its immediate clear.
+// A pointer update and an immediate clear can arrive together.
 // A few small queued frames don't imply the network is backpressured.
 const POINTER_BURST: usize = 4096;
 
@@ -80,7 +83,6 @@ struct State {
     next: u32,
     peers: HashMap<u32, Peer>,
     pending: Pending,
-    archive: HashSet<String>,
 }
 
 pub struct Sockets {
@@ -105,7 +107,6 @@ impl Sockets {
                 next: 0,
                 peers: HashMap::new(),
                 pending: Pending::default(),
-                archive: HashSet::new(),
             }),
             waiting: Arc::new(Semaphore::new(16)),
             sending: Arc::new(Semaphore::new(SHARED)),
@@ -113,15 +114,11 @@ impl Sockets {
         }
     }
 
-    pub fn set_archive(&self, ops: Vec<String>) {
-        self.state.lock().unwrap().archive = ops.into_iter().collect();
-    }
-
     pub fn upgrade(
         self: &Arc<Self>,
         req: Request<Incoming>,
         address: &str,
-        meta: Bytes,
+        meta: Admission,
         app: App,
     ) -> Response<Body> {
         let Ok(hello) = self.waiting.clone().try_acquire_owned() else {
@@ -170,7 +167,7 @@ impl Sockets {
                         break state.next;
                     }
                 };
-                if !app.send(10, id, meta) {
+                if !app.send(Input::Open(id, Box::new(meta))) {
                     app.upgrade("capacity");
                     return;
                 }
@@ -191,7 +188,7 @@ impl Sockets {
                 cause = cancelled => cause.unwrap_or("abnormal"),
                 outcome = wire::run(stream, rx, &sockets, id, &address, &app) => outcome,
             };
-            // Even a saturated worker must see this disconnect. Retain the
+            // Even a saturated queue must see this disconnect. Retain the
             // id until its close has entered the same FIFO as its commands.
             sockets
                 .state
@@ -220,12 +217,12 @@ impl Sockets {
         }
         if text.len() <= 512 && peer.hello.is_none() && route == Route::Pointer {
             if state.pointers.take(address, 1) {
-                app.send(12, id, Bytes::from(text));
+                app.send(Input::Pointer(id, Bytes::from(text)));
             }
             return Ok(());
         }
         let archive = match route {
-            Route::Command(Some(name)) => state.archive.contains(name.as_ref()),
+            Route::Command(Some(name)) => crate::app::ARCHIVE.contains(&name.as_ref()),
             Route::Unknown => true,
             _ => false,
         };
@@ -234,36 +231,32 @@ impl Sockets {
         }
         state
             .pending
-            .submit(id, archive, || app.send(11, id, Bytes::from(text)))
+            .submit(id, archive, || app.command(id, Bytes::from(text)))
             .map_err(|error| match error {
                 Full::Queue => End::policy("capacity"),
-                Full::Archive | Full::Worker => {
+                Full::Archive | Full::Service => {
                     End::close("capacity", 1013, "Server busy. Please reconnect.")
                 }
             })
     }
 
-    pub fn event(&self, op: u8, id: u32, data: Bytes) {
-        let mut state = self.state.lock().unwrap();
-        if op == 24 {
-            state.pending.complete(id);
+    pub fn send(&self, id: u32, data: Bytes, disposable: bool) {
+        if let Some(peer) = self.state.lock().unwrap().peers.get_mut(&id) {
+            peer.send(&self.sending, data, disposable);
         }
-        let Some(peer) = state.peers.get_mut(&id) else {
-            return;
-        };
-        match op {
-            20 | 21 => peer.send(&self.sending, data, op == 21),
-            22 if data.len() >= 2 => {
-                let code = u16::from_le_bytes([data[0], data[1]]);
-                peer.close(code, data.slice(2..).try_into().unwrap_or_default());
-            }
-            23 => peer.abort(if data == b"backpressure"[..] {
-                "backpressure"
-            } else {
-                "abnormal"
-            }),
-            24 if data.first() == Some(&1) => peer.hello = None,
-            _ => {}
+    }
+
+    pub fn close(&self, id: u32, code: u16, reason: &str) {
+        if let Some(peer) = self.state.lock().unwrap().peers.get_mut(&id) {
+            peer.close(code, reason.to_owned().into());
+        }
+    }
+
+    pub fn complete(&self, id: u32, authenticated: bool) {
+        let mut state = self.state.lock().unwrap();
+        state.pending.complete(id);
+        if authenticated && let Some(peer) = state.peers.get_mut(&id) {
+            peer.hello = None;
         }
     }
 

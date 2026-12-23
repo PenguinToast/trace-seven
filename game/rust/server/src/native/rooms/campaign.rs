@@ -173,15 +173,15 @@ pub(super) fn select(p: &Value) -> Result<SoloDeal> {
     }
     let deck = match p.get("deck") {
         None | Some(Value::Null) => deck::preset(c.deck, c.side)?,
-        Some(value) => deck::clean(value, c.side, None)?,
+        Some(value) => deck::admit(value, c.side, None)?,
     };
-    Ok(SoloDeal {
-        side: c.side,
+    SoloDeal::registered(
+        c.side,
         deck,
-        enemy: deck::preset(c.enemy, c.side.other())?,
-        title: Some(c.title.to_owned()),
+        deck::preset(c.enemy, c.side.other())?,
+        Some(c.title.to_owned()),
         options,
-    })
+    )
 }
 
 #[cfg(test)]

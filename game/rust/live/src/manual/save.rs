@@ -5,13 +5,45 @@
 //! applies binary deltas to their exact bytes without invoking the game.
 mod patch;
 mod step;
-use super::{Game, ManualMatch};
+use super::{Action, ArchiveOffer, Game, ManualMatch};
 use flate2::{Compress, Compression, Decompress, FlushDecompress, Status, write::ZlibEncoder};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{fmt, io::Write, sync::Arc};
 pub use step::{Frame, MAX_DELTAS};
 use subtle::ConstantTimeEq;
 use trace7_entropy::tag;
+
+impl ManualMatch {
+    /// Canonicalize both sets without changing the order used for play.
+    pub fn archive_terms(cards: &[Option<(u32, ArchiveOffer)>]) -> Vec<u8> {
+        let mut terms: Vec<_> = cards.iter().flatten().cloned().collect();
+        terms.sort_unstable_by_key(|(uid, _)| *uid);
+        for (_, offer) in &mut terms {
+            offer.tools.sort_unstable_by_key(|t| t.source);
+        }
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&terms, &mut bytes).expect("typed Archives offers");
+        bytes
+    }
+
+    /// Encode private authorization terms in the caller's reusable scratch.
+    /// A decision is encoded once per menu, then each option independently.
+    pub fn write_decision(&self, out: &mut Vec<u8>) {
+        out.clear();
+        ciborium::into_writer(&self.game.decision_scope(), out).expect("typed decision");
+    }
+
+    pub fn write_offer(&self, action: &Action, out: &mut Vec<u8>) {
+        out.clear();
+        write_offer(&self.game, action, out);
+    }
+}
+
+/// Private previews of paid windows use the exact same encoding as live
+/// menu offers. Write directly into a digest or the caller's byte buffer.
+pub fn write_offer(g: &Game, action: &Action, out: impl Write) {
+    ciborium::into_writer(&g.offer_terms(action), out).expect("typed offer");
+}
 
 const MAX: usize = 2 * 1024 * 1024;
 const HEADER: usize = 4 + 4 + 32;

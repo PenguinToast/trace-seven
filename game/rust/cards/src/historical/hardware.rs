@@ -16,14 +16,60 @@ fn tap_jack_out(_: &crate::behavior::Context) -> crate::behavior::Decision {
     )
 }
 
+pub(crate) const fn cortez<const N: i16>() -> Definition {
+    Definition {
+        board_target: Some(
+            const {
+                &crate::selection::BoardTarget {
+                    side: Side::Corp,
+                    filter: |p| p.ice,
+                    action: crate::selection::BoardAction::TaxRez(N),
+                    after_hq: false,
+                    prompt: "Choose ice",
+                    unavailable: "No eligible ice",
+                }
+            },
+        ),
+        abilities: const {
+            &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::BoardTarget)],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(crate::ability::Text::Join(
+                        &Key("Rez cost"),
+                        &Number("{0}₡", N as i32),
+                    ))
+                },
+            )
+            .requires(Requirement::BoardTarget)]
+        },
+        ..Definition::EMPTY
+    }
+}
+
+pub(crate) const fn capstone<const N: u8>() -> Definition {
+    Definition {
+        abilities: const {
+            &[click(
+                &[Effect::RunnerPile(
+                    crate::selection::RunnerPile::TrashCopies(N),
+                )],
+                |_| Offer {
+                    label: Label::Brief,
+                    badge: Badge::Verb(Key("Trash")),
+                    ..Offer::new(Key("Choose cards to trash"))
+                },
+            )]
+        },
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const fn first_meat_prevention<const N: usize>() -> Definition {
     Definition {
         prevention: Some(|f| {
-            (f.kind == Damage::Meat && f.first).then_some(Prevention {
-                limit: N,
-                cost: PreventionCost::Free,
-                choice: crate::prevention::Choice::Automatic,
-            })
+            (f.kind == Damage::Meat && f.first).then_some(Prevention::automatic(N))
         }),
         ..Definition::EMPTY
     }
@@ -31,6 +77,7 @@ pub(crate) const fn first_meat_prevention<const N: usize>() -> Definition {
 
 pub(crate) const fn archives_interface<const LIMIT: u8>() -> Definition {
     Definition {
+        decline_archives: true,
         triggers: const {
             &[crate::on_subject(Event::BeforeArchivesAccess, |target| {
                 Effect::OfferArchiveRemoval {
@@ -104,6 +151,62 @@ pub(crate) const fn emergency_draw<const N: u8>() -> Definition {
 pub(crate) const CARDS: crate::Definitions = &[
     ("archives_interface", &archives_interface::<1>()),
     (
+        "severnius_stim_implant",
+        &Definition {
+            run_notes: crate::RunNotes {
+                server_menu: true,
+                deferred_target: true,
+                ..crate::RunNotes::CHOOSE
+            },
+            abilities: &[click(
+                &[Effect::TrashForRun {
+                    target: Target::HqOrRd,
+                    minimum: 2,
+                    per_access: 2,
+                }],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Run")),
+                    label: Label::Brief,
+                    ..Offer::new(Key("Run HQ or R&D"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "e3_feedback_implants",
+        &Definition {
+            triggers: &[on(Event::PartialBreak, Effect::OfferExtraBreak(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "patchwork",
+        &Definition {
+            modifiers: &[Modifier::Memory(1), Modifier::TrashForDiscount(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "monolith",
+        &Definition {
+            modifiers: &[Modifier::Memory(3)],
+            triggers: &[on(
+                Event::Installed,
+                Effect::Runner(RunnerEffect::DiscountInstall {
+                    cards: crate::selection::GripInstall::ProgramsUpTo(3),
+                    amount: 4,
+                    review_target: false,
+                }),
+            )],
+            prevention: Some(|f| {
+                matches!(f.kind, Damage::Net | Damage::Core)
+                    .then(|| Prevention::confirm(1, PreventionCost::TrashProgram))
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "hijacked_router",
         &Definition {
             triggers: &[
@@ -129,6 +232,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                     })
                 }),
             ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "blackguard",
+        &Definition {
+            modifiers: &[Modifier::Memory(2)],
+            triggers: &[crate::on_subject(Event::Exposed, Effect::RequireRez)],
             ..Definition::EMPTY
         },
     ),
@@ -200,17 +311,17 @@ pub(crate) const CARDS: crate::Definitions = &[
                     )],
                     |_| Offer {
                         label: Label::Brief,
-                        badge: Badge::Hidden,
                         ..Offer::new(Key("Choose a card to host"))
                     },
                 )
-                .mode("store", 0),
+                .mode("store", 0)
+                .identified(0),
                 click(&[Effect::Runner(RunnerEffect::RetrieveHeld)], |_| Offer {
                     label: Label::Brief,
-                    badge: Badge::Hidden,
                     ..Offer::new(Key("Return hosted cards to your grip"))
                 })
-                .mode("retrieve", 1),
+                .mode("retrieve", 1)
+                .identified(1),
                 action(
                     Cost::Pay(0),
                     &[
@@ -224,7 +335,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(Key("Return hosted cards to your grip"))
                     },
                 )
-                .mode("trash-retrieve", 2),
+                .mode("trash-retrieve", 2)
+                .identified(2),
             ],
             ..Definition::EMPTY
         },
@@ -416,32 +528,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "cortez_chip",
-        &Definition {
-            board_target: Some(&crate::selection::BoardTarget {
-                side: Side::Corp,
-                filter: |p| p.ice,
-                action: crate::selection::BoardAction::TaxRez(2),
-                after_hq: false,
-                prompt: "Choose ice",
-                unavailable: "No eligible ice",
-            }),
-            abilities: &[action(
-                Cost::TrashAndPay(0),
-                &[Effect::Runner(RunnerEffect::BoardTarget)],
-                |_| Offer {
-                    badge: Badge::Hidden,
-                    ..Offer::new(crate::ability::Text::Join(
-                        &Key("Rez cost"),
-                        &Number("{0}₡", 2),
-                    ))
-                },
-            )
-            .requires(Requirement::BoardTarget)],
-            ..Definition::EMPTY
-        },
-    ),
+    ("cortez_chip", &cortez::<2>()),
     (
         "lemuria_codecracker",
         &Definition {
@@ -489,22 +576,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "capstone",
-        &Definition {
-            abilities: &[click(
-                &[Effect::RunnerPile(
-                    crate::selection::RunnerPile::TrashCopies(1),
-                )],
-                |_| Offer {
-                    label: Label::Brief,
-                    badge: Badge::Verb(Key("Trash")),
-                    ..Offer::new(Key("Choose cards to trash"))
-                },
-            )],
-            ..Definition::EMPTY
-        },
-    ),
+    ("capstone", &capstone::<1>()),
     (
         "spy_camera",
         &Definition {
@@ -513,7 +585,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     label: Label::Brief,
                     ..Offer::new(Key("Apply order"))
                 })
-                .mode("stack-order", 0),
+                .mode("stack-order", 0)
+                .identified(0),
                 action(
                     Cost::TrashAndPay(0),
                     &[Effect::LookTop {
@@ -525,7 +598,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         ..Offer::new(Key("Look at the top card of R&D"))
                     },
                 )
-                .mode("look-rd", 1),
+                .mode("look-rd", 1)
+                .identified(1),
             ],
             ..Definition::EMPTY
         },

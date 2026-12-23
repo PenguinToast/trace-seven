@@ -1,4 +1,3 @@
-import { Worker } from 'node:worker_threads'
 import { archiveReader, type ArchiveRequest, type ArchiveResult } from './archiveReader.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import type { Backfill } from './scorecards.ts'
@@ -16,14 +15,11 @@ export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstr
   let closing: Promise<void> | undefined
 
   function start() {
-    const current = new Worker(new URL('./archiveWorker.ts', import.meta.url), { name: 'trace7-archive' })
-    // A worker can also fail between jobs. Clear it before the next
-    // dispatch, even when there is no outstanding promise to reject.
-    function discard() {
+    const options = { name: 'trace7-archive', smol: true }
+    const current = new Worker(new URL('./archiveWorker.ts', import.meta.url).href, options)
+    current.addEventListener('close', () => {
       if (worker === current) worker = undefined
-    }
-    current.on('error', discard)
-    current.once('exit', discard)
+    })
     return current
   }
 
@@ -33,26 +29,19 @@ export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstr
       const current = worker ??= start()
       function cleanup() {
         clearTimeout(timer)
-        current.off('message', received)
-        current.off('error', failed)
-        current.off('messageerror', failed)
-        current.off('exit', failed)
-      }
-      function received(data: WorkerReply) {
-        cleanup()
-        resolve(data)
+        current.onmessage = current.onerror = current.onmessageerror = null
+        current.removeEventListener('close', failed)
       }
       function failed() {
         cleanup()
         if (worker === current) worker = undefined
-        void current.terminate()
+        current.terminate()
         reject(Error(failure === 'timeout' ? 'Archive worker timed out' : 'Archive worker unavailable'))
       }
       const timer = setTimeout(() => { failure = 'timeout'; failed() }, 'start' in job ? 15_000 : 60_000)
-      current.once('message', received)
-      current.once('error', failed)
-      current.once('messageerror', failed)
-      current.once('exit', failed)
+      current.onmessage = ({ data }) => { cleanup(); resolve(data) }
+      current.onerror = current.onmessageerror = failed
+      current.addEventListener('close', failed)
       try { current.postMessage(job) } catch { failed() }
     }).catch(error => {
       // Worker events aren't on the command's async chain.
@@ -74,7 +63,7 @@ export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstr
     const current = worker
     if (!current) return
     await new Promise<void>(resolve => {
-      current.once('exit', () => resolve())
+      current.addEventListener('close', () => resolve(), { once: true })
       current.postMessage(null)
     })
   }

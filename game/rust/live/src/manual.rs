@@ -1,17 +1,22 @@
 //! Admission, choice ownership and persistence for the production rules.
 //! The server authenticates a requested seat before asking for a projection.
-use serde_json::{Value, value::RawValue};
-pub use trace7_rules::run::{ArchiveOffer, ArchiveTool, Choice as RunChoice, breaker};
-pub use trace7_rules::view;
+use serde_json::Value;
+pub use trace7_rules::observation;
+pub use trace7_rules::run::{
+    ArchiveOffer, ArchiveTool, Choice as RunChoice, RowId, break_plan, breaker,
+};
+pub use trace7_rules::runner::{grip_limit, max_memory};
 pub use trace7_rules::{
-    Action, Card, Game, Kind, Phase, Piece, PrintId, Side, TriggerPlan, card, cards, id, priority,
-    runner::printed_cost, view::ability_terms,
+    Action, CURRENT_CARD_POOL, CURRENT_TIMING, Card, ClickTarget, Game, GripFollow, GripPump, Kind,
+    Phase, Piece, PrintId, Side, TriggerPlan, card, cards, id, priority, runner::printed_cost,
 };
 pub use trace7_rules::{
-    Activity, Cause, CounterKind, DamageType, JournalEntry, Location, Occurrence, Origin, Pool,
-    Rule, ScoreExit, Source, Transaction,
+    Activity, Cause, ClickChange, CounterKind, DamageType, EventId, Finish, JournalEntry, Location,
+    ModifierChange, Occurrence, Origin, Outcome, PaymentReason, Pool, Receipt, Rule, ScoreExit,
+    Source, Transaction, mission::MissionView,
 };
 use trace7_rules::{Deck, definition};
+pub use trace7_view::view::{self, ability_terms};
 
 /// Read-only balances for seat-visible prices. Payment and eligible sources
 /// stay in the same rules module as the actions that consume them.
@@ -28,7 +33,7 @@ pub mod puzzle;
 #[cfg(feature = "checkpoint")]
 mod save;
 #[cfg(feature = "checkpoint")]
-pub use save::{Binding, Failure, Frame, MAX_DELTAS};
+pub use save::{Binding, Failure, Frame, MAX_DELTAS, write_offer};
 
 #[derive(Clone)]
 pub struct ManualMatch {
@@ -37,42 +42,8 @@ pub struct ManualMatch {
     revision: u64,
 }
 
-/// Check the whole registration before it can be selected or dealt. An
-/// absent definition is distinct from an intentionally blank identity.
-pub fn registration(raw: &RawValue, side: Side) -> Result<Deck, String> {
-    let deck = trace7_formats::manual_deck(raw.get().as_bytes())
-        .ok_or("Choose a legal deck for this side and format.")?;
-    if deck.side != side.name() {
-        return Err("Wrong seat".into());
-    }
-    let supported = |name: &str| {
-        let print = id(name)?;
-        if definition(print).is_none() {
-            return Err(format!(
-                "{} is unavailable in this version.",
-                card(print).title
-            ));
-        }
-        Ok(print)
-    };
-    let identity = supported(&deck.identity)?;
-    let size = deck.cards.values().map(|&n| usize::from(n)).sum::<usize>();
-    if !(5..=1024).contains(&size) {
-        return Err("Invalid registration size".into());
-    }
-    // Report a stable missing print even when several cards lack definitions.
-    let mut entries = deck.cards.into_iter().collect::<Vec<_>>();
-    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-    let mut copies = Vec::with_capacity(size);
-    for (name, count) in entries {
-        copies.extend(std::iter::repeat_n(supported(&name)?, count.into()));
-    }
-    Ok(Deck {
-        identity,
-        copies,
-        format: deck.format.into_owned(),
-    })
-}
+mod registration;
+pub use registration::{Pair, RegisteredDeck, registration};
 
 pub fn board(game: &ManualMatch, seat: Side) -> Value {
     view::view(&game.game, seat, game.menu(seat))
@@ -80,32 +51,36 @@ pub fn board(game: &ManualMatch, seat: Side) -> Value {
 
 impl ManualMatch {
     /// Record the chosen action and any automatic steps as one unit.
+    pub fn begin_revision(&mut self, revision: u32) {
+        self.game.begin_revision(revision);
+        self.game.begin_recording();
+    }
+
     pub fn begin_recording(&mut self) {
         self.game.begin_recording();
     }
 
-    fn parse_pair(bytes: &[u8]) -> Result<[Deck; 2], String> {
-        let [left, right]: [&RawValue; 2] =
-            serde_json::from_slice(bytes).map_err(|_| "Expected [corp, runner]")?;
-        let decks = [
-            registration(left, Side::Corp)?,
-            registration(right, Side::Runner)?,
-        ];
-        if !trace7_formats::can_pair_formats(&decks[0].format, &decks[1].format) {
-            return Err("Pick matching introductory or constructed decks".into());
-        }
-        Ok(decks)
-    }
-
     pub fn from_decks(seed: &str, bytes: &[u8]) -> Result<Self, String> {
-        Ok(Self::opened(Game::recorded_deal(
-            seed,
-            Self::parse_pair(bytes)?,
-            None,
-        )?))
+        Self::from_pair(seed, Pair::parse(bytes)?)
     }
 
-    fn opened(game: Game) -> Self {
+    pub fn from_pair(seed: &str, pair: Pair) -> Result<Self, String> {
+        Ok(Self::opened(Game::recorded_deal(seed, pair.0, None)?))
+    }
+
+    pub fn from_room(seed: &str, pair: Pair) -> Result<Self, String> {
+        Ok(Self::opened(Game::room_deal(seed, pair.0)?))
+    }
+
+    /// Recover a pinned room opening before the initial offers are made.
+    pub fn from_room_at(seed: &str, pair: Pair, version: u8) -> Result<Self, String> {
+        Ok(Self::opened(Game::room_deal_at(seed, pair.0, version)?))
+    }
+
+    /// Begin a new session with a trusted engine opening. Restored sessions
+    /// must go through Binding so revision, seed and ancestry are verified.
+    pub fn opened(game: Game) -> Self {
+        debug_assert_eq!(game.generation, 0);
         let menu = game.actions();
         Self {
             game,
@@ -178,32 +153,16 @@ impl ManualMatch {
             return Err(INVALID);
         }
         let action = self.menu(seat).get(index).ok_or(INVALID)?;
-        let Action::Install {
-            uid, server: None, ..
-        } = action
-        else {
-            return Err(INVALID);
-        };
-        let offer = view::action(&self.game, action);
-        if !offer["programInstall"].is_string() {
-            return Err(INVALID);
-        }
+        let review = self.game.program_review(action).ok_or(INVALID)?;
         let suggested = match target {
             None => None,
             Some(handle) => {
-                if !offer["programTargets"]
-                    .as_array()
-                    .is_some_and(|targets| targets.iter().any(|id| id == handle))
-                {
-                    return Err(INVALID);
-                }
-                let old = self
-                    .game
-                    .rig
-                    .iter()
-                    .find(|p| self.game.handle(p) == handle)
+                let old = review
+                    .targets
+                    .into_iter()
+                    .find(|&uid| self.game.uid(uid) == handle)
                     .ok_or(INVALID)?;
-                Some((*uid, old.uid))
+                Some((review.incoming, old))
             }
         };
         let runner = &mut self.game.runner_state;
@@ -244,6 +203,11 @@ impl ManualMatch {
         result
     }
 
+    /// Mark an information-bearing priority decision, including any
+    /// automatic pass consumed as part of this same player command.
+    pub fn disclose(&mut self) {
+        self.game.disclose();
+    }
     pub fn trusted_game(&self) -> &Game {
         &self.game
     }
@@ -253,6 +217,11 @@ impl ManualMatch {
         } else {
             &[]
         }
+    }
+    /// Capture only the decision maker's information, including its exact
+    /// authenticated menu order. Do not derive AI data from signed JSON.
+    pub fn observation(&self, seat: Side) -> Result<observation::Observation, String> {
+        self.game.observe(seat, self.menu(seat))
     }
     pub fn acting_view(&self, seat: Side) -> Option<Value> {
         (seat == self.game.side && self.game.winner.is_none()).then(|| board(self, seat))
@@ -285,13 +254,30 @@ impl ManualMatch {
         self.menu.clear();
         Ok(())
     }
+    /// Decode the runner's ordered selection against the current encounter.
+    /// Validate the entire set before starting a payment or spending a click.
+    pub fn break_rows(&self, handles: &[String]) -> Option<Vec<RowId>> {
+        let run = self.game.run.as_ref()?.displayed();
+        if handles.is_empty() || handles.len() > run.subs.len() {
+            return None;
+        }
+        let mut offered = (0..run.subs.len())
+            .filter_map(|i| run.row_id(i))
+            .map(|id| (self.game.row_handle(id), id))
+            .collect::<std::collections::HashMap<_, _>>();
+        handles
+            .iter()
+            .map(|handle| offered.remove(handle))
+            .collect()
+    }
+
     pub fn apply_break(
         &mut self,
         seat: Side,
         generation: u64,
         index: usize,
         ice: &str,
-        rows: Vec<usize>,
+        handles: &[String],
     ) -> Result<(), &'static str> {
         if seat != Side::Runner || self.revision != generation {
             return Err("Invalid or stale input");
@@ -301,6 +287,13 @@ impl ManualMatch {
             .get(index)
             .ok_or("Invalid or stale input")?
             .clone();
+        let rows = self.break_rows(handles).ok_or("Invalid or stale input")?;
+        let run = self.game.run.as_ref().ok_or("Invalid or stale input")?;
+        let rows = rows
+            .into_iter()
+            .map(|id| run.row_index(id))
+            .collect::<Option<_>>()
+            .ok_or("Invalid or stale input")?;
         self.menu = self.game.apply_break(action, ice, rows)?;
         self.revision = self.game.generation;
         Ok(())
@@ -439,6 +432,100 @@ mod tests {
         assert_eq!(m.game.runner.clicks, 3);
         assert_eq!(m.game.runner.credits, 2);
         assert!(m.game.runner_state.program_target.is_none());
+    }
+
+    #[test]
+    fn effect_picks_allow_review_but_cannot_name_a_replacement_or_trash_their_host() {
+        use Side::Runner;
+        use trace7_rules::runner::Choice;
+
+        for hosted in [false, true] {
+            let mut game = starter("effect review");
+            let g = &mut game.game;
+            g.side = Runner;
+            g.active = Runner;
+            g.phase = Phase::Action;
+            g.manual_windows = [false; 2];
+            g.runner.credits = 10;
+            g.runner.clicks = 4;
+            let mut old = g.runner.deck.pop().unwrap();
+            old.id = id("cleaver").unwrap();
+            old.faceup = true;
+            let target = old.uid;
+            let handle = g.handle(&old);
+            g.rig.push(old);
+            let incoming = g.runner.hand[1].uid;
+            g.runner.hand[1].id = id("unity").unwrap();
+
+            let first = if hosted {
+                g.runner.hand[0].id = id("muse").unwrap();
+                let p = &g.runner.hand[0];
+                Action::Install {
+                    uid: p.uid,
+                    server: None,
+                    cost: p.id.card().cost.unwrap(),
+                }
+            } else {
+                g.runner.identity.id = id("arissana_rocha_nahu_street_artist").unwrap();
+                Action::Run("rd".into())
+            };
+            game.menu = g.actions();
+            let mut step = |a| {
+                let index = game
+                    .menu(Runner)
+                    .iter()
+                    .position(|option| *option == a)
+                    .unwrap();
+                game.apply(Runner, game.revision(), index).unwrap();
+            };
+            if hosted {
+                step(first);
+                step(Action::Runner(Choice::Amount(2))); // Grip
+            } else {
+                step(first);
+                let identity = game.game.runner.identity.uid;
+                let index = game
+                    .menu(Runner)
+                    .iter()
+                    .position(|a| matches!(a, Action::Ability {uid,..} if *uid == identity))
+                    .unwrap();
+                game.apply(Runner, game.revision(), index).unwrap();
+            }
+
+            let pick = Action::Runner(Choice::Pick(incoming));
+            let index = game.menu(Runner).iter().position(|a| *a == pick).unwrap();
+            let offer = view::action(&game.game, &pick);
+            assert_eq!(offer["programInstall"], "optional");
+            assert!(offer.get("programTargets").is_none());
+            let revision = game.revision();
+            assert!(
+                game.apply_review(Runner, revision, index, Some(&handle))
+                    .is_err()
+            );
+            assert_eq!(game.revision(), revision);
+            let mut direct = game.clone();
+            direct.apply(Runner, revision, index).unwrap();
+            assert!(direct.game.rig.iter().any(|p| p.uid == incoming));
+            game.apply_review(Runner, revision, index, None).unwrap();
+            let replacements: Vec<_> = game
+                .menu(Runner)
+                .iter()
+                .filter_map(|a| match a {
+                    Action::Runner(Choice::Replace(uid)) => Some(*uid),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(replacements, [target]);
+            assert!(game.view(Side::Corp).unwrap()["programInstall"].is_null());
+            let keep = game
+                .menu(Runner)
+                .iter()
+                .position(|a| *a == Action::Runner(Choice::Keep))
+                .unwrap();
+            game.apply(Runner, game.revision(), keep).unwrap();
+            assert_eq!(game.game.runner.credits, direct.game.runner.credits);
+            assert!(game.game.rig.iter().any(|p| p.uid == incoming));
+        }
     }
 
     #[test]

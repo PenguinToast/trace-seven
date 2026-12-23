@@ -5,7 +5,7 @@ use cards::Modifier;
 impl Game {
     /// Virtual counters affect printed ice text, never removal costs or
     /// eligibility to move a physical counter.
-    pub(crate) fn advancement(&self, p: &Piece) -> i16 {
+    pub fn advancement(&self, p: &Piece) -> i16 {
         if p.id.card().kind != Kind::Ice {
             return p.advancement;
         }
@@ -27,7 +27,7 @@ impl Game {
             .flat_map(|d| d.modifiers.iter().copied())
     }
 
-    pub(crate) fn run_breaker_tax(&self) -> i16 {
+    pub fn run_breaker_tax(&self) -> i16 {
         self.run
             .as_ref()
             .map_or(0, |r| r.breaker_tax)
@@ -128,11 +128,7 @@ impl Game {
 
     /// Physical card identity is important here. A second copy in HQ, or
     /// in a different root, cannot benefit from a server-local effect.
-    pub(crate) fn local_modifiers(
-        &self,
-        target: &Piece,
-        ice: bool,
-    ) -> impl Iterator<Item = Modifier> {
+    pub fn local_modifiers(&self, target: &Piece, ice: bool) -> impl Iterator<Item = Modifier> {
         self.servers
             .iter()
             .find(|s| {

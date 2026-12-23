@@ -52,3 +52,73 @@ fn first_install_can_move_multiple_physical_copies_without_a_trash_trigger() {
     g.apply(Action::Runner(Choice::Confirm(false))).unwrap();
     assert!(g.runner_pending.is_none());
 }
+
+#[test]
+fn a_search_attaches_only_to_the_installed_breaker_and_follows_it_out_of_play() {
+    let mut g = table();
+    let target = g.runner.deck[0].uid;
+    g.runner.deck[0].id = id("creeper").unwrap();
+    g.runner.deck[1].id = id("corroder").unwrap();
+    let source = play(&mut g, "reboot_cloudburst");
+    let pick = Action::Runner(Choice::Pick(target));
+    assert_eq!(g.actions(), [pick.clone(), Action::Runner(Choice::Pass)]);
+    let mut g = restore(&g);
+    g.apply(pick).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.piece(source).unwrap().host, Some(target));
+    assert_eq!(crate::run::strength(&g, target), Some(3));
+    g.return_to_hand(target).unwrap();
+    g.settle().unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == source));
+}
+
+#[test]
+fn a_searched_run_waives_additional_costs_and_preserves_the_remaining_clicks() {
+    let mut g = table();
+    g.runner.deck[0].id = id("dirty_laundry").unwrap();
+    let target = g.runner.deck[0].uid;
+    g.runner.deck[1].id = id("sure_gamble").unwrap();
+    let parent = play(&mut g, "planned_assault");
+    let mut g = restore(&g);
+    let pick = Action::Runner(Choice::Reveal(target));
+    assert_eq!(g.actions(), [pick.clone(), Action::Runner(Choice::Pass)]);
+    let credits = g.runner.credits;
+    let clicks = g.runner.clicks;
+    g.apply(pick).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.runner.clicks, clicks);
+    assert_eq!(g.runner.credits, credits - 2);
+    g.apply(Action::Runner(Choice::Run("archives".into())))
+        .unwrap();
+    for _ in 0..32 {
+        if g.run.is_none() {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.runner.credits, credits + 3);
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [target, parent]
+    );
+}
+
+#[test]
+fn a_top_install_trashes_only_the_unselected_original_cards_and_does_not_shuffle() {
+    let mut g = table();
+    g.runner.deck[1].id = id("corroder").unwrap();
+    let program = g.runner.deck[1].uid;
+    let count = g.runner.deck.len();
+    let event = play(&mut g, "frantic_coding");
+    let menu = g.actions();
+    let pick = Action::Runner(Choice::Pick(program));
+    assert_eq!(menu, [pick.clone(), Action::Runner(Choice::Pass)]);
+    let mut declined = restore(&g);
+    declined.apply(Action::Runner(Choice::Pass)).unwrap();
+    assert_eq!(declined.runner.discard.len(), count + 1);
+    g.apply(pick).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == program));
+    assert_eq!(g.runner.discard.len(), count);
+    assert_eq!(g.runner.discard.last().unwrap().uid, event);
+    assert_eq!(g.runner_state.install_discount, 0);
+}
