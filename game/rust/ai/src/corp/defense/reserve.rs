@@ -3,35 +3,79 @@
 use super::*;
 
 impl Seat<'_> {
-    pub(super) fn reserve_inner(&self, site: &Server, pos: usize, price: i64) -> Option<bool> {
-        let next = site.ice.get(pos.checked_sub(1)?)?;
-        let cost = fee(next);
-        if next.rezzed || !stop(next) || cost > self.credits || cost <= self.credits - price {
-            return None;
+    /// Compare two *funded* lines. An unaffordable wall in another
+    /// remote must not veto every purchase on this board. Check each
+    /// staged agenda independently since the Runner chooses where to go.
+    fn reserve_loss(&self, after: i64, protecting: Option<&Server>) -> ReserveLoss {
+        let mut loss = ReserveLoss::default();
+        if after >= self.credits {
+            return loss;
         }
-        let outer = &site.ice[pos];
-        let spend = self.route_price(outer)?;
-        if spend > self.view.runner.credits + self.view.run.as_ref()?.credits
-            || spend >= price && !site.root.iter().any(agenda)
-        {
-            return None;
+        let before_turn = !self.view.active.is_corp() || self.view.window == Some("start-window");
+        let clicks = if before_turn { 3 } else { self.clicks };
+        let mut income = None;
+        for room in &self.view.servers {
+            if protecting.is_some_and(|lane| lane.id == room.id) {
+                continue;
+            }
+            let Some(target) = room.root.iter().find(|p| agenda(*p)) else {
+                continue;
+            };
+            let advance = left(target);
+            // Spare clicks can earn credits before a normal advance.
+            // During the action phase the existing payouts have settled.
+            if advance > 0 && advance <= clicks {
+                let available = if before_turn {
+                    *income.get_or_insert_with(|| self.start_income())
+                } else {
+                    0
+                };
+                let budget = 2 * advance - clicks - available;
+                if self.credits >= budget && after < budget {
+                    loss.score = true;
+                    loss.finish |= near_win(
+                        &self.view.corp,
+                        i64::from(printed(target).and_then(|p| p.points).unwrap_or_default()),
+                    );
+                }
+            }
+            let guard = self.guard(room, self.credits);
+            if guard.paid > after {
+                // Without an authorized list, keep the full currently
+                // payable route. We cannot price the Runner's next tool.
+                if self.opponent.is_none() {
+                    loss.defense = true;
+                    continue;
+                }
+                let next = self.guard(room, after);
+                loss.defense |=
+                    !next.stop && (guard.stop || next.tax < guard.tax || next.toll < guard.toll);
+            }
         }
-        // A later Runner may spend an installed search on the inner lane
-        // instead of using it on the first encounter.
-        Some(
-            self.coverage_with(site, self.credits, Layer::Alone(next))
-                .stop,
-        )
+        loss
     }
 
-    pub(super) fn reserve_score(&self, site: &Server, ice: &Seen, after: i64) -> Option<bool> {
-        let run = self.view.run.as_ref()?;
-        let room = self
-            .view
-            .servers
-            .iter()
-            .find(|s| s.id != site.id && s.root.iter().any(agenda))?;
-        let target = room.root.iter().find(|p| agenda(*p))?;
+    /// `after` includes a new asset's immediate payout. A later payout
+    /// cannot defend an agenda on this turn.
+    pub(in crate::corp) fn breaks_reserve(&self, after: i64, protecting: Option<&Server>) -> bool {
+        let loss = self.reserve_loss(after, protecting);
+        loss.defense || loss.score
+    }
+
+    pub(super) fn loses_score(&self, after: i64) -> bool {
+        self.reserve_loss(after, None).score
+    }
+
+    /// Risk the reserve for another server only if denying a breach now
+    /// matters more than the protection or scoring tempo it would buy.
+    pub(super) fn reserve_score(&self, site: &Server, after: i64, stops: bool) -> bool {
+        let loss = self.reserve_loss(after, Some(site));
+        if !loss.defense && !loss.score {
+            return false;
+        }
+        let Some(run) = self.view.run.as_ref() else {
+            return false;
+        };
         let r = &self.view.runner;
         let diverted = run.source.and_then(definition).is_some_and(|d| {
             d.run_notes.redirect.is_some()
@@ -45,42 +89,23 @@ impl Seat<'_> {
         } else {
             self.purchasable_breach(site)
         };
-        let short = after < self.guard(room, i64::MAX / 2).paid;
-        if short {
-            // A last-click breach can take priority over saving the remote
-            // reserve. Earlier, require a certain immediate win.
-            if !stop(ice)
-                || !risk.is_some_and(|(hit, win)| hit > 0. && (r.clicks == 0 || win >= 1.))
-            {
-                return Some(true);
-            }
-            let guard = self.coverage_with(site, self.credits, Layer::Alone(ice));
-            if !guard.stop
-                && guard.toll <= r.credits + run.credits
-                && !(guard.click_required && guard.bioroid > r.clicks)
-            {
-                return Some(true);
-            }
+        if loss.defense
+            && !(stops && risk.is_some_and(|(hit, win)| hit > 0. && (r.clicks == 0 || win >= 1.)))
+        {
+            return true;
         }
-        let released = short.then_some(false);
-        if risk.is_none_or(|(_, win)| win >= 0.1) {
-            return released;
-        }
-        let wins = near_win(
-            &self.view.corp,
-            i64::from(printed(target)?.points.unwrap_or_default()),
-        );
         let c = &self.view.corp;
-        if !wins && r.clicks > 0 && c.deck > 2 * (c.goal - c.points) {
-            return released;
-        }
-        let advances = left(target);
-        let income = self.start_income();
-        let can_score = |cash: i64| advances <= 3 && cash + income + 3 - advances >= advances;
-        (can_score(self.credits) && !can_score(after))
-            .then_some(true)
-            .or(released)
+        loss.score
+            && (loss.finish || r.clicks == 0 || c.deck <= 2 * (c.goal - c.points))
+            && risk.is_some_and(|(_, win)| win < 0.1)
     }
+}
+
+#[derive(Default)]
+struct ReserveLoss {
+    defense: bool,
+    score: bool,
+    finish: bool,
 }
 
 impl Seat<'_> {

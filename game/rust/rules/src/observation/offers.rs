@@ -3,6 +3,7 @@
 mod choices;
 mod encounter;
 mod picks;
+mod rez;
 use super::*;
 use crate::{
     Effect, Phase, Piece, Uid, definition, run, runner,
@@ -239,6 +240,7 @@ impl Board<'_> {
                     | Encounter(run::Choice::Order(_) | run::Choice::OrderPart(..))
             ) || !g.corp_instructions().is_empty(),
             trash_from_hq: terms.trash_from_hq().unwrap_or_default(),
+            dynamic_ability: terms.dynamic_ability,
             early_answer: terms.early_answer,
             secondary: terms.secondary,
             click_cost: terms.clicks.unwrap_or_default().into(),
@@ -321,7 +323,15 @@ impl Board<'_> {
                     }
                 }
             }
-            Rez { uid, .. } | Advance(uid) | Score(uid) | Trash { uid, .. } => {
+            Rez { uid, cost } => {
+                o.target(self, *uid);
+                if self.seat.is_corp()
+                    && let Some(p) = g.piece(*uid)
+                {
+                    o.rez = self.rez_terms(p, *cost);
+                }
+            }
+            Advance(uid) | Score(uid) | Trash { uid, .. } => {
                 o.target(self, *uid);
             }
             Ability { uid, index } => {
@@ -346,7 +356,10 @@ impl Board<'_> {
                 o.amount = Some(*n as i64);
                 o.pick_purpose = Some("preventDamage");
             }
-            RaidPayout(_) => {}
+            RaidPayout(payload) => o.mode(match payload {
+                trace7_heist::Payload::Sell => "sell",
+                trace7_heist::Payload::Publish => "publish",
+            }),
         }
         result
     }

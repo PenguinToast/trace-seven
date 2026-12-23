@@ -180,6 +180,12 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
         PlaceHqSample(count) => {
             commit(g, source)?;
             g.selected = g.sample_hq(count.into());
+            #[cfg(feature = "replay-audit")]
+            if let Some(batch) =
+                crate::replay_audit::chance::batch(&g.corp.hand, g.selected.len(), |s| &s.place_hq)
+            {
+                g.selected = batch;
+            }
             let ids = g
                 .selected
                 .iter()
@@ -464,7 +470,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             Action::Runner(Amount(n)),
         ) if (0..=maximum(g, rule)).contains(&n) => {
             let terms = trace7_cards::economy::Transfer::immediate(n, multiplier.into());
-            g.credit_transfer(source, None, terms)?;
+            g.credit_transfer(Runner, source, None, terms)?;
             g.tag_from(source, tags.into())
         }
         (PayToDrain, Action::Runner(Amount(n))) => {

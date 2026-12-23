@@ -183,6 +183,9 @@ pub struct Definition {
     pub remove_after_play: Option<Removal>,
     pub extra_play_clicks: u8,
     pub play: &'static [Effect],
+    /// Additional instructions after the ordinary play effects, regardless
+    /// of which ability granted the play or where the card ends up.
+    pub played_outside_hand: &'static [Effect],
     pub archive_play: Option<orders::ArchivePlay>,
     pub(crate) requires: &'static [Condition],
     /// Eligibility for additional costs only. A granted play may waive those
@@ -238,6 +241,14 @@ pub struct Definition {
 }
 
 impl Definition {
+    /// Restrictions on a Runner paying during a row belong to the ice
+    /// firing it, even when another ice initiated the encounter.
+    pub fn blocks_sub_spending(&self, threat: i16) -> bool {
+        self.modifiers.iter().any(
+            |m| matches!(m, Modifier::BlocksSubSpending { threat: minimum } if threat >= *minimum),
+        )
+    }
+
     /// Printed permission to advance a non-agenda can depend on its rez state.
     pub fn advanceable(&self, rezzed: bool) -> bool {
         let incompatible = if rezzed {
@@ -292,6 +303,7 @@ impl Definition {
         remove_after_play: None,
         extra_play_clicks: 0,
         play: &[],
+        played_outside_hand: &[],
         archive_play: None,
         requires: &[],
         pay_requires: &[],
@@ -760,12 +772,12 @@ pub struct Trigger {
 
 #[derive(Clone, Copy, Debug)]
 enum Body {
-    Instruction(Effect),
+    Instruction(Effect, Option<&'static reactions::Reaction>),
     SecretBid(fn(psi::Bids) -> Option<Effect>),
     PublicQuestion(Effect),
     PublicCallback(
         TurnQuestion,
-        behavior::Callback,
+        TriggerCallback,
         Option<fn(&behavior::Context) -> bool>,
     ),
     Site(fn(selection::Site) -> Effect),
@@ -779,9 +791,14 @@ enum Body {
 enum TriggerCallback {
     ActivateModifiers,
     Dynamic(behavior::Callback),
+    Ordered(&'static reactions::Reaction, behavior::Callback),
     Ice(ice::Instruction),
     IfTagged(behavior::Handler),
     Optional(fn() -> behavior::Choice),
+    PublicOptional {
+        offer: fn() -> behavior::Choice,
+        preview: Option<&'static str>,
+    },
     Conditional(fn(reactions::ChoiceFacts) -> Option<behavior::Choice>),
     Queue(behavior::BuildSteps),
     Combat(combat::Instruction),
@@ -793,7 +810,7 @@ impl Body {
     fn callback(self) -> Option<TriggerCallback> {
         match self {
             Self::Callback(callback) => Some(callback),
-            Self::PublicCallback(_, callback, _) => Some(TriggerCallback::Dynamic(callback)),
+            Self::PublicCallback(_, callback, _) => Some(callback),
             _ => None,
         }
     }
@@ -842,7 +859,7 @@ impl Trigger {
     pub(crate) const fn preview(on: Event, key: TurnQuestion, resolve: behavior::Callback) -> Self {
         Self {
             on,
-            body: Body::PublicCallback(key, resolve, None),
+            body: Body::PublicCallback(key, TriggerCallback::Dynamic(resolve), None),
         }
     }
 
@@ -854,7 +871,25 @@ impl Trigger {
     ) -> Self {
         Self {
             on,
-            body: Body::PublicCallback(key, resolve, Some(available)),
+            body: Body::PublicCallback(key, TriggerCallback::Dynamic(resolve), Some(available)),
+        }
+    }
+
+    /// A conditional benefit can be previewed and declined before it becomes
+    /// available. Resolution checks the reaction again after any siblings.
+    pub(crate) const fn optional_preview(
+        on: Event,
+        key: TurnQuestion,
+        preview: Option<&'static str>,
+        offer: fn() -> behavior::Choice,
+    ) -> Self {
+        Self {
+            on,
+            body: Body::PublicCallback(
+                key,
+                TriggerCallback::PublicOptional { offer, preview },
+                None,
+            ),
         }
     }
 
@@ -903,7 +938,7 @@ impl Trigger {
 
     fn effect(&self, subject: Option<u32>) -> Option<Effect> {
         match self.body {
-            Body::Instruction(effect) => Some(effect),
+            Body::Instruction(effect, _) => Some(effect),
             Body::PublicQuestion(effect) => Some(effect),
             Body::Callback(_) | Body::PublicCallback(..) => Some(Effect::Resolve(self.on)),
             Body::Subject(bind) => subject.map(bind),
@@ -921,15 +956,20 @@ impl Definition {
     }
 
     pub fn recurring_credits(&self) -> Option<bonuses::Balance> {
-        if let Some(r) = self.bonuses.recurring {
-            return Some(r.amount);
+        self.bonuses.recurring.map(|r| r.amount)
+    }
+
+    /// Only the wording can differ. The options and their consequences come
+    /// from the same public declaration even when only No is available.
+    pub fn preview_choice(&self, event: Event) -> Option<behavior::Choice> {
+        let TriggerCallback::PublicOptional { offer, preview } = self.binding(event)? else {
+            return None;
+        };
+        let mut choice = offer();
+        if let Some(text) = preview {
+            choice.prompt = behavior::Prompt::Message(ability::Text::Key(text));
         }
-        self.modifiers.iter().find_map(|modifier| match *modifier {
-            Modifier::AbilityCredits(n)
-            | Modifier::TrashCredits(n)
-            | Modifier::ActualTrashCredits(n) => Some(bonuses::Balance::Fixed(n)),
-            _ => None,
-        })
+        Some(choice)
     }
 
     pub fn callback(
@@ -939,10 +979,14 @@ impl Definition {
         let callback = self.binding(event)?;
         Some(move |ctx: &behavior::Context| match callback {
             TriggerCallback::ActivateModifiers => behavior::Decision::Done,
-            TriggerCallback::Dynamic(f) => f(ctx),
+            TriggerCallback::Dynamic(f) | TriggerCallback::Ordered(_, f) => f(ctx),
             TriggerCallback::IfTagged(f) if ctx.stats.tagged => behavior::Decision::Apply(f),
             TriggerCallback::IfTagged(_) => behavior::Decision::Done,
             TriggerCallback::Optional(choose) => behavior::Decision::Choose(choose()),
+            TriggerCallback::PublicOptional { offer, .. } if ctx.available => {
+                behavior::Decision::Choose(offer())
+            }
+            TriggerCallback::PublicOptional { .. } => behavior::Decision::Done,
             TriggerCallback::Conditional(choose) => choose(reactions::ChoiceFacts {
                 available: ctx.available,
                 removable_tags: ctx.stats.removable_tags,
@@ -1204,7 +1248,6 @@ pub enum Modifier {
     TrashBudget,
     RemoteLimit(u8),
     RemoteOnly,
-    AbilityCredits(i16),
     RunCredits,
     DiscountAfterHq(i16),
     CompanionReward,
@@ -1214,9 +1257,6 @@ pub enum Modifier {
         spend: CompanionSpend,
         upkeep: i16,
     },
-    TrashCredits(i16),
-    /// Only when trashing a card, not when paying its trash price for another effect.
-    ActualTrashCredits(i16),
     RevealFromRd,
     NextClickOnClickBreak(u8),
     HqIceDiscount(i16),
@@ -1410,7 +1450,7 @@ const fn on_subject(on: Event, bind: fn(u32) -> Effect) -> Trigger {
 const fn on(on: Event, effect: Effect) -> Trigger {
     Trigger {
         on,
-        body: Body::Instruction(effect),
+        body: Body::Instruction(effect, None),
     }
 }
 

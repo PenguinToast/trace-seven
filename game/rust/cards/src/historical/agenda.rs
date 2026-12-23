@@ -17,10 +17,6 @@ pub(crate) fn excess<const RATE: i16>(g: &mut dyn Actions) -> crate::behavior::R
     g.load_agenda_counters(Corp, extra / RATE)
 }
 
-fn load<const N: i16>(_: &crate::behavior::Context) -> Decision {
-    Decision::Apply(|g| g.load_agenda_counters(Corp, N))
-}
-
 fn counters<const N: i16>(_: &crate::behavior::Context) -> Decision {
     Decision::Apply(|g| g.add_agenda_counters(Corp, N))
 }
@@ -165,7 +161,7 @@ pub(crate) const fn astro<const OLDER: bool>() -> Definition {
         }
     }
     Definition {
-        triggers: const { &[when(Event::Scored, load::<1>)] },
+        triggers: const { &[crate::Trigger::agenda_counters::<1>(Corp)] },
         timing: Timing {
             smart_stop: Some(|w| w.early_advance),
             ..Timing::DEFAULT
@@ -256,7 +252,7 @@ pub(crate) const fn wotan<const COUNT: i16>() -> Definition {
     const {
         Definition {
             triggers: &[
-                when(Event::Scored, load::<COUNT>),
+                crate::Trigger::agenda_counters::<COUNT>(Corp),
                 when(Event::Activated, |_| {
                     Decision::Apply(|g| g.grant_approached_row())
                 }),
@@ -1202,8 +1198,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nisei_mk_ii",
         &Definition {
-            triggers: &[when(Event::Scored, load::<1>)],
-            reactions: &[Reaction::fixed(Event::Scored)],
+            triggers: &[crate::Trigger::agenda_counters::<1>(Corp)],
             timing: Timing::END_RUN,
             abilities: &[
                 action(Cost::Agenda(1), &[Effect::Corp(CorpEffect::EndRun)], |_| {
@@ -1299,7 +1294,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 crate::ai::ScoringTool::LockAdvance,
             )],
             triggers: &[
-                when(Event::Scored, load::<3>),
+                crate::Trigger::agenda_counters::<3>(Corp),
                 when(Event::Activated, |_| {
                     Decision::Apply(|g| {
                         g.prevent_advance_this_turn();
@@ -1307,7 +1302,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                     })
                 }),
             ],
-            reactions: &[Reaction::fixed(Event::Scored)],
             abilities: &[action(
                 Cost::ClickAgenda(1),
                 &[Effect::GainClicks(2), Effect::Resolve(Event::Activated)],
@@ -1323,8 +1317,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "geothermal_fracking",
         &Definition {
-            reactions: &[Reaction::fixed(Event::Scored)],
-            triggers: &[when(Event::Scored, load::<2>)],
+            triggers: &[crate::Trigger::agenda_counters::<2>(Corp)],
             abilities: &[action(
                 Cost::ClickAgenda(1),
                 &[Effect::Gain(7), Effect::BadPublicity(1)],

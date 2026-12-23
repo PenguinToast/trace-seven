@@ -1,7 +1,7 @@
 use crate::ability::Text;
 use crate::behavior::Damage;
 use crate::behavior::{Decision, RevealBy, when};
-use crate::bonuses::{Bonuses, Changes, Spend};
+use crate::bonuses::{Bonuses, Changes, Spend, TrashReason};
 use crate::limits::{TurnLimit, Usage};
 use crate::prevention::{Cost as PreventionCost, Offer as Prevention, TrashPart};
 use crate::selection::trade::{Area, Payment, Trade};
@@ -401,7 +401,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                         area: StorageArea::Held,
                         prompt: Number("Spend {0} power counter", 1),
                         accept: |_, power| power > 0,
-                        auto_single: true,
                         resolve: |card| {
                             if card.spend_power(1)? == 0 {
                                 release_equipment(card)
@@ -887,7 +886,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             alternative_breach: Some(crate::AlternativeBreach::Payout),
             triggers: &[
-                on(Event::Installed, Effect::Load(8)),
+                crate::shared::fixed_install(Effect::Load(8)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             ..Definition::EMPTY
@@ -1710,8 +1709,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_turning_wheel",
         &Definition {
-            triggers: &[on(
-                Event::HqOrRdEndedWithoutSteal,
+            triggers: &[crate::Trigger::ordered(
+                &Reaction::fixed(Event::HqOrRdEndedWithoutSteal),
                 Effect::Runner(RunnerEffect::Power(1)),
             )],
             abilities: &[crate::ability::Ability::central_access(2, 1, |_| Offer {
@@ -2023,7 +2022,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "miss_bones",
         &Definition {
-            hosted_credits: Some(|s| matches!(s, Spend::InstalledTrash)),
+            hosted_credits: Some(|s| {
+                matches!(
+                    s,
+                    Spend::Trash {
+                        reason: TrashReason::Installed,
+                        ..
+                    }
+                )
+            }),
             triggers: &[
                 on(Event::Installed, Effect::Load(12)),
                 on(Event::Emptied, Effect::TrashSelf),
@@ -2224,7 +2231,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "earthrise_hotel",
         &Definition {
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
                 on(Event::TurnStarted, Effect::Countdown),
                 on(Event::TurnStarted, Effect::Draw(2)),
                 on(Event::Emptied, Effect::TrashSelf),
@@ -2366,7 +2373,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "armitage_codebusting",
         &Definition {
             triggers: &[
-                on(Event::Installed, Effect::Load(12)),
+                crate::shared::fixed_install(Effect::Load(12)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             abilities: &[collect::<2>()],
@@ -2546,7 +2553,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "liberated_account",
         &Definition {
             triggers: &[
-                on(Event::Installed, Effect::Load(16)),
+                crate::shared::fixed_install(Effect::Load(16)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             abilities: &[collect::<4>()],
@@ -2584,8 +2591,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "scrubber",
         &Definition {
-            modifiers: &[Modifier::TrashCredits(2)],
-            triggers: &[on(Event::Installed, Effect::Load(2))],
+            bonuses: Bonuses::recurring(2, |spend| matches!(spend, Spend::Trash { .. })),
             ..Definition::EMPTY
         },
     ),

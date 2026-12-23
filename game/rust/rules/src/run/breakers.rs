@@ -1777,6 +1777,8 @@ pub(super) fn rows(g: &Game, r: &Run, out: &mut Vec<Action>) {
 }
 
 fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
+    #[cfg(feature = "replay-audit")]
+    let recorded = g.recovery_stop;
     let r = current(g)?;
     let mut selection = r.breaking.take().ok_or("No paid selection")?;
     if let Some(i) = index {
@@ -1795,6 +1797,18 @@ fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
             let mut remaining = r.subs.iter_mut().filter(|s| limits.eligible(s));
             if let Some(next) = remaining.next() {
                 if selection.exact && remaining.next().is_none() {
+                    // Some recordings explicitly selected the last paid row.
+                    // Retain only that still-eligible row. The exact count,
+                    // settled payment and prior choices remain committed.
+                    #[cfg(feature = "replay-audit")]
+                    if let Some(crate::RecoveryStop::BreakRow { source, ice, row }) = recorded
+                        && selection.source == source
+                        && r.ice == Some(ice)
+                        && next.id == row
+                    {
+                        r.breaking = Some(selection);
+                        return Ok(());
+                    }
                     break_row(next, selection.source, no_end);
                     selection.rows.push(next.id);
                 } else {

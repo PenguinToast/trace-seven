@@ -642,6 +642,42 @@ fn threat_prevents_spending_only_while_firing_even_with_bad_publicity() {
 }
 
 #[test]
+fn a_firing_uses_the_spending_restriction_of_its_own_ice() {
+    for (source, encountered, points, paid) in [
+        ("attini", "mycoweb", 3, 0),
+        ("attini", "mycoweb", 2, 2),
+        ("pup", "attini", 3, 1),
+    ] {
+        let mut g = table();
+        let firing = install(&mut g, source);
+        let outer = install(&mut g, encountered);
+        g.corp.points = points;
+        let forecast =
+            crate::observation::row::printed_rows(crate::id(source).unwrap(), Some(g.stats()));
+        assert_eq!(
+            forecast[0].effect.pay_instead,
+            (paid > 0).then_some(i64::from(paid))
+        );
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let grip = g.runner.hand.len();
+        let pool = g.runner.credits;
+        fire_external(&mut g, firing, 0).unwrap();
+        g.settle().unwrap();
+        if paid > 0 {
+            assert_eq!(active(&g).unwrap().phase, Window::IceToll);
+            g = restore(&g);
+            g.apply(Encounter(Choice::Pay(paid))).unwrap();
+        }
+        assert_eq!(g.runner.hand.len(), grip - usize::from(paid == 0));
+        assert_eq!(g.runner.credits, pool - paid);
+        assert_eq!(active(&g).unwrap().ice, Some(outer));
+        assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+        assert_eq!(available(&g), g.runner.credits);
+    }
+}
+
+#[test]
 fn click_tolls_resume_at_priority_on_entry_and_next_row_after_firing() {
     let mut g = table();
     install(&mut g, "jaguarundi");
@@ -1210,6 +1246,7 @@ fn expend_search_moves_each_revealed_copy_and_shuffles_even_after_a_skip() {
     g.active = Corp;
     g.side = Corp;
     g.corp.clicks = 3;
+    g.corp.identity.id = id("au_co_the_gold_standard_in_clones").unwrap();
     g.corp.hand[0].id = id("tocsin").unwrap();
     let uid = g.corp.hand[0].uid;
     g.corp.deck[0].id = id("palisade").unwrap();
@@ -1218,6 +1255,9 @@ fn expend_search_moves_each_revealed_copy_and_shuffles_even_after_a_skip() {
     let sentry = g.corp.deck[1].uid;
     let before = g.random_index;
     g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    // Both the revealed HQ cost and its reactions finish before the search.
+    assert!(g.corp.discard.iter().any(|p| p.uid == uid && p.faceup));
+    assert_eq!(g.corp.identity.power, 1);
     assert_eq!(
         g.actions(),
         [Action::Select(barrier), Action::Answer(false)]
@@ -1230,4 +1270,5 @@ fn expend_search_moves_each_revealed_copy_and_shuffles_even_after_a_skip() {
     g.apply(Action::Answer(false)).unwrap();
     assert!(g.random_index > before);
     assert!(g.corp.deck.iter().any(|p| p.uid == sentry));
+    assert_eq!(g.corp.identity.power, 1);
 }

@@ -16,6 +16,8 @@ mod priority;
 mod refs;
 mod single;
 mod verify;
+#[cfg(feature = "replay-audit")]
+pub use anonymous::bottomed_draw;
 pub use anonymous::hidden_order;
 pub use priority::{recorded_order, release_boundary, retain_boundary, retained_run_question};
 
@@ -142,6 +144,29 @@ pub fn matches_checkpoint(
     }
     funding::verify(g, position, cp)?;
     verify::compare(game, position, cp)
+}
+
+#[cfg(feature = "replay-audit")]
+pub use bundles::{playback_candidates, pre_removal_price};
+#[cfg(feature = "replay-audit")]
+pub use funding::proves_install_price;
+
+/// Check the next bound command without advancing a compacted recording.
+#[cfg(feature = "replay-audit")]
+pub fn playback_priority_offer(game: &ManualMatch, played: &Value) -> bool {
+    let source = match played["kind"].as_str() {
+        Some("rez") if played["credits"].is_i64() => &played["card"],
+        Some("ability") => &played["source"],
+        _ => return false,
+    };
+    source["uid"].is_string()
+        && source.get("server").is_none()
+        && single::candidates(game, played).len() == 1
+}
+
+#[cfg(feature = "replay-audit")]
+pub fn playback_stop(game: &mut ManualMatch, stop: Option<trace7_rules::RecoveryStop>) {
+    game.game.set_recovery_stop(stop);
 }
 
 #[cfg(test)]

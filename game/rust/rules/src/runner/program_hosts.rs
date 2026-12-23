@@ -168,14 +168,12 @@ pub(super) fn search_resume(
                 .find(|p| p.uid == *uid)
                 .ok_or(INVALID)?;
             let host = proposed(g, source, p).ok_or(INVALID)?.host;
-            // This search shuffles the complete stack, including the chosen
-            // card, before removing the physical copy. The RNG stream and
-            // public handles must advance exactly once for that full stack.
-            if area == Area::Stack {
-                g.shuffle(Runner);
-            }
             let from = g.location_before_move(*uid);
-            let mut target = g.take(*uid)?;
+            let mut target = if area == Area::Stack {
+                g.shuffle_then_take(Runner, *uid)?
+            } else {
+                g.take(*uid)?
+            };
             target.faceup = true;
             target.host = host;
             install::begin(g, target, from)

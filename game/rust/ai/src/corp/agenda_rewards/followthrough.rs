@@ -38,17 +38,9 @@ impl Seat<'_> {
         let (kind, maximum) = conversion(d)?;
         Some(maximum.min(self.layers_available(kind)))
     }
-    fn select_layer(&self, d: &Definition) -> Option<usize> {
+    fn select_layer(&self) -> Option<usize> {
+        use trace7_rules::observation::Interaction;
         let menu = &self.view.offers;
-        let chosen = self.layers_available(conversion(d)?.0)
-            - menu
-                .iter()
-                .filter(|a| {
-                    a.kind == "select"
-                        && !a.unselect
-                        && printed(*a).is_some_and(|p| p.kind == Kind::Ice)
-                })
-                .count() as i64;
         let need = self
             .view
             .servers
@@ -58,10 +50,10 @@ impl Seat<'_> {
             .map(left)
             .filter(|n| *n > 0)
             .min()?;
-        if chosen >= need {
-            return menu
-                .iter()
-                .position(|a| a.mode.as_deref() == Some("done") || a.answer == Some(false));
+        if let Some(done) = menu.iter().position(|a| {
+            matches!(a.interaction, Some(Interaction::CommitSelection { selected }) if selected >= need as usize)
+        }) {
+            return Some(done);
         }
         menu.iter()
             .enumerate()
@@ -176,7 +168,7 @@ impl Seat<'_> {
             return menu
                 .iter()
                 .position(|a| a.kind == "select" && agenda(a) && !a.unselect)
-                .or_else(|| self.select_layer(d));
+                .or_else(|| self.select_layer());
         }
         if d.forfeits_to_repeat_score().is_some() {
             let effect = self.view.corp.scored.iter().max_by_key(|p| score_tags(p))?;

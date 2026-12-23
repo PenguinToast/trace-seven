@@ -114,6 +114,37 @@ fn redirected_access_uses_stealth_and_bonus_is_consumed_only_on_acceptance() {
 }
 
 #[test]
+fn smart_breach_only_requests_order_when_both_access_bonuses_are_available() {
+    for (hosting, credits) in [(false, 1), (true, 0), (true, 1)] {
+        let mut g = table();
+        g.manual_windows = [false; 2];
+        g.runner.identity.id = id("mercury_chrome_libertador").unwrap();
+        let identity = g.runner.identity.uid;
+        let program = install(&mut g, "cupellation");
+        if hosting {
+            let mut child = g.corp.deck.pop().unwrap();
+            child.host = Some(program);
+            g.hosted.push(child);
+        }
+        g.runner.credits = credits;
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::Breach);
+        let mut g = restore(&g);
+        if hosting && credits > 0 {
+            let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
+            assert_eq!(g.actions(), [order(identity), order(program)]);
+            continue;
+        }
+        assert_eq!(g.prompt.unwrap().source, identity);
+        assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(active(&g).unwrap().total, 2);
+        assert_eq!(g.runner.credits, credits);
+        assert!(g.rig.iter().any(|p| p.uid == program));
+    }
+}
+
+#[test]
 fn an_optional_identity_access_shares_the_breach_window_with_a_paid_bonus() {
     let mut g = table();
     g.runner.identity.id = id("mercury_chrome_libertador").unwrap();
@@ -185,10 +216,9 @@ fn a_standalone_archives_breach_suspends_and_restores_the_attacked_server() {
     assert!(g.runner.discard.iter().any(|p| p.uid == shard));
 }
 
-#[test]
-fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
+fn marked_bravado(source: &str) -> (Game, Uid, Uid) {
     let mut g = table();
-    let hardware = install(&mut g, "virtuoso");
+    let installed = install(&mut g, source);
     g.runner_state.mark = Some("rd".into());
     install(&mut g, "tithe");
     let mut ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
@@ -198,11 +228,48 @@ fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
     play(&mut g, "bravado");
     g.apply(Action::Runner(crate::runner::Choice::Run("rd".into())))
         .unwrap();
-    let credits = g.runner.credits;
     pass(&mut g, Window::Access);
+    (g, installed, event)
+}
+
+#[test]
+fn smart_combines_fixed_run_end_income_but_manual_can_order_either_payout_first() {
+    for (card, gain, power) in [("info_bounty", 2, 0), ("the_turning_wheel", 0, 1)] {
+        let (mut g, reward, event) = marked_bravado(card);
+        let mut smart = restore(&g);
+        smart.manual_windows[Runner as usize] = false;
+        let credits = g.runner.credits;
+        smart.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(smart.run.is_none());
+        assert_eq!(smart.runner.credits, credits + gain + 7);
+
+        assert_eq!(smart.piece(reward).unwrap().power, power);
+        g.apply(Encounter(Choice::Leave)).unwrap();
+        let order = |id| Encounter(Choice::Order(id));
+        assert_eq!(g.actions(), [order(reward), order(event)]);
+        assert_eq!(g.runner.credits, credits);
+        for first in [reward, event] {
+            let mut manual = restore(&g);
+            manual.apply(order(first)).unwrap();
+            assert!(manual.run.is_none());
+            assert_eq!(manual.piece(reward).unwrap().power, power);
+            assert_eq!(manual.runner.credits, smart.runner.credits);
+            assert_eq!(manual.legal_actions(), smart.legal_actions());
+        }
+    }
+}
+
+#[test]
+fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
+    let (mut g, hardware, event) = marked_bravado("virtuoso");
+    let credits = g.runner.credits;
+    let mut smart = restore(&g);
+    smart.manual_windows[Runner as usize] = false;
+    smart.apply(Encounter(Choice::Leave)).unwrap();
     g.apply(Encounter(Choice::Leave)).unwrap();
     let order = |id| Encounter(Choice::Order(id));
     assert_eq!(g.actions(), [order(hardware), order(event)]);
+    assert_eq!(smart.actions(), g.actions());
     for first in [hardware, event] {
         let mut fork = restore(&g);
         fork.apply(order(first)).unwrap();
@@ -217,6 +284,50 @@ fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
         assert!(resumed.run.is_none());
         assert_eq!(resumed.runner.credits, credits + 7);
     }
+}
+
+#[test]
+fn smart_resolves_fixed_trash_rewards_before_access_rewards_and_keeps_optional_ones() {
+    let mut g = table();
+    g.runner.identity.id = id("rene_loup_arcemont_party_animal").unwrap();
+    let income = install(&mut g, "demolisher");
+    let badge = install(&mut g, "solidarity_badge");
+    let target = roots::remote(&mut g, "remote1", &[("nico_campaign", false)])[0];
+    g.apply(Action::Run("remote1".into())).unwrap();
+    pass(&mut g, Window::Access);
+    let price = g.trash_cost(g.piece(target).unwrap()).unwrap();
+    let trash = Encounter(Choice::Trash(price));
+    let credits = g.runner.credits - price;
+    let hand = g.runner.hand.len();
+    let mut smart = restore(&g);
+    smart.manual_windows[Runner as usize] = false;
+    let mut optional = smart.clone();
+    let virus = install(&mut optional, "consume");
+
+    let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
+    g.apply(trash.clone()).unwrap();
+    assert_eq!(g.actions(), [order(income), order(badge)]);
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(g.piece(badge).unwrap().power, 0);
+    let mut manual = restore(&g);
+    manual.apply(order(badge)).unwrap();
+    smart.apply(trash.clone()).unwrap();
+    for resolved in [manual, smart] {
+        assert!(resolved.run.is_none());
+        assert_eq!(resolved.runner.credits, credits + 2);
+        assert_eq!(resolved.piece(badge).unwrap().power, 1);
+        assert_eq!(resolved.runner.hand.len(), hand + 1);
+    }
+
+    optional.apply(trash).unwrap();
+    assert!(optional.actions().contains(&order(virus)));
+    assert!(optional.actions().contains(&order(badge)));
+    optional.apply(order(virus)).unwrap();
+    assert!(optional.actions().contains(&Action::Answer(false)));
+    optional.apply(Action::Answer(false)).unwrap();
+    assert_eq!(optional.piece(virus).unwrap().virus, 0);
+    assert_eq!(optional.piece(badge).unwrap().power, 1);
+    assert_eq!(optional.runner.credits, credits + 2);
 }
 
 #[test]

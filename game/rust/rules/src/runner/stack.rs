@@ -559,7 +559,7 @@ mod tests {
     };
 
     #[test]
-    fn funded_stack_pick_removes_only_the_known_physical_copy_without_exposing_the_next_card() {
+    fn funded_search_sets_aside_the_exact_copy_and_clears_pre_shuffle_knowledge() {
         let mut g = table();
         let bank = install(&mut g, "paladin_poemu");
         g.piece_mut(bank).unwrap().credits = 1;
@@ -581,23 +581,23 @@ mod tests {
         .unwrap();
         let prefix = g.runner_state.stack.for_seat(Runner);
         assert_eq!(prefix.top, [program, middle, program]);
-        for (index, expected) in [
-            (0, vec![middle, program]),
-            (2, vec![program, middle]),
-            (bottom, vec![program, middle, program]),
-        ] {
+        for index in [0, 2, bottom] {
             let mut fork = g.clone();
             let uid = fork.runner.deck[index].uid;
             fork.apply(Action::Runner(Choice::Pick(uid))).unwrap();
             assert!(fork.funding.is_some());
             for game in [&fork, &restore(&fork)] {
                 let seen = game.observe(Runner, &game.actions()).unwrap();
-                assert_eq!(seen.stack.top, expected);
+                assert!(seen.stack.top.is_empty());
                 assert_eq!(seen.runner.deck, bottom as i64);
                 assert_eq!(seen.runner.other.len(), 1);
                 assert_eq!(seen.runner.other[0].uid, game.uid(uid));
-                assert_eq!(game.runner_state.stack.for_seat(Runner), prefix);
-                assert_eq!(game.runner.deck[index].uid, uid);
+                assert!(game.runner_state.stack.for_seat(Runner).top.is_empty());
+                assert!(!game.runner.deck.iter().any(|p| p.uid == uid));
+                assert_eq!(
+                    game.runner.deck.iter().filter(|p| p.id == program).count(),
+                    2
+                );
                 let corp = Board {
                     g: game,
                     seat: Corp,

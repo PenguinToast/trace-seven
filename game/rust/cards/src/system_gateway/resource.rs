@@ -19,7 +19,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             ai: &[Hint::RunFunding],
             triggers: &[
-                on(Event::Installed, Effect::Load(12)),
+                crate::shared::fixed_install(Effect::Load(12)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             abilities: &[click(
@@ -63,7 +63,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[TurnLimit::new("Payout", Usage::Source)],
             triggers: &[
-                on(Event::Installed, Effect::Load(9)),
+                crate::shared::fixed_install(Effect::Load(9)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             abilities: &[collect::<3>().once()],

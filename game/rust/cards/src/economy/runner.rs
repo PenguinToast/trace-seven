@@ -46,7 +46,7 @@ impl Definition {
     }
 }
 
-/// An opponent's actual credit loss determines the Runner's payout.
+/// The opponent's actual credit loss determines the controller's payout.
 /// Tags are queued before that payout, even if the pool was empty.
 #[derive(Clone, Copy, Debug)]
 pub struct Transfer {

@@ -415,33 +415,53 @@ fn resumed_runs_finish_approaches_and_access_the_selected_copy() {
     super::verify_group(include_str!("early-breaches.json"), 5);
 }
 
-pub(super) fn settle(child: &mut ManualMatch, fork: &Value) {
+pub(super) fn settle(child: &mut ManualMatch, fork: &Value, choice: Action) {
     if let Some(rows) = fork["earlySettle"].get("broken") {
         routes::verify_pick(child, rows, &fork["earlySettle"]);
         return;
     }
 
-    // The original cold traces let mandatory, independent install effects
-    // resolve together. Select that exact order through the native decision.
+    // The selected copy gets its recurring balance at installation, before
+    // the sponsor's damage. Neither effect requires an ordering decision.
     assert_eq!(fork["earlySettle"], "installed");
     let game = child.trusted_game();
-    let Some(Pending::Order { remaining, .. }) = &game.runner_pending else {
-        panic!("missing install order")
+    let Action::Runner(trace7_rules::runner::Choice::Pick(uid)) = choice else {
+        panic!("expected the selected grip copy")
     };
-    let [installed, sponsor] = remaining.as_slice() else {
-        panic!("expected two mandatory effects")
-    };
-    assert_eq!(installed.event, Event::Installed);
-    assert_eq!(sponsor.event, Event::SponsoredInstall);
-    assert_eq!(sponsor.source, game.runner.identity.uid);
-    let action = Action::Runner(trace7_rules::runner::Choice::Order(installed.source));
-    let rank = child
-        .menu(Runner)
-        .iter()
-        .position(|a| *a == action)
-        .unwrap();
+    use trace7_rules::{CounterKind, DamageType, Occurrence};
+    assert!(game.runner_pending.is_none());
     assert!(child.menu(Corp).is_empty());
-    child
-        .apply_automatic(Runner, child.revision(), rank)
-        .unwrap();
+    let events = &game.activity().events;
+    let installed = events
+        .iter()
+        .find(|entry| matches!(entry.fact, Occurrence::Installed { card, .. } if card.uid == uid))
+        .expect("selected copy was installed");
+    let mut effects = events.iter().filter(|entry| {
+        matches!(entry.fact, Occurrence::Counter { card, kind: CounterKind::Credits, .. } if card.uid == uid)
+            || matches!(entry.fact, Occurrence::Damage { .. })
+    });
+    let loaded = effects.next().expect("recurring credit");
+    assert!(loaded.initializes_balance_on(installed));
+    assert!(matches!(
+        loaded.fact,
+        Occurrence::Counter {
+            delta: 1,
+            remaining: 1,
+            ..
+        }
+    ));
+    let sponsor = effects.next().expect("sponsored install damage");
+    assert_eq!(
+        sponsor.origin.cause.source().unwrap().uid,
+        game.runner.identity.uid
+    );
+    assert!(matches!(
+        sponsor.fact,
+        Occurrence::Damage {
+            kind: DamageType::Meat,
+            amount: 1,
+            ..
+        }
+    ));
+    assert!(effects.next().is_none());
 }

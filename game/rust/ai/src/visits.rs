@@ -69,7 +69,15 @@ impl Anchor {
 }
 
 fn exit(v: &Observation, a: &Offer) -> Option<usize> {
-    if a.early_answer || v.ordering {
+    // Ending a sabotage selection commits the remaining losses to R&D.
+    // A mandatory batch with a finite set of picks has no optional exit.
+    if a.early_answer
+        || v.ordering
+        || matches!(
+            a.interaction,
+            Some(trace7_rules::observation::Interaction::Sabotage(_))
+        )
+    {
         return None;
     }
     let find = |kind: &str| {
@@ -108,6 +116,12 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
             o.kind == "choice"
                 && !o.early_answer
                 && !o.card_pick
+                // A batch finishes by applying every staged pick. Its
+                // historical "decline" mode is not a cancellation.
+                && !matches!(
+                    o.interaction,
+                    Some(trace7_rules::observation::Interaction::CommitSelection { .. })
+                )
                 && (matches!(o.mode.as_deref(), Some("decline" | "done"))
                     // An unqualified No can mean paying another cost. Only
                     // use it for the recognized optional local encounter.

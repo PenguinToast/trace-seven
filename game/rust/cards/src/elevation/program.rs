@@ -1,3 +1,4 @@
+use crate::bonuses::{Bonuses, Spend};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -21,16 +22,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "hantu",
         &Definition {
             breaker: Some(breaker(Class::Sentry, 0, Pump::Virus(2))),
-            reactions: &[Reaction::fixed(Event::Installed)],
-            triggers: &[on(Event::Installed, Effect::AddVirus(2))],
+            triggers: &[crate::shared::fixed_install(Effect::AddVirus(2))],
             ..Definition::EMPTY
         },
     ),
     (
         "azimat",
         &Definition {
-            modifiers: &[Modifier::TrashCredits(2)],
-            triggers: &[on(Event::Installed, Effect::Load(2))],
+            bonuses: Bonuses::recurring(2, |spend| matches!(spend, Spend::Trash { .. })),
             ..Definition::EMPTY
         },
     ),
@@ -43,7 +42,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             reactions: &[Reaction::when(Event::RdBreach, |g| g.power() > 0)],
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(2))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(2))),
                 on(
                     Event::RdBreach,
                     Effect::Runner(RunnerEffect::ExtraAccessForPower(1)),

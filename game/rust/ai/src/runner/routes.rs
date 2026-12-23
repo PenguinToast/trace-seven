@@ -592,7 +592,7 @@ impl Seat<'_> {
     /// Only the current balance can be used here. A spent or suppressed
     /// source cannot pay for a later purchase on the same turn.
     pub(crate) fn trash_credits(&self, target: PrintId) -> i64 {
-        use trace7_rules::cards::bonuses::Spend;
+        use trace7_rules::cards::bonuses::{Spend, TrashReason};
         let runner = &self.view.runner;
         let identity = runner
             .active_identity
@@ -606,16 +606,14 @@ impl Seat<'_> {
             .chain(rig)
             .filter(|&(id, n)| {
                 n > 0
-                    && definition(id).is_some_and(|d| {
-                        d.modifiers.iter().any(|m| {
-                            matches!(
-                                m,
-                                Modifier::TrashCredits(_) | Modifier::ActualTrashCredits(_)
-                            )
-                        }) || d.bonuses.recurring.is_some_and(|b| {
-                            (b.accepts)(Spend::Trash(target)) || (b.accepts)(Spend::InstalledTrash)
+                    && definition(id)
+                        .and_then(|d| d.bonuses.recurring)
+                        .is_some_and(|b| {
+                            (b.accepts)(Spend::Trash {
+                                target: Some(target),
+                                reason: TrashReason::Installed,
+                            })
                         })
-                    })
             })
             .map(|(_, n)| n)
             .sum()

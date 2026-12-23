@@ -35,8 +35,9 @@ pub(super) fn event(mut g: Game, cp: &Checkpoint<'_>, seed: &str, mode: &str) ->
         let task = Task::AnnouncePlay {
             card: event.into(),
             from: Location::Hand,
-            archive_refund: None,
+            remove_after: None,
             discount: None,
+            quoted: Vec::new(),
             payment: Some(trace7_rules::cards::payment::Payment::Return { printed }),
         };
         g = instructions::pending(g, seed, vec![task]);

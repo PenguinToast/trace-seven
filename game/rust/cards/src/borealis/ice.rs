@@ -268,9 +268,12 @@ pub(crate) const CARDS: crate::Definitions = &[
         "envelopment",
         &Definition {
             triggers: &[
-                on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(4))),
-                on(
-                    Event::TurnStarted,
+                crate::Trigger::ordered(
+                    &Reaction::fixed(Event::Rezzed),
+                    Effect::Corp(CorpEffect::LoadPower(4)),
+                ),
+                crate::Trigger::ordered(
+                    &Reaction::fixed(Event::TurnStarted),
                     Effect::Corp(CorpEffect::ChangePower(-1)),
                 ),
             ],

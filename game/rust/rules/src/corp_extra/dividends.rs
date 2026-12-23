@@ -68,10 +68,10 @@ fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>)
     }
     // Both searches shuffle even when no card is found. The selected
     // physical copy is then revealed from the shuffled pile.
-    if matches!(benefit, FindCard | FindOperation) {
-        g.shuffle(Corp);
-    }
     let Some(Action::Select(uid)) = answer else {
+        if matches!(benefit, FindCard | FindOperation) {
+            g.shuffle(Corp);
+        }
         return Ok(());
     };
     match benefit {
@@ -82,12 +82,13 @@ fn resolve(g: &mut Game, source: Uid, benefit: Dividend, answer: Option<Action>)
             Ok(())
         }
         FindOperation => {
-            let operation = g.take(uid)?;
+            let operation = g.shuffle_then_take(Corp, uid)?;
             g.reveal_by_corp(operation.id);
             g.corp.deck.insert(0, operation);
             Ok(())
         }
         FindCard => {
+            g.shuffle(Corp);
             g.reveal_for_destination(uid)?;
             if g.piece(uid).is_some_and(|p| installable(g, p)) {
                 g.ask(Corp, Corp, uid, Effect::Corp(ConfirmFreeInstall))

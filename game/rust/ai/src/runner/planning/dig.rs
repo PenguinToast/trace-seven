@@ -3,7 +3,7 @@
 //! encounters and the steal before the turn ends.
 use super::*;
 use crate::draw::{self, Line};
-use trace7_rules::cards::{BypassAt, Event, effects_on, selection::GripInstall};
+use trace7_rules::cards::{Event, effects_on, selection::GripInstall};
 
 #[derive(Debug, PartialEq)]
 pub(in crate::runner) struct Dig {
@@ -218,15 +218,19 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        let skip = via.and_then(definition).and_then(|d| d.run_notes.automatic);
+        let source = via.and_then(definition);
         let mut remaining = clicks - goal.toll.clicks;
         left += self.view.corp.bad_pub - goal.toll.credits;
         grip -= goal.toll.cards;
         for (i, layer) in goal.site.ice.iter().enumerate() {
-            if skip.is_some_and(|at| match at {
-                BypassAt::First(n) => goal.site.ice.len() - i <= usize::from(n),
-                BypassAt::Innermost => i == 0,
-            }) {
+            if source.is_some_and(|d| {
+                d.run_notes.automatic_bypass(
+                    goal.site.ice.len() - i,
+                    i == 0,
+                    self.view.corp.points.max(self.view.runner.points),
+                )
+            }) && !crate::runner::bypass_blocked(layer, goal.site)
+            {
                 continue;
             }
             if !layer.rezzed {

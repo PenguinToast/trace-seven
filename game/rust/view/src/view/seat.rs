@@ -136,9 +136,7 @@ impl Board<'_> {
         if seat == Side::Runner && g.runner_state.review_programs {
             out["reviewPrograms"] = true.into();
         }
-        if let Some(window) = g.window()
-            && !run::combined_movement(g)
-        {
+        if let Some(window) = g.decision_window() {
             out["window"] = window.into();
         }
         if !g.archives_revealed().is_empty() {

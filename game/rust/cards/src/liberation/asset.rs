@@ -234,6 +234,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "balanced_coverage",
         &Definition {
+            reactions: &[
+                Reaction::new(Event::TurnStarted, |_| Some(OrderHint::CHOICE))
+                    .available_if(|g| g.rd_size() > 0),
+            ],
             order_rule: Some(&Rule::Prediction {
                 kinds: &[
                     Kind::Agenda,

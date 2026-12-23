@@ -239,7 +239,7 @@ impl Seat<'_> {
             return false;
         }
         let draws = self.installed_accesses("hq") as usize;
-        let win = self.hq_risk_without(removed, draws).1;
+        let win = self.hq_risk_without(removed, draws).win;
         if win < threshold || win <= self.hq_risk(None, draws).1 {
             return false;
         }
@@ -459,11 +459,9 @@ impl Seat<'_> {
         let source = self.view.focus.as_ref()?;
         let actions = &self.view.offers;
         let decline = || {
-            actions.iter().position(|a| {
-                a.answer == Some(false)
-                    || matches!(a.mode.as_deref(), Some("done" | "decline"))
-                    || a.kind == "continue"
-            })
+            actions
+                .iter()
+                .position(|a| crate::choices::closes_selection(a) || a.kind == "continue")
         };
         // The focus is only a decision handle. Resolve its physical
         // installation against the authorized server before accepting.

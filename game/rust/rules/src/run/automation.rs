@@ -177,26 +177,44 @@ impl Game {
             {
                 Some(0)
             }
-            // A second run can be unaffordable until an earlier reaction
-            // pays out. Keep it pending and present the full choice once
-            // the price is met. Multiple live reactions still need ordering.
+            // Defer unavailable optional tolls while another instruction
+            // can still enable them. Keep every source pending. Only the
+            // Corp policy may use its own funds and HQ to pick the order.
+            Window::ApproachOrder if self.side == Side::Corp && run.pending.len() > 1 => {
+                let mut ready = run.pending.iter().filter(|t| {
+                    !matches!(t.event, RunEvent::Emit(Event::ApproachServer))
+                        || self
+                            .piece(t.uid)
+                            .and_then(|p| definition(p.id)?.approach_offer())
+                            .is_none_or(|offer| {
+                                offer.available(self.corp.credits, self.corp.hand.len())
+                            })
+                });
+                let first = ready.next().or_else(|| run.pending.first())?;
+                if ready.next().is_some() {
+                    return None;
+                }
+                menu.iter()
+                    .position(|a| *a == Action::Encounter(first.order()))
+            }
+            // A payout can enable a second run. Keep it pending and
+            // reconsider the full order after each instruction. Income
+            // already holds the exact amount earned at the end of the run.
             Window::RunEnd if run.pending.len() > 1 && !run.follows(self) => {
                 let mut live = run
                     .pending
                     .iter()
                     .filter(|t| !matches!(t.event, RunEvent::FollowUp));
-                let first = live.next()?;
-                if live.next().is_some() {
-                    return None;
-                }
-                let RunEvent::Emit(event) = first.event else {
-                    return None;
-                };
-                if self.order_hint(first.uid, event)?.group.is_some() {
-                    return None;
-                }
-                menu.iter()
-                    .position(|a| *a == Action::Encounter(first.order()))
+                let index = self.automatic_first(live.clone().map(|t| {
+                    let hint = match t.event {
+                        RunEvent::Emit(event) => self.order_hint(t.uid, event),
+                        RunEvent::Income(_) => Some(trace7_cards::reactions::Hint::FIXED),
+                        _ => None,
+                    };
+                    (t.uid, hint)
+                }))?;
+                let first = live.nth(index)?.order();
+                menu.iter().position(|a| *a == Action::Encounter(first))
             }
             Success if run.pending.len() > 1 => {
                 if menu.len() == 1 {

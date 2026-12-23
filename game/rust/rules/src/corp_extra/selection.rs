@@ -18,6 +18,19 @@ const fn rule(effect: Selection) -> Effect {
     Effect::Corp(SelectCards(effect))
 }
 
+/// Physical card picks whose purpose is fixed by the instruction alone.
+/// Offers and rendering must agree even when a subroutine fires off-run.
+pub const fn pick_purpose(effect: Selection) -> Option<&'static str> {
+    match effect {
+        PayTrash
+        | TrashKinds { .. }
+        | TrashInstalledRunner
+        | TrashRunnerUpTo(_)
+        | TrashEquipment(_) => Some("trash"),
+        _ => None,
+    }
+}
+
 impl Game {
     pub(crate) fn queue_guards(&mut self, guards: Vec<Uid>) -> Result<()> {
         for uid in guards.into_iter().rev() {
@@ -2006,16 +2019,13 @@ pub(crate) fn apply(
             {
                 return Err("Transaction is no longer playable");
             }
-            g.play_granted_operation(
-                uid,
-                Some(trace7_cards::orders::ArchivePlay { gain: 0, refund: 0 }),
-            )
+            g.play_granted_operation(uid, Some(trace7_cards::Removal::Cleanup))
         }
         (ArchiveOperation, Some(Select(uid))) => {
             let operation = g.take(uid)?;
             g.play_with_costs(
                 operation,
-                Some(trace7_cards::orders::ArchivePlay { gain: 0, refund: 0 }),
+                Some(trace7_cards::Removal::Cleanup),
                 true,
                 crate::Location::Discard,
             )

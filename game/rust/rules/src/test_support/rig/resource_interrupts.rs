@@ -47,6 +47,46 @@ fn a_threat_reward_can_be_declined_taken_as_cash_or_used_to_clear_the_tag() {
     }
 }
 
+#[test]
+fn smart_install_order_only_stops_for_a_second_available_reward() {
+    use crate::{Action, runner::Choice};
+    let print = "valentina_ferreira_carvalho";
+    for high in [false, true] {
+        let config = if high {
+            json!({"corp":{"scoredAgenda":"bellona"}})
+        } else {
+            json!({})
+        };
+        // Bling requires an actual zero-credit install. The resource costs
+        // two, so install it with the discount from the event.
+        let mut b = deal(&["bling"], &["career_fair", print, "daily_casts"], config);
+        b.game.manual_windows[Runner as usize] = false;
+        let bling = installed(&b, "bling").unwrap().uid;
+        play(&mut b, "career_fair");
+        let balance = b.game.runner.credits;
+        b.card(print);
+        let valentina = installed(&b, print).unwrap().uid;
+        assert_eq!(b.game.runner.credits, balance);
+        if high {
+            let actions = b.game.actions();
+            for uid in [bling, valentina] {
+                assert!(actions.contains(&Action::Runner(Choice::Order(uid))));
+            }
+        } else {
+            assert_eq!(
+                b.game.prompt.map(|p| p.source),
+                Some(bling),
+                "Expected the sole optional install reaction, got {:?} {:?}",
+                b.game.phase,
+                b.game.actions()
+            );
+            pick(&mut b, Answer(false));
+            ready(&mut b, Runner);
+            assert!(b.game.hosted.is_empty());
+        }
+    }
+}
+
 // resourcesInterrupts:37
 #[test]
 fn an_optional_snare_response_rejoins_the_remaining_tag_and_net_damage() {

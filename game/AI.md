@@ -137,6 +137,8 @@ The [longer forecast](ai/runner/routeHorizon.ts) compares saving with drawing an
 
 [Turn triggers](ai/corp/turnAssets.ts), [assets](ai/corp/rezAssets.ts) and [upgrades](ai/corp/rezUpgrades.ts) can have different deadlines. Preserve the option to spend credits on ice until the ability must be active. The engine’s [Smart timing rules](engine/cards/README.md#legal-plays-and-smart-timing) determine when the bot gets the opportunity to act.
 
+For native play see [Corp rez decisions](rust/AI.md#corp-rez-decisions), [sabotage and Archives risk](rust/AI.md#dividing-sabotage-between-hq-and-rd) and [comparing native policies](rust/AI.md#comparing-native-policies).
+
 ### Magdalene and hosted programs
 
 A hosted card can be installed or merely stored. Use the public installation state when estimating the active rig. Include the cost and timing of bringing a stored program into play. The [Magdalene study](bench/worlds2026/magdalene.md) separates seeing a chance to install, choosing to use it and completing the install.

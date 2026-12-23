@@ -11,6 +11,25 @@ mod picks;
 pub mod pile;
 pub mod prediction;
 
+// The old continuation encoded both removal and a suggested click refund
+// in one field. Even Some(0) meant removal. Only the card owns the reward.
+fn play_removal<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<cards::Removal>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved {
+        Legacy(u8),
+        Removal(cards::Removal),
+    }
+    match Option::<Saved>::deserialize(d)? {
+        None => Ok(None),
+        Some(Saved::Removal(reason)) => Ok(Some(reason)),
+        Some(Saved::Legacy(0 | 1)) => Ok(Some(cards::Removal::Cleanup)),
+        _ => Err(serde::de::Error::custom("invalid play cleanup")),
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
     OpenFirstTurn,
@@ -270,12 +289,17 @@ pub enum Task {
     AnnouncePlay {
         card: Source,
         from: Location,
-        archive_refund: Option<u8>,
+        #[serde(default, alias = "archive_refund", deserialize_with = "play_removal")]
+        remove_after: Option<cards::Removal>,
         /// Payment facts are owned by this invocation, even during a
         /// nested play or an interruption before announcement.
         payment: Option<Payment>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         discount: Option<Box<runner::discount::EventDiscount>>,
+        /// The chosen value of X binds these instructions before any
+        /// additional cost can interrupt announcement.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        quoted: Vec<Effect>,
     },
     CorpInstallReactions(crate::corp::install::Placement),
     AfterProgramTrash {
@@ -295,6 +319,8 @@ pub enum Task {
     SubroutineResolved {
         run: Option<crate::EventId>,
         ice: Uid,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        blocks_spending: bool,
     },
     AfterIceDamage {
         run: Option<crate::EventId>,
@@ -347,10 +373,13 @@ impl Prompt {
     /// A mandatory target can skip review in Smart timing when the owner
     /// already knows it and need not consent to a loss or payment.
     pub(super) fn forced_target_for(g: &Game, source: Uid, effect: Effect) -> bool {
-        if let Effect::RunnerPile(cards::selection::RunnerPile::Storage(step)) = effect {
-            return g
-                .storage_choice(source, step)
-                .is_some_and(|c| c.auto_single);
+        #[cfg(feature = "replay-audit")]
+        if matches!(
+            effect,
+            Effect::Corp(CorpEffect::Orders(Orders::RevealAgenda(_)))
+        ) && crate::replay_audit::chance::explicit_reveal(source)
+        {
+            return false;
         }
         if effect == Effect::RunnerPile(cards::selection::RunnerPile::Trade) {
             return g.trade(source).is_some_and(|trade| !trade.optional);
@@ -361,6 +390,11 @@ impl Prompt {
                 cards::selection::RunnerPile::ForfeitForPoints(_)
                     | cards::selection::RunnerPile::InstallProgramFree(_)
                     | cards::selection::RunnerPile::CorpDerez
+                    | cards::selection::RunnerPile::ReturnUnrezzed(_)
+                    | cards::selection::RunnerPile::TrashPassedIce
+                    // Optional storage offers include a decline, so they
+                    // cannot be a lone mandatory selection.
+                    | cards::selection::RunnerPile::Storage(_)
                     // The private look precedes ordering, even for one card.
                     | cards::selection::RunnerPile::OrderPrefix { .. }
             )
@@ -437,10 +471,15 @@ impl Prompt {
             Effect::AdvancePrevious(_)
                 | Effect::Corp(CorpEffect::SelectCards(
                     Selection::ChooseTransferDestination
+                        | Selection::Transfer {
+                            from: Some(_),
+                            to: None,
+                        }
                         | Selection::SpendAgenda
                         | Selection::BottomAgenda { archives: true }
                         | Selection::PreserveAdvancement { target: None, .. }
                         | Selection::SwapRoot(_)
+                        | Selection::SwapScored(_)
                         | Selection::ArchiveOperation
                         | Selection::CopyRunnerScored
                         | Selection::ChooseFiringIce
@@ -463,6 +502,7 @@ impl Prompt {
                 | Effect::RunnerPile(
                     cards::selection::RunnerPile::RecoverOne
                         | cards::selection::RunnerPile::Recycle(_)
+                        | cards::selection::RunnerPile::ReserveRecycle { .. }
                         | cards::selection::RunnerPile::Expose
                         | cards::selection::RunnerPile::ExposeRoot
                         | cards::selection::RunnerPile::PredictExposure { .. }
@@ -478,6 +518,10 @@ impl Prompt {
                 | Effect::Corp(
                     CorpEffect::Orders(
                         Orders::Recover(_)
+                            // The Corp already chose this search. A sole match in HQ
+                            // or Archives is known and must be revealed. A search in
+                            // R&D can still be declined even with only one match.
+                            | Orders::RevealAgenda(cards::Origin::Hand | cards::Origin::Archives)
                             | Orders::ClearViruses
                             | Orders::ReturnResource
                             | Orders::DisableProgram
@@ -505,6 +549,8 @@ impl Prompt {
                                 | cards::orders::Batch::RecoverFacedown(_)
                                 | cards::orders::Batch::SelectRezzed { .. }
                         )
+                        | CorpEffect::AdvanceIce(_)
+                        | CorpEffect::DerezScheduledIce(_)
                         | CorpEffect::RepeatScore { optional: false }
                 )
         )
@@ -516,65 +562,62 @@ impl Game {
     /// decision, including the entire run it initiates. It is not yet a
     /// valid target for a search or install from the discard pile.
     pub(crate) fn play_card(&mut self, card: Piece) -> Result<()> {
-        self.resolve_play(card, None)
-    }
-
-    pub(crate) fn resolve_play(
-        &mut self,
-        card: Piece,
-        archive: Option<cards::orders::ArchivePlay>,
-    ) -> Result<()> {
-        let from = if archive.is_some() {
-            Location::Discard
-        } else {
-            Location::Hand
-        };
-        self.play_with_costs(card, archive, false, from)
+        self.play_with_costs(card, None, false, Location::Hand)
     }
 
     pub(crate) fn play_with_costs(
         &mut self,
         card: Piece,
-        archive: Option<cards::orders::ArchivePlay>,
+        remove_after: Option<cards::Removal>,
         waive_additional: bool,
         from: Location,
     ) -> Result<()> {
-        self.play_with_discount(card, archive, waive_additional, from, None)
+        self.play_with_terms(card, remove_after, waive_additional, from, None, None)
     }
 
-    pub(crate) fn play_with_discount(
+    pub(crate) fn play_with_terms(
         &mut self,
         mut card: Piece,
-        archive: Option<cards::orders::ArchivePlay>,
+        remove_after: Option<cards::Removal>,
         waive_additional: bool,
         from: Location,
         discount: Option<runner::discount::EventDiscount>,
+        quote: Option<&cards::orders::Quote>,
     ) -> Result<()> {
         let owner = card.id.card().side;
         let rule = definition(card.id).ok_or("Missing play instructions")?;
-        if !waive_additional && !crate::tags::Tags::can_pay_play_cost(self.runner.tags, rule) {
+        let quoted = quote.map_or(&[][..], |q| q.then.as_slice());
+        let tags = quote.map_or(0, |q| q.remove_tags);
+        if !waive_additional
+            && (!self.can_pay_tags(tags)
+                || !crate::tags::Tags::can_pay_play_cost(self.runner.tags - tags, rule))
+        {
             return Err("Missing tag");
         }
-        let archive_refund = archive.map(|terms| terms.refund);
         card.faceup = true;
         let played = Source::from(&card);
         self.player_mut(owner).resolving.push(card);
         self.enter_resolving_play(played);
-        if !waive_additional && !rule.pay_extra.is_empty() {
+        if !waive_additional && (tags > 0 || !rule.pay_extra.is_empty()) {
             // The copy has left hand. Keep its play invocation (and spent
             // clicks) on the continuation while the cost and its reactions
             // resolve. A lethal cost never reaches the announcement.
             self.queue.before_announcement(Task::AnnouncePlay {
                 card: played,
                 from,
-                archive_refund,
+                remove_after,
                 payment: None,
                 discount: discount.map(Box::new),
+                quoted: quoted.to_vec(),
             });
-            return self.effects(owner, played.uid, rule.pay_extra);
+            self.effects(owner, played.uid, rule.pay_extra)?;
+            if tags > 0 {
+                self.pay_tags(owner, tags, None)?;
+            }
+            return Ok(());
         }
         let payment = (waive_additional && rule.after_payment.is_some()).then_some(Payment::Waived);
-        self.announce_play(played, from, archive_refund, rule, payment, discount)?;
+        self.announce_play(played, from, remove_after, payment, discount, quoted)?;
         if owner == Corp {
             runner::check_host_costs(self)?;
         }
@@ -585,11 +628,12 @@ impl Game {
         &mut self,
         played: Source,
         from: Location,
-        archive_refund: Option<u8>,
-        rule: &cards::Definition,
+        remove_after: Option<cards::Removal>,
         payment: Option<Payment>,
         discount: Option<runner::discount::EventDiscount>,
+        quoted: &[Effect],
     ) -> Result<()> {
+        let rule = definition(played.print).ok_or("Missing play instructions")?;
         let first = match (rule.after_payment, payment) {
             (Some(bind), Some(paid)) => Some(bind.bind(paid)?),
             (None, None) => None,
@@ -604,8 +648,9 @@ impl Game {
         }
         let unblank = card.has_subtype("current") && self.identity_suppressor(Corp).is_some();
         if card.has_subtype("current") {
-            self.announce_current(owner, source, archive_refund.is_some())?;
+            self.announce_current(owner, source, remove_after.is_some())?;
         }
+        let outside_hand = from != Location::Hand;
         let announcement = self.record_play(played, from);
         if let Some(discount) = discount {
             discount.record(self, announcement);
@@ -613,9 +658,7 @@ impl Game {
         if owner == Runner {
             runner::after_first_event(self, source);
         }
-        let remove_after = rule
-            .remove_after_play
-            .or(archive_refund.map(|_| cards::Removal::Cleanup));
+        let remove_after = rule.remove_after_play.or(remove_after);
         self.queue.push(Task::FinishPlay {
             owner,
             source,
@@ -627,8 +670,10 @@ impl Game {
         if rule.triggers.iter().any(|t| t.on == Event::PlayEnded) {
             self.queue.push(Task::AfterPlay(source));
         }
-        if let Some(refund) = archive_refund {
-            self.effects(owner, source, &[Effect::GainClicks(refund)])?;
+        // Push the tail first so income reactions can suspend the play
+        // before its remaining instructions, still on the original copy.
+        if outside_hand && !rule.played_outside_hand.is_empty() {
+            self.effects(owner, source, rule.played_outside_hand)?;
         }
         // Reserve the first play before another operation can suspend it.
         // Its bonus resolves after any nested card and all of its choices.
@@ -654,6 +699,11 @@ impl Game {
             self.trigger(source, Event::FirstMandate)?;
         }
         self.effects(owner, source, rule.play)?;
+        // Variable-price plays have the same timing as printed instructions.
+        // Queue both below reactions to the announcement, in this invocation.
+        if !quoted.is_empty() {
+            self.effects(owner, source, quoted)?;
+        }
         if let Some(effect) = first {
             self.effects(owner, source, &[effect])?;
         }
@@ -1021,11 +1071,13 @@ impl Game {
                 purpose: None,
             });
             let first = !std::mem::replace(&mut self.received_tag, true);
+            if let Some(m) = &mut self.mission {
+                m.tag(n);
+                // The stack unwinds in reverse. Check victory only after
+                // all reactions to this tag have finished resolving.
+                self.defer_mission();
+            }
             self.queue_tag_reactions(receipt, source, was_untagged, first)?;
-        }
-        if let Some(m) = &mut self.mission {
-            m.tag(n);
-            self.defer_mission();
         }
         if n > 0
             && let Some(run) = &mut self.run
@@ -1141,18 +1193,18 @@ impl Game {
                     Task::AnnouncePlay {
                         card,
                         from,
-                        archive_refund,
+                        remove_after,
                         payment,
                         discount,
+                        quoted,
                     } => {
-                        let rule = definition(card.print).ok_or("Missing play instructions")?;
                         self.announce_play(
                             card,
                             from,
-                            archive_refund,
-                            rule,
+                            remove_after,
                             payment,
                             discount.map(|quote| *quote),
+                            &quoted,
                         )?;
                     }
                     Task::RunnerPlayed(source) => runner::played(self, source)?,
@@ -1175,7 +1227,7 @@ impl Game {
                             run::after_damage(self, ice, next)?;
                         }
                     }
-                    Task::SubroutineResolved { run, ice } => {
+                    Task::SubroutineResolved { run, ice, .. } => {
                         if let Some(r) = self.run.as_mut()
                             && r.started.map(|e| e.id) == run
                         {
@@ -1281,7 +1333,7 @@ impl Game {
                             // invocation across reactions and funding prompts.
                             let remaining = self.player(owner).clicks;
                             self.lose_clicks(owner, remaining)?;
-                            self.discard_step()?;
+                            self.finish_action_phase()?;
                         }
                     }
                     Task::FinishPlay {
@@ -1607,9 +1659,10 @@ impl Game {
                     Task::FundCorpInstall(plan) => plan.fund(self)?,
                     Task::CorpInstallReactions(placement) => placement.react(self)?,
                     Task::AfterProgramTrash { incoming, funding } => {
+                        let allocated = funding.is_some();
                         self.funding = funding;
                         runner::after_program_trash(self, *incoming)?;
-                        if self.funding.is_some() {
+                        if allocated && self.funding.is_some() {
                             return Err("Installation payment did not settle");
                         }
                     }
@@ -2062,6 +2115,12 @@ impl Game {
                 }
             }
             Effect::Gain(n) => self.card_gain(source, owner, n)?,
+            Effect::TakeCredits(maximum) => self.credit_transfer(
+                owner,
+                source,
+                None,
+                cards::economy::Transfer::immediate(maximum, 1),
+            )?,
             Effect::Refund(n) => {
                 self.card_income_for(
                     source,
@@ -2429,6 +2488,9 @@ impl Game {
             Effect::HostRandomHq => {
                 if !self.corp.hand.is_empty() {
                     let index = self.random(self.corp.hand.len());
+                    #[cfg(feature = "replay-audit")]
+                    let index = crate::replay_audit::chance::host_hq(source, &self.corp.hand)
+                        .unwrap_or(index);
                     let card = self.corp.hand.remove(index);
                     self.host_card(card, source, true)?;
                 }
@@ -3076,6 +3138,12 @@ impl Game {
         let respondent = self.side;
         self.phase = resume;
         self.side = priority;
+        // Count an accepted optional activation before the instruction can
+        // remove its source or end the encounter. The same rule applies to
+        // card callbacks, run instructions and prevention.
+        if owner == Runner && respondent == Runner && a == Action::Answer(true) {
+            self.used_hardware(source)?;
+        }
         match (effect, a) {
             (
                 Effect::AdvanceForCredits { target, reward, .. },
@@ -3507,9 +3575,6 @@ impl Game {
             }
             (Effect::Order(_), _) => return Err("Invalid trigger order"),
             (Effect::Resolve(event), action) => {
-                if respondent == Runner && matches!(action, Action::Answer(true)) {
-                    self.used_hardware(source)?;
-                }
                 self.resolve_card(owner, source, event, Some((respondent, action)))?
             }
             (Effect::Corp(e), choice) => corp_extra::apply(self, source, Some(choice), e)?,

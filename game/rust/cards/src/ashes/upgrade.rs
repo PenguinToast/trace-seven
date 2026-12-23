@@ -143,6 +143,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cayambe_grid",
         &Definition {
+            reactions: &[Reaction::new(Event::TurnStarted, |g| {
+                Some(if g.unprotected_root() {
+                    OrderHint::NO_TARGETS
+                } else {
+                    OrderHint::ASSIGNMENT
+                })
+            })],
             triggers: &[
                 crate::Trigger::question(
                     Event::TurnStarted,

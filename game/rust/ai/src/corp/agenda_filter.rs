@@ -173,13 +173,14 @@ impl Seat<'_> {
             return None;
         }
         let sites = || self.view.servers.iter().flat_map(|s| &s.root);
-        let slots: usize = sites()
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(rules)
-            .filter(|d| d.ai.iter().any(|h| matches!(h, Hint::UtilityAsset)))
-            .filter_map(research::recycler)
-            .max()
-            .unwrap_or_default();
+        // A future rescue can mitigate an involuntary loss. Do not
+        // deliberately discard an agenda if it would force us to rez
+        // an asset or give up a repeatable ability to recover it.
+        let slots = sites()
+            .filter(|p| p.rezzed && rules(*p).is_some_and(|d| d.abilities.len() == 1))
+            .filter_map(|p| p.archive_recovery)
+            .map(|r| usize::from(r.slots))
+            .sum::<usize>();
         // The discard is atomic. Earlier selected copies remain in HQ until
         // the last choice and disappear only from the pending menu.
         let reserved = self
@@ -191,7 +192,7 @@ impl Seat<'_> {
                         .view
                         .offers
                         .iter()
-                        .any(|o| o.card.as_ref() == Some(&p.uid))
+                        .any(|o| o.card.as_ref() == Some(&p.uid) && !o.unselect)
             })
             .count();
         let committed = self.view.corp.discard.iter().filter(agenda).count() + reserved;
@@ -265,8 +266,10 @@ impl Seat<'_> {
             {
                 return 100;
             }
+            // Retention spans turns. A counter placement restricted to
+            // an older installation still accelerates a future score.
             if setup_for_damage(d)
-                || placement_count(d.play, false).is_some()
+                || placement_count(d.play, true).is_some()
                 || d.play.iter().any(|e| matches!(e, Effect::GainClicks(1..)))
             {
                 return 80;
@@ -277,6 +280,7 @@ impl Seat<'_> {
             if income(d)
                 || d.fixed_start_income().is_some()
                 || d.damage_mode().is_some()
+                || self.level == ARCHITECT && (d.play_tag_offer().is_some() || d.requires_tagged())
                 || effects(id, Event::TurnStarted)
                     .any(|e| matches!(e, Effect::Gain(1..) | Effect::Take(1..)))
             {

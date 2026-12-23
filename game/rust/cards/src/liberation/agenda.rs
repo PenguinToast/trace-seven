@@ -9,9 +9,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             decline_window: Some(crate::reactions::Decline::Copies(Event::RunStarted)),
             triggers: &[
-                when(Event::Scored, |_| {
-                    Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
-                }),
+                crate::Trigger::agenda_counters::<1>(Side::Corp),
                 on(
                     Event::RunStarted,
                     Effect::Corp(CorpEffect::LeaseAttackedIce(2)),
@@ -73,9 +71,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             triggers: &[
-                when(Event::Scored, |_| {
-                    Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
-                }),
+                crate::Trigger::agenda_counters::<2>(Side::Corp),
                 when(Event::Stolen, |ctx| {
                     if ctx.stats.archives == 0 {
                         return Decision::Done;

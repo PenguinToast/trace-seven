@@ -435,8 +435,8 @@ impl Board<'_> {
         if self.seat != g.side || g.phase != Phase::Run {
             return;
         }
-        if let Some(p) = run::early(g).and_then(|uid| g.piece(uid)) {
-            v.phase = "choice";
+        if let Some(p) = self.visibility().approach_preview() {
+            v.phase = Phase::Choice.name();
             v.early_choice = json!({"state":"open","id":p.id.name()});
             v.focus = self.face(p, Zone::Installed);
             match definition(p.id).and_then(|rule| rule.approach_offer()) {
@@ -910,7 +910,7 @@ pub(super) fn secondary_boost(g: &Game, secondary: bool) -> bool {
 }
 
 fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, terms: &crate::terms::ActionTerms) -> Value {
-    let mut row = pump_fields(g, p, cost, amount, terms.breaks.as_ref());
+    let mut row = pump_fields(g, p, cost, amount, terms);
     // A negative change weakens the ice rather than boosting the breaker.
     let secondary = if amount < 0 {
         terms.secondary
@@ -928,8 +928,9 @@ fn pump_fields(
     p: &Piece,
     cost: i16,
     amount: i16,
-    selection: Option<&BreakTerms>,
+    quote: &crate::terms::ActionTerms,
 ) -> Value {
+    let selection = quote.breaks.as_ref();
     if g.manual_interface(p.uid, true).is_some() {
         return manual_interface(g, p, true, None);
     }
@@ -943,9 +944,9 @@ fn pump_fields(
         let mut row = actions::link(g, p, label.action("ability"));
         row["terms"] = terms;
         row["creditCost"] = fee.into();
-        if let Some((ice, _, gap)) = g.combined_break_target(p.uid) {
+        if let Some((ice, _, _)) = g.combined_break_target(p.uid) {
             row["encounterBreak"] = g.uid(ice).into();
-            if gap <= 0 {
+            if quote.dynamic_ability == Some(crate::terms::DynamicAbility::Break) {
                 row["breakCount"] = amount.max(1).into();
                 return row;
             }

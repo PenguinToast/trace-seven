@@ -945,22 +945,32 @@ fn a_nested_encounter_resumes_the_outer_rows_without_recording_a_pass() {
 #[test]
 fn deferring_a_private_order_preserves_the_original_positions_across_restore() {
     let mut g = table();
-    install(&mut g, "knowledge_seeker");
+    let source = install(&mut g, "knowledge_seeker");
     let deck = |g: &Game| g.corp.deck.iter().map(|p| p.uid).collect::<Vec<_>>();
-    let original = deck(&g);
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
-    g.apply(Continue).unwrap();
-    g.apply(Continue).unwrap();
-    g.apply(Action::Select(original[2])).unwrap();
-    let mut g = restore(&g);
-    assert_eq!(deck(&g), original);
-    assert!(!g.actions().contains(&Action::Select(original[2])));
-    g.apply(Action::Select(original[1])).unwrap();
-    g.apply(Action::Select(original[3])).unwrap();
-    let mut expected = original.clone();
-    expected[..4].copy_from_slice(&[original[2], original[1], original[3], original[0]]);
-    assert_eq!(deck(&g), expected);
+    for (mut g, ice) in [(g, source), encounter_with_copied_rows("knowledge_seeker")] {
+        let original = deck(&g);
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        let handles = g.next_handle();
+        g.apply(Action::Select(original[2])).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.prompt.unwrap().source, ice);
+        assert_eq!(
+            crate::corp_extra::orders::deferred_order_print(&g, ice),
+            Some(id("knowledge_seeker").unwrap())
+        );
+        assert_eq!(deck(&g), original);
+        assert_eq!(g.next_handle(), handles);
+        assert!(!g.actions().contains(&Action::Select(original[2])));
+        g.apply(Action::Select(original[1])).unwrap();
+        g.apply(Action::Select(original[3])).unwrap();
+        let mut expected = original.clone();
+        expected[..4].copy_from_slice(&[original[2], original[1], original[3], original[0]]);
+        assert_eq!(deck(&g), expected);
+        assert_eq!(g.next_handle(), handles + 4);
+    }
 }
 
 #[test]

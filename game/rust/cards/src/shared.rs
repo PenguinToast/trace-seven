@@ -1,6 +1,14 @@
 //! Reusable constructors and vocabulary for declarative card definitions.
 use crate::{Breaker, Class, Effect, Ice, Pump, Subroutine, ice::BreakLimit};
 
+/// The card marks an independent install. Other installations may use the
+/// same effect alongside a simultaneous decision whose order matters.
+pub(crate) const fn fixed_install(effect: Effect) -> crate::Trigger {
+    const ORDER: crate::reactions::Reaction =
+        crate::reactions::Reaction::fixed(crate::Event::Installed);
+    crate::Trigger::ordered(&ORDER, effect)
+}
+
 /// Quote the last installment even when its consequences prevent Smart
 /// ordering. Only the card knows when it trashes itself and what follows.
 pub(crate) const fn campaign_order<const AMOUNT: i16, const DRAW: u8>() -> crate::reactions::Reaction

@@ -40,6 +40,10 @@ impl Offer {
                 run::Window::OtherRoot => return self.pick(b, uid, Some("access")),
                 run::Window::Install => return self.pick(b, uid, Some("install")),
                 run::Window::SelectTrash => return self.pick(b, uid, Some("trash")),
+                run::Window::Pick(pick) => {
+                    self.interaction = Some(Interaction::IcePick(pick));
+                    return self.pick(b, uid, pick.pick_purpose());
+                }
                 _ => {}
             }
         }
@@ -273,6 +277,7 @@ impl Offer {
                 self.position(&g.corp.deck, uid);
                 Some("trash")
             }
+            CorpEffect::SelectCards(step) => crate::corp_extra::selection::pick_purpose(step),
             _ => None,
         }
     }

@@ -23,7 +23,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 || w.name == "approach-server" && matches!(w.server, Some("hq" | "rd")))),
             ..Timing::DEFAULT
         },
-        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.load_agenda_counters(Side::Corp,5)))],
+        triggers: &[crate::Trigger::agenda_counters::<5>(Side::Corp)],
         abilities: &[action(Cost::Agenda(1), &[
             Effect::RevealRdTop,
             Effect::Draw(2),
@@ -43,7 +43,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             smart_stop:Some(|w|w.name=="approach-server" && !w.success_blocked),
             ..Timing::DEFAULT
         },
-        triggers:&[when(Event::Scored, |_|Decision::Apply(|g|g.load_agenda_counters(Side::Corp,2)))],
+        triggers: &[crate::Trigger::agenda_counters::<2>(Side::Corp)],
         abilities:&[action(Cost::Agenda(1),&[Effect::Corp(CorpEffect::PreventSuccess)],|_|Offer{
             badge:Badge::Verb(Key("Prevent")), ..Offer::new(Key("Prevent successful run"))
         }).once().requires(Requirement::DuringRun)],
@@ -104,7 +104,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         ..Definition::EMPTY
     }),
     ("remastered_edition", &Definition {
-        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1)))],
+        triggers: &[crate::Trigger::agenda_counters::<1>(Side::Corp)],
         timing: Timing {
             smart_stop: Some(|w| w.early_advance || w.can_advance_ice || (w.name == "approach-server" && w.root_occupied)),
             ..Timing::DEFAULT
@@ -122,9 +122,6 @@ pub(crate) const CARDS: crate::Definitions = &[
     ("cyberdex_sandbox", &Definition {
         scoring: Some(&Scoring::CORP_EFFECT),
         turn_limits: &[TurnLimit::new("Purge bonus", Usage::Purge)],
-        reactions: &[Reaction::new(Event::Purged, |g| {
-            (!g.observes(crate::reactions::Change::AgendaOpCredit)).then_some(OrderHint::FIXED)
-        })],
         triggers: &[
             when(Event::Scored, |_| Decision::Choose(Choice {
                 side: Side::Corp,
@@ -132,7 +129,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 yes: Branch::new(Label::Purpose("purge"), |g| g.queue(&[Effect::Corp(CorpEffect::Purge)])),
                 no: Branch::new(Label::Purpose("purge"), |_| Ok(())),
             })),
-            on(Event::Purged, Effect::Gain(4)),
+            crate::Trigger::ordered(&Reaction::agenda_op_income(Event::Purged), Effect::Gain(4)),
         ],
         ..Definition::EMPTY
     }),

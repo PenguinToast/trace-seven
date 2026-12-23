@@ -1,9 +1,6 @@
 use super::*;
 use crate::tests::{position, rezzed_ice};
-use trace7_rules::{
-    Side, id,
-    observation::{Consequence, Run},
-};
+use trace7_rules::{Side, id, observation::Run};
 
 fn card(name: &str, handle: &str) -> Seen {
     Seen {
@@ -394,13 +391,10 @@ fn reserve_the_affordable_stop_behind_an_unaffordable_layer() {
     v.runner.clicks = 2;
     v.runner.hand_size = 5;
     let mut diversion = card("neural_katana", "A");
-    diversion.subs.push(Row {
-        effect: Consequence {
-            damage: Some(3),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    // Include the real passage and consequence, just as an installed
+    // layer does. A preview flag alone is not a damage instruction.
+    diversion.subs = trace7_rules::observation::row::printed_rows(diversion.id.unwrap(), None);
+    assert_eq!(diversion.subs[0].effect.damage, Some(3));
     v.offers = vec![action("rez", &diversion, 4)];
     v.servers = vec![
         Server {
@@ -485,6 +479,7 @@ fn a_campaign_waits_for_the_corp_start_instead_of_rezzing_before_access() {
     v.phase = "start-window";
     v.window = Some("start-window");
     v.corp.deck = 10;
+    v.offers[0].rez.reaction = Some(trace7_rules::cards::Event::TurnStarted);
     assert_eq!(seat(&v, &memory).preferred(), Some(0));
 }
 
@@ -1825,9 +1820,16 @@ fn the_contest_budget_tracks_active_funding_for_each_destination() {
             ..Default::default()
         })
     };
+    // Mantle can fund a breaker ability only when there's an active
+    // breaker to operate. Having credits on the card is insufficient.
+    assert_eq!(funds(&v, "hq"), 7);
+    v.rig.push(card("cleaver", "breaker"));
     assert_eq!(funds(&v, "hq"), 9);
     assert_eq!(funds(&v, "archives"), 9);
     assert_eq!(funds(&v, "remote1"), 7);
+    v.rig.last_mut().unwrap().suppressed = true;
+    assert_eq!(funds(&v, "remote1"), 5);
+    v.rig.last_mut().unwrap().suppressed = false;
     v.rig[0].suppressed = true;
     v.rig[1].counters.credit = 0;
     assert_eq!(funds(&v, "remote1"), 3);

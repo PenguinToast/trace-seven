@@ -32,17 +32,6 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn queue_delayed_derezzes(&mut self) {
-        if self.deferred_derezzes.is_empty() {
-            return;
-        }
-        let instructions = std::mem::take(&mut self.deferred_derezzes)
-            .into_iter()
-            .map(crate::triggers::CorpInstruction::delayed_derez)
-            .collect();
-        self.queue_instructions(Event::TurnEnded, None, instructions);
-    }
-
     /// Includes both unselected instructions suspended under another
     /// question and the currently resolving server selection.
     pub fn delayed_derezzes(&self) -> impl Iterator<Item = &DelayedDerez> {

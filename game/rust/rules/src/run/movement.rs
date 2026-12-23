@@ -35,6 +35,26 @@ pub enum MovementChoice {
 }
 
 impl Game {
+    /// Menu-level window shared by seat projections and recorded puzzle
+    /// addresses. Keep window() unchanged for canonical policy evaluation.
+    pub fn decision_window(&self) -> Option<&'static str> {
+        self.window().filter(|_| !combined_movement(self))
+    }
+
+    /// Continue can pass paid priority or commit to the next approach.
+    /// A standalone jack-out decision and a combined Smart decision both
+    /// require consent to the destination, including the next ice.
+    pub fn continue_approaches(&self) -> bool {
+        self.phase == crate::Phase::Run
+            && self.side == Side::Runner
+            && self.funding.is_none()
+            && self.prevention.is_none()
+            && self
+                .run
+                .as_ref()
+                .is_some_and(|r| r.phase == Window::JackOut || combined_movement(self))
+    }
+
     pub fn movement_choice(&self, seat: Side) -> Option<MovementChoice> {
         if seat != Side::Runner || self.is_finished() {
             return None;

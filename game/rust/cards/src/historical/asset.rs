@@ -2110,8 +2110,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "alix_t4lb07",
         &Definition {
-            triggers: &[on(
-                Event::CorpInstalled,
+            triggers: &[crate::Trigger::ordered(
+                &Reaction::fixed(Event::CorpInstalled),
                 Effect::Corp(CorpEffect::ChangePower(1)),
             )],
             abilities: &[cash_out(
@@ -2216,11 +2216,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jackson_howard",
         &Definition {
-            timing: Timing {
-                smart_stop: Some(|w| w.name == "approach-server" && w.at_server),
-                smart_rez: Some(|w| w.name == "approach-server" && w.at_server),
-                ..Timing::DEFAULT
-            },
+            timing: Timing::ARCHIVE_RECOVERY,
             abilities: &[
                 action(Cost::Click(1), &[Effect::Draw(2)], |_| Offer {
                     badge: Badge::Verb(Number("Draw {0}", 2)),

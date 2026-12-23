@@ -1,6 +1,6 @@
 //! Actor-specific prompts for sabotage, replacement breaches and responses.
 use super::*;
-use crate::resource::{Choice, Pending, Question::*};
+use crate::resource::{Choice, Losses, Pending, Question::*};
 use trace7_cards::Response;
 
 pub(super) fn hint(v: &mut DecisionView, m: Message) {
@@ -26,7 +26,7 @@ pub(super) fn question<'a>(
     let msg = match &p.question {
         Forfeit => msg("Forfeit an agenda"),
         Sabotage { amount, picked } => {
-            let need = amount.saturating_sub(picked.len() + g.corp.deck.len());
+            let need = Losses::new(*amount, picked).minimum_hq(g.corp.deck.len());
             v.selection.picked(g, picked, *amount);
             hint(
                 v,
@@ -110,8 +110,10 @@ pub(super) fn offer(g: &Game, choice: Choice) -> Value {
                 Offer(_) => return actions::answer(false),
                 Recover { .. } => (msg("Leave in heap"), "recover", false),
                 Sabotage { amount, picked } => {
-                    let count = picked.len();
-                    let remaining = amount - count;
+                    let Losses {
+                        hq: count,
+                        remaining,
+                    } = Losses::new(*amount, picked);
                     let caption = if count == 0 {
                         number("Trash {0} from R&D", remaining as i64)
                     } else {

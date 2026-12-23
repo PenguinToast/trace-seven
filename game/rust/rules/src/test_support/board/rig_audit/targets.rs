@@ -270,6 +270,7 @@ fn maglectric_can_derez_either_a_remote_asset_or_ice_on_another_central() {
 fn climactic_showdown_offers_only_the_challenged_servers_defender() {
     for site in ["rd", "archives"] {
         let mut b = table();
+        b.game.corp.identity.id = crate::id("epiphany_analytica_nations_undivided").unwrap();
         let p = rig(&mut b, "climactic_showdown");
         let rd = install(&mut b, "ice_wall", "rd");
         let archives = live(&mut b, "ice_wall", "archives");
@@ -284,6 +285,9 @@ fn climactic_showdown_offers_only_the_challenged_servers_defender() {
         take(&mut b, chosen);
         finish(&mut b);
         assert!(has(&b.game.corp.discard, chosen));
+        // The Runner controls the resource, but the Corp trashes the ice.
+        assert_eq!(b.game.corp.identity.power, 0);
+        assert!(!b.game.trashed_corp_this_turn);
         // The Corp selected this layer. Choosing an unrezzed copy does
         // not disclose it to the Runner when it moves to Archives.
         let public = chosen == archives;

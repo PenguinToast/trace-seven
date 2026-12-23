@@ -2,7 +2,7 @@
 //! resources. A branch spends a private copy of the balances. No
 //! hypothetical choice changes the underlying observation or memory.
 use super::*;
-use trace7_rules::cards::{BypassAt, CorpEffect, Event, effects, orders::Rule};
+use trace7_rules::cards::{CorpEffect, Event, effects, orders::Rule};
 
 mod arrival;
 mod costs;
@@ -54,10 +54,11 @@ pub(super) struct Route<'a> {
 impl Seat<'_> {
     pub(crate) fn breaker_funding(&self, d: &Definition) -> bool {
         use trace7_rules::cards::bonuses::Spend;
-        d.modifiers
-            .iter()
-            .any(|m| matches!(m, Modifier::AbilityCredits(_)))
-            || d.hosted_credits.is_some_and(|accepts| {
+        d.bonuses
+            .recurring
+            .map(|b| b.accepts)
+            .or(d.hosted_credits)
+            .is_some_and(|accepts| {
                 self.rig()
                     .filter(|p| !p.suppressed)
                     .filter_map(|p| p.id)
@@ -232,28 +233,24 @@ impl<'a> Route<'a> {
         let Some(rule) = self.via.and_then(definition) else {
             return false;
         };
-        match rule.run_notes.automatic {
-            Some(BypassAt::First(n)) if self.encounters <= n => return true,
-            Some(BypassAt::Innermost) if self.ahead == 1 => return true,
-            _ => {}
-        }
-        let Some(limit) = rule
-            .run_notes
-            .bypasses
-            .get(usize::from(self.encounters - 1))
-        else {
-            return false;
-        };
-        let cost = limit.click_prompt.map_or(0, |(n, _)| i64::from(n));
-        if self
+        let threat = self
             .actor
             .view
             .corp
             .points
-            .max(self.actor.view.runner.points)
-            < i64::from(limit.threat)
-            || cost > self.left.clicks
+            .max(self.actor.view.runner.points);
+        let encounter = usize::from(self.encounters);
+        if rule
+            .run_notes
+            .automatic_bypass(encounter, self.ahead == 1, threat)
         {
+            return true;
+        }
+        let Some(limit) = rule.run_notes.bypass_limit(encounter, threat) else {
+            return false;
+        };
+        let cost = limit.click_prompt.map_or(0, |(n, _)| i64::from(n));
+        if cost > self.left.clicks {
             return false;
         }
         self.left.clicks -= cost;

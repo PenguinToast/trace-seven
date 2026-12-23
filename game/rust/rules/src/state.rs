@@ -676,6 +676,8 @@ impl Game {
             recovery_stop: None,
             generation: 0,
             chance: Some(Chance::new(seed)),
+            #[cfg(feature = "replay-audit")]
+            shuffle_audit: Default::default(),
             handles: Arc::new(Handles::new(seed.as_bytes())),
             next_handle: u64::from(next),
             next_row: 0,
@@ -1096,19 +1098,31 @@ impl Game {
     /// Shuffles are public, but neither the new order nor the origins of
     /// any private cards moved into the deck may be inferred here.
     pub fn shuffle(&mut self, seat: Side) {
-        self.shuffle_deck(seat);
-        self.record_occurrence(Occurrence::Shuffled {
-            side: seat,
-            batch: None,
-        });
+        self.shuffle_and_record(seat, None, None);
+    }
+
+    /// Some searches shuffle the entire pile before extracting the chosen
+    /// copy. Removing it first would change both RNG consumption and handles.
+    pub(crate) fn shuffle_then_take(&mut self, side: Side, uid: Uid) -> Result<Piece> {
+        if !self.player(side).deck.iter().any(|p| p.uid == uid) {
+            return Err("Missing searched card");
+        }
+        self.shuffle_and_record(side, None, Some(uid));
+        self.take(uid)
     }
 
     pub(crate) fn shuffle_batch(&mut self, side: Side, batch: crate::ShuffleBatch) {
-        self.shuffle_deck(side);
-        self.record_occurrence(Occurrence::Shuffled {
-            side,
-            batch: Some(batch),
-        });
+        self.shuffle_and_record(side, Some(batch), None);
+    }
+
+    fn shuffle_and_record(
+        &mut self,
+        side: Side,
+        batch: Option<crate::ShuffleBatch>,
+        taking: Option<Uid>,
+    ) {
+        self.shuffle_pile(side, taking);
+        self.record_occurrence(Occurrence::Shuffled { side, batch });
     }
 
     /// Scenario setup and mulligans have separate announcements.
@@ -1122,6 +1136,10 @@ impl Game {
     }
 
     pub(crate) fn shuffle_deck(&mut self, seat: Side) {
+        self.shuffle_pile(seat, None);
+    }
+
+    fn shuffle_pile(&mut self, seat: Side, _taking: Option<Uid>) {
         // Both seats learn that R&D was shuffled, never its new order or
         // which private card caused it. Opening deals are not public events.
         if seat == Side::Corp && self.phase != Phase::Mulligan {
@@ -1131,6 +1149,8 @@ impl Game {
         let rng = self.chance.as_mut().expect("bound position");
         rng.shuffle(&mut deck);
         self.random_index = rng.counter();
+        #[cfg(feature = "replay-audit")]
+        self.shuffle_audit.reorder(seat, &mut deck, _taking);
         for card in &mut deck {
             self.rotate(card);
         }
@@ -1713,16 +1733,20 @@ impl Game {
         lost
     }
 
-    /// A transfer pays the Runner for the Corp's actual loss. Only the
+    /// A transfer pays the controller for the opponent's actual loss. Only the
     /// dependent gain inherits that receipt. An intervening instruction
     /// still resolves when nothing was lost, under the original activation.
     pub(crate) fn credit_transfer(
         &mut self,
+        owner: Side,
         source: Uid,
         event: Option<Event>,
         terms: cards::economy::Transfer,
     ) -> Result<()> {
-        let (lost, loss) = self.credit_loss(Side::Corp, terms.maximum);
+        let (lost, loss) = self.credit_loss(owner.other(), terms.maximum);
+        if owner == Side::Corp {
+            self.during_event(loss, |g| g.corp_demand(lost));
+        }
         let (_, gain) = terms.payout(i64::from(lost));
         let gain = i16::try_from(gain).map_err(|_| "Transfer exceeds the credit limit")?;
         if let Some(before) = terms.before_gain() {
@@ -1730,12 +1754,12 @@ impl Game {
             // opening a window that can suspend or prevent the first effect.
             if gain > 0 {
                 self.during_event(loss, |g| {
-                    g.enqueue(Side::Runner, source, event, &[Effect::Gain(gain)])
+                    g.enqueue(owner, source, event, &[Effect::Gain(gain)])
                 });
             }
-            self.enqueue(Side::Runner, source, event, &[before]);
+            self.enqueue(owner, source, event, &[before]);
         } else if gain > 0 {
-            self.during_event(loss, |g| g.card_gain(source, Side::Runner, gain))?;
+            self.during_event(loss, |g| g.card_gain(source, owner, gain))?;
         }
         Ok(())
     }
@@ -1899,18 +1923,18 @@ impl Game {
     }
 
     fn first_runner_click_sources(&self) -> impl Iterator<Item = (Uid, i16)> {
-        self.corp_sources().filter_map(|p| {
-            definition(p.id)?.modifiers.iter().find_map(|m| match m {
-                cards::Modifier::FirstClickIncome(amount) => Some((p.uid, *amount)),
-                _ => None,
-            })
-        })
+        self.corp_sources()
+            .filter_map(|p| Some((p.uid, definition(p.id)?.first_runner_click_income()?)))
+    }
+
+    pub(crate) fn first_runner_click_pending(&self) -> bool {
+        self.runner_state.first_click_spent != Some(self.serial)
     }
 
     /// Immediate Corp income if the Runner spends a click now. A later
     /// run can still require repayment at its destination.
     pub fn first_runner_click_income(&self) -> i16 {
-        if self.runner_state.first_click_spent == Some(self.serial) {
+        if !self.first_runner_click_pending() {
             return 0;
         }
         self.first_runner_click_sources()
@@ -1951,7 +1975,8 @@ impl Game {
         };
         if side == Side::Runner && clicks > 0 {
             self.during_event(debit, |g| g.after_run_click_loss(clicks))?;
-            if self.runner_state.first_click_spent.replace(self.serial) != Some(self.serial) {
+            if self.first_runner_click_pending() {
+                self.runner_state.first_click_spent = Some(self.serial);
                 let income: Vec<_> = self.first_runner_click_sources().collect();
                 for (uid, amount) in income {
                     self.during_event(debit, |g| g.income_from(uid, amount))?;
@@ -2014,13 +2039,21 @@ impl Game {
         if self.runner_state.lost_click_in_run.replace(self.serial) != Some(self.serial) {
             self.trigger(self.corp.identity.uid, crate::Event::FirstRunClickLost)?;
         }
-        if self
-            .run_modifiers()
-            .any(|m| m == trace7_cards::Modifier::LoseCreditsOnRunClick)
-        {
+        if self.run_click_drains_pool() {
             self.lose_to_corp(self.runner.credits);
         }
         Ok(())
+    }
+
+    pub(crate) fn run_click_drains_pool(&self) -> bool {
+        self.runner.credits > 0
+            && self
+                .run
+                .as_ref()
+                .is_some_and(|r| r.phase != crate::run::Window::RunEnd)
+            && self
+                .run_modifiers()
+                .any(|m| m == trace7_cards::Modifier::LoseCreditsOnRunClick)
     }
 
     pub fn run_click_gains(&self) -> u8 {
@@ -2190,7 +2223,10 @@ impl Game {
                     .position(|id| id == uid)
                     .ok_or("Missing damage selection")?
             } else {
-                self.random(remaining.len())
+                let index = self.random(remaining.len());
+                #[cfg(feature = "replay-audit")]
+                let index = crate::replay_audit::chance::damage(remaining).unwrap_or(index);
+                index
             };
             remaining[..=i].rotate_right(1);
             let p = self
@@ -2387,9 +2423,17 @@ impl Game {
         self.trash_hosted_except(uid, &[])
     }
 
-    // A program selected alongside its host is a separate target of
-    // the instruction. Leave it for its own move, including when the
-    // intervening host is itself leaving by game rule.
+    fn hosted_losses(&self, uid: Uid) -> impl Iterator<Item = Uid> + '_ {
+        self.rig
+            .iter()
+            .chain(&self.hosted)
+            .chain(self.servers.iter().flat_map(|s| &s.root))
+            .filter(move |p| p.host == Some(uid) && p.id.card().kind != Kind::Identity)
+            .map(|p| p.uid)
+    }
+
+    // A simultaneous batch already includes its own hosted losses.
+    // Leave each of those copies for its scheduled move.
     fn trash_hosted_except(&mut self, uid: Uid, remaining: &[Uid]) -> Result<()> {
         // Printed guest identities leave the game with the host. They
         // never enter the heap or produce a trash event.
@@ -2402,14 +2446,10 @@ impl Game {
             guest.host = None;
             self.runner.removed.push(guest);
         }
-        while let Some(child) = self
-            .rig
-            .iter()
-            .chain(&self.hosted)
-            .chain(self.servers.iter().flat_map(|s| &s.root))
-            .find(|p| p.host == Some(uid) && !remaining.contains(&p.uid))
-            .map(|p| p.uid)
-        {
+        loop {
+            let Some(child) = self.hosted_losses(uid).find(|id| !remaining.contains(id)) else {
+                break;
+            };
             self.move_trashed(None, child, true, TrashCause::HostLost, None, remaining)?;
         }
         Ok(())
@@ -3152,7 +3192,11 @@ impl Game {
     }
 
     pub(crate) fn trash_as_cost(&mut self, uid: Uid) -> Result<()> {
-        self.trash_card(Some(Side::Runner), uid, true, TrashCause::Cost)
+        self.trash_revealed_cost(Side::Runner, uid)
+    }
+
+    pub(crate) fn trash_revealed_cost(&mut self, actor: Side, uid: Uid) -> Result<()> {
+        self.trash_card(Some(actor), uid, true, TrashCause::Cost)
     }
 
     pub fn trash(&mut self, uid: Uid) -> Result<()> {
@@ -3263,21 +3307,51 @@ impl Game {
         self.trash_card(Some(actor), uid, true, TrashCause::Direct)
     }
 
-    pub(crate) fn replace_programs(&mut self, mut targets: &[Uid]) -> Result<()> {
-        while let Some((&uid, remaining)) = targets.split_first() {
-            if self.rig.iter().any(|p| p.uid == uid) {
-                self.move_trashed(
-                    Some(Side::Runner),
-                    uid,
-                    true,
-                    TrashCause::Direct,
-                    None,
-                    remaining,
-                )?;
-            }
-            targets = remaining;
+    pub(crate) fn replace_programs(&mut self, targets: &[Uid]) -> Result<()> {
+        if targets.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        // Seed the batch with every explicit pick in choice order, then
+        // expand each host in that same order. A selected child stays a
+        // direct trash even if its host was picked first.
+        let mut batch: Vec<_> = targets
+            .iter()
+            .copied()
+            .filter(|uid| self.rig.iter().any(|p| p.uid == *uid))
+            .collect();
+        let direct = batch.len();
+        let mut i = 0;
+        while i < batch.len() {
+            for child in self.hosted_losses(batch[i]) {
+                if !batch.contains(&child) {
+                    batch.push(child);
+                }
+            }
+            i += 1;
+        }
+        let mut group = ReactionGroup::default();
+        let mut movements: Vec<(Uid, Option<EventRef>)> = Vec::new();
+        for (i, &uid) in batch.iter().enumerate() {
+            let (actor, cause, parent) = if i < direct {
+                (Some(Side::Runner), TrashCause::Direct, None)
+            } else {
+                let host = self.piece(uid).and_then(|p| p.host).ok_or("Missing host")?;
+                let parent = movements
+                    .iter()
+                    .find_map(|&(id, event)| (id == host).then_some(event))
+                    .ok_or("Missing host movement")?;
+                (None, TrashCause::HostLost, parent)
+            };
+            let event = self.during_event(parent, |g| {
+                g.move_trashed(actor, uid, true, cause, Some(&mut group), &batch[i + 1..])
+            })?;
+            movements.push((uid, event));
+        }
+        if group.corp.is_empty() {
+            runner::queue_after_trash(self, group.runner)
+        } else {
+            group.queue(self, Event::CorpCardTrashedByRunner)
+        }
     }
 
     // The first qualifying trash consumes this ordinal even if no card was

@@ -55,11 +55,7 @@ impl Game {
     }
 
     pub fn storage_choice(&self, source: Uid, step: StorageStep) -> Option<&'static StorageChoice> {
-        self.storage_host(source)?
-            .1
-            .choices
-            .iter()
-            .find(|c| c.step == step)
+        self.storage_host(source)?.1.choice(step)
     }
 
     pub fn storage_targets(
@@ -68,7 +64,7 @@ impl Game {
         step: StorageStep,
     ) -> impl Iterator<Item = Uid> + '_ {
         let host = self.storage_host(source);
-        let rule = host.and_then(|(_, s)| s.choices.iter().find(|c| c.step == step));
+        let rule = host.and_then(|(_, s)| s.choice(step));
         let pile = match rule.map(|c| c.area) {
             Some(StorageArea::Grip) => self.runner.hand.as_slice(),
             Some(StorageArea::Held) => self.hosted.as_slice(),

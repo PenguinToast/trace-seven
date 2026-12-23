@@ -31,6 +31,8 @@ pub mod play;
 pub mod prevention;
 pub mod priority;
 pub mod puzzle;
+#[cfg(feature = "replay-audit")]
+pub mod replay_audit;
 pub mod run;
 pub mod runner;
 pub use runner::resource;
@@ -486,6 +488,9 @@ pub struct Game {
     pub interference_last_turn: bool,
     #[serde(skip)]
     pub chance: Option<Chance>,
+    #[cfg(feature = "replay-audit")]
+    #[serde(skip)]
+    shuffle_audit: replay_audit::Cursor,
     pub random_index: u64,
     /// Monotonic within a line of play. Unlike the random cursor this only
     /// changes when a player can learn previously hidden information.

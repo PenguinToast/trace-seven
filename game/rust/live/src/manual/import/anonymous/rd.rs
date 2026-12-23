@@ -155,6 +155,56 @@ mod tests {
     }
 
     #[test]
+    fn a_sift_binds_the_completed_movements_and_remaining_physical_order() {
+        use super::super::super::verify::choice;
+        use trace7_rules::{Side::Corp, cards::selection::Sift};
+        let mut m = starter("sift-return");
+        let g = &mut m.game;
+        g.active = Corp;
+        g.side = Corp;
+        g.phase = Phase::Action;
+        g.corp.hand[0].id = id("cultivate").unwrap();
+        let source = g.corp.hand[0].uid;
+        let trashed = id("ice_wall").unwrap();
+        let added = id("enigma").unwrap();
+        g.ask(
+            Corp,
+            Corp,
+            source,
+            Effect::SiftRd {
+                count: 3,
+                step: Sift::Arrange { trashed, added },
+            },
+        )
+        .unwrap();
+        g.selected.push(g.corp.deck[1].uid);
+        let top: Vec<_> = g.corp.deck[..3]
+            .iter()
+            .map(|p| json!({"$piece":g.handle(p)}))
+            .collect();
+        let mut saved = image(g);
+        saved["resolution"] = json!({
+            "choice":{"choose":"arrange-rd","card":"cultivate"},
+            "selection":{"top":top,"order":[top[1]],"trashed":trashed.name(),"added":added.name()}
+        });
+        let check = |image: &Value| {
+            let node: Node = serde_json::from_value(image.clone()).unwrap();
+            choice::compare(g, &Resolution::load(&node).unwrap())
+        };
+        check(&saved).unwrap();
+        for (role, value) in [
+            ("trashed", json!(added.name())),
+            ("added", json!(trashed.name())),
+            ("order", json!([top[2]])),
+            ("source", top[0].clone()),
+        ] {
+            let mut invalid = saved.clone();
+            invalid["resolution"]["selection"][role] = value;
+            assert!(check(&invalid).is_err(), "{role}");
+        }
+    }
+
+    #[test]
     fn a_partial_order_still_identifies_the_exact_copy_before_handle_retirement() {
         use super::super::super::verify::choice;
         let (parent, mut before) = inspected();

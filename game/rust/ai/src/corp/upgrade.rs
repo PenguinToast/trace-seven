@@ -61,9 +61,7 @@ impl Seat<'_> {
     }
     fn guaranteed_gate(&self, s: &Server, p: &Seen) -> bool {
         let v = self.view;
-        let liquid = v.runner.credits
-            + v.run.as_ref().map_or(0, |r| r.credits)
-            + self.run_accounts(s, false);
+        let liquid = self.runner_cash(s, false);
         if let Some((fee, clicks)) = p.id.and_then(crate::tolls::approach_toll) {
             return v.runner.clicks < clicks && liquid < fee;
         }
@@ -101,40 +99,51 @@ impl Seat<'_> {
     }
     pub(super) fn upgrade_before(&self, pick: &Offer) -> Option<usize> {
         let v = self.view;
-        let server = match pick.kind {
-            "play" if printed(pick).is_some_and(|p| p.kind != Kind::Ice) => {
-                v.servers.iter().find(|s| {
-                    Some(&s.id) == pick.server.as_ref()
-                        && !s.root.iter().any(|p| p.installed_this_turn)
-                })?
-            }
-            "rez" if printed(pick).is_some_and(|p| p.kind == Kind::Ice) => {
-                self.server(&v.run.as_ref()?.server)
+        if pick.kind == "rez" && printed(pick).is_some_and(|p| p.kind == Kind::Ice) {
+            // Buy the support only for the ice we actually intend to
+            // rez, after comparing its price with the direct purchase.
+            return v
+                .offers
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| legal(a))
+                .filter_map(|(i, a)| Some((a.rez.with_ice?, i)))
+                .filter(|&(price, _)| price < pick.rez_pool_cost())
+                .min()
+                .map(|(_, i)| i);
+        }
+        if pick.kind != "play" || printed(pick)?.kind == Kind::Ice {
+            return None;
+        }
+        let server = v.servers.iter().find(|s| {
+            Some(&s.id) == pick.server.as_ref() && !s.root.iter().any(|p| p.installed_this_turn)
+        })?;
+        v.offers.iter().position(|a| {
+            a.kind == "rez"
+                && legal(a)
+                && a.rez_pool_cost() < 2
+                && self.credits - a.rez_pool_cost() >= cost(pick)
+                && server.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                && rules(a).is_some_and(|d| {
+                    d.triggers
+                        .iter()
+                        .any(|t| t.on == Event::FirstRootInstallHere)
+                })
+        })
+    }
+
+    /// Even when an approach and its preceding window share a pass, the
+    /// Corp can act now if the next ice already has its text active.
+    pub(super) fn next_encounter(&self, s: &Server) -> Option<&Seen> {
+        let r = self.view.run.as_ref().filter(|r| r.server == s.id)?;
+        let p = match self.view.window? {
+            "approach-ice" => r.ice.as_ref()?,
+            "initiation" | "inward" => {
+                self.server(&r.server).ice.get(r.position.checked_sub(1)?)?
             }
             _ => return None,
         };
-        v.offers.iter().position(|a| {
-            if a.kind != "rez"
-                || !legal(a)
-                || !server.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
-            {
-                return false;
-            }
-            let Some(d) = rules(a) else {
-                return false;
-            };
-            if pick.kind == "play" {
-                cost(a) < 2
-                    && d.triggers
-                        .iter()
-                        .any(|t| t.on == Event::FirstRootInstallHere)
-            } else {
-                d.modifiers.iter().any(|m| match *m {
-                    Modifier::IceRezDiscountHere(n) => i64::from(n).min(cost(pick)) > cost(a),
-                    _ => false,
-                })
-            }
-        })
+        p.rezzed.then_some(p)
     }
 
     pub(super) fn upgrade_window(&self, a: &Offer) -> Option<i64> {
@@ -155,7 +164,12 @@ impl Seat<'_> {
         if let Some(rank) = self.local_defense(a, d, s) {
             return Some(rank);
         }
-        let bank = self.credits - cost(a);
+        let bank = self.credits
+            - if a.kind == "rez" {
+                a.rez_pool_cost()
+            } else {
+                cost(a)
+            };
         if power_tax(d) {
             return Some(
                 if v.active.is_corp()
@@ -196,16 +210,65 @@ impl Seat<'_> {
                 .iter()
                 .any(|p| p.rezzed && !p.suppressed && self.guaranteed_gate(s, p))
         };
+        let breach =
+            local.is_some_and(|r| r.phase == "approach-server" && !r.no_access) && !stopped(s);
+        let steal = || {
+            a.rez.can_steal
+                && !stopped(s)
+                && self.theft_risk(s)
+                && self.purchasable_breach(s).is_none_or(|(hit, _)| hit > 0.)
+        };
+        if a.kind == "rez" {
+            use crate::prizes::SiteTax;
+            // Steal prices never help outside an actual theft. In
+            // particular, preserve a second defense once a first price
+            // already exceeds the Runner's visible budget.
+            if SiteTax::from_print(a.id?) != SiteTax::default() {
+                return Some(if steal() { 117 } else { 0 });
+            }
+            if d.modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    Modifier::ClickRunToll(_) | Modifier::CreditRunToll(_) | Modifier::NoRunHere
+                )
+            }) {
+                let imminent = !v.active.is_corp() && v.window == Some("start-window");
+                return Some(
+                    if imminent && self.theft_risk(s) && !self.breaks_reserve(bank, Some(s)) {
+                        98
+                    } else {
+                        0
+                    },
+                );
+            }
+            if d.modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    Modifier::IceStrengthHere(_)
+                        | Modifier::BreakFeeHere(_)
+                        | Modifier::LockNonBreakerAbilities
+                )
+            }) {
+                let useful = self
+                    .next_encounter(s)
+                    .is_some_and(|p| !p.subs.is_empty() && self.route_price(p).is_some());
+                return Some(if useful && !self.breaks_reserve(bank, Some(s)) {
+                    99
+                } else {
+                    0
+                });
+            }
+        }
         // An access cap has no effect before the final approach. Keep the
         // funds available for ice while the Runner can still withdraw.
         if d.modifiers.contains(&Modifier::LimitOtherAccess) {
-            let useful = local.is_some() && approach.is_some() && !stopped(s);
+            let useful = breach;
             return Some(if useful { 120 } else { 0 });
         }
         // A payoff for a steal only needs to be active at the breach.
         // Keep it hidden while the Runner can jack out or a gate can stop entry.
         if d.triggers.iter().any(|t| t.on == Event::RunEndedWithSteal) {
-            let useful = local.is_some() && approach.is_some() && self.theft_risk(s) && !stopped(s);
+            let useful = steal();
             return Some(if useful { 90 } else { 0 });
         }
         if score_counter(d) {
@@ -243,9 +306,8 @@ impl Seat<'_> {
         }
         if ice_tax(f).is_some() || f.id.and_then(crate::tolls::approach_toll).is_some() {
             return Some(
-                if approach.is_none()
-                    || local.is_none()
-                    || stopped(s)
+                if !breach
+                    || (!self.theft_risk(s) && self.breaks_reserve(bank, None))
                     || (ice_tax(f).is_some() && !s.ice.iter().any(|i| i.counters.advancement > 0))
                 {
                     0
@@ -268,39 +330,40 @@ impl Seat<'_> {
             );
         }
         if d.triggers.iter().any(|t| t.on == Event::EncounteredHere) {
-            // Passing a grouped window also passes on paying for this
-            // defense at the already-rezzed layer immediately ahead.
-            let ice = local.and_then(|r| match v.window {
-                Some("approach-ice") => r.ice.as_ref(),
-                Some("initiation" | "inward") => s.ice.get(r.position.checked_sub(1)?),
-                _ => None,
-            });
-            let useful = ice.is_some_and(|i| {
-                i.rezzed
-                    && i.subs.iter().any(|row| row.effect.end == Some("run"))
+            let useful = self.next_encounter(s).is_some_and(|i| {
+                i.subs.iter().any(|row| row.effect.end == Some("run"))
                     && self.route_price(i).is_some()
             });
             return Some(if useful { 124 } else { 0 });
         }
-        if d.triggers.iter().any(|t| t.on == Event::AccessedInstalled)
-            && let Some(hit) = d.rezzed_damage()
-            && hit.credits > 0
+        if let Some(hit) = a.rez.access_damage
+            && !stopped(s)
         {
-            return Some(
-                if local.is_some()
-                    && approach.is_some()
-                    && bank >= i64::from(hit.credits)
-                    && !stopped(s)
-                {
-                    if usize::from(hit.amount) > v.runner.hand_size {
-                        145
-                    } else {
-                        92
-                    }
-                } else {
-                    0
-                },
-            );
+            // A free rider on an optional purge can wait for access.
+            // Don't spend the source clearing counters before a lethal hit.
+            if usize::from(hit.amount) > v.runner.hand_size {
+                return Some(145);
+            }
+            if hit.credits > 0 || self.level == ARCHITECT && bank >= 5 {
+                return Some(92);
+            }
+        }
+        if a.kind == "rez"
+            && let Some(event) = a.rez.reaction
+        {
+            // Use eligibility from the same card predicates that the
+            // engine rechecks after priority closes. Run success and
+            // reaching a server are independent of a subsequent access.
+            let ready = match event {
+                Event::PassedAllIceHere | Event::PassedIceHere | Event::PassedHere => true,
+                Event::SuccessfulRun | Event::ServerReached | Event::FirstApproachHere => {
+                    !stopped(s)
+                }
+                _ => false,
+            };
+            if ready && (self.theft_risk(s) || !self.breaks_reserve(bank, None)) {
+                return Some(96);
+            }
         }
         None
     }

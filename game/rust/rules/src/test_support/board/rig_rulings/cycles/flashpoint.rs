@@ -256,6 +256,19 @@ fn en_passant_trashes_only_ice_from_the_most_recent_run() {
         pass(&mut g);
     }
     let installed_handle = g.uid(b);
+    let mut smart = g.clone();
+    smart.manual_windows[Runner as usize] = false;
+    smart.begin_recording();
+    cast(&mut smart, "en_passant");
+    assert!(has(&smart.corp.discard, b));
+    assert!(smart.installed().any(|p| p.uid == a));
+    assert!(
+        !smart
+            .activity()
+            .events
+            .iter()
+            .any(|e| matches!(e.fact, crate::Occurrence::ForcedChoice { .. }))
+    );
     g.begin_recording();
     let source = cast(&mut g, "en_passant");
     settle(&mut g);

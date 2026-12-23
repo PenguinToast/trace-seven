@@ -164,14 +164,17 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lat_ethical_freelancer",
         &Definition {
-            triggers: &[crate::Trigger::preview(
+            triggers: &[crate::Trigger::optional_preview(
                 Event::DiscardEnded,
                 crate::TurnQuestion::EqualHandsDraw(1),
-                |ctx| {
-                    if ctx.available {
-                        crate::behavior::Decision::Apply(|g| g.queue(&[Effect::OptionalDraw(1)]))
-                    } else {
-                        crate::behavior::Decision::Done
+                None,
+                || {
+                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key("Draw a card?")),
+                        yes: Branch::steps(Label::Answer, &[Effect::Draw(1)]),
+                        no: Branch::steps(Label::Answer, &[]),
                     }
                 },
             )],

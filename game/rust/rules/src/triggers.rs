@@ -229,12 +229,59 @@ impl Game {
             .filter(|p| self.matches_trigger(p, Event::TurnStarted))
     }
 
-    /// A priority shortcut can offer an answer only when the same
-    /// turn-end group that will resolve has a single instruction.
-    pub(super) fn corp_end_sources(&self) -> impl Iterator<Item = &Piece> {
-        std::iter::once(&self.corp.identity)
+    /// The printed trigger name controls eligibility, not priority. A
+    /// dividend, a scored effect, a root and an identity all share the same
+    /// end-of-turn window. Collect them before resolving any of them, both
+    /// for early answers and when the window actually closes.
+    pub(super) fn corp_end_sources(&self) -> impl Iterator<Item = (&Piece, Event)> {
+        let identity = &self.corp.identity;
+        std::iter::once(identity)
             .filter(|p| self.matches_trigger(p, Event::TurnEnded))
             .chain(self.rezzed_root_observers(Event::TurnEnded))
+            .map(|p| (p, Event::TurnEnded))
+            .chain(
+                self.scored_observers(Event::ScoredTurnEnded, false)
+                    .map(|p| (p, Event::ScoredTurnEnded)),
+            )
+            .chain(
+                std::iter::once(identity)
+                    .filter(|p| self.matches_trigger(p, Event::DiscardEnded))
+                    .chain(
+                        self.corp.scored.iter().filter(|p| {
+                            p.agenda > 0 && self.matches_trigger(p, Event::DiscardEnded)
+                        }),
+                    )
+                    .map(|p| (p, Event::DiscardEnded)),
+            )
+            .filter(|_| self.active == Corp)
+            .chain(
+                std::iter::once(identity)
+                    .filter(|p| {
+                        self.active == Side::Runner
+                            && self.matches_trigger(p, Event::RunnerTurnEnded)
+                    })
+                    .map(|p| (p, Event::RunnerTurnEnded)),
+            )
+            .chain(
+                self.servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .filter(|p| p.rezzed && self.matches_trigger(p, Event::TurnEnded))
+                    .map(|p| (p, Event::TurnEnded)),
+            )
+    }
+
+    pub(super) fn queue_corp_end(&mut self) {
+        let mut instructions: Vec<_> = self
+            .corp_end_sources()
+            .map(|(p, event)| CorpInstruction::new(p.uid, event))
+            .collect();
+        instructions.extend(
+            self.deferred_derezzes
+                .drain(..)
+                .map(CorpInstruction::delayed_derez),
+        );
+        self.queue_instructions(Event::TurnEnded, None, instructions);
     }
 
     pub(super) fn corp_start_triggers(&mut self) -> Result<()> {

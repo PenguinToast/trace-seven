@@ -2,7 +2,7 @@
 //! earns a payout. Re-evaluate on each offer as earlier rezzes may
 //! have committed another mandatory draw.
 use super::*;
-use trace7_rules::cards::{Event, effects};
+use trace7_rules::cards::{Event, economy::start::Counts, effects};
 
 fn draw_count(id: PrintId, event: Event) -> i64 {
     effects(id, event)
@@ -57,9 +57,6 @@ impl Seat<'_> {
                 && roots().any(|p| agenda(p) || rules(p).is_some_and(|d| d.advanceable));
             return Some(if before && (cycle || advance) { 70 } else { 0 });
         }
-        if let Some(credits) = d.fixed_start_income().map(i64::from) {
-            return Some(if before { 70 + 10 * credits } else { 0 });
-        }
         if d.modifiers
             .iter()
             .any(|m| matches!(m, Modifier::MaxRunnerHandPerPower(n) if *n<0))
@@ -92,16 +89,29 @@ impl Seat<'_> {
         if let Some(useful) = self.use_damage_asset(installed) {
             return Some(if before && useful { 70 } else { 0 });
         }
-        if campaign(a) {
-            if !before {
+        // Campaigns, direct income and conditional payouts share the same
+        // deadline. The card's own printed steps determine how much reaches
+        // the pool now. The remaining hosted balance cannot defend a server.
+        if triggered(Event::TurnStarted) {
+            if !before || a.rez.reaction != Some(Event::TurnStarted) {
                 return Some(0);
             }
+            let payout = d.start_income(Counts {
+                hq: self.view.corp.hand_size,
+                grip: self.view.runner.hand_size,
+                hosted: installed.counters.credit + d.credits_loaded_on_rez(),
+            });
             let draws = draw_count(id, Event::TurnStarted);
-            if draws > 0 && self.view.corp.deck <= draws + roots().map(committed_draws).sum::<i64>()
+            if payout <= 0
+                || draws > 0
+                    && self.view.corp.deck <= draws + roots().map(committed_draws).sum::<i64>()
+                || self.breaks_reserve(self.credits - a.rez_pool_cost() + payout, None)
             {
                 return Some(0);
             }
-            return Some(90);
+            // Spend scarce cash on the best immediate return first. Reprice
+            // the rest on the next prompt, including their mandatory draws.
+            return Some(80 + 4 * payout - a.rez_pool_cost());
         }
         None
     }

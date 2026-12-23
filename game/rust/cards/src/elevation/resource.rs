@@ -8,6 +8,12 @@ const SIDE_HUSTLE: Bank = Bank {
     payout: &[Effect::TakeAll, Effect::TrashSelf, Effect::Draw(1)],
 };
 
+const fn bank_order(event: Event) -> Reaction {
+    Reaction::new(event, |g| {
+        (!SIDE_HUSTLE.pays(g.credits())).then_some(OrderHint::FIXED)
+    })
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "cacophony",
@@ -103,7 +109,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Hint::Setup(crate::ai::Setup::DelayedIncome),
             ],
             triggers: &[
-                on(Event::Installed, Effect::Load(6)),
+                crate::shared::fixed_install(Effect::Load(6)),
                 on(Event::TurnStarted, Effect::Take(1)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
@@ -129,15 +135,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         "side_hustle",
         &Definition {
             transcript: &crate::TranscriptStyle::POOL_FIRST,
-            reactions: &[Reaction::new(Event::RunStarted, |g| {
-                (!SIDE_HUSTLE.pays(g.credits())).then_some(OrderHint::FIXED)
-            })],
+            reactions: &[bank_order(Event::Installed), bank_order(Event::RunStarted)],
             ai: &[
                 Hint::DeferredIncome,
                 Hint::Setup(crate::ai::Setup::DelayedIncome),
             ],
             triggers: &[
-                on(Event::Installed, Effect::Load(1)),
+                on(Event::Installed, Effect::Load(SIDE_HUSTLE.load)),
                 Income::Accumulate(SIDE_HUSTLE).on(Event::RunStarted),
             ],
             ..Definition::EMPTY

@@ -36,7 +36,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Runner(RunnerEffect::RestoreHeldCopies),
             )],
             reactions: &[Reaction::new(Event::TurnStarted, |g| {
-                (g.held_count() == 0).then_some(OrderHint::FIXED)
+                // A start-of-turn run could turn a held copy facedown, but
+                // adding the first copy requires a click outside this window.
+                if g.held_count() == 0 {
+                    Some(OrderHint {
+                        group: Some(crate::reactions::Group::Inert),
+                        ..OrderHint::FIXED
+                    })
+                } else {
+                    (!g.has_facedown_held()).then_some(OrderHint::NO_TARGETS)
+                }
             })],
             abilities: &[
                 click(&[Effect::Runner(RunnerEffect::HostGripCopy)], |_| Offer {
@@ -84,8 +93,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 id: Some("power"),
                 order: Some(0),
             }),
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(6)))],
-            reactions: &[Reaction::fixed(Event::Installed)],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(6),
+            ))],
             abilities: &[encounter(
                 Cost::TrashAndPay(0),
                 Encounter::Interface(BreakLimit::Fixed(1)),
@@ -144,8 +154,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "propeller",
         &Definition {
             breaker: Some(breaker(Class::Barrier, 0, Pump::Power(2))),
-            reactions: &[Reaction::fixed(Event::Installed)],
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(4)))],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(4),
+            ))],
             ..Definition::EMPTY
         },
     ),
@@ -189,7 +200,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(1)))],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(1),
+            ))],
             strength: Some(|p| p.power()),
             abilities: &[action(
                 Cost::Pay(2),
@@ -229,7 +242,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[TurnLimit::new("Sabotage", Usage::SuccessfulRun)],
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
                 on(
                     Event::FirstSuccessfulRun,
                     Effect::Runner(RunnerEffect::Response(Response::PowerSabotage(1))),

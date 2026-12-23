@@ -155,6 +155,7 @@ fn seal_preserves_the_budget_for_the_inner_stop() {
             Offer {
                 card: Some(ice.uid.clone()),
                 id: ice.id,
+                credit_cost: i64::from(ice.id.unwrap().card().cost.unwrap()),
                 ..offer("rez")
             },
             offer("continue"),

@@ -34,6 +34,27 @@ pub enum Choice {
     Decline,
 }
 
+/// HQ picks are provisional until the batch settles. Finishing commits
+/// the entire remainder from R&D, never a single unknown card at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Losses {
+    pub hq: usize,
+    pub remaining: usize,
+}
+
+impl Losses {
+    pub fn new(amount: usize, picked: &[Uid]) -> Self {
+        Self {
+            hq: picked.len(),
+            remaining: amount.saturating_sub(picked.len()),
+        }
+    }
+
+    pub fn minimum_hq(self, deck: usize) -> usize {
+        self.remaining.saturating_sub(deck)
+    }
+}
+
 fn ask(g: &mut Game, source: Uid, question: Question) -> Result<()> {
     let sabotage = matches!(question, Question::Sabotage { .. });
     interrupt(g, Waiting::Resource(Box::new(Pending { source, question })))?;
@@ -73,19 +94,13 @@ fn sabotage(g: &mut Game, uid: Uid, amount: u8) -> Result<()> {
 }
 
 fn discard(g: &mut Game, uid: Uid, mut selected: Vec<Uid>, count: usize) -> Result<()> {
-    let hq = selected.len();
+    let Losses { hq, remaining } = Losses::new(count, &selected);
     let source = g
         .piece(uid)
         .filter(|p| p.faceup || p.uid == g.runner.identity.uid)
         .map(|p| p.id);
-    let mut cards = Vec::new();
-    selected.extend(
-        g.corp
-            .deck
-            .iter()
-            .take(count - selected.len())
-            .map(|p| p.uid),
-    );
+    let mut cards = Vec::with_capacity(count);
+    selected.extend(g.corp.deck.iter().take(remaining).map(|p| p.uid));
     // Commit the cost and the Corp's chosen losses together. The source
     // stays installed while the Corp chooses how many cards to lose from HQ.
     if source
@@ -98,9 +113,8 @@ fn discard(g: &mut Game, uid: Uid, mut selected: Vec<Uid>, count: usize) -> Resu
     let first_rd = selected.get(hq).copied();
     for uid in selected {
         let mut p = g.take(uid)?;
-        if g.activity.is_some() {
-            cards.push(p.id);
-        }
+        // The observation journal consumes the batch even in headless play.
+        cards.push(p.id);
         // The Corp sees what was lost. The Runner sees only facedown copies.
         p.faceup = false;
         p.runner_seen = false;
@@ -247,6 +261,16 @@ pub(super) fn options(g: &Game, p: &Pending, out: &mut Vec<Action>) {
     let card = |p: &Piece| push(Choice::Card(p.uid));
     match &p.question {
         Sabotage { amount, picked } => {
+            // A resumed batch cannot retarget an earlier pick after it
+            // has left HQ, silently repeat it or reduce the quoted loss.
+            if picked.len() >= *amount
+                || *amount > g.corp.hand.len() + g.corp.deck.len()
+                || picked.iter().enumerate().any(|(i, uid)| {
+                    picked[..i].contains(uid) || !g.corp.hand.iter().any(|p| p.uid == *uid)
+                })
+            {
+                return;
+            }
             out.extend(
                 g.corp
                     .hand
@@ -254,7 +278,7 @@ pub(super) fn options(g: &Game, p: &Pending, out: &mut Vec<Action>) {
                     .filter(|p| !picked.contains(&p.uid))
                     .map(card),
             );
-            if amount - picked.len() <= g.corp.deck.len() {
+            if Losses::new(*amount, picked).minimum_hq(g.corp.deck.len()) == 0 {
                 out.push(push(Choice::Decline));
             }
         }
@@ -315,7 +339,8 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
         (Sabotage { amount, mut picked }, choice) => {
             if let Choice::Card(target) = choice {
                 picked.push(target);
-                if picked.len() < amount && picked.len() < g.corp.hand.len() {
+                let losses = Losses::new(amount, &picked);
+                if losses.remaining != 0 && losses.hq < g.corp.hand.len() {
                     return ask(g, uid, Sabotage { amount, picked });
                 }
             }

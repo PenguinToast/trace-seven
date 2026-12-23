@@ -28,9 +28,8 @@ fn defense(p: &Seen) -> Option<Defense> {
 // First-click income discourages running another server, and is
 // dispensable once the same remote can protect a score.
 fn first_click_income(d: &Definition) -> bool {
-    d.modifiers
-        .iter()
-        .any(|m| matches!(m, Modifier::FirstClickIncome(1..)))
+    d.first_runner_click_income()
+        .is_some_and(|amount| amount > 0)
 }
 
 fn ends_run(p: &Seen) -> bool {
@@ -83,21 +82,20 @@ impl Seat<'_> {
             }
             let target = site.root.iter().find(|p| agenda(*p) && left(p) <= 3)?;
             let layer = site.ice.first()?;
+            let encounter = usize::from(self.view.runner.passage.encounters) + 1;
             if run
                 .source
-                .and_then(definition)
-                .is_some_and(|d| d.run_notes.automatic.is_some())
+                .is_some_and(|id| self.skips_encounter(site, layer, id, encounter))
             {
                 return Some(180);
             }
             let reserve = (2 * left(target) - 3 - self.start_income()).max(0);
-            if self.strong_stop(layer) && defense::fee(layer) + cost(a) + reserve > self.credits {
+            if self.strong_stop(layer)
+                && defense::fee(layer) + a.rez_pool_cost() + reserve > self.credits
+            {
                 return Some(-1);
             }
             return None;
-        }
-        if printed(a)?.kind == Kind::Asset && rules(a).is_some_and(first_click_income) {
-            return Some(105);
         }
         if printed(a)?.kind != Kind::Asset
             || !rules(a)?
@@ -110,7 +108,7 @@ impl Seat<'_> {
         let reserved = self.view.servers.iter().any(|s| {
             (s.id == "rd" || s.id == "hq" && self.hand.iter().any(agenda))
                 && !s.ice.iter().any(|p| p.rezzed)
-                && self.loses_stop(s.ice.iter(), self.credits, self.credits - cost(a))
+                && self.loses_stop(s.ice.iter(), self.credits, self.credits - a.rez_pool_cost())
         });
         Some(if reserved { -1 } else { 105 })
     }

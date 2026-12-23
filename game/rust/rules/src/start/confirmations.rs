@@ -56,6 +56,75 @@ fn a_start_draw_survives_repeated_restore_but_a_changed_key_reopens_it() {
 }
 
 #[test]
+fn a_conditional_draw_uses_the_same_question_and_terms_before_and_after_priority() {
+    let mut g = table();
+    g.phase = Phase::End;
+    g.runner.identity.id = id("lat_ethical_freelancer").unwrap();
+    g.manual_windows = [true, false];
+    let before = g.runner.hand.len();
+    let mut after = g.clone();
+    after.apply(Continue).unwrap();
+    after.apply(Continue).unwrap();
+    let mut after = restore(&after);
+    for (position, early) in [(&g, true), (&after, false)] {
+        let actions = position.actions();
+        let rendered = view(position, Runner, &actions);
+        assert_eq!(rendered["promptMessage"]["key"], "Draw a card?");
+        let observed = position.observe(Runner, &actions).unwrap();
+        for yes in [true, false] {
+            let i = actions.iter().position(|a| *a == Answer(yes)).unwrap();
+            let offer = &observed.offers[i];
+            assert_eq!(offer.early_answer, early);
+            assert_eq!(offer.question, Some(TurnQuestion::EqualHandsDraw(1)));
+            assert_eq!(
+                offer.interaction,
+                Some(crate::observation::Interaction::OptionalDraw(1))
+            );
+            assert_eq!(offer.pick_purpose, None);
+            assert!(rendered["actions"][i]["pickPurpose"].is_null());
+        }
+    }
+    g.apply(Answer(true)).unwrap();
+    assert_eq!(g.runner.hand.len(), before);
+    let mut queued = restore(&g);
+    queued.apply(Continue).unwrap();
+    after.apply(Answer(true)).unwrap();
+    assert_eq!(queued.runner.hand.len(), before + 1);
+    assert_eq!(after.runner.hand.len(), queued.runner.hand.len());
+    assert_eq!(queued.active, Corp);
+}
+
+// turnWindowChoices:170
+#[test]
+fn a_conditional_credit_offer_can_be_declined_before_the_credit_pools_match() {
+    let mut g = table();
+    g.phase = Phase::End;
+    install(&mut g, "supercorridor");
+    g.manual_windows = [true, false];
+    g.runner.credits = g.corp.credits + 1;
+    let actions = g.actions();
+    let preview = view(&g, Runner, &actions);
+    assert_eq!(
+        preview["promptMessage"]["key"],
+        "Gain 2 credits if your credit pools match?"
+    );
+    assert!(actions.contains(&Answer(false)));
+    assert!(!actions.contains(&Answer(true)));
+    g.runner.credits = g.corp.credits;
+    assert!(g.actions().contains(&Answer(true)));
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(
+        view(&g, Runner, &g.actions())["promptMessage"]["key"],
+        "Gain 2 credits?"
+    );
+    let credits = g.runner.credits;
+    g.apply(Answer(true)).unwrap();
+    assert_eq!(g.runner.credits, credits + 2);
+}
+
+#[test]
 fn an_earlier_turn_end_draw_can_enable_the_equal_hand_offer() {
     let mut g = table();
     g.phase = Phase::End;
@@ -101,6 +170,10 @@ fn declining_an_inactive_draw_leaves_no_consent_on_a_delayed_derez() {
     g.manual_windows = [false; 2];
     g.phase = Phase::End;
     let options = g.actions();
+    assert_eq!(
+        view(&g, Runner, &options)["promptMessage"]["key"],
+        "Draw a card?"
+    );
     assert_eq!(
         options
             .iter()

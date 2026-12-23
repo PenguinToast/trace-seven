@@ -7,15 +7,16 @@ use super::*;
 /// A different bypass can end this occurrence, but cannot postpone a
 /// first-encounter instruction to the next piece of ice.
 fn run_bypass(g: &Game, ice: Uid) -> Option<Trigger> {
-    use trace7_cards::BypassAt;
     let r = g.run.as_ref()?;
     let source = r.source?;
-    let spec = definition(g.piece(source)?.id)?.run_notes.automatic;
-    let automatic = match spec {
-        Some(BypassAt::First(n)) => r.encounters <= n,
-        Some(BypassAt::Innermost) => g.server(&r.server)?.ice.first()?.uid == ice,
-        None => false,
-    };
+    let notes = definition(g.piece(source)?.id)?.run_notes;
+    let automatic = notes.automatic_bypass(
+        usize::from(r.encounters),
+        g.server(&r.server)
+            .and_then(|s| s.ice.first())
+            .is_some_and(|p| p.uid == ice),
+        g.threat().into(),
+    );
     let available = g.run_bypass().is_some_and(|limit| {
         limit
             .click_prompt

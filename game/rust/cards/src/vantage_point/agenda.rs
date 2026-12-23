@@ -18,9 +18,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 TurnLimit::new("Advancement bonus", Usage::FirstAdvancement),
                 TurnLimit::new("Meat damage", Usage::InstalledSource),
             ],
-            reactions: &[Reaction::when(Event::SuccessfulRunElsewhere, |p| {
-                !p.used() && p.advancement() > 0
-            })],
+            reactions: &[
+                Reaction::agenda_op_income(Event::Advanced).only_if(|p| !p.claimed_first_advance()),
+                Reaction::when(Event::SuccessfulRunElsewhere, |p| {
+                    !p.used() && p.advancement() > 0
+                }),
+            ],
             triggers: &[
                 when(Event::Advanced, |_| {
                     Decision::Apply(|g| {
@@ -55,9 +58,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            triggers: &[when(Event::Scored, |_| {
-                Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 3))
-            })],
+            triggers: &[crate::Trigger::agenda_counters::<3>(Side::Corp)],
             abilities: &[
                 action(Cost::Agenda(1), &[order(Orders::ChooseUpgrade)], |_| {
                     Offer {

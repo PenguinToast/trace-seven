@@ -457,7 +457,7 @@ fn losing_both_discounts_cannot_park_an_unpayable_install_at_a_corp_trash_choice
 }
 
 #[test]
-fn excess_breaker_discounts_cannot_pay_a_named_install_fee_or_reuse_a_reserved_split() {
+fn excess_breaker_discounts_cannot_pay_a_named_fee_after_replacement_trash() {
     let mut m = table(
         &[
             "akamatsu_mem_chip",
@@ -516,14 +516,10 @@ fn excess_breaker_discounts_cannot_pay_a_named_install_fee_or_reuse_a_reserved_s
             choose(&mut m, Choice::Replace(breaker));
         }
         let mut m = reopen(&m);
-        let j = m
-            .menu(Runner)
-            .iter()
-            .position(|a| *a == Action::Funding(1))
-            .unwrap();
-        m.apply(Runner, m.revision(), j).unwrap();
-        let mut m = reopen(&m);
+        // The Corp decides where the trashed program goes before the
+        // remaining accounts can fund this install.
         assert_eq!(m.game.side, Corp);
+        assert!(m.game.funding.is_none());
         assert_eq!(m.game.runner.credits, 2);
         assert_eq!(m.game.piece(bank).unwrap().credits, 2);
         let pass = m
@@ -532,6 +528,19 @@ fn excess_breaker_discounts_cannot_pay_a_named_install_fee_or_reuse_a_reserved_s
             .position(|a| *a == Action::Answer(false))
             .unwrap();
         m.apply(Corp, m.revision(), pass).unwrap();
+        let mut m = reopen(&m);
+        assert_eq!(m.game.side, Runner);
+        assert_eq!(m.game.funding.as_ref().unwrap().cost, 3);
+        assert!(!installed(&m, incoming) && trashed(&m, breaker));
+        assert_eq!(m.game.runner.credits, 2);
+        assert_eq!(m.game.piece(bank).unwrap().credits, 2);
+        let j = m
+            .menu(Runner)
+            .iter()
+            .position(|a| *a == Action::Funding(1))
+            .unwrap();
+        m.apply(Runner, m.revision(), j).unwrap();
+        let m = reopen(&m);
         assert!(installed(&m, incoming) && trashed(&m, breaker));
         assert_eq!(m.game.runner.credits, 0);
         assert_eq!(m.game.piece(bank).unwrap().credits, 1);

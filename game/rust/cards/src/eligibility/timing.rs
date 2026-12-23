@@ -191,6 +191,24 @@ pub struct Timing {
 }
 
 impl Window<'_> {
+    /// Returning cards can protect Archives or shuffle a known top of R&D.
+    /// Keep this stop independent of the identities of the threatened cards.
+    pub(crate) fn central_pile(&self) -> bool {
+        match self.server {
+            Some("rd") => self.rd > 0,
+            Some("archives") => self.archives > 0,
+            _ => false,
+        }
+    }
+
+    fn archive_recovery(&self) -> bool {
+        match self.name {
+            "start-window" => self.active == Side::Corp && self.rd == 0 && self.archives > 0,
+            "approach-server" => self.at_server || self.central_pile(),
+            _ => false,
+        }
+    }
+
     pub fn remove_tag(&self) -> bool {
         self.tags > 0
             && if self.server.is_some() {
@@ -209,6 +227,14 @@ impl Window<'_> {
 }
 
 impl Timing {
+    /// An instant recycler may need to rez and then act in the same window.
+    /// Cards with a compulsory on-rez effect can further restrict that rez.
+    pub(crate) const ARCHIVE_RECOVERY: Self = Self {
+        smart_stop: Some(|w| w.archive_recovery()),
+        smart_rez: Some(|w| w.archive_recovery()),
+        ..Self::DEFAULT
+    };
+
     pub(crate) const fn ice_removal(effects: &'static [IceRemoval]) -> Self {
         Self {
             ice_removal: effects,

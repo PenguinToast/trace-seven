@@ -23,8 +23,11 @@ pub trait Facts {
     fn may_score_installed(&self) -> bool;
     fn has_hq_or_facedown_archive(&self) -> bool;
     fn facedown_archive(&self) -> bool;
+    fn added_to_archives(&self) -> bool;
     fn visible_archive_install(&self) -> bool;
     fn has_installed_card(&self) -> bool;
+    fn has_rezzed_card(&self) -> bool;
+    fn has_unrezzed_card(&self) -> bool;
     fn can_offer_run(&self, target: crate::Target) -> bool;
     fn visible_transaction(&self) -> bool;
     fn runner_clicks(&self) -> u8;
@@ -88,6 +91,8 @@ pub trait Facts {
     fn spent_recurring_credit(&self) -> bool;
     fn has_hosted(&self) -> bool;
     fn held_count(&self) -> usize;
+    fn has_facedown_held(&self) -> bool;
+    fn can_spend_host(&self, cost: i16) -> bool;
     fn runner_has_drawn(&self) -> bool;
     fn grip_size(&self) -> usize;
     fn grip_limit(&self) -> usize;
@@ -101,6 +106,7 @@ pub trait Facts {
     fn observes(&self, change: Change) -> bool;
     fn corp_credits(&self) -> i16;
     fn advancement(&self) -> i16;
+    fn claimed_first_advance(&self) -> bool;
     fn target_at_same_server(&self) -> bool;
     fn pending_advancement(&self) -> bool;
     fn excess_counters(&self) -> Option<i16>;
@@ -184,6 +190,11 @@ impl Hint {
         corp_draws: 0,
     };
 
+    pub const ASSIGNMENT: Self = Self {
+        group: Some(Group::Assignment),
+        corp_draws: 0,
+    };
+
     pub const NO_TARGETS: Self = Self {
         group: Some(Group::NoTargets),
         corp_draws: 0,
@@ -236,6 +247,46 @@ pub struct ChoiceFacts {
 }
 
 impl Trigger {
+    /// Attach an ordering rule to the instruction that earns it. The event
+    /// is declared once and cannot drift between execution and automation.
+    pub(crate) const fn ordered(rule: &'static Reaction, effect: Effect) -> Self {
+        Self {
+            on: rule.event,
+            body: crate::Body::Instruction(effect, Some(rule)),
+        }
+    }
+
+    pub(super) fn order_rule(&self) -> Option<&'static Reaction> {
+        match self.body {
+            crate::Body::Instruction(_, rule) => rule,
+            crate::Body::Callback(TriggerCallback::Ordered(rule, _)) => Some(rule),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn ordered_when(
+        rule: &'static Reaction,
+        callback: behavior::Callback,
+    ) -> Self {
+        Self::bound(rule.event, TriggerCallback::Ordered(rule, callback))
+    }
+
+    /// A fixed initial balance on the agenda itself is independent of a
+    /// simultaneous optional choice. Variable loads and compound score effects
+    /// must declare their own ordering rules.
+    pub(crate) const fn agenda_counters<const N: i16>(owner: Side) -> Self {
+        const SCORED: Reaction = Reaction::fixed(Event::Scored);
+        const STOLEN: Reaction = Reaction::fixed(Event::Stolen);
+        match owner {
+            Side::Corp => Self::ordered_when(&SCORED, |_| {
+                behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Corp, N))
+            }),
+            Side::Runner => Self::ordered_when(&STOLEN, |_| {
+                behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Runner, N))
+            }),
+        }
+    }
+
     pub(super) const fn bound(on: Event, callback: TriggerCallback) -> Self {
         Self {
             on,
@@ -498,13 +549,17 @@ impl Reaction {
         })
     }
 
-    /// A score payout is independent unless it can open another window.
-    /// Quote it without adding it to the batchable turn-start income.
-    pub(crate) const fn score_credits<const N: i16>() -> Self {
-        Self::new(Event::Scored, |g| {
+    /// An agenda or operation payout can open a nested decision before
+    /// the next instruction. Keep that ordering explicit while observed.
+    pub(crate) const fn agenda_op_income(event: Event) -> Self {
+        Self::new(event, |g| {
             (!g.observes(Change::AgendaOpCredit)).then_some(Hint::FIXED)
         })
-        .quoted(|_| Quote {
+    }
+
+    /// Quote a score reward without adding it to batchable turn-start income.
+    pub(crate) const fn score_credits<const N: i16>() -> Self {
+        Self::agenda_op_income(Event::Scored).quoted(|_| Quote {
             parts: smallvec::smallvec![crate::ability::Text::Number("Gain {0}₡.", N.into())],
             income: None,
             review: None,
@@ -561,7 +616,10 @@ impl Definition {
     }
 
     pub fn reaction(&self, event: Event) -> Option<&Reaction> {
-        self.reactions.iter().find(|rule| rule.event == event)
+        self.reactions
+            .iter()
+            .find(|rule| rule.event == event)
+            .or_else(|| self.triggers.iter().find(|t| t.on == event)?.order_rule())
     }
 }
 

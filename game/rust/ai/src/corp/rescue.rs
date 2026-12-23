@@ -2,7 +2,7 @@
 //! assets can recycle only facedown agendas, so reserve space for them
 //! before choosing how many additional copies to move from HQ.
 use super::*;
-use trace7_rules::cards::{Event, effects};
+use trace7_rules::cards::economy::rez_draws;
 
 impl Seat<'_> {
     pub(super) fn rescue_from_hq(&self, capacity: u8) -> Vec<&str> {
@@ -29,7 +29,7 @@ impl Seat<'_> {
         let mut count = 0;
         for (id, _) in prizes.into_iter().take(slots) {
             hidden.push(id);
-            let after = self.hq_risk_without(&hidden, draws).1;
+            let after = self.hq_risk_without(&hidden, draws).win;
             if after < risk {
                 count = hidden.len();
                 risk = after;
@@ -172,13 +172,8 @@ impl Seat<'_> {
             return Some(0);
         }
         if rez {
-            let draws = effects(a.id?, Event::Rezzed)
-                .filter_map(|e| match e {
-                    Effect::Draw(n) => Some(i64::from(n)),
-                    _ => None,
-                })
-                .sum::<i64>();
-            if c.deck < draws || c.deck == draws && c.discard.is_empty() {
+            let draws = rez_draws(a.id?) as i64;
+            if c.deck == draws && c.discard.is_empty() {
                 return Some(0);
             }
             if let Some(run) = &self.view.run {
@@ -288,10 +283,10 @@ impl Seat<'_> {
         if asset.rezzed {
             return self.offer("ability", asset);
         }
-        let draw = effects(asset.id?, Event::Rezzed).find_map(|e| match e {
-            Effect::Draw(n) => Some(n as usize),
-            _ => None,
-        })?;
+        let draw = rez_draws(asset.id?);
+        if draw == 0 {
+            return None;
+        }
         let i = self.offer("rez", asset)?;
         (cost(&self.view.offers[i]) == 0
             && c.deck >= draw as i64

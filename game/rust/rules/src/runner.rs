@@ -47,11 +47,11 @@ pub mod stack;
 pub mod targets;
 pub(crate) use depths::heap_installable;
 pub use install::memory_cost;
+pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{
     PaidInstall, ProgramReview, conflicts, cost, enforce_memory, install_price, max_memory, memory,
     needs_memory, printed_cost, replacement_options,
 };
-pub(crate) use install::{after_program_trash, ready_for_placement, room as place_after_funding};
 pub(crate) use reactions::{agenda_accessed, bypassed};
 pub(crate) use returns::has_install;
 pub(crate) use routes::can_offer as can_offer_run;
@@ -1536,7 +1536,7 @@ fn boost_choices<'a>(g: &'a Game, selected: &'a [Uid]) -> impl Iterator<Item = &
 pub(crate) fn forced(g: &Game, action: &Action) -> bool {
     let free_install = || {
         install_pick(g, action).is_some_and(|pick| {
-            let p = pick.original;
+            let p = pick.for_price();
             cost(g, p) == 0 && conflicts(g, p).next().is_none()
         })
     };
@@ -1585,7 +1585,8 @@ pub(crate) fn forced(g: &Game, action: &Action) -> bool {
                 review_target: false,
                 ..
             }
-            | Pending::HeapProgram { .. },
+            | Pending::HeapProgram { .. }
+            | Pending::HostFromPile { area: Some(_), .. },
         ) => free_install(),
         _ => false,
     }
@@ -2543,7 +2544,13 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         }
         RunnerEffect::IdentifyMark => {
             if g.runner_state.mark.is_none() {
-                let index = g.random(3);
+                const CENTRAL_COUNT: usize = 3;
+                let index = g.random(CENTRAL_COUNT);
+                #[cfg(feature = "replay-audit")]
+                let index = crate::replay_audit::chance::mark(
+                    g.servers.iter().take(CENTRAL_COUNT).map(|s| s.id.as_str()),
+                )
+                .unwrap_or(index);
                 let server = g.servers.get(index).ok_or(INVALID)?.id.clone();
                 g.record_occurrence(crate::Occurrence::MarkIdentified(server.clone()));
                 g.runner_state.mark = Some(server);

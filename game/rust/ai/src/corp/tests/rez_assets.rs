@@ -50,7 +50,7 @@ pub(super) fn window(t: &mut Office, site: &str, stop: &str) {
     t.apply(Action::Run(site.into()));
     let mut entered = false;
     for _ in 0..40 {
-        if t.game.run.is_none() {
+        if t.game.run.is_none() || t.game.winner.is_some() {
             return;
         }
         let v = t.observe();
@@ -89,6 +89,34 @@ fn leave_a_three_click_ability_hidden_until_there_are_three_usable_clicks() {
     assert!(!t.piece(uid).rezzed);
     actions(&mut t, 3);
     assert!(t.game.corp.discard.iter().any(|p| p.uid == uid));
+}
+
+#[test]
+fn mandatory_rez_draws_must_fit_before_recovering_a_sabotaged_agenda() {
+    use trace7_rules::{cards::Response, resource};
+    for level in 0..=crate::ARCHITECT {
+        for left in [1, 2] {
+            let mut t = Office::standard();
+            t.level = level;
+            let doctor = t.put("spin_doctor", "new");
+            t.game.corp.deck.truncate(left);
+            let prize = t.top("offworld_office");
+            t.game.active = Runner;
+            t.game.side = Runner;
+            t.game.phase = Phase::Action;
+            let source = t.game.runner.identity.uid;
+            resource::resolve_effect(&mut t.game, source, Response::Sabotage(1)).unwrap();
+            assert_eq!(t.game.corp.deck.len(), left);
+            assert!(t.game.corp.discard.iter().any(|p| p.uid == prize));
+            window(&mut t, "archives", "approach-server");
+            assert!(t.game.winner.is_none(), "level {level}, R&D {left}");
+            if left == 1 {
+                assert!(!t.piece(doctor).rezzed);
+            } else {
+                assert!(t.game.corp.deck.iter().any(|p| p.uid == prize));
+            }
+        }
+    }
 }
 
 #[test]

@@ -78,11 +78,17 @@ impl ScaledDamage {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RezzedDamage {
     pub credits: i16,
     pub amount: u16,
     pub kind: Damage,
+}
+
+impl RezzedDamage {
+    pub fn available(self, rezzed: bool, bank: i16) -> bool {
+        rezzed && bank >= self.credits
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,7 +145,7 @@ impl Access {
                 return Decision::Choose(choice);
             }
             Self::Rezzed { hit, offer } => {
-                if !ctx.rezzed || ctx.stats.corp_credits < hit.credits {
+                if !hit.available(ctx.rezzed, ctx.stats.corp_credits) {
                     return Decision::Done;
                 }
                 return match offer {
@@ -226,7 +232,7 @@ impl Definition {
             .filter(|t| site.events().contains(&t.on))
             .find_map(|t| {
                 let (cost, hit) = match t.body {
-                    Body::Instruction(Effect::Damage(kind, amount)) => {
+                    Body::Instruction(Effect::Damage(kind, amount), _) => {
                         (0, ScaledDamage::advanced(kind, amount, 0))
                     }
                     Body::Callback(TriggerCallback::Access(Access::Damage { credits, hit })) => {
@@ -286,7 +292,7 @@ impl Definition {
             .iter()
             .filter(|t| t.on == Event::Stolen)
             .map(|t| match t.body {
-                Body::Instruction(Effect::Damage(_, n)) => usize::from(n),
+                Body::Instruction(Effect::Damage(_, n), _) => usize::from(n),
                 Body::Callback(TriggerCallback::Access(Access::Damage { credits: 0, hit })) => {
                     hit.total(corp_copies)
                 }

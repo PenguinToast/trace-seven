@@ -487,14 +487,10 @@ impl Parent<'_> {
         }
         // Historical indices addressed the then-current menu. Never interpret
         // one as a native ability ID after printed abilities have moved.
-        let mode = o.ability_mode.or_else(|| match a {
-            Action::Encounter(RunChoice::Pump { .. }) => Some("pump"),
-            Action::Encounter(RunChoice::Break { .. } | RunChoice::PerRow { .. }) => Some("break"),
-            _ if o.direct_break().is_some() => Some("break"),
-            _ if self.g.action_terms(a).grip_pump.is_some() => Some("pump"),
-            _ => None,
-        });
-        p.get("mode").is_none_or(|m| mode == m.as_str())
+        p.get("mode").is_none_or(|m| {
+            m.as_str()
+                .is_some_and(|id| o.playback_ability_mode() == Some(id))
+        })
     }
 
     fn question(&self, a: &Action, o: &Offer) -> bool {
@@ -881,6 +877,48 @@ mod tests {
     }
 
     #[test]
+    fn a_paid_success_answer_must_name_the_pending_source_not_the_credit_account() {
+        let mut game = runner_turn();
+        let g = &mut game.game;
+        let mut device = g.runner.hand.pop().unwrap();
+        device.id = id("mu_safecracker").unwrap();
+        device.faceup = true;
+        let source = json!({"id":device.id.name(),"uid":g.handle(&device)});
+        g.rig.push(device);
+        let mut account = g.runner.hand.pop().unwrap();
+        account.id = id("mantle").unwrap();
+        account.faceup = true;
+        account.credits = 1;
+        let bank = account.uid;
+        let wrong = json!({"id":account.id.name(),"uid":g.handle(&account)});
+        g.rig.push(account);
+        g.apply(Action::Run("hq".into())).unwrap();
+        for _ in 0..32 {
+            game.menu = g.actions();
+            if game.menu.contains(&Action::Answer(true)) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        let mut saved = json!({
+            "kind":"choice","actor":"runner","source":source,"answer":true
+        });
+        let yes = only(&game, &saved);
+        assert_eq!(yes, Action::Answer(true));
+        saved["answer"] = false.into();
+        assert_eq!(only(&game, &saved), Action::Answer(false));
+        saved["source"]["uid"] = "other-copy".into();
+        assert!(candidates(&game, &saved).is_empty());
+        saved["source"] = wrong;
+        assert!(candidates(&game, &saved).is_empty());
+        let pool = game.game.runner.credits;
+        game.game.apply(yes).unwrap();
+        assert_eq!(game.game.piece(bank).unwrap().credits, 0);
+        assert_eq!(game.game.runner.credits, pool);
+        assert_eq!(game.game.run.as_ref().unwrap().total, 2);
+    }
+
+    #[test]
     fn a_numbered_access_spends_the_recorded_counter_on_the_pending_source() {
         let mut game = runner_turn();
         let g = &mut game.game;
@@ -1089,6 +1127,96 @@ mod tests {
         game.game.apply(take).unwrap();
         assert_eq!((game.game.runner.tags, game.game.runner.credits), (1, 8));
         assert_eq!((paid.game.runner.tags, paid.game.runner.credits), (0, 0));
+    }
+
+    #[test]
+    fn raid_payouts_bind_the_chosen_reward_independently_of_menu_order() {
+        use trace7_heist::Payload;
+
+        let mut game = runner_turn();
+        game.game.phase = Phase::RaidPayout;
+        game.menu = game.game.actions();
+        game.menu.reverse();
+        for (mode, payload) in [("sell", Payload::Sell), ("publish", Payload::Publish)] {
+            let saved = json!({"actor":"runner","kind":"choice","mode":mode});
+            assert_eq!(only(&game, &saved), Action::RaidPayout(payload));
+        }
+        let stale = json!({"actor":"runner","kind":"choice","mode":"other"});
+        assert!(candidates(&game, &stale).is_empty());
+    }
+
+    #[test]
+    fn repeating_an_encounter_preserves_the_agenda_and_payment_method() {
+        let mut game = runner_turn();
+        let g = &mut game.game;
+        let mut agenda = g.corp.deck.pop().unwrap();
+        agenda.id = id("sisyphus_protocol").unwrap();
+        agenda.faceup = true;
+        let source = g.handle(&agenda);
+        g.corp.scored.push(agenda);
+        let mut ice = g.corp.deck.pop().unwrap();
+        ice.id = id("neural_katana").unwrap();
+        ice.rezzed = true;
+        g.server_mut("rd").unwrap().ice.push(ice);
+        g.apply(Action::Run("rd".into())).unwrap();
+        for _ in 0..32 {
+            game.menu = g.actions();
+            if !game.menu.contains(&Action::Continue) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        for (mode, cost) in [
+            ("decline", CorpChoice::Decline),
+            ("pay", CorpChoice::Pay(1)),
+            ("trash", CorpChoice::TrashFromHand),
+        ] {
+            let saved = json!({
+                "actor":"corp","kind":"choice","purpose":"mode","mode":mode,
+                "source":{"id":"sisyphus_protocol","uid":source}
+            });
+            assert_eq!(only(&game, &saved), Action::CorpChoice(cost));
+        }
+    }
+
+    #[test]
+    fn the_jack_out_answer_binds_to_the_ice_that_would_deal_damage() {
+        let mut game = runner_turn();
+        let g = &mut game.game;
+        let [source, other] = ["hq", "rd"].map(|site| {
+            let mut ice = g.corp.deck.pop().unwrap();
+            ice.id = id("lionsmane").unwrap();
+            ice.rezzed = true;
+            let handle = g.handle(&ice);
+            g.server_mut(site).unwrap().ice.push(ice);
+            handle
+        });
+        g.apply(Action::Run("hq".into())).unwrap();
+        for _ in 0..32 {
+            game.menu = g.actions();
+            if game.menu.contains(&Action::Answer(true)) {
+                break;
+            }
+            let pay = Action::Encounter(RunChoice::Pay(3));
+            g.apply(if game.menu.contains(&pay) {
+                pay
+            } else {
+                Action::Continue
+            })
+            .unwrap();
+        }
+        let mut saved = json!({
+            "kind":"choice","actor":"runner","purpose":"jackOut","answer":true,
+            "source":{"id":"lionsmane","uid":source}
+        });
+        let leave = only(&game, &saved);
+        assert_eq!(leave, Action::Answer(true));
+        saved["source"]["uid"] = other.into();
+        assert!(candidates(&game, &saved).is_empty());
+        let grip = game.game.runner.hand.len();
+        game.game.apply(leave).unwrap();
+        assert!(game.game.run.is_none());
+        assert_eq!(game.game.runner.hand.len(), grip);
     }
 
     #[test]
@@ -1520,6 +1648,45 @@ mod tests {
     }
 
     #[test]
+    fn a_charge_after_install_answers_the_resolving_event_not_the_installed_program() {
+        let mut game = runner_turn();
+        let g = &mut game.game;
+        g.runner.hand[0].id = id("rigging_up").unwrap();
+        g.runner.hand[1].id = id("hyperbaric").unwrap();
+        let event = g.runner.hand[0].uid;
+        let program = g.runner.hand[1].uid;
+        let play = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Play { uid, .. } if *uid == event))
+            .unwrap();
+        g.apply(play).unwrap();
+        game.menu = g
+            .apply_and_offer(Action::Runner(RunnerChoice::Pick(program)))
+            .unwrap();
+        let mut saved = json!({
+            "actor":"runner","kind":"choice","answer":true,
+            "source":{"id":"rigging_up","uid":g.uid(event)}
+        });
+        assert_eq!(g.piece(program).unwrap().power, 1);
+        let credits = g.runner.credits;
+        for yes in [true, false] {
+            saved["answer"] = yes.into();
+            let action = only(&game, &saved);
+            assert_eq!(action, Action::Runner(RunnerChoice::Confirm(yes)));
+            let mut branch = game.clone();
+            branch.game.apply(action).unwrap();
+            assert_eq!(branch.game.runner.credits, credits);
+            assert_eq!(
+                branch.game.piece(program).unwrap().power,
+                if yes { 2 } else { 1 }
+            );
+        }
+        saved["source"]["uid"] = game.game.uid(program).into();
+        assert!(candidates(&game, &saved).is_empty());
+    }
+
+    #[test]
     fn a_discounted_install_keeps_its_quote_before_the_program_review() {
         let mut game = runner_turn();
         let g = &mut game.game;
@@ -1555,6 +1722,53 @@ mod tests {
         assert!(candidates(&game, &saved).is_empty());
         saved["credits"] = 0.into();
         assert!(candidates(&game, &saved).is_empty());
+    }
+
+    #[test]
+    fn a_stored_pump_binds_its_mode_and_price_even_below_break_strength() {
+        let mut game = runner_turn();
+        let g = &mut game.game;
+        let mut gate = g.corp.hand.pop().unwrap();
+        gate.id = id("piranhas").unwrap();
+        gate.rezzed = true;
+        gate.faceup = true;
+        g.server_mut("hq").unwrap().ice.push(gate);
+        let mut tool = g.runner.hand.pop().unwrap();
+        tool.id = id("hyperbaric").unwrap();
+        tool.faceup = true;
+        tool.power = 1;
+        let uid = tool.uid;
+        let mut saved = json!({
+            "kind":"ability", "actor":"runner", "mode":"pump", "credits":2,
+            "source":{"id":"hyperbaric", "uid":g.handle(&tool)}
+        });
+        g.rig.push(tool);
+        g.apply(Action::Run("hq".into())).unwrap();
+        for _ in 0..16 {
+            if g.side == Side::Runner
+                && g.run
+                    .as_ref()
+                    .is_some_and(|r| r.phase == RunWindow::EncounterIce)
+            {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        assert_eq!(g.run.as_ref().unwrap().phase, RunWindow::EncounterIce);
+        for power in [2, 3] {
+            game.menu = game.game.actions();
+            let action = only(&game, &saved);
+            assert!(matches!(action, Action::Ability { uid: a, .. } if a == uid));
+            saved["mode"] = "break".into();
+            assert!(candidates(&game, &saved).is_empty());
+            saved["mode"] = "pump".into();
+            saved["credits"] = 1.into();
+            assert!(candidates(&game, &saved).is_empty());
+            saved["credits"] = 2.into();
+            game.game.apply(action).unwrap();
+            assert_eq!(game.game.piece(uid).unwrap().power, power);
+            assert_eq!(game.game.runner.credits, 5 - 2 * (power - 1));
+        }
     }
 
     #[test]

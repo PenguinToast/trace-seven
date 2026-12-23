@@ -10,7 +10,7 @@ use trace7_archive::{
     resolution::{Owner, Resolution},
 };
 use trace7_rules::{
-    Action, Game, Phase, Piece, Player, Pool, Side,
+    Action, Game, Piece, Player, Pool, Side,
     pay::{FundingKind, Source},
     visibility::Board,
 };
@@ -160,24 +160,154 @@ fn payment_target(g: &Game) -> Option<&Piece> {
 }
 
 fn resolve(
-    mut work: Vec<ManualMatch>,
+    work: Vec<ManualMatch>,
     played: &Value,
     evidence: &PaymentEvidence<'_>,
     manual: [bool; 2],
 ) -> Result<Vec<ManualMatch>, Error> {
+    resolve_bills(
+        work,
+        played,
+        &evidence.paid,
+        Boundary::Checkpoint(evidence),
+        manual,
+    )
+}
+
+enum Boundary<'a> {
+    Checkpoint(&'a PaymentEvidence<'a>),
+    #[cfg(any(test, feature = "replay-audit"))]
+    Recorded {
+        awaiting_payment: bool,
+    },
+}
+
+/// For recordings with an obsolete install quote, require a settled bill
+/// and all its debits, including exact bank handles. A zero quote must have
+/// no charges on either side. Missing evidence cannot prove a nonzero fee.
+#[cfg(feature = "replay-audit")]
+pub fn proves_install_price(
+    g: &Game,
+    price: i16,
+    position: &Position,
+    account: impl Fn(&str) -> Option<String>,
+) -> bool {
+    let Ok(mut paid) = Debit::load(position) else {
+        return false;
+    };
+    paid.iter_mut().all(|d| d.bind(&account).is_ok()) && install_charge(g, price, &paid)
+}
+
+#[cfg(any(test, feature = "replay-audit"))]
+fn install_charge(g: &Game, price: i16, paid: &[Debit]) -> bool {
+    g.funding.is_none()
+        && paid.len() == payments(g).count()
+        && Debit::agrees(paid, g, true)
+        && payments(g).try_fold(price, |left, t| {
+            (t.side == Side::Corp).then_some(left)?.checked_add(t.delta)
+        }) == Some(0)
+}
+
+/// A compacted game has no private funding question or original handle
+/// namespace. Translate the payer's recorded accounts against the prior
+/// board before trying the same legal action with explicit allocation.
+#[cfg(feature = "replay-audit")]
+pub(super) fn recorded_payments(
+    game: &ManualMatch,
+    played: &Value,
+    position: &Position,
+    awaiting_payment: bool,
+    account: impl Fn(&str) -> Option<String>,
+    apply: impl Fn(&ManualMatch) -> Vec<ManualMatch>,
+) -> Result<Vec<ManualMatch>, Error> {
+    let ordinary = apply(game);
+    if !ordinary.is_empty()
+        && played["kind"] != "break"
+        && ordinary
+            .iter()
+            .all(|m| m.game.funding.is_none() && payments(&m.game).next().is_none())
+    {
+        return Ok(ordinary);
+    }
+    let mut paid = Debit::load(position)?;
+    if paid.is_empty() {
+        return Ok(ordinary);
+    }
+    for debit in &mut paid {
+        debit.bind(&account)?;
+    }
+    recorded_paths(game, played, awaiting_payment, &paid, ordinary, apply)
+}
+
+#[cfg(any(test, feature = "replay-audit"))]
+fn recorded_paths(
+    game: &ManualMatch,
+    played: &Value,
+    awaiting_payment: bool,
+    paid: &[Debit],
+    mut ordinary: Vec<ManualMatch>,
+    apply: impl Fn(&ManualMatch) -> Vec<ManualMatch>,
+) -> Result<Vec<ManualMatch>, Error> {
+    if ordinary.is_empty() && !awaiting_payment && !paid.is_empty() && played["kind"] == "break" {
+        ordinary.extend(super::bundles::printed_break(game, played));
+    }
+    // A recorded install can mean either a pending replacement review or
+    // keeping every layer. Retain each independently proved automatic path.
+    // Retrying with manual funding may open a new discount choice before
+    // the very debit that proves the automatic path.
+    let count = ordinary.len();
+    ordinary.retain(|m| {
+        m.game.funding.is_some() == awaiting_payment && Debit::agrees(paid, &m.game, true)
+    });
+    if count != 0 && ordinary.len() == count {
+        return Ok(ordinary);
+    }
+    let mut start = game.clone();
+    start.set_manual_funding([true; 2]);
+    ordinary.extend(resolve_bills(
+        apply(&start),
+        played,
+        paid,
+        Boundary::Recorded { awaiting_payment },
+        game.game.manual_funding,
+    )?);
+    if ordinary.len() > 64 {
+        return Err(Error::Unsupported);
+    }
+    Ok(ordinary)
+}
+
+fn resolve_bills(
+    mut work: Vec<ManualMatch>,
+    played: &Value,
+    paid: &[Debit],
+    boundary: Boundary<'_>,
+    manual: [bool; 2],
+) -> Result<Vec<ManualMatch>, Error> {
     let mut results = Vec::new();
     let mut remaining: usize = 512;
-    let retained = evidence.resolution.choice.choose == "funding-source";
+    let (checkpoint, retained) = match boundary {
+        Boundary::Checkpoint(cp) => (Some(cp), cp.resolution.choice.choose == "funding-source"),
+        #[cfg(any(test, feature = "replay-audit"))]
+        Boundary::Recorded { awaiting_payment } => (None, awaiting_payment),
+    };
     while let Some(mut next) = work.pop() {
-        if retained {
+        if let Some(evidence) = checkpoint.filter(|_| retained) {
             question::align(&mut next, evidence.resolution);
         }
         let g = &next.game;
         // Passing the ice can itself change balances. The enclosing
         // verifier checks those after its permitted automatic passes.
+        // A planned break can have several completed pump or row payments
+        // before an actual funding question. Stop at the first unpaid bill
+        // once every observed debit has been consumed, never one bill earlier.
         let finished = g.funding.is_none()
-            || retained && Debit::agrees(&evidence.paid, g, true) && evidence.matches(g);
-        if !Debit::agrees(&evidence.paid, g, false) {
+            || retained
+                && Debit::agrees(paid, g, true)
+                && checkpoint.is_none_or(|cp| cp.matches(g));
+        // Live checkpoints also validate the complete ledger after settling
+        // automatic actions. A compacted move has no later private check.
+        if !Debit::agrees(paid, g, finished && checkpoint.is_none()) {
             continue;
         }
         if finished {
@@ -190,12 +320,12 @@ fn resolve(
             }
             continue;
         }
-        if !bill_for(g, played, &evidence.paid) {
+        if !bill_for(g, played, paid) || checkpoint.is_none() && !Debit::covers(paid, g) {
             continue;
         }
         if !manual[g.side as usize]
             && played["kind"] != "pay"
-            && let Some(order) = Debit::automatic_order(&evidence.paid, g)
+            && let Some(order) = Debit::automatic_order(paid, g)
         {
             if next.game.restore_funding_order(&order).is_err() {
                 continue;
@@ -206,12 +336,12 @@ fn resolve(
         // Only a single bill can be reconstructed from balance changes.
         // Across multiple activations use exact debits or keep alternatives
         // for the physical inventory and run verifier.
-        let allocation =
-            if played["kind"] == "install" && g.side == Side::Runner && evidence.paid.is_empty() {
-                evidence.split(g)
-            } else {
-                Debit::contribution(&evidence.paid, g)
-            };
+        let allocation = if played["kind"] == "install" && g.side == Side::Runner && paid.is_empty()
+        {
+            checkpoint.and_then(|cp| cp.split(g))
+        } else {
+            Debit::contribution(paid, g)
+        };
         let menu = next.menu(g.side);
         for (i, action) in menu.iter().enumerate() {
             let Action::Funding(amount) = action else {
@@ -311,27 +441,15 @@ fn same_question(g: &Game, r: &Resolution<'_>) -> bool {
 }
 
 pub(super) fn staged(g: &Game) -> Option<(&Piece, &'static str)> {
-    if g.side != Side::Runner || g.phase != Phase::Action {
-        return None;
-    }
-    let pending = g.funding.as_ref()?;
-    let (uid, zone) = match (pending.committed_action()?, pending.kind()) {
-        (
-            Action::Install {
-                uid, server: None, ..
-            },
-            FundingKind::Install,
-        ) => (*uid, "installing"),
-        (Action::Play { uid, .. }, FundingKind::Play) => (*uid, "other"),
-        _ => return None,
-    };
-    let piece = g.runner.hand.iter().find(|p| p.uid == uid)?;
+    use trace7_rules::visibility::Reserved;
     let board = Board {
         g,
         seat: Side::Runner,
     };
-    (pending.target(g)?.uid == uid && !board.placements().any(|(p, _)| p.uid == uid))
-        .then_some((piece, zone))
+    Some(match board.reserved(Side::Runner)? {
+        Reserved::Playing(piece) => (piece, "other"),
+        Reserved::Installing(piece) => (piece, "installing"),
+    })
 }
 
 pub(super) fn clicks(g: &Game, cp: &Checkpoint<'_>, seat: &Player) -> Result<i64, &'static str> {

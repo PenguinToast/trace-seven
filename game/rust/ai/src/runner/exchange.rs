@@ -21,9 +21,7 @@ pub(crate) fn repeatable_swap(v: &Observation) -> Option<(usize, bool)> {
         return None;
     }
     let finish = v.offers.iter().position(|o| {
-        o.kind == "choice"
-            && !o.early_answer
-            && (o.answer == Some(false) || matches!(o.mode.as_deref(), Some("done" | "decline")))
+        o.kind == "choice" && !o.early_answer && crate::choices::closes_selection(o)
     })?;
     let n = v.servers.iter().map(|s| s.ice.len()).sum::<usize>();
     let targets = v

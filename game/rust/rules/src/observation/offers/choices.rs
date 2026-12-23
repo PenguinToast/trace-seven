@@ -26,12 +26,42 @@ impl Offer {
             self.mode("decline");
             return;
         }
+        if !yes && g.moving_upgrade() {
+            self.pick_purpose = Some("moveUpgrade");
+            self.mode("decline");
+            return;
+        }
         if let Some((source, event)) = g.answer_origin() {
             self.answer = Some(yes);
             self.card_answer(g, source, event, yes);
             return;
         }
-        match g.prompt.map(|p| p.effect) {
+        // A public look can be offered with the pass or by the trigger
+        // itself. Either decision authorizes inspection only. Any draw is
+        // quoted separately once ordering has finished.
+        let current = g.prompt.map(|p| p.effect);
+        let preview = || {
+            if self.early_answer {
+                g.start_question().map(|q| q.instruction())
+            } else {
+                None
+            }
+        };
+        if let Some(effect @ Effect::Corp(CorpEffect::Orders(Orders::Look(_)))) =
+            current.or_else(preview)
+        {
+            self.question = Some(trace7_cards::TurnQuestion::Instruction(effect));
+            self.answer = Some(yes);
+            return;
+        }
+        match current {
+            Some(Effect::Corp(CorpEffect::Batch(batch))) if !yes => {
+                self.interaction = Some(Interaction::CommitSelection {
+                    selected: g.selected.len(),
+                });
+                self.pick_purpose = g.batch_terms(batch).purpose;
+                self.mode("decline");
+            }
             Some(Effect::Corp(CorpEffect::Orders(Orders::Reveal(gain)))) => {
                 self.answer = Some(yes);
                 self.pick_purpose = Some("revealForCredits");
@@ -63,6 +93,12 @@ impl Offer {
                 self.answer = Some(true);
                 self.interaction = Some(Interaction::AddCounters(n));
             }
+            Some(Effect::Corp(CorpEffect::Orders(Orders::DrawIfBare(_)))) => {
+                self.pick_purpose = Some("draw");
+                self.question = Some(trace7_cards::TurnQuestion::Draw(Orders::BARE_DRAW));
+                self.interaction = Some(Interaction::OptionalDraw(Orders::BARE_DRAW));
+                self.answer = Some(yes);
+            }
             Some(Effect::OptionalDraw(n)) => {
                 if g.prompt.is_some_and(|p| {
                     p.owner.is_corp() && p.event == Some(crate::Event::TurnStarted)
@@ -70,6 +106,7 @@ impl Offer {
                     self.question = Some(trace7_cards::TurnQuestion::Draw(n));
                 }
                 self.pick_purpose = Some("draw");
+                self.interaction = Some(Interaction::OptionalDraw(n));
                 self.answer = Some(yes);
             }
             Some(
@@ -242,6 +279,11 @@ impl Offer {
         if let Some([Effect::Gain(amount)]) = branch.instructions() {
             self.interaction = Some(Interaction::GainCredits(*amount));
         }
+        if let (Some([Effect::Draw(n)]), Some([])) =
+            (choice.yes.instructions(), choice.no.instructions())
+        {
+            self.interaction = Some(Interaction::OptionalDraw(*n));
+        }
         if let Some(effects) = branch.instructions()
             && let Some(target) = effects.iter().find_map(|e| match e {
                 Effect::DerezTarget(uid) => Some(*uid),
@@ -381,6 +423,12 @@ impl Offer {
             Pay(n) => {
                 self.mode("pay");
                 self.credit_cost = (*n).into();
+            }
+            TrashFromHand => self.mode("trash"),
+            MoveTo(server) if g.moving_upgrade() => {
+                self.pick_purpose = Some("moveUpgrade");
+                self.server = Some(server.clone());
+                self.mode(server);
             }
             KeepRemote(server) | MoveTo(server) => self.server = Some(server.clone()),
             Server(server) => self.mode(server.id()),
@@ -646,6 +694,19 @@ impl Offer {
                 let Some(Pending::Resource(q)) = pending else {
                     return;
                 };
+                if b.seat == Side::Corp
+                    && let Question::Sabotage { amount, picked } = &q.question
+                {
+                    let terms = crate::resource::Losses::new(*amount, picked);
+                    self.interaction = Some(Interaction::Sabotage(match c {
+                        Choice::Card(_) => Sabotage::PickHq(terms),
+                        Choice::Decline => Sabotage::FinishFromRd {
+                            terms,
+                            picked: picked.iter().map(|&uid| g.uid(uid)).collect(),
+                        },
+                        Choice::Accept => return,
+                    }));
+                }
                 match c {
                     Choice::Accept => self.answer = Some(true),
                     Choice::Decline if matches!(q.question, Question::Offer(_)) => {

@@ -164,8 +164,10 @@ fn declining_at_turn_start_keeps_the_same_noninstalled_hosted_card() {
         begin_install(&mut b, source);
         if name == "the_supplier" {
             ability(&mut b, source);
+            assert_eq!(piece(&b, target).host, Some(source));
+        } else {
+            take(&mut b, target);
         }
-        take(&mut b, target);
         finish(&mut b);
         assert_eq!(piece(&b, target).host, Some(source));
         assert!(!has(&b.game.runner.hand, target) && !has(&b.game.runner.deck, target));

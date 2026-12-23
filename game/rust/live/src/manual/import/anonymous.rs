@@ -12,6 +12,56 @@ use trace7_rules::{
 };
 mod rd;
 
+/// Offline compacted games have no engine image. Return both original
+/// pieces so the caller can check their history, too. This proves a pair
+/// of adjacent, anonymous copies moved to a fresh hand and stack-bottom
+/// address under two equivalent legal answers. It never selects a move.
+#[cfg(feature = "replay-audit")]
+pub fn bottomed_draw<'a>(
+    parent: &'a ManualMatch,
+    print: &str,
+    left: &ManualMatch,
+    right: &ManualMatch,
+) -> Option<[&'a Piece; 2]> {
+    use Side::Runner;
+    if left.revision() != right.revision()
+        || question(&parent.game)? != "card-to-bottom-of-stack"
+        || parent.game.runner_pending.is_some()
+        || parent.game.funding.is_some()
+        || parent.game.replacement.is_some()
+        || parent.game.prevention.is_some()
+    {
+        return None;
+    }
+    let pair = Swap::prove(std::iter::once(parent), Runner, print, left, right)?;
+    let [(i, _), (j, _)] = pair.original;
+    let old = &parent.game.runner.deck;
+    if left.game.runner.deck.last()?.uid != old[j].uid
+        || right.game.runner.deck.last()?.uid != old[i].uid
+    {
+        return None;
+    }
+    // The full journal matches under the transposition. Also require the
+    // transposed grip card itself to be drawn after the private placement.
+    let mut facts = left.game.activity().events.iter().map(|e| &e.fact);
+    facts.find(|fact| {
+        matches!(
+            fact,
+            Occurrence::DeckOrder {
+                side: Runner,
+                actor: Runner,
+                bottom: true,
+                public: None
+            }
+        )
+    })?;
+    facts.find(|fact| {
+        matches!(fact, Occurrence::Draw { side: Runner, cards }
+        if cards.iter().any(|p| p.uid == old[i].uid))
+    })?;
+    Some([&old[i], &old[j]])
+}
+
 /// Called only on successors which independently verified against `to`.
 /// A stable representative is useful for encoding the imported state, but
 /// does not identify which of two indistinguishable originals was selected.
@@ -353,6 +403,26 @@ mod tests {
         };
         let (a, b) = (choose(0), choose(1));
         (parent, a, b)
+    }
+
+    #[test]
+    #[cfg(feature = "replay-audit")]
+    fn a_private_draw_requires_anonymous_unmarked_copies_and_the_exact_result() {
+        let (parent, left, right) = branches("blueberry_diesel");
+        let proven =
+            |p: &ManualMatch, r: &ManualMatch| bottomed_draw(p, "carmen", &left, r).is_some();
+        assert!(proven(&parent, &right));
+        let mut changed = parent.clone();
+        changed.game.runner.deck[0].runner_seen = true;
+        assert!(!proven(&changed, &right));
+        let mut changed = parent.clone();
+        changed.game.runner.deck[1].power = 1;
+        assert!(!proven(&changed, &right));
+        let mut changed = right.clone();
+        changed.game.runner.credits += 1;
+        assert!(!proven(&parent, &changed));
+        let (parent, left, right) = branches("mutual_favor");
+        assert!(bottomed_draw(&parent, "carmen", &left, &right).is_none());
     }
 
     #[test]

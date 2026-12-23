@@ -34,6 +34,35 @@ fn hansei_review_and_hospitality_trash_then_return_the_same_agenda() {
 }
 
 #[test]
+fn terminal_operations_still_trigger_the_end_of_the_action_phase_once() {
+    for threat in [0, 3] {
+        let mut b = corp();
+        identity(&mut b, "nebula_talent_management_making_stars");
+        b.game.interference_last_turn = true;
+        b.game.runner.points = threat;
+        for _ in 0..6 {
+            hand(&mut b, "hedge_fund");
+        }
+        let balance = b.game.corp.credits;
+        play(&mut b, "oppo_research");
+        if threat == 3 {
+            assert_eq!(b.game.corp.identity.face, 0);
+            b = b.reopen();
+            exact(&mut b, Action::Answer(true));
+        }
+        assert_eq!(b.game.phase, Phase::Discard);
+        assert_eq!(b.game.corp.clicks, 0);
+        assert_eq!(b.game.corp.identity.face, 1);
+        assert_eq!(
+            b.game.corp.credits,
+            balance - 2 - if threat == 3 { 5 } else { 0 } + 1
+        );
+        assert_eq!(b.game.runner.tags, if threat == 3 { 4 } else { 2 });
+        assert_eq!(b.reopen().game.corp.credits, b.game.corp.credits);
+    }
+}
+
+#[test]
 fn reversed_nebula_stacks_one_click_with_nanomanagement_and_does_not_repeat_it() {
     let mut b = corp();
     identity(&mut b, "nebula_talent_management_making_stars");

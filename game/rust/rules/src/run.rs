@@ -1114,6 +1114,15 @@ pub fn start(
     } else {
         fees::quote(g, site)
     };
+    // Selecting the destination loads the event even when a separate
+    // initiation decision still has to be made. Spending from the bank
+    // requires an active run, as enforced by pay::accounts.
+    // On an uninterrupted start the deposit is recorded on RunStarted.
+    if let Some(uid) = event_bank(g, source, spec.credits)
+        && (!fee.free() || fees::score_toll(g, site).is_some())
+    {
+        g.fund_run_event(uid, spec.credits, None)?;
+    }
     if !fee.free() {
         if let Some(source) = source {
             return crate::runner::ask(
@@ -1554,18 +1563,6 @@ pub(crate) fn enter(
 
 fn event_bank(g: &Game, source: Option<Uid>, budget: i16) -> Option<Uid> {
     source.filter(|&uid| budget > 0 && g.runner.resolving.iter().any(|p| p.uid == uid))
-}
-
-/// The event reserve quoted for a selected destination. A toll still
-/// precedes the run, so this balance cannot pay that toll.
-pub fn pending_event_bank(g: &Game) -> Option<(Uid, i16)> {
-    use crate::runner::Pending;
-    let (source, spec) = match g.runner_pending.as_ref()? {
-        Pending::RunToll { source, spec, .. } => (Some(*source), spec),
-        Pending::ScoreToll { source, spec, .. } => (*source, spec),
-        _ => return None,
-    };
-    Some((event_bank(g, source, spec.credits)?, spec.credits))
 }
 
 pub(crate) fn begin(

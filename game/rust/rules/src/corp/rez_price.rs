@@ -138,6 +138,43 @@ impl Game {
                     .map(|(p, n)| (p, IceAdjustment::Price(-n))),
             )
     }
+    /// Price the next offered purchase without mutating a game or
+    /// predicting a payment choice. Do not discount mandatory extra costs.
+    pub(crate) fn supported_ice_price(
+        &self,
+        support: &Piece,
+        price: i16,
+        ice: &Piece,
+        here: bool,
+    ) -> Option<i64> {
+        let mut discount = 0i16;
+        for &m in definition(support.id)?.modifiers {
+            if let cards::Modifier::IceRezDiscountHere(n) = m
+                && here
+            {
+                discount = discount.saturating_add(n);
+            } else if let Some(term) =
+                IceAdjustment::corporation(m, || trace7_cards::tag_amount(self.effective_tags()))
+                && let Some(Change::Price(n)) = self.ice_price_change(ice, term)
+            {
+                discount = discount.saturating_sub(n);
+            }
+        }
+        let account = self.new_rez_account(support, ice.uid);
+        if discount <= 0 && account <= 0 {
+            return None;
+        }
+        let reduced = self.rez_price_before_funding(ice, discount)?;
+        self.rez_minimum(ice.id, reduced).ok()?;
+        // Price the first purchase from the pool. Existing restricted
+        // credits are available for the ice once, not once per purchase.
+        let prior = self.rez_accounts(ice.uid);
+        let direct = (self.ice_rez_cost(ice)? - prior).max(0);
+        let next = (reduced - prior.saturating_add(account)).max(0);
+        let total = i64::from(price) + i64::from(next);
+        (total < i64::from(direct) && total <= i64::from(self.corp.credits)).then_some(total)
+    }
+
     fn ice_price_change(&self, ice: &Piece, term: IceAdjustment) -> Option<Change> {
         let budget = Budget {
             credits: self.corp.credits,

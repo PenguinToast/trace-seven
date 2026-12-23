@@ -1003,14 +1003,6 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             CorpEffect::SelectCards(trace7_cards::Selection::RecycleAgendas { .. }) => "recycle",
             CorpEffect::SelectCards(
-                trace7_cards::Selection::PayTrash | trace7_cards::Selection::TrashKinds { .. },
-            ) => "trash",
-            CorpEffect::SelectCards(
-                trace7_cards::Selection::TrashInstalledRunner
-                | trace7_cards::Selection::TrashRunnerUpTo(_)
-                | trace7_cards::Selection::TrashEquipment(_),
-            ) => "trash",
-            CorpEffect::SelectCards(
                 step @ (trace7_cards::Selection::TrashOrReveal
                 | trace7_cards::Selection::Installed { .. }),
             ) if step == trace7_cards::Selection::TrashOrReveal
@@ -1273,6 +1265,9 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             | CorpEffect::MatchAdvancementOnOtherIce
             | CorpEffect::AdvanceIce(_) => "advance",
             CorpEffect::ResolveDividend(benefit) => benefit.pick_purpose().unwrap_or_default(),
+            CorpEffect::SelectCards(step) => {
+                crate::corp_extra::selection::pick_purpose(step).unwrap_or_default()
+            }
             _ => "",
         },
         Some(Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)) => "discard",
@@ -1315,10 +1310,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 ""
             }
             Some(run::Window::CostCards | run::Window::SelectTrash) => "trash",
-            Some(run::Window::Pick(trace7_cards::ice::Pick::TrashGrip)) => "trash",
-            Some(run::Window::Pick(trace7_cards::ice::Pick::Advance)) => "advance",
-            Some(run::Window::Pick(trace7_cards::ice::Pick::ReturnToDeck)) => "returnToDeck",
-            Some(run::Window::Pick(trace7_cards::ice::Pick::ShuffleIntoDeck)) => "recycle",
+            Some(run::Window::Pick(pick)) => pick.pick_purpose().unwrap_or_default(),
             Some(run::Window::GripCost) => {
                 let mut row = target(g, p, "select", "trash");
                 if g.run
@@ -1371,7 +1363,7 @@ impl Board<'_> {
                 if let Some(q) = g.start_question()
                     && let Some(p) = g.piece(q.source)
                 {
-                    v.phase = "choice";
+                    v.phase = q.preview_phase();
                     v.focus = self.face(p, Zone::Installed);
                     if v.early_choice.is_null() {
                         v.early_choice = json!({"state":"open","id":p.id.name()});

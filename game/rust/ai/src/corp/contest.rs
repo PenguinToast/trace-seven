@@ -23,6 +23,19 @@ impl Seat<'_> {
         self.view.corp.bad_pub + self.run_accounts(site, true)
     }
 
+    /// Credits actually available on the current run. Temporary credits
+    /// replace the starting bad publicity allowance, which can be spent
+    /// before the next layer. A spending prohibition also blocks accounts.
+    pub(super) fn runner_cash(&self, site: &Server, program: bool) -> i64 {
+        let run = self.view.run.as_ref().filter(|r| r.server == site.id);
+        if run.is_some_and(|r| r.no_spend) {
+            return 0;
+        }
+        self.view.runner.credits
+            + run.map_or(self.view.corp.bad_pub, |r| r.credits)
+            + self.run_accounts(site, program)
+    }
+
     /// Spendable hosted balances for this route. A psi bid cannot
     /// consume credits restricted to operating a program.
     pub(crate) fn run_accounts(&self, site: &Server, program: bool) -> i64 {
@@ -49,11 +62,10 @@ impl Seat<'_> {
                             || program
                                 && matches!(
                                     m,
-                                    Modifier::AbilityCredits(_)
-                                        | Modifier::CompanionCredits {
-                                            spend: CompanionSpend::ProgramAbilityDuringRun,
-                                            ..
-                                        }
+                                    Modifier::CompanionCredits {
+                                        spend: CompanionSpend::ProgramAbilityDuringRun,
+                                        ..
+                                    }
                                 )
                     });
                 accepts.then_some(p)

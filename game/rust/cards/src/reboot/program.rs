@@ -173,7 +173,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 g.local_viruses() > 0
             })],
             triggers: &[
-                on(Event::Installed, Effect::AddVirus(3)),
+                crate::shared::fixed_install(Effect::AddVirus(3)),
                 when(Event::TurnStarted, |_| {
                     Decision::Apply(|g| {
                         if g.take_local_virus() {

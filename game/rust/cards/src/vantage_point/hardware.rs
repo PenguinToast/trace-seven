@@ -102,6 +102,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "borrowed_goods",
         &Definition {
+            reactions: &[Reaction::new(Event::Installed, |g| {
+                (g.removable_tags() != 0).then_some(OrderHint::NO_TARGETS)
+            })],
             modifiers: &[Modifier::Memory(1)],
             triggers: &[when(Event::Installed, |_| {
                 Decision::Apply(|g| {

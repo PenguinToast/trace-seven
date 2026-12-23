@@ -288,6 +288,37 @@ fn greenmail_pays_once_before_smart_search_and_keeps_manual_ordering() {
     }
 }
 
+#[test]
+fn initial_agenda_counters_precede_smart_search_and_survive_manual_interruption() {
+    for (print, initial) in [
+        ("the_basalt_spire", 2),
+        ("flower_sermon", 5),
+        ("proprionegation", 1),
+    ] {
+        for manual in [false, true] {
+            let mut g = corp();
+            g.manual_windows = [manual; 2];
+            let search = install(&mut g, "malapert_data_vault");
+            let scored = agenda(&mut g, print);
+            g.phase = Phase::Response;
+            g.apply(Action::Score(scored)).unwrap();
+            if manual {
+                assert_eq!(g.trigger_order(), [scored, search]);
+                g.apply(Action::Select(search)).unwrap();
+            }
+            assert_eq!(g.prompt.unwrap().source, search);
+            assert_eq!(
+                g.piece(scored).unwrap().agenda,
+                if manual { 0 } else { initial }
+            );
+            let mut restored = restore(&g);
+            restored.apply(Action::Answer(false)).unwrap();
+            assert_eq!(restored.piece(scored).unwrap().agenda, initial);
+            assert_eq!(restored.phase, Phase::Response);
+        }
+    }
+}
+
 fn steal_after_restore(g: &mut Game, print: &str, manual: bool) {
     g.corp.deck[0].id = id(print).unwrap();
     g.apply(Action::Run("rd".into())).unwrap();
@@ -1158,10 +1189,79 @@ fn taking_credits_requotes_the_pool_and_restores_mode_and_amount_choices() {
 }
 
 #[test]
+fn tag_reactions_precede_the_transfer_and_its_gain_uses_the_actual_loss() {
+    let mut g = corp();
+    g.corp.identity.id = id("synapse_global_faster_than_thought").unwrap();
+    g.corp.hand[1].id = id("tithe").unwrap();
+    let ice = g.corp.hand[1].uid;
+    g.runner.tags = 1;
+    g.runner.credits = 5;
+    play(&mut g, "bigger_picture");
+    g.apply(Action::Answer(false)).unwrap();
+    let pool = g.corp.credits;
+    g.apply(Action::CorpChoice(orders::Choice::Amount(1)))
+        .unwrap();
+    assert!(g.actions().contains(&Action::Select(ice)));
+    assert_eq!(g.runner.tags, 0);
+    assert_eq!((g.corp.credits, g.runner.credits), (pool, 5));
+
+    for balance in [0, 3, 7] {
+        let mut branch = restore(&g);
+        // Model a nested effect changing the pool while the install is open.
+        branch.runner.credits = balance;
+        branch.begin_recording();
+        branch.apply(Action::Answer(false)).unwrap();
+        let taken = balance.min(5);
+        assert_eq!(branch.runner.credits, balance - taken);
+        assert_eq!(branch.corp.credits, pool + taken);
+        let credits = branch
+            .activity()
+            .events
+            .iter()
+            .filter(|e| matches!(e.fact, crate::Occurrence::Credits(_)))
+            .collect::<Vec<_>>();
+        if taken > 0 {
+            assert_eq!(credits.len(), 2);
+            assert_eq!(credits[1].parent, Some(credits[0].id));
+        } else {
+            assert!(credits.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_variable_tag_cost_can_interrupt_before_the_operation_is_played() {
+    let mut g = corp();
+    g.corp.identity.id = id("synapse_global_faster_than_thought").unwrap();
+    g.corp.hand[1].id = id("tithe").unwrap();
+    let ice = g.corp.hand[1].uid;
+    g.runner.tags = 2;
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("offworld_office").unwrap();
+    let target = agenda.uid;
+    g.runner.points = 2;
+    g.runner.scored.push(agenda);
+    play(&mut g, "ip_enforcement");
+    let before = g.corp.credits;
+    g.apply(Action::CorpChoice(orders::Choice::Amount(2)))
+        .unwrap();
+    assert_eq!((g.corp.credits, g.runner.tags), (before - 2, 0));
+    assert!(g.actions().contains(&Action::Select(ice)));
+    assert!(!g.operation_played);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.operation_played);
+    assert!(g.actions().contains(&Action::Select(target)));
+    assert_eq!(g.corp.credits, before - 2);
+}
+
+#[test]
 fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_tags() {
     use super::orders::Choice;
     use crate::view::view;
     let mut g = corp();
+    g.corp.identity.id = id("nebula_talent_management_making_stars").unwrap();
+    g.corp.identity.face = 1;
     g.corp.credits = 8;
     g.runner.tags = 3;
     let mut p = g.corp.deck.pop().unwrap();
@@ -1172,6 +1272,7 @@ fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_ta
     let operation = g.corp.hand[0].uid;
     play(&mut g, "ip_enforcement");
     let mut g = restore(&g);
+    assert_eq!(g.corp.clicks, 2, "choosing the price precedes play");
     assert_eq!(g.corp.hand[0].uid, operation);
     assert!(g.corp.resolving.is_empty());
     let opponent = view(&g, crate::Side::Runner, &g.actions());
@@ -1188,7 +1289,27 @@ fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_ta
     assert!(short.apply(Action::CorpChoice(Choice::Amount(2))).is_err());
     assert_eq!((short.corp.credits, short.runner.tags), (1, 3));
     let credits = g.corp.credits;
+    g.begin_recording();
     g.apply(Action::CorpChoice(Choice::Amount(2))).unwrap();
+    assert_eq!(
+        g.corp.clicks, 3,
+        "the play reaction precedes target selection"
+    );
+    assert!(g.activity().events.iter().any(|e| {
+        matches!(
+            e.fact,
+            crate::Occurrence::Clicks {
+                side: Corp,
+                amount: 1,
+                spent: false
+            }
+        ) && e
+            .origin
+            .cause
+            .source()
+            .is_some_and(|p| p.uid == g.corp.identity.uid)
+    }));
+    let mut g = restore(&g);
     assert_eq!(g.corp.credits, credits - 2);
     assert_eq!(g.runner.tags, 1);
     g.apply(Action::Select(uid)).unwrap();
@@ -1199,6 +1320,10 @@ fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_ta
         cost: 0,
     })
     .unwrap();
+    assert_eq!(
+        g.corp.clicks, 3,
+        "resuming the target cannot repeat the reward"
+    );
     assert_eq!(g.runner.points, 0);
     assert!(g.runner.scored.is_empty());
     assert_eq!(g.piece(uid).unwrap().advancement, 1);

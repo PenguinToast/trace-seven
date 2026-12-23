@@ -430,6 +430,28 @@ fn suppressing_ice_keeps_printed_subroutines_and_moves_with_the_attachment() {
 }
 
 #[test]
+fn a_combined_activation_changes_mode_when_it_can_already_break() {
+    for (wall, mode) in [("ice_wall", "break"), ("palisade", "pump")] {
+        let mut g = table();
+        install(&mut g, wall);
+        let uid = install(&mut g, "paperclip");
+        encounter(&mut g, "hq");
+        let g = restore(&g);
+        let menu = g.actions();
+        let index = menu
+            .iter()
+            .position(|a| {
+                matches!(a,
+                    Encounter(Choice::Pump { uid: id, .. }) if *id == uid
+                )
+            })
+            .unwrap();
+        let seat = g.observe(Runner, &menu).unwrap();
+        assert_eq!(seat.offers[index].playback_ability_mode(), Some(mode));
+    }
+}
+
+#[test]
 fn matching_ice_allows_install_from_heap_without_a_click_and_boost_can_decline_the_break() {
     for (print, wall, cost, boost) in [
         ("paperclip", "ice_wall", 1, 1),

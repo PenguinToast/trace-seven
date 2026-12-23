@@ -10,6 +10,14 @@ impl Seat<'_> {
         if self.opponent.is_none() || c.deck >= need + draws + 3 {
             return false;
         }
+        c.deck - draws < self.scoring_draws()
+    }
+
+    /// Count the draws still needed to reach a score, whether R&D
+    /// is being spent on a reward or lost to a forced trash.
+    pub(super) fn scoring_draws(&self) -> i64 {
+        let c = &self.view.corp;
+        let need = c.goal - c.points;
         let mut forced = 0;
         let mut largest = 0;
         for p in self
@@ -35,7 +43,7 @@ impl Seat<'_> {
         } else {
             1
         };
-        c.deck - draws < forced + turns
+        forced + turns
     }
 
     /// A quoted free play still performs the operation's full draw.

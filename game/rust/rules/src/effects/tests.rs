@@ -797,6 +797,34 @@ fn declining_direct_access_scores_the_operation_instead_of_removing_it() {
 }
 
 #[test]
+fn off_run_trash_targets_keep_the_same_purpose_after_restore() {
+    let mut g = table();
+    let ice = install(&mut g, "colossus");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let programs = [install(&mut g, "cleaver"), install(&mut g, "buzzsaw")];
+    install(&mut g, "daily_casts");
+    g.runner.tags = 1;
+    operation(&mut g, "unleash");
+    g.apply(Action::Select(ice)).unwrap();
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Subroutine(1),
+    ))
+    .unwrap();
+    let mut g = restore(&g);
+    let legal = g.actions();
+    assert_eq!(legal.len(), programs.len());
+    let seat = g.observe(Corp, &legal).unwrap();
+    for (a, offer) in legal.iter().zip(&seat.offers) {
+        assert!(matches!(a, Action::Select(uid) if programs.contains(uid)));
+        assert_eq!(offer.pick_purpose, Some("trash"));
+        assert_eq!(crate::view::action(&g, a)["pickPurpose"], "trash");
+    }
+    g.apply(Action::Select(programs[1])).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == programs[0]));
+    assert_eq!(g.runner.discard.last().unwrap().uid, programs[1]);
+}
+
+#[test]
 fn a_subroutine_fired_outside_a_run_cannot_end_the_action_phase() {
     let mut g = table();
     let ice = install(&mut g, "ice_wall");
@@ -1000,7 +1028,30 @@ fn swapping_score_areas_keeps_counters_and_recalculates_both_owners() {
     let second = runner.uid;
     g.enter_score_area(runner, Runner, false).unwrap();
     assert_eq!((g.corp.points, g.runner.points), (1, 2));
+    let mut smart = g.clone();
+    smart.manual_windows[Corp as usize] = false;
+    smart.begin_recording();
+    operation(&mut smart, "exchange_of_information");
+    let forced = smart
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match e.fact {
+            Occurrence::ForcedChoice {
+                side: Corp,
+                prompt: crate::ForcedPrompt::SwapScored(prior),
+                id,
+            } => Some((prior, id)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let ours = id("hostile_takeover").unwrap();
+    let theirs = id("project_beale").unwrap();
+    assert_eq!(forced, [(None, ours), (Some(ours), theirs)]);
+    assert_eq!(smart.corp.scored[0].uid, second);
+    assert_eq!(smart.runner.scored[0].uid, first);
     operation(&mut g, "exchange_of_information");
+    assert_eq!(g.legal_actions(), [Action::Select(first)]);
     g.apply(Action::Select(first)).unwrap();
     let mut g = restore(&g);
     g.begin_recording();
@@ -1460,6 +1511,95 @@ fn type_declarations_resolve_against_actual_grip_and_keep_copy_handles_hidden() 
     g.apply(Action::Answer(false)).unwrap();
     assert_eq!(g.runner.hand.len(), n);
     assert!(g.runner.deck.iter().any(|p| p.uid == picked));
+}
+
+#[test]
+fn a_granted_transaction_keeps_its_origin_through_the_income_draw_and_cleanup() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.identity.id = id("the_zwicky_group_invisible_hands").unwrap();
+    g.corp.credits = 10;
+    g.corp.clicks = 3;
+    let grant = install(&mut g, "plutus");
+    let mut archived = g.corp.deck.pop().unwrap();
+    archived.id = id("petty_cash").unwrap();
+    archived.faceup = true;
+    let copy = archived.uid;
+    g.corp.hand[0].id = archived.id;
+    let held = g.corp.hand[0].uid;
+    g.discard_card(archived);
+    g.begin_recording();
+    g.trigger(grant, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Select(copy)).unwrap();
+
+    assert_eq!((g.corp.credits, g.corp.clicks), (12, 3));
+    assert!(g.corp.resolving.iter().any(|p| p.uid == copy));
+    let play = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| {
+            matches!(
+                &e.fact,
+                Occurrence::Played { card, from: Location::Discard, .. } if card.uid == copy
+            )
+        })
+        .unwrap()
+        .origin;
+    let hand = g.corp.hand.len();
+    for take in [true, false] {
+        let mut next = restore(&g);
+        next.begin_recording();
+        next.apply(Action::Answer(take)).unwrap();
+        assert_eq!(next.corp.clicks, 4);
+        assert_eq!(next.corp.hand.len(), hand + usize::from(take));
+        assert!(next.corp.hand.iter().any(|p| p.uid == held));
+        assert_eq!(next.corp.removed[0].uid, copy);
+        assert!(next.corp.discard.is_empty());
+        let received = next
+            .activity()
+            .events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e.fact,
+                    Occurrence::Clicks {
+                        side: Corp,
+                        amount: 1,
+                        spent: false
+                    }
+                )
+            })
+            .map(|e| e.origin)
+            .collect::<Vec<_>>();
+        assert_eq!(received, [play]);
+    }
+}
+
+#[test]
+fn a_granted_play_rewards_a_deck_copy_without_removing_it_or_rewarding_hq() {
+    for from_hand in [true, false] {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.corp.clicks = 3;
+        g.corp.credits = 10;
+        let p = if from_hand {
+            &mut g.corp.hand[0]
+        } else {
+            &mut g.corp.deck[0]
+        };
+        p.id = id("petty_cash").unwrap();
+        let copy = p.uid;
+        g.play_operation(copy).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.corp.credits, 12);
+        assert_eq!(g.corp.clicks, if from_hand { 3 } else { 4 });
+        assert_eq!(g.corp.discard[0].uid, copy);
+        assert!(g.corp.removed.is_empty());
+    }
 }
 
 #[test]

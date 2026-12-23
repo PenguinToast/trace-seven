@@ -4,6 +4,8 @@ use crate::shared::prelude::*;
 
 const PASS_GAIN: u8 = 1;
 const KEEP_THROUGH: u8 = 1;
+const MURAL_THREAT: i16 = 4;
+const CUPELLATION_BREACH_COST: i16 = 1;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -36,7 +38,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "malandragem",
         &Definition {
             turn_limits: &[TurnLimit::new("Power counter bypass", Usage::Source)],
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(2),
+            ))],
             bypass: Some(crate::ice::Bypass {
                 decline: Some(crate::ice::JointDecline::Quoted(|q| {
                     use crate::ability::Text;
@@ -71,7 +75,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             breaker: Some(fixed(Class::CodeGate, 1, 1, 1, 2)),
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(1))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(1))),
                 on(Event::FullBreak, Effect::Runner(RunnerEffect::Power(1))),
             ],
             reactions: &[Reaction::when(Event::FullBreak, |facts| {
@@ -135,9 +139,15 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             decline_archives: true,
             modifiers: &[Modifier::HostAccess(1)],
+            reactions: &[Reaction::optional(Event::HqBreach, |g| {
+                g.can_spend_host(CUPELLATION_BREACH_COST)
+            })],
             triggers: &[on(
                 Event::HqBreach,
-                Effect::ExtraAccessForHost { cost: 1, count: 2 },
+                Effect::ExtraAccessForHost {
+                    cost: CUPELLATION_BREACH_COST,
+                    count: 2,
+                },
             )],
             ..Definition::EMPTY
         },
@@ -232,8 +242,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "coalescence",
         &Definition {
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(2)))],
-            reactions: &[Reaction::fixed(Event::Installed)],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(2),
+            ))],
             timing: crate::eligibility::Timing {
                 smart_stop: Some(|w| {
                     w.name != "response" && w.runner.emergency_credits(w.name, w.source, 2)
@@ -368,6 +379,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "living_mural",
         &Definition {
+            reactions: &[Reaction::new(Event::Installed, |g| {
+                (g.threat() < MURAL_THREAT).then_some(OrderHint::NO_TARGETS)
+            })],
             breaker: Some(fixed(Class::Sentry, 1, 1, 1, 2)),
             breaker_target: Some(|target| {
                 (!target.protects_host_server())
@@ -375,7 +389,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             modifiers: &[Modifier::HostIce],
             triggers: &[when(Event::Installed, |ctx| {
-                if ctx.stats.threat >= 4 {
+                if ctx.stats.threat >= MURAL_THREAT {
                     Decision::Apply(|g| g.mark_used())
                 } else {
                     Decision::Done

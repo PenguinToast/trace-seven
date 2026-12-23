@@ -414,7 +414,7 @@ impl<'a> Board<'a> {
         let g = self.g;
         let p = g.player(owner);
         let mut out = json!({
-            "deck":self.visibility().deck_count(owner),"other":[],"credits":p.credits,"clicks":p.clicks,
+            "deck":self.visibility().deck_count(owner),"other":[],"credits":p.credits,"clicks":self.visibility().clicks(owner),
             "goal":g.goal_for(owner),"points":p.points,"handSize":if owner==Side::Runner {
                 i64::from(runner::grip_limit(g))
             } else {
@@ -459,25 +459,21 @@ impl<'a> Board<'a> {
                 )
                 .collect(),
         );
-        out["hand"] = if self.seat == owner {
-            self.pile(&p.hand, Zone::Hand)
+        let zone = if self.seat == owner {
+            Zone::Hand
         } else {
-            let grants = self.visibility();
-            let revealed = grants.hand_visible(owner);
-            Value::Array(
-                p.hand
-                    .iter()
-                    .enumerate()
-                    .map(|(i, p)| {
-                        if revealed(p) {
-                            self.face(p, Zone::Revealed)
-                        } else {
-                            json!({"uid":format!("hidden-{i}")})
-                        }
-                    })
-                    .collect(),
-            )
+            Zone::Revealed
         };
+        out["hand"] = Value::Array(
+            self.visibility()
+                .hand(owner)
+                .enumerate()
+                .map(|(i, p)| match p {
+                    Some(p) => self.face(p, zone),
+                    None => json!({"uid":format!("hidden-{i}")}),
+                })
+                .collect(),
+        );
         out["discard"] = Value::Array(
             self.visibility()
                 .discard(owner)

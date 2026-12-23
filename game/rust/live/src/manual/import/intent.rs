@@ -3,9 +3,9 @@
 //! successor with the private queue and the same offer can supply that answer.
 //! Use the ordinary native command so an intervening play cancels consent.
 //!
-//! Covers the three public approach-server tolls. A pass with no surviving
-//! private queue does not establish an early answer. Other windows (turn
-//! previews, approaching ice and movement) have different consent rules.
+//! A saved question binds its source, window and complete set of priced
+//! answers. A pass alone cannot establish consent. Movement has its own
+//! state and does not identify a card question.
 use super::{Checkpoint, Error, ManualMatch, Result};
 use serde_json::{Value, json};
 use trace7_archive::{
@@ -13,8 +13,9 @@ use trace7_archive::{
     pieces::{Orientation, Pieces},
 };
 use trace7_rules::{
-    Action,
-    cards::ApproachOffer,
+    Action, Effect, Event,
+    cards::{ApproachOffer, CorpEffect, Orders},
+    corp_extra::orders::Choice as OrderChoice,
     definition,
     run::{Choice, Window, advanced_toll, early},
 };
@@ -27,10 +28,14 @@ pub(super) fn queued_pass(
     let Some(intent) = next.root.get("priorityIntent") else {
         return Ok(None);
     };
-    if played["kind"] != "pass"
-        || intent.get("window").and_then(Node::as_str) != Some("approach-server")
-        || intent.get("state").and_then(Node::as_str) != Some("queued")
-    {
+    if played["kind"] != "pass" || intent.get("state").and_then(Node::as_str) != Some("queued") {
+        return Ok(None);
+    }
+    let window = intent
+        .get("window")
+        .and_then(Node::as_str)
+        .ok_or(Error::Invalid)?;
+    if window == "movement" {
         return Ok(None);
     }
     let resolution = &next.runtime.resolution;
@@ -42,7 +47,9 @@ pub(super) fn queued_pass(
     let g = game.trusted_game();
     let responder = g.side.other().name();
     if played["actor"] != g.side.name()
-        || next.active_window() != Some("approach-server")
+        || g.passed
+        || g.window() != Some(window)
+        || next.active_window() != Some(window)
         || next.decision.as_deref() != Some(responder)
         || state.get("side").and_then(Node::as_str) != Some(responder)
         || state.get("passes").and_then(Node::as_i64) != Some(1)
@@ -53,8 +60,18 @@ pub(super) fn queued_pass(
     {
         return Err(Error::Unsupported);
     }
-    let run = next.root.get("run").ok_or(Error::Invalid)?;
-    resolve(game, intent, run, &next.runtime.pieces).map(Some)
+    let pieces = &next.runtime.pieces;
+    match window {
+        "approach-server" => resolve(
+            game,
+            intent,
+            next.root.get("run").ok_or(Error::Invalid)?,
+            pieces,
+        ),
+        "start-window" | "end-window" => turn(game, intent, pieces),
+        _ => Err(Error::Unsupported),
+    }
+    .map(Some)
 }
 
 fn resolve(game: &ManualMatch, intent: &Node, run: &Node, pieces: &Pieces<'_>) -> Result<usize> {
@@ -96,7 +113,7 @@ fn resolve(game: &ManualMatch, intent: &Node, run: &Node, pieces: &Pieces<'_>) -
         } => ("pay-and-trash-to-end-run", None),
         ApproachOffer::Corp { .. } => return Err(Error::Unsupported),
     };
-    let quoted = intent
+    let quoted_amount = intent
         .get("amount")
         .map(|n| n.as_i64().ok_or(Error::Invalid))
         .transpose()?;
@@ -108,42 +125,118 @@ fn resolve(game: &ManualMatch, intent: &Node, run: &Node, pieces: &Pieces<'_>) -
         || saved.server != Some(live.server.as_str())
         || saved.installed != i64::from(source.installed)
         || field("key") != Some(key.as_str())
-        || quoted != amount.map(i64::from)
+        || quoted_amount != amount.map(i64::from)
     {
         return Err(Error::Unsupported);
     }
 
-    // engine/earlyChoice.ts queueEarlyAnswer records the menu of the future
-    // trigger, without other paid abilities. For these scalar costs both
-    // versions of engine/choices.ts queuedChoice reduce to pricedChoice.
+    quoted(
+        game,
+        intent,
+        saved.uid,
+        Some((&live.server, live.position)),
+        |action| {
+            use Action::{Answer, Encounter};
+            use ApproachOffer::{AdvancedIce, Corp, Runner};
+            Ok(match (offer, action) {
+                (Runner { .. }, Encounter(Choice::EndRun)) => ("end", None, None),
+                (Runner { credits, .. }, Encounter(Choice::Pay(n))) if *n == credits => {
+                    ("pay", Some(*n), None)
+                }
+                (Runner { clicks, .. }, Encounter(Choice::Spend(n))) if *n == clicks => {
+                    ("click", None, Some(*n))
+                }
+                (AdvancedIce(_), Encounter(Choice::Pay(n))) if amount == Some(*n) => {
+                    ("yes", None, None)
+                }
+                (AdvancedIce(_), Encounter(Choice::EndRun)) => ("no", None, None),
+                (Corp { .. }, Answer(answer)) => (if *answer { "yes" } else { "no" }, None, None),
+                _ => return Err(Error::Unsupported),
+            })
+        },
+    )
+}
+
+fn turn(game: &ManualMatch, intent: &Node, pieces: &Pieces<'_>) -> Result<usize> {
+    let g = game.trusted_game();
+    let question = g.start_question().ok_or(Error::Unsupported)?;
+    let field = |name| intent.get(name).and_then(Node::as_str);
+    let event = match question.event {
+        Event::TurnStarted => "turnStart",
+        Event::TurnEnded => "turnEnd",
+        _ => return Err(Error::Unsupported),
+    };
+    // The TS shared move-grid question permits any other legal server
+    // or a decline. No printed card or numeric position identifies a move.
+    if !matches!(
+        question.instruction(),
+        Effect::Corp(CorpEffect::Orders(Orders::Move { optional: true }))
+    ) || field("key") != Some("/move-grid")
+        || field("event") != Some(event)
+        || field("window") != g.window()
+        || field("side") != Some(g.side.name())
+        || intent.get("amount").is_some()
+        || g.run.is_some()
+        || g.passed
+    {
+        return Err(Error::Unsupported);
+    }
+    let saved = field("source")
+        .and_then(|s| pieces.piece(s))
+        .ok_or(Error::Invalid)?;
+    let site = g
+        .servers
+        .iter()
+        .find(|s| Some(s.id.as_str()) == saved.server)
+        .ok_or(Error::Invalid)?;
+    let source = site
+        .root
+        .iter()
+        .find(|p| p.uid == question.source)
+        .ok_or(Error::Unsupported)?;
+    if !source.rezzed
+        || saved.uid != g.handle(source)
+        || saved.id != source.id.name()
+        || saved.orientation != Orientation::Rezzed
+        || saved.zone != "installed"
+        || saved.installed != i64::from(source.installed)
+    {
+        return Err(Error::Unsupported);
+    }
+    quoted(game, intent, saved.uid, None, |action| {
+        let mode = match action {
+            Action::CorpChoice(OrderChoice::MoveTo(server)) => server.as_str(),
+            Action::Answer(false) => "decline",
+            _ => return Err(Error::Unsupported),
+        };
+        Ok((mode, None, None))
+    })
+}
+
+// TypeScript signs just the answers to the future question, excluding
+// unrelated paid actions. Both versions of queuedChoice use pricedChoice
+// for these scalar answers. Reject any changed option, even on a decline.
+fn quoted<'a>(
+    game: &'a ManualMatch,
+    intent: &Node,
+    uid: &str,
+    run: Option<(&str, usize)>,
+    terms: impl Fn(&'a Action) -> Result<(&'a str, Option<i16>, Option<u8>)>,
+) -> Result<usize> {
+    let g = game.trusted_game();
+    let field = |name| intent.get(name).and_then(Node::as_str);
     let mut menu = Vec::new();
     let mut selected = None;
     for (index, action) in game.menu(g.side).iter().enumerate() {
         if !g.early_answer(action) {
             continue;
         }
-        use Action::{Answer, Encounter};
-        use ApproachOffer::{AdvancedIce, Corp, Runner};
-        let (mode, price, count) = match (offer, action) {
-            (Runner { .. }, Encounter(Choice::EndRun)) => ("end", None, None),
-            (Runner { credits, .. }, Encounter(Choice::Pay(n))) if *n == credits => {
-                ("pay", Some(*n), None)
-            }
-            (Runner { clicks, .. }, Encounter(Choice::Spend(n))) if *n == clicks => {
-                ("click", None, Some(*n))
-            }
-            (AdvancedIce(_), Encounter(Choice::Pay(n))) if amount == Some(*n) => {
-                ("yes", None, None)
-            }
-            (AdvancedIce(_), Encounter(Choice::EndRun)) => ("no", None, None),
-            (Corp { .. }, Answer(answer)) => (if *answer { "yes" } else { "no" }, None, None),
-            _ => return Err(Error::Unsupported),
-        };
+        let (mode, price, count) = terms(action)?;
         if field("choice") == Some(mode) && selected.replace(index).is_some() {
             return Err(Error::Invalid);
         }
         let id = json!([
-            g.side, "choice", null, saved.uid, "choice", null, null, null, null, null, mode
+            g.side, "choice", null, uid, "choice", null, null, null, null, null, mode
         ]);
         menu.push(json!([id.to_string(), price, count]).to_string());
     }
@@ -152,8 +245,8 @@ fn resolve(game: &ManualMatch, intent: &Node, run: &Node, pieces: &Pieces<'_>) -
         g.side,
         "choice",
         null,
-        live.server,
-        live.position,
+        run.map(|(server, _)| server),
+        run.map(|(_, position)| position),
         null,
         null,
         menu
@@ -196,7 +289,7 @@ mod tests {
         ready("manegarm_skunkworks", credits, &[], json!([]))
     }
 
-    fn ready(upgrade: &str, credits: i16, hq: &[&str], ice: Value) -> ManualMatch {
+    fn position(upgrade: &str, credits: i16, hq: &[&str], ice: Value) -> ManualMatch {
         let mut m = ManualMatch::from_puzzle(&json!({
             "id":"queued-approach","title":"queue","side":"runner","target":{"kind":"points"},"clicks":4,
             "runner":{"identity":"the_catalyst_convention_breaker","deck":["unity"],"credits":credits},
@@ -208,6 +301,84 @@ mod tests {
         m.set_priority([false; 2], false, false);
         m.set_smart(true, [true; 2]);
         m.begin_recording();
+        m
+    }
+
+    #[test]
+    fn a_pass_defers_the_saved_grid_destination_until_priority_closes() {
+        let mut m = position("the_holo_man", 8, &["hedge_fund"; 2], json!([]));
+        m.set_start_smart([true; 2]);
+        let g = &mut m.game;
+        g.phase = trace7_rules::Phase::Start;
+        g.side = Corp;
+        g.active = Corp;
+        g.passed = false;
+        g.manual_windows = [false, true];
+        m.menu = g.actions();
+        let source = g.start_question().unwrap().source;
+        let card = g.piece(source).unwrap();
+        let uid = g.handle(card);
+        let image: Node = serde_json::from_value(json!({"schema":2, "pieces":{
+            (uid.clone()):{"owner":"corp","id":card.id,"zone":"installed","server":"remote1",
+             "rezzed":true,"faceup":false,"installed":card.installed,"marks":{},"counters":{}}
+        }}))
+        .unwrap();
+        let pieces = Pieces::load(&image).unwrap();
+        // TypeScript offerKey for this physical upgrade and three centrals.
+        let saved = json!({"window":"start-window","state":"queued","source":uid,
+             "side":"corp","choice":"decline","event":"turnStart","key":"/move-grid",
+             "quote":"I7ALsKlZg5khsPsUDHPv9wVVbxp4mlRSOUfQU8Tae5k"});
+        let decode = |v| turn(&m, &serde_json::from_value(v).unwrap(), &pieces);
+        for (key, changed) in [
+            ("source", "missing"),
+            ("choice", "remote1"),
+            ("quote", "stale"),
+            ("event", "turnEnd"),
+        ] {
+            let mut stale = saved.clone();
+            stale[key] = changed.into();
+            assert!(decode(stale).is_err(), "{key}");
+        }
+        for (mode, destination) in [("decline", "remote1"), ("rd", "rd")] {
+            let mut value = saved.clone();
+            value["choice"] = mode.into();
+            let mut game = m.clone();
+            game.apply(Corp, game.revision(), decode(value).unwrap())
+                .unwrap();
+            let binding = Binding {
+                key: &[7; 32],
+                id: "turn",
+                seed: "puzzle/queued-approach",
+                formats: ["puzzle"; 2],
+                step: 1,
+            };
+            let (_, frame) = binding.save_step(&game, &(), None).unwrap();
+            let (mut game, ()) = binding.resume_step(&frame).unwrap();
+            assert_eq!(game.trusted_game().side, Runner);
+            assert_eq!(game.trusted_game().queued_start().unwrap().0, source);
+            assert_eq!(
+                game.trusted_game().server("remote1").unwrap().root[0].uid,
+                source
+            );
+            pass(&mut game);
+            assert!(game.trusted_game().queued_start().is_none());
+            assert!(
+                game.trusted_game()
+                    .server(destination)
+                    .unwrap()
+                    .root
+                    .iter()
+                    .any(|p| p.uid == source)
+            );
+            assert_eq!(
+                game.trusted_game().corp.hand.len(),
+                m.trusted_game().corp.hand.len() + 1
+            );
+        }
+    }
+
+    fn ready(upgrade: &str, credits: i16, hq: &[&str], ice: Value) -> ManualMatch {
+        let mut m = position(upgrade, credits, hq, ice);
         for _ in 0..24 {
             if early(m.trusted_game()).is_some() {
                 if m.trusted_game().passed {

@@ -1,6 +1,5 @@
-//! Use the registered copies for all filters and deck ordering. A
-//! selected prefix is visible only through the current question and
-//! the deciding player's memory of their earlier answers.
+//! A selected prefix is visible through the current question and the
+//! deciding player's memory, even in puzzles with no registered lists.
 use super::office::Office;
 use crate::tests::pilot::registered;
 use trace7_rules::{
@@ -141,6 +140,32 @@ fn knowledge_seeker_covers_both_accesses_with_non_agendas() {
     shown.sort();
     assert_eq!(shown, ["hedge_fund", "palisade"]);
 }
+
+#[test]
+fn closed_list_ordering_buries_an_agenda_below_three_identical_covers() {
+    // A puzzle opponent knows the inspected cards. The TypeScript fallback
+    // tied every pick without a public opponent list and chose alphabetically.
+    let mut t = Office::new();
+    t.practice = false;
+    t.live("knowledge_seeker", "hq");
+    let prize = t.top("bellona");
+    super::rez_review::attack(&mut t, "hq");
+    t.ai_both_until(35, |t| t.game.side == Corp && t.game.phase == Phase::Choice);
+    for remaining in (2..=4).rev() {
+        let menu = t.observe();
+        assert_eq!(menu.offers.len(), remaining);
+        assert!(
+            menu.offers
+                .iter()
+                .any(|o| o.id == Some(id("bellona").unwrap()))
+        );
+        let pick = t.step();
+        assert_eq!(pick.pick_purpose, Some("order"));
+        assert_eq!(pick.id, Some(id("hedge_fund").unwrap()));
+    }
+    assert_eq!(t.game.corp.deck[3].uid, prize);
+}
+
 #[test]
 fn keep_both_damage_operations_only_when_they_can_flatline_now() {
     for (tags, bank, lethal) in [(1, 6, false), (2, 4, false), (2, 6, true)] {

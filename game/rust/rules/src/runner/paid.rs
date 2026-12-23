@@ -212,6 +212,7 @@ pub(crate) fn resolve_bound(
     {
         return super::interrupt(g, super::Pending::TradeProgram { source: uid, index });
     }
+    let payment_depth = g.queue.len();
     if let Some(cost) = price(a) {
         pay::ability_pay(g, uid, cost)?;
     }
@@ -247,16 +248,25 @@ pub(crate) fn resolve_bound(
             return g.effects(Runner, uid, a.effects());
         }
         Cost::TrashAndPay(0) if a.shuffles_held() => return super::holding::release(g, uid),
-        Cost::TrashAndPay(_) => {
-            // Capture hosted amounts before the cost clears the source.
-            // The effect still resolves after any cost reactions.
-            let p = g.piece(uid).ok_or(INVALID)?;
-            if let Some(effect) = a.cash_out_effect(g.ability_counters(p)) {
+        Cost::Pay(_) | Cost::TrashAndPay(_) => {
+            // CR 1.16.10b. Finish the whole cost (including self-trash)
+            // before resolving its reactions, then resolve the ability.
+            // Capture hosted amounts before the source leaves play.
+            let trash = matches!(a.cost, Cost::TrashAndPay(_));
+            let start = g.queue.len();
+            if trash
+                && let Some(effect) =
+                    a.cash_out_effect(g.ability_counters(g.piece(uid).ok_or(INVALID)?))
+            {
                 g.effects(Runner, uid, &[effect])?;
             } else {
                 g.effects(Runner, uid, a.effects())?;
             }
-            return g.trash_as_cost(uid);
+            g.queue.defer_effects(payment_depth, g.queue.len() - start);
+            if trash {
+                g.trash_as_cost(uid)?;
+            }
+            return Ok(());
         }
         Cost::Virus(n) => {
             g.effects(Runner, uid, a.effects())?;
@@ -266,7 +276,6 @@ pub(crate) fn resolve_bound(
         Cost::Power(_)
             if a.requirement == Some(trace7_cards::ability::Requirement::RehostTrojan) => {}
         Cost::Power(n) => g.spend_power(uid, n)?,
-        Cost::Pay(_) => {}
         _ => return Err(INVALID),
     }
     g.effects(Runner, uid, a.effects())
@@ -276,6 +285,31 @@ pub(crate) fn resolve_bound(
 mod tests {
     use super::*;
     use crate::test_support::{install, restore, table};
+
+    #[test]
+    fn installed_spend_resolves_before_the_paid_ability_opens_its_next_choice() {
+        let mut g = table();
+        install(&mut g, "enigma");
+        let bank = install(&mut g, "cezve");
+        g.piece_mut(bank).unwrap().credits = 2;
+        let twin = install(&mut g, "the_twinning");
+        g.apply(Action::Run("hq".into())).unwrap();
+        let uid = install(&mut g, "prognostic_q_loop");
+        g.runner.deck[0].id = crate::id("boomerang").unwrap();
+        g.manual_funding[Runner as usize] = true;
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        assert_eq!(g.piece(twin).unwrap().power, 0);
+        for from_bank in [0, 1] {
+            let mut branch = restore(&g);
+            branch.apply(Action::Funding(from_bank)).unwrap();
+            assert!(branch.actions().contains(&Action::Answer(false)));
+            assert_eq!(branch.piece(twin).unwrap().power, from_bank);
+            let mut branch = restore(&branch);
+            branch.apply(Action::Answer(false)).unwrap();
+            assert_eq!(branch.piece(twin).unwrap().power, from_bank);
+            assert_eq!(branch.piece(bank).unwrap().credits, 2 - from_bank);
+        }
+    }
 
     #[test]
     fn paid_targets_are_checked_again_before_consuming_the_source() {

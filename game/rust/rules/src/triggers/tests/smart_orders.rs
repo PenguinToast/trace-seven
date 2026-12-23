@@ -35,6 +35,21 @@ fn remote(g: &mut Game, print: &str) -> Uid {
 }
 
 #[test]
+fn a_fixed_ice_counter_resolves_before_the_grid_move_without_choosing_its_destination() {
+    let mut g = table();
+    let ice = install(&mut g, "envelopment");
+    g.piece_mut(ice).unwrap().power = 4;
+    let grid = install(&mut g, "the_holo_man");
+    super::start(&mut g, Corp);
+    assert_eq!(g.piece(ice).unwrap().power, 4);
+    resume_smart(&mut g, &[ice, grid]);
+    assert_eq!(g.piece(ice).unwrap().power, 3);
+    assert_eq!(g.prompt.unwrap().source, grid);
+    assert!(g.actions().contains(&Action::Answer(false)));
+    assert_eq!(restore(&g).piece(ice).unwrap().power, 3);
+}
+
+#[test]
 fn an_unfunded_filter_allows_the_only_ready_payout_without_looking_at_rd() {
     for (print, income) in [("bladderwort", 1), ("nico_campaign", 3)] {
         for power in [0, 1, 2] {
@@ -255,6 +270,202 @@ fn self_trash_draw_and_income_wait_for_a_draw_observer() {
             (credits + 1, grip + 1)
         );
         assert_eq!(g.runner.clicks, 5);
+    }
+}
+
+#[test]
+fn smart_handles_install_assignments_without_answering_the_target_choice() {
+    for (print, has_targets) in [
+        ("boomerang", false),
+        ("boomerang", true),
+        ("gamedragon_pro", false),
+        ("gamedragon_pro", true),
+    ] {
+        let mut g = table();
+        g.runner.identity.id = id("az_mccaffrey_mechanical_prodigy").unwrap();
+        let az = g.runner.identity.uid;
+        let mut picks = Vec::new();
+        if has_targets {
+            let targets = if print == "boomerang" {
+                ["ice_wall", "enigma"]
+            } else {
+                ["corroder", "unity"]
+            };
+            picks.extend(
+                targets.map(|name| Action::Runner(runner::Choice::Pick(install(&mut g, name)))),
+            );
+        }
+        let incoming = play_install(&mut g, print);
+        resume_smart(&mut g, &[incoming, az]);
+        if has_targets {
+            let options = g.actions();
+            assert!(
+                picks.iter().all(|pick| options.contains(pick)),
+                "{print}: {options:?}"
+            );
+            assert_eq!(
+                options.contains(&Action::Runner(runner::Choice::Pass)),
+                print == "gamedragon_pro"
+            );
+        } else {
+            assert_eq!(g.phase, Phase::Response, "{print}");
+        }
+    }
+}
+
+fn play_install(g: &mut Game, print: &str) -> Uid {
+    let incoming = g.runner.hand[0].uid;
+    g.runner.hand[0].id = id(print).unwrap();
+    let action = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Install { uid, .. } if *uid == incoming))
+        .unwrap();
+    g.apply(action).unwrap();
+    incoming
+}
+
+#[test]
+fn a_first_hardware_draw_orders_with_a_payout_unless_another_card_intervenes() {
+    for observed in [false, true] {
+        let mut g = table();
+        g.runner.identity.id = id("az_mccaffrey_mechanical_prodigy").unwrap();
+        let az = g.runner.identity.uid;
+        let masterwork = install(&mut g, "masterwork_v37");
+        if observed {
+            install(&mut g, "the_class_act");
+        }
+        let grip = g.runner.hand.len();
+        play_install(&mut g, "clone_chip");
+        resume_smart(&mut g, &[az, masterwork]);
+        if observed {
+            assert_eq!(g.runner.hand.len(), grip - 1);
+            g.apply(Action::Runner(runner::Choice::Order(masterwork)))
+                .unwrap();
+            assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
+            g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
+        }
+        assert_eq!(g.runner.hand.len(), grip);
+        assert_eq!(g.phase, Phase::Response);
+    }
+}
+
+#[test]
+fn install_order_stays_manual_when_a_conditional_tag_can_land() {
+    for (print, tags) in [
+        ("borrowed_goods", 0),
+        ("borrowed_goods", 1),
+        ("side_hustle", 0),
+    ] {
+        let mut g = table();
+        g.runner.identity.id = id("az_mccaffrey_mechanical_prodigy").unwrap();
+        let az = g.runner.identity.uid;
+        g.runner.tags = tags;
+        let incoming = play_install(&mut g, print);
+        resume_smart(&mut g, &[incoming, az]);
+        if print == "borrowed_goods" && tags == 0 {
+            assert!(
+                g.actions()
+                    .contains(&Action::Runner(runner::Choice::Order(incoming)))
+            );
+        } else {
+            assert_eq!(g.phase, Phase::Response, "{print}");
+            assert_eq!(g.runner.tags, tags);
+            assert_eq!(
+                g.piece(incoming).unwrap().credits,
+                i16::from(print == "side_hustle")
+            );
+        }
+    }
+}
+
+#[test]
+fn the_heap_tax_increases_before_the_optional_program_draw() {
+    let mut g = table();
+    g.runner.identity.id = id("reboot_sonia_nahar_steadfast_salvager").unwrap();
+    let sonia = g.runner.identity.uid;
+    let draw = install(&mut g, "lilypad");
+    let mut p = g.runner.deck.pop().unwrap();
+    p.id = id("unity").unwrap();
+    let action = Action::Install {
+        uid: p.uid,
+        server: None,
+        cost: p.id.card().cost.unwrap(),
+    };
+    g.runner.discard.push(p);
+    g.apply(action).unwrap();
+    resume_smart(&mut g, &[sonia, draw]);
+    assert_eq!(g.runner.identity.power, 1);
+    assert_eq!(g.prompt.unwrap().source, draw);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.runner.identity.power, 1);
+}
+
+#[test]
+fn independent_install_counters_precede_the_only_optional_draw_after_restore() {
+    for (print, power, virus) in [
+        ("hyperbaric", 1, 0),
+        ("malandragem", 2, 0),
+        ("imp", 0, 2),
+        ("reboot_d4v1d", 3, 0),
+    ] {
+        let mut g = table();
+        let draw = install(&mut g, "lilypad");
+        let program = play_install(&mut g, print);
+        resume_smart(&mut g, &[program, draw]);
+        let prompt = g.prompt.unwrap();
+        assert_eq!(prompt.source, draw, "{print}");
+        assert_eq!(prompt.effect, Effect::OptionalDraw(1));
+        let grip = g.runner.hand.len();
+        for yes in [false, true] {
+            let mut answered = restore(&g);
+            let p = answered.piece(program).unwrap();
+            assert_eq!((p.power, p.virus), (power, virus), "{print}");
+            answered.apply(Action::Answer(yes)).unwrap();
+            assert_eq!(answered.runner.hand.len(), grip + usize::from(yes));
+            let p = answered.piece(program).unwrap();
+            assert_eq!((p.power, p.virus), (power, virus), "{print}");
+        }
+    }
+}
+
+#[test]
+fn a_free_virus_install_keeps_both_manual_orders_and_offers_bling_after_the_counter() {
+    use runner::Choice::{Host, Order};
+    for print in ["fermenter", "botulus"] {
+        let mut g = table();
+        let bling = install(&mut g, "bling");
+        let program = g.runner.hand[0].uid;
+        g.runner.hand[0].id = id(print).unwrap();
+        let host = (print == "botulus").then(|| {
+            install(&mut g, "tithe");
+            install(&mut g, "palisade")
+        });
+        runner::install_free(&mut g, program).unwrap();
+        if let Some(ice) = host {
+            g.apply(Action::Runner(Host(ice))).unwrap();
+        }
+        let mut smart = g.clone();
+        resume_smart(&mut smart, &[program, bling]);
+        assert_eq!(smart.prompt.unwrap().source, bling);
+        assert_eq!(smart.piece(program).unwrap().virus, 1);
+        assert_eq!(smart.piece(program).unwrap().host, host);
+        for yes in [false, true] {
+            let mut answered = restore(&smart);
+            answered.apply(Action::Answer(yes)).unwrap();
+            assert_eq!(answered.piece(program).unwrap().virus, 1);
+            assert_eq!(answered.hosted.len(), usize::from(yes));
+        }
+
+        // In Manual the Runner may deliberately resolve the optional
+        // instruction first. Its saved continuation still adds the counter.
+        g.resolve_forced().unwrap();
+        g.apply(Action::Runner(Order(bling))).unwrap();
+        assert_eq!(g.prompt.unwrap().source, bling);
+        assert_eq!(g.piece(program).unwrap().virus, 0);
+        let mut g = restore(&g);
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.piece(program).unwrap().virus, 1);
     }
 }
 

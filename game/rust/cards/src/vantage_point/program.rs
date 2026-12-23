@@ -67,7 +67,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "lampades",
         &Definition {
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(3)))],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(3),
+            ))],
             modifiers: &[Modifier::StealthTrashForPower],
             ..Definition::EMPTY
         },

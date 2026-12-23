@@ -88,23 +88,44 @@ fn implants_and_marrow_distinguish_meat_damage_from_core_loss_on_install() {
 // runnerCardOutcomes:47
 #[test]
 fn az_and_masterwork_reward_only_the_first_hardware_install() {
-    let mut b = position();
-    set_identity(&mut b, "az_mccaffrey_mechanical_prodigy");
-    for print in ["masterwork_v37", "docklands_pass"] {
+    let mut opening = position();
+    let az = set_identity(&mut opening, "az_mccaffrey_mechanical_prodigy");
+    let console = hand(&mut opening, "masterwork_v37");
+    for first in [None, Some(az), Some(console)] {
+        let mut b = opening.reopen();
+        b.game.manual_windows[Runner as usize] = first.is_some();
         let before = b.game.runner.credits;
-        let card = play(&mut b, print);
-        let stamp = [Card(b.game.runner.identity.uid)];
-        let order = if print == "masterwork_v37" {
-            &stamp[..]
-        } else {
-            &[]
-        };
-        b.finish_script(print, order, &[Answer(true)]);
-        let expected =
-            before - id(print).unwrap().card().cost.unwrap() + i16::from(print == "masterwork_v37");
-        assert!(installed(&b, card));
+        choose(&mut b, console);
+        // Smart can settle the fixed stamp and the unobserved draw together.
+        // Manual leaves both orders available, including after restoring.
+        if let Some(source) = first {
+            choose_action(&mut b, Action::Runner(runner::Choice::Order(source)));
+        }
+        assert_eq!(b.game.phase, Phase::Action);
+        assert!(installed(&b, console));
         assert_eq!(b.game.runner.identity.used, Some(b.game.serial));
-        assert_eq!(b.game.runner.credits, expected);
+        assert_eq!(
+            b.game.runner.credits,
+            before - piece(&b, console).id.card().cost.unwrap() + 1
+        );
+        let draw = b
+            .game
+            .activity()
+            .events
+            .iter()
+            .find(|e| matches!(e.fact, crate::Occurrence::Draw { side: Runner, .. }))
+            .unwrap();
+        assert_eq!(draw.origin.cause.source().unwrap().uid, console);
+        assert_eq!(b.game.runner.hand.len(), 1);
+
+        let before = b.game.runner.credits;
+        let pass = play(&mut b, "docklands_pass");
+        assert_eq!(b.game.phase, Phase::Action);
+        assert!(installed(&b, pass));
+        assert_eq!(
+            b.game.runner.credits,
+            before - piece(&b, pass).id.card().cost.unwrap()
+        );
         assert_eq!(b.game.runner.hand.len(), 1);
     }
 }

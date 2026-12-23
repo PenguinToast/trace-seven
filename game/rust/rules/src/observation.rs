@@ -379,8 +379,18 @@ pub struct RefundWindow {
     pub install: u8,
 }
 
+/// Corp-only terms for protecting Archives at a future paid window.
+/// The forecast must still account for R&D depletion and shared funds.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct ArchiveRecovery {
+    pub slots: u8,
+    pub rez: i16,
+    pub draws: usize,
+}
+
 #[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Card {
+    pub archive_recovery: Option<ArchiveRecovery>,
     pub refund: Option<RefundWindow>,
     pub used: Vec<bool>,
     pub rez_cost: Option<i64>,
@@ -526,10 +536,28 @@ pub struct Recovery {
     pub hosts: Vec<String>,
 }
 
+/// The acting Corp can still identify the specific copies reserved for
+/// the current batch. The R&D remainder never identifies a deck card.
+#[derive(Debug, PartialEq)]
+pub enum Sabotage {
+    PickHq(crate::resource::Losses),
+    FinishFromRd {
+        terms: crate::resource::Losses,
+        picked: Vec<String>,
+    },
+}
+
 /// Additional rules terms belonging only to this legal choice. Row numbers
 /// always index the visible encounter. No engine handles cross this boundary.
 #[derive(Debug, PartialEq)]
 pub enum Interaction {
+    /// Finish the current batch, keeping all existing picks. Zero means
+    /// submitting no cards. No card identity or future outcome is exposed.
+    CommitSelection {
+        selected: usize,
+    },
+    /// One further HQ selection or commitment of the remaining R&D losses.
+    Sabotage(Sabotage),
     /// Two immediate consequences offered to this seat. Keep the selected
     /// branch explicit so a mode name or its position cannot change the choice.
     Alternatives {
@@ -590,6 +618,12 @@ pub enum Interaction {
     },
     GainCredits(i16),
     Draw(u8),
+    /// Both answers quote the amount at stake. Accepting it is a
+    /// separate choice, including outside a turn-start prompt.
+    OptionalDraw(u8),
+    /// The actual selection instruction, including when another ice
+    /// copied it. The public purpose alone does not distinguish costs.
+    IcePick(trace7_cards::ice::Pick),
     /// Net counters placed on accepting a free optional reward.
     AddCounters(i16),
     /// Advancement is the effect even when the card's target menu
@@ -626,6 +660,41 @@ pub struct Steal {
     pub suppressed: bool,
 }
 
+/// Direct consequences and available follow-up choices of rezzing ice.
+/// Subject handles and pending effect payloads stay inside the engine.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum IceRez {
+    Tag(u16),
+    Damage(u16),
+    Gain(i16),
+    LoseClicks(u8),
+    Purge,
+    MayTrashRunnerCard,
+    MayTrashFromHq,
+}
+
+/// Terms of one offered rez, visible only to the acting Corp. No zone
+/// pointer, callback, or unfiltered copy crosses the observation boundary.
+#[derive(Debug, Default, PartialEq)]
+pub struct Rez {
+    /// Credits already available on other cards for this purchase.
+    pub funding: i16,
+    /// Eligible reaction in the imminent window if this card is active.
+    pub reaction: Option<trace7_cards::Event>,
+    /// Eligible effects on the ice itself, before any encounter or bypass.
+    pub ice: Vec<IceRez>,
+    /// A first click and a basic credit action are distinct triggers.
+    pub first_click_income: i16,
+    /// An installed access can happen at a redirected destination.
+    pub at_risk: bool,
+    pub can_steal: bool,
+    /// Printed damage that requires a rez, affordable after paying for it.
+    pub access_damage: Option<trace7_cards::combat::RezzedDamage>,
+    /// Total credit outlay for rezzing this support and the approached
+    /// ice, if strictly cheaper than paying for the ice by itself.
+    pub with_ice: Option<i64>,
+}
+
 /// A policy receives stable choice terms, independent of translated labels,
 /// display grouping, signed keys, playbacks, or guessed action positions.
 #[derive(Default, Debug, PartialEq)]
@@ -658,6 +727,7 @@ pub struct Offer {
     pub return_grip: u8,
     /// Minimum paid from the Runner's pool after eligible temporary credits.
     pub trash_pool_cost: Option<i64>,
+    pub rez: Rez,
     pub trash_from_hq: usize,
     pub steal: Option<Steal>,
     pub toll: Option<Toll>,
@@ -672,6 +742,7 @@ pub struct Offer {
     /// A grant sourced from another card has no ID on this print.
     pub ability_id: Option<usize>,
     pub ability_mode: Option<&'static str>,
+    pub dynamic_ability: Option<crate::terms::DynamicAbility>,
     pub ability_order: Option<u8>,
     pub auto_break: bool,
     pub break_quote: Option<Box<ObservedBreak>>,
@@ -689,6 +760,12 @@ pub struct Offer {
 pub type ObservedBreak = crate::terms::BreakQuote<(), String, String>;
 
 impl Offer {
+    /// Minimum ordinary pool spend, before any optional additional cost
+    /// (such as forfeiting a scored agenda for a different price).
+    pub fn rez_pool_cost(&self) -> i64 {
+        (self.credit_cost - i64::from(self.rez.funding)).max(0)
+    }
+
     pub fn advances_target(&self) -> bool {
         matches!(self.interaction, Some(Interaction::PlaceAdvancement(_)))
             || self.pick_purpose == Some("advance")
@@ -712,6 +789,17 @@ impl Offer {
         self.break_quote
             .as_deref()
             .filter(|q| q.pump.is_none() && q.max > 0)
+    }
+
+    /// Portable instructions use a printed mode first, then the role of
+    /// this activation. An ability with a follow-up break is still a pump.
+    pub fn playback_ability_mode(&self) -> Option<&'static str> {
+        use crate::terms::DynamicAbility;
+        self.ability_mode.or_else(|| match self.dynamic_ability {
+            Some(DynamicAbility::Pump) => Some("pump"),
+            Some(DynamicAbility::Break) => Some("break"),
+            None => self.direct_break().map(|_| "break"),
+        })
     }
 }
 

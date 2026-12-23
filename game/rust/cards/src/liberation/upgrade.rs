@@ -175,6 +175,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "the_holo_man",
         &Definition {
+            reactions: &[Reaction::move_root(Event::TurnStarted)],
             turn_limits: &[TurnLimit::new("Place advancement counters", Usage::Source)],
             triggers: &[crate::Trigger::question(
                 Event::TurnStarted,

@@ -82,7 +82,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "weyland_consortium_built_to_last",
         &Definition {
-            triggers: &[on(Event::AdvancedFromZero, Effect::Gain(2))],
+            triggers: &[crate::Trigger::ordered(
+                &Reaction::fixed(Event::AdvancedFromZero),
+                Effect::Gain(2),
+            )],
             ..Definition::EMPTY
         },
     ),

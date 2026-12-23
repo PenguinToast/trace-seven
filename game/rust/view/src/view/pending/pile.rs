@@ -278,13 +278,8 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
             ),
         ),
         ReserveInstall { host, keep } => {
-            let count = g
-                .runner_state
-                .reserved
-                .iter()
-                .filter(|(s, _)| *s == host)
-                .count();
-            let hint = msg(if count > usize::from(keep) {
+            let (_, removed) = g.reserved_recycle_counts(host, keep);
+            let hint = msg(if removed > 0 {
                 "Next, shuffle 3 back into your stack. Remove any cards left over from the game."
             } else {
                 "Any cards left over go back into your stack."
@@ -293,26 +288,20 @@ pub(super) fn prompt(g: &Game, v: &mut DecisionView, source: Uid, rule: RunnerPi
             return msg("Install one for 2₡ less?");
         }
         ReserveRecycle { host, keep } => {
-            let count = g
-                .runner_state
-                .reserved
-                .iter()
-                .filter(|(s, _)| *s == host)
-                .count();
-            let limit = count.min(usize::from(keep));
+            let (limit, removed) = g.reserved_recycle_counts(host, keep);
             pick_group(g, v, "Shuffle").remainder = Some(msg("Remove from game"));
-            if count > limit {
-                let hint = if count == limit + 1 {
+            if removed > 0 {
+                let hint = if removed == 1 {
                     msg("The other card is removed from the game.")
                 } else {
                     number(
                         "The other {0} cards are removed from the game.",
-                        (count - limit) as i32,
+                        removed as i32,
                     )
                 };
                 v.selection.hint = Some(hint);
             }
-            return number("Shuffle {0} back into your stack", limit as i32);
+            return recycle_aside(limit);
         }
         ChallengeIce { site, .. } => {
             let hint = msg(

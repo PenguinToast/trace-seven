@@ -79,7 +79,10 @@ impl Seat<'_> {
         let take = |accept| if accept { 121 } else { 0 };
         if let Some(interaction) = &a.interaction {
             return Some(match interaction {
-                Interaction::Alternatives { .. }
+                Interaction::Sabotage(_)
+                | Interaction::IcePick(_)
+                | Interaction::CommitSelection { .. }
+                | Interaction::Alternatives { .. }
                 | Interaction::Search { .. }
                 | Interaction::SwapOnAccess { .. }
                 | Interaction::InstallSites(_)
@@ -125,6 +128,9 @@ impl Seat<'_> {
                 Interaction::GainCredits(n) => take(*n > 0),
                 Interaction::AddCounters(n) => take(*n > 0),
                 Interaction::Draw(n) => take(*n > 0 && self.view.runner.deck > 0),
+                Interaction::OptionalDraw(n) => {
+                    take(a.answer? == (*n > 0 && self.view.runner.deck > 0))
+                }
                 Interaction::TrashForAccess { extra } => {
                     let n = a.amount?;
                     let grip = self.hand.len() as i64;

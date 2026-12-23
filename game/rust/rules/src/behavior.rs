@@ -192,6 +192,13 @@ impl Game {
             _ => false,
         };
         if preview {
+            if let Some(choice) = self
+                .piece(uid)
+                .and_then(|p| definition(self.ability_print(p)))
+                .and_then(|card| card.preview_choice(event))
+            {
+                return Ok(Decision::Choose(choice));
+            }
             return self
                 .card_instruction(
                     uid,
@@ -709,6 +716,9 @@ impl Actions for Resolution<'_> {
             return Err("Empty grip");
         }
         let index = self.game.random(count);
+        #[cfg(feature = "replay-audit")]
+        let index =
+            crate::replay_audit::chance::grip_trash(&self.game.runner.hand).unwrap_or(index);
         self.game.trash_by(by, self.game.runner.hand[index].uid)
     }
 
@@ -1124,7 +1134,7 @@ impl Actions for Resolution<'_> {
 
     fn credit_transfer(&mut self, terms: trace7_cards::economy::Transfer) -> Result<()> {
         self.game
-            .credit_transfer(self.source, Some(self.event), terms)
+            .credit_transfer(self.owner, self.source, Some(self.event), terms)
     }
 
     fn claim_first_advance(&mut self) -> bool {

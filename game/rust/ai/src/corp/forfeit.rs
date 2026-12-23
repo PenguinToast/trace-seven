@@ -171,7 +171,7 @@ impl Seat<'_> {
                 if let Some(p) = reclaimable {
                     return self.offer("select", p);
                 }
-                return v.offers.iter().position(|a| a.answer == Some(false));
+                return v.offers.iter().position(crate::choices::closes_selection);
             }
             return None;
         }

@@ -121,6 +121,26 @@ fn fraud_counts_tag_events_even_after_removal_and_waits_for_the_corp_reward() {
 }
 
 #[test]
+fn fraud_waits_for_the_last_tags_reward_when_the_agenda_was_already_scored() {
+    let mut g = story("fraud");
+    g.corp.identity.id = id("nbn_reality_plus").unwrap();
+    scored(&mut g, "offworld_office", "remote1");
+    g.tag(3).unwrap();
+    g.settle().unwrap();
+    assert_eq!(progress(&g), Progress::Fraud(3, 1));
+    assert_eq!(g.winner, None);
+
+    let mut gain = restore(&g);
+    gain.apply(Answer(true)).unwrap();
+    assert_eq!(gain.corp.credits, g.corp.credits + 2);
+    assert_eq!(gain.winner, Some(Corp));
+    let mut draw = restore(&g);
+    draw.apply(Answer(false)).unwrap();
+    assert_eq!(draw.corp.hand.len(), g.corp.hand.len() + 2);
+    assert_eq!(draw.winner, Some(Corp));
+}
+
+#[test]
 fn ballots_counts_distinct_servers_while_line_requires_ice_on_the_scored_server() {
     let mut ballots = story("ballots");
     defend(&mut ballots, "remote1");

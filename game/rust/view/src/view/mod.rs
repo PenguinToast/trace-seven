@@ -70,6 +70,17 @@ fn run_boost_prompt(boost: trace7_cards::selection::RunBoost) -> Message {
     }
 }
 
+fn swap_scored(selected: Option<PrintId>) -> Message {
+    match selected {
+        None => msg("Choose an agenda"),
+        Some(id) => nested("Swap with {0}", printed(id)),
+    }
+}
+
+fn recycle_aside(count: u8) -> Message {
+    number("Shuffle {0} back into your stack", count)
+}
+
 pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
     use crate::ForcedPrompt;
     let message = match prompt {
@@ -97,16 +108,28 @@ pub fn forced_choice(prompt: crate::ForcedPrompt, id: PrintId) -> Value {
         ForcedPrompt::TrashIce => msg("Trash ice"),
         ForcedPrompt::RunnerInstall => msg("Choose a card to install"),
         ForcedPrompt::RunBoost(boost) => run_boost_prompt(boost),
+        ForcedPrompt::ProgramSearch(source) => definition(source)
+            .and_then(|d| d.program_host?.search)
+            .map_or_else(|| msg("Choose a card"), |terms| msg(terms.prompt)),
         ForcedPrompt::BoardTarget(source) => definition(source)
             .and_then(|d| d.board_target)
             .map_or_else(|| msg("Choose a card"), |spec| msg(spec.prompt)),
         ForcedPrompt::OrderHand => msg("Apply order"),
         ForcedPrompt::ShuffleIntoStack => msg("Shuffle into stack"),
+        ForcedPrompt::RecycleAside(n) => recycle_aside(n),
         ForcedPrompt::RecycleArchives(n) => number("Shuffle {0} from Archives into R&D", n),
         ForcedPrompt::TrashInstalled(n) => number("Trash {0} installed cards", n),
         ForcedPrompt::OrderRd(position) => rd_position(usize::from(position)),
         ForcedPrompt::ReturnToStack => msg("Return a card to the top of your stack"),
         ForcedPrompt::ChooseIce => msg("Choose ice"),
+        ForcedPrompt::SwapScored(selected) => swap_scored(selected),
+        ForcedPrompt::Storage(source, step) => definition(source)
+            .and_then(|d| d.storage.as_ref())
+            .and_then(|s| s.choice(step))
+            .map_or_else(
+                || msg("Choose a card"),
+                |choice| Message::from_text(choice.prompt, Some(source)),
+            ),
         ForcedPrompt::OtherRoot => msg("Access a card in the root of another server"),
         ForcedPrompt::IcePick(pick) => msg(pick.prompt()),
         ForcedPrompt::Attach(host) => msg(host.prompt()),

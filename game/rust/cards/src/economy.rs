@@ -345,6 +345,39 @@ impl Payout {
 }
 
 impl Definition {
+    /// A later run may require repayment. This describes the immediate
+    /// gain when the Runner spends the first click, including a paid toll.
+    pub fn first_runner_click_income(&self) -> Option<i16> {
+        self.modifiers.iter().find_map(|m| match m {
+            crate::Modifier::FirstClickIncome(amount) => Some(*amount),
+            _ => None,
+        })
+    }
+
+    /// Immediate Archives recovery. An activation removes this source
+    /// and consumes no clicks, so the copy can protect one breach.
+    pub fn archive_recovery(&self) -> Option<(&Ability, u8)> {
+        self.abilities
+            .iter()
+            .find_map(|a| match (a.cost, a.effects()) {
+                (crate::Cost::RemoveSelf, [Effect::Corp(CorpEffect::Recycle(n))]) => Some((a, *n)),
+                _ => None,
+            })
+    }
+
+    /// Guaranteed credits placed on this copy when it rezzes. An optional
+    /// deposit, an external observer or a later refill isn't available yet.
+    pub fn credits_loaded_on_rez(&self) -> i64 {
+        self.triggers
+            .iter()
+            .filter(|t| t.on == Event::Rezzed)
+            .filter_map(|t| match t.effect(None)? {
+                Effect::Load(n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .sum()
+    }
+
     pub fn income_abilities(&self) -> impl Iterator<Item = (&Ability, Payout)> {
         self.abilities.iter().filter_map(|a| Some((a, a.payout?)))
     }
@@ -353,4 +386,14 @@ impl Definition {
         self.income_abilities()
             .any(|(_, payout)| matches!(payout, Payout::FromCounters(_)))
     }
+}
+
+/// Mandatory draws before the newly active source becomes available.
+pub fn rez_draws(id: PrintId) -> usize {
+    crate::effects(id, Event::Rezzed)
+        .filter_map(|e| match e {
+            Effect::Draw(n) => Some(usize::from(n)),
+            _ => None,
+        })
+        .sum()
 }

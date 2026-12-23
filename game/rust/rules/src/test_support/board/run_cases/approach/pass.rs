@@ -137,6 +137,59 @@ fn fermenter(g: &mut Game) -> Uid {
     uid
 }
 
+#[test]
+fn a_paid_action_rechecks_the_same_declined_purge_as_a_click() {
+    let mut g = installed("open", 5);
+    fermenter(&mut g);
+    lead(&mut g);
+    put(&mut g, "offworld_office", "new");
+    let uid = put(&mut g, "coalescence", "");
+    g.piece_mut(uid).unwrap().power = 2;
+    open(&mut g, false);
+    assert_eq!((g.side, g.phase), (Corp, Phase::Start));
+    pass(&mut g, false);
+    assert_eq!((g.side, g.phase), (Runner, Phase::Response));
+    pass(&mut g, false);
+    assert_eq!((g.side, g.phase), (Corp, Phase::Response));
+    pass(&mut g, false);
+    g.apply(Action::Credit).unwrap();
+    advance(&mut g, false);
+    assert!(g.combined());
+
+    let gain = Action::Ability { uid, index: 0 };
+    let credits = g.runner.credits;
+    for (split, new_deadline) in [(false, false), (true, false), (false, true)] {
+        let mut next = restore(&g);
+        if split {
+            next.reopen_response(Corp).unwrap();
+        }
+        if new_deadline {
+            // The original response covered a purge, not a new opportunity
+            // to take away the last two clicks.
+            next.runner.clicks = 2;
+        }
+        next.apply(gain.clone()).unwrap();
+        let mut next = restore(&next);
+        advance(&mut next, false);
+        assert_eq!(next.runner.credits, credits + 2);
+        assert_eq!(next.piece(uid).unwrap().power, 1);
+        if split || new_deadline {
+            // Priority stays with the active player after a paid play. The
+            // Runner can activate again before passing it back to the Corp.
+            assert_eq!((next.side, next.phase), (Runner, Phase::Response));
+            assert!(next.actions().contains(&gain));
+            pass(&mut next, false);
+            assert_eq!((next.side, next.phase), (Corp, Phase::Response));
+        } else {
+            assert!(next.combined());
+            assert!(next.actions().contains(&gain));
+            next.apply(gain.clone()).unwrap();
+            assert_eq!(next.runner.credits, credits + 4);
+            assert_eq!(next.piece(uid).unwrap().power, 0);
+        }
+    }
+}
+
 // responsePass:282
 #[test]
 fn purge_bluffs_depend_on_the_announced_pool_and_public_funding_paths() {

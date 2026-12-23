@@ -174,7 +174,10 @@ fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<(
     let piece = incoming.piece(g).ok_or(INVALID)?;
     let Some((source, amount)) = available(g, piece) else {
         if matches!(destination, Destination::Install) {
-            return install_offer(g, incoming, false);
+            // A detached copy may have completed a search before funding.
+            // Preserve an already authorized allocation on resumed actions.
+            let deferred = matches!(incoming, Incoming::Detached(_)) && g.funding.is_none();
+            return install_offer(g, incoming, deferred);
         }
         return complete(g, incoming, destination, 0);
     };
@@ -361,7 +364,7 @@ fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: 
             let Destination::Event { from, .. } = destination else {
                 return Err(INVALID);
             };
-            g.play_with_discount(piece, None, false, from, quote)?;
+            g.play_with_terms(piece, None, false, from, quote, None)?;
             // The event is now in the resolving zone. Its payment
             // reactions (including any further choices) must finish
             // before quoting a run toll or executing its printed text.

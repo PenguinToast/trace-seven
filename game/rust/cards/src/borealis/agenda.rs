@@ -23,6 +23,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "regenesis",
         &Definition {
+            // Timing can depend on the backs in Archives, never their types.
+            reactions: &[Reaction::optional(Event::Scored, |g| {
+                !g.added_to_archives() && g.facedown_archive()
+            })],
             triggers: &[on(
                 Event::Scored,
                 order(Orders::AddAgenda(
@@ -35,6 +39,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hybrid_release",
         &Definition {
+            reactions: &[Reaction::optional(Event::Scored, |g| g.facedown_archive())],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
                 prompt: "Install from Archives",
                 filter: crate::orders::Filter::Facedown,
@@ -96,8 +101,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Draw a card?")),
-                    yes: Branch::new(Label::Purpose("draw"), |g| g.queue(&[Effect::Draw(1)])),
-                    no: Branch::new(Label::Purpose("draw"), |_| Ok(())),
+                    yes: Branch::steps(Label::Purpose("draw"), &[Effect::Draw(1)]),
+                    no: Branch::steps(Label::Purpose("draw"), &[]),
                 })
             })],
             ..Definition::EMPTY
@@ -123,6 +128,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "elivagar_bifurcation",
         &Definition {
+            reactions: &[Reaction::optional(Event::Scored, |g| g.has_rezzed_card())],
             triggers: &[on(Event::Scored, Effect::Corp(CorpEffect::OptionalDerez))],
             ..Definition::EMPTY
         },

@@ -398,6 +398,101 @@ fn a_reserved_program_waits_for_funding_before_activating() {
 }
 
 #[test]
+fn gachapon_smart_keeps_the_install_optional_and_only_returns_the_last_card() {
+    use super::super::ice_rows::restore;
+    use crate::ForcedPrompt;
+
+    for install in [false, true] {
+        let mut manual = table();
+        let source = rig(&mut manual, "gachapon");
+        manual.runner.deck.truncate(if install { 2 } else { 1 });
+        manual.runner.deck[0].id = id("leech").unwrap();
+        let program = manual.runner.deck[0].uid;
+        let last = manual.runner.deck.last().unwrap().uid;
+        let mut smart = manual.clone();
+        smart.manual_windows[Runner as usize] = false;
+        for g in [&mut manual, &mut smart] {
+            activate(g, source);
+            let menu = g.legal_actions();
+            assert_eq!(menu.len(), 2);
+            assert!(menu.contains(&Action::Select(program)));
+            assert!(menu.contains(&Answer(false)));
+            assert!(!has(&g.rig, program));
+            g.begin_recording();
+            g.apply(if install {
+                Action::Select(program)
+            } else {
+                Answer(false)
+            })
+            .unwrap();
+        }
+        assert_eq!(manual.legal_actions(), [Action::Select(last)]);
+        let mut manual = restore(&manual);
+        manual.apply(Action::Select(last)).unwrap();
+        assert_eq!(smart.legal_actions(), manual.legal_actions());
+        assert_eq!(smart.random_index, manual.random_index);
+        assert_eq!(smart.runner.credits, manual.runner.credits);
+        assert_eq!(has(&smart.rig, program), install);
+        assert_eq!(smart.runner.deck.len(), 1);
+        assert_eq!(smart.runner.deck[0].uid, last);
+        assert!(smart.runner.resolving.is_empty());
+        assert!(smart.runner.removed.is_empty());
+        let facts = &smart.activity().events;
+        let picked = facts
+            .iter()
+            .position(|e| {
+                e.fact
+                    == Occurrence::ForcedChoice {
+                        side: Runner,
+                        id: smart.runner.deck[0].id,
+                        prompt: ForcedPrompt::RecycleAside(1),
+                    }
+            })
+            .unwrap();
+        assert!(
+            facts[picked + 1..]
+                .iter()
+                .any(|e| matches!(e.fact, Occurrence::Shuffled { side: Runner, .. }))
+        );
+    }
+}
+
+#[test]
+fn gachapon_keeps_multiple_return_choices_even_with_duplicate_prints() {
+    use super::super::ice_rows::restore;
+    let mut g = table();
+    let source = rig(&mut g, "gachapon");
+    g.manual_windows[Runner as usize] = false;
+    g.runner.deck.truncate(3);
+    let first = g.runner.deck[2].uid;
+    let second = g.runner.deck[0].uid;
+    let last = g.runner.deck[1].uid;
+    activate(&mut g, source);
+    assert_eq!(g.legal_actions().len(), 3);
+    g.apply(Action::Select(first)).unwrap();
+    assert_eq!(g.legal_actions().len(), 2);
+    let mut manual = restore(&g);
+    manual.manual_windows[Runner as usize] = true;
+    g.begin_recording();
+    for branch in [&mut manual, &mut g] {
+        branch.apply(Action::Select(second)).unwrap();
+    }
+    assert_eq!(manual.legal_actions(), [Action::Select(last)]);
+    manual.apply(Action::Select(last)).unwrap();
+    let order = |g: &Game| g.runner.deck.iter().map(|p| p.uid).collect::<Vec<_>>();
+    assert_eq!(order(&g), order(&manual));
+    assert_eq!(g.random_index, manual.random_index);
+    assert_eq!(g.legal_actions(), manual.legal_actions());
+    assert!(g.activity().events.iter().any(|e| matches!(
+        e.fact,
+        Occurrence::ForcedChoice {
+            prompt: crate::ForcedPrompt::RecycleAside(3),
+            ..
+        }
+    )));
+}
+
+#[test]
 fn gachapon_leaves_a_faceup_reservation_outside_the_stack_through_install() {
     for size in [2, 6] {
         let mut g = table();

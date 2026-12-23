@@ -49,10 +49,8 @@ pub(crate) const fn may_draw(event: Event) -> crate::Trigger {
         Decision::Choose(Choice {
             side: Side::Corp,
             prompt: Prompt::Message(Text::Key("Draw a card?")),
-            yes: Branch::new(Label::PublicPurpose("draw"), |g| {
-                g.queue(&[Effect::Draw(COUNT)])
-            }),
-            no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
+            yes: Branch::steps(Label::PublicPurpose("draw"), &[Effect::Draw(COUNT)]),
+            no: Branch::steps(Label::PublicPurpose("draw"), &[]),
         })
     }
     match event {

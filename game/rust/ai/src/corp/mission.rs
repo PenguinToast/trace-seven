@@ -20,33 +20,42 @@ fn protected(m: &MissionView, site: &Server) -> bool {
 }
 
 impl Seat<'_> {
+    /// A public objective can give an otherwise empty server a value.
+    /// The normal live rez policy still checks reachability and spending.
+    pub(super) fn defense_objective(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        action: &Offer,
+    ) -> Option<i64> {
+        if self
+            .view
+            .heist
+            .as_ref()
+            .is_some_and(|raid| raid.targets.contains(&site.id))
+        {
+            return Some(250);
+        }
+        let mission = self.view.mission.as_ref()?;
+        if protected(mission, site) {
+            return Some(250);
+        }
+        (matches!(mission.progress, Progress::Fraud(0..=2, _))
+            && (ice.encounter_tag().is_some()
+                || ice.forecast_rows(None).iter().any(|r| r.effect.tag)
+                || action
+                    .rez
+                    .ice
+                    .iter()
+                    .any(|effect| matches!(effect, trace7_rules::observation::IceRez::Tag(1..)))))
+        .then_some(200)
+    }
+
     pub(crate) fn mission_defense(&self, a: &Offer) -> Option<i64> {
         let m = self.view.mission.as_ref()?;
         let id = a.id.map(|p| p.name());
         let ice = printed(a).is_some_and(|c| c.kind == Kind::Ice);
         let attacked = self.view.run.as_ref().map(|r| self.server(&r.server));
-        if let Some(site) = attacked
-            && a.kind == "rez"
-            && ice
-            && protected(m, site)
-        {
-            let i = site
-                .ice
-                .iter()
-                .position(|p| Some(&p.uid) == a.card.as_ref())?;
-            let layer = defense::Layer::Inside(i);
-            let front = &site.ice[i];
-            let keep = self.price_defense(site, self.credits, layer, None);
-            let after = self.price_defense(site, self.credits - defense::fee(front), layer, None);
-            let threat = self.install_threat(front, site);
-            return Some(
-                if threat + after.tax < keep.tax || (keep.stop && !after.stop && threat < 7.) {
-                    0
-                } else {
-                    250
-                },
-            );
-        }
         let roots = || self.view.servers.iter().flat_map(|s| &s.root);
         let hold = matches!(m.progress, Progress::Vault(..) | Progress::Clinic(..));
         if matches!(m.progress, Progress::Seal(..)) {
@@ -71,7 +80,6 @@ impl Seat<'_> {
             match (a.kind, id) {
                 ("play", Some("public_trail")) => return Some(150),
                 ("play", Some("oppo_research")) => return Some(210),
-                ("rez", Some("ping" | "funhouse" | "virtual_service_agent")) => return Some(200),
                 _ => (),
             }
         }
@@ -93,7 +101,7 @@ impl Seat<'_> {
                 }
                 "rez"
                     if attacked.is_some_and(|s| s.id != site.id)
-                        && self.credits - cost(a) < need =>
+                        && self.credits - a.rez_pool_cost() < need =>
                 {
                     return Some(0);
                 }

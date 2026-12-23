@@ -1,7 +1,78 @@
 use super::*;
 use crate::manual::tests::starter;
 use serde_json::{Value, json};
-use trace7_rules::id;
+use trace7_rules::{Phase, id};
+
+#[test]
+fn a_discounted_rez_proves_that_an_install_kept_every_layer() {
+    use trace7_rules::{
+        Effect, Server,
+        Side::Corp,
+        cards::{CorpEffect, Orders, Origin},
+    };
+    let mut game = starter("discounted-install");
+    game.set_manual_funding([false; 2]);
+    let g = &mut game.game;
+    g.phase = Phase::Response;
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.credits = 10;
+    let mut grid = g.corp.hand.pop().unwrap();
+    grid.id = id("tucana").unwrap();
+    grid.faceup = true;
+    grid.rezzed = true;
+    let source = grid.uid;
+    let mut remote = Server::new("remote1".into());
+    remote.root.push(grid);
+    let mut layer = g.corp.hand.pop().unwrap();
+    layer.id = id("palisade").unwrap();
+    remote.ice.push(layer);
+    g.servers.push(remote);
+    g.corp.deck[0].id = id("colossus").unwrap();
+    let incoming = g.corp.deck[0].uid;
+    g.ask(
+        Corp,
+        Corp,
+        source,
+        Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Deck))),
+    )
+    .unwrap();
+    game.menu = g.apply_and_offer(Action::Select(incoming)).unwrap();
+    game.revision = g.generation;
+    let index = game
+        .menu
+        .iter()
+        .position(|a| matches!(a, Action::Install { server: Some(site), .. } if site == "remote1"))
+        .unwrap();
+    game.begin_recording();
+    let apply = |start: &ManualMatch| {
+        let mut review = start.clone();
+        review.apply(Corp, start.revision(), index).unwrap();
+        assert_eq!(review.game.phase, Phase::Replace);
+        let mut kept = start.clone();
+        kept.apply_install(Corp, start.revision(), index, &[])
+            .unwrap();
+        vec![review, kept]
+    };
+    let played = json!({"actor":"corp", "kind":"install", "server":"remote1"});
+    for amount in [-4, -3] {
+        let rows = json!([{"side":"corp","reason":"paid","kind":"credits","amount":amount}]);
+        let ledger = Debit::read(Some(&rows)).unwrap();
+        let paths = recorded_paths(&game, &played, false, &ledger, apply(&game), apply).unwrap();
+        if amount == -4 {
+            assert_eq!(paths.len(), 1);
+            let g = paths[0].trusted_game();
+            assert!(g.piece(incoming).unwrap().rezzed);
+            assert_eq!(g.corp.credits, 6);
+            assert_eq!(g.server("remote1").unwrap().ice.len(), 2);
+            assert!(install_charge(g, 4, &ledger));
+            assert!(!install_charge(g, 3, &ledger));
+            assert!(!install_charge(g, 4, &[]));
+        } else {
+            assert!(paths.is_empty());
+        }
+    }
+}
 
 #[test]
 fn restore_the_original_ability_source_order_including_a_zero_answer() {
@@ -147,6 +218,77 @@ fn event_payout_cannot_hide_the_original_payment_or_reorder_its_accounts() {
     assert!(!Debit::agrees(&Debit::read(Some(&rows)).unwrap(), g, true));
 }
 
+fn pass_to_steal(g: &mut Game) {
+    use trace7_rules::run::Choice;
+    for _ in 0..32 {
+        let menu = g.actions();
+        if menu.contains(&Action::Encounter(Choice::Steal)) {
+            return;
+        }
+        let central = Action::Encounter(Choice::Central);
+        g.apply(if menu.contains(&central) {
+            central
+        } else {
+            Action::Continue
+        })
+        .unwrap();
+    }
+    panic!("Expected a steal decision");
+}
+
+#[test]
+fn compacted_steal_uses_the_proved_pool_charge_before_awarding_the_game() {
+    use trace7_rules::run::Choice;
+    let mut game = starter("completed-steal");
+    let g = &mut game.game;
+    g.phase = Phase::Action;
+    g.active = Side::Runner;
+    g.side = Side::Runner;
+    g.goal = 3;
+    g.runner.clicks = 4;
+    g.runner.credits = 11;
+    let mut bank = g.runner.deck.pop().unwrap();
+    bank.id = id("penumbral_toolkit").unwrap();
+    bank.faceup = true;
+    bank.credits = 4;
+    let copy = bank.uid;
+    g.rig.push(bank);
+    g.corp.hand.truncate(1);
+    g.corp.hand[0].id = id("bellona").unwrap();
+    let played = json!({"kind":"steal", "actor":"runner", "credits":5,
+        "card":{"id":"bellona","uid":g.handle(&g.corp.hand[0])}});
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass_to_steal(g);
+    g.manual_funding[Side::Runner as usize] = true;
+    g.begin_recording();
+    g.apply(Action::Encounter(Choice::Steal)).unwrap();
+    assert!(g.funding.is_some());
+    assert!(g.winner.is_none());
+    game.menu = g.actions();
+    let resolve = |amount| {
+        let rows = json!([{"side":"runner","kind":"credits","reason":"paid","amount":amount}]);
+        let paid = Debit::read(Some(&rows)).unwrap();
+        resolve_bills(
+            vec![game.clone()],
+            &played,
+            &paid,
+            Boundary::Recorded {
+                awaiting_payment: false,
+            },
+            [false; 2],
+        )
+        .unwrap()
+    };
+    assert!(resolve(-4).is_empty());
+    assert!(resolve(-6).is_empty());
+    let paths = resolve(-5);
+    assert_eq!(paths.len(), 1);
+    let g = paths[0].trusted_game();
+    assert_eq!(g.runner.credits, 6);
+    assert_eq!(g.piece(copy).unwrap().credits, 4);
+    assert_eq!(g.winner, Some(Side::Runner));
+}
+
 #[test]
 fn run_and_steal_fees_are_bound_to_the_actual_charging_copies() {
     use trace7_rules::{Occurrence, PaymentReason, run::Choice};
@@ -195,19 +337,7 @@ fn run_and_steal_fees_are_bound_to_the_actual_charging_copies() {
     assert_eq!(check(g, "run", 4, &[&run.1]), Ok(()));
     assert_eq!(check(g, "run", 4, &[&steal.1]), Err("funding-fees"));
     g.apply(Action::Funding(0)).unwrap();
-    for _ in 0..32 {
-        let menu = g.actions();
-        if menu.contains(&Action::Encounter(Choice::Steal)) {
-            break;
-        }
-        let central = Action::Encounter(Choice::Central);
-        g.apply(if menu.contains(&central) {
-            central
-        } else {
-            Action::Continue
-        })
-        .unwrap();
-    }
+    pass_to_steal(g);
     g.apply(Action::Encounter(Choice::Steal)).unwrap();
     assert_eq!(check(g, "steal", 10, &[&agenda, &steal.1]), Ok(()));
     assert_eq!(
@@ -336,6 +466,104 @@ fn opened_break() -> (ManualMatch, Value, String, trace7_rules::Uid) {
     game.apply(Side::Runner, game.revision(), action).unwrap();
     assert_eq!(game.game.funding.as_ref().unwrap().cost, 3);
     (game, played, tool, bank_uid)
+}
+
+#[test]
+fn recorded_printed_activation_still_charges_when_the_shortcut_is_free() {
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"recorded-printed","side":"runner","clicks":3,
+        "target":{"kind":"steal","card":"offworld_office"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+            "hand":["hedge_fund"],"deck":["offworld_office"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":4,
+            "hand":["sure_gamble"],"deck":["creative_commission"]},
+        "rig":["euler"],
+        "servers":[{"id":"rd","root":[],"ice":[{"id":"whitespace","rezzed":true}]}]
+    }))
+    .unwrap();
+    game.game.rig[0].installed = game.game.serial;
+    for _ in 0..24 {
+        let g = game.trusted_game();
+        if g.side == Side::Runner && g.phase_name() == "encounter-ice" {
+            break;
+        }
+        let menu = game.menu(g.side);
+        let i = menu
+            .iter()
+            .position(|a| matches!(a, Action::Run(s) if s == "rd"))
+            .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+            .unwrap();
+        game.apply(g.side, game.revision(), i).unwrap();
+    }
+    game.begin_recording();
+    let g = game.trusted_game();
+    let breaker = &g.rig[0];
+    let ice = &g.server("rd").unwrap().ice[0];
+    let mut command = json!({"actor":"runner","kind":"break","credits":2,"clicks":0,
+        "subroutines":[0,1],"breaker":{"id":"euler","uid":g.handle(breaker)},
+        "ice":{"id":"whitespace","uid":g.handle(ice)}});
+    let proof = |played: &Value, charge| {
+        let paid = Debit::read(Some(
+            &json!([{"side":"runner","kind":"credits","reason":"paid","amount":charge}]),
+        ))
+        .unwrap();
+        recorded_paths(&game, played, false, &paid, vec![], |_| vec![]).unwrap()
+    };
+    assert!(proof(&command, -1).is_empty());
+    let results = proof(&command, -2);
+    assert_eq!(results.len(), 1);
+    let after = results[0].trusted_game();
+    assert_eq!(after.runner.credits, g.runner.credits - 2);
+    assert!(
+        after
+            .run
+            .as_ref()
+            .unwrap()
+            .subs
+            .iter()
+            .all(|s| s.broken && s.by == Some(breaker.uid))
+    );
+    command["subroutines"] = json!([0, 0]);
+    assert!(proof(&command, -2).is_empty());
+}
+
+#[test]
+fn compacted_breaks_bind_the_old_bank_before_removal_and_require_every_debit() {
+    let (opened, played, current, bank) = opened_break();
+    let apply = |rows: &Value| {
+        let mut paid = Debit::read(Some(rows)).unwrap();
+        for debit in &mut paid {
+            debit.bind(&|old| (old == "original-bank").then(|| current.clone()))?;
+        }
+        resolve_bills(
+            vec![opened.clone()],
+            &played,
+            &paid,
+            Boundary::Recorded {
+                awaiting_payment: false,
+            },
+            [false; 2],
+        )
+    };
+    let mut rows = json!([
+        {"side":"runner","reason":"paid","kind":"storedCredits","amount":-3,"bankUid":"original-bank"},
+        {"side":"runner","reason":"paid","kind":"credits","amount":-1},
+        {"side":"runner","reason":"paid","kind":"storedCredits","amount":-1,"bankUid":"original-bank"}
+    ]);
+    let paths = apply(&rows).unwrap();
+    assert_eq!(paths.len(), 1);
+    let g = paths[0].trusted_game();
+    assert_eq!(g.runner.credits, 3);
+    assert!(!g.rig.iter().any(|p| p.uid == bank));
+    assert!(g.funding.is_none());
+    assert_eq!(g.manual_funding, [false; 2]);
+    let mut extra = rows.clone();
+    extra.as_array_mut().unwrap().push(rows[1].clone());
+    assert!(apply(&extra).unwrap().is_empty());
+    rows[2]["bankUid"] = json!("expired");
+    assert!(apply(&rows).is_err());
+    rows[2].as_object_mut().unwrap().remove("bankUid");
+    assert!(apply(&rows).is_err());
 }
 
 #[test]
@@ -511,6 +739,30 @@ fn a_planned_break_preserves_the_open_bill_after_its_pump_was_already_paid() {
     assert_eq!(found.game.runner.credits, 1);
     assert_eq!(found.game.piece(bank_uid).unwrap().credits, 4);
     assert_eq!(found.game.manual_funding, [false; 2]);
+    // A compacted move lacks the private question. Its charge receipt
+    // and the next command's kind identify the same stop after pumping.
+    let rows = json!([{"side":"runner","reason":"paid","kind":"credits","amount":-3}]);
+    let paid = Debit::read(Some(&rows)).unwrap();
+    let compact = |awaiting_payment| {
+        resolve_bills(
+            vec![opened.clone()],
+            &played,
+            &paid,
+            Boundary::Recorded { awaiting_payment },
+            [false; 2],
+        )
+        .unwrap()
+    };
+    assert!(compact(false).is_empty());
+    let paths = compact(true);
+    assert_eq!(paths.len(), 1);
+    let pending = paths[0].game.funding.as_ref().unwrap();
+    assert_eq!(pending.cost, 1);
+    assert!(pending.assigned.is_empty());
+    assert_eq!(paths[0].game.runner.credits, 1);
+    assert_eq!(paths[0].game.piece(bank_uid).unwrap().credits, 4);
+    assert_eq!(paths[0].menu, found.menu);
+    assert_eq!(paths[0].game.activity(), found.game.activity());
     assert!(checked_clicks(&found.game, evidence.resolution, &found.game.runner).is_ok());
     assert_eq!(
         checked_clicks(&opened.game, evidence.resolution, &opened.game.runner),

@@ -376,6 +376,10 @@ pub enum ForcedPrompt {
         batch: trace7_cards::orders::Batch,
     },
     RunBoost(trace7_cards::selection::RunBoost),
+    RecycleAside(u8),
+    SwapScored(Option<PrintId>),
+    Storage(PrintId, trace7_cards::selection::StorageStep),
+    ProgramSearch(PrintId),
 }
 
 /// The source pile and size are disclosed only for an explicit batch.
@@ -1401,6 +1405,10 @@ impl Game {
                 Pending::BoardTarget { source } => {
                     Some(ForcedPrompt::BoardTarget(self.piece(*source)?.id))
                 }
+                Pending::HostFromPile {
+                    source,
+                    area: Some(_),
+                } => Some(ForcedPrompt::ProgramSearch(self.piece(*source)?.id)),
                 Pending::RunBoost { boost, .. } => Some(ForcedPrompt::RunBoost(*boost)),
                 _ => None,
             };
@@ -1414,12 +1422,27 @@ impl Game {
             };
         }
         let request = self.prompt?;
+        if matches!(
+            request.effect,
+            Effect::RunnerPile(RunnerPile::ReturnUnrezzed(_))
+        ) {
+            return Some(ForcedPrompt::ReturnToHq);
+        }
         if self.side == Side::Runner {
             return match request.effect {
                 Effect::StackFromGrip(_) => Some(ForcedPrompt::ReturnToStack),
                 Effect::RunnerPile(RunnerPile::OrderPrefix { .. }) => Some(ForcedPrompt::OrderHand),
-                Effect::RunnerPile(RunnerPile::AddPrimarySubtypes) => Some(ForcedPrompt::ChooseIce),
+                Effect::RunnerPile(RunnerPile::AddPrimarySubtypes | RunnerPile::TrashPassedIce) => {
+                    Some(ForcedPrompt::ChooseIce)
+                }
+                Effect::RunnerPile(RunnerPile::Storage(step)) => {
+                    Some(ForcedPrompt::Storage(self.piece(request.source)?.id, step))
+                }
                 Effect::RunnerPile(RunnerPile::Recycle(_)) => Some(ForcedPrompt::ShuffleIntoStack),
+                Effect::RunnerPile(RunnerPile::ReserveRecycle { host, keep }) => {
+                    let (count, _) = self.reserved_recycle_counts(host, keep);
+                    Some(ForcedPrompt::RecycleAside(count))
+                }
                 Effect::RunnerPile(RunnerPile::TrashAsCost(n)) => {
                     Some(ForcedPrompt::TrashInstalled(n))
                 }
@@ -1457,6 +1480,9 @@ impl Game {
                     source: self.ability_print(source),
                     advancement: source.advancement,
                 }
+            }
+            Effect::Corp(CorpEffect::SelectCards(Selection::SwapScored(uid))) => {
+                ForcedPrompt::SwapScored(uid.and_then(|id| self.piece(id)).map(|p| p.id))
             }
             Effect::Corp(CorpEffect::SelectCards(Selection::ReturnInstalled)) => {
                 ForcedPrompt::ReturnToHq

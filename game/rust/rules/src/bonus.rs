@@ -453,6 +453,62 @@ mod tests {
     }
 
     #[test]
+    fn recurring_balances_are_present_before_an_install_draw_and_survive_both_answers() {
+        for (name, amount) in [("mantle", 1), ("azimat", 2), ("scrubber", 2)] {
+            let mut g = table();
+            g.manual_windows[Runner as usize] = false;
+            let hardware = install(&mut g, "lilypad");
+            let resource = install(&mut g, "paladin_poemu");
+            let print = id(name).unwrap();
+            g.runner.hand[0].id = print;
+            let uid = g.runner.hand[0].uid;
+            g.begin_recording();
+            let install = g
+                .actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Install { uid: card, .. } if *card == uid))
+                .unwrap();
+            g.apply(install).unwrap();
+            assert_eq!(g.piece(uid).unwrap().credits, amount);
+            let events = &g.activity().events;
+            let parent = events.iter().find(|e| {
+                matches!(e.fact, crate::Occurrence::Installed { card, .. } if card.uid == uid)
+            }).unwrap();
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| e.initializes_balance_on(parent))
+                    .count(),
+                1
+            );
+            let draw = print.card().kind == crate::Kind::Program;
+            assert_eq!(g.actions().contains(&Action::Answer(false)), draw);
+            for accept in [false, true] {
+                let mut fork = restore(&g);
+                if draw {
+                    fork.apply(Action::Answer(accept)).unwrap();
+                }
+                assert_eq!(fork.piece(uid).unwrap().credits, amount);
+                fork.runner.credits = 0;
+                if name == "mantle" {
+                    assert_eq!(pay::stealth(&fork, uid), 1);
+                    assert_eq!(pay::ability(&fork, hardware), 1);
+                    assert_eq!(pay::ability(&fork, resource), 0);
+                    assert_eq!(pay::trash(&fork), 0);
+                    pay::stealth_pay(&mut fork, hardware, 1).unwrap();
+                } else {
+                    assert_eq!(pay::ability(&fork, hardware), 0);
+                    assert_eq!(pay::trash(&fork), amount);
+                    pay::trash_pay(&mut fork, amount).unwrap();
+                }
+                assert_eq!(fork.piece(uid).unwrap().credits, 0);
+                runner::start(&mut fork).unwrap();
+                assert_eq!(fork.piece(uid).unwrap().credits, amount);
+            }
+        }
+    }
+
+    #[test]
     fn declining_the_first_program_draw_does_not_defer_it_to_a_later_install() {
         let mut g = table();
         g.manual_windows[Runner as usize] = false;

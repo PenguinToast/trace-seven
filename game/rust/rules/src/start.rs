@@ -51,6 +51,15 @@ impl Question {
         })
     }
 
+    /// A final paid action and its preview share one action menu. The
+    /// actual trigger, after the action phase ends, is a separate choice.
+    pub fn preview_phase(self) -> &'static str {
+        match self.event {
+            Event::RunnerActionPhaseEnded => Phase::Action.name(),
+            _ => Phase::Choice.name(),
+        }
+    }
+
     pub(crate) fn enabled(self, g: &Game) -> bool {
         let Some(p) = g.piece(self.source) else {
             return false;
@@ -63,7 +72,6 @@ impl Question {
     /// are eligible, so previewing never executes an effect or exposes a draw.
     pub fn instruction(self) -> Effect {
         match self.key {
-            TurnQuestion::EqualHandsDraw(n) => Effect::OptionalDraw(n),
             TurnQuestion::Reward => Effect::Runner(RunnerEffect::Reward),
             TurnQuestion::Instruction(Effect::Runner(RunnerEffect::TakeHeld)) => {
                 Effect::RunnerPile(RunnerPile::RetrieveHosted(self.source))
@@ -203,9 +211,7 @@ impl Game {
         {
             return None;
         }
-        fn single<'a>(
-            mut sources: impl Iterator<Item = (&'a crate::Piece, Event)>,
-        ) -> Option<(&'a crate::Piece, Event)> {
+        fn single<T>(mut sources: impl Iterator<Item = T>) -> Option<T> {
             let first = sources.next()?;
             sources.next().is_none().then_some(first)
         }
@@ -219,29 +225,14 @@ impl Game {
                     .map(|p| (p, Event::TurnStarted)),
             )?,
             (Phase::End, Corp) => {
-                let identity = std::iter::once(&self.corp.identity)
-                    .filter(|p| self.matches_trigger(p, Event::DiscardEnded));
-                let scored = self
-                    .corp
-                    .scored
-                    .iter()
-                    .filter(|p| p.agenda > 0 && self.matches_trigger(p, Event::DiscardEnded));
-                single(
-                    identity
-                        .chain(scored)
-                        .map(|p| (p, Event::DiscardEnded))
-                        .chain(self.corp_end_sources().map(|p| (p, Event::TurnEnded))),
-                )?
+                if !self.deferred_derezzes.is_empty() {
+                    return None;
+                }
+                single(self.corp_end_sources())?
             }
             (Phase::End, _) => {
-                // Count occurrences exactly as the turn-end queue does.
-                // An optional benefit can be unavailable while its trigger
-                // is eligible. That distinction belongs to the reaction.
-                single(
-                    crate::runner::active(self)
-                        .filter(|p| self.matches_trigger(p, Event::DiscardEnded))
-                        .map(|p| (p, Event::DiscardEnded)),
-                )?
+                let trigger = single(self.runner_end_triggers())?;
+                (self.piece(trigger.source)?, trigger.event)
             }
             (Phase::Action, crate::Side::Runner)
                 if self.runner.clicks == 0 && self.distinct_action_from.is_none() =>
@@ -375,6 +366,34 @@ mod tests {
     }
 
     #[test]
+    fn zero_click_preview_keeps_the_action_address_until_the_trigger_opens() {
+        let mut g = table();
+        let uid = install(&mut g, "cacophony");
+        g.piece_mut(uid).unwrap().power = 2;
+        g.manual_windows = [false; 2];
+        g.runner.clicks = 0;
+        g.phase = Phase::Response;
+        g.combine().unwrap();
+        let menu = g.actions();
+        let projected = view(&g, Runner, &menu);
+        let observed = g.observe(Runner, &menu).unwrap();
+        assert_eq!(projected["phase"], "action");
+        assert_eq!(observed.phase, "action");
+        assert_eq!(observed.window, Some("response"));
+        assert_eq!(projected["earlyChoice"]["id"], "cacophony");
+        assert!(observed.offers.iter().any(|o| o.early_answer));
+        assert!(menu.contains(&Action::EndTurn));
+        let mut resumed = restore(&g);
+        resumed.apply(Action::EndTurn).unwrap();
+        let menu = resumed.actions();
+        let actual = resumed.observe(Runner, &menu).unwrap();
+        assert_eq!(actual.phase, "choice");
+        assert!(!actual.offers.iter().any(|o| o.early_answer));
+        assert_eq!(view(&resumed, Runner, &menu)["phase"], "choice");
+        assert_eq!(resumed.piece(uid).unwrap().power, 2);
+    }
+
+    #[test]
     fn a_public_draw_offer_waits_for_priority_and_survives_a_checkpoint() {
         let mut g = table();
         let uid = install(&mut g, "csr_campaign");
@@ -384,6 +403,15 @@ mod tests {
         let menu = g.actions();
         let rendered = view(&g, Corp, &menu);
         let observed = g.observe(Corp, &menu).unwrap();
+        assert_eq!(observed.phase, rendered["phase"]);
+        assert_eq!(observed.window, Some("start-window"));
+        assert_eq!(
+            observed.focus.as_ref().unwrap().uid,
+            rendered["focus"]["uid"]
+        );
+        let legal = g.observe(Corp, &g.legal_actions()).unwrap();
+        assert_eq!(legal.phase, "start-window");
+        assert!(legal.focus.is_none());
         for yes in [true, false] {
             let i = menu.iter().position(|a| *a == Action::Answer(yes)).unwrap();
             assert_eq!(rendered["actions"][i]["pickPurpose"], "draw");
@@ -521,6 +549,36 @@ mod tests {
         let campaign = install(&mut g, "nico_campaign");
         g.piece_mut(campaign).unwrap().credits = 9;
         assert!(g.start_question().is_none());
+    }
+
+    #[test]
+    fn an_install_turn_draw_and_upkeep_must_reach_the_same_order_after_restore() {
+        for companion in ["fencer_fueno", "mystic_maemi"] {
+            let mut g = table();
+            g.phase = Phase::End;
+            g.runner.clicks = 0;
+            g.manual_windows = [false; 2];
+            let upkeep = install(&mut g, companion);
+            g.piece_mut(upkeep).unwrap().credits = 3;
+            let draw = install(&mut g, "the_class_act");
+            // The same pair on a later turn earns only the upkeep.
+            assert_eq!(g.start_question().unwrap().source, upkeep);
+            g.piece_mut(draw).unwrap().installed = g.serial;
+            assert!(g.start_question().is_none());
+            assert!(!g.actions().contains(&Action::Answer(true)));
+            let mut g = restore(&g);
+            assert!(g.start_question().is_none());
+            g.apply(Continue).unwrap();
+            g.apply(Continue).unwrap();
+            let order = |source| Action::Runner(crate::runner::Choice::Order(source));
+            let actions = g.actions();
+            assert!(actions.contains(&order(draw)) && actions.contains(&order(upkeep)));
+            let mut g = restore(&g);
+            let grip = g.runner.hand.len();
+            g.apply(order(upkeep)).unwrap();
+            assert_eq!(g.prompt.unwrap().source, upkeep);
+            assert_eq!(g.runner.hand.len(), grip);
+        }
     }
 
     #[test]

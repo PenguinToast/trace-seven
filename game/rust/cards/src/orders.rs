@@ -69,8 +69,8 @@ impl Partition {
     }
 }
 
-/// A second play from Archives refunds the click after resolving the
-/// printed gain. The resolving copy leaves the game only after reactions.
+/// Terms of the printed action that plays this copy from Archives.
+/// Granted plays use the card's play instructions and their own cleanup.
 #[derive(Clone, Copy, Debug)]
 pub struct ArchivePlay {
     pub gain: i16,

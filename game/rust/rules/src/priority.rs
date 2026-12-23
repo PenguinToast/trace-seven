@@ -9,11 +9,8 @@ pub(crate) use corp::decline_trigger;
 pub(crate) use reaction::take_reaction;
 
 use crate::{
-    Action, Effect, Event, Game, Piece, Side, Uid,
-    cards::{
-        effects,
-        eligibility::{Pass, RunnerTiming, Window},
-    },
+    Action, Event, Game, Piece, Side, Uid,
+    cards::eligibility::{Pass, RunnerTiming, Window},
     definition,
     run::{Choice, Window as RunWindow},
 };
@@ -325,12 +322,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         .map(|(_, offer)| offer.hq_cost())
         .max()
         .unwrap_or(0);
-    let rez_draw = effects(p.id, Event::Rezzed)
-        .filter_map(|effect| match effect {
-            Effect::Draw(n) => Some(usize::from(n)),
-            _ => None,
-        })
-        .sum();
+    let rez_draw = trace7_cards::economy::rez_draws(p.id);
     Window {
         source: p.id,
         name,
@@ -1523,18 +1515,80 @@ mod tests {
 
     #[test]
     fn archive_recovery_interrupts_only_an_endangered_draw() {
-        let mut g = table();
-        g.side = Side::Corp;
-        g.active = Side::Corp;
-        g.phase = Phase::Start;
-        install(&mut g, "spin_doctor");
-        g.corp.discard.push(g.corp.hand.pop().unwrap());
-        assert!(matches!(
-            policy(&g, &g.actions(), Mode::Smart, false),
-            Decision::Pass(_)
-        ));
-        g.corp.deck.clear();
-        assert_eq!(policy(&g, &g.actions(), Mode::Smart, false), Decision::Stop);
+        for print in ["jackson_howard", "spin_doctor"] {
+            let mut g = table();
+            g.side = Side::Corp;
+            g.active = Side::Corp;
+            g.phase = Phase::Start;
+            let uid = install(&mut g, print);
+            g.corp.discard.push(g.corp.hand.pop().unwrap());
+            assert!(matches!(
+                policy(&g, &g.actions(), Mode::Smart, false),
+                Decision::Pass(_)
+            ));
+            g.corp.deck.clear();
+            assert_eq!(policy(&g, &g.actions(), Mode::Smart, false), Decision::Stop);
+            g.piece_mut(uid).unwrap().rezzed = false;
+            // A compulsory on-rez draw would lose before the rescue.
+            assert_eq!(
+                smart_rez(&g, uid, "start-window"),
+                print == "jackson_howard"
+            );
+        }
+    }
+
+    #[test]
+    fn a_remote_recycler_can_rez_then_protect_archives_before_access() {
+        for print in ["jackson_howard", "reboot_jackson_howard", "spin_doctor"] {
+            for rezzed in [false, true] {
+                let mut g = table();
+                let source = install(&mut g, print);
+                let mut remote = crate::Server::new("remote1".into());
+                remote.root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+                remote.root[0].rezzed = rezzed;
+                g.servers.push(remote);
+                let mut agenda = g.corp.hand.pop().unwrap();
+                agenda.id = crate::id("superconducting_hub").unwrap();
+                let target = agenda.uid;
+                g.corp.discard.push(agenda);
+                g.apply(Action::Run("archives".into())).unwrap();
+                for _ in 0..10 {
+                    if g.window() == Some("approach-server") && g.side == Side::Corp {
+                        break;
+                    }
+                    g.apply(Action::Continue).unwrap();
+                }
+                let paid = |g: &Game, kind: &str| {
+                    assert_eq!(g.window(), Some("approach-server"));
+                    let menu = g.actions();
+                    let observed = g.observe(Side::Corp, &menu).unwrap();
+                    let i = observed
+                        .offers
+                        .iter()
+                        .position(|o| o.kind == kind && o.id == Some(g.piece(source).unwrap().id))
+                        .unwrap();
+                    assert_eq!(policy(g, &menu, Mode::Smart, true), Decision::Stop);
+                    menu[i].clone()
+                };
+                if !rezzed {
+                    assert!(smart_rez(&g, source, "approach-server"));
+                    g.apply(paid(&g, "rez")).unwrap();
+                }
+                let mut g = crate::test_support::restore(&g);
+                let action = paid(&g, "ability");
+                let Action::Ability { uid, index } = action else {
+                    unreachable!()
+                };
+                assert!(smart_ability(&g, uid, index, "approach-server"));
+                let card = g.corp.discard.pop().unwrap();
+                assert!(!smart_ability(&g, uid, index, "approach-server"));
+                g.corp.discard.push(card);
+                g.apply(action).unwrap();
+                g.apply(Action::Select(target)).unwrap();
+                assert!(g.corp.discard.is_empty());
+                assert!(g.corp.deck.iter().any(|p| p.uid == target));
+            }
+        }
     }
 
     #[test]

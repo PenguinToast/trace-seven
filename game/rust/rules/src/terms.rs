@@ -44,8 +44,20 @@ pub(crate) fn same_offers<T: Eq>(quoted: &[T], current: impl IntoIterator<Item =
     current.next().is_none()
 }
 
+/// The role of this activation, distinct from an explicit printed mode.
+/// A strength payment may place counters instead of changing strength
+/// immediately and may also quote a follow-up break.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DynamicAbility {
+    Pump,
+    Break,
+}
+
 #[derive(Default, Debug, Serialize)]
 pub struct ActionTerms {
+    /// A classification of existing terms, not another price or effect.
+    #[serde(skip)]
+    pub dynamic_ability: Option<DynamicAbility>,
     pub credits: Option<i16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<Box<PriceQuote>>,
@@ -212,6 +224,7 @@ impl Game {
             _ => None,
         };
         if let Some(pump) = (a.quote)(self.ability_counters(p)).pump {
+            t.dynamic_ability = Some(DynamicAbility::Pump);
             let terms = self.ability_pump_terms(p, pump);
             t.secondary = terms.secondary;
             t.grip_pump = terms.grip;

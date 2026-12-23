@@ -44,7 +44,10 @@ impl Seat<'_> {
                 -10
             } else if a.kind == "play" {
                 89
-            } else if self.view.run.as_ref().is_some_and(|r| r.server == site.id) {
+            } else if self
+                .next_encounter(site)
+                .is_some_and(|ice| printed(ice).is_some_and(|card| card.has_subtype(kind)))
+            {
                 99
             } else {
                 0

@@ -10,6 +10,7 @@ use crate::{
 use serde_json::to_value;
 
 mod paid;
+mod turns;
 
 fn preferences(g: &mut Game, windows: [bool; 2], funding: [bool; 2]) {
     run::configure(g, windows);

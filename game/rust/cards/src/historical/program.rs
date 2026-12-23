@@ -1250,7 +1250,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "imp",
         &Definition {
-            triggers: &[on(Event::Installed, Effect::AddVirus(2))],
+            triggers: &[crate::shared::fixed_install(Effect::AddVirus(2))],
             modifiers: &[Modifier::AccessTrashWithVirus],
             ..Definition::EMPTY
         },
@@ -1336,7 +1336,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "hivemind",
         &Definition {
             modifiers: &[Modifier::SharesViruses],
-            triggers: &[on(Event::Installed, Effect::AddVirus(1))],
+            triggers: &[crate::shared::fixed_install(Effect::AddVirus(1))],
             ..Definition::EMPTY
         },
     ),
@@ -1723,8 +1723,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "d4v1d",
         &Definition {
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(3)))],
-            reactions: &[Reaction::fixed(Event::Installed)],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(3),
+            ))],
             abilities: &[encounter(
                 Cost::Power(1),
                 Encounter::ManualBreak(|_, strength| strength >= 5),
@@ -1747,8 +1748,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cache",
         &Definition {
-            triggers: &[on(Event::Installed, Effect::AddVirus(3))],
-            reactions: &[Reaction::fixed(Event::Installed)],
+            triggers: &[crate::shared::fixed_install(Effect::AddVirus(3))],
             abilities: &[action(Cost::Virus(1), &[Effect::Gain(1)], |_| Offer {
                 quick: Some(Quick::SpendForCredits),
                 blocked_at_ice: Some(crate::ability::QuickTarget::Encounter),
@@ -1788,7 +1788,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             bonuses: Bonuses::recurring(
                 2,
-                |usage| matches!(usage, Spend::Trash(id) if id.card().kind == trace7_catalog::Kind::Asset),
+                |usage| matches!(usage, Spend::Trash { target: Some(id), .. } if id.card().kind == trace7_catalog::Kind::Asset),
             ),
             ..Definition::EMPTY
         },

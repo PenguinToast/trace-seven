@@ -2,7 +2,10 @@
 //! look at. Reordering uses the same forecast, with each previously
 //! chosen card counting as the next draw.
 use super::*;
-use trace7_rules::cards::{CorpEffect, Event, effects};
+use trace7_rules::{
+    cards::{CorpEffect, Orders, TurnQuestion},
+    observation::Interaction,
+};
 
 fn copy(id: PrintId, uid: String) -> Seen {
     Seen {
@@ -13,10 +16,7 @@ fn copy(id: PrintId, uid: String) -> Seen {
 }
 
 pub(super) fn recycler(d: &Definition) -> Option<usize> {
-    d.abilities.iter().find_map(|a| match a.effects() {
-        [Effect::Corp(CorpEffect::Recycle(n))] => Some(*n as usize),
-        _ => None,
-    })
+    d.archive_recovery().map(|(_, n)| usize::from(n))
 }
 
 impl Seat<'_> {
@@ -60,18 +60,13 @@ impl Seat<'_> {
     }
 
     pub(super) fn optional_draw(&self, offer: &Offer) -> Option<bool> {
-        let start = match offer.question {
-            Some(trace7_rules::cards::TurnQuestion::Draw(n)) => Some(n),
-            _ => self.draw_after_look(),
+        // Looking at R&D and drawing after the look are separate questions.
+        // Only the offered branch determines how many cards it will draw.
+        let Some(Interaction::OptionalDraw(n)) = offer.interaction else {
+            return None;
         };
-        let mandatory = i64::from(start.is_some());
-        let count = start.map(i64::from).or_else(|| {
-            let source = self.view.focus.as_ref()?.id?;
-            effects(source, Event::Scored).find_map(|effect| match effect {
-                Effect::OptionalDraw(n) => Some(i64::from(n)),
-                _ => None,
-            })
-        })?;
+        let mandatory = i64::from(matches!(offer.question, Some(TurnQuestion::Draw(_))));
+        let count = i64::from(n);
         let c = &self.view.corp;
         let room = c.limit - c.hand_size as i64 - mandatory;
         if c.deck <= count + mandatory || (mandatory > 0 && room < count) {
@@ -287,7 +282,7 @@ impl Seat<'_> {
     }
 
     fn placement_from_top(&self) -> bool {
-        use trace7_rules::cards::{CorpEffect, Orders, Origin};
+        use trace7_rules::cards::Origin;
         self.view.corp.identity_counters.power > 0
             && self
                 .view
@@ -348,12 +343,17 @@ impl Seat<'_> {
     }
 
     pub(super) fn research_choice(&self, a: &Offer) -> Option<i64> {
+        if let Some(TurnQuestion::Instruction(Effect::Corp(CorpEffect::Orders(Orders::Look(n))))) =
+            a.question
+        {
+            let useful = n > 0 && self.view.corp.deck > 0;
+            return Some(if a.answer? == useful { 120 } else { 0 });
+        }
         if self.level != ARCHITECT {
             return None;
         }
         let focus = self.view.focus.as_ref().and_then(rules);
-        let start = self.draw_after_look().is_some();
-        if start
+        if matches!(a.question, Some(TurnQuestion::Draw(_)))
             && let Some(yes) = a.answer
             && self.view.active.is_corp()
         {
@@ -392,7 +392,8 @@ impl Seat<'_> {
             Some("order") => {
                 // Leave the highest-value affordable scoring target beneath
                 // the optional and mandatory draws for an install from R&D.
-                if start && self.view.active.is_corp() && self.placement_from_top() {
+                let draws = self.view.active.is_corp() && self.draw_after_look().is_some();
+                if draws && self.placement_from_top() {
                     let face = a.id?.card();
                     return Some(
                         if rules(a).and_then(Definition::draw_for_agenda).is_some() {
@@ -411,7 +412,7 @@ impl Seat<'_> {
                         .enumerate()
                         .map(|(i, &id)| copy(id, format!("prior:{i}"))),
                 );
-                if !start || !self.view.active.is_corp() {
+                if !draws {
                     return Some(if agenda(&p) {
                         -20 - crate::prizes::prize(a.id?, false).unwrap_or_default() as i64
                     } else {

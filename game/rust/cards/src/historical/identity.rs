@@ -1,5 +1,5 @@
 use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
-use crate::bonuses::{Bonuses, Spend};
+use crate::bonuses::{Bonuses, Spend, TrashReason};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
@@ -987,7 +987,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "whizzard_master_gamer",
         &Definition {
-            modifiers: &[Modifier::ActualTrashCredits(3)],
+            bonuses: Bonuses::recurring(3, |spend| {
+                matches!(
+                    spend,
+                    Spend::Trash {
+                        reason: TrashReason::Installed | TrashReason::Other,
+                        ..
+                    }
+                )
+            }),
             ..Definition::EMPTY
         },
     ),

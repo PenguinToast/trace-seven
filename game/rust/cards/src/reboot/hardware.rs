@@ -34,7 +34,7 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_refragmenter",
         &Definition {
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
                 when(Event::LeftRdCard, |_| {
                     use crate::behavior::{Branch, Choice, Label, Prompt};
                     Decision::Choose(Choice {
@@ -90,7 +90,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 ..Offer::new(Key("Make a run"))
             })],
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(6))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(6))),
                 on(
                     Event::OwnRunStarted,
                     Effect::Runner(RunnerEffect::StoreRunCreditsFromPower),

@@ -15,13 +15,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "botulus",
         &Definition {
-            reactions: &[
-                Reaction::fixed(Event::Installed),
-                Reaction::fixed(Event::TurnStarted),
-            ],
+            reactions: &[Reaction::fixed(Event::TurnStarted)],
             modifiers: &[Modifier::HostIce],
             triggers: &[
-                on(Event::Installed, Effect::AddVirus(1)),
+                crate::shared::fixed_install(Effect::AddVirus(1)),
                 on(Event::TurnStarted, Effect::AddVirus(1)),
             ],
             abilities: &[encounter(
@@ -105,13 +102,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 purge_at_response: Some(2),
                 ..Timing::DEFAULT
             },
-            reactions: &[
-                Reaction::fixed(Event::Installed),
-                Reaction::fixed(Event::TurnStarted)
-                    .quoted(|_| crate::reactions::Quote::text("Place 1 virus counter here.")),
-            ],
+            reactions: &[Reaction::fixed(Event::TurnStarted)
+                .quoted(|_| crate::reactions::Quote::text("Place 1 virus counter here."))],
             triggers: &[
-                on(Event::Installed, Effect::AddVirus(1)),
+                crate::shared::fixed_install(Effect::AddVirus(1)),
                 on(Event::TurnStarted, Effect::AddVirus(1)),
             ],
             abilities: &[click(

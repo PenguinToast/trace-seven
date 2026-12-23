@@ -289,6 +289,48 @@ fn choosing_a_host_for_replacement_still_allows_selecting_its_program_once() {
 }
 
 #[test]
+fn simultaneous_replacements_move_both_hosts_before_their_dependents() {
+    let mut g = table();
+    let [first, second] = ["muse"; 2].map(|name| install(&mut g, name));
+    let [a, b] = [first, second].map(|host| {
+        let child = install(&mut g, "propeller");
+        g.piece_mut(child).unwrap().host = Some(host);
+        child
+    });
+    let incoming = play(&mut g, "fermenter");
+    // Pick in the opposite order to the rig. Resume before commitment.
+    for uid in [second, first] {
+        g.apply(Action::Runner(Choice::Replace(uid))).unwrap();
+    }
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Runner(Choice::Keep)).unwrap();
+    let expected = [second, first, b, a];
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(g.rig.iter().map(|p| p.uid).collect::<Vec<_>>(), [incoming]);
+    let losses: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|event| match &event.fact {
+            crate::Occurrence::Trash { card, by, .. } => {
+                Some((card.uid, *by, event.id, event.parent))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(losses.iter().map(|e| e.0).collect::<Vec<_>>(), expected);
+    for (host, child) in losses[..2].iter().zip(&losses[2..]) {
+        assert_eq!(host.1, Some(Runner));
+        assert_eq!(child.1, None);
+        assert_eq!(child.3, Some(host.2));
+    }
+}
+
+#[test]
 fn choosing_a_zero_mu_host_frees_its_children_before_the_next_replacement() {
     let mut g = table();
     let daemon = install(&mut g, "scheherazade");
@@ -470,6 +512,36 @@ fn revealing_the_stack_does_not_install_the_selected_programs_or_expose_the_sixt
         memory(&g),
         before + id("corroder").unwrap().card().memory.unwrap()
     );
+}
+
+#[test]
+fn a_pile_search_skips_only_the_free_mandatory_pick_and_preserves_the_host_choice() {
+    use trace7_cards::selection::ProgramArea;
+    for (print, manual) in [("stowaway", false), ("stowaway", true), ("botulus", false)] {
+        let mut g = table();
+        g.manual_windows[Runner as usize] = manual;
+        let ice = install(&mut g, "ice_wall");
+        let second = install(&mut g, "ice_wall");
+        let mut program = g.runner.deck.pop().unwrap();
+        program.id = id(print).unwrap();
+        let uid = program.uid;
+        g.runner.discard.push(program);
+        play(&mut g, "muse");
+        let before = g.runner.credits;
+        g.apply(Action::Runner(Choice::Area(ProgramArea::Heap)))
+            .unwrap();
+        let mut g = restore(&g);
+        let cost = id(print).unwrap().card().cost.unwrap();
+        if manual || cost > 0 {
+            assert_eq!(g.actions(), [pick(uid)]);
+            g.apply(pick(uid)).unwrap();
+        }
+        assert!(g.actions().contains(&host(ice)));
+        assert!(g.actions().contains(&host(second)));
+        g.apply(host(second)).unwrap();
+        assert_eq!(g.piece(uid).unwrap().host, Some(second));
+        assert_eq!(g.runner.credits, before - cost);
+    }
 }
 
 #[test]

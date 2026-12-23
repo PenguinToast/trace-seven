@@ -346,3 +346,83 @@ fn prepare_only_the_grid_in_the_room_that_will_be_filled() {
     assert!(t.piece(grid).rezzed && !t.piece(spare).rezzed);
     assert_eq!(t.game.corp.credits, 6);
 }
+
+#[test]
+fn the_same_agenda_guard_waits_reveals_or_stays_hidden_according_to_its_effect() {
+    for (name, expected) in [
+        ("red_herrings", true),
+        ("strongbox", true),
+        ("malapert_data_vault", false),
+        ("sansan_city_grid", false),
+        ("prisec", false),
+    ] {
+        let mut t = Office::standard();
+        let upgrade = t.put(name, "new");
+        let site = t.site(upgrade);
+        t.put("off_the_books", &site);
+        let cash = t.game.corp.credits;
+        window(&mut t, &site, "approach-server");
+        assert_eq!(t.piece(upgrade).rezzed, expected, "{name}");
+        let paid = if expected {
+            t.piece(upgrade).id.card().cost.unwrap()
+        } else {
+            0
+        };
+        assert_eq!(t.game.corp.credits, cash - paid, "{name}");
+    }
+}
+
+#[test]
+fn preserve_a_second_steal_tax_after_the_first_has_already_priced_out_the_runner() {
+    for cash in [4, 5] {
+        let mut t = Office::standard();
+        let tax = t.live("red_herrings", "new");
+        let site = t.site(tax);
+        let other = t.put("strongbox", &site);
+        t.put("project_atlas", &site);
+        t.game.runner.credits = cash;
+        window(&mut t, &site, "approach-server");
+        assert_eq!(t.piece(other).rezzed, cash >= 5, "{cash}");
+    }
+}
+
+#[test]
+fn a_success_reaction_needs_no_prize_but_does_require_an_actual_success() {
+    for blocked in [false, true] {
+        let mut t = Office::standard();
+        t.add("sure_gamble");
+        let source = t.put("hokusai_grid", "hq");
+        if blocked {
+            t.live("flagship", "hq");
+        }
+        window(&mut t, "hq", "approach-server");
+        assert_eq!(t.piece(source).rezzed, !blocked);
+    }
+}
+
+#[test]
+fn a_defense_eligible_only_at_low_runner_resources_uses_its_live_predicate() {
+    for (credits, grip, expected) in [(6, 2, false), (5, 2, true), (6, 1, true)] {
+        let mut t = Office::standard();
+        let source = t.put("nihongai_grid", "rd");
+        t.game.runner.credits = credits;
+        for _ in 0..grip {
+            t.add("sure_gamble");
+        }
+        window(&mut t, "rd", "approach-server");
+        assert_eq!(t.piece(source).rezzed, expected);
+    }
+}
+
+#[test]
+fn an_access_threat_with_a_free_rez_still_has_to_pay_for_damage() {
+    for bank in [1, 2] {
+        let mut t = Office::standard();
+        let source = t.put("angelique_garza_correa", "new");
+        let site = t.site(source);
+        t.game.corp.credits = bank;
+        window(&mut t, &site, "approach-server");
+        assert_eq!(t.piece(source).rezzed, bank >= 2);
+        assert_eq!(t.game.winner, (bank >= 2).then_some(Corp));
+    }
+}

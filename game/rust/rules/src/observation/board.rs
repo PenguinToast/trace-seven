@@ -188,8 +188,34 @@ impl Board<'_> {
                 card.blocked_servers = g.blocked_servers(p.uid).collect();
             }
         }
-        if p.id.card().kind == Kind::Ice && self.seat == Corp {
-            card.rez_cost = g.ice_rez_cost(p).map(i64::from);
+        if self.seat == Corp {
+            if installed
+                && p.id.card().kind == Kind::Asset
+                && let Some((ability, slots)) =
+                    crate::definition(p.id).and_then(|d| d.archive_recovery())
+                && g.can_pay_ability(p, ability)
+                && let Some(rez) = if p.rezzed {
+                    Some(0)
+                } else {
+                    g.discounted_rez_cost(p, 0)
+                }
+            {
+                card.archive_recovery = Some(super::ArchiveRecovery {
+                    slots,
+                    rez,
+                    draws: if p.rezzed {
+                        0
+                    } else {
+                        trace7_cards::economy::rez_draws(p.id)
+                    },
+                });
+            }
+            card.rez_cost = match p.id.card().kind {
+                Kind::Ice => g.ice_rez_cost(p),
+                Kind::Asset | Kind::Upgrade if installed => g.root_rez_cost(p),
+                _ => None,
+            }
+            .map(i64::from);
         }
         card.installed_this_turn =
             p.id.card().side == self.seat && g.serial != 0 && p.installed == g.serial;
@@ -257,7 +283,10 @@ impl Board<'_> {
         // A previous unresolved instruction may still change the condition.
         // Only resolve a stop now if every live predecessor is itself a
         // pure stop. Keep speculative prices separate from a live safe-to-fire flag.
+        let blocked = !g.suppressed(p.uid)
+            && crate::definition(p.id).is_some_and(|d| d.blocks_sub_spending(g.threat()));
         run::displayed_subroutines(g, p).scan(true, move |stable, (slot, sub)| {
+            let sub = if blocked { sub.without_spending() } else { sub };
             let prevented = live.is_some_and(|r| r.row_end_prevented(slot));
             let status = live.and_then(|r| r.subs.get(slot?));
             let replaces = slot.and_then(|i| replacement(g, p, i));
@@ -305,10 +334,8 @@ impl Board<'_> {
         let visible_hand = if self.seat == owner {
             Vec::new()
         } else {
-            let visible = self.hand_visible(owner);
-            p.hand
-                .iter()
-                .filter(|q| visible(q))
+            self.hand(owner)
+                .flatten()
                 .map(|q| self.observed(q, Zone::Revealed))
                 .collect()
         };
@@ -349,11 +376,11 @@ impl Board<'_> {
             active_identity: (!g.suppressed(p.identity.uid)).then_some(p.identity.id),
             active_current: g.current(owner).map(|card| g.ability_print(card)),
             credits: p.credits.into(),
-            clicks: p.clicks.into(),
+            clicks: self.clicks(owner).into(),
             points: p.points.into(),
             goal: g.goal_for(owner).into(),
             deck: self.deck_count(owner) as i64,
-            hand_size: p.hand.len(),
+            hand_size: p.hand.len() - usize::from(self.reserved(owner).is_some()),
             core: p.core,
             ..Player::default()
         };
@@ -410,7 +437,6 @@ impl Board<'_> {
                             term,
                         })
                         .collect();
-                    stats.passage.encounters = g.run.as_ref().map_or(0, |r| r.encounters);
                     stats.passage.click_gains = g.run_click_gains();
                     stats.passage.charges = g
                         .servers
@@ -418,6 +444,8 @@ impl Board<'_> {
                         .filter_map(|site| run::fees::forecast(g, site))
                         .collect();
                 }
+                // Both sides saw which encounters opened, including bypasses.
+                stats.passage.encounters = g.run.as_ref().map_or(0, |r| r.encounters);
                 stats.pending_net = g.pending_net();
                 stats.tags = p.tags.into();
                 stats.additional_tags = g.additional_tags().into();
@@ -658,6 +686,7 @@ impl Game {
                     | Pending::ChooseInstallType { source, .. }
                     | Pending::ChooseSetAside { source, .. }
                     | Pending::Charge { source, .. }
+                    | Pending::ChargeInstalled { source, .. }
                     | Pending::MoveHost { source, .. }
                     | Pending::RecycleInstalled { source, .. }
                     | Pending::SwapPassed { source, .. }
@@ -714,8 +743,10 @@ impl Game {
                 matches!(
                     r.phase,
                     run::Window::ApproachCost
+                        | run::Window::AccessCost
                         | run::Window::Break
                         | run::Window::LeaveIce
+                        | run::Window::JackOutOrDamage(_)
                         | run::Window::SufferDamage
                         | run::Window::SelectTrash
                         | run::Window::Install
@@ -876,10 +907,9 @@ impl Game {
             window: self.window(),
             corp: b.player_stats(Corp),
             runner: b.player_stats(Runner),
-            hand: self
-                .player(seat)
-                .hand
-                .iter()
+            hand: b
+                .hand(seat)
+                .flatten()
                 .map(|p| b.observed(p, Zone::Hand))
                 .collect(),
             rig: b.installations(b.rig()),
@@ -946,6 +976,20 @@ impl Game {
                 .and_then(|f| f.suggested(self).first().copied())
                 .map(i64::from),
         };
+        // A preview is a choice inside a paid window. A pass there and a
+        // later reply to the trigger must have distinct decision addresses.
+        // Only a menu that offers the shortcut may present its question.
+        if observation.offers.iter().any(|o| o.early_answer) {
+            if let Some(p) = b.approach_preview() {
+                observation.phase = Phase::Choice.name();
+                observation.focus = Some(b.observed(p, Zone::Installed));
+            } else if let Some(q) = self.start_question()
+                && let Some(p) = self.piece(q.source)
+            {
+                observation.phase = q.preview_phase();
+                observation.focus = Some(b.observed(p, Zone::Installed));
+            }
+        }
         if seat == Runner {
             observation.mask_central_access(self, accessed);
         }

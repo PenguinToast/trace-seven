@@ -698,7 +698,7 @@ pub(super) fn after_discount(g: &mut Game, incoming: Piece, deferred: bool) -> R
     // Host, replacement and X choices carry their own final price. With
     // no further choice, the resolved discount itself must offer funding.
     if deferred && final_price_known(g, &incoming) {
-        return crate::pay::deferred_install(g, incoming);
+        return crate::pay::deferred_install(g, incoming, InstallStage::AfterDiscount);
     }
     room(g, incoming)
 }
@@ -707,14 +707,51 @@ fn final_price_known(g: &Game, incoming: &Piece) -> bool {
     variable_price(g, incoming).is_none() && !review(g, incoming, &[])
 }
 
-/// A detached split may resume only the same immediate placement. Never
-/// carry its allocations into a changed host, replacement or X question.
-pub(crate) fn ready_for_placement(g: &Game, incoming: &Piece) -> bool {
-    g.runner_pending.is_none()
-        && !hosted(incoming)
-        && hosts::choices(g, incoming, 0).next().is_none()
-        && final_price_known(g, incoming)
-        && !needs_memory(g, incoming, &[])
+pub(crate) enum InstallStage {
+    AfterDiscount,
+    AfterReplacements,
+}
+
+impl InstallStage {
+    /// A deferred discount cannot bypass a new host or review question.
+    /// After replacement the destination and the review are already final.
+    pub(crate) fn ready(&self, g: &Game, incoming: &Piece) -> bool {
+        if g.runner_pending.is_some() || needs_memory(g, incoming, &[]) {
+            return false;
+        }
+        match self {
+            Self::AfterDiscount => {
+                !hosted(incoming)
+                    && hosts::choices(g, incoming, 0).next().is_none()
+                    && final_price_known(g, incoming)
+            }
+            Self::AfterReplacements => {
+                incoming.id.card().kind == Kind::Program
+                    && variable_price(g, incoming).is_none()
+                    && match incoming.host {
+                        None => !hosted(incoming) && !hosts::requires_breaker(incoming),
+                        Some(uid) if hosted(incoming) => {
+                            g.ice_hosts_for(incoming.id).any(|p| p.uid == uid)
+                        }
+                        Some(uid) => g
+                            .rig
+                            .iter()
+                            .find(|p| p.uid == uid)
+                            .is_some_and(|host| hosts::placement(g, incoming, host).is_some()),
+                    }
+            }
+        }
+    }
+
+    pub(crate) fn finish(self, g: &mut Game, incoming: Piece) -> Result<()> {
+        match self {
+            Self::AfterDiscount => room(g, incoming),
+            Self::AfterReplacements => {
+                let fee = cost(g, &incoming);
+                commit_install(g, incoming, fee, 0)
+            }
+        }
+    }
 }
 
 /// Present the signed price before clamping. Each removed program takes
@@ -841,7 +878,7 @@ impl<'a> InstallPick<'a> {
         }
     }
 
-    fn for_price(&self) -> &Piece {
+    pub(super) fn for_price(&self) -> &Piece {
         self.proposed.as_ref().unwrap_or(self.original)
     }
 
@@ -1177,6 +1214,9 @@ fn place(g: &mut Game, incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
         });
         return Ok(());
     }
+    if replacing.is_empty() {
+        return finish_review(g, incoming);
+    }
     after_program_trash(g, incoming)
 }
 
@@ -1194,6 +1234,15 @@ fn variable_price(g: &Game, incoming: &Piece) -> Option<(u8, bool)> {
 }
 
 pub(crate) fn after_program_trash(g: &mut Game, incoming: Piece) -> Result<()> {
+    // A saved allocation made before the trash remains binding. New
+    // installs reserve payment here, after the destination was resolved.
+    if g.funding.is_none() && variable_price(g, &incoming).is_none() {
+        return crate::pay::deferred_install(g, incoming, InstallStage::AfterReplacements);
+    }
+    finish_review(g, incoming)
+}
+
+fn finish_review(g: &mut Game, incoming: Piece) -> Result<()> {
     // Choose X before committing payment. A discount can cover positive
     // values of X and must not be lost by flooring the base price first.
     if let Some((rate, draw)) = variable_price(g, &incoming) {
@@ -1378,7 +1427,15 @@ impl PaidInstall {
         if first_install {
             g.trigger_current(crate::Side::Corp, crate::Event::FirstRunnerInstall)?;
         }
-        super::reactions::installed(g, uid, first_of_kind, first_install, fee, receipt)?;
+        super::reactions::installed(
+            g,
+            uid,
+            first_of_kind,
+            first_install,
+            fee,
+            receipt,
+            &conflicts,
+        )?;
         crate::heist::systems::runner_install(g, kind)?;
         // CR 10.3.1 and 9.2.4e. Match install reactions with the new copy
         // active. Rule removals and any losses of hosted cards then resolve

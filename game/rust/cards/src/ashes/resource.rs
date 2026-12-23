@@ -321,7 +321,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[crate::shared::campaign_order::<CASTS_PAYOUT, 0>()],
             ai: &[Hint::DeferredIncome, Hint::IndependentIncome],
             triggers: &[
-                on(Event::Installed, Effect::Load(8)),
+                crate::shared::fixed_install(Effect::Load(8)),
                 on(Event::TurnStarted, Effect::Take(CASTS_PAYOUT)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
@@ -358,7 +358,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[Hint::RunFunding],
             modifiers: &[Modifier::RunCredits, Modifier::DiscountAfterHq(2)],
             triggers: &[
-                on(Event::Installed, Effect::Load(4)),
+                crate::shared::fixed_install(Effect::Load(4)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             ..Definition::EMPTY

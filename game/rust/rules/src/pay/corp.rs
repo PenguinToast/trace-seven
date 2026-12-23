@@ -92,6 +92,29 @@ impl Game {
         self.during_event(payment, effect)
     }
 
+    /// Only the *new* account is included. It cannot pay for its own
+    /// activation. Use the same restriction and refill as the live account.
+    pub(crate) fn new_rez_account(&self, support: &Piece, target: Uid) -> i16 {
+        let Some(r) = definition(support.id).and_then(|d| d.bonuses.recurring) else {
+            return 0;
+        };
+        if Use::Rez(target)
+            .spend(self, self.installed_site(support.uid))
+            .is_some_and(r.accepts)
+        {
+            crate::bonus::refill(self, support, r.amount)
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn rez_accounts(&self, uid: Uid) -> i16 {
+        Use::Rez(uid)
+            .sources(self)
+            .filter(|account| matches!(account.source, Source::Card(_)))
+            .fold(0i16, |n, account| n.saturating_add(account.total))
+    }
+
     pub fn rez_funds(&self, uid: Uid) -> i16 {
         Use::Rez(uid).total(self)
     }

@@ -1,6 +1,6 @@
 use crate::ability::PassCoverage;
 use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt};
-use crate::eligibility::{Timing, Window};
+use crate::eligibility::Timing;
 use crate::shared::prelude::*;
 
 const TRASH_FOR_DAMAGE: crate::TurnQuestion = crate::TurnQuestion::TrashForMeatPerAdvancement;
@@ -71,17 +71,12 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[Hint::UtilityAsset],
             timing: Timing {
-                smart_stop: Some(|w| match w.name {
-                    "start-window" => w.active == Side::Corp && w.rd == 0 && w.archives > 0,
-                    "approach-server" => w.at_server || central_pile(w),
-                    _ => false,
-                }),
                 smart_rez: Some(|w| {
                     w.name == "approach-server"
                         && w.rd >= w.rez_draw
-                        && (central_pile(w) || w.hq < w.approach_cards)
+                        && (w.central_pile() || w.hq < w.approach_cards)
                 }),
-                ..Timing::DEFAULT
+                ..Timing::ARCHIVE_RECOVERY
             },
             triggers: &[on(Event::Rezzed, Effect::Draw(2))],
             abilities: &[action(
@@ -111,11 +106,3 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
 ];
-
-fn central_pile(w: &Window<'_>) -> bool {
-    match w.server {
-        Some("rd") => w.rd > 0,
-        Some("archives") => w.archives > 0,
-        _ => false,
-    }
-}

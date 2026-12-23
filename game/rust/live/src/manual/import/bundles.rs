@@ -165,12 +165,7 @@ fn discard(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
     Some(next)
 }
 
-fn begin_action(
-    game: &ManualMatch,
-    played: &Value,
-    review: &Review<'_>,
-) -> Result<Vec<ManualMatch>, Error> {
-    let g = game.trusted_game();
+fn action_indices(game: &ManualMatch, played: &Value) -> Result<Vec<usize>, Error> {
     // Resolve the same source, destination, and clicks as an individual
     // install. A removal plan replaces the *credit* quote with the actual
     // post-removal charge, checked below against the selected copies.
@@ -184,7 +179,16 @@ fn begin_action(
     } else {
         played
     };
-    let choices = single::candidates(game, ordinary);
+    Ok(single::candidates(game, ordinary))
+}
+
+fn begin_action(
+    game: &ManualMatch,
+    played: &Value,
+    review: &Review<'_>,
+) -> Result<Vec<ManualMatch>, Error> {
+    let g = game.trusted_game();
+    let choices = action_indices(game, played)?;
     if choices.len() > MAX_BINDINGS {
         return Err(Error::Unsupported);
     }
@@ -272,6 +276,14 @@ fn begin_action(
 }
 
 fn replacements(g: &Game, action: &Action, played: &Value) -> Option<Vec<String>> {
+    let (removed, price) = replacement_plan(g, action, played)?;
+    played
+        .get("credits")
+        .is_none_or(|c| c == price)
+        .then_some(removed)
+}
+
+fn replacement_plan(g: &Game, action: &Action, played: &Value) -> Option<(Vec<String>, i16)> {
     let (uid, site, cost) = g.server_install(action)?;
     let removed = handles(g, &played["removed"], g.installation_row(uid, site)?)?;
     let price = if g.piece(uid)?.id.card().kind == Kind::Ice {
@@ -279,10 +291,31 @@ fn replacements(g: &Game, action: &Action, played: &Value) -> Option<Vec<String>
     } else {
         cost
     };
-    played
-        .get("credits")
-        .is_none_or(|c| c == price)
-        .then_some(removed)
+    Some((removed, price))
+}
+
+/// Before 4ad9ef2bd TS wrote the original server quote even when the Corp
+/// replaced ice. Only the offline auditor can reinterpret that exact quote,
+/// and only with a separate check of the original payment receipts.
+#[cfg(any(test, feature = "replay-audit"))]
+pub fn pre_removal_price(game: &ManualMatch, played: &Value) -> Option<i16> {
+    if played["kind"] != "install"
+        || played["actor"] != "corp"
+        || !played["removed"]
+            .as_array()?
+            .iter()
+            .all(|r| r["uid"].is_string() && r.get("server").is_none())
+    {
+        return None;
+    }
+    let candidates = action_indices(game, played).ok()?;
+    let [index] = candidates.as_slice() else {
+        return None;
+    };
+    let action = game.menu(Side::Corp).get(*index)?;
+    let (_, _, full) = game.server_install(action)?;
+    let (_, price) = replacement_plan(&game.game, action, played)?;
+    (played["credits"] == full && full > price).then_some(price)
 }
 
 fn program_review(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
@@ -320,31 +353,29 @@ fn same_cost(played: &Value, cost: BreakCost) -> bool {
         && same_counter(played.get("counterBoost"), cost.counter_boost)
 }
 
-fn breaks(game: &ManualMatch, played: &Value) -> Vec<ManualMatch> {
-    let g = game.trusted_game();
-    let Some(run) = g.run.as_ref().map(|r| r.displayed()) else {
-        return vec![];
-    };
-    let Some(ice) = run.ice.filter(|&ice| refs::card(g, &played["ice"], ice)) else {
-        return vec![];
-    };
-    let Some(selected) = played["subroutines"].as_array() else {
-        return vec![];
-    };
+fn break_target(
+    g: &Game,
+    played: &Value,
+) -> Option<(Uid, Vec<usize>, Vec<trace7_rules::run::RowId>)> {
+    let run = g.run.as_ref()?.displayed();
+    let ice = run.ice.filter(|&ice| refs::card(g, &played["ice"], ice))?;
+    let selected = played["subroutines"].as_array()?;
     // TS records row positions. Bind them to the verified encounter here.
     // A later grant, removal or payment prompt will keep the native row IDs.
-    let Some(subs) = selected
+    let subs = selected
         .iter()
         .map(|n| usize::try_from(n.as_u64()?).ok())
-        .collect::<Option<Vec<_>>>()
-    else {
-        return vec![];
-    };
-    let Some(rows) = subs
+        .collect::<Option<Vec<_>>>()?;
+    let rows = subs
         .iter()
         .map(|&i| run.row_id(i))
-        .collect::<Option<Vec<_>>>()
-    else {
+        .collect::<Option<Vec<_>>>()?;
+    Some((ice, subs, rows))
+}
+
+fn breaks(game: &ManualMatch, played: &Value) -> Vec<ManualMatch> {
+    let g = game.trusted_game();
+    let Some((ice, subs, rows)) = break_target(g, played) else {
         return vec![];
     };
     let handles = rows
@@ -404,6 +435,114 @@ fn breaks(game: &ManualMatch, played: &Value) -> Vec<ManualMatch> {
         }
     }
     candidates
+}
+
+/// Some old plans used a printed activation even when an alternate
+/// made the current shortcut cheaper. An offline witness can use the
+/// still-legal manual actions. Never substitute the shortcut, and never
+/// synthesize a funding answer. The caller requires the original ledger.
+#[cfg(any(test, feature = "replay-audit"))]
+pub(super) fn printed_break(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
+    use trace7_rules::run::Window;
+    let g = game.trusted_game();
+    let (ice, subs, rows) = break_target(g, played)?;
+    played["breaker"]["uid"].as_str()?;
+    played["ice"]["uid"].as_str()?;
+    played["credits"].as_u64()?;
+    let source = unique(
+        g.rig
+            .iter()
+            .filter(|p| refs::matches(g, &played["breaker"], p)),
+    )?;
+    let uid = source.uid;
+    g.preferred_break(source)?;
+    let run = g.run.as_ref()?;
+    if rows.is_empty()
+        || subs.iter().enumerate().any(|(i, n)| {
+            subs[..i].contains(n) || run.subs.get(*n).is_none_or(|s| s.broken || s.fired)
+        })
+    {
+        return None;
+    }
+    let mut result = game.clone();
+    let mut total = 0i16;
+    let mut remaining = MAX_BINDINGS;
+    let mut play = |m: &mut ManualMatch, i| {
+        remaining = remaining.checked_sub(1)?;
+        let revision = m.revision();
+        if revision == game.revision() {
+            m.apply(Side::Runner, revision, i).ok()
+        } else {
+            m.apply_planned(Side::Runner, revision, i).ok()
+        }
+    };
+    // A manual pump is necessary only until this exact paid activation
+    // becomes legal. Re-read costs and target identity after every use.
+    loop {
+        let r = result.trusted_game().run.as_ref()?;
+        if r.ice != Some(ice) || r.phase != Window::EncounterIce {
+            return None;
+        }
+        let menu = result.menu(Side::Runner);
+        if let Some((i, price)) = unique(menu.iter().enumerate().filter_map(|(i, a)| match a {
+            Action::Encounter(Run::Break { uid: u, cost, .. }) if *u == uid => Some((i, *cost)),
+            _ => None,
+        })) {
+            total = total.checked_add(price)?;
+            if !same_cost(
+                played,
+                BreakCost {
+                    credits: total,
+                    clicks: 0,
+                    break_counter: None,
+                    counter_boost: None,
+                },
+            ) {
+                return None;
+            }
+            play(&mut result, i)?;
+            break;
+        }
+        let (i, price) = unique(menu.iter().enumerate().filter_map(|(i, a)| match a {
+            Action::Encounter(Run::Pump {
+                uid: u,
+                cost,
+                amount,
+            }) if *u == uid && *cost > 0 && *amount > 0 => Some((i, *cost)),
+            _ => None,
+        }))?;
+        total = total.checked_add(price)?;
+        play(&mut result, i)?;
+    }
+    for id in rows {
+        let r = result.trusted_game().run.as_ref()?;
+        let index = r.row_index(id)?;
+        if r.ice != Some(ice) {
+            return None;
+        }
+        if r.phase == Window::Break && r.focus == Some(uid) {
+            let i = result
+                .menu(Side::Runner)
+                .iter()
+                .position(|a| *a == Action::Encounter(Run::Sub(index)))?;
+            play(&mut result, i)?;
+        } else if !r.subs[index].broken || r.subs[index].by != Some(uid) {
+            return None;
+        }
+    }
+    if result
+        .trusted_game()
+        .run
+        .as_ref()
+        .is_some_and(|r| r.ice == Some(ice) && r.phase == Window::Break && r.focus == Some(uid))
+        && let Some(i) = result
+            .menu(Side::Runner)
+            .iter()
+            .position(|a| *a == Action::Encounter(Run::Done))
+    {
+        play(&mut result, i)?;
+    }
+    Some(result)
 }
 
 /// Access and approach costs stage a selection on the run. Retain the
@@ -692,6 +831,87 @@ pub(super) fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch>
     Some(next)
 }
 
+/// TS records individual memory picks and keeping the rig as "replace",
+/// but a complete removal plan as "trash". Both require the same review.
+/// The follow-up identifies the question only. Never use its answer or
+/// removal targets to commit the install on this step.
+#[cfg(any(test, feature = "replay-audit"))]
+fn playback_pending(
+    played: &Value,
+    following: &Value,
+    prior_handle: impl Fn(&str) -> Option<String>,
+) -> Pending {
+    if following["kind"] == "pay" {
+        return Pending::Payment;
+    }
+    let review = matches!(
+        (following["kind"].as_str(), following["purpose"].as_str()),
+        (Some("choice" | "select"), Some("replace")) | (Some("select"), Some("trash"))
+    );
+    if review
+        && played["actor"] == "runner"
+        && played["kind"] == "install"
+        && following["actor"] == "runner"
+        && let Some(id) = played["card"]["id"].as_str()
+        && following["source"]["id"] == id
+        && let Some(handle) = following["source"]["uid"].as_str().and_then(prior_handle)
+        && played["card"]["uid"] == handle
+    {
+        return Pending::Program;
+    }
+    Pending::Other
+}
+
+/// Offline diagnostics only. Compaction drops private pending instructions.
+/// Never use a playback description to authorize a live transition.
+#[cfg(feature = "replay-audit")]
+pub fn playback_candidates(
+    game: &ManualMatch,
+    played: &Value,
+    following: &Value,
+    position: &trace7_archive::Position,
+    prior_handle: impl Fn(&str) -> Option<String>,
+) -> Vec<ManualMatch> {
+    let pending = playback_pending(played, following, &prior_handle);
+    let apply = |start: &ManualMatch| playback(start, played, pending);
+    // The next command establishes whether a split was still open. Its
+    // answer and the next position's receipts must never cross this boundary.
+    super::funding::recorded_payments(
+        game,
+        played,
+        position,
+        pending == Pending::Payment,
+        prior_handle,
+        apply,
+    )
+    .unwrap_or_default()
+}
+
+#[cfg(feature = "replay-audit")]
+fn playback(game: &ManualMatch, played: &Value, pending: Pending) -> Vec<ManualMatch> {
+    match decode(
+        game,
+        played,
+        Review {
+            pending,
+            target: None,
+        },
+    ) {
+        Ok(Some(paths)) => return paths,
+        Err(_) => return Vec::new(),
+        Ok(None) => {}
+    }
+    let actor = game.game.side;
+    single::candidates(game, played)
+        .into_iter()
+        .filter_map(|index| {
+            let mut next = game.clone();
+            next.apply(actor, game.revision(), index).ok()?;
+            Some(next)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -791,7 +1011,13 @@ mod tests {
 
         saved["removed"] = json!([old_ref]);
         assert!(candidates(&game, &saved).unwrap().unwrap().is_empty());
+        // Only the audit reader can recognize the old full quote. A price
+        // other than the original or the adjusted amount remains invalid.
+        assert_eq!(pre_removal_price(&game, &saved), Some(0));
+        saved["credits"] = 2.into();
+        assert_eq!(pre_removal_price(&game, &saved), None);
         saved["credits"] = 0.into();
+        assert_eq!(pre_removal_price(&game, &saved), None);
         let removed = candidates(&game, &saved).unwrap().unwrap();
         assert_eq!(removed.len(), 1);
         assert_eq!(removed[0].game.server("hq").unwrap().ice[0].uid, incoming);
@@ -801,6 +1027,10 @@ mod tests {
         assert!(candidates(&game, &stale).unwrap().unwrap().is_empty());
         saved["removed"][0]["uid"] = "stale".into();
         assert!(candidates(&game, &saved).unwrap().unwrap().is_empty());
+        saved["credits"] = 1.into();
+        assert_eq!(pre_removal_price(&game, &saved), None);
+        saved["removed"][0] = json!({"id":"palisade"});
+        assert_eq!(pre_removal_price(&game, &saved), None);
         assert_eq!(game.game.corp.clicks, 3);
     }
 
@@ -853,6 +1083,35 @@ mod tests {
             assert_eq!(g.rig[0].uid, old_uid);
             assert_eq!(g.runner.credits, 5);
         }
+        let prior = |key: &str| match key {
+            "incoming" => Some(handle.clone()),
+            "different" => Some(target.clone()),
+            _ => None,
+        };
+        for (kind, purpose) in [
+            ("select", "trash"),
+            ("select", "replace"),
+            ("choice", "replace"),
+        ] {
+            let mut answer = json!({"kind":kind, "actor":"runner", "purpose":purpose,
+                "source":{"id":"cleaver","uid":"incoming"}});
+            assert!(playback_pending(&saved, &answer, prior) == Pending::Program);
+            answer["source"]["uid"] = "different".into();
+            assert!(playback_pending(&saved, &answer, prior) == Pending::Other);
+        }
+        // An empty plan has an explicit decline. Preserve both steps and
+        // take payment on that answer, even though there is enough MU.
+        let mut resumed = review(None).pop().unwrap();
+        let keep = json!({"kind":"choice", "actor":"runner", "purpose":"replace",
+            "source":{"id":"cleaver","uid":handle}, "mode":"decline"});
+        let picks = single::candidates(&resumed, &keep);
+        assert_eq!(picks.len(), 1);
+        resumed
+            .apply(Side::Runner, resumed.revision(), picks[0])
+            .unwrap();
+        assert_eq!(resumed.game.runner.credits, 2);
+        assert!(resumed.game.rig.iter().any(|p| p.uid == incoming));
+        assert!(resumed.game.rig.iter().any(|p| p.uid == old_uid));
     }
 
     #[test]

@@ -281,9 +281,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pt_untaian_lifes_building_blocks",
         &Definition {
-            reactions: &[Reaction::optional(Event::TurnEnded, |g| {
-                g.hq_size() <= 3 && g.corp_credits() >= 1
-            })],
+            // Expose only that a facedown target exists. The Corp's
+            // private picker determines whether it can actually advance.
+            reactions: &[
+                Reaction::new(Event::TurnEnded, |_| Some(OrderHint::ASSIGNMENT)).available_if(
+                    |g| g.hq_size() <= 3 && g.corp_credits() >= 1 && g.has_unrezzed_card(),
+                ),
+            ],
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Pay 1 to place an advancement?",
                 detail: None,

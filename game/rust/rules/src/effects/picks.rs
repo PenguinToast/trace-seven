@@ -208,6 +208,40 @@ mod tests {
         (g, action)
     }
 
+    #[test]
+    fn a_sift_returns_only_the_surviving_prefix_at_the_final_pick() {
+        let (mut g, play) = operation("cultivate");
+        let [trash, take, first, second, third] = std::array::from_fn(|i| g.corp.deck[i].uid);
+        let buried = g.corp.deck[5].clone();
+        g.apply(play).unwrap();
+        g.apply(Action::Select(trash)).unwrap();
+        g.apply(Action::Select(take)).unwrap();
+        let handles = g.next_handle();
+        let epoch = g.observed.corp_shuffles;
+        // The deck starts with identical prints. A title comparison cannot
+        // distinguish a genuine reorder from a choice to leave it unchanged.
+        for order in [[first, second, third], [third, first, second]] {
+            let mut batch = g.clone();
+            batch.apply_picks(order.to_vec()).unwrap();
+            let mut partial = g.clone();
+            partial.apply(Action::Select(order[0])).unwrap();
+            assert_eq!(partial.corp.deck, g.corp.deck);
+            assert_eq!(partial.next_handle(), handles);
+            assert_eq!(partial.observed.corp_shuffles, epoch);
+            let mut resumed = restore(&partial);
+            resumed.apply_picks(order[1..].to_vec()).unwrap();
+            for done in [batch, resumed] {
+                assert_eq!(done.next_handle(), handles + 3);
+                assert_eq!(done.observed.corp_shuffles, epoch + 1);
+                for (i, uid) in order.into_iter().enumerate() {
+                    let card = &done.corp.deck[i];
+                    assert_eq!((card.uid, card.handle), (uid, handles + 2 - i as u64));
+                }
+                assert_eq!(done.corp.deck[3], buried);
+            }
+        }
+    }
+
     fn scored(g: &mut Game, print: &str) -> Uid {
         let mut agenda = g.corp.deck.pop().unwrap();
         agenda.id = id(print).unwrap();

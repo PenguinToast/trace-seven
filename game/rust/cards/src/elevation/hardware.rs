@@ -1,5 +1,10 @@
 use crate::behavior::{Decision, when};
 use crate::shared::prelude::*;
+
+const fn host_assignment(event: Event) -> Reaction {
+    Reaction::new(event, |_| Some(OrderHint::ASSIGNMENT)).available_if(|g| g.has_board_target())
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "bling",
@@ -21,7 +26,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::DiscardEnded, Effect::TrashHosted),
             ],
             reactions: &[
-                Reaction::optional(Event::ZeroCreditInstall, |g| g.has_stack()),
+                Reaction::new(Event::ZeroCreditInstall, |_| Some(OrderHint::CHOICE))
+                    .available_if(|g| g.has_stack()),
                 Reaction::optional(Event::DiscardEnded, |g| g.held_count() > 0),
             ],
             ..Definition::EMPTY
@@ -123,6 +129,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gamedragon_pro",
         &Definition {
+            reactions: &[
+                host_assignment(Event::Installed),
+                host_assignment(Event::TurnStarted),
+            ],
             board_target: Some(&crate::selection::BoardTarget {
                 side: Side::Runner,
                 timing: crate::selection::BoardTiming::Any,

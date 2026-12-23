@@ -37,6 +37,29 @@ pub(crate) struct AdditionalPayment {
 }
 
 impl Game {
+    pub(crate) fn rez_site(&self, uid: Uid) -> Option<usize> {
+        self.servers
+            .iter()
+            .position(|site| site.ice.iter().chain(&site.root).any(|p| p.uid == uid))
+    }
+
+    /// The same physical source, active-run and subject filters govern
+    /// both the forecast and the instructions queued after payment.
+    pub(crate) fn own_rez_triggers<'a>(
+        &'a self,
+        card: &'a Piece,
+        site: Option<usize>,
+    ) -> impl Iterator<Item = crate::triggers::CorpInstruction> + 'a {
+        // The run record can survive through cleanup. Only an attack
+        // still in progress counts for local reactions.
+        let local = site
+            .zip(self.active_run())
+            .is_some_and(|(i, r)| r.server == self.servers[i].id);
+        std::iter::once(Event::Rezzed)
+            .chain(local.then_some(Event::RezzedAgainstThisServer))
+            .filter_map(move |event| self.instruction_on(card, event, card))
+    }
+
     /// One rez can match the rezzed copy, the identity and cards on several
     /// servers. Capture the physical subject before either seat responds.
     pub(crate) fn rez_triggers(&mut self, uid: Uid, first_ice: bool) -> Result<()> {
@@ -45,24 +68,11 @@ impl Game {
         let ice = card.id.card().kind == Kind::Ice;
         let foreign = self.foreign_print(card.id);
         let identity = &self.corp.identity;
-        let mut instructions = Vec::new();
+        let location = self.rez_site(uid);
+        let mut instructions: Vec<_> = self.own_rez_triggers(card, location).collect();
         let mut include = |source: &Piece, event| {
             instructions.extend(self.instruction_on(source, event, card));
         };
-        // The rezzed card's own text precedes observers in the order
-        // menu, including when it only applies on the attacked server.
-        let location = self
-            .servers
-            .iter()
-            .position(|site| site.ice.iter().chain(&site.root).any(|p| p.uid == uid));
-        include(card, Rezzed);
-        // The run record survives through cleanup, including effects
-        // that rez ice after the attack has already ended.
-        if let (Some(index), Some(run)) = (location, self.active_run())
-            && run.server == self.servers[index].id
-        {
-            include(card, RezzedAgainstThisServer);
-        }
         if ice {
             include(identity, IceRezzed);
         }

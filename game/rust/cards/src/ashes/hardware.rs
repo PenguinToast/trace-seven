@@ -4,7 +4,9 @@ use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 const CHARM_REDUCTION: i16 = 6;
+const MASTERWORK_DRAW: u8 = 1;
 const SWAP_DISCOUNT: i16 = 3;
+const MATCHING_POOLS: &str = "Gain 2 credits if your credit pools match?";
 pub(crate) const CARDS: crate::Definitions = &[
     (
         "gachapon",
@@ -109,7 +111,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 (g.grip_size() == 0).then_some(OrderHint::FIXED)
             })],
             triggers: &[
-                on(Event::FirstHardwareInstalled, Effect::Draw(1)),
+                crate::Trigger::ordered(
+                    &Reaction::new(Event::FirstHardwareInstalled, |g| {
+                        OrderHint::draw(g, Side::Runner, MASTERWORK_DRAW)
+                    }),
+                    Effect::Draw(MASTERWORK_DRAW),
+                ),
                 on(Event::RunStarted, Effect::Runner(RunnerEffect::DiscountInstall { review_target:false,
                     cards: crate::selection::GripInstall::Hardware,
                     amount: -1,
@@ -148,6 +155,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     }),
     ("boomerang",&Definition{
         warning:Some(Warning::NoIceToMark),
+        reactions: &[Reaction::new(Event::Installed, |g| {
+            Some(if g.has_unrezzed_ice() || g.rezzed_ice_count() > 0 {
+                OrderHint::ASSIGNMENT
+            } else {
+                OrderHint::FIXED
+            })
+        })],
         triggers:&[
             on(Event::Installed,Effect::Runner(RunnerEffect::MarkIce)),
             on(Event::SuccessfulRunAfterActivation,Effect::Runner(RunnerEffect::ShuffleCopy)),
@@ -239,25 +253,18 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::optional(Event::DiscardEnded, |g| {
                 g.corp_credits() == g.runner_credits()
             })
-            .quoted(|_| {
-                crate::reactions::Quote::text("Gain 2 credits if your credit pools match?")
-            })],
-            triggers: &[crate::Trigger::preview(
+            .quoted(|_| crate::reactions::Quote::text(MATCHING_POOLS))],
+            triggers: &[crate::Trigger::optional_preview(
                 Event::DiscardEnded,
                 crate::TurnQuestion::EqualCreditsReward(2),
-                |ctx| {
-                if ctx.stats.corp_credits != ctx.stats.runner_credits {
-                    return Decision::Done;
-                }
-                Decision::Choose(Choice {
+                Some(MATCHING_POOLS),
+                || Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Gain 2 credits?")),
-                    yes: Branch::new(Label::Preview(crate::ability::Text::Key("Gain 2 credits")), |g| {
-                        g.gain(Side::Runner, 2)
-                    }),
-                    no: Branch::new(Label::Preview(crate::ability::Text::Key("Decline")), |_| Ok(())),
-                })
-            })],
+                    yes: Branch::steps(Label::Preview(Key("Gain 2 credits")), &[Effect::Gain(2)]),
+                    no: Branch::steps(Label::Preview(Key("Decline")), &[]),
+                },
+            )],
             ..Definition::EMPTY
         },
     ),

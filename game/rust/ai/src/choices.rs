@@ -3,6 +3,15 @@
 use super::*;
 use trace7_rules::observation::Interaction;
 
+/// A close option on an identified selection submits the existing picks.
+/// A Boolean No elsewhere can pay a different cost, so use this only in
+/// the context of a selection, never to classify general consent.
+pub(crate) fn closes_selection(a: &Offer) -> bool {
+    matches!(a.interaction, Some(Interaction::CommitSelection { .. }))
+        || a.answer == Some(false)
+        || matches!(a.mode.as_deref(), Some("done" | "decline"))
+}
+
 impl Seat<'_> {
     pub(super) fn trash_payoff(&self) -> bool {
         let payoff = |id| {
@@ -233,6 +242,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn choice(&self, a: &Offer) -> Option<i64> {
+        if self.corp()
+            && let Some(Interaction::Sabotage(loss)) = &a.interaction
+        {
+            return Some(self.sabotage_rank(a, loss));
+        }
         if let Some(price) = a.prevention_cost {
             use trace7_rules::cards::prevention::Cost;
             return Some(match price {
@@ -409,7 +423,7 @@ impl Seat<'_> {
         if self.generic_yes(a) {
             return Some(97);
         }
-        if a.answer == Some(false) || matches!(mode, "decline" | "done") {
+        if closes_selection(a) {
             return Some(96);
         }
         if purpose == "access"

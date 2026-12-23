@@ -133,6 +133,20 @@ fn hardware_draw_uses_the_first_install_even_if_the_console_arrives_later() {
 }
 
 #[test]
+fn installing_a_console_only_resolves_surviving_install_observers() {
+    for (replacement, draws) in [("swift", 0), ("masterwork_v37", 1)] {
+        let mut g = table();
+        let old = install(&mut g, "masterwork_v37");
+        let before = g.runner.hand.len();
+        let deck = g.runner.deck.len();
+        play(&mut g, replacement);
+        assert_eq!(g.runner.discard.last().unwrap().uid, old);
+        assert_eq!(g.runner.hand.len(), before - 1 + draws);
+        assert_eq!(g.runner.deck.len(), deck - draws);
+    }
+}
+
+#[test]
 fn bottom_draw_pays_the_corp_for_one_real_draw_each_turn() {
     let mut g = table();
     g.corp.identity.id = id("palana_foods_sustainable_growth").unwrap();

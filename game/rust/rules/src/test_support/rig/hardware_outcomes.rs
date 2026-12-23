@@ -110,11 +110,9 @@ fn demolisher_discounts_both_hq_trashes_but_only_the_first_pays_and_charges_the_
         t.add("regolith_mining_license");
     }
     t.b.game.runner.credits = 3;
-    for (balance, choices) in [
-        (2, &[Access("trash"), Print("demolisher")][..]),
-        (0, &[Access("trash")][..]),
-    ] {
-        t.run("hq", choices);
+    // Smart resolves the two fixed first-trash rewards together.
+    for balance in [2, 0] {
+        t.run("hq", &[Access("trash")]);
         assert_eq!(t.b.game.runner.credits, balance);
         assert_eq!(t.b.game.piece(badge).unwrap().power, 1);
     }

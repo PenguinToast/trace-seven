@@ -79,7 +79,9 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_cartographer",
         &Definition {
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(4)))],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(4),
+            ))],
             abilities: &[action(Cost::Click(3), CARTOGRAPHER, |p| {
                 let quote = crate::economy::Economy::instructions(CARTOGRAPHER, p.power);
                 Offer {
@@ -156,7 +158,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 ..Changes::default()
             }),
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(5))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(5))),
                 crate::behavior::when(Event::TurnStarted, |_| {
                     crate::behavior::Decision::Apply(|g| {
                         let last = g.context().power <= 1;
@@ -195,7 +197,7 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_armitage_codebusting",
         &Definition {
             triggers: &[
-                on(Event::Installed, Effect::Load(16)),
+                crate::shared::fixed_install(Effect::Load(16)),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             abilities: &[collect::<2>()],

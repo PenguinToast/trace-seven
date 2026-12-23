@@ -1844,7 +1844,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             requires: &[Condition::FacedownAgenda],
             play: &[Effect::Corp(CorpEffect::Attach(Host::FacedownAgenda))],
             modifiers: &[Modifier::HostSubtype("public")],
-            triggers: &[on(Event::Advanced, Effect::Gain(1))],
+            triggers: &[crate::Trigger::ordered(
+                &Reaction::agenda_op_income(Event::Advanced),
+                Effect::Gain(1),
+            )],
             ..Definition::EMPTY
         },
     ),

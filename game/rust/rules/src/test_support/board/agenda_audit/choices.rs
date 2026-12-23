@@ -247,10 +247,56 @@ fn shuffle_only_is_available_with_no_ice_at_all() {
 }
 
 #[test]
+fn smart_score_order_uses_public_target_availability_without_inspecting_facedown_cards() {
+    for print in ["regenesis", "hybrid_release", "elivagar_bifurcation"] {
+        let cases = match print {
+            "elivagar_bifurcation" => &[(None, false), (Some("pad_campaign"), false)][..],
+            _ => &[
+                (None, false),
+                (Some("hostile_takeover"), false),
+                (Some("pad_campaign"), false),
+                (Some("hostile_takeover"), true),
+            ][..],
+        };
+        for &(target, changed) in cases {
+            let mut b = board();
+            b.game.manual_windows[Corp as usize] = false;
+            hand(&mut b, "sure_gamble");
+            hold_agendas(&mut b, "salvo_testing", 1, 0);
+            let observer = b.game.corp.scored[0].uid;
+            if let Some(card) = target {
+                if print == "elivagar_bifurcation" {
+                    live(&mut b, card, "new");
+                } else {
+                    let archived = discard(&mut b, card);
+                    edit(&mut b, archived).faceup = false;
+                    b.game.added_archives = changed;
+                }
+            }
+            let agenda = score(&mut b, print, 0);
+            if target.is_some() && !(print == "regenesis" && changed) {
+                let order = b.game.trigger_order();
+                assert!(
+                    order.contains(&observer) && order.contains(&agenda),
+                    "{print}"
+                );
+            } else {
+                assert_eq!(b.game.prompt.unwrap().source, observer, "{print}");
+                assert_eq!(
+                    b.game.actions(),
+                    [Action::Answer(true), Action::Answer(false)]
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn dream_distinguishes_all_origins_and_destinations_when_revealing() {
     for zone in ["hq", "rd", "archives"] {
         for bottom in [false, true] {
             let mut b = board();
+            b.game.manual_windows[Corp as usize] = false;
             let witness = b.game.corp.deck[0].uid;
             let handle = piece(&b, witness).handle;
             let add = match zone {
@@ -260,14 +306,17 @@ fn dream_distinguishes_all_origins_and_destinations_when_revealing() {
             };
             let target = add(&mut b, "hostile_takeover");
             score(&mut b, "let_them_dream", 0);
+            assert!(!super::targets::revealed(&b, "hostile_takeover"));
             pick(&mut b, zone);
             let mut public = super::targets::revealed(&b, "hostile_takeover");
-            if offered(&b, target) {
-                assert_eq!(
-                    b.offers().iter().any(|a| a["mode"] == "decline"),
-                    zone == "rd"
-                );
-                choose(&mut b, target);
+            assert_eq!(public, zone != "rd");
+            assert_eq!(
+                b.game.actions().contains(&Action::Select(target)),
+                zone == "rd"
+            );
+            if zone == "rd" {
+                assert!(b.game.actions().contains(&Action::Answer(false)));
+                exact(&mut b, Action::Select(target));
                 public |= super::targets::revealed(&b, "hostile_takeover");
             }
             pick(&mut b, if bottom { "bottom" } else { "hq" });
@@ -278,6 +327,41 @@ fn dream_distinguishes_all_origins_and_destinations_when_revealing() {
             assert_eq!(piece(&b, witness).handle != handle, zone == "rd");
             assert_eq!(b.game.corp.deck.last().unwrap().uid == target, bottom);
             assert_eq!(has(&b.game.corp.hand, target), !bottom);
+        }
+    }
+}
+
+#[test]
+fn mandatory_reveal_preserves_manual_review_and_never_guesses_a_private_target() {
+    for zone in ["hq", "archives"] {
+        let add = if zone == "hq" { hand } else { discard };
+        for (manual, count) in [(false, 0), (false, 2), (true, 1)] {
+            let mut b = board();
+            b.game.manual_windows[Corp as usize] = manual;
+            add(&mut b, "pad_campaign");
+            let targets: Vec<_> = (0..count)
+                .map(|_| add(&mut b, "hostile_takeover"))
+                .collect();
+            for p in &mut b.game.corp.discard {
+                p.faceup = false;
+            }
+            score(&mut b, "let_them_dream", 0);
+            pick(&mut b, zone);
+            assert!(!super::targets::revealed(&b, "hostile_takeover"));
+            assert!(!super::targets::revealed(&b, "pad_campaign"));
+            if count == 0 {
+                assert_eq!(b.game.phase, Phase::Action);
+            } else {
+                let actions = b.game.actions();
+                assert_eq!(actions.len(), count);
+                assert!(
+                    targets
+                        .iter()
+                        .all(|&uid| actions.contains(&Action::Select(uid)))
+                );
+                exact(&mut b, Action::Select(targets[0]));
+                assert!(super::targets::revealed(&b, "hostile_takeover"));
+            }
         }
     }
 }

@@ -375,6 +375,9 @@ pub enum Effect {
     Store(i16),
     /// A separate, announced gain following the source's own activation.
     Refund(u8),
+    /// Take up to this many credits from the opponent's pool. Evaluate
+    /// the available balance when the transfer resolves.
+    TakeCredits(i16),
 }
 
 impl Effect {

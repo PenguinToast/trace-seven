@@ -359,6 +359,23 @@ pub struct Row {
 }
 
 impl Row {
+    /// A constrained firing still has the same printed identity. Describe
+    /// only the remaining effect when paying for an alternative is forbidden.
+    pub fn without_spending(mut self) -> Self {
+        use Subroutine::*;
+        self.instruction = match self.instruction {
+            PayOr { penalty, .. } => match penalty {
+                Penalty::NetDamage(amount) => Damage(Hit::net(amount)),
+                Penalty::Tag => Tag(1),
+                Penalty::EndRun => EndRun,
+                Penalty::TrashProgram => Trash(self::Trash::PROGRAM),
+            },
+            TagUnlessPay { tags, .. } => Tag(tags),
+            other => other,
+        };
+        self
+    }
+
     /// Only the original printed instructions count against printed-row caps.
     pub fn is_granted(self) -> bool {
         !matches!(self.label, RowLabel::Printed(_))
@@ -834,6 +851,16 @@ pub enum Pick {
 }
 
 impl Pick {
+    pub const fn pick_purpose(self) -> Option<&'static str> {
+        match self {
+            Self::TrashGrip => Some("trash"),
+            Self::Advance => Some("advance"),
+            Self::ReturnToDeck => Some("returnToDeck"),
+            Self::ShuffleIntoDeck => Some("recycle"),
+            Self::RemoveHeap { .. } | Self::TopFromHq => None,
+        }
+    }
+
     pub fn prompt(self) -> &'static str {
         match self {
             Self::TrashGrip => "Trash a card from the grip",

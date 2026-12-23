@@ -149,7 +149,9 @@ impl HqChanges {
             {
                 HqChange::Unknown
             }
-            Discard { side: Corp, .. } | Mulligan(Corp) => HqChange::Unknown,
+            Discard { side: Corp, .. } | Mulligan(Corp) | Sabotage { hq: 1.., .. } => {
+                HqChange::Unknown
+            }
             _ => return,
         };
         self.push(draws, change);

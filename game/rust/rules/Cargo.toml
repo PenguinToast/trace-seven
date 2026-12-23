@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+# Explicit opt-in for the offline conformance harness only.
+replay-audit = []
+
 [dependencies]
 trace7-heist = { path = "../heist" }
 trace7-catalog = { path = "../catalog" }

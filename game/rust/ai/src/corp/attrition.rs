@@ -140,7 +140,7 @@ impl Seat<'_> {
                 })
                 .max_by_key(|(_, a)| priority(a))
                 .map(|(i, _)| i)
-                .or_else(|| v.offers.iter().position(|a| a.answer == Some(false)));
+                .or_else(|| v.offers.iter().position(crate::choices::closes_selection));
         }
         if v.phase == "start-window" && v.active.is_corp() {
             return v.offers.iter().position(|a| {

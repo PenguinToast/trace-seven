@@ -578,8 +578,11 @@ impl Game {
             && matches!(action,Action::Ability{uid,index} if runner::is_paid(self,uid,index));
         let paid_corp = seat == Corp
             && matches!(action,Action::Ability{uid,index} if corp_extra::is_paid(self,uid,index));
-        // A play inside an open response window resets the responder's
-        // prior pass. A combined click menu has not opened that window yet.
+        // Preserve the origin before entering Response to resolve a paid
+        // ability. A play in a split window resets both sides' passes. A
+        // play from the combined action menu rechecks the inactive seat's
+        // quote, just like spending a click from that same menu.
+        let from_action = self.phase == Phase::Action;
         let split_response = self.phase == Phase::Response;
         if self.combined
             && (paid_runner
@@ -606,7 +609,7 @@ impl Game {
         }
         self.combined = false;
         if action != Action::Continue {
-            if seat == Corp || self.phase != Phase::Action {
+            if seat == Corp || !from_action {
                 self.corp_response_pass = None;
             }
             if seat == Corp && self.active == Corp && !split_response {
@@ -643,19 +646,7 @@ impl Game {
             Action::Continue => self.pass()?,
             Action::EndTurn => {
                 self.player_mut(seat).clicks = 0;
-                let event = self.action_end_event();
-                // Compute the hand limit after *all* action-end effects,
-                // including installations, interrupts and their answers.
-                self.queue.push(effects::Task::BeginDiscard);
-                if self.matches_trigger(&self.corp.identity, event) {
-                    self.trigger(self.corp.identity.uid, event)?;
-                }
-                if seat == Runner {
-                    runner::notify(self, event)?;
-                } else {
-                    self.scored_reactions(Event::ScoredActionPhaseEnded, true)?;
-                    self.trigger_rezzed_roots(event)?;
-                }
+                self.finish_action_phase()?;
             }
             Action::Discard(uid) => {
                 self.selected.push(uid);
@@ -902,38 +893,12 @@ impl Game {
                 if self.active == Corp {
                     runner::turn_end(self)?;
                 }
-                self.queue_delayed_derezzes();
-                let sources: Vec<_> = self
-                    .servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|p| p.rezzed && self.matches_trigger(p, Event::TurnEnded))
-                    .map(|p| p.uid)
-                    .collect();
-                for uid in sources {
-                    self.trigger(uid, Event::TurnEnded)?;
-                }
                 if self.active == Runner {
                     self.secret_server = None;
-                    self.trigger(self.corp.identity.uid, Event::RunnerTurnEnded)?;
-                    runner::turn_end(self)?;
                 }
-                if self.active == Corp {
-                    let scored: Vec<_> = self
-                        .corp
-                        .scored
-                        .iter()
-                        .filter(|p| p.agenda > 0 && self.matches_trigger(p, Event::DiscardEnded))
-                        .map(|p| p.uid)
-                        .collect();
-                    self.queue_triggers_on(Event::DiscardEnded, None, scored, Vec::new());
-                    self.scored_reactions(Event::ScoredTurnEnded, false)?;
-                    if self.matches_trigger(&self.corp.identity, Event::DiscardEnded) {
-                        self.trigger(self.corp.identity.uid, Event::DiscardEnded)?;
-                    }
-                    // Test eligibility once, before any sibling resolves.
-                    let sources = self.corp_end_sources().map(|p| p.uid).collect();
-                    self.queue_triggers_on(Event::TurnEnded, None, sources, Vec::new());
+                self.queue_corp_end();
+                if self.active == Runner {
+                    runner::turn_end(self)?;
                 }
                 self.resolve_start_answer()?;
             }
@@ -1008,6 +973,24 @@ impl Game {
         }
         self.selected.extend(ids);
         self.advance(last)
+    }
+
+    /// Both a terminal operation and a voluntary end reach this boundary.
+    /// The hand limit is evaluated after the entire reaction window, even
+    /// when an action-end effect interrupts the transition with a question.
+    pub(crate) fn finish_action_phase(&mut self) -> Result<()> {
+        let event = self.action_end_event();
+        self.queue.push(effects::Task::BeginDiscard);
+        if self.matches_trigger(&self.corp.identity, event) {
+            self.trigger(self.corp.identity.uid, event)?;
+        }
+        match self.active {
+            Runner => runner::notify(self, event),
+            Corp => {
+                self.scored_reactions(Event::ScoredActionPhaseEnded, true)?;
+                self.trigger_rezzed_roots(event)
+            }
+        }
     }
 
     pub(crate) fn discard_step(&mut self) -> Result<()> {

@@ -23,6 +23,7 @@ mod glacier;
 mod horizon;
 mod install;
 mod lockdown;
+mod loss;
 mod mission;
 mod optional;
 mod payments;
@@ -36,6 +37,7 @@ mod schedule;
 mod score;
 pub(super) use score::{discount as local_discount, placement_count};
 mod resources;
+mod roots;
 mod support;
 mod supporting_assets;
 #[cfg(test)]
@@ -694,6 +696,10 @@ impl Seat<'_> {
     fn development_rank(&self, a: &Offer) -> i64 {
         if !legal(a) {
             0
+        } else if a.kind == "rez" {
+            // A combined action menu must preserve the same timing,
+            // funding and duplicate checks as a standalone paid window.
+            self.rez(a)
         } else if a.kind == "play"
             && rules(a).and_then(|d| d.archive_play).is_some_and(|p| {
                 i64::from(p.refund) >= a.click_cost.max(1) && i64::from(p.gain) > cost(a)
@@ -775,7 +781,7 @@ impl Seat<'_> {
                         45
                     }
                 }
-                "rez" | "ability" => rules(a)
+                "ability" => rules(a)
                     .filter(|d| income(d))
                     .map_or_else(|| self.rank(a), |d| self.income_priority(a, d)),
                 _ => self.rank(a),
@@ -1450,174 +1456,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn rez(&self, action: &Offer) -> i64 {
-        if let Some(score) = self.upgrade_window(action) {
-            return score;
+        if printed(action).is_none_or(|p| p.kind != Kind::Ice) {
+            return self.root_rez(action);
         }
-        if let Some(score) = self.window_asset(action) {
-            return score;
-        }
-        if let Some(score) = self.archive_response(action) {
-            return score;
-        }
-        if let Some(score) = self.glacier_rez(action) {
-            return score;
-        }
-        // A purge can wait for access. Its damage rider must be armed by
-        // the last approach and must not be spent to clear counters first.
-        if self.level == ARCHITECT
-            && let Some(run) = self
-                .view
-                .run
-                .as_ref()
-                .filter(|r| r.phase == "approach-server")
-            && let Some(uid) = action.card.as_deref()
-            && self
-                .server(&run.server)
-                .root
-                .iter()
-                .any(|card| card.uid == uid)
-            && let Some(hit) = rules(action).and_then(Definition::rezzed_damage)
-            && self.credits - cost(action) >= i64::from(hit.credits)
-            && (usize::from(hit.amount) > self.view.runner.hand_size
-                || self.credits - cost(action) - i64::from(hit.credits) >= 5)
-        {
-            return 120;
-        }
-        if let Some(rank) = self.purge_ability(action) {
-            return rank;
-        }
-        let Some(face) = printed(action) else {
-            return 0;
-        };
-        let Some(uid) = action.card.as_deref() else {
-            return 0;
-        };
-        if face.kind == Kind::Asset
-            && self.level == ARCHITECT
-            && self.view.run.is_none()
-            && let Some(id) = action.id
-            && let Some(rank) = self.alliance_plan(action, id)
-        {
-            return rank;
-        }
-        if face.kind == Kind::Asset
-            && let Some(score) = self.turn_asset(action)
-        {
-            return score;
-        }
-        let run = self.view.run.as_ref();
-        let server = run.map_or("", |r| r.server.as_str());
-        let site = self.server(server);
-        match face.kind {
-            Kind::Ice
-                if run
-                    .and_then(|r| r.ice.as_ref())
-                    .is_some_and(|p| p.uid == uid) =>
-            {
-                if self.reserve_upgrade(site, cost(action)) {
-                    return 0;
-                }
-                if self.level == ARCHITECT
-                    && server == "hq"
-                    && self.credits < 6
-                    && !self.hand.iter().any(agenda)
-                    && !site.root.iter().any(agenda)
-                    && self.view.mission.is_none()
-                    && !self.hq_income()
-                    && run
-                        .and_then(|r| r.source)
-                        .and_then(|id| self.alternate(id))
-                        .is_none()
-                {
-                    // The current hand is known to the Corp. Keep the
-                    // reserve if this HQ run cannot collect a prize.
-                    return 0;
-                }
-                if self.view.heist.is_none() && self.view.mission.is_none() {
-                    // With no opposing list to price a winning central breach,
-                    // preserve the full defense of a staged agenda. This includes
-                    // a stack of affordable ice that a single rez could strand.
-                    if self.opponent.is_none()
-                        && cost(action) > 0
-                        && self.view.offers.iter().any(|a| a.kind == "continue")
-                        && let Some(room) =
-                            self.view.servers.iter().find(|s| s.root.iter().any(agenda))
-                        && room.id != server
-                        && self.credits - cost(action) < self.guard(room, i64::from(i16::MAX)).paid
-                    {
-                        return 0;
-                    }
-                    if self.opponent.is_some()
-                        && let Some(ice) = run.and_then(|r| r.ice.as_ref())
-                        && self.hold_wall(site, ice, cost(action))
-                    {
-                        return 0;
-                    }
-                    if self.defer_ice(site, uid, cost(action)) {
-                        return 0;
-                    }
-                }
-                let threat = site.root.iter().any(agenda) || near_win(&self.view.runner, 2);
-                if self.level == ARCHITECT
-                    && !threat
-                    && server == "archives"
-                    && !self.view.corp.discard.iter().any(agenda)
-                    && cost(action) >= self.credits
-                {
-                    0
-                } else {
-                    160
-                }
-            }
-            Kind::Ice => 0,
-            Kind::Asset if rules(action).is_some_and(discounts_ice) => 60,
-            Kind::Asset if rules(action).is_some_and(income) => {
-                if let Some(d) = rules(action)
-                    && d.income_abilities().next().is_some()
-                {
-                    // A separate paid window and a combined action menu both
-                    // allow the Corp to fund the next click from this asset.
-                    let active = self.view.active.is_corp()
-                        && (self.view.phase == "action" || self.view.window == Some("response"))
-                        && self.clicks > 0;
-                    return if active
-                        && !self.view.offers.iter().any(|a| a.kind == "score")
-                        && !self
-                            .view
-                            .servers
-                            .iter()
-                            .flat_map(|s| &s.root)
-                            .any(|p| p.rezzed && !p.suppressed && p.id == action.id)
-                    {
-                        self.income_priority(action, d)
-                    } else {
-                        0
-                    };
-                }
-                if run.is_some() && self.credits - cost(action) < 3 && self.level > APPRENTICE {
-                    0
-                } else {
-                    90
-                }
-            }
-            Kind::Upgrade if action.id.and_then(crate::tolls::approach_toll).is_some() => {
-                // This is a toll on the attacked server, including an
-                // otherwise empty remote. Wait for the final approach.
-                if run.is_some_and(|r| r.phase == "approach-server")
-                    && site.root.iter().any(|q| q.uid == uid)
-                {
-                    120
-                } else {
-                    0
-                }
-            }
-            Kind::Upgrade
-                if site.root.iter().any(|q| q.uid == uid)
-                    && (site.root.iter().any(agenda) || matches!(server, "rd" | "hq")) =>
-            {
-                94
-            }
-            _ => 0,
-        }
+        self.ice_rez(action)
     }
 }

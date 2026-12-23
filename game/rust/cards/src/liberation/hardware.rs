@@ -7,9 +7,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         "cataloguer",
         &Definition {
             order_rule: Some(&crate::orders::Rule::DeferredOrder),
-            reactions: &[Reaction::fixed(Event::Installed)],
             triggers:&[
-                            on(Event::Installed,Effect::Runner(RunnerEffect::Power(2))),
+                            crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(2))),
                             on(Event::Emptied,Effect::TrashSelf),
                         ],
                         alternative_breach:Some(crate::AlternativeBreach::OrderTop{power:1, count:4}),
@@ -81,7 +80,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             reactions: &[Reaction::when(Event::TurnStarted, |g| g.power() > 0)],
             triggers: &[
-                on(Event::FirstCorpCardTrashedByRunner, Effect::Runner(RunnerEffect::Power(1))),
+                crate::Trigger::ordered(
+                    &Reaction::fixed(Event::FirstCorpCardTrashedByRunner),
+                    Effect::Runner(RunnerEffect::Power(1)),
+                ),
                 crate::Trigger::question_effect(Event::TurnStarted, Effect::Runner(RunnerEffect::Reward)),
             ],
             ..Definition::EMPTY
@@ -133,11 +135,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         "airbladex_jsrf_ed",
         &Definition {
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
                 on(Event::BeforeEncounterAbility, Effect::PreventEncounter(1)),
             ],
             reactions: &[
-                Reaction::fixed(Event::Installed),
                 Reaction::when(Event::BeforeEncounterAbility, |g| g.power() > 0),
             ],
             prevention: Some(|f| {

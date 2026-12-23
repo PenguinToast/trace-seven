@@ -15,9 +15,10 @@ impl crate::Definition {
             .iter()
             .filter(|t| t.on == crate::Event::Installed)
             .filter_map(|t| match t.body {
-                crate::Body::Instruction(crate::Effect::Runner(crate::RunnerEffect::Power(n))) => {
-                    Some(n)
-                }
+                crate::Body::Instruction(
+                    crate::Effect::Runner(crate::RunnerEffect::Power(n)),
+                    _,
+                ) => Some(n),
                 _ => None,
             })
             .reduce(i16::saturating_add)
@@ -93,14 +94,24 @@ pub enum Balance {
 }
 
 #[derive(Clone, Copy)]
+pub enum TrashReason {
+    Installed,
+    Other,
+    /// Another instruction pays the trash cost without trashing the card.
+    PriceOnly,
+}
+
+#[derive(Clone, Copy)]
 pub enum Spend {
     /// A recurring balance may also be legal for any payment during this run.
     Run {
         central: bool,
         hq: bool,
     },
-    Trash(trace7_catalog::PrintId),
-    InstalledTrash,
+    Trash {
+        target: Option<trace7_catalog::PrintId>,
+        reason: TrashReason,
+    },
     Ordinary,
     HostedAbility,
     EncounterHostAbility(trace7_catalog::PrintId),

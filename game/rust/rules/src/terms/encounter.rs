@@ -1,6 +1,6 @@
 //! Paid interactions exposed during runs. Eligibility and ordering are
 //! calculated before rendering, including choices granted by another card.
-use super::ActionTerms;
+use super::{ActionTerms, DynamicAbility};
 
 pub struct PumpTerms {
     pub secondary: bool,
@@ -293,6 +293,7 @@ impl Game {
 
     fn pump_terms(&self, uid: Uid, cost: i16, amount: i16, t: &mut ActionTerms) {
         let Some(p) = self.piece(uid) else { return };
+        t.dynamic_ability = Some(DynamicAbility::Pump);
         t.activation = true;
         t.credits = Some(cost);
         t.secondary = !self.pump_can_help(p);
@@ -315,6 +316,10 @@ impl Game {
                         .combined_break_target(uid)
                         .is_some_and(|(_, _, gap)| gap <= 0)
                     {
+                        // A combined activation can already break at this
+                        // strength. Puzzle and replay addresses use that
+                        // offered mode, even for a variable boost.
+                        t.dynamic_ability = Some(DynamicAbility::Break);
                         t.secondary = false;
                     }
                     return;
@@ -452,6 +457,7 @@ impl Game {
                     return;
                 };
                 t.activation = true;
+                t.dynamic_ability = Some(DynamicAbility::Break);
                 t.credits = Some(cost);
                 let quote = if matches!(c, Alternate { .. }) {
                     self.paid_break(r, uid, 1, cost, 0)
@@ -488,6 +494,7 @@ impl Game {
                 uid, cost, count, ..
             } => {
                 t.activation = true;
+                t.dynamic_ability = Some(DynamicAbility::Break);
                 t.credits = Some(cost);
                 if let Some(r) = &self.run {
                     let mut q = self.break_terms(r, uid, count);

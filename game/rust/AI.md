@@ -71,9 +71,6 @@ could complete an affordable score or damage sequence. It treats remembered
 cards at the top of R&D as fixed. For the remaining draws it samples
 without replacement and counts each winning hand once, even when it
 supports multiple plans. It rechecks the actual cards after each draw.
-When deciding whether to [rez ice](ai/src/corp/defense/reserve.rs), the
-Corp weighs the chance of a winning steal against what it needs to spend
-to protect and finish its own agenda.
 
 For an advanced remote behind an access restriction, the
 [Runner](ai/src/runner/access_trace.rs) compares beating the trace now
@@ -86,6 +83,60 @@ The [tag evaluation](ai/src/runner/tags.rs) considers both a score on
 the next Corp turn and retaliation at the end of this run. A Runner
 facing lethal retaliation needs a way to win or remove its source before
 the run ends.
+
+### Dividing sabotage between HQ and R&D
+
+The [loss policy](ai/src/corp/loss.rs) compares finishing from R&D now with
+giving up more cards from HQ. It reprices the remaining copies after each
+selection. Keeping a second copy can be less useful than retaining the last
+one. Emptying R&D risks missing the next draw.
+
+The [breach forecast](ai/src/corp/breach.rs) estimates the points a Runner
+can steal as well as the chance of an immediate win. HQ accesses sample
+the remaining cards without replacement. A breach of Archives can steal
+all its agendas, so adding another agenda matters even when the first
+steal is already certain. The Corp knows its registered list and remembers
+cards it saw at specific depths. The policy never consults the hidden deck
+order. With incomplete counts it estimates one two-point agenda per five
+unknown cards.
+
+[Immediate recovery](ai/src/corp/loss/exposure.rs) reduces the risk only
+when an installed source can actually save a card. Combine the credits
+needed to rez those sources and the mandatory draws they require after
+sabotage. Each activation can protect a limited number of physical copies.
+In each possible sample, recover the agendas worth the most to the Runner
+first. A ready Spin Doctor with three agendas at risk leaves one exposed.
+An unrezzed one needs two draws left in R&D. A copy still in HQ offers
+no immediate protection.
+
+### Corp rez decisions
+
+The Corp compares [paying and passing](ai/src/corp/defense/investment.rs)
+at the current approach. Both forecasts start with the same visible rig,
+clicks, credits and remaining ice. The [live quote](rules/src/observation/offers/rez.rs)
+includes eligible funding and consequences from the actual trigger queue.
+Shared accounts can pay for multiple layers only while credits remain.
+The forecast values publicly announced mission or Heist targets alongside
+the risks of access and theft.
+
+Both pilots use the [run instruction](cards/src/run.rs) and the number of
+encounters so far. Passing unrezzed ice consumes no encounter. When a bypass
+is automatic, buying the first encounter can protect a second one. The
+Runner skips the break costs on the first layer while the Corp still pays
+for it and can use its rez effects.
+
+The [reserve](ai/src/corp/defense/reserve.rs) covers each installed agenda
+that can be defended or scored with available money, spare clicks and
+expected turn-start income. A credible stop on an inner layer can leave
+cash available to score next turn. A lethal hit or preventing an immediate
+winning steal can justify spending that reserve.
+
+The same [root policy](ai/src/corp/roots.rs) applies during actions and
+paid windows. It checks the next eligible reaction and the first actual
+payout before exposing an asset. It prefers to wait on approach taxes
+until a Runner can reach the gate. Support that changes a purchase, an
+encounter or passing a layer must be active earlier. The presence of an
+agenda or a central server alone gives no reason to rez an upgrade.
 
 ## Independent decisions
 
@@ -173,3 +224,70 @@ had the same win totals, 60,059 decisions and 1,235 runs, including 741
 basic runs. These counts describe complete native games. For agreement
 with the TypeScript policy on individual decisions, use the paired
 comparison above.
+
+## Comparing native policies
+
+Use [paired deals](ai/paired/run.py) for strategy changes. The driver links two
+trusted, API-compatible policy sources to the **same current engine**. It runs
+the baseline against itself, then replaces one seat at a time. Every game starts
+with empty memory. The deal and independent policy rolls use the same seed
+across all three games. The AI sees its seat observation and registered counts.
+Only fixed Hard practice supplies the opposing registration.
+
+From `game/rust`, supply a baseline `ai` directory or extract one from Git.
+For `BASELINE=9d75a8bae`, adapt only the temporary copy under `$old/ai/src`
+after extraction and before running the comparison. In `optional.rs`, add
+`Interaction::OptionalDraw(_)`, `Interaction::IcePick(_)`,
+`Interaction::Sabotage(_)` and `Interaction::CommitSelection { .. }` to the
+alternatives returning `None` so the baseline uses generic choice scoring.
+The original comparison predates the recurring credit API change. To repeat
+it with current rules, copy four methods from the corresponding files in
+`ai/src` into the temporary copy. Use `stealth_next_turn` in
+`corp/breach/tools.rs`, `run_accounts` in `corp/contest.rs`, `breaker_funding`
+in `runner/passage.rs` and `trash_credits` in `runner/routes.rs`. These use
+the shared recurring credit rules and the target and reason in `Spend::Trash`.
+Record these adaptations with the results. For the MirrorMorph sample use
+`--seed local --corp adv-hb --runner adv-anarch --rounds 128`.
+
+```sh
+old=$(mktemp -d)
+git archive "$BASELINE" ai | tar -x -C "$old"
+python3 -B ai/paired/run.py "$old/ai" --seed challenge --jobs 2
+python3 -B ai/paired/run.py "$old/ai" --seed attrition --runner adv-anarch --runner snowmelt --rounds 5 --jobs 2
+```
+
+The default schedule crosses all same-format pairs in the public sparring,
+advanced, challenger, archetype and Worlds files. A seed includes the round
+and both preset IDs, so filtering to `--corp` and `--runner` preserves the
+deal. For each changed seat, compare gained and lost wins over completed
+pairs. A different trace means the chosen sequence of typed offers changed.
+Rez and sabotage totals count resolved events, including automatic effects.
+Use them to see which behaviors the sample exercised. Inspect any errors or
+decision caps before interpreting the win totals.
+
+### Corp policy comparison during the migration
+
+We compared the adapted `9d75a8bae` policy with the rez and sabotage
+changes on a shared rules build. Each pair changed just one seat.
+These are sample results from before the subsequent replay fixes.
+
+| Deals | Games per policy | Baseline Corp wins | Updated Corp wins |
+| --- | ---: | ---: | ---: |
+| MirrorMorph against Esa | 128 | 44 | 60 |
+| Attrition matchups | 270 | 135 | 126 |
+| Wider deck sample | 677 | 391 | 385 |
+| All three samples | 1,075 | 570 | 571 |
+
+Changing just the Runner produced 508 Runner wins against a baseline of
+505. The local matchup improved, while the wider results were mixed.
+
+A separate Smart timing, Hard practice comparison used all 27 Standard
+Corp decks against `adv-anarch` and `snowmelt`, 40 deals per pair with
+seed `sabotage-confirm-3`. Across these 2,160 deals, the Corp won 1,023
+with the baseline, 1,076 with only the sabotage change, 1,035 with all
+changes except sabotage and 1,086 with all changes. The last comparison
+estimates a gain of 2.36 percentage points for sabotage with the other
+changes present. The approximate paired 95% interval was −0.15 to +4.87
+points. The Runner stole fewer points from HQ and R&D and more from
+Archives. Inspect each source and whether the Corp could actually recover
+cards from Archives when evaluating future changes.

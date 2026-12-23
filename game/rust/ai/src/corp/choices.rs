@@ -47,44 +47,6 @@ impl Seat<'_> {
         Some((value * 10.).round() as i64)
     }
 
-    pub(crate) fn discard_from_hq(&self, a: &Offer) -> i64 {
-        let Some(id) = a.id else { return 0 };
-        if let Some(value) = self.protected_discard(a) {
-            return value;
-        }
-        let retain = match id.name() {
-            _ if id.card().kind == Kind::Agenda => 18,
-            _ if self.level == ARCHITECT && self.saved_hit(id) => 14,
-            _ if self.level == ARCHITECT
-                && definition(id).is_some_and(|d| {
-                    d.ai.iter()
-                        .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
-                }) =>
-            {
-                7
-            }
-            "retribution" | "public_trail" if self.level == ARCHITECT => 6,
-            "hedge_fund" | "seamless_launch" | "hansei_review" => 7,
-            _ if definition(id).is_some_and(|d| {
-                d.requires_tagged() && d.play.iter().any(|e| matches!(e, Effect::Damage(_, _)))
-            }) =>
-            {
-                7
-            }
-            _ if id.card().kind == Kind::Ice => 3,
-            _ => 2,
-        };
-        // Only copies still in HQ count. Installing a card does not make
-        // the next one in hand redundant for this discard decision.
-        let duplicate = self
-            .hand
-            .iter()
-            .filter(|p| p.id == Some(id))
-            .nth(1)
-            .is_some();
-        10 * (21 - retain + if duplicate { 2 } else { 0 })
-    }
-
     /// A copied instruction fires afresh even if its source row has
     /// already fired or was broken. Always prefer an actual exit over a
     /// return to the same copy menu.
@@ -115,7 +77,7 @@ impl Seat<'_> {
 
     /// Damage is often a two-card line. Keep at most the two usable
     /// copies, then give redundant hits their ordinary discard weight.
-    fn saved_hit(&self, id: PrintId) -> bool {
+    pub(super) fn saved_hit(&self, id: PrintId) -> bool {
         self.own
             .is_some_and(|list| list.get(&id).is_some_and(|n| *n >= 2))
             && definition(id).is_some_and(|d| d.tag_cost_damage().is_some_and(|amount| amount >= 3))
@@ -458,8 +420,7 @@ impl Seat<'_> {
             return self.rig_removal_value(target);
         }
         if a.id.is_some_and(|id| id.card().side.is_corp())
-            && (a.pick_purpose == Some("trash")
-                || source.map(PrintId::name) == Some("hansei_review"))
+            && matches!(a.pick_purpose, Some("trash" | "trashHQ"))
             && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
         {
             return Some(self.discard_from_hq(a));
@@ -518,11 +479,6 @@ impl Seat<'_> {
             } else {
                 10
             });
-        }
-        if a.pick_purpose == Some("draw")
-            && let Some(yes) = a.answer
-        {
-            return Some(if yes { 50 } else { -5 });
         }
         let free_rez = || {
             source.is_some_and(|id| {

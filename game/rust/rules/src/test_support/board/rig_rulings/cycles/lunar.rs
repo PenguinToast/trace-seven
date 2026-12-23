@@ -165,6 +165,49 @@ fn supplier_defers_astrolabes_memory_and_leela_returns_unrezzed_ice_on_score() {
 }
 
 #[test]
+fn leela_returns_a_single_unrezzed_card_only_for_the_choosing_seats_smart_policy() {
+    for (identity, chooser) in [
+        ("leela_patel_trained_pragmatist", Runner),
+        ("reboot_leela_patel_trained_pragmatist", Corp),
+    ] {
+        for count in [1, 2] {
+            let mut original = game(identity);
+            original.active = Corp;
+            original.side = Corp;
+            original.phase = Phase::Action;
+            original.corp.clicks = 3;
+            let agenda = put(&mut original, "house_of_knives", "new");
+            original.piece_mut(agenda).unwrap().advancement = 3;
+            let wall = put(&mut original, "ice_wall", "hq");
+            if count == 2 {
+                put(&mut original, "ice_wall", "rd");
+            }
+            for smart in [false, true] {
+                let mut g = original.clone();
+                g.manual_windows = [smart; 2];
+                g.manual_windows[chooser as usize] = !smart;
+                g.begin_recording();
+                g.apply(Action::Score(agenda)).unwrap();
+                if !smart || count > 1 {
+                    assert_eq!(g.side, chooser);
+                    assert_eq!(g.legal_actions().len(), count);
+                    g.apply(Action::Select(wall)).unwrap();
+                }
+                assert!(has(&g.corp.hand, wall));
+                if chooser == Runner {
+                    assert!(
+                        !g.activity()
+                            .events
+                            .iter()
+                            .any(|e| matches!(e.fact, crate::Occurrence::ForcedChoice { .. }))
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn angel_arena_pays_one_then_bottoms_one_before_trashing_itself() {
     let mut g = setup();
     let p = add(&mut g, "angel_arena");

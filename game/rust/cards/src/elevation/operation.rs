@@ -9,6 +9,7 @@ use crate::shared::prelude::*;
 use smallvec::smallvec;
 
 const PER_TAG: i16 = 5;
+const CASH: crate::orders::ArchivePlay = crate::orders::ArchivePlay { gain: 5, refund: 1 };
 
 fn enforcement_limit(budget: Budget) -> i16 {
     if budget.waive_additional {
@@ -91,8 +92,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "petty_cash",
         &Definition {
             requires: &[Condition::FirstAction],
-            play: &[Effect::Gain(5)],
-            archive_play: Some(crate::orders::ArchivePlay { gain: 5, refund: 1 }),
+            play: &[Effect::Gain(CASH.gain)],
+            played_outside_hand: &[Effect::GainClicks(CASH.refund)],
+            archive_play: Some(CASH),
             ..Definition::EMPTY
         },
     ),
@@ -165,7 +167,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     )
                 },
                 quote: |b, n| {
-                    let take = n.saturating_mul(PER_TAG).min(b.runner_credits);
+                    let maximum = n.saturating_mul(PER_TAG);
+                    let take = maximum.min(b.runner_credits);
                     Quote {
                         label: Some(if n == 0 {
                             Key("Keep all tags")
@@ -174,10 +177,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         }),
                         pay: None,
                         remove_tags: n as u16,
-                        then: smallvec![
-                            Effect::Corp(CorpEffect::LoseRunnerCredits(take)),
-                            Effect::Gain(take)
-                        ],
+                        then: smallvec![Effect::TakeCredits(maximum)],
                     }
                 },
             }),

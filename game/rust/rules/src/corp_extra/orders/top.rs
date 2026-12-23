@@ -118,7 +118,7 @@ pub(super) fn choose(g: &mut Game, source: Uid, count: u8, action: Action) -> Re
     if definition(print).is_some_and(|d| d.variable_play_cost()) {
         choose_amount(g, uid)
     } else {
-        play(g, uid)
+        play(g, uid, None)
     }
 }
 
@@ -129,9 +129,13 @@ pub(super) fn pending_price(g: &Game, uid: Uid) -> bool {
         .any(|p| p.uid == uid && position(g, p.handle).is_some())
 }
 
-pub(super) fn play(g: &mut Game, uid: Uid) -> Result<()> {
+pub(super) fn play(
+    g: &mut Game,
+    uid: Uid,
+    quoted: Option<&trace7_cards::orders::Quote>,
+) -> Result<()> {
     let card = g.take(uid)?;
-    g.play_with_costs(card, None, true, crate::Location::Deck)
+    g.play_with_terms(card, None, true, crate::Location::Deck, None, quoted)
 }
 
 use trace7_cards::{payment::Payment, selection::Site};

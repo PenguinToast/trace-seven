@@ -58,14 +58,7 @@ impl Seat<'_> {
         let v = self.view;
         let menu = &v.offers;
         let answer = |yes| menu.iter().position(|a| a.answer == Some(yes));
-        let stop = || {
-            menu.iter().position(|a| {
-                a.answer == Some(false)
-                    || a.mode
-                        .as_deref()
-                        .is_some_and(|m| matches!(m, "done" | "decline"))
-            })
-        };
+        let stop = || menu.iter().position(crate::choices::closes_selection);
         if let Some(hit) = d.tag_or_damage_on_steal() {
             return answer(
                 v.runner.hand_size < usize::from(hit)

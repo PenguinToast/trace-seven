@@ -3,7 +3,7 @@
 use super::*;
 use crate::{Kind, Piece, PrintId};
 use trace7_cards::Modifier::*;
-use trace7_cards::bonuses::Spend;
+use trace7_cards::bonuses::{Spend, TrashReason};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Purpose {
@@ -95,7 +95,17 @@ impl Account {
         };
         if let Some(accepts) = recurring.map(|r| r.accepts).or(definition.hosted_credits) {
             let spend = match purpose {
-                Purpose::Trash => target.map_or(Spend::Ordinary, Spend::Trash),
+                Purpose::Trash => Spend::Trash {
+                    target,
+                    reason: if g
+                        .accessed_card()
+                        .is_some_and(|uid| g.installed().any(|p| p.uid == uid))
+                    {
+                        TrashReason::Installed
+                    } else {
+                        TrashReason::Other
+                    },
+                },
                 Purpose::Trace => Spend::Trace,
                 Purpose::RemoveTag => Spend::RemoveTag,
                 Purpose::PlayEvent => Spend::PlayEvent,
@@ -105,7 +115,12 @@ impl Account {
                 Purpose::Ordinary => Spend::Ordinary,
             };
             if accepts(spend)
-                || access_price.is_some_and(|id| accepts(Spend::Trash(id)))
+                || access_price.is_some_and(|id| {
+                    accepts(Spend::Trash {
+                        target: Some(id),
+                        reason: TrashReason::PriceOnly,
+                    })
+                })
                 || (matches!(purpose, Purpose::Ability(uid) | Purpose::Stealth(uid)
                         if g.piece(uid).is_some_and(|target| target.host == Some(p.uid)))
                     && accepts(Spend::HostedAbility))
@@ -116,10 +131,6 @@ impl Account {
                     })
                     && accepts(Spend::EncounterHostAbility(target?)))
                 || (purpose == Purpose::PlayRunEvent && accepts(Spend::PlayEvent))
-                || (purpose == Purpose::Trash
-                    && accepts(Spend::InstalledTrash)
-                    && g.accessed_card()
-                        .is_some_and(|uid| g.installed().any(|p| p.uid == uid)))
                 || (g.active_run().is_some_and(|r| r.source == Some(p.uid))
                     && accepts(Spend::OwnRun))
                 || server.is_some_and(|site| {
@@ -138,13 +149,6 @@ impl Account {
         let kind = target.map(|id| id.card().kind);
         for modifier in definition.modifiers {
             match modifier {
-                ActualTrashCredits(_) | TrashCredits(_) if purpose == Purpose::Trash => {
-                    a.recurring = true
-                }
-                TrashCredits(_) if access_price.is_some() => a.recurring = true,
-                AbilityCredits(_) if matches!(kind, Some(Kind::Program | Kind::Hardware)) => {
-                    a.recurring = true
-                }
                 CompanionCredits { spend, .. } => {
                     use trace7_cards::CompanionSpend;
                     if !match spend {
@@ -195,22 +199,18 @@ impl Account {
 }
 
 pub(super) fn blocked(g: &Game) -> bool {
-    // A nested prevention choice still resolves the same fired row. Check
-    // its window, independently of the actor's current prompt.
-    let Some(r) = g.run.as_ref() else {
-        return false;
-    };
-    if r.no_spend {
-        return true;
-    }
-    matches!(r.phase, crate::run::Window::Fire | crate::run::Window::IceToll)
-        && r.ice
-            .and_then(|id| g.piece(id))
-            .filter(|p| p.rezzed && !g.suppressed(p.uid))
-            .and_then(|p| definition(p.id))
-            .is_some_and(|d| d.modifiers.iter().any(|m| {
-                matches!(m, BlocksSubSpending { threat } if g.runner.points.max(g.corp.points) >= *threat)
-            }))
+    // Each firing keeps its scope through nested instructions and prevention.
+    // The parent encounter can belong to a completely different piece of ice.
+    g.run.as_ref().is_some_and(|r| r.no_spend)
+        || g.queue.iter().rev().any(|task| {
+            matches!(
+                task,
+                crate::effects::Task::SubroutineResolved {
+                    blocks_spending: true,
+                    ..
+                }
+            )
+        })
 }
 
 pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Account> + '_ {

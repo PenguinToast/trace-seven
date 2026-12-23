@@ -62,6 +62,23 @@ pub struct Board<'a> {
     pub seat: Side,
 }
 
+/// A Runner's basic play/install is committed once the funding window
+/// opens. The copy remains in the physical grip for atomic settlement,
+/// while both seats see it exactly once outside the grip.
+#[derive(Clone, Copy)]
+pub enum Reserved<'a> {
+    Playing(&'a Piece),
+    Installing(&'a Piece),
+}
+
+impl<'a> Reserved<'a> {
+    pub fn piece(self) -> &'a Piece {
+        match self {
+            Self::Playing(card) | Self::Installing(card) => card,
+        }
+    }
+}
+
 impl Piece {
     /// A reveal identifies a face at that instant. Only independent Corp
     /// installations retain a remembered face at their server afterwards.
@@ -94,6 +111,78 @@ pub fn replacement(
 }
 
 impl<'a> Board<'a> {
+    /// Only a directly committed action releases this card from the grip.
+    /// Private install offers, effect choices and Corp installs don't qualify.
+    pub fn reserved(&self, owner: Side) -> Option<Reserved<'a>> {
+        use crate::{Action, Phase, pay::FundingKind};
+        let g = self.g;
+        if owner != Side::Runner || g.side != owner || g.phase != Phase::Action {
+            return None;
+        }
+        let bill = g.funding.as_ref()?;
+        let card = bill.target(g)?;
+        if !g.runner.hand.iter().any(|p| p.uid == card.uid) {
+            return None;
+        }
+        match (bill.committed_action()?, bill.kind()) {
+            (
+                Action::Install {
+                    uid, server: None, ..
+                },
+                FundingKind::Install,
+            ) if *uid == card.uid => Some(Reserved::Installing(card)),
+            (Action::Play { uid, .. }, FundingKind::Play) if *uid == card.uid => {
+                Some(Reserved::Playing(card))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn clicks(&self, owner: Side) -> u8 {
+        let clicks = self.g.player(owner).clicks;
+        let spent = self.reserved_clicks(owner).unwrap_or(0);
+        clicks.saturating_sub(spent)
+    }
+
+    /// A confirmed answer commits its click before the player chooses
+    /// accounts. The engine settles both costs together. When losing a
+    /// click would drain the pool, the whole payment must remain pending.
+    fn reserved_clicks(&self, owner: Side) -> Option<u8> {
+        if let Some(card) = self.reserved(owner) {
+            return Some(self.g.play_clicks(card.piece().id));
+        }
+        let g = self.g;
+        let bill = g.funding.as_ref()?;
+        if owner != Side::Runner || g.side != owner || g.run_click_drains_pool() {
+            return None;
+        }
+        let branch = g.answer_branch(bill.committed_action()?)?;
+        (branch.price.credits == bill.cost).then_some(branch.price.clicks)
+    }
+
+    /// Hidden positions expose neither their print nor a handle.
+    pub fn hand(&self, owner: Side) -> impl Iterator<Item = Option<&'a Piece>> {
+        let reserved = self.reserved(owner).map(|r| r.piece().uid);
+        let visible = (self.seat != owner).then(|| self.hand_visible(owner));
+        self.g
+            .player(owner)
+            .hand
+            .iter()
+            .filter(move |p| Some(p.uid) != reserved)
+            .map(move |p| visible.as_ref().is_none_or(|shown| shown(p)).then_some(p))
+    }
+
+    /// Answering early is a choice inside paid priority. Only its owner
+    /// may address that choice, and an intervening prompt takes precedence.
+    pub fn approach_preview(&self) -> Option<&'a Piece> {
+        let g = self.g;
+        if self.seat != g.side || g.funding.is_some() || g.prevention.is_some() {
+            return None;
+        }
+        let source = g.piece(run::early(g)?)?;
+        self.visible(source, Zone::Installed).then_some(source)
+    }
+
     pub fn remembered_print(&self, p: &Piece, zone: Zone) -> Option<PrintId> {
         (self.seat == Side::Runner
             && zone == Zone::Installed
@@ -270,6 +359,10 @@ impl<'a> Board<'a> {
             .chain(p.resolving.iter().map(move |q| (q, classify(q, Resolving))))
             .chain(self.revealed_search(owner).map(|q| (q, Aside)))
             .chain(released.map(|q| (q, PrivateAside)))
+            .chain(match self.reserved(owner) {
+                Some(Reserved::Playing(p)) => Some((p, Resolving)),
+                _ => None,
+            })
     }
 
     /// An optional install may follow an explicit reveal from the stack.
@@ -306,6 +399,9 @@ impl<'a> Board<'a> {
     /// A selected host can be in the funded answer until payment settles.
     fn placement(&self) -> Option<(&'a Piece, Option<crate::Uid>)> {
         use crate::runner::Pending;
+        if let Some(Reserved::Installing(p)) = self.reserved(Side::Runner) {
+            return Some((p, None));
+        }
         if let Some(p) = self.g.funded_placement() {
             // A card still reserved in a hidden pile must stay there.
             // A committed stack selection has been publicly set aside.
@@ -401,15 +497,13 @@ pub fn visit_slots(
     for owner in [Side::Corp, Side::Runner] {
         let player = g.player(owner);
         card(&b, &player.identity, Zone::Identity, "identity", &mut visit);
-        if seat == owner {
-            for p in &player.hand {
-                card(&b, p, Zone::Hand, "hand", &mut visit);
-            }
+        let zone = if seat == owner {
+            Zone::Hand
         } else {
-            let visible = b.hand_visible(owner);
-            for p in player.hand.iter().filter(|p| visible(p)) {
-                card(&b, p, Zone::Revealed, "hand", &mut visit);
-            }
+            Zone::Revealed
+        };
+        for p in b.hand(owner).flatten() {
+            card(&b, p, zone, "hand", &mut visit);
         }
         for p in b.discard(owner) {
             card(&b, p, Zone::Discard, "discard", &mut visit);

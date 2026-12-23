@@ -21,39 +21,60 @@ pub(crate) fn look(g: &mut Game, side: Side, count: u8) {
 pub(crate) fn next(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<()> {
     let n = usize::from(count);
     let complete = g.selected.len() + 1 >= n;
-    let deferred = matches!(
-        g.piece(source)
-            .and_then(|p| definition(p.id))
-            .and_then(|d| d.order_rule),
-        Some(trace7_cards::orders::Rule::DeferredOrder)
-    );
+    arrange_rd(g, source, side, n, complete)?;
+    if complete {
+        return Ok(());
+    }
+    let owner = g
+        .piece(source)
+        .ok_or("Missing ordering source")?
+        .id
+        .card()
+        .side;
+    g.ask(side, owner, source, Effect::OrderRd { side, count })
+}
+
+/// Both staged and bundled choices commit through the same operation.
+/// Only the choosing seat learns the new prefix. The original inspection
+/// and any partial picks remain valid until the final placement.
+pub(crate) fn arrange_rd(
+    g: &mut Game,
+    source: Uid,
+    side: Side,
+    n: usize,
+    complete: bool,
+) -> Result<()> {
+    let deferred = crate::corp_extra::orders::deferred_order_print(g, source).is_some();
     if !deferred || complete {
         // A grouped answer supplies its earlier selections in g.selected.
         // Prefixes already fixed by individual choices have zero displacement.
         let cards = g.corp.deck.get_mut(..n).ok_or("Missing cards in R&D")?;
         arrange(cards, &g.selected)?;
     }
-    if complete {
-        if deferred {
-            // Returning cards to the deck issues new private handles, even
-            // for an unchanged order or a single remaining card. Putting
-            // the last card back first preserves the selected orientation.
-            let ordered: Vec<_> = g.corp.deck.drain(..n).collect();
-            for card in ordered.into_iter().rev() {
-                g.place_in_deck(card, false);
-            }
-        }
-        g.selected.clear();
-        Ok(())
-    } else {
-        let owner = g
-            .piece(source)
-            .ok_or("Missing ordering source")?
-            .id
-            .card()
-            .side;
-        g.ask(side, owner, source, Effect::OrderRd { side, count })
+    if !complete {
+        return Ok(());
     }
+    if deferred {
+        // Returning cards to the deck issues new private handles, even
+        // for an unchanged order or a single remaining card. Putting
+        // the last card back first preserves the selected orientation.
+        let ordered: Vec<_> = g.corp.deck.drain(..n).collect();
+        for card in ordered.into_iter().rev() {
+            g.place_in_deck(card, false);
+        }
+    }
+    g.selected.clear();
+    if n > 1 {
+        // Do this even when the chosen permutation left the top unchanged.
+        // Conditioning invalidation on the outcome would disclose a pick.
+        g.observed.corp_shuffles = g.observed.corp_shuffles.saturating_add(1);
+        let known = g.corp.deck[..n]
+            .iter()
+            .map(|p| (Corp, p.id))
+            .collect::<Vec<_>>();
+        g.observed.inspected_rd(side, &known, g.corp.deck.len());
+    }
+    Ok(())
 }
 
 pub(crate) fn options(g: &Game, count: u8, out: &mut Vec<Action>) {
@@ -78,7 +99,7 @@ pub(super) fn select(g: &mut Game, source: Uid, side: Side, count: u8, uid: Uid)
     next(g, source, side, count)
 }
 
-pub(crate) fn arrange(cards: &mut [Piece], selected: &[Uid]) -> Result<()> {
+fn arrange(cards: &mut [Piece], selected: &[Uid]) -> Result<()> {
     if selected.len() > cards.len() {
         return Err("Too many cards in order");
     }
@@ -260,9 +281,7 @@ pub(super) fn sift_select(
             if g.selected.len() < top.len() {
                 return sift(g, source, count, step);
             }
-            arrange(&mut g.corp.deck[..usize::from(count)], &g.selected)?;
-            g.selected.clear();
-            Ok(())
+            arrange_rd(g, source, Corp, usize::from(count), true)
         }
     }
 }
@@ -270,7 +289,24 @@ pub(super) fn sift_select(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::observation::HqChange;
     use crate::test_support::{install, restore, table};
+
+    fn current_looks(g: &Game, side: Side) -> Vec<crate::PrintId> {
+        let mut copy = g.clone();
+        copy.side = side;
+        let seat = copy.observe(side, &[]).unwrap();
+        seat.hq_changes
+            .recent
+            .iter()
+            .filter_map(|(_, change)| match change {
+                HqChange::RdLook { id, shuffles, .. } if *shuffles == seat.corp_shuffles => {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .collect()
+    }
 
     #[test]
     fn returning_an_order_renews_only_the_committed_prefix_in_reverse() {
@@ -281,6 +317,8 @@ mod tests {
         ] {
             let mut g = table();
             let source = install(&mut g, print);
+            g.corp.deck[2].id = id("ice_wall").unwrap();
+            g.look_at_top(side.other(), Corp, 1, false);
             let top = g.corp.deck[..4].to_vec();
             let handles = g.next_handle();
             let order = [top[2].uid, top[0].uid, top[1].uid];
@@ -293,6 +331,7 @@ mod tests {
                 if returns { top[0].uid } else { order[0] }
             );
             assert_eq!(g.next_handle(), handles);
+            assert_eq!(current_looks(&g, side.other()), [top[0].id]);
             let mut resumed = restore(&g);
             resumed.apply(Action::Select(order[1])).unwrap();
             for final_game in [batch, resumed] {
@@ -311,6 +350,11 @@ mod tests {
                     assert_eq!(p.handle, expected);
                 }
                 assert_eq!(final_game.corp.deck[3].handle, top[3].handle);
+                assert!(current_looks(&final_game, side.other()).is_empty());
+                assert_eq!(
+                    current_looks(&final_game, side),
+                    [top[2].id, top[0].id, top[1].id]
+                );
             }
         }
     }

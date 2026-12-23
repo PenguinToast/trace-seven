@@ -96,6 +96,22 @@ pub fn passed_count(g: &Game) -> usize {
     g.run.as_ref().map_or(0, |r| r.passed)
 }
 
+impl Run {
+    /// The same test prices a possible rez immediately before reaching the
+    /// server and schedules it after priority closes. Always check again.
+    pub(crate) fn root_arrival(&self, g: &Game, p: &crate::Piece) -> Option<Event> {
+        if !self.approached_servers.contains(&self.server)
+            && g.matches_trigger(p, Event::FirstApproachHere)
+        {
+            Some(Event::FirstApproachHere)
+        } else if g.matches_trigger(p, Event::ServerReached) {
+            Some(Event::ServerReached)
+        } else {
+            None
+        }
+    }
+}
+
 fn approach_server(g: &mut Game) -> Result<()> {
     let site = g
         .server(&active(g)?.server)
@@ -107,17 +123,13 @@ fn approach_server(g: &mut Game) -> Result<()> {
             identity.uid,
             RunEvent::Emit(Event::ServerReached),
         ));
-    let first = !active(g)?.approached_servers.contains(&site.id);
-    let arrivals = site.root.iter().filter(|p| p.rezzed).filter_map(|p| {
-        let event = if first && g.matches_trigger(p, Event::FirstApproachHere) {
-            Event::FirstApproachHere
-        } else if g.matches_trigger(p, Event::ServerReached) {
-            Event::ServerReached
-        } else {
-            return None;
-        };
-        Some(Trigger::new(p.uid, RunEvent::Emit(event)))
-    });
+    let run = active(g)?;
+    let first = !run.approached_servers.contains(&site.id);
+    let arrivals = site
+        .root
+        .iter()
+        .filter(|p| p.rezzed)
+        .filter_map(|p| Some(Trigger::new(p.uid, RunEvent::Emit(run.root_arrival(g, p)?))));
     let interceptors = g
         .servers
         .iter()

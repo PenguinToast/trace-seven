@@ -271,8 +271,21 @@ impl Game {
         if usize::from(count) > self.runner.hand.len() {
             return Err("Insufficient grip");
         }
-        for _ in 0..count {
+        #[cfg(feature = "replay-audit")]
+        let recorded =
+            crate::replay_audit::chance::batch(&self.runner.hand, count.into(), |s| &s.bottom_grip);
+        for _step in 0..count {
             let i = self.random(self.runner.hand.len());
+            #[cfg(feature = "replay-audit")]
+            let i = recorded
+                .as_ref()
+                .and_then(|batch| {
+                    self.runner
+                        .hand
+                        .iter()
+                        .position(|p| p.uid == batch[usize::from(_step)])
+                })
+                .unwrap_or(i);
             let piece = self.runner.hand.remove(i);
             self.runner_state.check_grip |= self.runner.hand.is_empty();
             self.place_from_hand(piece, true);
@@ -1060,6 +1073,12 @@ fn unseen<'a>(
             && decision.map_or_else(|| !run.visited(p.uid, area), |d| d.include)
             && (run.access_only.is_empty() || run.access_only.contains(&p.uid))
     })
+}
+
+impl Run {
+    pub(crate) fn can_access_root(&self, g: &Game, site: &crate::Server, uid: Uid) -> bool {
+        root_choices(g, self, site).any(|choice| choice == Choice::Root(uid))
+    }
 }
 
 fn root_choices<'a>(
@@ -1866,7 +1885,16 @@ pub(super) fn access_at(g: &mut Game, choice: Choice, selected: Option<usize>) -
                 if count == 0 {
                     return Err("Empty HQ");
                 }
-                selected.unwrap_or_else(|| g.random(count))
+                #[cfg(feature = "replay-audit")]
+                let observed = crate::replay_audit::chance::hq(
+                    unseen(&g.corp.hand, r, Area::Hand).map(|p| p.uid),
+                );
+                selected.unwrap_or_else(|| {
+                    let index = g.random(count);
+                    #[cfg(feature = "replay-audit")]
+                    let index = observed.unwrap_or(index);
+                    index
+                })
             } else if let Some(index) = selected {
                 index
             } else if r.successful

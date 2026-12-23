@@ -329,16 +329,20 @@ impl Game {
     }
 
     pub fn discounted_rez_cost(&self, p: &Piece, discount: i16) -> Option<i16> {
+        let price = self.rez_price_before_funding(p, discount)?;
+        let min = self.rez_minimum(p.id, price).ok()?;
+        (min <= self.corp.credits || min <= self.rez_funds(p.uid)).then_some(price)
+    }
+
+    fn rez_price_before_funding(&self, p: &Piece, discount: i16) -> Option<i16> {
         if p.rezzed || self.rez_locked(p.uid) {
             return None;
         }
-        let price = match p.id.card().kind {
-            Kind::Ice if self.ice_rez_available(0) => self.discounted_ice_rez_cost(p, discount)?,
-            Kind::Asset | Kind::Upgrade => (self.root_rez_cost(p)? - discount).max(0),
-            _ => return None,
-        };
-        let min = self.rez_minimum(p.id, price).ok()?;
-        (min <= self.corp.credits || min <= self.rez_funds(p.uid)).then_some(price)
+        match p.id.card().kind {
+            Kind::Ice if self.ice_rez_available(0) => self.discounted_ice_rez_cost(p, discount),
+            Kind::Asset | Kind::Upgrade => Some((self.root_rez_cost(p)? - discount).max(0)),
+            _ => None,
+        }
     }
 
     pub(crate) fn rez_options(&self, out: &mut Vec<Action>, approached: Option<Uid>) {
@@ -862,10 +866,15 @@ impl Game {
                 let card = self.take(uid)?;
                 crate::pay::play(self, played, cost)?;
                 if replay {
-                    let terms = definition(id)
+                    definition(id)
                         .and_then(|d| d.archive_play)
                         .ok_or("Cannot play this operation from Archives")?;
-                    self.resolve_play(card, Some(terms))?;
+                    self.play_with_costs(
+                        card,
+                        Some(cards::Removal::Cleanup),
+                        false,
+                        crate::Location::Discard,
+                    )?;
                 } else {
                     self.play_card(card)?;
                 }
@@ -944,7 +953,11 @@ impl Game {
                             Some(uid),
                         )?;
                         self.corp_reveal(id, Some(crate::Location::Hand));
-                        self.trash_by(Corp, uid)?;
+                        // The effect stack runs the cost's trash reactions first.
+                        // Keep the original invocation while the source is in HQ.
+                        self.effects(Corp, uid, effects)?;
+                        self.trash_revealed_cost(Corp, uid)?;
+                        return self.after_action();
                     }
                     _ => return Err("Invalid Corp cost"),
                 }

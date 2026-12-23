@@ -10,6 +10,35 @@ fn discard(t: &mut Office, name: &str, faceup: bool) {
 }
 
 #[test]
+fn a_free_shuffle_refills_empty_rd_before_sacrificing_hq_cover() {
+    use trace7_rules::{cards::ice::Pick, observation::Interaction};
+    for (archives, left_in_rd, keep_hq) in [(true, 0, true), (false, 0, false), (false, 1, true)] {
+        let mut t = Office::standard();
+        t.live("sleipnir", "hq");
+        t.game.corp.deck.truncate(left_in_rd);
+        let cover = t.add("hedge_fund");
+        if archives {
+            discard(&mut t, "tyr", true);
+        }
+        for _ in 0..4 {
+            t.add("sure_gamble");
+        }
+        let mut picked = false;
+        super::secure::run_with(&mut t, "hq", |t| {
+            let offer = t.step();
+            if let Some(Interaction::IcePick(Pick::ShuffleIntoDeck)) = offer.interaction {
+                assert_eq!(offer.pick_purpose, Some("recycle"));
+                picked = true;
+            }
+        });
+        assert_eq!(picked, left_in_rd == 0);
+        assert_eq!(t.game.corp.deck.len(), 1);
+        assert_eq!(t.game.corp.hand.iter().any(|p| p.uid == cover), keep_hq);
+        assert!(t.game.corp.discard.is_empty());
+    }
+}
+
+#[test]
 fn an_accelerator_needing_one_counter_uses_the_smallest_facedown_agenda_first() {
     let mut t = Office::standard();
     let target = t.put("false_lead", "new");

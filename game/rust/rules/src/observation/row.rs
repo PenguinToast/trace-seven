@@ -642,21 +642,24 @@ impl super::Row {
 /// Hypotheses are built from the candidate print alone. Only observed rows
 /// may carry grants, replacements or live break status.
 pub fn printed_rows(id: PrintId, stats: Option<trace7_cards::behavior::Stats>) -> Vec<super::Row> {
-    let Some(ice) = definition(id).and_then(|d| d.ice) else {
+    let Some(card) = definition(id) else {
         return vec![];
     };
+    let Some(ice) = card.ice else {
+        return vec![];
+    };
+    let blocked = stats.is_some_and(|s| card.blocks_sub_spending(s.threat));
     let mut stable = true;
     ice.subs
         .iter()
         .enumerate()
         .map(|(i, &instruction)| {
-            let mut row = super::Row::projected(
-                id,
-                Row {
-                    label: RowLabel::Printed(i),
-                    instruction,
-                },
-            );
+            let sub = Row {
+                label: RowLabel::Printed(i),
+                instruction,
+            };
+            let mut row =
+                super::Row::projected(id, if blocked { sub.without_spending() } else { sub });
             if stable
                 && let Subroutine::EndIf(test) = instruction
                 && let Some(s) = stats

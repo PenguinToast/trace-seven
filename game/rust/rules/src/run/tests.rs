@@ -987,6 +987,38 @@ fn scheduled_success_resumes_across_questions_unless_an_install_removed_a_source
 }
 
 #[test]
+fn smart_approach_defers_an_unaffordable_optional_toll_without_answering_the_runner() {
+    let mut g = table();
+    let corp = install(&mut g, "anoetic_void");
+    let runner = install(&mut g, "manegarm_skunkworks");
+    g.corp.credits = 1;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachOrder);
+    let mut manual = restore(&g);
+    let menu = manual.actions();
+    assert_eq!(g.side, Corp);
+    assert!(menu.contains(&Encounter(Choice::Order(corp))));
+    assert_eq!(manual.automatic_run_choice(&menu), None);
+    g.manual_windows[Corp as usize] = false;
+    assert_eq!(manual.legal_actions(), g.legal_actions());
+    assert_eq!(g.actions(), menu);
+    let picked = menu[g.automatic_run_choice(&menu).unwrap()].clone();
+    assert_eq!(picked, Encounter(Choice::Order(runner)));
+    let mut ready = restore(&g);
+    ready.corp.credits = 2;
+    assert_eq!(ready.automatic_run_choice(&menu), None);
+
+    manual.apply(picked).unwrap();
+    g.resolve_forced().unwrap();
+    assert_eq!(g.actions(), manual.actions());
+    assert_eq!(g.side, Runner);
+    assert_eq!(active(&g).unwrap().focus, Some(runner));
+    assert!(g.actions().contains(&Encounter(Choice::Pay(5))));
+    assert_eq!(g.runner.credits, 12);
+    assert!(active(&g).unwrap().pending.iter().any(|t| t.uid == corp));
+}
+
+#[test]
 fn scheduled_approach_stays_private_during_runner_payment_and_expires_on_end() {
     let mut g = table();
     let corp = install(&mut g, "anoetic_void");
@@ -2238,6 +2270,7 @@ fn encounter_prevention_cancels_only_the_intrinsic_instruction_and_spends_remain
  {
     let mut g = table();
     let shield = install(&mut g, "airbladex_jsrf_ed");
+    let reward = install(&mut g, "the_back");
     let ice = install(&mut g, "mestnichestvo");
     g.piece_mut(ice).unwrap().advancement = 1;
     g.piece_mut(shield).unwrap().power = 3;
@@ -2248,8 +2281,10 @@ fn encounter_prevention_cancels_only_the_intrinsic_instruction_and_spends_remain
     allow.apply(Action::Answer(false)).unwrap();
     assert_eq!(allow.side, Corp);
     assert_eq!(allow.piece(shield).unwrap().power, 3);
+    assert_eq!(allow.piece(reward).unwrap().power, 0);
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.piece(shield).unwrap().power, 2);
+    assert_eq!(g.piece(reward).unwrap().power, 1);
     assert!(g.prompt.is_none());
     assert!(active(&g).unwrap().subs.iter().all(|s| !s.broken));
     let grip = g.runner.hand.len();
@@ -2258,6 +2293,35 @@ fn encounter_prevention_cancels_only_the_intrinsic_instruction_and_spends_remain
     g.apply(Action::Prevent(2)).unwrap();
     assert_eq!(g.runner.hand.len(), grip - 1);
     assert!(g.runner.discard.iter().any(|p| p.uid == shield));
+    assert_eq!(g.piece(reward).unwrap().power, 1);
+}
+
+#[test]
+fn only_accepting_the_click_bypass_uses_hardware_during_the_run() {
+    use crate::runner::Choice::Confirm;
+    let mut g = table();
+    let clock = install(&mut g, "alarm_clock");
+    let reward = install(&mut g, "the_back");
+    install(&mut g, "palisade");
+    crate::runner::start(&mut g).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Runner(Confirm(true))).unwrap();
+    pass(&mut g, Window::Bypass);
+    assert_eq!(g.prompt.unwrap().source, clock);
+    assert_eq!(g.piece(reward).unwrap().power, 0);
+
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.piece(reward).unwrap().power, 0);
+    assert_eq!(declined.runner.clicks, 4);
+    assert!(declined.first_run_hardware_use(clock));
+
+    let mut accepted = restore(&g);
+    accepted.apply(Action::Answer(true)).unwrap();
+    assert_eq!(accepted.runner.clicks, 2);
+    assert_eq!(accepted.piece(reward).unwrap().power, 1);
+    assert!(!accepted.first_run_hardware_use(clock));
+    assert_eq!(active(&accepted).unwrap().passed, 1);
 }
 
 #[test]

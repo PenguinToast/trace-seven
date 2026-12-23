@@ -399,15 +399,45 @@ fn the_corp_end_window_includes_discard_requirements_before_either_effect_runs()
     let ice = super::roots::install(&mut b, "ice_wall", "hq");
     start(&mut b);
     b.game.corp.hand.truncate(3);
-    through(&mut b, |b| !b.game.trigger_order().is_empty());
-    assert_eq!(b.game.trigger_order(), [id, moving]);
-    let credits = b.game.corp.credits;
-    let mut fork = b.reopen();
-    fork.game.apply(Select(id)).unwrap();
-    fork.game.apply(Select(ice)).unwrap();
-    assert_eq!(piece(&fork, ice).advancement, 1);
-    assert_eq!(fork.game.corp.credits, credits - 1);
-    assert_eq!(fork.game.prompt.unwrap().source, moving);
+    let mut manual = b.reopen();
+    manual.game.manual_windows[Corp as usize] = true;
+    through(&mut manual, |b| !b.game.trigger_order().is_empty());
+    assert_eq!(manual.game.trigger_order(), [id, moving]);
+    let credits = manual.game.corp.credits;
+    for first in [id, moving] {
+        let mut fork = manual.reopen();
+        exact(&mut fork, Select(first));
+        if first == moving {
+            question(&mut fork, moving);
+            exact(&mut fork, CorpChoice(MoveTo("rd".into())));
+        }
+        question(&mut fork, id);
+        assert_eq!(fork.game.corp.credits, credits);
+        assert_eq!(piece(&fork, ice).advancement, 0);
+        exact(&mut fork, Select(ice));
+        assert_eq!(piece(&fork, ice).advancement, 1);
+        assert_eq!(fork.game.corp.credits, credits - 1);
+        if first == id {
+            question(&mut fork, moving);
+            exact(&mut fork, CorpChoice(MoveTo("rd".into())));
+        }
+        assert_eq!(site(&fork, moving), "rd");
+    }
+
+    // Moving a rezzed upgrade cannot change the set of unrezzed
+    // advancement targets. Smart can omit the order, but neither choice.
+    through(&mut b, |b| b.game.prompt.is_some());
+    assert!(b.game.trigger_order().is_empty());
+    question(&mut b, id);
+    for accept in [false, true] {
+        let mut fork = b.reopen();
+        exact(&mut fork, if accept { Select(ice) } else { Answer(false) });
+        assert_eq!(piece(&fork, ice).advancement, i16::from(accept));
+        assert_eq!(fork.game.corp.credits, credits - i16::from(accept));
+        question(&mut fork, moving);
+        exact(&mut fork, CorpChoice(MoveTo("rd".into())));
+        assert_eq!(site(&fork, moving), "rd");
+    }
 }
 
 #[test]

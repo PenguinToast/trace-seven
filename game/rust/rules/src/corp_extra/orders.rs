@@ -19,6 +19,19 @@ pub(super) use install::install_at;
 use serde::{Deserialize, Serialize};
 
 impl Game {
+    /// A server destination and its optional decline answer the same
+    /// question, including when offered before both players have passed.
+    pub fn moving_upgrade(&self) -> bool {
+        let effect = self
+            .prompt
+            .map(|p| p.effect)
+            .or_else(|| self.legal_start_question().map(|q| q.instruction()));
+        matches!(
+            effect,
+            Some(Effect::Corp(CorpEffect::Orders(Move { .. } | MoveUpgrade)))
+        )
+    }
+
     /// Optional address supplied by the printed selection. A script must
     /// see exactly the same destination choices as the live seat.
     pub fn placement_offer(&self) -> cards::orders::PlacementOffer {
@@ -134,13 +147,30 @@ pub(crate) fn movable_upgrades(g: &Game) -> impl Iterator<Item = &Piece> {
 
 /// The active instruction supplies the choices. The physical source still
 /// supplies its counters, location, owner and the identity of its receipts.
-fn order_card(g: &Game, source: Uid) -> Option<&'static cards::Definition> {
+fn order_print(g: &Game, source: Uid) -> Option<crate::PrintId> {
     let p = g.piece(source)?;
-    definition(if p.id.card().kind == Kind::Ice {
-        g.instruction_print(source)?
+    if p.id.card().kind == Kind::Ice {
+        g.instruction_print(source)
     } else {
-        g.ability_print(p)
-    })
+        Some(g.ability_print(p))
+    }
+}
+
+fn order_card(g: &Game, source: Uid) -> Option<&'static cards::Definition> {
+    definition(order_print(g, source)?)
+}
+
+pub fn deferred_order(print: crate::PrintId) -> bool {
+    matches!(
+        definition(print).and_then(|d| d.order_rule),
+        Some(Rule::DeferredOrder)
+    )
+}
+
+/// A returned prefix belongs to the instruction that chose it, including
+/// when another piece borrowed that instruction for this encounter.
+pub fn deferred_order_print(g: &Game, source: Uid) -> Option<crate::PrintId> {
+    order_print(g, source).filter(|&print| deferred_order(print))
 }
 
 fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
@@ -280,12 +310,12 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
         };
         let mut card = g.take(source)?;
         card.faceup = true;
-        g.play_with_costs(card, None, waived, from)?;
-        return g.effects(crate::Side::Runner, source, &quote.then);
+        return g.play_with_terms(card, None, waived, from, None, Some(&quote));
     }
     if !g.can_pay_tags(quote.remove_tags) {
         return Err("Missing tag");
     }
+    let depth = g.queue.len();
     if let Some(price) = quote.pay {
         if printed.play_cost {
             let played = crate::Source::from(g.piece(source).ok_or("Missing play source")?);
@@ -294,16 +324,8 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
             g.pay(Corp, price)?;
         }
     }
-    if quote.remove_tags > 0 {
-        if printed.play_cost {
-            let card = crate::Source::from(g.piece(source).ok_or("Missing play source")?);
-            g.with_print_source(card, |g| g.pay_tags(Corp, quote.remove_tags, None))?;
-        } else {
-            g.pay_tags(Corp, quote.remove_tags, None)?;
-        }
-    }
     if budget.waive_additional {
-        top::play(g, source)?;
+        return top::play(g, source, Some(&quote));
     } else if printed.play_cost {
         if !g
             .corp
@@ -316,9 +338,16 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
         }
         let from = g.operation_origin(source);
         let card = g.take(source)?;
-        g.play_with_costs(card, None, false, from)?;
+        return g.play_with_terms(card, None, false, from, None, Some(&quote));
     }
-    g.effects(Corp, source, &quote.then)
+    // This amount belongs to an effect already in progress. Keep its
+    // continuation below any nested decisions caused by the payment.
+    if quote.remove_tags > 0 {
+        g.pay_tags(Corp, quote.remove_tags, None)?;
+    }
+    g.effects(Corp, source, &quote.then)?;
+    g.queue.defer_effects(depth, quote.then.len());
+    Ok(())
 }
 
 pub fn transfer_limit(g: &Game, source: Uid, op: trace7_cards::orders::Transfer) -> i16 {
@@ -938,24 +967,11 @@ fn after_order(g: &mut Game, source: Uid, looked: bool) -> Result<()> {
 
 fn arrange(g: &mut Game, source: Uid, n: u8) -> Result<()> {
     let count = usize::from(n).min(g.corp.deck.len());
-    // An in-place look fixes each chosen position immediately. The
-    // remaining cards stay in R&D and retain their relative order.
-    crate::effects::order::arrange(&mut g.corp.deck[..count], &g.selected)?;
-    if g.selected.len() + 1 < count {
+    let complete = g.selected.len() + 1 >= count;
+    crate::effects::order::arrange_rd(g, source, Corp, count, complete)?;
+    if !complete {
         return ask(g, source, Arrange(n));
     }
-    g.selected.clear();
-    // A private reorder breaks the other seat's certainty even if the
-    // selected permutation happened to leave a previously seen card on top.
-    g.observed.corp_shuffles = g.observed.corp_shuffles.saturating_add(1);
-    let known = g
-        .corp
-        .deck
-        .iter()
-        .take(count)
-        .map(|p| (Corp, p.id))
-        .collect::<Vec<_>>();
-    g.observed.inspected_rd(Corp, &known, g.corp.deck.len());
     after_order(g, source, true)
 }
 

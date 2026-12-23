@@ -1,4 +1,5 @@
 use crate::ability::PassCoverage;
+use crate::bonuses::{Bonuses, Spend};
 use crate::ice::AlternateContext;
 use crate::limits::{TurnLimit, Usage};
 use crate::selection::{ExchangeTerms, IceExchange, IceScope, PartnerPrompt};
@@ -59,7 +60,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 decline: Some("Keep counter"),
             }),
             triggers: &[
-                on(Event::Installed, Effect::AddVirus(2)),
+                crate::shared::fixed_install(Effect::AddVirus(2)),
                 on(
                     Event::SuccessfulCentral,
                     Effect::Runner(RunnerEffect::SwapIce),
@@ -79,7 +80,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             turn_limits: &[TurnLimit::new("Add ice subtype", Usage::Source)],
-            triggers: &[on(Event::Installed, Effect::AddVirus(2))],
+            triggers: &[crate::shared::fixed_install(Effect::AddVirus(2))],
             abilities: &[
                 encounter(Cost::Virus(1), Encounter::GrantSubtype, |_| Offer {
                     blocked_at_ice: Some(crate::ability::QuickTarget::Encounter),
@@ -201,8 +202,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "mantle",
         &Definition {
-            modifiers: &[Modifier::AbilityCredits(1)],
-            triggers: &[on(Event::Installed, Effect::Load(1))],
+            bonuses: Bonuses::recurring(1, |spend| {
+                use trace7_catalog::Kind::{Hardware, Program};
+                matches!(spend, Spend::Ability(id) if matches!(id.card().kind, Hardware | Program))
+            }),
             ..Definition::EMPTY
         },
     ),

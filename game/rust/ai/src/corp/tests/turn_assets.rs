@@ -241,3 +241,84 @@ fn choose_the_last_rez_opportunity_for_action_and_end_of_turn_assets() {
     through(&mut t, |t| t.game.active == Runner);
     assert_eq!(t.piece(promo).power, 1);
 }
+
+#[test]
+fn recurring_income_waits_for_the_payout_instead_of_giving_the_runner_a_free_target() {
+    for (name, amount) in [
+        ("pad_campaign", 1),
+        ("refuge_campaign", 2),
+        ("public_access_plaza", 1),
+    ] {
+        let mut t = Office::standard();
+        let uid = t.put(name, "new");
+        t.game.corp.clicks = 0;
+        t.game.runner.clicks = 0;
+        let before = t.game.corp.credits;
+        through(&mut t, |t| t.game.active == Runner);
+        through(&mut t, |t| t.game.active == Corp);
+        assert!(!t.piece(uid).rezzed, "{name}");
+        let price = t.piece(uid).id.card().cost.unwrap();
+        through(&mut t, in_actions);
+        assert!(t.piece(uid).rezzed, "{name}");
+        assert_eq!(t.game.corp.credits, before - price + amount, "{name}");
+    }
+}
+
+#[test]
+fn the_first_payout_and_eligible_rez_accounts_must_cover_the_score_reserve() {
+    for recurring in [false, true] {
+        let mut t = beginning();
+        let uid = t.put("pad_campaign", "new");
+        t.put("off_the_books", "new");
+        t.game.corp.credits = 3;
+        if recurring {
+            let temple = t.live("mumba_temple", "new");
+            t.game.piece_mut(temple).unwrap().credits = 2;
+        }
+        let offer = t
+            .observe()
+            .offers
+            .into_iter()
+            .find(|a| a.card == t.handle(uid) && a.kind == "rez")
+            .unwrap();
+        assert_eq!(offer.rez_pool_cost(), if recurring { 0 } else { 2 });
+        through(&mut t, in_actions);
+        assert_eq!(t.piece(uid).rezzed, recurring);
+        assert!(t.game.corp.credits >= 3);
+    }
+}
+
+#[test]
+fn early_runner_payouts_respect_the_remaining_opportunity_at_start() {
+    for name in ["sundew", "cpc_generator"] {
+        for used in [false, true] {
+            let mut t = beginning();
+            t.game.active = Runner;
+            t.game.runner.clicks = 4;
+            if used {
+                t.game.spend(Runner, 1).unwrap();
+            }
+            let uid = t.put(name, "new");
+            if used {
+                let serial = t.game.serial;
+                t.game.piece_mut(uid).unwrap().used = Some(serial);
+            }
+            let pick = t.pick();
+            assert_eq!(pick.kind == "rez", !used, "{name} {used}");
+            if !used {
+                t.step();
+                through(&mut t, in_actions);
+                let before = t.game.corp.credits;
+                if t.game.can_combine() {
+                    t.game.combine().unwrap();
+                }
+                t.apply(Action::Credit);
+                through(&mut t, in_actions);
+                assert_eq!(
+                    t.game.corp.credits - before,
+                    if name == "sundew" { 2 } else { 1 }
+                );
+            }
+        }
+    }
+}

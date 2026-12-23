@@ -40,16 +40,42 @@ fn event_funds_are_unavailable_before_initiation_and_refusal_does_not_reverse_pl
         g.observe(Runner, &g.actions()).unwrap().pending_run,
         Some(*opening.run)
     );
+    g.begin_recording();
     g.apply(Action::Runner(Run("rd".into()))).unwrap();
+    let changes = |g: &Game| {
+        g.activity()
+            .events
+            .iter()
+            .filter_map(|entry| match entry.fact {
+                crate::Occurrence::Counter {
+                    card,
+                    kind: crate::CounterKind::Credits,
+                    delta,
+                    ..
+                } if card.uid == uid => Some(delta),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(changes(&g), [5]);
     let mut g = restore(&g);
     assert!(matches!(g.runner_pending,Some(runner::Pending::RunToll{source,..}) if source==uid));
     assert_eq!(
         g.observe(Runner, &g.actions()).unwrap().pending_run,
         Some(*opening.run)
     );
-    assert_eq!(g.piece(uid).unwrap().credits, 0);
-    assert!(g.actions().contains(&Action::Runner(Confirm(true))));
+    assert_eq!(g.piece(uid).unwrap().credits, 5);
+    assert_eq!(ordinary(&g), 1);
+    let mut paid = g.clone();
+    paid.begin_recording();
+    paid.apply(Action::Runner(Confirm(true))).unwrap();
+    assert!(paid.run.is_some());
+    assert_eq!(paid.runner.credits, 0);
+    assert_eq!(paid.piece(uid).unwrap().credits, 5);
+    assert!(changes(&paid).is_empty());
+    g.begin_recording();
     g.apply(Action::Runner(Confirm(false))).unwrap();
+    assert_eq!(changes(&g), [-5]);
     assert_eq!(g.runner.credits, 1);
     assert_eq!(g.runner.clicks, 1);
     assert!(g.ran.is_empty() && g.run.is_none());

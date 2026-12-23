@@ -61,9 +61,7 @@ impl Inventory<'_, '_> {
         }
         // While funding, the selected host may belong to the committed
         // placement rather than the still-inactive piece.
-        let host = if zone == "installing"
-            && !super::funding::staged(self.game).is_some_and(|(copy, _)| copy.uid == p.uid)
-        {
+        let host = if zone == "installing" {
             Board {
                 g: self.game,
                 seat: Side::Runner,
@@ -185,19 +183,12 @@ impl Inventory<'_, '_> {
     }
 
     fn hand(&self, seat: Side, saved: &[&Node]) -> Check {
-        let native = &self.game.player(seat).hand;
-        let Some((reserved, _)) =
-            super::funding::staged(self.game).filter(|(p, _)| p.id.card().side == seat)
-        else {
-            return self.pile(native, saved, "hand");
-        };
-        // Before the first funding answer the legacy engine already detached
-        // this copy. Its former neighbours must still appear in exact order.
-        if native.len() != saved.len() + 1 {
-            return Err("funding-hand");
+        let board = Board { g: self.game, seat };
+        if board.reserved(seat).is_none() {
+            return self.pile(&self.game.player(seat).hand, saved, "hand");
         }
         let mut rows = saved.iter();
-        for p in native.iter().filter(|p| p.uid != reserved.uid) {
+        for p in board.hand(seat).flatten() {
             self.copy(p, rows.next().ok_or("funding-hand")?, "hand")?;
         }
         if rows.next().is_some() {
@@ -262,15 +253,23 @@ impl Inventory<'_, '_> {
             .filter(|p| p.host.is_some() && p.id.card().side == seat);
         // A set-aside may live in a suspended search or host continuation.
         // Use the engine's inventory so these don't disappear on migration.
-        let mut outside = board.off_board(seat).collect::<Vec<_>>();
+        // A committed direct action is present in the shared inventory.
+        // Check its stricter TS marks separately, exactly once.
+        let mut reserved = super::funding::staged(g).filter(|(p, _)| p.id.card().side == seat);
+        let uid = reserved.map(|(p, _)| p.uid);
+        let mut outside = board
+            .off_board(seat)
+            .filter(|(p, _)| Some(p.uid) != uid)
+            .collect::<Vec<_>>();
         let mut attached = g
             .servers
             .iter()
             .flat_map(|s| &s.root)
             .filter(|p| seat == Side::Corp && p.host.is_some())
             .collect::<Vec<_>>();
-        let mut placing = board.placements().filter(|(p, _)| p.id.card().side == seat);
-        let mut reserved = super::funding::staged(g).filter(|(p, _)| p.id.card().side == seat);
+        let mut placing = board
+            .placements()
+            .filter(|(p, _)| p.id.card().side == seat && Some(p.uid) != uid);
         for raw in saved {
             if let Some((p, zone)) = reserved
                 && self.is_copy(p, raw)

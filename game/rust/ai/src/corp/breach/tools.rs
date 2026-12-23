@@ -140,14 +140,9 @@ impl Seat<'_> {
     fn stealth_next_turn(&self) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed && printed(*p).is_some_and(|f| f.has_subtype("stealth")))
-            .map(|p| {
-                rules(p).into_iter().flat_map(|d| d.modifiers).fold(
-                    p.counters.credit,
-                    |current, m| match m {
-                        Modifier::AbilityCredits(n) => i64::from(*n),
-                        _ => current,
-                    },
-                )
+            .map(|p| match rules(p).and_then(Definition::recurring_credits) {
+                Some(trace7_rules::cards::bonuses::Balance::Fixed(n)) => i64::from(n),
+                _ => p.counters.credit,
             })
             .sum()
     }

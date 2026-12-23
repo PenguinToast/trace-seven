@@ -39,6 +39,9 @@ impl Facts for Context<'_> {
     fn facedown_archive(&self) -> bool {
         self.game.corp.discard.iter().any(|p| !p.faceup)
     }
+    fn added_to_archives(&self) -> bool {
+        self.game.added_archives
+    }
     fn visible_archive_install(&self) -> bool {
         self.game
             .corp
@@ -48,6 +51,12 @@ impl Facts for Context<'_> {
     }
     fn has_installed_card(&self) -> bool {
         self.game.installed_targets().next().is_some()
+    }
+    fn has_rezzed_card(&self) -> bool {
+        self.game.corp_targets().any(|p| p.rezzed)
+    }
+    fn has_unrezzed_card(&self) -> bool {
+        self.game.corp_targets().any(|p| !p.rezzed)
     }
     fn can_offer_run(&self, target: trace7_cards::Target) -> bool {
         crate::runner::can_offer_run(self.game, target)
@@ -398,10 +407,21 @@ impl Facts for Context<'_> {
             .count()
     }
 
+    fn has_facedown_held(&self) -> bool {
+        self.game
+            .hosted
+            .iter()
+            .any(|p| p.host == Some(self.source.uid) && !p.faceup)
+    }
+
     fn has_hosted(&self) -> bool {
         self.game
             .installed()
             .any(|p| p.host == Some(self.source.uid))
+    }
+
+    fn can_spend_host(&self, cost: i16) -> bool {
+        self.game.can_spend_host(self.source.uid, cost)
     }
 
     fn distinct_actions(&self, count: usize) -> bool {
@@ -457,6 +477,10 @@ impl Facts for Context<'_> {
 
     fn advancement(&self) -> i16 {
         self.source.advancement
+    }
+
+    fn claimed_first_advance(&self) -> bool {
+        self.source.first_advanced == Some(self.game.serial)
     }
 
     fn rewarded_empty_pool(&self) -> bool {

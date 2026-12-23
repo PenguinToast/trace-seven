@@ -45,9 +45,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            triggers: &[crate::behavior::when(Event::Scored, |_| {
-                crate::behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
-            })],
+            triggers: &[crate::Trigger::agenda_counters::<1>(Side::Corp)],
             abilities: &[action(
                 Cost::Agenda(1),
                 &[Effect::Corp(CorpEffect::RedirectArchives)],
@@ -102,12 +100,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::behavior::Scoring::DEFAULT
             }),
             triggers: &[
-                crate::behavior::when(Event::Scored, |_| {
-                    crate::behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
-                }),
-                crate::behavior::when(Event::Stolen, |_| {
-                    crate::behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Runner, 1))
-                }),
+                crate::Trigger::agenda_counters::<1>(Side::Corp),
+                crate::Trigger::agenda_counters::<1>(Side::Runner),
             ],
             abilities: &[action(
                 Cost::ClickAgenda(1),

@@ -159,10 +159,9 @@ impl Game {
     pub fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
         let r = self.run.as_ref()?;
         let p = self.piece(r.source?)?;
-        let limits = definition(p.id)?.run_notes.bypasses;
-        limits
-            .get(usize::from(r.encounters.checked_sub(1)?))
-            .filter(|l| self.threat() >= l.threat)
+        definition(p.id)?
+            .run_notes
+            .bypass_limit(r.encounters.into(), self.threat().into())
     }
 
     pub(crate) fn answer_bypass(&mut self, yes: bool) -> Result<()> {
@@ -674,8 +673,16 @@ pub(super) fn resolve_row(
         super::cascade::firing(g, firing, index, copied, instruction);
     }
     // The firing owns this continuation, even if the ice moves or leaves play.
-    g.queue
-        .push(crate::effects::Task::SubroutineResolved { run, ice: uid });
+    let blocks_spending = g.piece(uid).is_some_and(|p| {
+        p.rezzed
+            && !g.suppressed(uid)
+            && definition(p.id).is_some_and(|d| d.blocks_sub_spending(g.threat()))
+    });
+    g.queue.push(crate::effects::Task::SubroutineResolved {
+        run,
+        ice: uid,
+        blocks_spending,
+    });
     use Subroutine::*;
     let sub = if let Some(id) = replacement.map(|c| c.print)
         && let Some(rule) = definition(id).and_then(|d| d.assignment)

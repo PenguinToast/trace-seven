@@ -31,6 +31,30 @@ impl<'a> Placement<'a> {
     }
 }
 
+/// The odds of a steal and the points at stake are distinct. For example,
+/// a pile already containing an agenda still gets riskier with each deposit.
+#[derive(Clone, Copy)]
+pub(super) struct Exposure {
+    pub hit: f64,
+    pub win: f64,
+    pub points: f64,
+}
+
+impl Exposure {
+    fn random(size: usize, draws: usize, prizes: &[usize], needed: usize) -> Self {
+        let (hit, win) = sample(size, draws, prizes, needed);
+        // Every copy has the same marginal probability in a sample
+        // without replacement, including copies worth zero points.
+        let points =
+            prizes.iter().sum::<usize>() as f64 * draws.min(size) as f64 / size.max(1) as f64;
+        Self { hit, win, points }
+    }
+
+    fn probabilities(self) -> (f64, f64) {
+        (self.hit, self.win)
+    }
+}
+
 /// Return the chances of finding any agenda and of finding a winning
 /// combination. Each physical copy occupies one position in the pile.
 fn sample(size: usize, accesses: usize, prizes: &[usize], need: usize) -> (f64, f64) {
@@ -344,9 +368,10 @@ impl Seat<'_> {
             None => self.hq_risk_without(&[], draws),
             Some(p) => self.hq_risk_without(&[&p.uid], draws),
         }
+        .probabilities()
     }
 
-    pub(super) fn hq_risk_without(&self, removed: &[&str], draws: usize) -> (f64, f64) {
+    pub(super) fn hq_risk_without(&self, removed: &[&str], draws: usize) -> Exposure {
         let mut size = 0;
         let mut prizes = Vec::new();
         for card in self.hand {
@@ -355,7 +380,7 @@ impl Seat<'_> {
                 prizes.extend(card.id.and_then(|id| prize(id, false)));
             }
         }
-        sample(size, draws, &prizes, self.needed())
+        Exposure::random(size, draws, &prizes, self.needed())
     }
 
     pub(super) fn rd_risk(&self, draws: usize) -> Option<(f64, f64)> {
@@ -368,7 +393,8 @@ impl Seat<'_> {
         let draws = self.installed_accesses(&site.id) as usize;
         let fees = self.steal_taxes(site);
         let r = &self.view.runner;
-        let cash = r.credits + self.view.run.as_ref()?.credits;
+        // The run funds the steal even when the breach was redirected.
+        let cash = self.runner_cash(self.server(&self.view.run.as_ref()?.server), false);
         let payable = |id| {
             definition(id).is_none_or(|d| {
                 r.clicks >= fees.clicks + i64::from(d.steal_clicks)
@@ -453,6 +479,21 @@ impl Seat<'_> {
         draws: usize,
         payable: impl Fn(PrintId) -> bool,
     ) -> Option<(f64, f64)> {
+        self.sample_rd(skip, draws, self.needed(), |id| {
+            payable(id).then(|| prize(id, false)).flatten()
+        })
+        .map(Exposure::probabilities)
+    }
+
+    /// The same sample prices a breach of R&D and the risk of moving
+    /// its top cards to Archives, where agenda values can differ.
+    pub(super) fn sample_rd(
+        &self,
+        skip: usize,
+        draws: usize,
+        needed: usize,
+        points_for: impl Fn(PrintId) -> Option<usize>,
+    ) -> Option<Exposure> {
         let size = self.view.corp.deck.max(0) as usize;
         let draws = draws.min(size.checked_sub(skip)?);
         let mut picks = 0;
@@ -468,19 +509,31 @@ impl Seat<'_> {
             .flatten()
         {
             picks += 1;
-            if payable(id)
-                && let Some(n) = prize(id, false)
-            {
+            if let Some(n) = points_for(id) {
                 points += n;
                 hit = true;
             }
         }
-        if points >= self.needed() || picks == draws {
-            return Some((
-                f64::from(u8::from(hit)),
-                f64::from(u8::from(points >= self.needed())),
-            ));
+        if points >= needed || picks == draws {
+            return Some(Exposure {
+                hit: f64::from(u8::from(hit)),
+                win: f64::from(u8::from(points >= needed)),
+                points: points as f64,
+            });
         }
+        let (unseen, prizes) = self.unseen_prizes(points_for)?;
+        let mut risk = Exposure::random(unseen, draws - picks, &prizes, needed - points);
+        risk.points += points as f64;
+        if hit {
+            risk.hit = 1.;
+        }
+        Some(risk)
+    }
+    pub(super) fn unseen_prizes(
+        &self,
+        points_for: impl Fn(PrintId) -> Option<usize>,
+    ) -> Option<(usize, Vec<usize>)> {
+        let size = self.view.corp.deck.max(0) as usize;
         // A known card deeper than the access window is also unavailable
         // as a random draw. If the registered pool is inconsistent, abstain.
         let mut pool = self.remaining_corp_deck()?;
@@ -492,14 +545,11 @@ impl Seat<'_> {
         }
         let mut prizes = Vec::new();
         for (id, copies) in pool {
-            if payable(id)
-                && let Some(points) = prize(id, false)
-            {
+            if let Some(points) = points_for(id) {
                 prizes.extend(std::iter::repeat_n(points, usize::from(copies)));
             }
         }
-        let (random, win) = sample(unseen, draws - picks, &prizes, self.needed() - points);
-        Some((if hit { 1. } else { random }, win))
+        Some((unseen, prizes))
     }
 }
 

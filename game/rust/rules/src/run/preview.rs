@@ -1,6 +1,6 @@
 //! Forecast a single paid window without resolving card text, spending
 //! credits, making random draws or advancing either seat's real priority.
-use super::{Action, Game, Phase, Side, Uid, Window, combined_movement, definition, toll};
+use super::{Action, Game, Phase, Side, Uid, Window, definition, toll};
 use trace7_cards::Event;
 
 impl Game {
@@ -18,8 +18,7 @@ impl Game {
         }
         match (self.side, action) {
             (Side::Runner, Action::Continue)
-                if (run.phase == Window::JackOut || combined_movement(self))
-                    && !run.jack_locked() =>
+                if self.continue_approaches() && !run.jack_locked() =>
             {
                 self.next_approach(run.position.saturating_sub(1), false)
             }
@@ -46,9 +45,7 @@ impl Game {
         }
         match run.phase {
             Window::Movement | Window::JackOut
-                if self.side == Side::Runner
-                    && !run.jack_locked()
-                    && (run.phase == Window::JackOut || combined_movement(self)) =>
+                if self.continue_approaches() && !run.jack_locked() =>
             {
                 self.next_approach(run.position.saturating_sub(1), true)
             }

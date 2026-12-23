@@ -91,7 +91,31 @@ impl Seat<'_> {
     /// Corp has already removed the asset from play. Restrict this to the
     /// Archives recycler, as HQ rescue and advancement have different costs.
     pub(super) fn archive_recycling(&self, a: &Offer) -> Option<i64> {
-        let done = a.answer == Some(false) || matches!(a.mode.as_deref(), Some("decline" | "done"));
+        use trace7_rules::{cards::ice::Pick, observation::Interaction};
+        if let Some(Interaction::IcePick(Pick::ShuffleIntoDeck)) = a.interaction {
+            // Reload from Archives before thinning HQ. With no next
+            // mandatory draw left, even a card in HQ can buy a turn.
+            let corp = &self.view.corp;
+            let value = self.hq_preservation(a.id?);
+            if corp.discard.iter().any(|p| Some(&p.uid) == a.card.as_ref()) {
+                return Some(100 + value);
+            }
+            return Some(if corp.deck == 0 { 90 - value / 3 } else { -10 });
+        }
+        let done = crate::choices::closes_selection(a);
+        if done
+            && self.view.corp.deck == 0
+            && self.view.offers.iter().any(|o| {
+                matches!(
+                    o.interaction,
+                    Some(Interaction::IcePick(Pick::ShuffleIntoDeck))
+                )
+            })
+        {
+            // Decline normally beats a marginal transfer. It cannot
+            // beat the only way to survive the next mandatory draw.
+            return Some(0);
+        }
         if !done && a.pick_purpose != Some("recycle") {
             return None;
         }
@@ -122,7 +146,11 @@ impl Seat<'_> {
             .discard
             .iter()
             .find(|p| Some(&p.uid) == a.card.as_ref())?;
-        Some(self.hq_preservation(picked.id?))
+        let id = picked.id?;
+        if let Some(points) = crate::prizes::prize(id, true) {
+            return Some(200 + points as i64);
+        }
+        Some(self.hq_preservation(id))
     }
 
     pub(super) fn restore_priority(&self, a: &Offer) -> Option<i64> {
@@ -209,7 +237,7 @@ impl Seat<'_> {
             && v.offers.iter().any(|a| {
                 a.kind == "rez"
                     && a.card.as_ref() == Some(&gate.uid)
-                    && self.credits - price < cost(a)
+                    && self.credits - price < a.rez_pool_cost()
             })
             && !site
                 .ice
@@ -217,7 +245,7 @@ impl Seat<'_> {
                 .take(run.position.saturating_sub(1))
                 .any(|p| p.rezzed)
             && self.route_price(ice).is_some_and(|fee| {
-                fee < price && fee + i64::from(trash) <= v.runner.credits + run.credits
+                fee < price && fee + i64::from(trash) <= self.runner_cash(site, false)
             })
     }
 }

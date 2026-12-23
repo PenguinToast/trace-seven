@@ -49,6 +49,10 @@ pub struct Storage {
     pub accepts: fn(trace7_catalog::PrintId, trace7_catalog::PrintId) -> bool,
 }
 impl Storage {
+    pub fn choice(&self, step: StorageStep) -> Option<&'static StorageChoice> {
+        self.choices.iter().find(|c| c.step == step)
+    }
+
     pub const RUNNER: Self = Self {
         choices: &[],
         install: None,
@@ -102,7 +106,6 @@ pub struct StorageChoice {
     pub purpose: &'static str,
     pub focus: bool,
     pub accept: fn(trace7_catalog::PrintId, i16) -> bool,
-    pub auto_single: bool,
     pub resolve: fn(&mut dyn SelectedCard) -> crate::behavior::Result,
 }
 
@@ -117,7 +120,6 @@ impl StorageChoice {
             purpose: "",
             focus: true,
             accept: |_, _| true,
-            auto_single: false,
             resolve: |card| card.host(true),
         }
     }

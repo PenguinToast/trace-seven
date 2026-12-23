@@ -273,35 +273,39 @@ pub(crate) fn agenda_accessed(g: &mut Game, uid: Uid) -> Result<()> {
     queue(g, pending)
 }
 
+impl Game {
+    /// A paid-window preview must see every occurrence in the eventual
+    /// order, even when only one of them would ask a question.
+    pub(crate) fn runner_end_triggers(&self) -> impl Iterator<Item = Trigger> {
+        let runner_turn = self.active == Runner;
+        let delayed = self
+            .runner_state
+            .delayed
+            .iter()
+            .filter_map(|d| d.trigger(self, Event::DelayedTurnEnd, None));
+        let heap = (runner_turn && self.successful.len() >= 3 && !self.heap_locked())
+            .then_some(&self.runner.discard)
+            .into_iter()
+            .flatten()
+            .filter_map(|p| Trigger::new(self, p, Event::ThreeSuccessesFromHeap, None));
+        let rig = active(self).flat_map(move |p| {
+            [
+                runner_turn.then_some(Event::DiscardEnded),
+                (runner_turn && self.trashed_corp_this_turn).then_some(Event::TurnEndedAfterTrash),
+                (p.used == Some(self.serial)).then_some(Event::CreditSpentTurnEnded),
+                (p.installed == self.serial).then_some(Event::InstallationTurnEnded),
+            ]
+            .into_iter()
+            .flatten()
+            .filter_map(move |event| Trigger::new(self, p, event, None))
+        });
+        delayed.chain(heap).chain(rig)
+    }
+}
+
 pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
-    let mut pending = Vec::new();
-    // Delayed instructions survive the physical copy leaving play.
-    for delayed in std::mem::take(&mut g.runner_state.delayed) {
-        pending.extend(delayed.trigger(g, Event::DelayedTurnEnd, None));
-    }
-    if g.active == Runner && g.successful.len() >= 3 && !g.heap_locked() {
-        pending.extend(
-            g.runner
-                .discard
-                .iter()
-                .filter_map(|p| Trigger::new(g, p, Event::ThreeSuccessesFromHeap, None)),
-        );
-    }
-    for p in active(g) {
-        let mut add = |event| pending.extend(Trigger::new(g, p, event, None));
-        if g.active == Runner {
-            add(Event::DiscardEnded);
-            if g.trashed_corp_this_turn {
-                add(Event::TurnEndedAfterTrash);
-            }
-        }
-        if p.used == Some(g.serial) {
-            add(Event::CreditSpentTurnEnded);
-        }
-        if p.installed == g.serial {
-            add(Event::InstallationTurnEnded);
-        }
-    }
+    let pending = g.runner_end_triggers().collect();
+    g.runner_state.delayed.clear();
     queue(g, pending)
 }
 
@@ -710,6 +714,7 @@ pub(super) fn installed(
     first_install: bool,
     fee: i16,
     receipt: Option<EventRef>,
+    conflicts: &[Uid],
 ) -> Result<()> {
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
     let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
@@ -744,7 +749,8 @@ pub(super) fn installed(
         })
     };
     let installed = own(Event::Installed);
-    if identity.is_none()
+    if conflicts.is_empty()
+        && identity.is_none()
         && !paid_print
         && !free
         && !technology
@@ -868,7 +874,12 @@ pub(super) fn installed(
     if technology {
         g.trigger_rezzed_roots(Event::TechnologyInstalled)?;
     }
-    queue(g, pending)
+    let checkpoint = if conflicts.is_empty() {
+        Checkpoint::Ready
+    } else {
+        Checkpoint::InstallConflicts
+    };
+    queue_window(g, pending, checkpoint)
 }
 
 /// Capture copies now. Installing a new observer during this event
@@ -1162,14 +1173,20 @@ pub(crate) fn archive_replacements(g: &mut Game, target: Uid) -> Result<bool> {
 }
 
 pub(crate) fn queue(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
-    queue_window(g, pending, false)
+    queue_window(g, pending, Checkpoint::Ready)
 }
 
 pub(crate) fn queue_after_trash(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
-    queue_window(g, pending, true)
+    queue_window(g, pending, Checkpoint::Memory)
 }
 
-fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, check_memory: bool) -> Result<()> {
+enum Checkpoint {
+    Ready,
+    Memory,
+    InstallConflicts,
+}
+
+fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint) -> Result<()> {
     if let Some(Task::CostObservers(batch)) = g.queue.last_mut() {
         batch.append(&mut pending);
         return Ok(());
@@ -1181,7 +1198,7 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, check_memory: bool) -> 
     // This can trash a matched observer, so even a single instruction
     // must go through triggers() to revalidate its source on return.
     // The checkpoint also precedes any Corp instructions on the stack.
-    if check_memory && install::over_memory(g) {
+    if matches!(checkpoint, Checkpoint::Memory) && install::over_memory(g) {
         if !pending.is_empty() {
             g.queue.push(Task::RunnerTriggers(pending));
         }
@@ -1190,10 +1207,11 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, check_memory: bool) -> 
     }
     match pending.as_slice() {
         [] => Ok(()),
-        // A pending replacement can remove the source from the heap, and
-        // simultaneous Corp rez instructions can blank a Runner observer.
-        // In both cases defer even one trigger so it is revalidated.
-        [t] if g.runner_state.heap_targets.is_empty()
+        // Uniqueness, console conflicts and hosted losses resolve after
+        // matching. Keep even one trigger pending across that checkpoint
+        // so it receives the same source check as simultaneous triggers.
+        [t] if !matches!(checkpoint, Checkpoint::InstallConflicts)
+            && g.runner_state.heap_targets.is_empty()
             && (t.event != Event::RootRezzed || g.active == Runner) =>
         {
             t.resolve(g)

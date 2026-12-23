@@ -68,7 +68,7 @@ impl Game {
     fn play_granted_operation(
         &mut self,
         uid: Uid,
-        archive: Option<trace7_cards::orders::ArchivePlay>,
+        remove_after: Option<trace7_cards::Removal>,
     ) -> Result<()> {
         let played = crate::Source::from(
             self.piece(uid)
@@ -85,7 +85,7 @@ impl Game {
         }
         let from = self.operation_origin(uid);
         let card = self.take(uid)?;
-        self.play_with_costs(card, archive, false, from)
+        self.play_with_costs(card, remove_after, false, from)
     }
 
     fn operation_origin(&self, uid: Uid) -> crate::Location {
@@ -600,11 +600,13 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
                                 p.id.card().kind == Kind::Ice && g.ice_has_type(p, subtype)
                             })
                     }
-                    OptionalTrashResource => p.id.card().kind == Kind::Resource,
+                    OptionalTrashResource => resource(p),
                     TrashResources { .. } | TrashResourceOrLose(_) => resource(p),
                     TrashPrograms(_) => p.faceup && p.id.card().kind == Kind::Program,
                     OptionalTrashTrojan => {
-                        p.id.card().kind == Kind::Program && p.id.card().has_subtype("trojan")
+                        p.faceup
+                            && p.id.card().kind == Kind::Program
+                            && p.id.card().has_subtype("trojan")
                     }
                     RevealNonAgenda => p.id.card().kind != Kind::Agenda,
                     ToHq(Search::Sysops(_)) => {

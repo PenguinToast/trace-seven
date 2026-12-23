@@ -326,7 +326,8 @@ fn hearts_moves_only_from_a_source_with_a_different_legal_destination() {
     question(&mut b, hearts);
     assert!(!b.game.actions().contains(&Action::Select(agenda)));
     select(&mut b, hearts, hearts);
-    select(&mut b, hearts, agenda);
+    assert_eq!(piece(&b, agenda).advancement, 2);
+    assert!(b.game.actions().contains(&Action::Answer(false)));
     select(&mut b, hearts, agenda);
     finish(&mut b);
     assert_eq!(piece(&b, hearts).advancement, 0);

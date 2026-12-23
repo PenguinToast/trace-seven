@@ -631,6 +631,9 @@ fn branch(mut child: ManualMatch, menu: &[usize], fork: &Value) -> ManualMatch {
     child.begin_recording();
     let actor = child.trusted_game().side;
     let chosen = menu[fork["pick"].as_u64().unwrap() as usize];
+    let early_choice = fork
+        .get("earlySettle")
+        .map(|_| child.menu(actor)[chosen].clone());
     child.apply(actor, child.revision(), chosen).unwrap();
     if fork["emptySearch"] == true {
         // The cold trace includes a private decline after the last
@@ -652,8 +655,8 @@ fn branch(mut child: ManualMatch, menu: &[usize], fork: &Value) -> ManualMatch {
         assert!(child.menu(Side::Corp).is_empty());
         child.apply(Side::Runner, child.revision(), 0).unwrap();
     }
-    if fork.get("earlySettle").is_some() {
-        early::settle(&mut child, fork);
+    if let Some(choice) = early_choice {
+        early::settle(&mut child, fork, choice);
     }
     if fork.get("transferSettle").is_some() {
         transfers::settle(&mut child, fork);

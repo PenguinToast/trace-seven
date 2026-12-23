@@ -367,6 +367,102 @@ fn renovation_thresholds_include_the_most_recent_advance() {
     }
 }
 
+fn expansion() -> Value {
+    let mut p = advanced("sacrifice_zone_expansion", 0);
+    p["corp"]["identity"] = "weyland_consortium_built_to_last".into();
+    p["corp"]["credits"] = 5.into();
+    p
+}
+
+#[test]
+fn simultaneous_advancement_income_keeps_the_manual_order_and_both_sources() {
+    let mut smart = Board::open(expansion());
+    let mut manual = smart.reopen();
+    manual.game.manual_windows[Side::Corp as usize] = true;
+    let corp = smart.game.corp.identity.uid;
+    let agenda = installed(&smart, "sacrifice_zone_expansion").unwrap().uid;
+    smart.kind("advance");
+    assert_eq!(smart.game.corp.credits, 9);
+    assert_eq!(smart.game.phase, Phase::Action);
+    let payouts: Vec<_> = smart
+        .game
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match e.fact {
+            Occurrence::Credits(t) if t.delta > 0 => Some((e.origin.cause.source()?.uid, t.delta)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(payouts, [(corp, 2), (agenda, 3)]);
+
+    manual.kind("advance");
+    assert_eq!(manual.game.corp.credits, 4);
+    assert_eq!(manual.game.trigger_order(), [corp, agenda]);
+    for first in [corp, agenda] {
+        let mut fork = manual.reopen();
+        legacy::exact(&mut fork, Action::Select(first));
+        assert_eq!(fork.game.corp.credits, 9);
+        // Removing the counter doesn't reset a once-per-turn benefit.
+        fork.game.piece_mut(agenda).unwrap().advancement = 0;
+        fork.until_action();
+        fork.kind("advance");
+        assert_eq!(fork.game.corp.credits, 10);
+        assert!(fork.game.trigger_order().is_empty());
+    }
+}
+
+#[test]
+fn simultaneous_advancement_income_opens_a_checkpoint_per_gain() {
+    // CR 9.2.8a and 9.11.3. A reaction to a gain resolves before the
+    // second instruction. An observer of every gain can react twice.
+    let mut p = expansion();
+    p["servers"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"remote2","root":[{"id":"nasx","rezzed":true}]}));
+    let mut b = Board::open(p);
+    b.kind("advance");
+    assert_eq!(b.game.corp.credits, 6);
+    amount(&mut b, 2);
+    assert_eq!(b.game.corp.credits, 7);
+    amount(&mut b, 2);
+    assert_eq!(installed(&b, "nasx").unwrap().power, 4);
+    assert_eq!(b.game.corp.credits, 5);
+    assert_eq!(b.game.phase, Phase::Action);
+
+    let mut p = expansion();
+    p["rig"] = json!(["pad_tap"]);
+    let mut b = Board::open(p);
+    let credits = b.game.runner.credits;
+    b.kind("advance");
+    assert_eq!(b.game.side, Side::Runner);
+    assert_eq!(b.game.corp.credits, 6);
+    answer(&mut b, true);
+    assert_eq!(b.game.runner.credits, credits + 1);
+    assert_eq!(b.game.corp.credits, 9);
+    assert_eq!(b.game.phase, Phase::Action);
+}
+
+#[test]
+fn simultaneous_advancement_income_does_not_skip_other_observers() {
+    let mut p = expansion();
+    p["servers"][0]["root"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"oberth_protocol","rezzed":true}));
+    let mut b = Board::open(p);
+    b.kind("advance");
+    assert_eq!(b.game.corp.credits, 4);
+    let sources = b.game.trigger_order();
+    assert_eq!(sources.len(), 3);
+    let oberth = installed(&b, "oberth_protocol").unwrap().uid;
+    legacy::exact(&mut b, Action::Select(oberth));
+    let agenda = installed(&b, "sacrifice_zone_expansion").unwrap();
+    assert_eq!(agenda.advancement, 2);
+    assert_eq!(b.game.corp.credits, 9);
+}
+
 #[test]
 fn trashing_an_asset_gives_a_tag() {
     assert_eq!(trash_remote("ar_enhanced_security").game.runner.tags, 3);

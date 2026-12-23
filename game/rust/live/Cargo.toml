@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
+replay-audit = ["checkpoint"]
 # Archive-only workers do not need the interpreter or printed catalog.
 manual = ["dep:trace7-rules", "dep:trace7-view", "dep:trace7-formats", "dep:serde", "serde_json/raw_value"]
 checkpoint = ["manual", "dep:ciborium", "dep:flate2", "dep:serde", "dep:trace7-entropy", "dep:subtle"]

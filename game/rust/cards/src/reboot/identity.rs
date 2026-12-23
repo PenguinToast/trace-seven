@@ -101,8 +101,8 @@ pub(super) const CARDS: crate::Definitions = &[
                 Modifier::HeapProgramFaction("shaper"),
                 Modifier::HeapInstallTaxPerPower,
             ],
-            triggers: &[on(
-                Event::HeapInstalled,
+            triggers: &[crate::Trigger::ordered(
+                &Reaction::fixed(Event::HeapInstalled),
                 Effect::Runner(crate::RunnerEffect::Power(1)),
             )],
             ..Definition::EMPTY

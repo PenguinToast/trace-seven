@@ -204,9 +204,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 "transaction",
                 "advertisement",
             ])),
-            triggers: &[when(Event::Scored, |_| {
-                Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
-            })],
+            triggers: &[crate::Trigger::agenda_counters::<2>(Side::Corp)],
             abilities: &[action(
                 Cost::Agenda(1),
                 &[Effect::Corp(CorpEffect::ToHq(
@@ -519,10 +517,7 @@ pub(super) const CARDS: crate::Definitions = &[
     (
         "reboot_geothermal_fracking",
         &Definition {
-            reactions: &[Reaction::fixed(Event::Scored)],
-            triggers: &[when(Event::Scored, |_| {
-                Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
-            })],
+            triggers: &[crate::Trigger::agenda_counters::<2>(Side::Corp)],
             abilities: &[action(
                 Cost::ClickAgenda(1),
                 &[Effect::Gain(9), Effect::BadPublicity(1)],

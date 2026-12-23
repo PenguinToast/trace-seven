@@ -3,6 +3,21 @@
 use super::{After, Choice, INVALID, Pending, ask, finish, install};
 use crate::{Action, Game, Kind, Piece, Result, Side::Runner, Uid, effects::Task};
 
+impl Game {
+    /// Total to return and total to remove. Partial picks stay set aside
+    /// until the group commits, but an installed card has already left it.
+    pub fn reserved_recycle_counts(&self, source: Uid, keep: u8) -> (u8, usize) {
+        let count = self
+            .runner_state
+            .reserved
+            .iter()
+            .filter(|(host, _)| *host == source)
+            .count();
+        let returned = count.min(usize::from(keep));
+        (returned as u8, count - returned)
+    }
+}
+
 /// The public trail uses one entry per physical copy in stack order,
 /// including repeated prints. Only the prefix actually set aside is public.
 fn announce_faceup_stack(g: &mut Game, n: usize) {

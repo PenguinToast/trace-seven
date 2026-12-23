@@ -53,7 +53,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 (g.power() < 3).then_some(OrderHint::FIXED)
             })],
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(1))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(1))),
                 crate::behavior::when(Event::TurnStarted, |_| {
                     crate::behavior::Decision::Apply(|g| {
                         let effect = if g.count(crate::behavior::Count::SourcePower) >= 3 {
@@ -89,9 +89,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "poison_vial",
         &Definition {
-            reactions: &[Reaction::fixed(Event::Installed)],
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             abilities: &[encounter(
@@ -181,7 +180,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::fixed(Event::FirstSuccessfulRun)],
             modifiers: &[Modifier::Memory(2)],
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(3))),
                 on(
                     Event::FirstSuccessfulRun,
                     Effect::Runner(RunnerEffect::Power(1)),

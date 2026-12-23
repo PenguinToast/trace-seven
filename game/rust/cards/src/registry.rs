@@ -170,6 +170,14 @@ impl Definition {
         }
         for (index, trigger) in self.triggers.iter().enumerate() {
             let earlier = &self.triggers[..index];
+            if trigger.order_rule().is_some() {
+                assert!(
+                    !self.reactions.iter().any(|r| r.event == trigger.on)
+                        && self.triggers.iter().filter(|t| t.on == trigger.on).count() == 1,
+                    "Order rule needs one unambiguous instruction for {name}: {:?}",
+                    trigger.on
+                );
+            }
             if trigger.body.callback().is_some() {
                 assert!(
                     !earlier

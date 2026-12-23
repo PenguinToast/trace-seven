@@ -8,8 +8,28 @@ use crate::{Action, Game, Phase, Piece, Result, Side::Corp};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecoveryStop {
     Order(crate::Side),
+    #[cfg(feature = "replay-audit")]
+    OrderFrom {
+        actor: crate::Side,
+        source: crate::Uid,
+        batch: Option<usize>,
+    },
     Host,
     EncounterCost(crate::Uid),
+    #[cfg(feature = "replay-audit")]
+    ArchiveAccess(crate::Uid),
+    #[cfg(feature = "replay-audit")]
+    Selected {
+        actor: crate::Side,
+        source: crate::Uid,
+        target: crate::Uid,
+    },
+    #[cfg(feature = "replay-audit")]
+    BreakRow {
+        source: crate::Uid,
+        ice: crate::Uid,
+        row: crate::run::RowId,
+    },
     TrashActor {
         source: crate::Uid,
         target: crate::Uid,
@@ -47,18 +67,51 @@ impl Game {
     pub(crate) fn at_recovery_stop(&self, actions: &[Action]) -> bool {
         match self.recovery_stop {
             Some(RecoveryStop::Order(side)) if self.side == side => {
-                actions.iter().any(|a| match a {
-                    Action::Runner(c) => self.ordered_runner_trigger(c).is_some(),
-                    Action::Encounter(c) => self
-                        .run
-                        .as_ref()
-                        .is_some_and(|r| r.order_source(c).is_some()),
-                    _ => self.ordered_source(a).is_some(),
-                })
+                actions.iter().any(|a| self.order_binding(a).is_some())
+            }
+            #[cfg(feature = "replay-audit")]
+            Some(RecoveryStop::OrderFrom {
+                actor,
+                source,
+                batch,
+            }) if self.side == actor => {
+                let mut offered = actions.iter().filter_map(|a| self.order_binding(a));
+                // Run and rig plans permute the whole group. Let Smart
+                // resolve independent effects preceding the recorded group.
+                // Corp orders can also permute just the ready subset.
+                if let Some(count) = batch
+                    && matches!(self.phase, Phase::Run | Phase::Runner)
+                    && offered.clone().count() != count
+                {
+                    return false;
+                }
+                // This locates the stop only. The scheduler still checks
+                // every selected instruction before applying the plan.
+                offered.any(|(_, uid, _)| uid == source)
             }
             Some(RecoveryStop::Host) => actions
                 .iter()
                 .any(|a| matches!(a, Action::Runner(crate::runner::Choice::Host(_)))),
+            #[cfg(feature = "replay-audit")]
+            Some(RecoveryStop::Selected {
+                actor,
+                source,
+                target,
+            }) if actor == self.side => match actions {
+                [Action::Select(uid)] if *uid == target => {
+                    self.prompt.is_some_and(|p| p.source == source)
+                }
+                [Action::Runner(crate::runner::Choice::Pick(uid))] if *uid == target => {
+                    matches!(self.runner_pending.as_ref(),
+                            Some(crate::runner::Pending::InstallHeld { source: owner, .. })
+                                if *owner == source)
+                }
+                _ => false,
+            },
+            #[cfg(feature = "replay-audit")]
+            Some(RecoveryStop::ArchiveAccess(uid)) if self.side == crate::Side::Runner => {
+                actions.contains(&Action::Encounter(crate::run::Choice::Archives(uid)))
+            }
             _ => false,
         }
     }

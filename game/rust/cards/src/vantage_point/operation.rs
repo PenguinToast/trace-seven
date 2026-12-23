@@ -41,6 +41,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "cultivate",
         &Definition {
+            order_rule: Some(&Rule::DeferredOrder),
             play: &[Effect::SiftRd {
                 count: 5,
                 step: crate::selection::Sift::Trash,

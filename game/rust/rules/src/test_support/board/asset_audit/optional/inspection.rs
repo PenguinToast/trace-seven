@@ -201,7 +201,7 @@ fn an_unprotected_root_can_skip_either_moving_or_placing_advancement() {
         turn_start(&mut b, Corp);
         if transfer {
             select(&mut b, root, from);
-            select(&mut b, root, to);
+            assert_eq!(piece(&b, to).advancement, 1);
             decline(&mut b, root);
         } else {
             decline(&mut b, root);
@@ -209,6 +209,35 @@ fn an_unprotected_root_can_skip_either_moving_or_placing_advancement() {
         }
         assert_eq!(piece(&b, from).advancement, i16::from(!transfer));
         assert_eq!(piece(&b, to).advancement, 1);
+    }
+}
+
+#[test]
+fn smart_moves_to_the_only_receiver_but_keeps_the_optional_extra_placement() {
+    for manual in [false, true] {
+        let mut b = table();
+        b.game.manual_windows[Corp as usize] = manual;
+        let from = install(&mut b, "akhet", "rd");
+        let to = install(&mut b, "pharos", "hq");
+        let root = live(&mut b, "hearts_and_minds", "new");
+        for uid in [from, to] {
+            edit(&mut b, uid).advancement = 1;
+        }
+        turn_start(&mut b, Corp);
+        assert!(b.game.actions().contains(&Action::Answer(false)));
+        select(&mut b, root, from);
+        if manual {
+            assert_eq!(b.game.actions(), [Action::Select(to)]);
+            assert_eq!(piece(&b, from).advancement, 1);
+            select(&mut b, root, to);
+        }
+        assert_eq!(piece(&b, from).advancement, 0);
+        assert_eq!(piece(&b, to).advancement, 2);
+        let mut declined = b.reopen();
+        decline(&mut declined, root);
+        assert_eq!(piece(&declined, to).advancement, 2);
+        select(&mut b, root, to);
+        assert_eq!(piece(&b, to).advancement, 3);
     }
 }
 

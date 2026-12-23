@@ -12,7 +12,7 @@ mod shared;
 mod tag;
 use super::*;
 use trace7_rules::cards::{
-    BypassAt, Event,
+    Event,
     ability::{Cost, Encounter, Requirement},
     bonuses::Spend,
     effects,
@@ -110,6 +110,72 @@ pub(super) fn fee(p: &Seen) -> i64 {
             .or_else(|| printed(p)?.cost.map(i64::from))
             .unwrap_or(0)
             .max(0)
+    }
+}
+
+/// Resolve each hypothetical rez against a private copy of the available
+/// accounts. A declined purchase cannot change the next layer's funds.
+#[derive(Default)]
+struct RezFunds {
+    accounts: Option<Vec<(bool, trace7_rules::cards::bonuses::Recurring, i64)>>,
+}
+
+impl RezFunds {
+    fn spend(
+        &mut self,
+        seat: &Seat<'_>,
+        site: &Server,
+        ice: &Seen,
+        quote: Option<&Offer>,
+        before: i64,
+        defer: impl FnOnce(i64) -> bool,
+    ) -> Option<i64> {
+        let price = quote.map_or_else(|| fee(ice), |offer| offer.credit_cost);
+        if price == 0 || ice.id.is_none() {
+            return (before >= price).then_some(price);
+        }
+        let card = ice.id?;
+        let accounts = self.accounts.get_or_insert_with(|| {
+            seat.view
+                .servers
+                .iter()
+                .flat_map(|s| {
+                    s.root
+                        .iter()
+                        .filter(|p| p.rezzed && !p.suppressed && p.counters.credit > 0)
+                        .filter_map(move |p| {
+                            Some((
+                                s.id == site.id,
+                                rules(p)?.bonuses.recurring?,
+                                p.counters.credit,
+                            ))
+                        })
+                })
+                .collect()
+        });
+        let spent = quote.map_or_else(
+            || {
+                let pooled = accounts
+                    .iter()
+                    .filter(|(here, r, _)| (r.accepts)(Spend::Rez { card, here: *here }))
+                    .map(|(_, _, n)| *n)
+                    .sum::<i64>();
+                (price - pooled).max(0)
+            },
+            Offer::rez_pool_cost,
+        );
+        if spent > before || (quote.is_none() && spent > 0 && defer(before - spent)) {
+            return None;
+        }
+        let mut from_cards = price - spent;
+        for (here, r, balance) in accounts {
+            if (r.accepts)(Spend::Rez { card, here: *here }) {
+                let used = from_cards.min(*balance);
+                *balance -= used;
+                from_cards -= used;
+            }
+        }
+        Some(spent)
     }
 }
 
@@ -369,7 +435,10 @@ pub(super) enum Layer<'a> {
     /// layer or crediting server upgrades for the resulting stop.
     Alone(&'a Seen),
     /// Outermost first after applying public run-event changes.
-    DuringRun(&'a [&'a Seen]),
+    DuringRun {
+        approaches: &'a [&'a Seen],
+        skipped: &'a [&'a Seen],
+    },
     Outside(&'a Seen),
     /// Only the layers inside the approached ice can still be rezzed.
     Inside(usize),
@@ -399,13 +468,21 @@ impl<'a> Layer<'a> {
         match self {
             Self::Current
             | Self::Rezzed
-            | Self::DuringRun(_)
+            | Self::DuringRun { .. }
             | Self::Alone(_)
             | Self::Inside(_) => None,
             Self::Outside(p) | Self::Substitute { alternative: p, .. } => Some(p),
         }
     }
+    fn skipped(self, ice: &Seen) -> bool {
+        matches!(self, Self::DuringRun { skipped, .. } if skipped.iter().any(|p| p.uid == ice.uid))
+    }
+
     pub(super) fn layers(self, site: &'a Server) -> impl Iterator<Item = &'a Seen> {
+        self.approaches(site).filter(move |p| !self.skipped(p))
+    }
+
+    fn approaches(self, site: &'a Server) -> impl Iterator<Item = &'a Seen> {
         let outer = if let Self::Outside(p) | Self::Alone(p) = self {
             Some(p)
         } else {
@@ -413,11 +490,11 @@ impl<'a> Layer<'a> {
         };
         let n = match self {
             Self::Inside(index) => index,
-            Self::Alone(_) | Self::DuringRun(_) => 0,
+            Self::Alone(_) | Self::DuringRun { .. } => 0,
             _ => site.ice.len(),
         };
-        let changed = if let Self::DuringRun(layers) = self {
-            layers
+        let changed = if let Self::DuringRun { approaches, .. } = self {
+            approaches
         } else {
             &[]
         };
@@ -1389,14 +1466,25 @@ impl Seat<'_> {
             }),
             _ => None,
         };
-        let mut recurring = None;
-        let mut breaker_funds = self.ability_credits();
+        let mut recurring = RezFunds::default();
+        let mut breaker_funds = if self
+            .view
+            .run
+            .as_ref()
+            .is_some_and(|r| r.server == site.id && r.no_spend)
+        {
+            0
+        } else {
+            self.ability_credits()
+        };
         let mut slid = false;
-        for (pos, ice) in change.layers(site).enumerate() {
+        for (pos, ice) in change.approaches(site).enumerate() {
             if std::mem::take(&mut slid) {
                 continue;
             }
-            if let Some(inner) = change.layers(site).nth(pos + 1)
+            if !change.skipped(ice)
+                && let Some(inner) = change.approaches(site).nth(pos + 1)
+                && !change.skipped(inner)
                 && let Some((_, cost)) = self.shift_past(ice, inner)
             {
                 slid = true;
@@ -1406,88 +1494,60 @@ impl Seat<'_> {
             if !self.payable_layer(ice, forfeits) {
                 continue;
             }
-            let mut price = fee(ice);
-            if price > 0
-                && let Some(card) = ice.id
-            {
-                let balances = recurring.get_or_insert_with(|| {
-                    self.view
-                        .servers
-                        .iter()
-                        .flat_map(|s| {
-                            s.root
-                                .iter()
-                                .filter(|p| p.rezzed && !p.suppressed && p.counters.credit > 0)
-                                .filter_map(move |p| {
-                                    Some((
-                                        s.id == site.id,
-                                        rules(p)?.bonuses.recurring?,
-                                        p.counters.credit,
-                                    ))
-                                })
-                        })
-                        .collect::<Vec<_>>()
-                });
-                let accepts = |here| Spend::Rez { card, here };
-                let before = budget - guard.paid;
-                let pooled = balances
-                    .iter()
-                    .filter(|(here, r, _)| (r.accepts)(accepts(*here)))
-                    .map(|(_, _, n)| *n)
-                    .sum::<i64>();
-                let after = before - (price - pooled).max(0);
-                // The projected route must reserve a payable stop exactly as
-                // a real rez decision does, before consuming recurring funds.
-                if after < 0
-                    || (self.level != APPRENTICE
-                        && after < before
-                        && self.loses_stop(change.layers(site).skip(pos + 1), before, after)
-                        && self.can_defer(site, ice, after))
-                {
-                    continue;
-                }
-                for (here, r, n) in balances {
-                    if (r.accepts)(accepts(*here)) {
-                        let used = price.min(*n);
-                        *n -= used;
-                        price -= used;
-                    }
-                }
-            }
-            if price > budget - guard.paid {
+            // At a live approach the offered price and eligible payment
+            // accounts are authoritative. A forecast that includes this
+            // layer commits to its purchase. Only future layers can wait.
+            let quote = (pos == 0 && matches!(change, Layer::Inside(_) | Layer::DuringRun { .. }))
+                .then(|| self.offer("rez", ice))
+                .flatten()
+                .map(|i| &self.view.offers[i]);
+            let before = budget - guard.paid;
+            let Some(price) = recurring.spend(self, site, ice, quote, before, |after| {
+                self.level != APPRENTICE
+                    && !matches!(change, Layer::DuringRun { .. })
+                    && self.loses_stop(change.layers(site).skip(pos + 1), before, after)
+                    && self.can_defer(site, ice, after)
+            }) else {
                 continue;
-            }
+            };
             guard.paid += price;
-            if self.opponent.is_some()
+            // Only a purchase can activate this copy. A live quote carries
+            // the eligible consequences, including the physical subject.
+            // For hypothetical future layers use the printed forecast.
+            // The result persists inside this traversal only.
+            if let Some(offer) = quote {
+                use trace7_rules::observation::IceRez;
+                for effect in &offer.rez.ice {
+                    tagged |= matches!(effect, IceRez::Tag(1..));
+                    purged |= matches!(effect, IceRez::Purge);
+                }
+            } else if self.opponent.is_some()
                 && !ice.suppressed
                 && !ice.rezzed
-                && ice.id.is_some_and(|id| {
-                    effects(id, Event::RezzedAgainstThisServer)
-                        .any(|e| matches!(e, Effect::Tag(1..)))
-                })
+                && let Some(id) = ice.id
             {
-                tagged = true;
+                for effect in effects(id, Event::RezzedAgainstThisServer) {
+                    tagged |= matches!(effect, Effect::Tag(1..));
+                    purged |=
+                        matches!(effect, Effect::Corp(trace7_rules::cards::CorpEffect::Purge));
+                }
             }
-            if let Some((tax, takes_tag)) = self.decoder_tax(ice, tools) {
-                tagged |= takes_tag;
-                guard.tax += tax as f64;
-                continue;
-            }
-            // An on-rez purge happens before the first paid ability and
-            // also affects all of the inner layers of this approach.
-            purged |= self.opponent.is_some()
-                && !ice.rezzed
-                && !ice.suppressed
-                && ice.id.is_some_and(|id| {
-                    effects(id, Event::RezzedAgainstThisServer)
-                        .any(|e| matches!(e, Effect::Corp(trace7_rules::cards::CorpEffect::Purge)))
-                });
             if !ice.rezzed
                 && rules(ice)
                     .and_then(|d| d.rez_cost)
                     .is_some_and(RezCost::requires_forfeit)
             {
                 forfeits += 1;
+            }
+            // A bypass skips the encounter only. It neither refunds the
+            // activation nor rolls back the effects above.
+            if change.skipped(ice) {
+                continue;
+            }
+            if let Some((tax, takes_tag)) = self.decoder_tax(ice, tools) {
+                tagged |= takes_tag;
+                guard.tax += tax as f64;
+                continue;
             }
             let proposed = change
                 .proposed()
@@ -1772,48 +1832,6 @@ impl Seat<'_> {
         })
     }
 
-    /// Preserve the last payable hard stop, even with a more expensive
-    /// outer layer. Never defer a lethal hit, forced cost or rez trigger.
-    pub(super) fn defer_ice(&self, site: &Server, uid: &str, price: i64) -> bool {
-        let Some(run) = &self.view.run else {
-            return false;
-        };
-        if price <= 0 || self.level == APPRENTICE {
-            return false;
-        }
-        let Some(pos) = site.ice.iter().position(|p| p.uid == uid) else {
-            return false;
-        };
-        let after = self.credits - price;
-        if self.opponent.is_some() && self.view.offers.iter().any(|a| a.kind == "continue") {
-            if let Some(hold) = self.reserve_score(site, &site.ice[pos], after) {
-                return hold;
-            }
-            if let Some(hold) = self.reserve_inner(site, pos, price) {
-                return hold;
-            }
-        }
-        if !self.can_defer(site, &site.ice[pos], after) {
-            return false;
-        }
-        let bypass = run
-            .source
-            .and_then(definition)
-            .and_then(|d| d.run_notes.automatic);
-        let inner = match bypass {
-            Some(BypassAt::First(_)) => &[][..],
-            Some(BypassAt::Innermost) => site.ice.get(1..pos).unwrap_or_default(),
-            None => &site.ice[..pos],
-        };
-        self.loses_stop(inner.iter(), self.credits, after)
-            || self.view.runner.clicks > 0
-                && self.view.servers.iter().any(|s| {
-                    s.id != site.id
-                        && s.root.iter().any(agenda)
-                        && self.loses_stop(s.ice.iter(), self.credits, after)
-                })
-    }
-
     fn can_defer(&self, site: &Server, ice: &Seen, after: i64) -> bool {
         let Some(d) = rules(ice) else { return false };
         if d.triggers
@@ -1962,15 +1980,30 @@ impl Seat<'_> {
                     continue;
                 };
                 let uses = self.clicks / clicks;
+                if a.kind == "rez" && self.rez(a) <= 0 {
+                    continue;
+                }
                 let stored = self
                     .view
                     .servers
                     .iter()
                     .flat_map(|s| &s.root)
-                    .find(|p| Some(&p.uid) == a.card.as_ref() && p.rezzed)
-                    .map(|p| p.counters.credit);
+                    .find(|p| Some(&p.uid) == a.card.as_ref())
+                    .map(|p| {
+                        p.counters.credit
+                            + if p.rezzed {
+                                0
+                            } else {
+                                d.credits_loaded_on_rez()
+                            }
+                    });
                 let gross = mine.repeated(uses, stored);
-                if uses > 0 && gross - cost(a) > uses * clicks {
+                let fee = if a.kind == "rez" {
+                    a.rez_pool_cost()
+                } else {
+                    cost(a)
+                };
+                if uses > 0 && gross - fee > uses * clicks {
                     12
                 } else {
                     0

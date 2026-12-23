@@ -121,10 +121,9 @@ pub(super) fn prompt(
             }
             target_prompt(target, source.map_or(0, |p| p.advancement))
         }
-        SelectCards(SwapScored(None)) => msg("Choose an agenda"),
-        SelectCards(SwapScored(Some(uid))) => g
-            .piece(uid)
-            .map_or_else(|| msg("Swap"), |p| nested("Swap with {0}", printed(p.id))),
+        SelectCards(SwapScored(uid)) => {
+            super::swap_scored(uid.and_then(|uid| g.piece(uid)).map(|p| p.id))
+        }
         SelectCards(SwapApproached) => {
             let Some(trace7_cards::orders::Rule::ReplaceIce {
                 prompt, hint: note, ..
@@ -979,33 +978,12 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             row["mode"] = mode.into();
             row
         }
-        Choice::MoveTo(site)
-            if g.prompt.is_some_and(|p| {
-                matches!(
-                    p.effect,
-                    Effect::MoveAndTrashIce
-                        | Effect::MoveIceOutermost
-                        | Effect::Corp(CorpEffect::Orders(
-                            trace7_cards::Orders::MoveFromHere
-                                | trace7_cards::Orders::RedirectAndTaxExit
-                        ))
-                )
-            }) =>
-        {
-            server(site).action("choice")
-        }
-        Choice::MoveTo(site)
-            if g.prompt.is_some_and(|p| {
-                p.effect == Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::ChooseIceToOrder))
-            }) =>
-        {
-            server(site).action("choice")
-        }
-        Choice::MoveTo(site) => {
+        Choice::MoveTo(site) if g.moving_upgrade() => {
             let mut row = encounter::mode(server(site), site);
             row["pickPurpose"] = "moveUpgrade".into();
             row
         }
+        Choice::MoveTo(site) => server(site).action("choice"),
         Choice::Amount(n)
             if g.prompt.is_some_and(|p| {
                 matches!(

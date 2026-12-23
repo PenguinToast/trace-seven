@@ -1124,7 +1124,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "dorm_computer",
         &Definition {
             modifiers: &[Modifier::PreventTagsOnOwnRun],
-            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(4)))],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                RunnerEffect::Power(4),
+            ))],
             abilities: &[action(
                 Cost::ClickPower(1),
                 &[Effect::StartRun(Run::ANY)],
@@ -1248,10 +1250,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "plascrete_carapace",
         &Definition {
-            triggers: &[on(
-                Event::Installed,
-                Effect::Runner(crate::RunnerEffect::Power(4)),
-            )],
+            triggers: &[crate::shared::fixed_install(Effect::Runner(
+                crate::RunnerEffect::Power(4),
+            ))],
             prevention: Some(|f| {
                 (f.kind == Damage::Meat && f.power > 0)
                     .then_some(Prevention::amount(f.power as usize, PreventionCost::Power))

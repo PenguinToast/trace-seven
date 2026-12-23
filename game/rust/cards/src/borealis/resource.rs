@@ -181,6 +181,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "tsakhia_bankhar_gantulga",
         &Definition {
+            reactions: &[Reaction::new(Event::TurnStarted, |_| {
+                Some(OrderHint::ASSIGNMENT)
+            })],
             triggers: &[crate::Trigger::preview(
                 Event::TurnStarted,
                 crate::TurnQuestion::AssignServer,
@@ -264,7 +267,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "dr_nuka_vrolyck",
         &Definition {
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(2))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(2))),
                 on(Event::Emptied, Effect::TrashSelf),
             ],
             abilities: &[action(Cost::ClickPower(1), &[Effect::Draw(3)], |_| Offer {

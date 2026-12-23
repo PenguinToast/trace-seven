@@ -71,6 +71,24 @@ pub enum BypassAt {
 }
 
 impl RunNotes {
+    /// The ordinal is a one-based count of encounters on this run.
+    /// Passing unrezzed ice never consumes one of these instructions.
+    pub fn bypass_limit(&self, encounter: usize, threat: i64) -> Option<&'static BypassLimit> {
+        self.bypasses
+            .get(encounter.checked_sub(1)?)
+            .filter(|limit| threat >= i64::from(limit.threat))
+    }
+
+    pub fn automatic_bypass(&self, encounter: usize, innermost: bool, threat: i64) -> bool {
+        match self.automatic {
+            Some(BypassAt::First(n)) => (1..=usize::from(n)).contains(&encounter),
+            Some(BypassAt::Innermost) => innermost,
+            None => self
+                .bypass_limit(encounter, threat)
+                .is_some_and(|l| l.click_prompt.is_none()),
+        }
+    }
+
     pub const STANDARD: Self = Self {
         automatic: None,
         first_approach: None,

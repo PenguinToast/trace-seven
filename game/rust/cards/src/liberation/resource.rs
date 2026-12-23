@@ -210,12 +210,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                     crate::selection::Reward::decline(None),
                 ],
             }),
-            reactions: &[Reaction::fixed(Event::RunnerRemovedTag)],
+            reactions: &[
+                Reaction::fixed(Event::RunnerRemovedTag),
+                Reaction::optional(Event::Installed, |g| g.own_turn() && g.threat() >= 3),
+            ],
             triggers: &[
                 on(Event::RunnerRemovedTag, Effect::Gain(1)),
                 crate::behavior::when(Event::Installed, |g| {
                     use crate::behavior::Decision;
-                    if !g.stats.corp_turn && g.stats.threat >= 3 {
+                    if g.available {
                         Decision::Apply(|g| g.queue(&[Effect::Runner(RunnerEffect::Reward)]))
                     } else {
                         Decision::Done
@@ -258,7 +261,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[TurnLimit::new("Click refund", Usage::ResourceAction)],
             triggers: &[
-                on(Event::Installed, Effect::Runner(RunnerEffect::Power(4))),
+                crate::shared::fixed_install(Effect::Runner(RunnerEffect::Power(4))),
                 on(Event::FirstResourceAction, Effect::GainClicks(1)),
                 on(
                     Event::FirstResourceAction,

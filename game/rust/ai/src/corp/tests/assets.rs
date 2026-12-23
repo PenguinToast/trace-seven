@@ -98,6 +98,36 @@ fn optional_draws_share_space_and_reserve_the_mandatory_draw_at_every_level() {
 }
 
 #[test]
+fn optional_subroutine_draws_use_the_quoted_quantity_and_reserve_rd() {
+    use trace7_rules::observation::Interaction;
+    for (ice, count) in [("sleipnir", 1), ("unsmiling_tsarevna", 2)] {
+        for (remaining, draw) in [(0, false), (1, false), (8, true)] {
+            let mut t = Office::standard();
+            t.live(ice, "hq");
+            for _ in 0..4 {
+                t.add("sure_gamble");
+            }
+            t.game.corp.deck.truncate(remaining);
+            let mut answered = false;
+            super::secure::run_with(&mut t, "hq", |t| {
+                let offer = t.step();
+                if let Some(Interaction::OptionalDraw(n)) = offer.interaction {
+                    assert_eq!(n, count);
+                    assert_eq!(offer.answer, Some(draw), "{ice} with {remaining} in R&D");
+                    answered = true;
+                }
+            });
+            assert!(answered);
+            assert_eq!(t.game.winner, None);
+            assert_eq!(
+                t.game.corp.hand.len(),
+                if draw { usize::from(count) } else { 0 }
+            );
+        }
+    }
+}
+
+#[test]
 fn complete_either_half_of_a_remote_with_one_click_left_to_collect_income() {
     for ice in [true, false] {
         let mut t = Office::listed(&[("red_team", 3)]);

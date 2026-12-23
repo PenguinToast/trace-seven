@@ -668,8 +668,24 @@ fn a_sole_host_or_project_uses_the_same_legal_target_on_both_timing_settings() {
         let mut b = deal(&[name], &["unity"], json!({}));
         let uid = grip(&b, "unity");
         if workshop {
+            ready(&mut b, Runner);
+            let mut manual = b.reopen();
+            manual.game.manual_windows[Runner as usize] = true;
+            act(&mut manual, name);
+            assert_eq!(manual.game.legal_actions(), [Action::Select(uid)]);
+            let mut manual = manual.reopen();
+            target(&mut manual, uid);
             act(&mut b, name);
-            target(&mut b, uid);
+            let host = installed(&b, name).unwrap().uid;
+            for resolved in [&b, &manual] {
+                assert!(
+                    resolved
+                        .game
+                        .hosted
+                        .iter()
+                        .any(|p| p.uid == uid && p.host == Some(host))
+                );
+            }
         }
         ready(&mut b, Runner);
         let mut explicit = b.reopen();

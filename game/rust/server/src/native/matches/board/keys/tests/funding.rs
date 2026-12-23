@@ -45,6 +45,96 @@ fn resume(game: &ManualMatch, parent: Option<&Frame>) -> (ManualMatch, Frame) {
     (restored, frame)
 }
 
+#[test]
+fn direct_grip_commitments_reveal_only_the_paid_target_once_across_resume_and_rewind() {
+    use crate::native::matches::perspective;
+    for (print, clicks) in [("the_twinning", 3), ("lie_low", 2)] {
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"funding","side":"runner","target":{"kind":"points"},"clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":8,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":7,
+                "hand":[print,"diesel"],"deck":["mantle"]},
+            "servers":[{"id":"remote1","root":["offworld_office"]}],
+            "rig":[{"id":"net_mercur","counters":{"credit":1}}]
+        })).unwrap();
+        game.set_manual_funding([false, true]);
+        let index = loop {
+            assert!(game.revision() < 8, "No funded basic action offered");
+            let side = game.trusted_game().side;
+            let menu = game.menu(side);
+            if let Some(index) = menu.iter().position(|a| {
+                matches!(a, Action::Install {uid,..} | Action::Play {uid,..}
+                  if game.trusted_game().piece(*uid).is_some_and(|p| p.id.name()==print))
+            }) {
+                break index;
+            }
+            let i = menu.iter().position(|a| *a == Action::Continue).unwrap();
+            game.apply(side, game.revision(), i).unwrap();
+        };
+        let (prior, parent) = resume(&game, None);
+        game.apply(Runner, game.revision(), index).unwrap();
+        let (mut pending, _) = resume(&game, Some(&parent));
+        assert!(pending.trusted_game().funding.is_some());
+        // The physical balance and grip remain untouched until settlement.
+        assert_eq!(pending.trusted_game().runner.clicks, 4);
+        assert_eq!(pending.trusted_game().runner.hand.len(), 2);
+        let obs = pending.observation(Runner).unwrap();
+        assert_eq!(obs.runner.clicks, clicks);
+        assert_eq!(obs.hand.len(), 1);
+        assert_eq!(obs.runner.hand_size, 1);
+        assert_eq!(
+            obs.runner
+                .other
+                .iter()
+                .filter(|p| p.id.is_some_and(|id| id.name() == print))
+                .count(),
+            1
+        );
+        for (at, committed) in [(&pending, true), (&prior, false)] {
+            let seats = [Corp, Runner].map(|s| at.view(s).unwrap());
+            for viewer in ["corp", "public", "runner", "omni"] {
+                let view = perspective::project(&seats, viewer).unwrap();
+                let runner = &view["runner"];
+                let hand = runner["hand"].as_array().unwrap();
+                let hidden = matches!(viewer, "corp" | "public");
+                assert_eq!(runner["clicks"], if committed { clicks } else { 4 });
+                assert_eq!(hand.len(), if committed { 1 } else { 2 });
+                assert_eq!(hand.iter().any(|p| p["id"] == "diesel"), !hidden);
+                assert_eq!(hand.iter().any(|p| p["id"] == print), !hidden && !committed);
+                assert_eq!(
+                    runner["other"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|p| p["id"] == print)
+                        .count(),
+                    usize::from(committed)
+                );
+                assert_eq!(
+                    view["servers"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|s| s["root"].as_array().unwrap())
+                        .any(|p| p["id"] == "offworld_office"),
+                    matches!(viewer, "corp" | "omni")
+                );
+                if hidden {
+                    assert!(view["funding"].is_null());
+                }
+            }
+        }
+        let pay = pending
+            .menu(Runner)
+            .iter()
+            .position(|a| *a == Action::Funding(0))
+            .unwrap();
+        pending.apply(Runner, pending.revision(), pay).unwrap();
+        assert_eq!(i64::from(pending.trusted_game().runner.clicks), clicks);
+        assert_eq!(pending.trusted_game().runner.hand.len(), 1);
+    }
+}
+
 fn offer(m: &Match, game: &ManualMatch, amount: i16) -> String {
     let i = game
         .menu(Runner)

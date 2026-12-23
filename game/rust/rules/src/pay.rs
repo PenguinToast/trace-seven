@@ -640,6 +640,9 @@ enum Resume {
     /// Only the detached copy's final placement remains.
     Install(Box<crate::Piece>, crate::Side),
     BreakFee(Box<crate::run::BreakFee>),
+    /// The Runner already chose a host and made room. Do not reopen
+    /// either question or trash any program again when the split resumes.
+    ReviewedInstall(Box<crate::Piece>, crate::Side),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -704,13 +707,16 @@ impl Pending {
                 corp::Bill::Rez(_, Some(action)) => Some(action),
                 _ => None,
             },
-            Resume::Debit | Resume::Install(..) | Resume::BreakFee(_) => None,
+            Resume::Debit
+            | Resume::Install(..)
+            | Resume::ReviewedInstall(..)
+            | Resume::BreakFee(_) => None,
         }
     }
 
     pub(crate) fn detached_install(&self) -> Option<&crate::Piece> {
         match &self.resume {
-            Resume::Install(incoming, _) => Some(incoming),
+            Resume::Install(incoming, _) | Resume::ReviewedInstall(incoming, _) => Some(incoming),
             _ => None,
         }
     }
@@ -963,6 +969,26 @@ pub(crate) fn reserve(g: &mut Game, action: &Action) -> Result<bool> {
     if g.side != Runner || g.funding.is_some() {
         return Ok(false);
     }
+    // A search commits the chosen copy and shuffles the remaining stack
+    // before an install can ask for payment (CR 8.7.2–3). The quote still
+    // belongs to this offer. The detached install will collect it.
+    if matches!(
+        (&g.runner_pending, action),
+        (
+            Some(crate::runner::Pending::StackInstall { .. }),
+            Action::Runner(crate::runner::Choice::Pick(_))
+        )
+    ) {
+        return Ok(false);
+    }
+    // The offer quotes the remaining installation, but a replacement
+    // commits the trash first. Its destination can interrupt the Runner.
+    if let Some(crate::runner::Pending::Memory { replacing, .. }) = &g.runner_pending
+        && (matches!(action, Action::Runner(crate::runner::Choice::Replace(_)))
+            || !replacing.is_empty() && *action == Action::Runner(crate::runner::Choice::Keep))
+    {
+        return Ok(false);
+    }
     let Some((purpose, cost)) = price(g, action) else {
         return Ok(false);
     };
@@ -1062,17 +1088,25 @@ fn split_sources(
     (sources.iter().map(|a| i32::from(a.total)).sum::<i32>() > i32::from(cost)).then_some(sources)
 }
 
-/// A grip sacrifice can trigger draws or income. Use the accounts present
-/// after those reactions, including when the discount was declined.
-pub(crate) fn deferred_install(g: &mut Game, incoming: crate::Piece) -> Result<()> {
+/// Sacrifices and replacement trash can change the available accounts.
+/// A detached payment resumes at exactly the step that requested funding.
+pub(crate) fn deferred_install(
+    g: &mut Game,
+    incoming: crate::Piece,
+    stage: crate::runner::InstallStage,
+) -> Result<()> {
+    use crate::runner::InstallStage;
     let cost = crate::runner::cost(g, &incoming);
     let purpose = Purpose::Install(incoming.id);
     let Some(sources) = split_sources(g, purpose, cost, None) else {
-        return crate::runner::place_after_funding(g, incoming);
+        return stage.finish(g, incoming);
     };
     let prior = std::mem::replace(&mut g.side, Runner);
     Pending {
-        resume: Resume::Install(Box::new(incoming), prior),
+        resume: match stage {
+            InstallStage::AfterDiscount => Resume::Install(Box::new(incoming), prior),
+            InstallStage::AfterReplacements => Resume::ReviewedInstall(Box::new(incoming), prior),
+        },
         purpose,
         cost,
         sources,
@@ -1167,7 +1201,9 @@ fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclu
         && (pending.purpose != Purpose::Install(incoming.id)
             || incoming.id.card().side != Runner
             || pending.cost != crate::runner::cost(g, incoming)
-            || !crate::runner::ready_for_placement(g, incoming)
+            || !pending
+                .install_stage()
+                .is_some_and(|stage| stage.ready(g, incoming))
             || g.piece_outside_payment(incoming.uid).is_some())
     {
         return Err(INVALID);
@@ -1180,6 +1216,15 @@ fn validate_accounts(g: &Game, pending: &Pending) -> Result<std::ops::RangeInclu
 }
 
 impl Pending {
+    fn install_stage(&self) -> Option<crate::runner::InstallStage> {
+        use crate::runner::InstallStage;
+        match self.resume {
+            Resume::Install(..) => Some(InstallStage::AfterDiscount),
+            Resume::ReviewedInstall(..) => Some(InstallStage::AfterReplacements),
+            _ => None,
+        }
+    }
+
     /// Physical accounts may change traversal order. The run, its funding
     /// event and the residual pool have fixed positions in every saved bill.
     /// Check these before accepting a choice and again at a deferred debit.
@@ -1325,14 +1370,15 @@ fn validate_split(sources: &[Account], used: &[i16], cost: i16) -> Result<()> {
 
 fn commit(g: &mut Game, mut pending: Box<Pending>) -> Result<()> {
     let batch = pending.batch.take();
+    let stage = pending.install_stage();
     let resume = std::mem::replace(&mut pending.resume, Resume::Debit);
     let cost = pending.cost;
     match resume {
         Resume::Corp(bill, side) => return bill.finish(g, &pending, side),
-        Resume::Install(incoming, side) => {
+        Resume::Install(incoming, side) | Resume::ReviewedInstall(incoming, side) => {
             g.side = side;
             g.funding = Some(pending);
-            crate::runner::place_after_funding(g, *incoming)?;
+            stage.ok_or(INVALID)?.finish(g, *incoming)?;
         }
         Resume::Action(action) => {
             g.funding = Some(pending);

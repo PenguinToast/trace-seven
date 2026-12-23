@@ -4,10 +4,10 @@
 use super::{Check, Game, Node, Piece, Side};
 use trace7_archive::resolution::Resolution;
 use trace7_rules::{
-    Effect, Phase, PrintId,
-    cards::{CorpEffect, Orders, Origin, Selection, orders::Rule},
-    corp_extra::orders::install,
-    definition, id,
+    Effect, Phase,
+    cards::{CorpEffect, Orders, Origin, Selection, selection::Sift},
+    corp_extra::orders::{deferred_order, deferred_order_print, install},
+    id,
     run::Window,
     runner::Pending,
 };
@@ -31,13 +31,6 @@ fn selected_copy<'a>(g: &Game, saved: &Resolution<'a>, link: &'a Node, card: &Pi
         .ok_or("selection-copy")
 }
 
-fn deferred(print: PrintId) -> bool {
-    matches!(
-        definition(print).and_then(|d| d.order_rule),
-        Some(Rule::DeferredOrder)
-    )
-}
-
 /// A deferred order leaves the entire inspected prefix in place, even
 /// after choosing the next position. The private order, not the unchanged
 /// pile or a list of print names, identifies the selected copies.
@@ -47,19 +40,33 @@ pub(in crate::manual::import) fn deferred_prefix<'g>(
 ) -> Result<&'g [Piece], &'static str> {
     let missing = "rd-order";
     let prompt = g.prompt.ok_or(missing)?;
-    let Effect::OrderRd { side, count } = prompt.effect else {
-        return Err(missing);
-    };
     let source = g.piece(prompt.source).ok_or(missing)?;
+    let instruction = deferred_order_print(g, prompt.source).ok_or(missing)?;
     if g.phase != Phase::Choice
-        || side != g.side
-        || !deferred(source.id)
         || saved.choice.choose != "arrange-rd"
-        || saved.choice.card != Some(source.id.name())
+        || saved.choice.card != Some(instruction.name())
     {
         return Err(missing);
     }
-    selected(g, saved, "source", source)?;
+    let count = match prompt.effect {
+        Effect::OrderRd { side, count } if side == g.side => {
+            selected(g, saved, "source", source)?;
+            count
+        }
+        // A sift's order is addressed by the two completed movements,
+        // not an installed source. Both printed roles are mandatory.
+        Effect::SiftRd {
+            count,
+            step: Sift::Arrange { trashed, added },
+        } if g.side == Side::Corp
+            && saved.selection.get("source").is_none()
+            && saved.selection.get("trashed").and_then(Node::as_str) == Some(trashed.name())
+            && saved.selection.get("added").and_then(Node::as_str) == Some(added.name()) =>
+        {
+            count
+        }
+        _ => return Err(missing),
+    };
     let prefix = g.corp.deck.get(..usize::from(count)).ok_or(missing)?;
     let links = |role| {
         saved
@@ -90,14 +97,20 @@ pub(in crate::manual::import) fn deferred_prefix<'g>(
 pub(in crate::manual::import) fn compare(g: &Game, saved: &Resolution<'_>) -> Check {
     let missing = "selection-state";
     if g.prompt.is_some_and(|p| {
-        matches!(p.effect, Effect::OrderRd { .. })
-            && g.piece(p.source).is_some_and(|source| deferred(source.id))
+        matches!(
+            p.effect,
+            Effect::OrderRd { .. }
+                | Effect::SiftRd {
+                    step: Sift::Arrange { .. },
+                    ..
+                }
+        ) && deferred_order_print(g, p.source).is_some()
     }) || saved.choice.choose == "arrange-rd"
         && saved
             .choice
             .card
             .and_then(|name| id(name).ok())
-            .is_some_and(deferred)
+            .is_some_and(deferred_order)
     {
         return deferred_prefix(g, saved).map(drop);
     }

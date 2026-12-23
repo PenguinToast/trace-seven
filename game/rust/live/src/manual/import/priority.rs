@@ -1,7 +1,8 @@
 //! Verify the current opportunity to act, including facts that are not on
-//! either seat's board. No menu generation, automatic passes or card effects.
+//! either seat's board. Never advance priority or resolve card effects here.
 use super::ManualMatch;
 use crate::Checkpoint;
+mod order;
 mod trash;
 use trace7_archive::{Node, pieces::Pieces};
 use trace7_rules::{
@@ -120,37 +121,13 @@ pub(super) fn verify(game: &ManualMatch, cp: &Checkpoint<'_>) -> Result<(), &'st
             }
         }
         "trigger-order" => {
-            // A priority stop at another question is not the saved order.
-            // Compare the actual occurrences, including repeated sources,
-            // independently of the order in which either menu lists them.
-            let group = decision
-                .selection
-                .get("reactions")
-                .and_then(|n| decision.resolve(n).ok())
-                .and_then(|n| n.get("list"))
-                .and_then(Node::as_array)
-                .ok_or("order-list")?;
-            let mut sources = game
-                .menu(g.side)
-                .iter()
-                .filter_map(|choice| super::single::trigger_source(g, choice))
-                .collect::<Vec<_>>();
-            if sources.is_empty() || sources.len() != group.len() {
-                return Err("order-count");
-            }
-            for row in group {
-                let card = decision
-                    .resolve(row)
-                    .ok()
-                    .and_then(|n| n.get("card"))
-                    .and_then(|n| decision.resolve(n).ok())
-                    .and_then(|n| n.get("$piece"));
-                let at = sources
-                    .iter()
-                    .position(|&uid| same_copy(g, &cp.runtime.pieces, card, Some(uid)))
-                    .ok_or("order-source")?;
-                sources.swap_remove(at);
-            }
+            let held = cp
+                .root
+                .get("holds")
+                .and_then(|v| v.get(g.side.name()))
+                .and_then(Node::as_bool)
+                .ok_or("order-hold")?;
+            order::verify(game, decision, &cp.runtime.pieces, held)?;
         }
         "paid-ability" => {
             let state = decision
