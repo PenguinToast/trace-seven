@@ -4,7 +4,7 @@ const fields = [
   'corp', 'runner', 'servers', 'rig', 'actions', 'focus', 'prompt', 'promptMessage',
   'earlyChoice', 'traceBid', 'reaction', 'run', 'runSource', 'accessing', 'centralRuns', 'successfulRun', 'lastSuccessfulRun',
   'manualWindows', 'manualFunding', 'holding', 'stops', 'reviewPrograms', 'programInstall',
-  'pickHint', 'pickHintMessage', 'funding', 'naming', 'puzzleCount',
+  'pickHint', 'pickHintMessage', 'funding', 'naming', 'puzzleCount', 'heist',
 ]
 
 // The server attaches signatures, transcripts and history after projection.

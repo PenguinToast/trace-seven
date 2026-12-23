@@ -3,6 +3,14 @@ use crate::shared::prelude::*;
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_oaktown_grid",
+        &Definition {
+            timing: crate::historical::upgrade::THREATENED,
+            modifiers: &[Modifier::RootTrashCostHere(4)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "reboot_experiential_data",
         &Definition {
             modifiers: &[Modifier::IceStrengthHere(2)],

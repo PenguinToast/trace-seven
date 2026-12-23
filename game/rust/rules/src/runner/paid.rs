@@ -16,6 +16,13 @@ fn price(a: &Ability) -> Option<i16> {
 }
 
 pub fn ability_price(g: &Game, action: &Action) -> Option<(Uid, i16)> {
+    if let (
+        Some(super::Pending::BuyPower { source, .. }),
+        Action::Runner(super::Choice::Amount(n)),
+    ) = (&g.runner_pending, action)
+    {
+        return (*n > 0).then_some((*source, *n));
+    }
     let Action::Ability { uid, index } = *action else {
         return None;
     };
@@ -52,7 +59,14 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             g.runner.removed.push(p);
         }
         Cost::TrashAndPay(_) => {
-            g.effects(Runner, uid, a.effects())?;
+            // Capture hosted amounts before the cost clears the source.
+            // The effect still resolves after any cost reactions.
+            let p = g.piece(uid).ok_or(INVALID)?;
+            if let Some(effect) = a.cash_out_effect(g.ability_counters(p)) {
+                g.effects(Runner, uid, &[effect])?;
+            } else {
+                g.effects(Runner, uid, a.effects())?;
+            }
             return g.trash_as_cost(uid);
         }
         Cost::Virus(n) => g.piece_mut(uid).ok_or(INVALID)?.virus -= i16::from(n),

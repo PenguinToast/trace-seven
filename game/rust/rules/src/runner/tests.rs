@@ -24,6 +24,56 @@ fn advance(g: &mut Game) {
 }
 
 #[test]
+fn forfeit_is_committed_before_the_ability_pays_out() {
+    let mut g = table();
+    let dealer = install(&mut g, "data_dealer");
+    let sell = Action::Ability {
+        uid: dealer,
+        index: 0,
+    };
+    assert!(!g.actions().contains(&sell));
+    let agenda = install(&mut g, "offworld_office");
+    g.steal(agenda).unwrap();
+    g.settle().unwrap();
+    let credits = g.runner.credits;
+    let points = g.runner.points;
+    assert!(points > 0);
+    g.apply(sell.clone()).unwrap();
+    assert_eq!(g.runner.credits, credits);
+    assert_eq!(g.runner.points, points);
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Choice::Resource(resource::Choice::Card(
+        agenda,
+    ))))
+    .unwrap();
+    assert_eq!(g.runner.credits, credits + 9);
+    assert!(g.runner.scored.is_empty());
+    assert!(g.corp.removed.iter().any(|p| p.uid == agenda));
+    assert_eq!(g.runner.points, 0);
+    advance(&mut g);
+    assert!(!g.actions().contains(&sell));
+}
+
+#[test]
+fn removing_tags_triggers_the_corp_once_only_for_runner_removals() {
+    let mut g = table();
+    install(&mut g, "net_analytics");
+    let draw = g.corp.hand.len();
+    g.runner.tags = 3;
+    g.remove_tags_by(Side::Corp, 1).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.side, Runner);
+    g.remove_tags_by(Runner, 2).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.side, Side::Corp);
+    assert_eq!(g.runner.tags, 0);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.hand.len(), draw + 1);
+    assert_eq!(g.side, Runner);
+}
+
+#[test]
 fn paying_a_trash_cost_is_distinct_from_trashing_a_spent_card() {
     let mut g = table();
     let trader = install(&mut g, "tech_trader");
@@ -845,4 +895,65 @@ fn damage_as_an_action_cost_is_unpreventable_and_requires_a_card_in_grip() {
     assert_eq!(g.runner.discard.last().unwrap().uid, lost);
     assert_eq!(g.runner.credits, credits + 1);
     assert!(!restore(&g).actions().contains(&action));
+}
+
+#[test]
+fn first_matching_install_and_first_run_event_have_separate_turn_limits() {
+    let mut g = table();
+    g.runner.identity.id = id("az_mccaffrey_mechanical_prodigy").unwrap();
+    let console = id("swift").unwrap();
+    let credit = g.runner.credits;
+    let discounted = printed_cost(&g, console);
+    assert_eq!(discounted, console.card().cost.unwrap() - 1);
+    play(&mut g, "swift");
+    assert_eq!(g.runner.credits, credit - discounted);
+    assert_eq!(printed_cost(&g, console), discounted + 1);
+    let mut g = restore(&g);
+    advance(&mut g);
+    play(&mut g, "sure_gamble");
+    assert_eq!(g.runner.clicks, 2);
+    advance(&mut g);
+    play(&mut g, "jailbreak");
+    assert_eq!(g.runner.clicks, 2);
+    assert_eq!(g.runner_state.played_run, Some(g.serial));
+}
+
+#[test]
+fn identity_click_pays_and_draws_before_the_tag_is_removed() {
+    let mut g = table();
+    g.runner.identity.id = id("virtual_intelligence_p_i_you_can_call_me_vic").unwrap();
+    let action = Action::Ability {
+        uid: g.runner.identity.uid,
+        index: 0,
+    };
+    g.runner.tags = 2;
+    let hand = g.runner.hand.len();
+    g.runner.credits = 0;
+    assert!(!g.actions().contains(&action));
+    g.runner.credits = 1;
+    g.apply(action.clone()).unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.runner.clicks, 3);
+    assert_eq!(g.runner.hand.len(), hand + 1);
+    assert_eq!(g.runner.tags, 1);
+    g.runner.credits = 2;
+    assert!(!restore(&g).actions().contains(&action));
+}
+
+#[test]
+fn tag_removal_by_the_corp_cannot_spend_the_runners_power_or_grant_a_draw() {
+    let mut g = table();
+    let uid = install(&mut g, "amanuensis");
+    g.piece_mut(uid).unwrap().power = 1;
+    g.runner.tags = 2;
+    let grip = g.runner.hand.len();
+    g.remove_tags_by(Side::Corp, 1).unwrap();
+    g.settle().unwrap();
+    assert!(g.prompt.is_none());
+    g.remove_tags_by(Side::Runner, 1).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 0);
+    assert_eq!(g.runner.hand.len(), grip + 2);
 }

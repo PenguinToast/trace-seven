@@ -135,7 +135,7 @@ fn retry(saved: &Value, side: Side) -> Result<SoloDeal> {
     if seats[side.other().name()]["owner"] != "AI" || !saved["room"].is_null() {
         return Err(UNAVAILABLE.into());
     }
-    if !saved["heist"].is_null() {
+    if saved["heistSeed"].is_string() || !saved["heist"].is_null() {
         return Err("Continue from the heist briefing.".into());
     }
     if saved["runId"] == "lessons" {

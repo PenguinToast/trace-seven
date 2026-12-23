@@ -339,6 +339,35 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 return row;
             }
             CorpEffect::Orders(Recover(_)) => "install",
+            CorpEffect::Orders(ChooseUpgrade | RevealAgenda(_)) => {
+                let verb = if matches!(e, CorpEffect::Orders(ChooseUpgrade)) {
+                    "Move"
+                } else {
+                    "Reveal"
+                };
+                let mut row = target(g, p, "select", "");
+                row["pickVerb"] = verb.into();
+                row["pickVerbMessage"] = msg(verb).fields;
+                if matches!(
+                    e,
+                    CorpEffect::Orders(RevealAgenda(
+                        trace7_cards::Origin::Deck | trace7_cards::Origin::Archives
+                    ))
+                ) {
+                    row["pickByTitle"] = true.into();
+                }
+                return row;
+            }
+            CorpEffect::Orders(AddAgenda(source)) => {
+                let mut row = target(g, p, "select", "");
+                if matches!(
+                    source,
+                    trace7_cards::orders::AgendaSource::FacedownArchives { .. }
+                ) {
+                    row["pickByTitle"] = true.into();
+                }
+                return row;
+            }
             CorpEffect::Orders(InstallFrom(origin) | InstallSeveral { origin, .. }) => {
                 let spec = g
                     .prompt
@@ -408,8 +437,8 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 row["pickVerbMessage"] = msg("Put on top").fields;
                 return row;
             }
-            CorpEffect::SelectCards(trace7_cards::Selection::TrashForNet(_))
-            | CorpEffect::OptionalRecover
+            CorpEffect::SelectCards(trace7_cards::Selection::TrashFromHq) => "trash",
+            CorpEffect::OptionalRecover
             | CorpEffect::ToHq(trace7_cards::orders::Search::OptionalArchives) => "recover",
             CorpEffect::ToHq(trace7_cards::orders::Search::Recover) => {
                 let mut row = target(g, p, "select", "recover");
@@ -419,14 +448,14 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             CorpEffect::ToHq(search) => {
                 let mut row = target(g, p, "select", "");
                 use trace7_cards::orders::Search;
-                if !matches!(search, Search::Many { .. }) {
+                if !matches!(search, Search::Many { .. } | Search::UpTo(_)) {
                     row["pickByTitle"] = true.into();
                 }
                 if !matches!(search, Search::Any | Search::Unrestricted) {
-                    let verb = if matches!(search, Search::Many { reveal: true, .. }) {
-                        "Add"
-                    } else {
-                        "To HQ"
+                    let verb = match search {
+                        Search::Many { reveal: true, .. } => "Add",
+                        Search::UpTo(_) => "Add to HQ",
+                        _ => "To HQ",
                     };
                     row["pickVerb"] = verb.into();
                     row["pickVerbMessage"] = msg(verb).fields;
@@ -437,7 +466,9 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             | CorpEffect::OptionalTrashTrojan
             | CorpEffect::TrashFromHand => "trash",
             CorpEffect::TrashResources { count: 1, .. } => "",
-            CorpEffect::DiscardAny | CorpEffect::TrashResources { .. } => {
+            CorpEffect::DiscardAny
+            | CorpEffect::TrashResources { .. }
+            | CorpEffect::TrashRig { .. } => {
                 let mut row = target(g, p, "select", "trash");
                 row["pickVerb"] = "Trash".into();
                 row["pickVerbMessage"] = msg("Trash").fields;
@@ -452,7 +483,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
         Some(Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)) => "discard",
         Some(Effect::AdvancePrevious(_)) => "advance",
         Some(Effect::TrashProgramOrHardware) => "trash",
-        Some(Effect::OptionalRezIce | Effect::SelectRezIce(_)) => "",
+        Some(Effect::OptionalRezIce | Effect::SelectRezIce(_) | Effect::RezFree) => "",
         _ => match g.run.as_ref().map(|r| r.phase) {
             Some(run::Window::OtherRoot) => "access",
             Some(run::Window::Install) => {
@@ -532,11 +563,15 @@ impl Board<'_> {
                     .prompt(v);
                 }
             }
+            Phase::RaidPayout => msg("Choose the payout for the Audit agenda.").prompt(v),
             Phase::Mulligan if g.player(g.side).hand.len() != 5 => {
-                let n = g.player(g.side).hand.len();
+                let n = g.player(g.side).hand.len() - g.kept_opening(g.side);
                 msg("Keep hand")
                     .join(" · ", number("Redraw {0}", n as i64))
                     .prompt(v);
+            }
+            Phase::Mulligan if g.kept_opening(g.side) > 0 => {
+                msg("Keep all five or redraw three? The two marked cards stay.").prompt(v)
             }
             Phase::Mulligan => msg("Keep these five cards or redraw once?").prompt(v),
             Phase::Replace => {
@@ -717,6 +752,7 @@ impl Board<'_> {
                         Effect::OptionalDraw(1) => number("Draw {0} card?", 1),
                         Effect::OptionalDraw(n) => number("Draw {0} cards?", n),
                         Effect::OptionalRezIce => msg("Rez a piece of ice for free?"),
+                        Effect::RezFree => msg("Rez for free"),
                         Effect::SelectRezIce(_) => {
                             pick_group(g, v, "Rez");
                             msg("Rez a piece of ice for free")
@@ -800,12 +836,13 @@ fn decline(effect: CorpEffect) -> Value {
         row["defaultDecline"] = true.into();
     }
     match effect {
-        SelectCards(trace7_cards::Selection::Installed { .. }) => {
-            row["pickPurpose"] = "trash".into()
-        }
+        SelectCards(
+            trace7_cards::Selection::Installed { .. } | trace7_cards::Selection::TrashFromHq,
+        ) => row["pickPurpose"] = "trash".into(),
         ToHq(
             trace7_cards::orders::Search::Any
             | trace7_cards::orders::Search::Agenda
+            | trace7_cards::orders::Search::UpTo(_)
             | trace7_cards::orders::Search::Many { .. },
         ) => {
             row["defaultDecline"] = false.into();
@@ -951,6 +988,12 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["defaultDecline"] = false.into();
             row
         }
+        Effect::Corp(Orders(RevealAgenda(trace7_cards::Origin::Deck))) if !yes => {
+            let mut row = msg("Shuffle only").action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = false.into();
+            row
+        }
         Effect::Corp(Orders(InstallFrom(_) | InstallSeveral { .. })) if !yes => {
             let spec = crate::corp_extra::orders::install::terms(g, prompt.source);
             let label = spec.decline;
@@ -965,8 +1008,8 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         Effect::OptionalRezIce
         | Effect::SelectRezIce(_)
         | Effect::Corp(
-            Orders(DerezWithSource | Move | Predict(_))
-            | SelectCards(TrashForNet(_) | InstallInOtherRemote(_) | Installed { .. })
+            Orders(DerezWithSource | Move | Predict(_) | AddAgenda(_))
+            | SelectCards(TrashFromHq | InstallInOtherRemote(_) | Installed { .. })
             | DerezToLockBioroids
             | OptionalDerez
             | OptionalTrashResource

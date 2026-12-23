@@ -39,6 +39,7 @@ pub enum Task {
         source: Uid,
         amount: i16,
     },
+    PayPrintedSteal(Uid),
     CompleteSteal(Uid),
     CompleteScore(Uid),
     CompleteRez {
@@ -208,28 +209,53 @@ impl Game {
         let removed = n.min(self.runner.tags);
         self.runner.tags -= removed;
         if removed > 0 && owner == Runner {
+            if self.active == Corp {
+                runner::notify(self, Event::RunnerRemovedTag)?;
+            }
             self.trigger_rezzed_roots(Event::RunnerRemovedTag)?;
+            if self.active == Runner {
+                runner::notify(self, Event::RunnerRemovedTag)?;
+            }
         }
         Ok(())
     }
 
-    pub fn cannot_pay_tag(&self) -> bool {
-        self.run
-            .as_ref()
-            .is_some_and(|r| r.phase != run::Window::RunEnd && !r.tag_attempted)
-            && runner::bonuses(self).any(|m| m == cards::Modifier::PreventFirstTagEachRun)
+    fn tag_protection(&self) -> (bool, bool) {
+        let Some(r) = self.run.as_ref().filter(|r| r.phase != run::Window::RunEnd) else {
+            return (false, false);
+        };
+        let first = !r.tag_attempted
+            && runner::bonuses(self).any(|m| m == cards::Modifier::PreventFirstTagEachRun);
+        let all = r.source.is_some_and(|uid| {
+            self.rig.iter().any(|p| {
+                p.uid == uid
+                    && p.faceup
+                    && definition(p.id).is_some_and(|d| {
+                        d.modifiers.contains(&cards::Modifier::PreventTagsOnOwnRun)
+                    })
+            })
+        });
+        (first, all)
     }
 
-    pub fn tag(&mut self, mut n: u8) -> Result<()> {
-        let avoided = n > 0 && self.cannot_pay_tag();
-        if avoided {
+    pub fn cannot_pay_tag(&self) -> bool {
+        let (first, all) = self.tag_protection();
+        first || all
+    }
+
+    pub fn tag(&mut self, n: u8) -> Result<()> {
+        if n == 0 {
+            return Ok(());
+        }
+        let (first, all) = self.tag_protection();
+        if first {
             self.run.as_mut().ok_or("Missing run")?.tag_attempted = true;
-            n -= 1;
         }
-        if n > 0 {
-            self.unpreventable_tag(n)?;
+        let remaining = if all { 0 } else { n - u8::from(first) };
+        if remaining > 0 {
+            self.unpreventable_tag(remaining)?;
         }
-        if avoided {
+        if remaining < n {
             self.trigger_rezzed_roots(Event::TagAvoided)?;
         }
         Ok(())
@@ -265,7 +291,7 @@ impl Game {
                 || self.prevention.is_some()
                 || self.prompt.is_some()
                 || self.runner_pending.is_some()
-                || self.phase == Phase::Replace
+                || matches!(self.phase, Phase::Replace | Phase::RaidPayout)
             {
                 return Ok(());
             }
@@ -317,6 +343,7 @@ impl Game {
                     } => self.order_triggers(event, sources, observers)?,
                     Task::TraceBids { source, bid } => crate::trace::offer(self, source, bid)?,
                     Task::CompleteScore(uid) => self.award(uid, Corp)?,
+                    Task::PayPrintedSteal(uid) => run::pay_printed(self, uid)?,
                     Task::CompleteSteal(uid) => run::complete_steal(self, uid)?,
                     Task::CompleteRez { source, cost } => self.rez(source, cost)?,
                     Task::CheckJackOut => run::check_jack_out(self)?,
@@ -335,7 +362,8 @@ impl Game {
                     Task::EndTurn => {
                         self.check_mission(Some(self.active));
                         self.check_puzzle_expiry();
-                        if self.winner.is_none() {
+                        self.end_raid_turn()?;
+                        if self.winner.is_none() && self.phase != Phase::RaidPayout {
                             self.begin_turn(self.active.other())?;
                         }
                     }
@@ -382,6 +410,13 @@ impl Game {
             }
             if self.phase == Phase::Run && run::resume(self)? {
                 continue;
+            }
+            if self.heist.is_some()
+                && self.active == Runner
+                && self.run.is_none()
+                && matches!(self.phase, Phase::Action | Phase::Response)
+            {
+                self.raid_exit();
             }
             return Ok(());
         }
@@ -437,6 +472,7 @@ impl Game {
                 cards.sort_by_key(|p| p.id.name());
                 out.extend(cards.into_iter().map(|p| Action::Select(p.uid)));
             }
+            Effect::RezFree => out.extend(self.free_rez_targets().map(Action::Select)),
             Effect::OptionalRezIce | Effect::SelectRezIce(_) => {
                 out.extend(self.free_ice_targets().map(Action::Select));
                 out.push(Action::Answer(false));
@@ -550,6 +586,19 @@ impl Game {
             | Effect::BottomBeforeSharedDraw(_)
             | Effect::OptionalDraw(_)
             | Effect::OptionalVirus(_) => self.ask(owner, owner, source, effect)?,
+            Effect::RezFree => {
+                let (first, second) = {
+                    let mut eligible = self.free_rez_targets();
+                    (eligible.next(), eligible.next())
+                };
+                if let Some(uid) = first {
+                    if second.is_none() && !self.manual_windows[Corp as usize] {
+                        self.rez(uid, 0)?;
+                    } else {
+                        self.ask(Corp, owner, source, effect)?;
+                    }
+                }
+            }
             Effect::OptionalRezIce | Effect::SelectRezIce(_) => {
                 if self.free_ice_targets().next().is_some() {
                     self.ask(Corp, owner, source, effect)?;
@@ -615,10 +664,15 @@ impl Game {
             Effect::EndUnlessPay { .. }
             | Effect::PayIfAbleOrEndRun(_)
             | Effect::LockAccess
+            | Effect::AccessOnlySource
             | Effect::IcePick(_)
             | Effect::SpendOr { .. }
             | Effect::PreventJackOut
             | Effect::PreventRunSpending
+            | Effect::LimitRunAccess(_)
+            | Effect::PreventJackUntilEncounter
+            | Effect::Bypass
+            | Effect::PreventNextBreak
             | Effect::PayOr { .. }
             | Effect::EndUnlessTagged(_)
             | Effect::EndForCreditsAndTrash { .. } => run::effect(self, source, effect)?,
@@ -694,6 +748,9 @@ impl Game {
                 self.instruction(owner, source, Effect::AddVirus(n))?
             }
             (Effect::OptionalRezIce, Action::Select(uid)) => self.rez(uid, 0)?,
+            (Effect::RezFree, Action::Select(uid)) if self.free_rez_targets().any(|u| u == uid) => {
+                self.rez(uid, 0)?
+            }
             (Effect::SelectRezIce(limit), action) => {
                 self.select_rez_ice(owner, source, limit, action)?
             }

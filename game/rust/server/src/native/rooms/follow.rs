@@ -86,7 +86,11 @@ pub(in crate::native) async fn read(
                 .collect(),
         );
     }
-    Ok(reply(feed))
+    let mut result = reply(feed);
+    if room.game.is_none() {
+        result.waiting = Some(super::super::audience::Table::room(&room.id));
+    }
+    Ok(result)
 }
 
 pub(in crate::native) async fn post(

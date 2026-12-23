@@ -203,7 +203,7 @@ pub enum Selection {
         position: usize,
         site: Site,
     },
-    TrashForNet(u8),
+    TrashFromHq,
     AdvanceRoot,
     TopOfDeck,
     ReturnTop,

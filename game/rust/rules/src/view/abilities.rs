@@ -77,6 +77,7 @@ fn price(cost: Cost) -> Message {
             msg("Trash this card").join(" · ", counter(key, n))
         }
         Cost::Pay(n) => number("{0}₡", n),
+        Cost::Stealth(n) => encounter::stealth(n),
         Cost::TakeTags(1) => msg("Take 1 tag"),
         Cost::TakeTags(n) => number("Take {0} tags", n),
         Cost::TrashAndPay(0) => msg("Trash this card"),
@@ -91,6 +92,7 @@ fn price(cost: Cost) -> Message {
             counter(key, n)
         }
         Cost::RemoveSelf => msg("Remove from game"),
+        Cost::ForfeitSelf => msg("Forfeit this agenda"),
         Cost::Expend { clicks: n, credits } => plus(
             clicks(n),
             plus(number("{0}₡", credits), msg("Reveal and trash")),
@@ -173,6 +175,9 @@ impl Terms {
         if self.quote.credit_gain {
             fields["creditGain"] = true.into();
         }
+        if let (Some(Quick::Spend), Cost::ClickPower(n)) = (self.quote.quick, cost) {
+            fields["boardPrice"] = json!({"counter":{"count":n,"type":"power"},"clicks":1});
+        }
         if matches!(self.quote.quick, Some(Quick::SpendForCredits)) {
             let payment = match cost {
                 Cost::Power(n) => Some(("power", n)),
@@ -186,7 +191,9 @@ impl Terms {
         if let (Cost::Pay(n), Some(Quick::Pay)) = (cost, self.quote.quick) {
             fields["boardPrice"] = json!({"credits":n});
         }
-        if matches!(self.quote.quick, Some(Quick::Trash)) {
+        if matches!(self.quote.quick, Some(Quick::Forfeit)) {
+            fields["boardPrice"] = json!({"forfeit":true,"clicks":cost.clicks()});
+        } else if matches!(self.quote.quick, Some(Quick::Trash)) {
             fields["boardPrice"] = json!({"trash":true,"clicks":cost.clicks()});
         } else if matches!(self.quote.quick, Some(Quick::TrashAndPay))
             && let Cost::TrashAndPay(n) = cost
@@ -196,7 +203,7 @@ impl Terms {
         fields
     }
 
-    fn row(self, ability: &Ability, print: PrintId) -> Value {
+    fn row(self, ability: &Ability, print: PrintId) -> (Value, String) {
         let terms = self.fields(ability.cost);
         let badge = match self.quote.badge {
             Badge::Hidden => None,
@@ -241,7 +248,9 @@ impl Terms {
             row["dynamic"] = dynamic.into();
         }
         match ability.cost {
-            Cost::Pay(amount) if amount > 0 => row["creditCost"] = amount.into(),
+            Cost::Pay(amount) | Cost::Stealth(amount) if amount > 0 => {
+                row["creditCost"] = amount.into()
+            }
             Cost::Click(1) if ability.single_click && terms.get("boardPrice").is_none() => {
                 row["singleClick"] = true.into()
             }
@@ -251,6 +260,10 @@ impl Terms {
             _ => (),
         }
         match (self.quote.quick, ability.cost) {
+            (Some(Quick::Clicks), Cost::Click(n)) => {
+                row["clickCost"] = n.into();
+                row["quickAbility"] = json!({});
+            }
             (Some(Quick::Pay), Cost::Pay(_)) => row["quickAbility"] = json!({"repeat":true}),
             (Some(Quick::SpendForCredits), _) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":terms["boardPrice"]["counter"]});
@@ -258,11 +271,13 @@ impl Terms {
             (Some(Quick::Spend), Cost::Virus(n)) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":{"type":"virus","count":n}})
             }
-            (Some(Quick::Trash | Quick::TrashAndPay), _) => row["quickAbility"] = json!({}),
+            (Some(Quick::Forfeit | Quick::Trash | Quick::TrashAndPay), _) => {
+                row["quickAbility"] = json!({})
+            }
             _ => (),
         }
         row["terms"] = terms;
-        row
+        (row, self.cost.text)
     }
 }
 
@@ -272,17 +287,38 @@ pub fn ability_terms(ability: &Ability, print: PrintId, counters: Counters) -> V
 
 pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece) -> Value {
     let counters = g.ability_counters(p);
-    let mut row = Terms::new(ability, p.id, counters).row(ability, p.id);
+    let (mut row, price) = Terms::new(ability, p.id, counters).row(ability, p.id);
     if let Some(mode) = ability.mode {
         if let Some(name) = mode.id {
             row["abilityMode"] = name.into();
         }
         row["abilityOrder"] = mode.order.into();
     }
-    if let Some(Encounter::Break { count, .. }) = ability.encounter()
+    if let Some(Encounter::Break { count, .. } | Encounter::Interface(count)) = ability.encounter()
         && let Some(r) = &g.run
         && let Some(ice) = r.ice
     {
+        let mut count = usize::from(count);
+        let mut credits = 0;
+        if let Cost::Stealth(n) = ability.cost {
+            count = count
+                .min(g.break_limits(p.uid).total)
+                .min(r.subs.iter().filter(|s| !s.broken && !s.fired).count());
+            let effect = number(
+                if count == 1 {
+                    "Break {0}"
+                } else {
+                    "Break up to {0}"
+                },
+                count as i64,
+            );
+            let price = encounter::stealth(n);
+            let terms = json!({"effect":effect.fields,"cost":price.fields});
+            row = effect.join(" · ", price).action("ability");
+            row["terms"] = terms;
+            row["creditCost"] = n.into();
+            credits = n;
+        }
         row["breakCount"] = count.into();
         let cost = &row["terms"]["cost"];
         row["breakQuote"] = encounter::quote(
@@ -290,11 +326,14 @@ pub(super) fn offer(g: &Game, ability: &Ability, p: &Piece) -> Value {
             r,
             p.uid,
             json!({
-                "ice":g.uid(ice),"boost":0,"price":0,"per":count,
-                "otherCostMessage":cost, "otherCost":cost["key"],
+                "ice":g.uid(ice),"boost":0,"price":credits,"per":count,
+                "otherCostMessage":cost, "otherCost":price,
             }),
-            usize::from(count),
+            count,
         );
+    }
+    if matches!(ability.encounter(), Some(Encounter::Sweep)) {
+        row["breakCount"] = 999.into();
     }
     row
 }

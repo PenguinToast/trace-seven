@@ -13,6 +13,7 @@ pub(super) enum Grant {
 
 /// The first encounter fixes the target for the rest of the run.
 pub(super) fn entering(run: &mut Run, uid: Uid) {
+    run.copies = std::mem::take(&mut run.next_copies);
     for grant in &mut run.grants {
         if let Grant::Next(by) = *grant {
             *grant = Grant::Target(uid, by);
@@ -40,12 +41,24 @@ pub(super) fn rows(
     })
 }
 
+/// A copy retains its printed instruction and origin for trace resolution,
+/// but does not count against limits on breaking printed subroutines.
+pub(super) fn repeated(row: Row, count: u16) -> impl Iterator<Item = Row> {
+    use trace7_cards::ice::RowLabel;
+    let mut copy = row;
+    if let RowLabel::Printed(index) = row.label {
+        copy.label = RowLabel::Copied(index);
+    }
+    std::iter::once(row).chain(std::iter::repeat_n(copy, usize::from(count)))
+}
+
 pub(crate) fn grant(g: &mut Game, uid: Uid, by: PrintId) -> Result<()> {
     if definition(by).and_then(|d| d.granted).is_none() {
         return Err("Missing granted subroutine");
     }
     let r = current(g)?;
     if r.ice == Some(uid) && r.phase.name() == "encounter-ice" {
+        let width = usize::from(r.copies) + 1;
         let suffix = r
             .grants
             .iter()
@@ -54,14 +67,17 @@ pub(crate) fn grant(g: &mut Game, uid: Uid, by: PrintId) -> Result<()> {
         let index = r
             .subs
             .len()
-            .checked_sub(suffix)
+            .checked_sub(suffix * width)
             .ok_or("Missing encounter grants")?;
-        r.subs.insert(
-            index,
-            Sub {
-                granted: true,
-                ..Sub::default()
-            },
+        r.subs.splice(
+            index..index,
+            std::iter::repeat_n(
+                Sub {
+                    granted: true,
+                    ..Sub::default()
+                },
+                width,
+            ),
         );
     }
     r.grants.push(Grant::Target(uid, by));

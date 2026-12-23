@@ -68,6 +68,22 @@ fn approach_server(g: &mut Game) -> Result<()> {
 }
 
 impl Run {
+    pub(crate) fn breach_server(&self) -> &str {
+        match self.breach_target {
+            Some(target) => target.id(),
+            None => &self.server,
+        }
+    }
+
+    pub(super) fn replacement(&self, g: &Game) -> Option<(trace7_cards::Central, u8)> {
+        modifiers(g, self.source?).iter().find_map(|m| match *m {
+            Modifier::BreachInstead { from, to, extra } if from.id() == self.server => {
+                Some((to, extra))
+            }
+            _ => None,
+        })
+    }
+
     pub(crate) fn redirect_rule(&self, g: &Game) -> Option<Redirect> {
         let source = g.piece(self.source?)?;
         let route = *definition(source.id)?.run_notes.redirect?;
@@ -115,7 +131,9 @@ pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
         Some((_, Redirect::Optional { choices, .. })) => {
             choices.iter().any(|c| server == c.destination.id())
         }
-        None => server == r.server,
+        None => r
+            .replacement(g)
+            .map_or(server == r.server, |(to, _)| server == to.id()),
     }
 }
 
@@ -218,17 +236,16 @@ fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
         return false;
     };
     if (rule.once && p.used == Some(g.serial))
-        || (rule.marked && !g.runner_state.marked_ice.contains(&(p.uid, ice.uid)))
-        || rule
-            .class
-            .subtype()
-            .is_some_and(|s| !ice.id.card().has_subtype(s))
+        || (rule.marked && !g.runner_state.marked_ice.contains(&(p.uid, Some(ice.uid))))
+        || (!rule.subtypes.is_empty()
+            && !rule.subtypes.iter().any(|s| ice.id.card().has_subtype(s)))
     {
         return false;
     }
     match rule.cost {
         BypassCost::Stealth(n) => crate::pay::stealth(g, p.uid) >= n,
         BypassCost::Power(n) => p.power >= i16::from(n),
+        BypassCost::Trash => true,
         BypassCost::PerSubroutine(unit) => g
             .run
             .as_ref()
@@ -237,9 +254,28 @@ fn eligible(g: &Game, ice: &Piece, p: &Piece) -> bool {
     }
 }
 
+pub(crate) fn can_bypass(g: &Game, uid: Uid) -> bool {
+    !modifiers(g, uid).contains(&Modifier::NoBypass)
+        && g.piece(uid).is_some_and(|p| {
+            !g.local_modifiers(p, true)
+                .any(|m| matches!(m, Modifier::NoBypassHere))
+        })
+}
+
+pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
+    if active(g)?.ice != Some(uid) || !can_bypass(g, uid) {
+        return Err("Cannot bypass this ice");
+    }
+    let r = current(g)?;
+    r.bypassed = Some(uid);
+    r.movement(Some(uid));
+    g.trigger(uid, Event::PassedIce)?;
+    crate::runner::notify_host(g, Event::HostPassed, uid)
+}
+
 pub(super) fn offer_bypass(g: &mut Game, uid: Uid) -> Result<bool> {
     let ice = g.piece(uid).ok_or("Missing encountered ice")?;
-    if modifiers(g, uid).contains(&Modifier::NoBypass) {
+    if !can_bypass(g, uid) {
         return Ok(false);
     }
     // A declined copy cannot hide a later copy with a different price or target.
@@ -280,6 +316,7 @@ fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a
         .iter()
         .filter(|s| s.id != r.server)
         .flat_map(|s| s.root.iter().map(|p| p.uid))
+        .filter(|uid| r.access_only.is_empty() || r.access_only.contains(uid))
 }
 
 pub(super) fn other_roots(g: &Game, r: &Run, out: &mut Vec<Action>) {
@@ -320,7 +357,7 @@ fn additional_access(g: &Game, r: &Run) -> Option<u8> {
 
 pub(super) fn begin(g: &mut Game) -> Result<()> {
     let r = active(g)?;
-    if additional_access(g, r).is_some() {
+    if r.access_only.is_empty() && additional_access(g, r).is_some() {
         let uid = g.runner.identity.uid;
         let r = current(g)?;
         r.open(Window::AdditionalAccess);
@@ -333,9 +370,11 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
 fn continue_breach(g: &mut Game) -> Result<()> {
     let run = current(g)?;
     run.open(Window::Breach);
-    if run.server == "rd" {
+    if run.breach_server() == "rd" {
         crate::runner::rd_access(g)?;
-    } else if run.server == "archives" {
+    } else if run.breach_server() == "hq" {
+        crate::runner::notify(g, Event::HqAccessCount)?;
+    } else if run.breach_server() == "archives" {
         // Reveal the whole batch before any response can interrupt access.
         // Already public cards and later discards aren't part of this event.
         g.archives_revealed.clear();
@@ -374,6 +413,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                         let price = r.per_row(unit).ok_or("Too many subroutines")?;
                         crate::pay::ability_pay(g, source, price)?;
                     }
+                    BypassCost::Trash => g.trash_as_cost(source)?,
                     BypassCost::Power(n) => {
                         g.piece_mut(source)
                             .ok_or("Missing bypass source")?
@@ -384,10 +424,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 if rule.once {
                     g.piece_mut(source).ok_or("Missing bypass source")?.used = Some(g.serial);
                 }
-                let r = current(g)?;
-                r.bypassed = Some(uid);
-                r.movement(Some(uid));
-                g.trigger(uid, Event::PassedIce)
+                pass_bypassed(g, uid)
             } else if offer_bypass(g, uid)? {
                 Ok(())
             } else {

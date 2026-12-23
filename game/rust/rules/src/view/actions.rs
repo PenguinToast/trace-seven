@@ -130,7 +130,24 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
         if let Some(site) = destination {
             label = label.join(" → ", server(site));
         }
-        link(g, p, priced("play", label, cost))
+        let row = if definition(p.id).and_then(|d| d.warning) == Some(Warning::NoIceToMark)
+            && g.servers.iter().all(|site| site.ice.is_empty())
+        {
+            let warning = msg("No ice to choose");
+            let mut row = label.priced(cost).join(" · ", warning).action("play");
+            row["creditCost"] = cost.into();
+            row["secondary"] = true.into();
+            let warning = msg("No ice to choose");
+            row["playWarning"] = warning.text.into();
+            row["playWarningMessage"] = warning.fields;
+            if cost > 0 && crate::pay::install(g, p.id) == g.runner.credits {
+                row["poolAfter"] = (g.runner.credits - cost).into();
+            }
+            row
+        } else {
+            priced("play", label, cost)
+        };
+        link(g, p, row)
     };
     if let Some(id) = destination {
         row["server"] = id.into();
@@ -282,9 +299,33 @@ fn offer(g: &Game, a: &Action) -> Value {
     };
     match a {
         Funding(amount) => funding::offer(g, *amount),
+        RaidPayout(value) => {
+            use trace7_heist::Payload::*;
+            let (label, effect, detail) = match value {
+                Sell => (
+                    number("Sell · Start with {0} extra credits", 9),
+                    msg("Sell"),
+                    number("Start with {0} extra credits", 9),
+                ),
+                Publish => (
+                    msg("Publish · Corp starts with 1 bad publicity"),
+                    msg("Publish"),
+                    number("Corp starts with {0} bad publicity", 1),
+                ),
+            };
+            let mut row = label.action("choice");
+            row["mode"] = json!(value);
+            row["terms"] = json!({"effect":effect.fields,"detail":detail.fields});
+            row
+        }
         Prevent(_) => Value::Null,
         CorpChoice(choice) => corp::choice(g, choice),
         Keep => msg("Keep hand").action("keep"),
+        Mulligan if g.kept_opening(g.side) > 0 => number(
+            "Redraw {0}",
+            (g.opening_size(g.side) - g.kept_opening(g.side)) as i64,
+        )
+        .action("mulligan"),
         Mulligan => msg("Redraw hand").action("mulligan"),
         Continue => encounter::pass(g),
         EndTurn => {

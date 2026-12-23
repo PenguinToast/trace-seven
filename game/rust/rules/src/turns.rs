@@ -16,7 +16,7 @@ impl Phase {
             Self::Response => "response",
             Self::Action => "action",
             Self::End => "end-window",
-            Self::Discard => "choice",
+            Self::Discard | Self::RaidPayout => "choice",
             Self::Run => "run",
             Self::Finished => "finished",
             Self::Replace | Self::Runner | Self::Choice => "choice",
@@ -100,6 +100,10 @@ impl Game {
         let mut out = Vec::new();
         match self.phase {
             Phase::Finished => {}
+            Phase::RaidPayout => {
+                use trace7_heist::Payload::*;
+                out.extend([Action::RaidPayout(Sell), Action::RaidPayout(Publish)]);
+            }
             Phase::Mulligan => out.extend([Action::Keep, Action::Mulligan]),
             Phase::Start | Phase::Response | Phase::End => {
                 if let Some(question) = self.start_question() {
@@ -189,6 +193,7 @@ impl Game {
             }
         }
         let offer = next.resolve_forced()?;
+        next.observe_raid();
         next.generation = next.generation.checked_add(1).ok_or("Decision limit")?;
         if next.winner.is_none() && offer.is_empty() {
             return Err("Unresolved decision");
@@ -293,12 +298,16 @@ impl Game {
             self.passed = false;
         }
         match action {
+            Action::RaidPayout(payout) => self.choose_payout(payout)?,
             Action::Keep | Action::Mulligan => {
                 if action == Action::Mulligan {
                     self.deal(seat)?;
                 }
                 if seat == Corp {
                     self.side = Runner;
+                } else if self.is_prep_raid() {
+                    // The opening choice already belongs to the first Runner turn.
+                    self.start_turn_windows(Runner)?;
                 } else {
                     // Both identities apply their setup instructions once,
                     // after both seats have finished their opening choices.
@@ -331,6 +340,9 @@ impl Game {
                 self.spend(seat, 1)?;
                 // Suspend any draw selection at the following response window.
                 self.after_action()?;
+                if seat == Corp {
+                    runner::notify(self, Event::CorpBasicCreditOrDraw)?;
+                }
                 if action == Action::Credit {
                     self.gain(seat, 1)?;
                     if seat == Runner {
@@ -373,6 +385,9 @@ impl Game {
     }
     pub(crate) fn begin_turn(&mut self, seat: Side) -> Result<()> {
         self.serial += 1;
+        self.start_turn_windows(seat)
+    }
+    fn start_turn_windows(&mut self, seat: Side) -> Result<()> {
         self.scored_points = 0;
         self.scored_this_turn = false;
         self.central_extra_access = 0;
@@ -401,6 +416,7 @@ impl Game {
         if seat == Corp {
             self.turn += 1;
             self.successful_last_turn = !self.successful.is_empty();
+            self.blocked_breaks.clear();
             self.ran_last_turn = !self.ran.is_empty();
             self.stolen_last_turn = self.stolen_this_turn;
             self.last_stolen_points = self.stolen_points;

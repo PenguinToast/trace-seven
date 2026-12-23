@@ -8,7 +8,26 @@ const fn trash_once(target: Trash) -> Subroutine {
     })
 }
 
+const HQ_TRASH: Subroutine = Subroutine::Resolve(&[selection(Selection::TrashFromHq)]);
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "boto",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::TrashFromHq {
+                optional: true,
+                prompt: "Trash a card from HQ to end the run",
+                effects: &[Effect::Corp(CorpEffect::EndRun)],
+            }),
+            strength: Some(|p| if p.threat() >= 4 { 2 } else { 0 }),
+            ice: Some(ice(&[
+                Subroutine::Damage(crate::ice::Hit::net(2)),
+                HQ_TRASH,
+                HQ_TRASH,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "piranhas",
         &Definition {
@@ -47,6 +66,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "jaguarundi",
         &Definition {
+            timing: crate::eligibility::Timing {
+                click_threat: Some(4),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             triggers: &[crate::behavior::when(Event::Encountered, |ctx| {
                 use crate::behavior::Decision;
                 if ctx.stats.threat < 4 {

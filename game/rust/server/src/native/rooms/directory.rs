@@ -115,6 +115,22 @@ impl Room {
             "viewing":viewing,"fullInfo":p.full_info,"publicFullInfo":p.public_full_info,
             "allowSpectatorChat":p.spectators&&p.allow_spectator_chat,
         });
+        if viewing != "off" {
+            // A newer seat assignment may already be visible in this
+            // transaction while a viewer's departure is still in flight.
+            use super::super::audience::{Table, names};
+            let mut viewers = names(|| match &self.game {
+                Some(game) => Table::Game(game.clone()),
+                None => Table::room(&self.id),
+            });
+            viewers.retain(|name| !self.seats.values().any(|s| &s.name == name));
+            if !viewers.is_empty() {
+                info["spectatorCount"] = viewers.len().into();
+                if side.is_some() {
+                    info["spectatorNames"] = json!(viewers);
+                }
+            }
+        }
         if p.open_decklists {
             info["openDecklists"] = true.into();
         }

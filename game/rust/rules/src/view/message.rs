@@ -98,6 +98,13 @@ impl Message {
                 text: key.replace("{n}", &n.to_string()),
                 fields: json!({"key":key,"args":{"n":n}}),
             },
+            Text::WithNumber(key, a, n) => {
+                let a = Self::from_text(*a, source);
+                Message {
+                    text: key.replace("{0}", &a.text).replace("{1}", &n.to_string()),
+                    fields: json!({"key":key,"args":{"0":a.fields,"1":n}}),
+                }
+            }
             Text::Numbers(key, a, b) => Message {
                 text: key
                     .replace("{0}", &a.to_string())
@@ -118,7 +125,10 @@ impl Message {
         parts: impl IntoIterator<Item = trace7_cards::ability::Text>,
         source: PrintId,
     ) -> Option<Self> {
-        let mut parts = parts.into_iter().map(|p| Self::from_text(p, Some(source)));
+        Self::series(parts.into_iter().map(|p| Self::from_text(p, Some(source))))
+    }
+
+    pub fn series(mut parts: impl Iterator<Item = Self>) -> Option<Self> {
         let first = parts.next()?;
         let Some(second) = parts.next() else {
             return Some(first);

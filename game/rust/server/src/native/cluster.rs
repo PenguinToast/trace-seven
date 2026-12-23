@@ -1,6 +1,6 @@
 //! Ordered, post-commit hints between replicas. A notification identifies
 //! work to repeat. A recipient still has to prove ownership or viewing rights.
-use super::{State, Update, account, commands, registry};
+use super::{State, Update, account, audience, commands, registry};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::HashSet, io, sync::OnceLock};
@@ -15,6 +15,7 @@ pub(super) struct Cluster {
     pid: i32,
     game: String,
     account: String,
+    watch: String,
 }
 
 // Like the signing key, the channel is fixed for the lifetime of the
@@ -127,6 +128,7 @@ impl Cluster {
         }
         let game = channel(&schema, "game");
         let account = channel(&schema, "account");
+        let watch = format!("{game}_watch");
         // Empty is not a valid account. Reserve its key for identifying
         // listener sessions, including those with multiple tabs per seat.
         listener
@@ -138,7 +140,11 @@ impl Cluster {
             .map_err(failed)?;
         // Both names consist solely of a fixed prefix and 40 hex digits.
         listener
-            .batch_execute(&format!("LISTEN {game}; LISTEN {account}"))
+            .batch_execute(&format!("LISTEN {game}; LISTEN {account}; LISTEN {watch}"))
+            .await
+            .map_err(failed)?;
+        listener
+            .query_one("SELECT pg_notify($1, '?')", &[&watch])
             .await
             .map_err(failed)?;
         GAME_CHANNEL
@@ -149,6 +155,7 @@ impl Cluster {
                 listener,
                 game,
                 account,
+                watch,
                 pid: row.get(1),
             },
             rx,
@@ -156,12 +163,24 @@ impl Cluster {
     }
 
     pub(super) async fn publish(&self, tx: &Transaction<'_>, update: &Update) -> Result<(), Error> {
+        if let Some(seat) = &update.seating {
+            let writer = tx.query_one("SELECT pg_backend_pid()", &[]).await?.get(0);
+            audience::announce(tx, &self.watch, writer, std::slice::from_ref(&seat.change)).await?;
+            // The same roster event refreshes the room directory.
+            if update.notifications.is_empty() {
+                return Ok(());
+            }
+        }
         if let Some(change) = Change::update(update, self.pid) {
             let body = serde_json::to_string(&change).expect("serializable routing hint");
             tx.query_one("SELECT pg_notify($1, $2)", &[&self.game, &body])
                 .await?;
         }
         Ok(())
+    }
+
+    pub(super) async fn announce(&self, notices: &[audience::Notice]) -> Result<(), Error> {
+        audience::announce(&self.listener, &self.watch, self.pid, notices).await
     }
 
     fn receive(&self, state: &State, notice: Notification, listeners: &mut HashSet<i32>) {
@@ -241,10 +260,16 @@ pub(super) async fn listen(
                 let Some(notice) = notice else {
                     return Err(io::Error::other("Game notification session lost"));
                 };
-                cluster.receive(state, notice, &mut listeners);
+                if notice.channel()==cluster.watch {
+                    audience::receive(&cluster.listener,state,&notice,cluster.pid).await
+                        .map_err(|_| io::Error::other("Spectator notification session lost"))?;
+                } else {
+                    cluster.receive(state, notice, &mut listeners);
+                }
             }
             _ = presence.tick() => {
                 let current = cluster.listeners().await?;
+                audience::prune(state, &current);
                 if !listeners.is_subset(&current) {
                     registry::refresh(state);
                 }

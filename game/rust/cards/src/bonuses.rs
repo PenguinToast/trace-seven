@@ -40,7 +40,10 @@ impl Bonuses {
 
     pub(crate) const fn recurring(amount: i16, accepts: fn(Spend) -> bool) -> Self {
         Self {
-            recurring: Some(Recurring { amount, accepts }),
+            recurring: Some(Recurring {
+                amount: Balance::Fixed(amount),
+                accepts,
+            }),
             ..Self::NONE
         }
     }
@@ -56,8 +59,15 @@ impl Bonuses {
 /// A recurring balance restricted by the card being installed or used.
 #[derive(Clone, Copy, Debug)]
 pub struct Recurring {
-    pub amount: i16,
+    pub amount: Balance,
     pub accepts: fn(Spend) -> bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Balance {
+    Fixed(i16),
+    Virus,
+    IceProtecting(crate::Central),
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +75,7 @@ pub enum Spend {
     /// A recurring balance may also be legal for any payment during this run.
     Run {
         central: bool,
+        hq: bool,
     },
     Trash(trace7_catalog::PrintId),
     Ordinary,

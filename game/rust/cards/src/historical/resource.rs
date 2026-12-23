@@ -8,6 +8,23 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "data_dealer",
+        &Definition {
+            abilities: &[click(&[Effect::Gain(9)], |_| Offer {
+                quick: Some(Quick::Forfeit),
+                ..Offer::gain(9)
+            })
+            .requires(Requirement::RunnerScoredCard)
+            .pay_extra(&crate::ability::ExtraCost {
+                effects: &[Effect::Runner(RunnerEffect::Response(
+                    crate::Response::Forfeit,
+                ))],
+                label: Key("Forfeit an agenda"),
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "ice_carver",
         &Definition {
             modify_strength: Some(|target| if target.encountered { -1 } else { 0 }),

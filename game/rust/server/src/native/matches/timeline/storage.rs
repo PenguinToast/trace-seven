@@ -278,7 +278,7 @@ impl Match {
 
     pub(in super::super) async fn position(
         &self,
-        tx: &Transaction<'_>,
+        tx: &(impl tokio_postgres::GenericClient + Sync),
         rev: i32,
     ) -> Result<(ManualMatch, Point)> {
         // The prefix is a hint for the query only. The codec separately

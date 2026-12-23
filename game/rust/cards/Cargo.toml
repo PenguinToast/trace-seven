@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+trace7-heist = { path = "../heist" }
 smallvec = "1"
 serde = { version = "1", features = ["derive"] }
 trace7-catalog = { path = "../catalog" }

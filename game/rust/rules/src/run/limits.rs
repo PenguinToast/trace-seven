@@ -46,6 +46,15 @@ impl Game {
         let Some(ice) = run.ice.and_then(|uid| self.piece(uid)) else {
             return BreakLimits::OPEN;
         };
+        if run.breaks.blocked
+            || self.blocked_breaks.iter().any(|class| {
+                class
+                    .subtype()
+                    .is_some_and(|s| ice.id.card().has_subtype(s))
+            })
+        {
+            return BreakLimits::blocked("Breaking is prevented.", false);
+        }
         let Some(text) = definition(ice.id) else {
             return BreakLimits::OPEN;
         };

@@ -4,6 +4,32 @@ use trace7_cards::behavior::{Damage, DamageReport};
 use trace7_entropy::{HANDLE, handles};
 
 impl Piece {
+    pub(crate) fn issued(uid: Uid, id: PrintId) -> Self {
+        Piece {
+            uid,
+            id,
+            handle: u64::from(uid),
+            score_value: None,
+            host: None,
+            runner_seen: false,
+            faceup: id.card().kind == Kind::Identity,
+            rezzed: false,
+            advancement: 0,
+            scored_advancement: 0,
+            scored_turn: None,
+            advancement_spent: false,
+            credit_spent: false,
+            power_spent: false,
+            agenda: 0,
+            credits: 0,
+            power: 0,
+            virus: 0,
+            installed: 0,
+            cannot_score: None,
+            used: None,
+        }
+    }
+
     pub(crate) fn installs_faceup(&self) -> bool {
         self.id.card().side == Side::Runner
             || definition(self.id)
@@ -69,29 +95,7 @@ impl Player {
         let mut issue = |id: PrintId| {
             let uid = *next;
             *next += 1;
-            Piece {
-                uid,
-                id,
-                handle: u64::from(uid),
-                score_value: None,
-                host: None,
-                runner_seen: false,
-                faceup: id.card().kind == Kind::Identity,
-                rezzed: false,
-                advancement: 0,
-                scored_advancement: 0,
-                scored_turn: None,
-                advancement_spent: false,
-                credit_spent: false,
-                power_spent: false,
-                agenda: 0,
-                credits: 0,
-                power: 0,
-                virus: 0,
-                installed: 0,
-                cannot_score: None,
-                used: None,
-            }
+            Piece::issued(uid, id)
         };
         let mut ids = deck.copies;
         ids.sort_unstable_by_key(|id| id.name());
@@ -145,6 +149,13 @@ impl Game {
     /// operations can enter Archives without a trash event. A later move
     /// out of Archives must not erase the observation for this turn.
     pub(crate) fn discard_card(&mut self, p: Piece) {
+        self.discard_from(p, false);
+    }
+
+    fn discard_from(&mut self, p: Piece, tracked: bool) {
+        if let Some(raid) = &mut self.heist {
+            raid.moved(p.uid, (tracked || p.faceup).then(|| p.id.card().kind));
+        }
         let side = p.id.card().side;
         self.added_archives |= side == Side::Corp;
         self.player_mut(side).discard.push(p);
@@ -263,6 +274,7 @@ impl Game {
         let mut next = 0;
         Ok(Self {
             activity: None,
+            heist: None,
             repeats: corp
                 .copies
                 .iter()
@@ -271,6 +283,7 @@ impl Game {
             installed_hq: false,
             installed_ice: false,
             added_archives: false,
+            blocked_breaks: Vec::new(),
             corp: Player::registered(Side::Corp, corp, &mut next, min_size)?,
             runner: Player::registered(Side::Runner, runner, &mut next, min_size)?,
             formats,
@@ -474,7 +487,10 @@ impl Game {
         self.player_mut(seat).deck = deck;
     }
     pub(crate) fn shuffle_hand_back(&mut self, seat: Side) {
-        let hand = std::mem::take(&mut self.player_mut(seat).hand);
+        self.return_and_shuffle(seat, 0);
+    }
+    fn return_and_shuffle(&mut self, seat: Side, fixed: usize) {
+        let hand = self.player_mut(seat).hand.split_off(fixed);
         self.next_handle += hand.len() as u64;
         self.player_mut(seat)
             .deck
@@ -482,9 +498,10 @@ impl Game {
         self.shuffle(seat);
     }
     pub(crate) fn deal(&mut self, seat: Side) -> Result<()> {
-        self.shuffle_hand_back(seat);
-        let opening = 5 + crate::bonus::printed(&self.player(seat).identity).opening_hand;
-        self.draw(seat, opening)
+        let fixed = self.kept_opening(seat);
+        self.return_and_shuffle(seat, fixed);
+        let opening = self.opening_size(seat);
+        self.draw(seat, opening - fixed)
     }
 
     pub(crate) fn trash_hand(&mut self, seat: Side) -> Result<()> {
@@ -581,6 +598,10 @@ impl Game {
     }
     /// A card effect may also specify a negative gain.
     pub(crate) fn gain(&mut self, side: Side, amount: i16) -> Result<()> {
+        if amount < 0 {
+            self.lose_credits(side, amount.saturating_neg());
+            return Ok(());
+        }
         let credits = &mut self.player_mut(side).credits;
         *credits = credits.checked_add(amount).ok_or("Credit limit")?;
         self.record_gain(side, amount);
@@ -593,6 +614,21 @@ impl Game {
         let lost = amount.clamp(0, *credits);
         *credits -= lost;
         self.record_gain(side, -lost);
+        // A loss is a single occurrence even when all credits are lost.
+        // Normal payments never pass through this path.
+        if side == Side::Corp && lost > 0 {
+            let reward: i16 = runner::bonuses(self)
+                .filter_map(|m| match m {
+                    cards::Modifier::CorpLossReward(n) => Some(n),
+                    _ => None,
+                })
+                .sum();
+            if reward > 0 {
+                let received = reward.min(i16::MAX - self.runner.credits);
+                self.runner.credits += received;
+                self.record_gain(Side::Runner, received);
+            }
+        }
         lost
     }
 
@@ -630,6 +666,9 @@ impl Game {
             }
             _ => (side, reason),
         };
+        if self.heist.is_some() && side == Side::Runner {
+            self.winning_raid_breach();
+        }
         self.side = side;
         self.winner = Some(side);
         self.reason = Some(reason.to_string());
@@ -701,13 +740,17 @@ impl Game {
         ]
         .into_iter()
         .chain(servers.iter_mut().flat_map(|s| [&mut s.root, &mut s.ice]));
-        zones
+        let p = zones
             .find_map(|zone| {
                 zone.iter()
                     .position(|p| p.uid == uid)
                     .map(|i| zone.remove(i))
             })
-            .ok_or("Missing physical copy")
+            .ok_or("Missing physical copy")?;
+        if let Some(raid) = &mut self.heist {
+            raid.moved(uid, None);
+        }
+        Ok(p)
     }
     pub(crate) fn trash_hosted(&mut self, uid: Uid) -> Result<()> {
         while let Some(child) = self.rig.iter().find(|p| p.host == Some(uid)).map(|p| p.uid) {
@@ -722,9 +765,14 @@ impl Game {
         let mut p = self.take(uid)?;
         self.trash_hosted(uid)?;
         p.runner_seen = false;
-        self.runner_state
-            .marked_ice
-            .retain(|&(source, target)| source != uid && target != uid);
+        // A vanished target leaves a consumed choice. Reinstalling the same
+        // piece does not restore the link to its prior instance.
+        self.runner_state.marked_ice.retain_mut(|(source, target)| {
+            if *target == Some(uid) {
+                *target = None;
+            }
+            *source != uid
+        });
         p.host = None;
         p.credits = 0;
         p.credit_spent = false;
@@ -812,6 +860,9 @@ impl Game {
             && let Some(p) = self.piece(uid)
             && p.id.card().side == Side::Corp
         {
+            if let Some(raid) = &mut self.heist {
+                raid.collected(Some(uid));
+            }
             self.corp_trash_observers(uid)?;
             if !self.trashed_corp_this_turn {
                 first_corp = true;
@@ -834,6 +885,7 @@ impl Game {
             && own
             && self.runner_state.trashed_own.replace(self.serial) != Some(self.serial);
         self.runner_state.trashed_program |= program;
+        let tracked = self.heist.as_ref().is_some_and(|raid| raid.tracked(uid));
         let Some(mut p) = self.leave_play(uid)? else {
             return Ok(());
         };
@@ -844,7 +896,7 @@ impl Game {
         }
         p.faceup = reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner;
         p.rezzed = false;
-        self.discard_card(p);
+        self.discard_from(p, tracked);
         runner::observe(
             self,
             &[
@@ -857,6 +909,9 @@ impl Game {
         )?;
         if grip_or_stack {
             runner::trashed(self, self.runner.discard.len() - 1)?;
+        }
+        if first_corp {
+            crate::heist::systems::collected(self, false)?;
         }
         if let Some(side) = actor {
             self.trashed_objective(side, objective);

@@ -19,17 +19,19 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     let p = g.piece(uid).ok_or("Missing ice")?;
     if !p.rezzed {
         current(g)?.movement(Some(uid));
-        return Ok(());
+        return crate::runner::notify_host(g, Event::HostPassed, uid);
     }
     grants::entering(current(g)?, uid);
     let p = g.piece(uid).ok_or("Missing ice")?;
     let facts = IceContext { game: g, card: p };
     let count = text.row_count(&facts, g.stats());
+    let copies = active(g)?.copies;
     let rows = text
         .rows(&facts, count)
         .chain(grants::rows(g, uid, true))
+        .flat_map(|row| grants::repeated(row, copies))
         .map(|row| Sub {
-            granted: matches!(row.label, trace7_cards::ice::RowLabel::Granted(_)),
+            granted: !matches!(row.label, trace7_cards::ice::RowLabel::Printed(_)),
             ..Sub::default()
         })
         .collect();
@@ -38,6 +40,8 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     r.full_break_triggered = false;
     r.trash_limit_reached = false;
     r.breaks.skip = std::mem::take(&mut r.breaks.skip_next);
+    r.breaks.blocked = std::mem::take(&mut r.breaks.block_next);
+    r.jack_until_encounter = false;
     r.open(Window::EncounterIce);
     if routes::offer_bypass(g, uid)? {
         return Ok(());
@@ -63,6 +67,7 @@ impl Run {
         {
             self.passed_ice.push(uid);
         }
+        self.breaks.blocked = false;
         self.open(Window::Movement);
     }
 }
@@ -126,7 +131,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             }
         }
         (CorpContinue, Encounter(Choice::EndRun)) => finish(g)?,
-        (CorpContinue, Encounter(Choice::CoreDamage)) => {
+        (CorpContinue, Encounter(Choice::CoreDamage(_))) => {
             let as_cost = g.side == Side::Runner;
             continue_firing(g)?;
             if as_cost {
@@ -208,6 +213,9 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         if rezzed == Some(true) {
             g.trigger(uid, Event::PassedIce)?;
         }
+        if installed {
+            crate::runner::notify_host(g, Event::HostPassed, uid)?;
+        }
         if rezzed == Some(true)
             && !source
                 .and_then(|source| g.piece(source))
@@ -219,6 +227,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         return crate::runner::after_break(g);
     };
     r.subs[index].fired = true;
+    r.resolved_subroutine = true;
     use Subroutine::*;
     let p = g.piece(uid).ok_or("Missing ice")?;
     let instruction = live_subroutines(g, p)
@@ -226,7 +235,8 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         .ok_or("Invalid firing row")?;
     match instruction.instruction {
         Trace(_) => {
-            let trace7_cards::ice::RowLabel::Printed(index) = instruction.label else {
+            use trace7_cards::ice::RowLabel;
+            let (RowLabel::Printed(index) | RowLabel::Copied(index)) = instruction.label else {
                 return Err("Trace requires a printed origin");
             };
             let row = u16::try_from(index).map_err(|_| "Invalid trace row")?;
@@ -242,11 +252,15 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         EndRun => finish(g)?,
         GrantOtherIce => grants::future(g, uid, false)?,
         GrantNextIce => grants::future(g, uid, true)?,
+        CopyNextRows => {
+            let r = current(g)?;
+            r.next_copies = r.next_copies.checked_add(1).ok_or("Too many copied rows")?;
+        }
         LoseClicks(n) => g.runner.clicks = g.runner.clicks.saturating_sub(n),
         TrashThisIce => g.trash(uid)?,
         Resolve(effects) => g.effects(Side::Corp, uid, effects)?,
         PayOr { credits, penalty } => offer_payment(g, uid, credits, penalty)?,
-        NetUnlessJackOut(amount) if active(g)?.no_jack_out => {
+        NetUnlessJackOut(amount) if active(g)?.jack_locked() => {
             resolve_penalty(g, Penalty::NetDamage(amount))?;
         }
         NetUnlessJackOut(amount) => {
@@ -266,14 +280,15 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
             );
             g.side = Side::Corp;
         }
-        CoreOrEnd(chooser) => {
+        CoreOrEnd(offer) => {
+            let chooser = offer.chooser();
             if chooser == Side::Runner && g.runner.hand.is_empty() {
                 return finish(g);
             }
             current(g)?.ask(
                 Window::CorpContinue,
                 uid,
-                [Choice::CoreDamage, Choice::EndRun],
+                [Choice::CoreDamage(offer), Choice::EndRun],
             );
             g.side = chooser;
         }
@@ -376,7 +391,10 @@ pub fn live_subroutines(g: &Game, p: &Piece) -> impl Iterator<Item = Row> {
     let live = g.run.as_ref().filter(|r| r.ice == Some(p.uid));
     let entering = live.is_some_and(|r| r.phase.name() == "encounter-ice");
     let added = grants::rows(g, p.uid, entering);
-    let count = live.map_or(0, |r| r.subs.len().saturating_sub(added.clone().count()));
+    let copies = live.map_or(0, |r| r.copies);
+    let count = live.map_or(0, |r| {
+        (r.subs.len() / (usize::from(copies) + 1)).saturating_sub(added.clone().count())
+    });
     let facts = IceContext { game: g, card: p };
     definition(p.id)
         .and_then(|d| d.ice)
@@ -384,6 +402,7 @@ pub fn live_subroutines(g: &Game, p: &Piece) -> impl Iterator<Item = Row> {
         .into_iter()
         .flatten()
         .chain(added)
+        .flat_map(move |row| grants::repeated(row, if entering { copies } else { 0 }))
 }
 
 pub(crate) fn after_damage(
@@ -401,7 +420,7 @@ pub(crate) fn after_damage(
     };
     if hit.ends_run(report) {
         finish(g)?;
-    } else if matches!(hit.after, AfterDamage::OfferJackOut) && !active(g)?.no_jack_out {
+    } else if matches!(hit.after, AfterDamage::OfferJackOut) && !active(g)?.jack_locked() {
         let run = current(g)?;
         run.open(Window::LeaveIce);
         run.focus = Some(uid);

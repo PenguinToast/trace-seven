@@ -49,6 +49,15 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
     let branch = choice.branch(yes);
     match branch.label {
         Label::Answer => actions::answer(yes),
+        Label::AnswerTerms { effect, cost } => {
+            let print = g.piece(uid).map(|p| p.id);
+            let mut row = actions::answer(yes);
+            row["terms"] = json!({
+                "effect": Message::from_text(*effect, print).fields,
+                "cost": Message::from_text(*cost, print).fields,
+            });
+            row
+        }
         Label::AnswerWith(label) => {
             let mut row = Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice");
             row["answer"] = yes.into();
@@ -85,26 +94,42 @@ pub(super) fn answer(g: &Game, uid: Uid, event: Event, yes: bool) -> Value {
         }
         Label::Pay => encounter::payment(branch.price.credits),
         Label::TakeTags(n) => encounter::tag(n),
+        Label::Described(label, terms) => {
+            let source = g.piece(uid).map(|p| p.id);
+            describe(
+                Message::from_text(label, source).action("choice"),
+                source,
+                terms,
+            )
+        }
         Label::Mode { id, label, terms } => {
             let source = g.piece(uid).map(|p| p.id);
-            let mut row = encounter::mode(Message::from_text(label, source), id);
+            let row = encounter::mode(Message::from_text(label, source), id);
             let Some(terms) = terms else { return row };
-            let detail = match terms.detail {
-                Detail::Text(text) => Message::from_text(text, source).fields,
-                Detail::Count(key, n) => json!({"key":key,"args":{"n":n}}),
-            };
-            row["terms"] =
-                json!({"effect":Message::from_text(terms.effect, source).fields,"detail":detail});
-            if terms.credit_gain {
-                row["terms"]["creditGain"] = true.into();
-            }
-            if let Some((kind, amount)) = terms.damage {
-                row["subEffect"] = json!({"damage":amount});
-                if matches!(kind, Damage::Core) {
-                    row["subEffect"]["core"] = true.into();
-                }
-            }
-            row
+            describe(row, source, terms)
         }
     }
+}
+
+fn describe(
+    mut row: Value,
+    source: Option<trace7_catalog::PrintId>,
+    terms: &trace7_cards::behavior::ModeTerms,
+) -> Value {
+    let detail = match terms.detail {
+        Detail::Text(text) => Message::from_text(text, source).fields,
+        Detail::Count(key, n) => json!({"key":key,"args":{"n":n}}),
+    };
+    row["terms"] =
+        json!({"effect":Message::from_text(terms.effect, source).fields,"detail":detail});
+    if terms.credit_gain {
+        row["terms"]["creditGain"] = true.into();
+    }
+    if let Some((kind, amount)) = terms.damage {
+        row["subEffect"] = json!({"damage":amount});
+        if matches!(kind, Damage::Core) {
+            row["subEffect"]["core"] = true.into();
+        }
+    }
+    row
 }

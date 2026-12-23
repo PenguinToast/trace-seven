@@ -55,6 +55,7 @@ fn allowed_guest(op: &str) -> bool {
     matches!(
         op,
         "solo"
+            | "abandonHeist"
             | "watch"
             | "move"
             | "rewind"

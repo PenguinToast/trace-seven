@@ -5,6 +5,32 @@ use crate::shared::prelude::*;
 
 const SWAP_DISCOUNT: i16 = 3;
 pub(crate) const CARDS: crate::Definitions = &[
+    ("keiko", &Definition {
+        modifiers: &[Modifier::Memory(2),Modifier::CompanionReward],
+        turn_limits: &[TurnLimit::new("Companion credit", Usage::Companion)],
+        reactions: &[Reaction::fixed(Event::FirstCompanion).only_if(|g| !g.used())],
+        triggers: &[when(Event::FirstCompanion, |_| {
+            Decision::Apply(|g| {
+                g.gain(Side::Runner, 1)?;
+                g.mark_used()
+            })
+        })],
+        ..Definition::EMPTY
+    }),
+    ("boomerang",&Definition{
+        warning:Some(Warning::NoIceToMark),
+        triggers:&[
+            on(Event::Installed,Effect::Runner(RunnerEffect::MarkIce)),
+            on(Event::SuccessfulRunAfterActivation,Effect::Runner(RunnerEffect::ShuffleCopy)),
+        ],
+        abilities:&[encounter(Cost::TrashAndPay(0),Encounter::Break{count:2,host_only:false},|_|Offer{
+            label:crate::ability::Label::Custom(Source("Trash {0} to break up to 2 subroutines")),
+            badge:Badge::Verb(Key("Trash")),
+            detail:Some(Key("If this run succeeds, you may shuffle a copy from your heap into your stack when it ends.")),
+            ..Offer::new(Number("Break up to {0} subroutines",2))
+        }).requires(Requirement::MarkedIce("Trash to break up to 2 subroutines on this ice."))],
+        ..Definition::EMPTY
+    }),
     (
         "swift",
         &Definition {

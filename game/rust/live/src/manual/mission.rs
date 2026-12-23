@@ -5,6 +5,20 @@ use serde_json::json;
 use trace7_rules::{mission::Mission, setup::Setup};
 
 impl ManualMatch {
+    pub fn offer_trial(&mut self, match_id: &str) {
+        if let Some(raid) = &mut self.game.heist {
+            raid.offer_trial(match_id);
+        }
+    }
+
+    pub fn from_heist(
+        seed: &str,
+        attempt: trace7_heist::Attempt,
+        deal: trace7_heist::setup::Deal,
+    ) -> Result<Self, String> {
+        Ok(Self::opened(Game::from_heist(seed, attempt, deal)?))
+    }
+
     pub fn from_mission(
         seed: &str,
         bytes: &[u8],

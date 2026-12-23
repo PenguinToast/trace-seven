@@ -268,7 +268,12 @@ impl Seat<'_> {
                 .and_then(|id| self.game.server(id)?.ice.get(index))
                 .and_then(|p| self.game.ice_rez_cost(p))
         } else {
-            print.cost
+            server["id"]
+                .as_str()
+                .and_then(|id| self.game.server(id)?.root.get(index))
+                .filter(|p| p.id == id)
+                .and_then(|p| self.game.root_rez_cost(p))
+                .or(print.cost)
         }
         .map(|n| n.max(0));
         let minimum = price.map(|n| self.game.rez_minimum(id, n));
@@ -396,21 +401,8 @@ impl Seat<'_> {
                 && let Some(reason) = self.view.get("pickHintMessage")
             {
                 let mut terms = basic("Steal", 0, (q.fee > 0).then_some(q.fee as u64));
-                if q.clicks > 0 || q.net > 0 || q.trash.is_some() {
-                    let price = if let Some(price) = q.trash {
-                        msg(price)
-                    } else if q.net > 0 {
-                        amount("{0} net damage", q.net.into())
-                    } else if q.clicks == 1 {
-                        msg("spend 1 click")
-                    } else {
-                        amount("spend {0} clicks", q.clicks.into())
-                    };
-                    terms["cost"] = if q.fee > 0 {
-                        json!({"key":"@join","args":{"0":terms["cost"],"1":price,"separator":" · "}})
-                    } else {
-                        price
-                    };
+                if let Some(cost) = q.cost_message() {
+                    terms["cost"] = cost;
                 }
                 self.hints.insert(
                     slot.into(),

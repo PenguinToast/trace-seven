@@ -33,11 +33,36 @@ fn status(route: &Route, opponent: Opponent, seed: &str, loadout: &Loadout) -> V
         response: route.attempt.is_multiple_of(3),
         sold: route.attempt.is_multiple_of(5),
     };
+    let mut attempt =
+        trace7_heist::Attempt::new(route.clone(), loadout.clone(), opponent, security).unwrap();
+    if state.response {
+        attempt.response = Some(trace7_heist::Response::Triggered);
+    }
     let deal = state.deal(seed).unwrap();
+    let probe = attempt.probe_host();
+    attempt.offer_trial(seed);
+    let trial = attempt.route.current().and_then(|s| s.trial);
+    let scouted = deal.setup.heist_intel.as_ref().map(|intel| {
+        use trace7_heist::setup::Central;
+        attempt.report(intel, &[Central::Hq, Central::Rd]);
+        let once = attempt.brief();
+        attempt.report(intel, &[Central::Hq, Central::Rd]);
+        assert_eq!(
+            once,
+            attempt.brief(),
+            "repeated breaches changed the report"
+        );
+        let mut report = json!({"dossier":attempt.dossier,"scouts":attempt.scouts});
+        if !once["response"].is_null() {
+            report["response"] = once["response"].clone();
+        }
+        report
+    });
+    let forecast = json!({"probe":probe,"trial":trial,"scouted":scouted});
     let [corp, runner] = route.control();
     json!({
         "opponent":opponent,"profile":opponent.profile(seed),"placement":opponent.deal(route,seed),
-        "deal":deal,"pool":choices.cards,"equipment":loadout.equipment(route),
+        "deal":deal,"forecast":forecast,"pool":choices.cards,"equipment":loadout.equipment(route),
         "route":route, "district":route.district(),
         "choices":route.choices(), "next":route.next(), "localLift":route.local_lift(),
         "shift":route.grid_shift().map(|(cut,boosted)|json!({"cut":cut,"boosted":boosted})),

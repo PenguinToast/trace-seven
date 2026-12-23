@@ -190,6 +190,22 @@ for (const [card, ...answers] of [
   }, [choose(card), ...answers])
 }
 
+// The second install must use the changed site price. An existing outer
+// ice can be kept, and only the Corp sees the incoming card before a rez.
+for (const [operation, ...steps] of [
+  ['shipment_from_mirrormorph', 'tithe', 'hq', 'palisade', 'hq', 'decline', 'decline'],
+  ['interns', 'palisade', 'remote1', 'decline'],
+  ['reanimation_protocol', 'remote1', 'decline'],
+]) {
+  fromPosition({
+    ...operationBase, id: 'install-' + operation,
+    servers: [{id:'remote1', root:[], ice:[{ id:'palisade', rezzed:true }]}],
+    corp: { ...operationBase.corp, identity:'the_syndicate_profit_over_principle', credits:15,
+      hand:[operation, 'regolith_mining_license', 'tithe', 'palisade'], discard:['palisade'] },
+    runner: { ...operationBase.runner, identity:'the_catalyst_convention_breaker' },
+  }, [operation, ...steps].map(step => a => a.id === step || a.server === step || a.mode === step))
+}
+
 // Existing authored positions begin in the action phase. Compare hidden
 // copy identities, solver-only progress and the first legal commands.
 for (const id of ['cover-charge', 'change-of-address', 'late-edition', 'third-from-the-top',

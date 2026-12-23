@@ -7,8 +7,26 @@ use serde::{Deserialize, Serialize};
 use trace7_catalog::{Kind, Side};
 
 #[derive(Clone, Copy, Debug)]
+pub struct PowerPurchase {
+    pub prompt: &'static str,
+    pub suggest: fn(&Budget, &mut dyn Iterator<Item = Defense>) -> Option<i16>,
+}
+
+pub struct Budget {
+    pub credits: i16,
+    pub strength: i16,
+    pub power: i16,
+}
+
+pub struct Defense {
+    pub current: bool,
+    pub strength: i16,
+    pub rows: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Bypass {
-    pub class: Class,
+    pub subtypes: &'static [&'static str],
     pub marked: bool,
     pub once: bool,
     pub cost: BypassCost,
@@ -17,6 +35,7 @@ pub struct Bypass {
 
 #[derive(Clone, Copy, Debug)]
 pub enum BypassCost {
+    Trash,
     PerSubroutine(i16),
     Power(u8),
     Stealth(i16),
@@ -24,6 +43,7 @@ pub enum BypassCost {
 
 #[derive(Clone, Copy, Debug)]
 pub enum BypassPrompt {
+    Source(&'static str),
     Question(&'static str),
     Ice(&'static str),
     AmountAndIce(&'static str),
@@ -107,6 +127,7 @@ pub enum RowCount {
 #[derive(Clone, Copy, Debug)]
 pub enum RowLabel {
     Printed(usize),
+    Copied(usize),
     Granted(crate::ability::Text),
 }
 
@@ -167,6 +188,23 @@ impl Ice {
     }
 }
 
+/// The chooser determines whether the damage is a cost. Keep the
+/// printed alternatives distinct for quotes and signed choice modes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CoreOffer {
+    Deal(Side),
+    Suffer,
+}
+
+impl CoreOffer {
+    pub fn chooser(self) -> Side {
+        match self {
+            Self::Deal(side) => side,
+            Self::Suffer => Side::Runner,
+        }
+    }
+}
+
 /// Printed instructions are static. Only the fired/broken state and a
 /// pending decision belong in a checkpoint.
 #[derive(Clone, Copy, Debug)]
@@ -181,7 +219,7 @@ pub enum Subroutine {
     MandatoryPayment(i16),
     CorpPayToContinue(i16),
     PayOrTrash(i16),
-    CoreOrEnd(Side),
+    CoreOrEnd(CoreOffer),
     RunnerGain(i16),
     /// Card-owned dynamic effects publish only their static risk.
     OnFire(Risk),
@@ -204,6 +242,7 @@ pub enum Subroutine {
     PreventStealTrash,
     GrantOtherIce,
     GrantNextIce,
+    CopyNextRows,
     Gain(i16),
     LoseCredits(i16),
     LoseClicks(u8),
@@ -303,7 +342,7 @@ pub enum TrashChoice {
     EndOrTrash,
     SelectOrEnd,
     ThenEnd,
-    PayOrEnd,
+    PayOrEnd { explicit: bool },
     Mill(u8),
 }
 

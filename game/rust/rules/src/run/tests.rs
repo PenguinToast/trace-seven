@@ -20,24 +20,29 @@ fn pass(g: &mut Game, until: Window) {
 fn first_installed_trash_is_independent_of_access_trash_in_hq() {
     let mut g = table();
     let source = install(&mut g, "hostile_architecture");
-    let second = install(&mut g, "hostile_architecture");
     let hand = g.runner.hand.len();
     let hq = g.corp.hand[0].uid;
     g.trash_by(Runner, hq).unwrap();
     g.settle().unwrap();
     assert_eq!(g.runner.hand.len(), hand);
 
-    // Both copies see the first installed card leave, including itself.
+    // The asset sees its own trash after the remaining active sources.
+    let second = install(&mut g, "ronald_five");
+    let clicks = g.runner.clicks;
     g.trash_by(Runner, source).unwrap();
     g.settle().unwrap();
     assert_eq!(g.side, Corp);
+    assert_eq!(g.trigger_order(), &[second, source]);
     let mut g = restore(&g);
     g.apply(Action::Select(second)).unwrap();
-    assert_eq!(g.runner.hand.len(), hand - 4);
+    assert_eq!(g.runner.hand.len(), hand - 2);
+    assert_eq!(g.runner.clicks, clicks - 1);
     let mut g = restore(&g);
-    g.trash_by(Runner, second).unwrap();
+    let later = install(&mut g, "hostile_architecture");
+    g.trash_by(Runner, later).unwrap();
     g.settle().unwrap();
-    assert_eq!(g.runner.hand.len(), hand - 4);
+    assert_eq!(g.runner.hand.len(), hand - 2);
+    assert_eq!(g.runner.clicks, clicks - 2);
 }
 
 #[test]
@@ -822,3 +827,200 @@ mod programs;
 mod roots;
 mod routes;
 mod subroutines;
+mod upgrades;
+
+#[test]
+fn first_tag_prevention_is_per_run_and_never_applies_to_a_tag_paid_as_cost() {
+    let mut g = table();
+    g.runner.identity.id = id("jesminder_sareen_girl_behind_the_curtain").unwrap();
+    g.tag(1).unwrap();
+    assert_eq!(g.runner.tags, 1);
+    g.apply(Action::Run("archives".into())).unwrap();
+    assert!(g.cannot_pay_tag());
+    g.unpreventable_tag(1).unwrap();
+    assert!(g.cannot_pay_tag());
+    g.tag(2).unwrap();
+    assert_eq!(g.runner.tags, 3);
+    let mut g = restore(&g);
+    assert!(!g.cannot_pay_tag());
+    g.tag(1).unwrap();
+    assert_eq!(g.runner.tags, 4);
+}
+
+#[test]
+fn remote_success_does_not_spend_the_first_central_or_first_hq_reward() {
+    let mut g = table();
+    g.runner.identity.id = id("liza_talking_thunder_prominent_legislator").unwrap();
+    let hardware = install(&mut g, "pan_weave");
+    g.successful.push("remote1".into());
+    let hand = g.runner.hand.len();
+    let credits = g.runner.credits;
+    let corp = g.corp.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Success);
+    assert!(g.actions().contains(&Encounter(Choice::Order(hardware))));
+    g.apply(Encounter(Choice::Order(hardware))).unwrap();
+    pass(&mut g, Window::Access);
+    assert_eq!(g.runner.credits, credits + 1);
+    assert_eq!(g.corp.credits, corp - 1);
+    assert_eq!(g.runner.tags, 1);
+    assert_eq!(g.runner.hand.len(), hand + 2);
+}
+
+#[test]
+fn marked_breaker_defers_the_choice_of_heap_copy_until_a_successful_run_ends() {
+    let mut g = table();
+    let ice = install(&mut g, "palisade");
+    let tool = install(&mut g, "boomerang");
+    let other = install(&mut g, "boomerang");
+    g.trash_by(Corp, other).unwrap();
+    g.trigger(tool, Event::Installed).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Pick(ice)))
+        .unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let use_tool = Action::Ability {
+        uid: tool,
+        index: 0,
+    };
+    let mut unlinked = g.clone();
+    unlinked.runner_state.marked_ice[0].1 = None;
+    assert!(!unlinked.actions().contains(&use_tool));
+    g.apply(use_tool).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == tool));
+    let mut aborted = restore(&g);
+    finish(&mut aborted).unwrap();
+    aborted.settle().unwrap();
+    assert!(aborted.runner_pending.is_none());
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    let mut g = restore(&g);
+    let pick = |uid| Action::Runner(crate::runner::Choice::Pick(uid));
+    assert!(g.actions().contains(&pick(tool)));
+    assert!(g.actions().contains(&pick(other)));
+    assert!(
+        g.actions()
+            .contains(&Action::Runner(crate::runner::Choice::Pass))
+    );
+    g.apply(pick(other)).unwrap();
+    assert!(g.runner.deck.iter().any(|p| p.uid == other));
+    assert!(g.runner.discard.iter().any(|p| p.uid == tool));
+}
+
+#[test]
+fn dynamic_recurring_credits_refill_from_their_own_sources_and_are_restricted_to_hq() {
+    let mut g = table();
+    let console = install(&mut g, "maui");
+    let virus = install(&mut g, "pheromones");
+    g.piece_mut(virus).unwrap().virus = 2;
+    install(&mut g, "palisade");
+    g.runner.credits = 0;
+    crate::runner::start(&mut g).unwrap();
+    assert_eq!(g.piece(console).unwrap().credits, 1);
+    assert_eq!(g.piece(virus).unwrap().credits, 2);
+    assert_eq!(crate::pay::ordinary(&g), 0);
+    // The amount is sampled once. Future counters and ice affect the next refill.
+    install(&mut g, "palisade");
+    g.piece_mut(virus).unwrap().virus += 1;
+    let mut rd = g.clone();
+    rd.apply(Action::Run("rd".into())).unwrap();
+    assert_eq!(crate::pay::ordinary(&rd), 0);
+    g.apply(Action::Run("hq".into())).unwrap();
+    assert_eq!(crate::pay::ordinary(&g), 3);
+    crate::pay::debit(&mut g, 3).unwrap();
+    assert_eq!(g.piece(virus).unwrap().credits, 0);
+    assert_eq!(g.piece(console).unwrap().credits, 0);
+}
+
+#[test]
+fn repeated_ice_rez_limits_include_free_choices_and_never_refresh_a_spent_allowance() {
+    let mut g = table();
+    let device = install(&mut g, "emp_device");
+    let another = install(&mut g, "emp_device");
+    let first = install(&mut g, "palisade");
+    let second = install(&mut g, "palisade");
+    for uid in [first, second] {
+        g.piece_mut(uid).unwrap().rezzed = false;
+    }
+    let use_limit = |uid| Action::Ability { uid, index: 0 };
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(use_limit(device)).unwrap();
+    assert_eq!(g.free_rez_targets().count(), 2);
+    g.rez(first, 0).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.free_rez_targets().count(), 0);
+    let mut g = restore(&g);
+    g.apply(use_limit(another)).unwrap();
+    assert_eq!(g.free_rez_targets().count(), 0);
+    assert_eq!(g.rez(second, 1), Err("Cannot rez"));
+    assert!(!g.piece(second).unwrap().rezzed);
+}
+
+#[test]
+fn run_source_protects_against_each_batch_only_while_it_remains_active() {
+    let mut g = table();
+    let source = install(&mut g, "dorm_computer");
+    g.piece_mut(source).unwrap().power = 1;
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Run("hq".into())))
+        .unwrap();
+    g.tag(2).unwrap();
+    let mut g = restore(&g);
+    g.tag(1).unwrap();
+    assert_eq!(g.runner.tags, 0);
+    g.trash_by(Corp, source).unwrap();
+    g.tag(1).unwrap();
+    assert_eq!(g.runner.tags, 1);
+}
+
+#[test]
+fn first_archives_success_forces_the_corp_to_choose_before_the_breach_reveals_its_trash() {
+    let mut g = table();
+    g.runner.identity.id = id("alice_merchant_clan_agitator").unwrap();
+    g.successful.push("rd".into());
+    g.apply(Action::Run("archives".into())).unwrap();
+    pass(&mut g, Window::Success);
+    let mut g = restore(&g);
+    assert_eq!(g.side, Corp);
+    let hq: Vec<_> = g.corp.hand.iter().map(|p| Action::Select(p.uid)).collect();
+    assert_eq!(g.actions(), hq);
+    let old = g.corp.hand[0].handle;
+    g.apply(Action::Select(g.corp.hand[0].uid)).unwrap();
+    let discarded = g.corp.discard.last().unwrap();
+    assert!(discarded.faceup);
+    assert_ne!(discarded.handle, old);
+}
+
+#[test]
+fn only_a_success_after_an_actual_subroutine_spends_the_identity_limit() {
+    let mut g = table();
+    g.runner.identity.id = id("ryo_phoenix_ono_out_of_the_ashes").unwrap();
+    let credits = g.runner.credits;
+    let mut clean = g.clone();
+    clean.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut clean, Window::Access);
+    assert_eq!(clean.runner.credits, credits);
+    assert_eq!(clean.runner.identity.used, None);
+
+    install(&mut g, "anemone");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    let mut g = restore(&g);
+    pass(&mut g, Window::Success);
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.runner.credits, credits + 1);
+    assert_eq!(g.runner.identity.used, Some(g.serial));
+    assert!(!g.actions().contains(&Action::Answer(false)));
+    // The same forced trash stays facedown on a breach of HQ.
+    let old = g.corp.hand[0].handle;
+    g.apply(Action::Select(g.corp.hand[0].uid)).unwrap();
+    let discarded = g.corp.discard.last().unwrap();
+    assert!(!discarded.faceup);
+    assert_ne!(discarded.handle, old);
+}

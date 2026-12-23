@@ -291,6 +291,7 @@ impl Room {
         }
         let side = self.side(&player.owner);
         let mut value = json!(self.id);
+        let mut seating = None;
         if op == "join" {
             let free = deck::select_side(p)?;
             if side.is_some() || self.seats.contains_key(&free) {
@@ -299,6 +300,13 @@ impl Room {
             admit(tx, &player.owner, true).await?;
             #[cfg(feature = "native-push")]
             push::queue(tx, self, &player.owner).await?;
+            seating = Some(super::audience::Event::seat(
+                &self.id,
+                &player.owner,
+                &player.name,
+                free,
+                true,
+            ));
             self.seats.insert(free, player.at(free, &self.format)?);
             if self.chat_id.is_none() {
                 self.chat_id = Some(id()?);
@@ -316,7 +324,18 @@ impl Room {
                     }
                 }
                 "roomChat" => value = talk::post_room(self, &player, side, p)?,
-                "leave" | "switch" => self.leave(side, player, op == "switch")?,
+                "leave" | "switch" => {
+                    if op == "leave" {
+                        seating = Some(super::audience::Event::seat(
+                            &self.id,
+                            &player.owner,
+                            &player.name,
+                            side,
+                            false,
+                        ));
+                    }
+                    self.leave(side, player, op == "switch")?;
+                }
                 "deck" => {
                     let us = self.seats.get_mut(&side).ok_or(UNAVAILABLE)?;
                     us.deck = Some(deck::clean(&p["deck"], side, Some(&self.format))?);
@@ -328,7 +347,10 @@ impl Room {
         }
         self.last_active_at = now();
         self.save(tx).await?;
-        Ok(changed(value))
+        Ok(Update {
+            seating,
+            ..changed(value)
+        })
     }
 }
 
@@ -353,11 +375,22 @@ impl SoloDeal {
     }
 
     async fn start(
+        self,
+        tx: &Transaction<'_>,
+        player: Seat,
+        level: &Value,
+        choices: &Value,
+    ) -> Result<Update> {
+        self.start_with(tx, player, level, choices, None).await
+    }
+
+    async fn start_with(
         mut self,
         tx: &Transaction<'_>,
         mut player: Seat,
         level: &Value,
         choices: &Value,
+        opening: Option<matches::heist::Opening>,
     ) -> Result<Update> {
         let (level, name) = match level.as_u64() {
             Some(0) => (0, "Apprentice"),
@@ -384,17 +417,37 @@ impl SoloDeal {
         };
         let title = self.title.unwrap_or_else(|| format!("Skirmish · {name}"));
         let seats = BTreeMap::from([(self.side, player), (self.side.other(), bot)]);
-        let game = matches::create(tx, &json!(seats), &title, &self.options).await?;
+        let game =
+            matches::create_with_opening(tx, &json!(seats), &title, &self.options, opening).await?;
         Ok(changed(game.into()))
     }
 }
 
 async fn solo(tx: &Transaction<'_>, player: Seat, p: &Value) -> Result<Update> {
-    if p.get("puzzle").is_some() && p.get("heist").is_none() {
+    if let Some(request) = p.get("heist") {
+        let opening = matches::heist::prepare(tx, &player.owner, request).await?;
+        let level = if opening.attempt.route.job == trace7_heist::Job::Hq {
+            2
+        } else {
+            1
+        };
+        let title = format!("Heist · {}", opening.attempt.route.title());
+        let deal = SoloDeal {
+            side: Side::Runner,
+            deck: json!(opening.deal.runner),
+            enemy: json!(opening.deal.corp),
+            title: Some(title),
+            options: json!({}),
+        };
+        return deal
+            .start_with(tx, player, &json!(level), p, Some(opening))
+            .await;
+    }
+    if p.get("puzzle").is_some() {
         return puzzle::open(tx, player, p).await;
     }
     let lesson = p["runId"] == "lessons";
-    if p.get("heist").is_some() || (!lesson && p.get("lesson").is_some()) {
+    if !lesson && p.get("lesson").is_some() {
         return Err("This mode is unavailable on the native server.".into());
     }
     let side = deck::select_side(p)?;

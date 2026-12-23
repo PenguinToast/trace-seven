@@ -20,20 +20,26 @@ fn sites<'a>(
         .filter(|(id, _)| !spec.remote || !run::central(id))
 }
 
-pub(crate) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Action>) {
-    let spec = terms(g, source);
-    let pick = |p: &Piece| {
-        let card = p.id.card();
-        let allowed = match spec.filter {
-            Filter::Any => true,
-            Filter::Facedown => !p.faceup,
-            Filter::Ice => card.kind == Kind::Ice,
-            Filter::AssetOrUpgrade => matches!(card.kind, Kind::Asset | Kind::Upgrade),
-            Filter::Barrier => card.kind == Kind::Ice && card.has_subtype("barrier"),
-            Filter::Root => card.kind != Kind::Ice,
-        };
-        (allowed && sites(g, spec, p).next().is_some()).then_some(Action::Select(p.uid))
+fn eligible(g: &Game, spec: &'static Install, p: &Piece) -> bool {
+    let card = p.id.card();
+    let allowed = match spec.filter {
+        Filter::Any => true,
+        Filter::Facedown => !p.faceup,
+        Filter::Ice => card.kind == Kind::Ice,
+        Filter::AssetOrUpgrade => matches!(card.kind, Kind::Asset | Kind::Upgrade),
+        Filter::Barrier => card.kind == Kind::Ice && card.has_subtype("barrier"),
+        Filter::Root => card.kind != Kind::Ice,
     };
+    allowed && sites(g, spec, p).next().is_some()
+}
+
+pub(crate) fn can_search(g: &Game, spec: &'static Install) -> bool {
+    g.corp.deck.iter().any(|p| eligible(g, spec, p))
+}
+
+pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Action>) {
+    let spec = terms(g, source);
+    let pick = |p: &Piece| eligible(g, spec, p).then_some(Action::Select(p.uid));
     match origin {
         Hand => out.extend(g.corp.hand.iter().filter_map(pick)),
         Archives => out.extend(g.corp.discard.iter().filter_map(pick)),
@@ -94,7 +100,7 @@ pub(super) fn rez(g: &mut Game, target: Uid, allowance: i16, answer: Option<bool
     let price = if id.card().kind == Kind::Ice {
         g.ice_rez_cost(p)
     } else {
-        id.card().cost
+        g.root_rez_cost(p)
     };
     if answer != Some(false)
         && id.card().kind != Kind::Agenda
@@ -148,7 +154,7 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
     match then(Installed {
         tags: g.runner.tags,
     }) {
-        Some(Benefit::WaiveRezCredits) if !p.rezzed => {
+        Some(Benefit::WaiveRezCredits) if !p.rezzed && g.rez_restriction(p.id).is_none() => {
             if g.rez_cost(target).is_some() {
                 ask(g, target, OfferRez)?;
             } else {
@@ -156,7 +162,7 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
             }
         }
         Some(Benefit::RezFree) if !p.rezzed => {
-            if p.id.card().kind == Kind::Agenda {
+            if p.id.card().kind == Kind::Agenda || g.rez_restriction(p.id).is_some() {
                 g.revealed.push(p.id);
             } else {
                 g.rez(target, 0)?

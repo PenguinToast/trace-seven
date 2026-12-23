@@ -7,7 +7,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { signatures, planHeist, nextHeist, raid, emptyCollection } from '../../heist/model.ts'
-import { heistDeal } from '../../heist/setup.ts'
+import { heistDeal, report } from '../../heist/setup.ts'
+import { probeHost } from '../../heist/rules.ts'
+import { offerTrial } from '../../heist/drafts.ts'
 import { runnerIds, mastery } from '../../heist/roster.ts'
 import { equipmentFor, poolFor, availablePresets } from '../../heist/kits.ts'
 import { contactIds } from '../../heist/contacts.ts'
@@ -25,11 +27,20 @@ function status(h, opponent, key, kits, index) {
   if (kit.loot.length) kit.lead = kit.loot.at(-1)
   const state = {...h, ...kit, ...opponent, security: 1 + attempt % 4,
     response: attempt % 3 === 0 ? 2 : undefined, payload: attempt % 5 === 0 ? 'sell' : undefined}
+  const deal = heistDeal(state, key)
+  const offered = offerTrial(state, key)
+  // report returns only changed fields. Compare the merged result.
+  const scouted = job === 'hq' ? null : {
+    ...(state.response && {response: state.response}), ...report(state, key, ['hq', 'rd']),
+  }
+  const forecast = {
+    probe: probeHost(state) ?? null, trial: raid(offered)?.trial ?? null, scouted,
+  }
   kits.push(kit)
   return {
     opponent, profile: profile(key, opponent.division),
     placement: corpDeal({...h, ...opponent}, createHash('sha256').update(key).digest()),
-    deal: heistDeal(state, key),
+    deal, forecast,
     pool: poolFor(state), equipment: equipmentFor(state),
     route: {attempt, sites, first, job, stage}, district: district(h), choices: routeChoices(h),
     next: nextChoices(h), localLift: localLift(h), shift: gridShift(h) ?? null, control: control(h),

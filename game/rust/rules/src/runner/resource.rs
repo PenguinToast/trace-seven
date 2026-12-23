@@ -18,6 +18,7 @@ pub struct Pending {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Question {
+    Forfeit,
     Sabotage { amount: usize, picked: Vec<Uid> },
     Offer(Response),
     Recover { top: bool },
@@ -103,6 +104,7 @@ pub fn resolve_effect(g: &mut Game, uid: Uid, e: Response) -> Result<()> {
             Ok(())
         }
         RemoveTags(n) => g.remove_tags_by(Runner, n),
+        Forfeit => ask(g, uid, Question::Forfeit),
         Sabotage(n) => sabotage(g, uid, n),
         DrawSabotage { .. } => ask(g, uid, Question::Offer(e)),
         PowerSabotage(_) if g.piece(uid).is_some_and(|p| p.power > 0) => {
@@ -208,6 +210,7 @@ pub(super) fn options(g: &Game, p: &Pending, out: &mut Vec<Action>) {
             }
         }
         Offer(_) => out.extend([Choice::Accept, Choice::Decline].map(push)),
+        Forfeit => out.extend(g.runner.scored.iter().map(card)),
         Recover { top } => {
             out.extend(
                 g.runner
@@ -259,6 +262,9 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
     finish(g)?;
     use Question::*;
     match (p.question, choice) {
+        (Forfeit, Choice::Card(target)) if g.score_owner(target) == Some(Runner) => {
+            g.forfeit(target)
+        }
         (Sabotage { amount, mut picked }, choice) => {
             if let Choice::Card(target) = choice {
                 picked.push(target);

@@ -333,7 +333,41 @@ pub(crate) const fn license<const COUNT: u8>() -> Definition {
     }
 }
 
+pub(crate) const fn ares<const BASE: usize>() -> Definition {
+    Definition {
+        scoring: Some(&Scoring {
+            overadvance: Some(1),
+            ..Scoring::DEFAULT
+        }),
+        triggers: const {
+            &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    let count = g.context().advancement.saturating_sub(BASE) as u16;
+                    g.queue(&[Effect::Corp(CorpEffect::TrashRig {
+                        count,
+                        publicity: 1,
+                    })])
+                })
+            })]
+        },
+        ..Definition::EMPTY
+    }
+}
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "unorthodox_predictions",
+        &Definition {
+            order_rule: Some(&Rule::BreakRestriction(&[
+                Class::Sentry,
+                Class::CodeGate,
+                Class::Barrier,
+            ])),
+            triggers: &[on(Event::Scored, order(Orders::BlockBreaks))],
+            ..Definition::EMPTY
+        },
+    ),
+    ("project_ares", &ares::<4>()),
     (
         "remote_enforcement",
         &Definition {
@@ -343,6 +377,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 purpose: false,
                 prompt: "Install ice",
                 decline: Some("Skip search"),
+                empty_hint: Some("No eligible ice"),
                 after: Some(|_| Some(Benefit::WaiveRezCredits)),
                 ..Install::DEFAULT
             })),

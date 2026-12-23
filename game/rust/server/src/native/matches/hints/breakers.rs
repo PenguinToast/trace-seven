@@ -23,6 +23,47 @@ fn counter(kind: &str, n: u8) -> Value {
 }
 
 impl Seat<'_> {
+    fn stealth_boost(&mut self, slot: &str, breaker: Breaker, amount: i16) {
+        if rows(&self.view["actions"])
+            .iter()
+            .any(|a| a["card"] == slot && a["dynamic"] == "pump")
+        {
+            return;
+        }
+        let mut terms = json!({"cost":{"key":"{n} stealth credit","args":{"n":1}}});
+        let mut reason = None;
+        if amount < 0 {
+            terms["effect"] =
+                json!({"key":"This ice gets −{0} strength this encounter","args":{"0":-amount}});
+            terms["cue"] = "weaken".into();
+            if self.phase != "encounter-ice" {
+                reason = Some(msg("Only while encountering ice."));
+            } else if let Some((_, ice)) = self.encountered_ice().and_then(printed)
+                && breaker
+                    .class
+                    .subtype()
+                    .is_some_and(|ty| !ice.card().has_subtype(ty))
+            {
+                reason = Some(msg("Wrong ice subtype."));
+            }
+        } else {
+            terms["effect"] = json!({"key":"+{0} strength","args":{"0":amount}});
+            if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
+                terms["detail"] = msg("expires immediately");
+            }
+        }
+        let reason = reason.unwrap_or_else(|| {
+            if let Some(p) = self.game.rig.iter().find(|p| self.game.handle(p) == slot)
+                && funding::stealth(self.game, p.uid) == 0
+            {
+                msg("Requires a stealth credit.")
+            } else {
+                msg("Requires priority in a paid ability window.")
+            }
+        });
+        self.add(slot, "pump", terms, reason);
+    }
+
     pub(super) fn ice_ability(&mut self, ice: &Value) {
         if ice["rezzed"] == true
             && let Some((slot, print)) = printed(ice)
@@ -231,6 +272,12 @@ impl Seat<'_> {
             terms["cost"] = cost;
         }
         let hint = self.add(slot, "break", terms, reason);
+        if let Interface::Program(_) = ability
+            && let Some(mode) = printed(piece).and_then(|(_, id)| definition(id)?.break_mode)
+        {
+            hint["abilityMode"] = mode.id.into();
+            hint["abilityOrder"] = mode.order.into();
+        }
         if let Some(ice) = encounter {
             hint["encounterBreak"] = ice.into();
         }
@@ -261,6 +308,17 @@ impl Seat<'_> {
             self.break_offer(slot, piece, Interface::Program(b));
         }
         if boost == 0 {
+            if let Some(change) = definition(print).and_then(|d| {
+                d.modifiers.iter().find_map(|m| {
+                    if let Modifier::StealthPump(n) = *m {
+                        Some(n)
+                    } else {
+                        None
+                    }
+                })
+            }) {
+                self.stealth_boost(slot, b, change);
+            }
             return;
         }
         let menu = rows(&self.view["actions"]);

@@ -171,6 +171,12 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
         _ => return Err("Unknown replay perspective".into()),
     };
     let mut out = json!({"actions":[],"log":captions(views, full)?});
+    // The Corp annotation of a raid contains only public progress. Use
+    // the Runner's learned reports exclusively for authorized full views.
+    let raid = if full { runner } else { corp };
+    if let Some(heist) = raid.get("heist") {
+        out["heist"] = heist.clone();
+    }
     for key in [
         "turn",
         "active",
@@ -258,6 +264,22 @@ pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_heist_history_preserves_progress_but_never_adds_runner_reports() {
+        let mut seats = recording();
+        seats[0]["heist"] = json!({"job":"lab","progress":1,"scouted":["rd"],"intel":[]});
+        seats[1]["heist"] = seats[0]["heist"].clone();
+        seats[1]["heist"]["scouts"] = json!({"rd":"palisade"});
+        seats[1]["heist"]["ice"] = "barrier".into();
+        seats[1]["heist"]["intel"] = json!(["palisade"]);
+        for (index, perspective) in [(0, "corp"), (0, "public"), (1, "runner"), (1, "omni")] {
+            assert_eq!(
+                project(&seats, perspective).unwrap()["heist"],
+                seats[index]["heist"]
+            );
+        }
+    }
 
     fn recording() -> [Value; 2] {
         let corp = json!({

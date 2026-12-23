@@ -26,6 +26,7 @@ pub trait Facts {
     fn stolen(&self) -> bool;
     fn tagged(&self) -> bool;
     fn host_rezzed(&self) -> bool;
+    fn host_protects_attacked(&self) -> bool;
     fn has_hosted(&self) -> bool;
     fn runner_has_drawn(&self) -> bool;
     fn grip_size(&self) -> usize;
@@ -35,6 +36,7 @@ pub trait Facts {
     fn corp_credits(&self) -> i16;
     fn advancement(&self) -> i16;
     fn used(&self) -> bool;
+    fn resolved_subroutine(&self) -> bool;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

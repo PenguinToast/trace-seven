@@ -140,9 +140,14 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 out.extend(site.root.iter().map(|p| Action::Select(p.uid)));
             }
         }
-        TopOfDeck | ReturnTop | TrashForNet(_) => {
+        TopOfDeck | ReturnTop | TrashFromHq => {
             out.extend(g.corp.hand.iter().map(|p| Action::Select(p.uid)));
-            if matches!(effect, TrashForNet(_)) {
+            if matches!(effect, TrashFromHq)
+                && matches!(
+                    g.piece(source).and_then(|p| definition(p.id)?.order_rule),
+                    Some(trace7_cards::orders::Rule::TrashFromHq { optional: true, .. })
+                )
+            {
                 out.push(Action::Answer(false));
             }
         }
@@ -381,15 +386,16 @@ pub(crate) fn apply(
             g.corp.deck.insert(0, p);
             Ok(())
         }
-        (TrashForNet(n), Some(Select(uid))) => {
-            g.trash(uid)?;
-            // Trashing from HQ puts the card facedown into Archives.
-            g.corp
-                .discard
-                .last_mut()
-                .ok_or("Missing discarded card")?
-                .faceup = false;
-            g.damage_from(source, n.into(), trace7_cards::behavior::Damage::Net)
+        (TrashFromHq, Some(Select(uid))) => {
+            let Some(trace7_cards::orders::Rule::TrashFromHq { effects, .. }) = g
+                .piece(source)
+                .and_then(|p| definition(p.id))
+                .and_then(|d| d.order_rule)
+            else {
+                return Err("Missing HQ trash instruction");
+            };
+            g.trash_installed(Some(Corp), uid)?;
+            g.effects(Corp, source, effects)
         }
         (AdvanceRoot, Some(Select(uid))) => {
             g.piece_mut(uid)

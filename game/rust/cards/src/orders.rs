@@ -15,6 +15,12 @@ pub enum Placement {
 
 #[derive(Debug)]
 pub enum Rule {
+    BreakRestriction(&'static [crate::Class]),
+    TrashFromHq {
+        optional: bool,
+        prompt: &'static str,
+        effects: &'static [Effect],
+    },
     AdvanceLocal {
         cost: i16,
         counters: fn(bool) -> i16,
@@ -96,6 +102,7 @@ pub struct Install {
     pub purpose: bool,
     pub quote: bool,
     pub decline: Option<&'static str>,
+    pub empty_hint: Option<&'static str>,
     pub hint: Option<fn(Installed) -> Option<&'static str>>,
     pub after: Option<fn(Installed) -> Option<Benefit>>,
     pub after_rez: Option<fn(trace7_catalog::PrintId) -> &'static [Effect]>,
@@ -115,6 +122,7 @@ impl Install {
         quote: false,
         decline: None,
         hint: None,
+        empty_hint: None,
         after: None,
         after_rez: None,
     };
@@ -241,6 +249,12 @@ pub enum Orders {
     InstallFrom(Origin),
     ReturnResource,
     Move,
+    ChooseUpgrade,
+    MoveUpgrade,
+    ChooseCentral,
+    BlockBreaks,
+    RevealAgenda(Origin),
+    PlaceRevealed,
     AdvanceLocal,
     Predict(i16),
     Reveal(i16),
@@ -312,6 +326,8 @@ pub enum Search {
     Reveal,
     Any,
     Unrestricted,
+    /// Move up to this many unrevealed copies to HQ before shuffling R&D.
+    UpTo(u8),
     Many {
         count: u8,
         optional: bool,
@@ -330,7 +346,10 @@ impl Search {
     pub fn optional(self, pool_version: u8) -> bool {
         matches!(
             self,
-            Self::Agenda | Self::OptionalArchives | Self::Many { optional: true, .. }
+            Self::Agenda
+                | Self::OptionalArchives
+                | Self::UpTo(_)
+                | Self::Many { optional: true, .. }
         ) || (self == Self::Any && pool_version < 5)
     }
 }

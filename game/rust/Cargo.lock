@@ -2021,6 +2021,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "trace7-catalog",
+ "trace7-heist",
 ]
 
 [[package]]
@@ -2124,6 +2125,7 @@ dependencies = [
  "trace7-chance",
  "trace7-entropy",
  "trace7-formats",
+ "trace7-heist",
  "trace7-rules",
 ]
 
@@ -2155,6 +2157,7 @@ dependencies = [
  "trace7-catalog",
  "trace7-chance",
  "trace7-entropy",
+ "trace7-heist",
 ]
 
 [[package]]

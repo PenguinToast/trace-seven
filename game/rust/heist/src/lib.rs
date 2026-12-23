@@ -1,5 +1,7 @@
 //! Heist's public map and raid progression. A map is determined before the
 //! private Corp draw. Revealing a route must never expose the match seed.
+mod attempt;
+pub use attempt::{Attempt, Dossier, Payload, Response};
 mod deal;
 pub mod loadout;
 pub mod opponent;

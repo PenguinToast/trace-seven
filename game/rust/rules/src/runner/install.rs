@@ -220,7 +220,7 @@ fn eligible_with(g: &Game, p: &Piece, extra: i16) -> bool {
     matches!(
         p.id.card().kind,
         Kind::Program | Kind::Hardware | Kind::Resource
-    ) && definition(p.id).is_some()
+    ) && definition(p.id).is_some_and(|d| g.unmet_requirement(d).is_none())
         && memory_cost(g, p) <= max_with_install(g, p)
         && fundable(g, p, &[], None, extra)
         && (!hosted(p) || g.ice_hosts().next().is_some())
@@ -489,7 +489,7 @@ fn place(g: &mut Game, mut incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
     incoming.installed = g.serial;
     incoming.faceup = true;
     if let Some(balance) = crate::bonus::printed(&incoming).recurring {
-        incoming.credits = balance.amount;
+        incoming.credits = crate::bonus::refill(&g.servers, &incoming, balance.amount);
     }
     let first_program = incoming.id.card().kind == Kind::Program
         && g.runner_state.installed_program != Some(g.serial);
@@ -499,8 +499,10 @@ fn place(g: &mut Game, mut incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
         Kind::Resource => g.runner_state.installed_resource = Some(g.serial),
         _ => {}
     }
+    let kind = incoming.id.card().kind;
     g.rig.push(incoming);
     super::reactions::installed(g, uid, first_program)?;
+    crate::heist::systems::runner_install(g, kind)?;
     super::finish(g)
 }
 

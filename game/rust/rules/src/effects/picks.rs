@@ -3,11 +3,30 @@
 use super::*;
 
 impl Game {
+    pub(crate) fn free_rez_targets(&self) -> impl Iterator<Item = Uid> + '_ {
+        self.servers
+            .iter()
+            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .filter(|p| {
+                !p.rezzed
+                    && !p.faceup
+                    && p.id.card().kind != crate::Kind::Agenda
+                    && self.rez_restriction(p.id).is_none()
+            })
+            .map(|p| p.uid)
+    }
+
     pub(super) fn free_ice_targets(&self) -> impl Iterator<Item = Uid> + '_ {
         self.servers
             .iter()
             .flat_map(|s| &s.ice)
-            .filter(|p| !p.rezzed && !p.faceup && !self.selected.contains(&p.uid))
+            .filter(|p| {
+                !p.rezzed
+                    && !p.faceup
+                    && !self.selected.contains(&p.uid)
+                    && self.ice_rez_available(self.selected.len())
+                    && self.rez_restriction(p.id).is_none()
+            })
             .map(|p| p.uid)
     }
 
@@ -21,7 +40,14 @@ impl Game {
             Effect::ToGrip(rule) => grip::remaining(self, rule),
             Effect::SelectRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;
-                Some(self.free_ice_targets().take(left).count())
+                let available = self
+                    .run
+                    .as_ref()
+                    .and_then(|r| r.ice_rezzes_left)
+                    .map_or(left, |n| {
+                        left.min(usize::from(n).saturating_sub(self.selected.len()))
+                    });
+                Some(self.free_ice_targets().take(available).count())
             }
             Effect::Corp(effect) => {
                 corp_extra::group_limit(self, effect)?.checked_sub(self.selected.len())
@@ -89,7 +115,7 @@ impl Game {
         for seat in [self.active.other(), self.active] {
             for &id in chosen.iter().rev() {
                 if seat == Runner {
-                    runner::ice_rezzed(self, first == Some(id))?;
+                    runner::ice_rezzed(self, id, first == Some(id))?;
                 } else if self.piece(id).is_some_and(|p| p.rezzed) {
                     self.rez_triggers(id)?;
                 }

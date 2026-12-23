@@ -27,7 +27,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
             let label = Message::from_text(text, Some(id));
             json!({"label": label.text, "labelMessage": label.fields, "granted": true})
         }
-        RowLabel::Printed(index) => {
+        RowLabel::Printed(index) | RowLabel::Copied(index) => {
             let label = card(id)
                 .text
                 .lines()
@@ -37,6 +37,9 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
             json!({"label":label,"labelMessage":{"key":label}})
         }
     };
+    if matches!(row.label, RowLabel::Copied(_)) {
+        result["granted"] = true.into();
+    }
     use Subroutine::*;
     use trace7_cards::ice::{AfterDamage, InstallFrom, Penalty, Risk};
     result["subEffect"] = match sub {
@@ -51,9 +54,12 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         MandatoryPayment(n) => json!({"end":"conditional","creditLoss":n}),
         CorpPayToContinue(_) => json!({"end":"conditional"}),
         PayOrTrash(_) => json!({"credit":true,"trash":true}),
+        CoreOrEnd(trace7_cards::ice::CoreOffer::Suffer) => {
+            json!({"damage":1,"core":true,"end":"unless"})
+        }
         CoreOrEnd(_) => json!({"damage":1,"end":"conditional"}),
         RunnerGain(n) => json!({"safeToFire":true,"runnerGain":n}),
-        GrantOtherIce | GrantNextIce => return result,
+        GrantOtherIce | GrantNextIce | CopyNextRows => return result,
         OnFire(risk) | Dynamic(risk, _) => match risk {
             Risk::None => return result,
             Risk::Credits => json!({"credit":true}),
@@ -86,6 +92,14 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
                     }) =>
                     {
                         risk["returnToGrip"] = true.into();
+                    }
+                    Effect::Corp(CorpEffect::SelectCards(trace7_cards::Selection::TrashFromHq)) => {
+                        if let Some(trace7_cards::orders::Rule::TrashFromHq { effects, .. }) =
+                            definition(id).and_then(|d| d.order_rule)
+                            && effects.contains(&Effect::Corp(CorpEffect::EndRun))
+                        {
+                            risk["end"] = "conditional".into();
+                        }
                     }
                     Effect::Corp(CorpEffect::EndRun) => risk["end"] = end.into(),
                     Effect::Damage(kind, n) => {
@@ -131,7 +145,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
             let mut risk = json!({"trash":true});
             use trace7_cards::ice::TrashChoice;
             match rule.alternative {
-                TrashChoice::PayOrEnd => risk["end"] = "unless".into(),
+                TrashChoice::PayOrEnd { .. } => risk["end"] = "unless".into(),
                 TrashChoice::SelectOrEnd | TrashChoice::EndOrTrash | TrashChoice::ThenEnd => {
                     risk["end"] = "run".into()
                 }
@@ -168,12 +182,15 @@ pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
             continue;
         }
         let used = match limit.usage {
+            Usage::System => crate::heist::systems::spent(g, p.id),
+            Usage::Companion => g.runner_state.companion == Some(g.serial),
             Usage::Source => p.used == Some(g.serial),
             Usage::Tag => g.received_tag,
             Usage::CoreDamage => g.runner_state.first_core == Some(g.serial),
             Usage::Purge => g.purged,
             Usage::StealOrTrash => g.stolen_this_turn || g.trashed_corp_this_turn,
             Usage::SuccessfulRun => !g.successful.is_empty(),
+            Usage::SuccessfulCentral => g.successful.iter().any(|s| crate::run::central(s)),
             Usage::RunStarted => !g.ran.is_empty(),
             Usage::DoubleOperation => g.played_double == Some(g.serial),
             Usage::Run(server) => g.ran.iter().any(|s| s == server),
@@ -340,6 +357,7 @@ impl Board<'_> {
                     Printed => printed(p.id),
                     Card(id) => printed(id),
                     Server(key, site) => nested(key, server(site)),
+                    Finale(label) => msg("Finale").join(" · ", msg(label)),
                     Run => msg("This run"),
                     Encounter => msg("This encounter"),
                 };
@@ -391,7 +409,7 @@ impl Board<'_> {
         let p = g.player(owner);
         let mut out = json!({
             "deck":p.deck.len(),"other":[],"credits":p.credits,"clicks":p.clicks,
-            "goal":g.goal,"points":p.points,"handSize":if owner==Side::Runner {
+            "goal":g.goal_for(owner),"points":p.points,"handSize":if owner==Side::Runner {
                 i64::from(runner::grip_limit(g))
             } else {
                 limit(g,owner) as i64

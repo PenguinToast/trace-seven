@@ -147,6 +147,7 @@ fn add_power(g: &mut Game, uid: Uid) -> Result<()> {
 /// conditional on the *final* access quota, even if R&D has fewer cards.
 pub fn rd_access(g: &mut Game) -> Result<()> {
     g.queue.push(Task::RunnerAfter(After::CountAccess));
+    notify(g, Event::RdAccessCount)?;
     notify(g, Event::RdBreach)
 }
 
@@ -169,6 +170,18 @@ pub fn programs(g: &Game) -> impl Iterator<Item = &Piece> {
 
 pub(crate) fn heap_programs(g: &Game) -> impl Iterator<Item = &Piece> {
     g.runner.discard.iter().filter(|p| eligible_program(g, p))
+}
+
+fn matching_copies(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
+    let print = g.piece(source).map(|p| p.id);
+    g.runner.discard.iter().filter(move |p| Some(p.id) == print)
+}
+
+pub(super) fn shuffle_copy(g: &mut Game, source: Uid) -> Result<()> {
+    if matching_copies(g, source).next().is_none() {
+        return Ok(());
+    }
+    interrupt(g, Pending::ShuffleCopy { source })
 }
 
 pub(super) fn install_from_heap(g: &mut Game, source: Uid) -> Result<()> {
@@ -200,6 +213,10 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 .filter(|p| p.faceup && p.id.card().kind == Kind::Program)
                 .map(pick),
         ),
+        Pending::ShuffleCopy { source } => {
+            out.extend(matching_copies(g, *source).map(pick));
+            out.push(Action::Runner(Choice::Pass));
+        }
         Pending::HeapProgram { .. } => out.extend(heap_programs(g).map(pick)),
         Pending::ProgramSearch { .. } => {
             let mut eligible = programs(g).collect::<Vec<_>>();
@@ -240,6 +257,17 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             g.queue.push(Task::PayTrade { source, index });
             g.trash_by(Runner, *uid)
         }
+        (Pending::ShuffleCopy { source }, Choice::Pick(uid)) => {
+            if !matching_copies(g, source).any(|p| p.uid == *uid) {
+                return Err(INVALID);
+            }
+            let mut piece = g.take(*uid)?;
+            piece.faceup = false;
+            g.runner.deck.push(piece);
+            g.shuffle(Runner);
+            finish(g)
+        }
+        (Pending::ShuffleCopy { .. }, Choice::Pass) => finish(g),
         (Pending::HeapProgram { .. }, Choice::Pick(uid)) => {
             if !heap_programs(g).any(|p| p.uid == *uid) {
                 return Err(INVALID);

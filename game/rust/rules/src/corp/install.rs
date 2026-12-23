@@ -24,6 +24,8 @@ fn exclusive(kind: Kind) -> bool {
 pub(crate) fn fits(p: &Piece, site: &str) -> bool {
     let kind = p.id.card().kind;
     matches!(kind, Kind::Asset | Kind::Agenda | Kind::Ice | Kind::Upgrade)
+        && (site == "hq"
+            || !definition(p.id).is_some_and(|d| d.modifiers.contains(&cards::Modifier::HqOnly)))
         && (!run::central(site)
             || !(exclusive(kind)
                 || definition(p.id)

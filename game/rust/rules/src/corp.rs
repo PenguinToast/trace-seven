@@ -7,6 +7,7 @@ pub(crate) mod history;
 pub(crate) mod install;
 mod rez;
 mod scoring;
+mod upgrades;
 pub use install::Replacement;
 
 impl Game {
@@ -19,7 +20,9 @@ impl Game {
                 Cost::ClickAgenda(n) => self.corp.clicks > 0 && p.agenda >= i16::from(n),
                 Cost::ClickRemoveTag => self.corp.clicks > 0 && self.runner.tags > 0,
                 Cost::ClickPower(n) => self.corp.clicks > 0 && p.power >= i16::from(n),
-                Cost::ClickThenPay(n) => self.corp.clicks > 0 && self.corp.credits >= n,
+                Cost::ClickThenPay(n) | Cost::ClickAndPay(n) => {
+                    self.corp.clicks > 0 && self.corp.credits >= n
+                }
                 _ => false,
             };
             if allowed && self.meets_requirements(p, ability) {
@@ -96,6 +99,14 @@ impl Game {
             return base;
         };
         let mut adjustment = rule.requirement.map_or(0, |f| f(self.stats()));
+        if self.heist.is_some() {
+            adjustment += crate::heist::systems::advancement(self, p.uid);
+        }
+        for m in self.local_modifiers(p, false) {
+            if let cards::Modifier::AdvancementHere(n) = m {
+                adjustment += n;
+            }
+        }
         for program in self.rig.iter().filter(|card| card.faceup) {
             if let Some(text) = definition(program.id) {
                 for modifier in text.modifiers {
@@ -159,12 +170,27 @@ impl Game {
             })
             .sum()
     }
+    pub(crate) fn ice_rez_available(&self, reserved: usize) -> bool {
+        self.run
+            .as_ref()
+            .and_then(|r| r.ice_rezzes_left)
+            .is_none_or(|left| usize::from(left) > reserved)
+    }
+
     pub fn ice_rez_cost(&self, card: &Piece) -> Option<i16> {
         let adjustment = definition(card.id)?
             .ice?
             .rez_adjustment
             .map_or(0, |cost| cost(&run::IceContext { game: self, card }));
-        let price = card.id.card().cost? + self.ice_rez_tax(card) + adjustment;
+        let mut price = card.id.card().cost? + self.ice_rez_tax(card) + adjustment;
+        if self.heist.is_some() {
+            price -= crate::heist::systems::ice_discount(self);
+        }
+        for m in self.local_modifiers(card, true) {
+            if let cards::Modifier::IceRezDiscountHere(n) = m {
+                price -= n;
+            }
+        }
         Some((price - self.ice_discount_from_agendas()).max(0))
     }
     pub(crate) fn rez_options(&self, out: &mut Vec<Action>, approached: Option<Uid>) {
@@ -183,7 +209,7 @@ impl Game {
             let cost = if c.kind == Kind::Ice {
                 self.ice_rez_cost(p)
             } else {
-                c.cost
+                self.root_rez_cost(p)
             };
             if let Some(cost) = cost
                 && self
@@ -194,16 +220,37 @@ impl Game {
             }
         }
     }
+    pub(crate) fn derez(&mut self, uid: Uid) -> Result<()> {
+        let p = self
+            .piece_mut(uid)
+            .filter(|p| p.rezzed)
+            .ok_or("Missing derez target")?;
+        p.rezzed = false;
+        p.faceup = false;
+        p.runner_seen = true;
+        runner::notify_host(self, Event::HostDerezzed, uid)
+    }
+
     pub fn rez(&mut self, uid: Uid, cost: i16) -> Result<()> {
+        if !self.ice_rez_available(0)
+            && self
+                .piece(uid)
+                .is_some_and(|p| p.id.card().kind == Kind::Ice)
+        {
+            return Err("Cannot rez");
+        }
         self.pay(Corp, cost)?;
         let first = !self.runner_state.ice_rezzed;
         let ice = self.activate(uid)? == Kind::Ice;
+        if ice {
+            crate::heist::systems::ice_rezzed(self)?;
+        }
         if ice && self.active == Corp {
-            runner::ice_rezzed(self, first)?;
+            runner::ice_rezzed(self, uid, first)?;
         }
         self.rez_triggers(uid)?;
         if ice && self.active == Runner {
-            runner::ice_rezzed(self, first)?;
+            runner::ice_rezzed(self, uid, first)?;
         }
         Ok(())
     }
@@ -218,6 +265,9 @@ impl Game {
         let print = p.id;
         if print.card().kind == Kind::Ice {
             self.runner_state.ice_rezzed = true;
+            if let Some(remaining) = self.run.as_mut().and_then(|r| r.ice_rezzes_left.as_mut()) {
+                *remaining = remaining.checked_sub(1).ok_or("Cannot rez")?;
+            }
         }
         if print.card().unique {
             let older: Vec<_> = self
@@ -255,8 +305,12 @@ impl Game {
         if !self.stolen_this_turn && !self.trashed_corp_this_turn {
             self.trigger(self.corp.identity.uid, Event::FirstInterference)?;
         }
-        self.stolen_this_turn = true;
-        self.award(uid, Runner)
+        let first = !std::mem::replace(&mut self.stolen_this_turn, true);
+        self.award(uid, Runner)?;
+        if self.winner.is_none() {
+            crate::heist::systems::collected(self, first)?;
+        }
+        Ok(())
     }
     pub fn score_restriction(&self, p: &Piece) -> Option<&'static str> {
         let message = definition(p.id)?.scoring?.cost_restriction?;
@@ -292,11 +346,14 @@ impl Game {
         agenda.faceup = true;
         agenda.clear_advancement();
         self.enter_score_area(agenda, seat, from_archives)?;
+        if let Some(raid) = &mut self.heist {
+            raid.agenda(uid, seat);
+        }
         if solved {
             self.win(seat, "puzzleSolved");
             return Ok(());
         }
-        if self.player(seat).points >= self.goal {
+        if self.player(seat).points >= self.goal_for(seat) {
             self.win(seat, "points");
             return Ok(());
         }
@@ -403,6 +460,10 @@ impl Game {
                             .spend_power(n)?;
                     }
                     Cost::ClickThenPay(_) => self.spend(Corp, 1)?,
+                    Cost::ClickAndPay(n) => {
+                        self.spend(Corp, 1)?;
+                        self.pay(Corp, n)?;
+                    }
                     Cost::Click(count) => {
                         self.spend(Corp, count)?;
                         self.piece_mut(uid).ok_or("Missing source")?.used = Some(self.serial);

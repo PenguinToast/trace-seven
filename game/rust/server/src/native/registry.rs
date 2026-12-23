@@ -1,7 +1,7 @@
 //! Recipient directory. Keep each critical section synchronous and bounded.
 //! Notifications carry an intended owner or a refresh hint. No client
 //! command can select a destination for board or account data.
-use super::{Identity, State, Update, cluster::Change, pointers::Grant};
+use super::{Identity, State, Update, audience, cluster::Change, pointers::Grant};
 use bytes::Bytes;
 use serde_json::{Value, json};
 use std::{
@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 
 pub(super) enum Event {
     Lobby,
+    Audience(Arc<audience::Event>),
     Chat,
     Observe,
     Seat(Arc<str>),
@@ -104,6 +105,13 @@ pub(super) fn refresh(state: &State) {
     notify(state, |_, p| p.member.then_some(Event::Lobby));
 }
 
+pub(super) fn audience(state: &State, event: audience::Event) {
+    let message = Arc::new(event);
+    notify(state, |_, p| {
+        p.member.then(|| Event::Audience(message.clone()))
+    });
+}
+
 pub(super) fn account(state: &State, owner: &str, profile: bool) {
     notify(state, |_, p| {
         (p.owner == owner).then(|| {
@@ -141,11 +149,17 @@ pub(super) fn remote(state: &State, change: Change) {
 }
 
 pub(super) fn deliver(state: &State, update: Update, owner: &str, sender: u32, op: &str) -> Value {
+    let refresh_lobby = update.refresh_lobby && update.seating.is_none();
+    if state.cluster.is_none()
+        && let Some(event) = update.seating
+    {
+        audience::apply(state, 0, event);
+    }
     // Only a change to the displayed activity minute may trail the board.
     // Finishes, reopens and viewing changes update the directory first,
     // in each recipient's FIFO. Solo results affect only their own tabs.
     let mut activity = false;
-    if update.refresh_lobby {
+    if refresh_lobby {
         let brief = update
             .notifications
             .first()

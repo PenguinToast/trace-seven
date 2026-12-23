@@ -1,7 +1,7 @@
 //! Profiles can be rendered on other devices. Validate only client-owned
 //! fields, keeping server-owned rewards and prior tombstones authoritative.
 mod decks;
-mod heist;
+pub(super) mod heist;
 pub(in crate::native) use heist::heist_progress;
 
 use super::*;
@@ -15,7 +15,7 @@ const TOO_BIG: Failure = Failure(413, "Save is too large (maximum 1 MB).");
 const ART: Failure = Failure(400, "Unknown profile artwork.");
 const DECKS: Failure = Failure(400, "Invalid deck library.");
 const STYLES: Failure = Failure(400, "Invalid card styles.");
-const MAX_INT: u64 = 9_007_199_254_740_991;
+pub(super) const MAX_INT: u64 = 9_007_199_254_740_991;
 
 fn only(value: &Value, keys: &[&str]) -> bool {
     value

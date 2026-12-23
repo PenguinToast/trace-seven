@@ -900,3 +900,320 @@ fn program_recurring_balances_respect_server_and_payment_target() {
     g.run.as_mut().unwrap().server = "remote1".into();
     assert_eq!(pay::trash(&g), 12);
 }
+
+#[test]
+fn returning_a_breaker_requires_every_row_from_that_copy_and_a_separate_payment() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let uid = install(&mut g, "saker");
+    let other = install(&mut g, "saker");
+    let derez = Action::Ability { uid, index: 0 };
+    encounter(&mut g, "hq");
+    assert!(!g.actions().contains(&derez));
+    g.apply(full(&g, uid).unwrap()).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.actions().contains(&Action::Ability {
+        uid: other,
+        index: 0
+    }));
+    g.runner.credits = 1;
+    assert!(!g.actions().contains(&derez));
+    g.runner.credits = 2;
+    g.apply(derez).unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert!(!g.piece(ice).unwrap().rezzed);
+    assert!(g.runner.hand.iter().any(|p| p.uid == uid));
+}
+
+#[test]
+fn strength_limited_interface_must_pay_to_weaken_before_it_can_break() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let uid = install(&mut g, "wyrm");
+    encounter(&mut g, "hq");
+    assert!(full(&g, uid).is_none());
+    let weaken = Action::Ability { uid, index: 0 };
+    assert_eq!(action(&g, &weaken)["creditCost"], 1);
+    g.apply(weaken).unwrap();
+    assert_eq!(strength(&g, ice), Some(0));
+    let mut g = restore(&g);
+    g.apply(full(&g, uid).unwrap()).unwrap();
+    assert_eq!(g.runner.credits, 8);
+}
+
+#[test]
+fn bypass_selects_a_physical_hidden_copy_and_pays_per_encountered_row() {
+    let mut g = table();
+    install(&mut g, "hadrians_wall");
+    let ice = install(&mut g, "hadrians_wall");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let source = install(&mut g, "femme_fatale");
+    g.trigger(source, Event::Installed).unwrap();
+    g.settle().unwrap();
+    let pick = Action::Runner(runner::Choice::Pick(ice));
+    let row = action(&g, &pick);
+    assert_eq!(row["pickPurpose"], "markIce");
+    assert!(row["id"].is_null());
+    let mut g = restore(&g);
+    g.apply(pick).unwrap();
+    for seat in [Corp, Runner] {
+        let v = crate::view::view(&g, seat, &g.actions());
+        assert_eq!(v["choices"][0]["card"], g.uid(ice));
+        assert_eq!(v["choices"][0]["source"], g.uid(source));
+    }
+    let mut reset = g.clone();
+    reset.return_to_hand(ice).unwrap();
+    assert!(crate::view::view(&reset, Runner, &[])["choices"].is_null());
+    g.piece_mut(ice).unwrap().rezzed = true;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Bypass);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.runner.credits, 10);
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    pass(&mut g, Window::EncounterIce);
+    assert_ne!(active(&g).unwrap().ice, Some(ice));
+}
+
+#[test]
+fn full_break_supplies_the_last_counter_for_a_later_barrier_bypass() {
+    let mut g = table();
+    install(&mut g, "ice_wall");
+    install(&mut g, "ice_wall");
+    let uid = install(&mut g, "curupira");
+    g.piece_mut(uid).unwrap().power = 2;
+    encounter(&mut g, "hq");
+    g.apply(full(&g, uid).unwrap()).unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 3);
+    pass(&mut g, Window::Movement);
+    pass(&mut g, Window::Bypass);
+    let mut g = restore(&g);
+    let before = g.runner.credits;
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 0);
+    assert_eq!(g.runner.credits, before);
+    assert_eq!(passed_count(&g), 2);
+}
+
+#[test]
+fn a_counter_and_a_trash_mode_cannot_share_a_multi_activation_payment() {
+    let mut g = table();
+    let ice = install(&mut g, "tithe");
+    let uid = install(&mut g, "revolver");
+    g.trigger(uid, Event::Installed).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 6);
+    encounter(&mut g, "hq");
+    let power = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Break { uid: source, .. }) if *source == uid))
+        .unwrap();
+    let trash = Action::Ability { uid, index: 0 };
+    assert!(g.actions().contains(&trash));
+    assert_eq!(action(&g, &power)["abilityMode"], "power");
+    assert_eq!(action(&g, &trash)["abilityMode"], "trash");
+    assert_eq!(action(&g, &trash)["breakQuote"]["max"], 1);
+    assert!(
+        g.apply_break(trash.clone(), &g.uid(ice), vec![0, 1])
+            .is_err()
+    );
+    g.apply_break(power, &g.uid(ice), vec![1]).unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 5);
+    let mut g = restore(&g);
+    g.apply(trash).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+    assert!(active(&g).unwrap().subs.iter().all(|row| row.broken));
+}
+
+#[test]
+fn power_purchase_hides_unrezzed_strength_and_commits_once_after_split_funding() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let source = install(&mut g, "atman");
+    let credits = install(&mut g, "multithreader");
+    g.piece_mut(credits).unwrap().credits = 2;
+    g.manual_funding[Runner as usize] = true;
+    let buy = |n| Action::Runner(runner::Choice::Amount(n));
+
+    let mut hidden = g.clone();
+    hidden.piece_mut(ice).unwrap().rezzed = false;
+    hidden.trigger(source, Event::Installed).unwrap();
+    hidden.settle().unwrap();
+    assert_eq!(action(&hidden, &buy(4))["amountOffer"]["preferred"], true);
+
+    g.trigger(source, Event::Installed).unwrap();
+    g.settle().unwrap();
+    assert_eq!(action(&g, &buy(1))["amountOffer"]["preferred"], true);
+    g.apply(buy(2)).unwrap();
+    assert!(g.funding.is_some());
+    assert_eq!(strength(&g, source), Some(0));
+    let mut g = restore(&g);
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.piece(credits).unwrap().credits, 1);
+    assert_eq!(g.runner.credits, 11);
+    assert_eq!(strength(&g, source), Some(2));
+    encounter(&mut g, "hq");
+    assert!(full(&g, source).is_none());
+    g.piece_mut(ice).unwrap().advancement = 1;
+    assert!(full(&g, source).is_some());
+}
+
+#[test]
+fn temporary_counter_budget_reserves_boost_credits_and_expires_on_runner_turn_end() {
+    let mut g = table();
+    install(&mut g, "hadrians_wall");
+    let source = install(&mut g, "mammon");
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    let buy = Action::Runner(runner::Choice::Amount(2));
+    assert_eq!(action(&g, &buy)["amountOffer"]["preferred"], true);
+    let mut g = restore(&g);
+    g.apply(buy).unwrap();
+    assert_eq!(g.piece(source).unwrap().power, 2);
+    runner::turn_end(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.piece(source).unwrap().power, 0);
+}
+
+#[test]
+fn repeated_central_breaches_offer_extra_cards_without_spending_viruses() {
+    for (server, print) in [("hq", "nerve_agent"), ("rd", "medium")] {
+        let mut g = table();
+        let source = install(&mut g, print);
+        g.piece_mut(source).unwrap().virus = 4;
+        g.apply(Action::Run(server.into())).unwrap();
+        for _ in 0..24 {
+            if g.runner_pending.is_some() {
+                break;
+            }
+            g.apply(Continue).unwrap();
+        }
+        assert_eq!(g.piece(source).unwrap().virus, 5);
+        let choose = |n| Action::Runner(runner::Choice::Amount(n));
+        assert_eq!(action(&g, &choose(4))["amountOffer"]["preferred"], true);
+        assert!(!g.actions().contains(&choose(5)));
+        let mut g = restore(&g);
+        g.apply(choose(2)).unwrap();
+        assert_eq!(active(&g).unwrap().total, 3);
+        assert_eq!(g.piece(source).unwrap().virus, 5);
+    }
+}
+
+#[test]
+fn a_stealth_payment_can_buy_all_rows_or_just_the_chosen_set() {
+    for (name, count) in [("dai_v", 2), ("switchblade", 1)] {
+        let mut g = table();
+        let ice = install(&mut g, "tithe");
+        let uid = install(&mut g, name);
+        encounter(&mut g, "hq");
+        let use_card = Action::Ability { uid, index: 0 };
+        assert!(!g.actions().contains(&use_card));
+        let credits = install(&mut g, "penumbral_toolkit");
+        g.piece_mut(credits).unwrap().credits = 3;
+        if name == "switchblade" {
+            g.apply(Encounter(Choice::Pump {
+                uid,
+                cost: 1,
+                amount: 7,
+            }))
+            .unwrap();
+        }
+        assert!(g.actions().contains(&use_card));
+        let mut g = restore(&g);
+        if name == "switchblade" {
+            assert_eq!(action(&g, &use_card)["breakQuote"]["price"], 1);
+            g.apply_break(use_card, &g.uid(ice), vec![1]).unwrap();
+        } else {
+            assert!(action(&g, &use_card)["breakQuote"].is_null());
+            g.apply(use_card).unwrap();
+        }
+        assert_eq!(
+            active(&g).unwrap().subs.iter().filter(|s| s.broken).count(),
+            count
+        );
+        assert_eq!(g.piece(credits).unwrap().credits, 1);
+        assert_eq!(g.runner.credits, 12);
+    }
+}
+
+#[test]
+fn bypass_by_trash_pays_the_installed_source_and_skips_damage() {
+    let mut g = table();
+    install(&mut g, "tithe");
+    let uid = install(&mut g, "laser_pointer");
+    let hand = g.runner.hand.len();
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Bypass);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == uid));
+    assert_eq!(g.runner.hand.len(), hand);
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+}
+
+#[test]
+fn hosted_income_checks_the_physical_ice_at_pass_and_the_attacked_server_at_success() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let other = install(&mut g, "enigma");
+    let p = g.take(other).unwrap();
+    g.server_mut("rd").unwrap().ice.push(p);
+    for print in ["kyuban", "stowaway"] {
+        for host in [ice, other] {
+            let uid = install(&mut g, print);
+            g.piece_mut(uid).unwrap().host = Some(host);
+        }
+    }
+    let before = g.runner.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.runner.credits, before + 2);
+    let mut g = restore(&g);
+    pass(&mut g, Window::Access);
+    assert_eq!(g.runner.credits, before + 4);
+}
+
+#[test]
+fn host_rez_and_derez_income_waits_for_the_selected_ice() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let other = install(&mut g, "enigma");
+    let uid = install(&mut g, "saci");
+    g.piece_mut(uid).unwrap().host = Some(ice);
+    g.piece_mut(ice).unwrap().rezzed = false;
+    let before = g.runner.credits;
+    g.derez(other).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.credits, before);
+    g.rez(ice, 1).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.credits, before + 3);
+    let mut g = restore(&g);
+    g.derez(ice).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.credits, before + 6);
+}
+
+#[test]
+fn printed_install_restrictions_apply_to_stack_and_heap_quotes() {
+    let mut g = table();
+    let virus = id("tapwrm").unwrap();
+    g.runner.deck[0].id = virus;
+    let mut copy = g.runner.deck.pop().unwrap();
+    copy.id = virus;
+    g.runner.discard.push(copy);
+    g.successful.push("remote1".into());
+    assert_eq!(runner::programs(&g).count(), 0);
+    assert_eq!(runner::heap_programs(&g).count(), 0);
+    g.successful.push("archives".into());
+    assert_eq!(runner::programs(&g).count(), 1);
+    assert_eq!(runner::heap_programs(&g).count(), 1);
+    let before = g.runner.credits;
+    let source = install(&mut g, "tapwrm");
+    g.corp.credits = 14;
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.runner.credits, before + 2);
+}

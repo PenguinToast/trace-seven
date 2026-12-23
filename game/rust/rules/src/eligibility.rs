@@ -35,6 +35,10 @@ impl Game {
             Requirement::Untagged => self.runner.tags == 0,
             Requirement::Tagged => self.runner.tags > 0,
             Requirement::DuringRun => self.run.is_some(),
+            Requirement::MoveUpgrade => {
+                self.manual_windows[Side::Corp as usize]
+                    || corp_extra::orders::movable_upgrades(self).next().is_some()
+            }
             Requirement::InstalledIce => self
                 .run
                 .as_ref()
@@ -60,7 +64,16 @@ impl Game {
             Requirement::Rd => {
                 !self.corp.deck.is_empty() || self.manual_windows[Side::Corp as usize]
             }
+            Requirement::MarkedIce(_) => self.run.as_ref().and_then(|r| r.ice).is_some_and(|ice| {
+                self.runner_state
+                    .marked_ice
+                    .iter()
+                    .find(|(owner, _)| *owner == source.uid)
+                    .is_none_or(|(_, selected)| *selected == Some(ice))
+            }),
             Requirement::Grip => !self.runner.hand.is_empty(),
+            Requirement::RunnerScoredCard => !self.runner.scored.is_empty(),
+            Requirement::UnrezzedCard => self.free_rez_targets().next().is_some(),
             Requirement::Heap => !self.runner.discard.is_empty(),
             Requirement::ProgramTrade => {
                 self.trashed_program()
@@ -101,6 +114,7 @@ impl Game {
         }
         match (source.id.card().side, ability.cost) {
             (_, Cost::RemoveSelf) => true,
+            (Side::Corp, Cost::ForfeitSelf) => self.score_owner(source.uid) == Some(Side::Corp),
             (Side::Corp, Cost::Agenda(n)) => source.agenda >= i16::from(n),
             (Side::Corp, Cost::Advancement(n) | Cost::TrashAndAdvance(n)) => {
                 source.advancement >= i16::from(n)

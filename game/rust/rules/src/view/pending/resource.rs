@@ -25,6 +25,7 @@ pub(super) fn question<'a>(
 ) -> (Message, Option<&'a Piece>) {
     let source = g.piece(p.source);
     let msg = match &p.question {
+        Forfeit => msg("Forfeit an agenda"),
         Sabotage { amount, picked } => {
             let need = amount.saturating_sub(picked.len() + g.corp.deck.len());
             v["pickProgress"] = json!({"picked":picked.iter().map(|id|g.uid(*id)).collect::<Vec<_>>(),"limit":amount.min(&g.corp.hand.len())});
@@ -83,6 +84,7 @@ pub(super) fn offer(g: &Game, choice: Choice) -> Value {
                 return Value::Null;
             };
             let mut row = match p.question {
+                Forfeit => actions::select(g, card, "forfeit"),
                 Reveal(n) => {
                     let Some(i) = g.corp.deck.iter().take(n).position(|q| q.uid == uid) else {
                         return Value::Null;

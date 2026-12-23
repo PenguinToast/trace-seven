@@ -129,12 +129,18 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         runner: g,
         stack: g.runner.deck.len(),
         first_success: g.successful.is_empty(),
+        first_central: g
+            .run
+            .as_ref()
+            .is_some_and(|r| crate::run::central(&r.server))
+            && !g.successful.iter().any(|s| crate::run::central(s)),
         may_steal: name == "approach-server"
             && g.run
                 .as_ref()
                 .is_some_and(|r| crate::run::may_steal(g, r, false)),
         advancement: p.advancement,
         corp_credits: g.corp.credits,
+        runner_clicks: g.runner.clicks,
         unprotected_root: name == "start-window"
             && p.rezzed
             && g.servers
@@ -186,6 +192,31 @@ pub(crate) fn charge_before(g: &Game, p: &Piece) -> bool {
 }
 
 impl RunnerTiming for Game {
+    fn demands_clicks(&self, window: &str) -> bool {
+        let Some(run) = &self.run else { return false };
+        let demands = |p: &Piece| {
+            if !p.rezzed || self.suppressed(p.uid) {
+                return false;
+            }
+            let Some(card) = definition(p.id) else {
+                return false;
+            };
+            card.timing
+                .click_threat
+                .is_some_and(|n| self.corp.points.max(self.runner.points) >= n)
+                || (card.ice.as_ref().is_some_and(|ice| ice.break_clicks > 0)
+                    && !(self.bioroid_lock == Some(self.serial)
+                        && p.id.card().has_subtype("bioroid")))
+        };
+        match window {
+            "approach-ice" => run.ice.and_then(|uid| self.piece(uid)).is_some_and(demands),
+            "approach-server" => self
+                .server(&run.server)
+                .is_some_and(|s| s.root.iter().any(demands)),
+            _ => false,
+        }
+    }
+
     fn can_trash_first_corp_card(&self) -> bool {
         self.runner_state.trashed_installed_corp != Some(self.serial)
             && self
@@ -268,14 +299,15 @@ impl RunnerTiming for Game {
             return !(self.active == Side::Runner && self.passed)
                 && candidates.any(|p| {
                     definition(p.id).is_some_and(|d| {
-                        d.modifiers.iter().any(|m| {
-                            matches!(
-                                m,
-                                Modifier::IceRezTax(_)
-                                    | Modifier::IceSubtypeRezTax(_, _)
-                                    | Modifier::FirstIceRezTax(_)
-                            )
-                        })
+                        d.triggers.iter().any(|t| t.on == Event::HostRezzed)
+                            || d.modifiers.iter().any(|m| {
+                                matches!(
+                                    m,
+                                    Modifier::IceRezTax(_)
+                                        | Modifier::IceSubtypeRezTax(_, _)
+                                        | Modifier::FirstIceRezTax(_)
+                                )
+                            })
                     })
                 });
         }

@@ -5,6 +5,36 @@ mod modes;
 
 pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
     match a {
+        Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::AccessVirus { .. })) => {
+            let Some(Pending::AccessVirus { source }) = g.runner_pending else {
+                return Value::Null;
+            };
+            let amount = format!("+{n}");
+            let mut row = Message {
+                fields: json!({"key":"Access {0}","args":{"0":amount}}),
+                text: format!("Access {amount}"),
+            }
+            .action("choice");
+            row["mode"] = (*n).into();
+            if *n >= 4 && g.piece(source).is_some_and(|p| p.virus == n + 1) {
+                row["amountOffer"] = json!({"value":n,"preferred":true});
+            }
+            row
+        }
+        Choice::Amount(n) => {
+            let text = format!("{n}₡");
+            let mut row = Message {
+                fields: json!({"key":"{0}","args":{"0":text}}),
+                text,
+            }
+            .action("choice");
+            row["mode"] = (*n).into();
+            if matches!(&g.runner_pending, Some(Pending::BuyPower { preferred: Some(value), .. }) if value == n)
+            {
+                row["amountOffer"] = json!({"value":n,"preferred":true});
+            }
+            row
+        }
         Choice::Resource(c) => resource::offer(g, *c),
         Choice::Mode(key) => modes::offer(g, *key),
         Choice::Order(uid) => {
@@ -35,6 +65,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 IceRezzed | FirstIceRezzed => Some("rez"),
                 RemoteCreated => Some("install"),
                 RdBreach => Some("breach"),
+                HqAccessCount | RdAccessCount => Some("accessCount"),
                 RdMultiAccess => Some("accessCount"),
                 ArchivesFlipped => Some("archivesFlipped"),
                 _ => None,
@@ -239,6 +270,24 @@ impl Board<'_> {
                 } else {
                     (msg("Install a program from your stack"), g.piece(*source))
                 }
+            }
+            Pending::ShuffleCopy { source } => {
+                let Some(card) = g.piece(*source) else { return };
+                (
+                    nested("Shuffle a copy of {0} into the stack", printed(card.id)),
+                    Some(card),
+                )
+            }
+            Pending::AccessVirus { source } => {
+                let Some(card) = g.piece(*source) else { return };
+                (printed(card.id), Some(card))
+            }
+            Pending::BuyPower { source, .. } => {
+                let Some(card) = g.piece(*source) else { return };
+                let Some(terms) = crate::definition(card.id).and_then(|d| d.power_purchase) else {
+                    return;
+                };
+                (msg(terms.prompt), Some(card))
             }
             Pending::MarkIce { source } => {
                 let Some(card) = g.piece(*source) else { return };

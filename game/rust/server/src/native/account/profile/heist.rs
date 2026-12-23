@@ -17,16 +17,7 @@ const LEGACY: [&str; 8] = [
     "conduit",
     "overclock",
 ];
-const KITS: [&str; 8] = [
-    "docklands_pass",
-    "wake_implant_v2a_jrj",
-    "swift",
-    "pichacao",
-    "chisel",
-    "tsakhia_bankhar_gantulga",
-    "conduit",
-    "jeitinho",
-];
+use trace7_heist::SIGNATURES as KITS;
 const MASTERY: [&str; 12] = [
     "pan_weave",
     "masterwork_v37",
@@ -41,7 +32,7 @@ const MASTERY: [&str; 12] = [
     "muse",
     "world_tree",
 ];
-const CURRENT: [[&str; 4]; 3] = [
+pub(in crate::native::account) const CURRENT: [[&str; 4]; 3] = [
     ["criminal", "sable", "muslihat", "mercury"],
     ["loup", "hoshiko", "anarch", "topan"],
     ["shaper", "lat", "tao", "arissana"],
@@ -66,6 +57,29 @@ fn unlocked(v: &Value, runner: &str, old: bool) -> bool {
     })
 }
 
+pub(in crate::native::account) fn available(v: &Value, id: &str) -> bool {
+    let legacy = if v["edition"] != 3 && v["attempts"] != 0 {
+        unlocked(v, id, true)
+    } else {
+        v["legacy"]["crew"]
+            .as_array()
+            .is_some_and(|crew| crew.iter().any(|name| name == id))
+    };
+    legacy || unlocked(v, id, false)
+}
+
+pub(in crate::native::account) fn mastery(id: &str) -> Option<&'static str> {
+    TEAMS
+        .iter()
+        .flatten()
+        .position(|name| *name == id)
+        .map(|i| MASTERY[i])
+}
+
+pub(in crate::native::account) fn previous_stock(kits: usize) -> u64 {
+    if kits < 2 { 1 } else { 2 * kits.min(5) as u64 }
+}
+
 pub(in crate::native) fn heist_progress(profile: &Value) -> (u64, usize, usize) {
     let v = &profile["heist"];
     let roster = CURRENT.iter().flatten().count();
@@ -82,16 +96,7 @@ pub(in crate::native) fn heist_progress(profile: &Value) -> (u64, usize, usize) 
     let count = CURRENT
         .iter()
         .flatten()
-        .filter(|id| {
-            let legacy = if v["edition"] != 3 && v["attempts"] != 0 {
-                unlocked(v, id, true)
-            } else {
-                v["legacy"]["crew"]
-                    .as_array()
-                    .is_some_and(|crew| crew.iter().any(|name| name == **id))
-            };
-            legacy || unlocked(v, id, false)
-        })
+        .filter(|id| available(v, id))
         .count();
     ((1 + security).min(4), count, roster)
 }
@@ -124,7 +129,7 @@ fn unique(values: &Value, valid: impl Fn(&str) -> bool) -> bool {
     })
 }
 
-pub(super) fn valid(v: &Value) -> bool {
+pub(in crate::native::account) fn valid(v: &Value) -> bool {
     if !only(
         v,
         &[
@@ -214,11 +219,7 @@ pub(super) fn valid(v: &Value) -> bool {
         }
     }
     if let Some(legacy) = v.get("legacy") {
-        let stock = if unlocked.len() < 2 {
-            1
-        } else {
-            2 * unlocked.len().min(5) as u64
-        };
+        let stock = previous_stock(unlocked.len());
         if v["edition"] != 3
             || attempts == 0
             || !only(legacy, &["stock", "crew"])

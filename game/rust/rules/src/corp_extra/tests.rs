@@ -31,6 +31,37 @@ fn play(g: &mut Game, name: &str) {
 }
 
 #[test]
+fn waiving_rez_costs_preserves_restrictions_but_paid_abilities_check_their_own_terms() {
+    let mut g = corp();
+    let toy = install(&mut g, "elizas_toybox");
+    let judge = install(&mut g, "zealous_judge");
+    g.piece_mut(judge).unwrap().rezzed = false;
+    g.corp.credits = 0;
+    let free = Action::Ability { uid: toy, index: 0 };
+    assert!(g.rez_minimum(id("zealous_judge").unwrap(), 0).is_err());
+    assert!(!g.actions().contains(&free));
+    g.runner.tags = 1;
+    g.apply(free).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(judge)).unwrap();
+    assert!(g.piece(judge).unwrap().rezzed);
+    assert_eq!(g.corp.credits, 0);
+    // The tag is checked on rez only. The ability can issue the next first tag.
+    g.runner.tags = 0;
+    g.corp.clicks = 1;
+    g.phase = Phase::Action;
+    g.side = Corp;
+    let tag = Action::Ability {
+        uid: judge,
+        index: 0,
+    };
+    assert!(!g.actions().contains(&tag));
+    g.corp.credits = 1;
+    g.apply(tag).unwrap();
+    assert_eq!((g.corp.credits, g.corp.clicks, g.runner.tags), (0, 0, 1));
+}
+
+#[test]
 fn sprint_restores_a_partially_chosen_pair_and_shuffles_once() {
     let mut g = corp();
     play(&mut g, "sprint");

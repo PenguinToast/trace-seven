@@ -25,12 +25,12 @@ impl Central {
     }
 }
 
-#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Guards {
-    hq: Option<PrintId>,
-    rd: Option<PrintId>,
+    pub hq: Option<PrintId>,
+    pub rd: Option<PrintId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    archives: Option<PrintId>,
+    pub archives: Option<PrintId>,
 }
 
 #[derive(Clone, Serialize)]
@@ -50,7 +50,7 @@ impl Server {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Intel {
     pub profile: Profile,
     pub guards: Guards,

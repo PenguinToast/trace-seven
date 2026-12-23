@@ -5,6 +5,13 @@ use crate::effects::Task;
 use cards::rez::Cost;
 
 impl Game {
+    pub(crate) fn rez_restriction(&self, print: PrintId) -> Option<&'static str> {
+        if print.card().kind == crate::Kind::Ice && !self.ice_rez_available(0) {
+            return Some("Cannot rez");
+        }
+        let check = definition(print)?.rez_restriction?;
+        check(self.stats())
+    }
     pub(crate) fn rez_cost(&self, uid: Uid) -> Option<Cost> {
         definition(self.piece(uid)?.id)?.rez_cost
     }
@@ -19,6 +26,9 @@ impl Game {
     /// Menus quote the full credit price, including for an affordable
     /// alternative. Do not reveal which agenda the player might choose.
     pub fn rez_minimum(&self, print: PrintId, cost: i16) -> Result<i16> {
+        if let Some(reason) = self.rez_restriction(print) {
+            return Err(reason);
+        }
         match definition(print).and_then(|d| d.rez_cost) {
             Some(Cost::Forfeit { discount, .. }) if self.corp.scored.is_empty() => {
                 discount.map(|_| cost).ok_or("Forfeit an agenda")
@@ -101,13 +111,7 @@ impl Game {
         self.queue.push(Task::CompleteRez { source, cost: 0 });
         match (extra, payment) {
             (Cost::Forfeit { .. }, Action::Select(uid)) => self.forfeit(uid),
-            (Cost::DerezIce { .. }, Action::Select(uid)) => {
-                let target = self.piece_mut(uid).ok_or("Missing derez target")?;
-                target.rezzed = false;
-                target.faceup = false;
-                target.runner_seen = true;
-                Ok(())
-            }
+            (Cost::DerezIce { .. }, Action::Select(uid)) => self.derez(uid),
             (Cost::BadPublicityOrTag, Action::Answer(true)) => {
                 self.effects(Corp, source, &[Effect::BadPublicity(1)])
             }

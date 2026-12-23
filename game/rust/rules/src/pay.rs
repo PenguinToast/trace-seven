@@ -115,6 +115,7 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
             match definition(g.piece(uid)?.id)?.abilities.get(index)?.cost {
                 Cost::Pay(cost) | Cost::TrashAndPay(cost) => Some((Purpose::Ability(uid), cost)),
                 Cost::ClickAndPay(cost) => Some((Purpose::Ordinary, cost)),
+                Cost::Stealth(cost) => Some((Purpose::Stealth(uid), cost)),
                 _ => None,
             }
         }
@@ -182,6 +183,19 @@ impl Pending {
     pub(crate) fn suggested(&self, g: &Game) -> Vec<i16> {
         suggest(g, &self.sources[self.assigned.len()..], self.owed()).0
     }
+    pub(crate) fn rewards(&self, g: &Game, suggested: &[i16]) -> Vec<crate::PrintId> {
+        let assigned = self.assigned.len();
+        if self
+            .sources
+            .iter()
+            .zip(&self.assigned)
+            .any(|(a, &n)| n > 0 && a.companion)
+        {
+            return Vec::new();
+        }
+        accounts::companion_rewards(g, &self.sources[assigned..], suggested).collect()
+    }
+
     fn bounds(&self) -> std::ops::RangeInclusive<i16> {
         let row = &self.sources[self.assigned.len()..];
         let Some((a, rest)) = row.split_first() else {
@@ -395,6 +409,7 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
     }
     g.funding = None;
     let mut emptied = Vec::new();
+    let mut companion = false;
     for (a, n) in sources.into_iter().zip(used) {
         if n == 0 {
             continue;
@@ -406,6 +421,7 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
             }
             Source::Pool => g.pay(Runner, n)?,
             Source::Card(uid) => {
+                companion |= a.companion;
                 g.piece_mut(uid).ok_or(INVALID)?.spend_hosted_credits(n)?;
                 g.record_payment(Runner, crate::Pool::Hosted, n);
                 if a.empty && n == a.total {
@@ -413,6 +429,9 @@ fn charge(g: &mut Game, purpose: Purpose, cost: i16) -> Result<()> {
                 }
             }
         }
+    }
+    if companion && g.runner_state.companion.replace(g.serial) != Some(g.serial) {
+        crate::runner::notify(g, crate::Event::FirstCompanion)?;
     }
     for uid in emptied {
         g.trash_by(Runner, uid)?;

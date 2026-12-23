@@ -37,6 +37,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "manegarm_skunkworks",
         &Definition {
+            timing: crate::eligibility::Timing {
+                click_threat: Some(0),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             triggers: &[on(
                 Event::ApproachServer,
                 Effect::EndUnlessPay {

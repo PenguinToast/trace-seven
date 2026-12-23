@@ -4,6 +4,35 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "revolver",
+        &Definition {
+            breaker: Some(Breaker {
+                payment: crate::ice::BreakPayment::Power(1),
+                ..fixed(Class::Sentry, 0, 1, 2, 3)
+            }),
+            break_mode: Some(crate::ability::AbilityMode {
+                id: Some("power"),
+                order: 0,
+            }),
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(6)))],
+            reactions: &[Reaction::fixed(Event::Installed)],
+            abilities: &[
+                encounter(Cost::TrashAndPay(0), Encounter::Interface(1), |_| {
+                    use crate::ability::Text;
+                    const PRICE: Text = Text::Source("trash {0}");
+                    Offer {
+                        badge: Badge::Hidden,
+                        cost: Some(PRICE),
+                        label: Label::Custom(Text::Join(&Number("Break {0}", 1), &PRICE)),
+                        ..Offer::new(Number("Break {0}", 1))
+                    }
+                })
+                .mode("trash", 1),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "k2cp_turbine",
         &Definition {
             modify_strength: Some(|t| {
@@ -31,7 +60,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "cezve",
         &Definition {
             bonuses: crate::bonuses::Bonuses::recurring(2, |usage| {
-                matches!(usage, crate::bonuses::Spend::Run { central: true })
+                matches!(usage, crate::bonuses::Spend::Run { central: true, .. })
             }),
             ..Definition::EMPTY
         },

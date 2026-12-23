@@ -226,6 +226,11 @@ async fn games(
         let Json(m): Json<Match> = row.try_get(0).map_err(database)?;
         let side = m.seat(owner)?;
         let mut b = m.brief(side);
+        if m.is_heist() && side==super::Side::Runner && m.option("replayExpired")!=true {
+            let revision=if m.winner.is_some(){m.head}else{0};
+            let (game,_)=m.position(db,revision).await?;
+            m.add_heist(&mut b,&game);
+        }
         if !m.active(time) {
             b["openExpired"] = true.into();
         }

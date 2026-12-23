@@ -62,6 +62,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "vertigo",
         &Definition {
+            timing: crate::eligibility::Timing {
+                click_threat: Some(0),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             triggers: &[when(Event::PassedIce, |_| {
                 Decision::Apply(|g| {
                     if g.count(Count::RunnerClicks) == 0 {

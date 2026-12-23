@@ -1,7 +1,7 @@
 //! A single socket consumes commands and refreshes in order. Only verified
 //! snapshots and subscriptions can authorize a subsequent delivery.
 use super::{
-    Identity, Request, State, account, commands,
+    Identity, Request, State, account, audience, commands,
     registry::{self, Event},
     rooms,
 };
@@ -16,6 +16,7 @@ use std::{
     time::Duration,
 };
 use tokio::sync::mpsc;
+mod viewers;
 
 struct Peer {
     state: Arc<State>,
@@ -28,6 +29,8 @@ struct Peer {
     watching: Option<String>,
     following: Option<Value>,
     waiting: Option<Value>,
+    waiting_table: Option<audience::Table>,
+    subscribed: Vec<audience::Table>,
     preview: Option<String>,
     revision: u64,
     expiry: tokio::time::Instant,
@@ -117,6 +120,8 @@ impl Peer {
             watching: None,
             following: None,
             waiting: None,
+            waiting_table: None,
+            subscribed: Vec::new(),
             preview: None,
             revision: 0,
             expiry: tokio::time::Instant::now(),
@@ -228,8 +233,9 @@ impl Peer {
         }
     }
 
-    fn waiting_room(&mut self, feed: Value) {
+    fn waiting_room(&mut self, feed: Value, table: Option<audience::Table>) {
         self.state.send(self.id, &json!({"spectatorRoom":feed}));
+        self.waiting_table = table;
         self.waiting = (feed["closed"] != true && feed["match"].is_null()).then_some(feed);
     }
 
@@ -239,7 +245,9 @@ impl Peer {
             match commands::read_snapshot(&self.state, &self.client(), "followSpectators", &request)
                 .await
             {
-                Ok(update) if update.value != *previous => self.waiting_room(update.value),
+                Ok(update) if update.value != *previous => {
+                    self.waiting_room(update.value, update.waiting)
+                }
                 Ok(_) => {}
                 Err(commands::Error::Expired) => {
                     self.revoked();
@@ -269,7 +277,7 @@ impl Peer {
         true
     }
 
-    async fn refresh_seat(&mut self, game: &str) -> bool {
+    async fn refresh_seat(&mut self, game: &str, event: Option<&audience::Event>) -> bool {
         // Routing hints are not authority. The ordinary watch path checks
         // identity before and after the transaction, the actual seat and
         // playback eligibility, then projects only that owner's board.
@@ -277,6 +285,9 @@ impl Peer {
         match commands::read_snapshot(&self.state, &self.client(), "watch", &request).await {
             Ok(update) => {
                 self.deliver(&json!({"snapshot":update.value}));
+                if let Some(e) = event {
+                    self.state.send(self.id, &e.message(game));
+                }
                 true
             }
             Err(commands::Error::Expired) => {
@@ -289,15 +300,20 @@ impl Peer {
     }
 
     async fn event(&mut self, event: Event, first: bool) -> bool {
-        let lobby = matches!(event, Event::Lobby);
-        if lobby && !first {
+        let change = if let Event::Audience(message) = &event {
+            Some(message.clone())
+        } else {
+            None
+        };
+        let lobby = matches!(event, Event::Lobby | Event::Audience(_));
+        if lobby && !first && change.is_none() {
             registry::start_refresh(self.id);
         }
         if let Event::Observe = event {
             return self.observe().await;
         }
         if let Event::Seat(game) = event {
-            return self.refresh_seat(&game).await;
+            return self.refresh_seat(&game, None).await;
         }
         if let Event::Chat = event
             && !self.in_lobby
@@ -308,7 +324,9 @@ impl Peer {
             return false;
         };
         let output = match event {
-            Event::Lobby => rooms::lobby(&*db, &self.identity).await.map(Arc::new),
+            Event::Lobby | Event::Audience(_) => {
+                rooms::lobby(&*db, &self.identity).await.map(Arc::new)
+            }
             Event::Chat => rooms::chat(&*db, &self.identity.owner)
                 .await
                 .map(|chat| Arc::new(json!({"lobbyChat":chat}))),
@@ -358,7 +376,16 @@ impl Peer {
                     self.state.send(self.id, output.as_ref());
                 }
             }
-            return self.refresh_rooms().await;
+            if let Some(message) = change.as_ref() {
+                self.seated(message);
+            }
+            if !self.refresh_rooms().await {
+                return false;
+            }
+            return match change {
+                Some(message) => self.viewers(&message, &output).await,
+                None => true,
+            };
         }
         self.deliver(output.as_ref());
         true
@@ -429,8 +456,11 @@ impl Peer {
             {
                 self.preview = None
             }
-            "followSpectators" if frame["watch"] == true => self.waiting_room(update.value.take()),
+            "followSpectators" if frame["watch"] == true => {
+                self.waiting_room(update.value.take(), update.waiting.take())
+            }
             "followSpectators" if frame["room"].as_str() == self.client().waiting => {
+                self.waiting_table = None;
                 self.waiting = None
             }
             "watch" => {
@@ -477,6 +507,9 @@ impl Peer {
         {
             return false;
         }
+        if !self.subscriptions(false).await {
+            return false;
+        }
         self.state.send(self.id, &Response { id, value: &value });
         true
     }
@@ -498,7 +531,7 @@ impl Peer {
                     if !keep {self.state.close(self.id,1008,"Invalid request"); return;}
                 }
                 Some(event) = notifications.recv() => {
-                    if !self.event(event,false).await {return;}
+                    if !self.event(event,false).await || !self.subscriptions(false).await {return;}
                 }
                 _ = tokio::time::sleep_until(self.expiry) => {
                     let Ok(db) = self.state.games.acquire().await else {return};
@@ -552,6 +585,7 @@ pub(super) async fn serve(
         if joined {
             let notifications = registry::connect(&state, id, &peer.identity);
             peer.listen(&mut rx, notifications).await;
+            peer.subscriptions(true).await;
             if let Some(cluster) = lease {
                 let _ = cluster.presence(&peer.identity.owner, false).await;
             }

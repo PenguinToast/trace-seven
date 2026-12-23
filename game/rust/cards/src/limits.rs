@@ -44,6 +44,8 @@ impl TurnLimit {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Usage {
+    /// A system can spend an ordinal even while its card is offline.
+    System,
     /// The individual copy, including optional abilities spent on acceptance.
     Source,
     Tag,
@@ -51,11 +53,13 @@ pub enum Usage {
     StealOrTrash,
     Purge,
     SuccessfulRun,
+    SuccessfulCentral,
     RunStarted,
     DoubleOperation,
     Run(&'static str),
     Breach(&'static str),
     ProgramInstall,
+    Companion,
     GripOrStackTrash,
     RunnerDraw,
     BasicDraw,

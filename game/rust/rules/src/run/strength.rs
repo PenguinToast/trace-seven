@@ -151,6 +151,7 @@ impl Strength for Context<'_> {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Source<'a> {
+    Finale(&'static str),
     Printed,
     Card(crate::PrintId),
     Server(&'static str, &'a str),
@@ -196,6 +197,9 @@ pub(crate) fn with_sources(
                 }
             }
         }
+    }
+    if g.heist.is_some() {
+        total += crate::heist::systems::strength(g, card, &mut observe);
     }
     if let Some(bonus) = rule.strength {
         let ctx = Context { game: g, card };

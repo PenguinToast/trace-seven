@@ -113,7 +113,10 @@ pub(super) fn prompt(
                 _ => unreachable!(),
             }
         }
-        SelectCards(TrashForNet(n)) => msg(&format!("Trash a card from HQ to do {n} net damage")),
+        SelectCards(TrashFromHq) => match source.and_then(|p| definition(p.id)?.order_rule) {
+            Some(trace7_cards::orders::Rule::TrashFromHq { prompt, .. }) => msg(prompt),
+            _ => msg("Trash from HQ"),
+        },
         SelectCards(AdvanceRoot) => msg("Advance a card in this root"),
         SelectCards(TopOfDeck) => msg("Put on top of R&D"),
         SelectCards(ReturnTop) => msg("Top of R&D"),
@@ -126,6 +129,10 @@ pub(super) fn prompt(
         },
         OptionalTrashTrojan => msg("Trash an installed Runner card"),
         OptionalRecover => msg("Return a card from Archives to HQ?"),
+        ToHq(trace7_cards::orders::Search::UpTo(_)) => {
+            pending::pick_group(g, v, "Add to HQ");
+            msg("Add to HQ")
+        }
         ToHq(trace7_cards::orders::Search::Many { reveal, .. }) => {
             pending::pick_group(g, v, if reveal { "Add" } else { "To HQ" });
             msg(if reveal {
@@ -193,6 +200,10 @@ pub(super) fn prompt(
             msg("Forfeit an agenda")
         }
         RepeatScore { .. } => msg("Choose an agenda"),
+        TrashRig { .. } => {
+            pending::pick_group(g, v, "Trash");
+            msg("Trash one installed card")
+        }
         TrashResources { count, .. } => {
             if count > 1 {
                 pending::pick_group(g, v, "Trash");
@@ -266,9 +277,38 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
     use trace7_cards::orders::Scored;
     match choice {
         Choice::Predict(kind) => encounter::mode(msg(kind.name()), kind.name()),
+        Choice::Restrict(class) => msg(class.subtype().unwrap_or("Ice")).action("choice"),
         Choice::Shuffle => {
             let mut row = msg("Shuffle only").action("choice");
             row["mode"] = "shuffle".into();
+            row
+        }
+        Choice::SearchPile(zone) => {
+            use trace7_cards::Origin;
+            let (name, mode) = match zone {
+                Some(Origin::Hand) => ("HQ", "hq"),
+                Some(Origin::Deck) => ("R&D", "rd"),
+                Some(Origin::Archives) => ("Archives", "archives"),
+                None => ("Skip search", "decline"),
+                _ => return Value::Null,
+            };
+            let mut row = encounter::mode(msg(name), mode);
+            row["pickPurpose"] = "targetServer".into();
+            row
+        }
+        Choice::HandOrBottom(bottom) => {
+            let in_hq = g
+                .prompt
+                .is_some_and(|q| g.corp.hand.iter().any(|p| p.uid == q.source));
+            let (name, mode) = if *bottom {
+                ("Bottom of R&D", "bottom")
+            } else if in_hq {
+                ("Keep in HQ", "hq")
+            } else {
+                ("Add to HQ", "hq")
+            };
+            let mut row = msg(name).action("choice");
+            row["mode"] = mode.into();
             row
         }
         Choice::MoveTo(site) => {
@@ -292,37 +332,27 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
             row["mode"] = (*n).into();
             row
         }
-        Choice::Amount(n)
-            if g.prompt.is_some_and(|q| {
-                matches!(
-                    q.effect,
-                    Effect::Corp(CorpEffect::Orders(
-                        trace7_cards::Orders::DivideDiscount { .. }
-                    ))
-                )
-            }) =>
-        {
-            let Some(Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::DivideDiscount {
+        Choice::Amount(n) => {
+            if let Some(Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::DivideDiscount {
                 total,
                 full,
             }))) = g.prompt.map(|q| q.effect)
-            else {
-                return Value::Null;
-            };
-            let mut row = Message::from_text(
-                trace7_cards::ability::Text::Numbers(
-                    "{0} off install · {1} off rez",
-                    (*n).into(),
-                    (total - *n).into(),
-                ),
-                None,
-            )
-            .action("choice");
-            row["mode"] = (*n).into();
-            row["amountOffer"] = json!({"value": n, "preferred": *n==total.min(full)});
-            row
-        }
-        Choice::Amount(n) => {
+            {
+                let mut row = Message::from_text(
+                    trace7_cards::ability::Text::Numbers(
+                        "{0} off install · {1} off rez",
+                        (*n).into(),
+                        (total - *n).into(),
+                    ),
+                    None,
+                )
+                .action("choice");
+                row["mode"] = (*n).into();
+                if *n == total.min(full) && total - (full - g.corp.credits).max(0) >= 4 {
+                    row["amountOffer"] = json!({"value": n, "preferred": true});
+                }
+                return row;
+            }
             let Some((printed, budget)) = g.prompt.and_then(|q| amount(g, q.source)) else {
                 return Value::Null;
             };
@@ -377,7 +407,19 @@ fn instruction(
             .and_then(|d| d.order_rule)
     };
     match instruction {
+        BlockBreaks => msg("Choose ice subtypes"),
         Move => nested("Move {0}?", name()),
+        MoveUpgrade => msg("Move to which root?"),
+        ChooseUpgrade => {
+            hint("Choose its new server next. The upgrade stays rezzed.");
+            msg("Choose an upgrade to move")
+        }
+        ChooseCentral => msg("Which central server will you search for an agenda?"),
+        RevealAgenda(_) => {
+            hint("Then choose HQ or the bottom of R&D.");
+            msg("Reveal an agenda")
+        }
+        PlaceRevealed => msg("Where should the revealed agenda go?"),
         AdvanceLocal => match rule() {
             Some(trace7_cards::orders::Rule::AdvanceLocal { prompt, .. }) => msg(prompt),
             _ => msg("Choose a card"),
@@ -417,12 +459,11 @@ fn instruction(
                 })
             }) {
                 hint(text);
-            } else if origin == trace7_cards::Origin::Search {
-                let mut options = Vec::new();
-                crate::corp_extra::orders::install::options(g, p.uid, origin, &mut options);
-                if !options.iter().any(|a| matches!(a, Action::Select(_))) {
-                    hint("No eligible ice");
-                }
+            } else if let Some(note) = spec.empty_hint
+                && origin == trace7_cards::Origin::Search
+                && !crate::corp_extra::orders::install::can_search(g, spec)
+            {
+                hint(note);
             }
             msg(spec.prompt)
         }

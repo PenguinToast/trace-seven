@@ -34,6 +34,7 @@ pub enum Effect {
     TrashSelf,
     OptionalDraw(u8),
     OptionalRezIce,
+    RezFree,
     /// Select up to this many distinct copies, then rez the entire group.
     SelectRezIce(u8),
     AdvancePrevious(u8),
@@ -55,15 +56,20 @@ pub enum Effect {
     EndUnlessTagged(u8),
     PayIfAbleOrEndRun(i16),
     LockAccess,
+    AccessOnlySource,
     IcePick(crate::ice::Pick),
     SpendOr {
         clicks: u8,
         penalty: crate::ice::Penalty,
     },
     PreventJackOut,
+    PreventJackUntilEncounter,
+    PreventNextBreak,
+    Bypass,
     PreventRunnerDraw,
     ReduceGripLimit(u8),
     PreventRunSpending,
+    LimitRunAccess(u8),
     PayOr {
         credits: i16,
         penalty: crate::ice::Penalty,
@@ -170,6 +176,12 @@ pub enum CorpEffect {
         count: u8,
         optional: bool,
     },
+    /// The Runner chooses the installed cards, then the Corp receives
+    /// bad publicity if a card was actually trashed.
+    TrashRig {
+        count: u16,
+        publicity: u8,
+    },
     DiscardAny,
     Recycle(u8),
     /// Return cards from Archives to the bottom of R&D in chosen order.
@@ -183,6 +195,7 @@ pub enum CorpEffect {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Response {
+    Forfeit,
     Exchange,
     DigitalOrLink { link: i16, gain: i16 },
     DrawSabotage { draw: u8, sabotage: u8 },
@@ -207,7 +220,12 @@ pub enum RunnerEffect {
     SearchProgram,
     InstallProgramFromHeap,
     MarkIce,
+    LimitIceRezzes(u8),
+    BuyPower,
+    ClearPower,
+    ShuffleCopy,
     ExtraAccessForPower,
+    ExtraAccessPerVirus,
     ExtraMultiAccess,
     ChooseModes,
     Power(i16),

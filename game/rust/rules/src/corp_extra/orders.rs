@@ -18,6 +18,9 @@ pub enum Choice {
     Amount(i16),
     Predict(Kind),
     MoveTo(String),
+    Restrict(cards::Class),
+    SearchPile(Option<Origin>),
+    HandOrBottom(bool),
     Shuffle,
 }
 
@@ -42,6 +45,22 @@ pub(crate) fn placement_targets(
         Advanceable => g.advanceable(p),
         AdvanceableIce => p.id.card().kind == crate::Kind::Ice && g.advanceable(p),
         PreviouslyInstalled => p.installed != g.serial && g.advanceable(p),
+    })
+}
+
+fn other_roots<'a>(g: &'a Game, p: &'a Piece) -> impl Iterator<Item = &'a crate::Server> {
+    g.servers.iter().filter(move |site| {
+        crate::corp::install::fits(p, &site.id)
+            && site.root.iter().all(|other| {
+                p.uid != other.uid
+                    && !crate::corp::Replacement::required(p.id.card(), other.id.card())
+            })
+    })
+}
+
+pub(crate) fn movable_upgrades(g: &Game) -> impl Iterator<Item = &Piece> {
+    installed(g).filter(|p| {
+        p.rezzed && p.id.card().kind == Kind::Upgrade && other_roots(g, p).next().is_some()
     })
 }
 
@@ -168,16 +187,51 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 out.push(Answer(false));
             }
         }
-        Move => {
-            if site(g, source).is_some() {
+        BlockBreaks => {
+            if let Some(Rule::BreakRestriction(classes)) = printed(g, source) {
                 out.extend(
-                    g.servers
+                    classes
                         .iter()
-                        .filter(|s| s.root.iter().all(|p| p.uid != source))
-                        .map(|s| CorpChoice(Choice::MoveTo(s.id.clone()))),
+                        .copied()
+                        .map(|class| CorpChoice(Choice::Restrict(class))),
                 );
+            }
+        }
+        ChooseUpgrade => out.extend(movable_upgrades(g).map(|p| Select(p.uid))),
+        Move | MoveUpgrade => {
+            if let Some(p) = site(g, source).and_then(|_| g.piece(source)) {
+                out.extend(other_roots(g, p).map(|s| CorpChoice(Choice::MoveTo(s.id.clone()))));
+                if order == Move {
+                    out.push(Answer(false));
+                }
+            }
+        }
+        ChooseCentral => out.extend(
+            [Some(Hand), Some(Deck), Some(Archives), None]
+                .into_iter()
+                .map(|zone| CorpChoice(Choice::SearchPile(zone))),
+        ),
+        RevealAgenda(zone) => {
+            let pile = match zone {
+                Hand => &g.corp.hand,
+                Deck => &g.corp.deck,
+                Archives => &g.corp.discard,
+                _ => return,
+            };
+            let mut cards: Vec<_> = pile
+                .iter()
+                .filter(|p| p.id.card().kind == Kind::Agenda)
+                .collect();
+            if zone != Hand {
+                cards.sort_by_key(|p| p.id.name());
+            }
+            out.extend(cards.into_iter().map(|p| Select(p.uid)));
+            if zone == Deck {
                 out.push(Answer(false));
             }
+        }
+        PlaceRevealed => {
+            out.extend([false, true].map(|bottom| CorpChoice(Choice::HandOrBottom(bottom))))
         }
         AdvanceLocal => {
             if let Some(s) = site(g, source) {
@@ -261,6 +315,11 @@ pub(super) fn apply(
     use Action::{Answer, CorpChoice, Select};
     let missing = "Missing Corp effect target";
     match (order, answer) {
+        (BlockBreaks, Some(CorpChoice(Choice::Restrict(class)))) => {
+            if !g.blocked_breaks.contains(&class) {
+                g.blocked_breaks.push(class);
+            }
+        }
         (InstallFrom(Deck), Some(Answer(false))) => g.shuffle(Corp),
         (InstallFrom(Search), Some(CorpChoice(Choice::Shuffle))) => g.shuffle(Corp),
         (DivideDiscount { .. }, Some(CorpChoice(Choice::Amount(chosen)))) => {
@@ -285,7 +344,12 @@ pub(super) fn apply(
             }
             return install::choose(g, source, uid, origin);
         }
-        (OfferRez, Some(Answer(true))) => g.begin_rez(source, 0)?,
+        (OfferRez, Some(Answer(true))) => {
+            let id = g.piece(source).ok_or(missing)?.id;
+            if g.rez_minimum(id, 0).is_ok() {
+                g.begin_rez(source, 0)?;
+            }
+        }
         (AdvanceForTag { target }, Some(Answer(true))) => {
             g.runner.tags = g.runner.tags.checked_sub(1).ok_or("No tag to remove")?;
             g.piece_mut(target).ok_or(missing)?.advancement += 1;
@@ -328,7 +392,7 @@ pub(super) fn apply(
             let mut agenda = g.take(uid)?;
             agenda.faceup = true;
             g.enter_score_area(agenda, Corp, from_archives)?;
-            if g.corp.points >= g.goal {
+            if g.corp.points >= g.goal_for(Corp) {
                 g.win(Corp, "points");
             }
         }
@@ -354,7 +418,32 @@ pub(super) fn apply(
             g.rotate(&mut p);
             g.runner.deck.insert(0, p);
         }
-        (Move, Some(CorpChoice(Choice::MoveTo(destination)))) => {
+        (ChooseUpgrade, Some(Select(uid))) => return ask(g, uid, MoveUpgrade),
+        (ChooseCentral, Some(CorpChoice(Choice::SearchPile(zone)))) => {
+            if let Some(zone) = zone {
+                return ask(g, source, RevealAgenda(zone));
+            }
+        }
+        (RevealAgenda(zone), Some(Select(uid))) => {
+            if zone == Deck {
+                g.shuffle(Corp);
+            }
+            let id = g.piece(uid).ok_or(missing)?.id;
+            g.revealed.push(id);
+            return ask(g, uid, PlaceRevealed);
+        }
+        (RevealAgenda(Deck), Some(Answer(false))) => g.shuffle(Corp),
+        (PlaceRevealed, Some(CorpChoice(Choice::HandOrBottom(bottom)))) => {
+            let mut p = g.take(source)?;
+            g.rotate(&mut p);
+            p.faceup = false;
+            if bottom {
+                g.corp.deck.push(p);
+            } else {
+                g.corp.hand.push(p);
+            }
+        }
+        (Move | MoveUpgrade, Some(CorpChoice(Choice::MoveTo(destination)))) => {
             let p = g.take(source)?;
             g.server_mut(&destination).ok_or(missing)?.root.push(p);
         }

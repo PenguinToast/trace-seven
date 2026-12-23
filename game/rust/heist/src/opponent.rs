@@ -223,7 +223,7 @@ pub struct Placement {
     pub guards: BTreeMap<Ice, PrintId>,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Serialize, Debug, Deserialize)]
 pub struct Profile {
     pub plan: Plan,
     pub ice: Ice,

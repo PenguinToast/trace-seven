@@ -760,3 +760,61 @@ fn power_can_go_to_either_side_but_only_on_a_powered_card() {
     g.apply(amount(4)).unwrap();
     assert_eq!(g.piece(powered).unwrap().power, 5);
 }
+
+#[test]
+fn a_forfeited_agenda_removes_exactly_two_clicks_or_none() {
+    for (before, after) in [(1, 1), (2, 0), (4, 2)] {
+        let mut g = board();
+        let uid = score(&mut g, "false_lead", 3);
+        g.runner.clicks = before;
+        g.active = Runner;
+        g.side = Corp;
+        let mut g = restore(&g);
+        g.apply(Action::Ability { uid, index: 0 }).unwrap();
+        assert_eq!(g.corp.points, 0);
+        assert!(g.corp.removed.iter().any(|p| p.uid == uid));
+        assert_eq!(g.runner.clicks, after);
+    }
+}
+
+#[test]
+fn runner_chooses_the_whole_trash_batch_before_corp_takes_publicity() {
+    for (print, advances) in [("project_ares", 6), ("reboot_project_ares", 4)] {
+        let mut g = board();
+        let first = install(&mut g, "cleaver");
+        let second = install(&mut g, "data_folding");
+        install(&mut g, "professional_contacts");
+        score(&mut g, print, advances);
+        assert_eq!(g.side, Runner);
+        assert!(g.apply_picks(vec![first]).is_err());
+        g.apply(Action::Select(first)).unwrap();
+        assert_eq!(g.rig.len(), 3);
+        assert_eq!(g.bad_pub, 0);
+        let mut g = restore(&g);
+        assert!(!g.actions().contains(&Action::Select(first)));
+        g.apply(Action::Select(second)).unwrap();
+        assert_eq!(g.rig.len(), 1);
+        assert_eq!(g.bad_pub, 1);
+    }
+}
+
+#[test]
+fn filtered_searches_allow_declining_only_in_rd_and_place_the_physical_copy() {
+    use crate::corp_extra::orders::Choice;
+    use trace7_cards::Origin;
+    let mut g = board();
+    g.corp.hand[0].id = id("offworld_office").unwrap();
+    let wanted = g.corp.hand[0].uid;
+    score(&mut g, "let_them_dream", 4);
+    let mut deck = restore(&g);
+    let choose = |origin| Action::CorpChoice(Choice::SearchPile(Some(origin)));
+    deck.apply(choose(Origin::Deck)).unwrap();
+    assert!(deck.actions().contains(&Action::Answer(false)));
+    g.apply(choose(Origin::Hand)).unwrap();
+    assert!(!g.actions().contains(&Action::Answer(false)));
+    g.apply(Action::Select(wanted)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::CorpChoice(Choice::HandOrBottom(true)))
+        .unwrap();
+    assert_eq!(g.corp.deck.last().unwrap().uid, wanted);
+}

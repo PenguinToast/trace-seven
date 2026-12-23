@@ -84,7 +84,7 @@ pub enum Target {
 
 /// A redirect must identify one server. Saved answers retain the existing
 /// Target representation even though targeting filters cannot be destinations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Central {
     Archives,
     Hq,

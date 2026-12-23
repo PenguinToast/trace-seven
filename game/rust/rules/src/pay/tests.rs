@@ -356,3 +356,28 @@ fn automatic_and_forced_splits_spend_expiring_money_first() {
         assert_eq!(g.run.as_ref().unwrap().credits, 0);
     }
 }
+
+#[test]
+fn missed_companion_reward_is_private_and_consumed_once_per_payment_or_install() {
+    let mut g = table();
+    let console = put(&mut g, "keiko");
+    let companion = loaded(&mut g, "trickster_taka", 2);
+    loaded(&mut g, "mantle", 2);
+    put(&mut g, "cleaver");
+    g.apply(Action::Run("hq".into())).unwrap();
+    let pump = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
+        .unwrap();
+    let initial = g.runner.credits;
+    g.apply(pump).unwrap();
+    let mut g = restore(&g);
+    let view = view::view(&g, Runner, &g.actions());
+    assert_eq!(view["funding"]["sources"][0]["rewards"][0], "keiko");
+    assert!(view::view(&g, Corp, &g.actions())["funding"].is_null());
+    g.apply(Action::Funding(2)).unwrap();
+    assert_eq!(g.runner.credits, initial + 1);
+    assert_eq!(g.piece(companion).unwrap().credits, 0);
+    assert_eq!(g.piece(console).unwrap().used, Some(g.serial));
+}

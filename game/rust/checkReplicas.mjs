@@ -84,6 +84,39 @@ async function noBoard(db, schema, peers, send) {
   }
 }
 
+async function waitingRoom(room, host, runner, viewer, outside) {
+  const watched = nextPush(host.ws, e => e.rooms?.find(r => r.spectatorCount === 1))
+  const listed = nextPush(outside.ws, e => e.rooms?.find(r => r.spectatorCount === 1))
+  const events = []
+  host.ws.on('message', data => {
+    const change = JSON.parse(data.toString()).spectatorEvent
+    if (change && change.room === room) events.push([change.name, change.side, change.joined])
+  })
+  await viewer.send('followSpectators', { room, watch: true })
+  assert.deepEqual((await watched).spectatorNames, ['viewer'])
+  const masked = await listed
+  assert.notEqual(masked.id, room)
+  assert(!masked.spectatorNames && !masked.match)
+
+  const both = nextPush(host.ws, e => e.rooms?.find(r => r.spectatorCount === 2))
+  await runner.send('followSpectators', { room, watch: true })
+  assert.deepEqual((await both).spectatorNames, ['south', 'viewer'])
+  const closed = nextPush(runner.ws, e => e.spectatorRoom?.closed)
+  const joined = nextPush(host.ws, e => e.spectatorEvent?.side === 'runner' ? e.spectatorEvent : undefined)
+  const paired = nextPush(host.ws, e => e.rooms?.find(r => r.id === room && r.seats?.runner?.online))
+  await runner.send('join', { room, side: 'runner' })
+  assert((await paired).seats.corp.online)
+  assert(await closed)
+  assert.equal((await joined).name, 'south')
+  assert.deepEqual(events, [['viewer', undefined, true], ['south', undefined, true], ['south', 'runner', true]])
+  assert.deepEqual((await host.send('inspect', {room})).spectatorNames, ['viewer'])
+}
+
+function pointers(peer, match) {
+  peer.ws.send(JSON.stringify({ pointerWatch: match }))
+  return revision => peer.ws.send(JSON.stringify({ pointer: { match, revision, target: null } }))
+}
+
 test('two independent loopback replicas deliver seat-specific moves and revoke remote sessions',
   { timeout: 45000 }, async t => {
     const isolated = await testDB(t)
@@ -98,18 +131,26 @@ test('two independent loopback replicas deliver seat-specific moves and revoke r
     const runner = await right.peer('south')
     const unseated = await right.peer('visitor')
     const viewer = await right.peer('viewer')
-    const room = await corp.send('room', { format: 'starter', side: 'corp', private: true, spectators: true })
-    const paired = nextPush(corp.ws, e => e.rooms?.find(r => r.id === room && r.seats?.runner?.online))
-    await runner.send('join', { room, side: 'runner' })
-    assert((await paired).seats.corp.online)
-    await Promise.all([corp, runner].map(p => p.send('ready', { room, ready: true, spectators: true })))
+    const policy = { spectators: true, livePointers: true }
+    const room = await corp.send('room', { format: 'starter', side: 'corp', private: true, ...policy })
+    await waitingRoom(room, corp, runner, viewer, unseated)
+    const exchanged = nextPush(viewer.ws, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
+    await Promise.all([corp, runner].map(p => p.send('ready', { room, ready: true, ...policy })))
     const { match } = await corp.send('inspect', { room })
     assert(match)
     const { watch, stamp } = session(match)
     const keep = board => ({ ...stamp(board), key: board.view.actions.find(a => a.kind === 'keep').key })
     const opening = await watch(corp)
     assert(opening.watchKey)
-    await viewer.send('spectate', { match, watchKey: opening.watchKey })
+    assert.equal((await exchanged).watchKey, opening.watchKey)
+    const roster = nextPush(corp.ws, e => e.snapshot?.spectatorNames)
+    const subscribed = await viewer.send('spectate', { match, watchKey: opening.watchKey })
+    assert(!subscribed.spectatorNames)
+    assert.deepEqual(await roster, ['viewer'])
+    const duplicate = await left.signed('viewer', viewer.cookie)
+    await duplicate.send('spectate', { match, watchKey: opening.watchKey })
+    await duplicate.send('unfollow', { match })
+    assert.deepEqual((await watch(corp)).spectatorNames, ['viewer'])
     const otherTab = await left.signed('south', runner.cookie)
     const before = await watch(otherTab)
     await noBoard(db, schema, [corp, viewer], async () => {
@@ -130,7 +171,8 @@ test('two independent loopback replicas deliver seat-specific moves and revoke r
     const next = await delivered
     privateBoard(next, 'runner')
     const publicBoard = await observed
-    assert(!publicBoard.decklist && !publicBoard.watchKey)
+    assert(!publicBoard.decklist && !publicBoard.watchKey && !publicBoard.spectatorNames)
+    assert.deepEqual(next.spectatorNames, ['viewer'])
     for (const side of ['corp', 'runner']) assert(publicBoard.view[side].hand.every(card => !card.id))
     assert.equal(next.brief.revision, receipt)
     const reply = nextRevision(corp.ws, match, receipt + 1)
@@ -170,10 +212,31 @@ test('two independent loopback replicas deliver seat-specific moves and revoke r
     assert(!log[1].mine)
     assert.equal((await watch(secondDevice)).chat[1].mine, true)
 
+    // Pointers are local and ephemeral. Remote closure of a viewing link
+    // must invalidate its pointer grant even at the same board revision.
+    const relay = pointers(runner, match)
+    pointers(viewer, match)
+    pointers(resumed, match)
+    await Promise.all([watch(runner), watch(resumed), viewer.send('spectate', { match, watchKey: opening.watchKey })])
+    const seen = nextPush(viewer.ws, e => e.pointer)
+    relay(receipt + 1)
+    assert.equal((await seen).side, 'runner')
     const closed = viewingClosed(viewer, match)
+    const departedViewer = nextPush(resumed.ws, e => e.spectatorEvent?.name === 'viewer' ? e.spectatorEvent : undefined)
     await secondDevice.send('closeViewing', { match, scope: 'all' })
     assert(await closed)
+    assert.equal((await departedViewer).joined, false)
+    const postClose = await watch(runner)
+    assert(!postClose.spectatorNames)
+    const leaked = []
+    viewer.ws.on('message', data => {
+      if (JSON.parse(data.toString()).pointer) leaked.push(true)
+    })
+    const active = nextPush(resumed.ws, e => e.pointer)
+    relay(postClose.brief.revision)
+    assert.equal((await active).side, 'runner')
     await assert.rejects(viewer.send('spectate', { match, watchKey: opening.watchKey }))
+    assert.deepEqual(leaked, [])
 
     const revoked = once(runner.ws, 'close')
     const origin = new URL(left.url()).origin

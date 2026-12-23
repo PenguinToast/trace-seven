@@ -1,7 +1,7 @@
 use super::*;
 use crate::view::{action, view};
 
-fn remote(g: &mut Game, name: &str, cards: &[(&str, bool)]) -> Vec<Uid> {
+pub(super) fn remote(g: &mut Game, name: &str, cards: &[(&str, bool)]) -> Vec<Uid> {
     let mut site = crate::Server {
         id: name.into(),
         root: vec![],

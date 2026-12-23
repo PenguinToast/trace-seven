@@ -26,6 +26,7 @@ pub enum Cost {
     Agenda(u8),
     ClickAndTrash(u8),
     Pay(i16),
+    Stealth(i16),
     Power(u8),
     TakeTags(u8),
     TrashAndPay(i16),
@@ -33,6 +34,7 @@ pub enum Cost {
     Click(u8),
     Virus(u8),
     RemoveSelf,
+    ForfeitSelf,
     Expend {
         clicks: u8,
         credits: i16,
@@ -61,13 +63,16 @@ impl Cost {
 /// if several modes use the same price or share part of their effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Requirement {
+    RunnerScoredCard,
     OwnTurn,
     Untagged,
     Tagged,
     DuringRun,
     OncePerRun,
+    MoveUpgrade,
     ApproachingRezzed(&'static str),
     InstalledIce,
+    UnrezzedCard,
     AdvancementTarget(crate::orders::Placement),
     Archives,
     Rd,
@@ -76,6 +81,7 @@ pub enum Requirement {
     Grip,
     HeapProgram,
     ProgramTrade,
+    MarkedIce(&'static str),
     Stack,
     CanCharge,
     CanSwap,
@@ -100,6 +106,10 @@ pub enum Encounter {
         count: u8,
         host_only: bool,
     },
+    /// A secondary cost on the printed breaker, with its usual class and strength requirements.
+    Interface(u8),
+    /// Break all eligible rows in one activation, without a selection prompt.
+    Sweep,
     /// A non-repeatable interface. It has no multi-activation board plan.
     ManualBreak(fn(&trace7_catalog::Card, i16) -> bool),
     Weaken(i16),
@@ -109,6 +119,7 @@ pub enum Encounter {
     Bypass(crate::Class),
     Derez(crate::Class),
     ReturnAfterFullBreak(crate::Class),
+    DerezAfterFullBreak,
     WeakenIfStrong(i16),
 }
 
@@ -280,6 +291,7 @@ pub enum Text {
     Count(&'static str, i32),
     Signed(&'static str, i32),
     Numbers(&'static str, i32, i32),
+    WithNumber(&'static str, &'static Text, i32),
     Source(&'static str),
 }
 
@@ -299,6 +311,8 @@ pub enum Badge {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Quick {
+    Forfeit,
+    Clicks,
     Pay,
     TrashAndPay,
     Spend,

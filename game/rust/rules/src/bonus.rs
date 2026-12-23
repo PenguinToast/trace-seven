@@ -10,12 +10,33 @@ pub(crate) fn printed(p: &Piece) -> Bonuses {
     definition(p.id).map_or(Bonuses::NONE, |d| d.bonuses)
 }
 
+/// Dynamic recurring credits are measured when the card becomes active
+/// and when the controller refills, never midway through a payment.
+pub(crate) fn refill(
+    servers: &[crate::Server],
+    source: &Piece,
+    amount: trace7_cards::bonuses::Balance,
+) -> i16 {
+    use trace7_cards::bonuses::Balance;
+    match amount {
+        Balance::Fixed(n) => n,
+        Balance::Virus => source.virus,
+        Balance::IceProtecting(site) => servers
+            .iter()
+            .find(|s| s.id == site.id())
+            .map_or(0, |s| s.ice.len() as i16),
+    }
+}
+
 impl Game {
     pub(crate) fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
         std::iter::once(&self.runner.identity)
             .chain(self.rig.iter().filter(|p| p.faceup))
             .filter_map(move |p| {
                 let d = definition(p.id)?;
+                if d.system.is_some() && self.heist.is_none() {
+                    return None;
+                }
                 let mut changes = d.bonuses.changes.map_or_else(Changes::default, |f| {
                     f(Facts {
                         grip: grip as i16,
@@ -62,6 +83,7 @@ impl Game {
                 .iter()
                 .filter_map(|m| match m {
                     Modifier::MaxHand(n) => Some(*n),
+                    Modifier::MaxHandWhileTagged(n) if self.runner.tags > 0 => Some(*n),
                     _ => None,
                 })
                 .sum();
@@ -93,6 +115,11 @@ impl Game {
     pub(crate) fn trash_cost(&self, target: &Piece) -> Option<i16> {
         let printed = target.id.card().trash?;
         let mut total = printed + self.runner_bonuses().map(|b| b.trash_cost).sum::<i16>();
+        for modifier in self.local_modifiers(target, false) {
+            if let Modifier::RootTrashCostHere(n) = modifier {
+                total += n;
+            }
+        }
         if self.installed().any(|p| p.uid == target.uid) {
             for p in self.corp_sources() {
                 for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {

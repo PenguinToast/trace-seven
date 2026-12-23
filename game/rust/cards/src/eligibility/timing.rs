@@ -3,6 +3,7 @@ use trace7_catalog::Side;
 /// Evaluate the public board only if a paid option needs this information.
 pub trait RunnerTiming {
     fn can_trash_first_corp_card(&self) -> bool;
+    fn demands_clicks(&self, window: &str) -> bool;
     fn stack_read(&self, window: &str) -> bool;
     fn turn_start_threat(&self) -> bool;
     fn charge_at_start(&self) -> bool;
@@ -20,9 +21,11 @@ pub struct Window<'a> {
     pub runner: &'a dyn RunnerTiming,
     pub stack: usize,
     pub first_success: bool,
+    pub first_central: bool,
     pub may_steal: bool,
     pub advancement: i16,
     pub corp_credits: i16,
+    pub runner_clicks: u8,
     pub unprotected_root: bool,
     pub early_advance: bool,
     pub root_occupied: bool,
@@ -57,6 +60,8 @@ pub struct Timing {
     pub uses_advancement_at_start: bool,
     /// A concealed global defense can matter before an agenda is stolen.
     pub before_steal: bool,
+    /// Minimum threat at which approaching this card may demand a Runner click.
+    pub click_threat: Option<i16>,
     pub smart_stop: Option<Stop>,
     pub smart_rez: Option<Stop>,
     pub smart_bluff: Option<Stop>,
@@ -76,6 +81,7 @@ impl Timing {
         before_approach: false,
         uses_advancement_at_start: false,
         before_steal: false,
+        click_threat: None,
         smart_stop: None,
         smart_rez: None,
         smart_bluff: None,

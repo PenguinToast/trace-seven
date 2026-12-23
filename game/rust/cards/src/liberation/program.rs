@@ -3,13 +3,37 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "saci",
+        &Definition {
+            modifiers: &[Modifier::HostIce],
+            triggers: &[
+                on(Event::HostRezzed, Effect::Gain(3)),
+                on(Event::HostDerezzed, Effect::Gain(3)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "laser_pointer",
+        &Definition {
+            bypass: Some(crate::ice::Bypass {
+                subtypes: &["ap", "destroyer", "observer"],
+                marked: false,
+                once: false,
+                cost: crate::ice::BypassCost::Trash,
+                prompt: crate::ice::BypassPrompt::Source("Trash {0} to bypass this ice?"),
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "curupira",
         &Definition {
             breaker: Some(fixed(Class::Barrier, 1, 1, 1, 1)),
             triggers: &[on(Event::FullBreak, Effect::Runner(RunnerEffect::Power(1)))],
             reactions: &[Reaction::fixed(Event::FullBreak)],
             bypass: Some(crate::ice::Bypass {
-                class: Class::Barrier,
+                subtypes: &["barrier"],
                 marked: false,
                 once: false,
                 cost: crate::ice::BypassCost::Power(3),

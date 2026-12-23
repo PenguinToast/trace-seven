@@ -76,7 +76,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             breaker: Some(fixed(Class::Sentry, 1, 2, 0, 0)),
             modifiers: &[Modifier::StealthPump(2)],
             bypass: Some(crate::ice::Bypass {
-                class: Class::Sentry,
+                subtypes: &["sentry"],
                 marked: false,
                 once: true,
                 cost: crate::ice::BypassCost::Stealth(2),

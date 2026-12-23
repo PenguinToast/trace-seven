@@ -2,6 +2,86 @@ use super::*;
 use trace7_cards::Subroutine;
 
 #[test]
+fn copied_rows_fire_in_pairs_and_only_the_originals_count_as_printed() {
+    let mut g = table();
+    let target = install(&mut g, "tithe");
+    install(&mut g, "tl_dr");
+    let before = (g.runner.hand.len(), g.corp.credits);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    let mut g = restore(&g);
+    pass(&mut g, Window::EncounterIce);
+    let run = active(&g).unwrap();
+    assert_eq!(run.ice, Some(target));
+    assert_eq!(
+        run.subs.iter().map(|row| row.granted).collect::<Vec<_>>(),
+        [false, true, false, true]
+    );
+    let mut g = restore(&g);
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.runner.hand.len(), before.0 - 2);
+    assert_eq!(g.corp.credits, before.1 + 2);
+    assert_eq!(live_subroutines(&g, g.piece(target).unwrap()).count(), 2);
+}
+
+#[test]
+fn forced_next_encounter_closes_click_and_program_breaks_together() {
+    let mut g = table();
+    let next = install(&mut g, "eli_1_0");
+    install(&mut g, "inazuma");
+    let program = install(&mut g, "corroder");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Movement);
+    let mut g = restore(&g);
+    assert!(active(&g).unwrap().jack_locked());
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(active(&g).unwrap().ice, Some(next));
+    assert!(!active(&g).unwrap().jack_locked());
+    assert_eq!(g.break_limits(program).total, 0);
+    assert!(!g.actions().contains(&Encounter(Choice::ClickBreak(1))));
+}
+
+#[test]
+fn a_tag_can_bypass_before_the_paid_window_and_prevent_all_rows() {
+    let mut g = table();
+    let ice = install(&mut g, "authenticator");
+    let credits = g.corp.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let mut accept = restore(&g);
+    accept.apply(Action::Answer(true)).unwrap();
+    assert_eq!(active(&accept).unwrap().bypassed, Some(ice));
+    assert_eq!(active(&accept).unwrap().phase, Window::Movement);
+    assert_eq!(accept.runner.tags, 1);
+    assert_eq!(accept.corp.credits, credits);
+    g.apply(Action::Answer(false)).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    assert_eq!(g.runner.tags, 0);
+    assert_eq!(g.corp.credits, credits + 2);
+    assert!(g.run.is_none());
+}
+
+#[test]
+fn break_reactions_count_each_row_even_when_another_program_broke_it() {
+    let mut g = table();
+    install(&mut g, "chiyashi");
+    let program = install(&mut g, "corroder");
+    install(&mut g, "eater");
+    g.runner.credits = 30;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    let before = g.runner.deck.len();
+    let action = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::FullBreak { uid, .. }) if *uid == program))
+        .unwrap();
+    g.apply(action).unwrap();
+    assert_eq!(g.runner.deck.len(), before.saturating_sub(6));
+}
+
+#[test]
 fn returning_grip_copies_stages_a_private_order_across_recovery() {
     let mut g = table();
     install(&mut g, "data_loop");

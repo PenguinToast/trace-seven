@@ -19,6 +19,52 @@ pub(crate) const fn first_meat_prevention<const N: usize>() -> Definition {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "dorm_computer",
+        &Definition {
+            modifiers: &[Modifier::PreventTagsOnOwnRun],
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::Power(4)))],
+            abilities: &[action(
+                Cost::ClickPower(1),
+                &[Effect::StartRun(Run::ANY)],
+                |_| Offer {
+                    badge: Badge::Verb(Key("Run")),
+                    quick: Some(Quick::Spend),
+                    ..Offer::new(Key("Run any server"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "emp_device",
+        &Definition {
+            abilities: &[action(
+                Cost::TrashAndPay(0),
+                &[Effect::Runner(RunnerEffect::LimitIceRezzes(1))],
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Limit the Corp to 1 ice rez"))
+                },
+            )
+            .requires(Requirement::DuringRun)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "maui",
+        &Definition {
+            modifiers: &[Modifier::Memory(2)],
+            bonuses: Bonuses {
+                recurring: Some(crate::bonuses::Recurring {
+                    amount: crate::bonuses::Balance::IceProtecting(crate::Central::Hq),
+                    accepts: |spend| matches!(spend, Spend::Run { hq: true, .. }),
+                }),
+                ..Bonuses::NONE
+            },
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "zer0",
         &Definition {
             ai: &[Hint::FlexibleIncome, Hint::ExtraDraw],

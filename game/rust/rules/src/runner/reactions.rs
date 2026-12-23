@@ -72,14 +72,17 @@ pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
 }
 
 /// One physical rez is one simultaneous window, including first-rez cards.
-pub(crate) fn ice_rezzed(g: &mut Game, first: bool) -> Result<()> {
-    if !first {
-        return notify(g, Event::IceRezzed);
-    }
+pub(crate) fn ice_rezzed(g: &mut Game, ice: Uid, first: bool) -> Result<()> {
     let pending = active(g)
         .filter_map(|p| {
-            Trigger::new(g, p, Event::IceRezzed, None)
-                .or_else(|| Trigger::new(g, p, Event::FirstIceRezzed, None))
+            let matching = |event| Trigger::new(g, p, event, Some(ice));
+            matching(Event::IceRezzed)
+                .or_else(|| first.then(|| matching(Event::FirstIceRezzed)).flatten())
+                .or_else(|| {
+                    (p.host == Some(ice))
+                        .then(|| matching(Event::HostRezzed))
+                        .flatten()
+                })
         })
         .collect();
     queue(g, pending)
@@ -140,12 +143,17 @@ pub(super) fn installed(g: &mut Game, uid: Uid, first_program: bool) -> Result<(
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
     let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
     let from_heap = g.runner_state.heap_install.take() == Some(uid);
-    if !first_program && !virus && !from_heap {
+    let companion = p.id.card().has_subtype("companion")
+        && g.runner_state.companion.replace(g.serial) != Some(g.serial);
+    if !first_program && !virus && !from_heap && !companion {
         return g.trigger(uid, Event::Installed);
     }
     let mut pending = Vec::new();
     pending.extend(Trigger::new(g, p, Event::Installed, Some(uid)));
     for q in active(g) {
+        if companion {
+            pending.extend(Trigger::new(g, q, Event::FirstCompanion, Some(uid)));
+        }
         if from_heap {
             pending.extend(Trigger::new(g, q, Event::HeapProgramInstalled, Some(uid)));
         }
@@ -347,6 +355,7 @@ pub(super) fn mark_ice(g: &mut Game, source: Uid) -> Result<()> {
     if ice(g).next().is_some() {
         interrupt(g, Pending::MarkIce { source })
     } else {
+        g.runner_state.marked_ice.push((source, None));
         Ok(())
     }
 }
@@ -438,7 +447,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
     match (pending, choice) {
         (Pending::MarkIce { source }, Choice::Pick(uid)) => {
             slot(g, *uid)?;
-            g.runner_state.marked_ice.push((source, *uid));
+            g.runner_state.marked_ice.push((source, Some(*uid)));
             finish(g)
         }
         (Pending::Mark { source }, Choice::Confirm(yes)) => {

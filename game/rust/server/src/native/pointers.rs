@@ -163,6 +163,12 @@ mod tests {
         observer.watch(&json!("game"));
         assert!(observer.receives(&point));
         assert!(observer.project(&frame).is_none());
+        // A remote policy change can withdraw the grant at the same
+        // revision. A different table's notification has no such effect.
+        observer.invalidate_game("elsewhere");
+        assert!(observer.receives(&point));
+        observer.invalidate_game("game");
+        assert!(!observer.receives(&point));
         assert!(!seat("corp", "b").receives(&point));
         to.invalidate(&json!({"brief":{"id":"game","revision":2}}));
         assert!(!to.receives(&point));

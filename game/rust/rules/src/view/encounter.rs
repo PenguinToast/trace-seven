@@ -25,6 +25,45 @@ fn steal_clicks(n: u8) -> Message {
     }
 }
 
+impl run::StealQuote {
+    fn printed_price(&self) -> Option<Message> {
+        if let Some(key) = self.trash {
+            Some(msg(key))
+        } else if self.net > self.taxes.net {
+            Some(number("{0} net damage", self.net - self.taxes.net))
+        } else {
+            (self.clicks > self.taxes.clicks).then(|| steal_clicks(self.clicks - self.taxes.clicks))
+        }
+    }
+
+    fn prices(&self) -> impl Iterator<Item = Message> {
+        let clicks = self.taxes.clicks;
+        [
+            (self.taxes.net > 0).then(|| number("{0} net damage", self.taxes.net)),
+            (clicks > 0).then(|| {
+                let key = if clicks == 1 {
+                    "{n} click"
+                } else {
+                    "{n} clicks"
+                };
+                Message {
+                    text: key.replace("{n}", &clicks.to_string()),
+                    fields: json!({"key":key,"args":{"n":clicks}}),
+                }
+            }),
+            (self.fee > 0).then(|| number("{0}₡", self.fee)),
+            self.printed_price(),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Use the same cost parts as the enabled access option.
+    pub fn cost_message(&self) -> Option<Value> {
+        Message::series(self.prices()).map(|m| m.fields)
+    }
+}
+
 impl Board<'_> {
     pub fn run(&self, v: &mut Value, r: &run::Run) {
         let g = self.g;
@@ -63,6 +102,16 @@ impl Board<'_> {
                 json!({"server":r.server,"source":{"uid":g.handle(source),"id":source.id.name()}});
             state["phase"] = "success".into();
         }
+        if let Some(target) = r.breach_target
+            && r.phase != Window::RunEnd
+            && let Some(source) = r.source.and_then(|u| g.piece(u))
+        {
+            let mut replacement = json!({"server":r.server,"source":{"uid":g.handle(source),"id":source.id.name()},"target":target.id()});
+            if r.total > 0 {
+                replacement["total"] = r.total.into();
+            }
+            state["replacement"] = replacement;
+        }
         if r.locked && !r.single_access {
             state["noSteal"] = true.into();
         }
@@ -71,15 +120,19 @@ impl Board<'_> {
         }
         v["run"] = state;
         if let Some(p) = run::viewed_access(g, self.seat) {
-            v["accessing"] =
-                json!({"id":p.id.name(),"index":r.index,"from":r.server,"total":r.total});
-            if r.single_access
+            let from = if r.single_access
                 && let Some(site) = g
                     .servers
                     .iter()
                     .find(|s| s.root.iter().any(|q| q.uid == p.uid))
             {
-                v["accessing"] = json!({"id":p.id.name(),"from":site.id,"index":r.index});
+                &site.id
+            } else {
+                r.breach_server()
+            };
+            v["accessing"] = json!({"id":p.id.name(),"from":from,"index":r.index});
+            if !r.single_access && r.access_limit.is_none() {
+                v["accessing"]["total"] = r.total.into();
             }
             if self.seat == g.side && g.phase == Phase::Run && r.phase == Window::Access {
                 if let Some(q) = g.steal_shortfall(p.id) {
@@ -91,30 +144,18 @@ impl Board<'_> {
                         ),
                         None,
                     );
-                    if q.clicks > g.runner.clicks {
-                        let required =
-                            nested("Can’t steal · you must {0}.", steal_clicks(q.clicks));
-                        hint = if q.fee > q.available {
-                            hint.join(" ", required)
-                        } else {
-                            required
-                        };
-                    }
-                    if let Some(label) = q.trash
-                        && q.missing_target
+                    if q.clicks > g.runner.clicks
+                        || q.missing_target
+                        || usize::from(q.net) > g.runner.hand.len()
                     {
-                        let required = nested("Can’t steal · you must {0}.", msg(label));
-                        hint = if q.fee > q.available {
-                            hint.join(" ", required)
+                        let required = if let Some(label) = q.printed_price() {
+                            nested("Can’t steal · you must {0}.", label)
                         } else {
-                            required
+                            nested(
+                                "Additional cost · {0}",
+                                Message::series(q.prices()).expect("unpaid cost"),
+                            )
                         };
-                    }
-                    if usize::from(q.net) > g.runner.hand.len() {
-                        let required = nested(
-                            "Can’t steal · you must {0}.",
-                            number("{0} net damage", q.net),
-                        );
                         hint = if q.fee > q.available {
                             hint.join(" ", required)
                         } else {
@@ -216,6 +257,12 @@ impl Board<'_> {
                     && let Some(rule) = r.bypass(g)
                 {
                     let question = match rule.prompt {
+                        BypassPrompt::Source(key) => {
+                            let Some(source) = r.focus.and_then(|uid| g.piece(uid)) else {
+                                return;
+                            };
+                            nested(key, printed(source.id))
+                        }
                         BypassPrompt::Question(key) => msg(key),
                         BypassPrompt::Ice(key) => nested(key, printed(ice.id)),
                         BypassPrompt::AmountAndIce(key) => {
@@ -235,7 +282,7 @@ impl Board<'_> {
                     question.prompt(v);
                 }
             }
-            Window::SelectAccess => server(&r.server)
+            Window::SelectAccess => server(r.breach_server())
                 .join(" · ", msg("Choose a card to access"))
                 .prompt(v),
             Window::Break => {
@@ -285,6 +332,8 @@ impl Board<'_> {
                 if let Some(rule) = r.trash {
                     if let Some(name) = alternate_target(r) {
                         nested("Trash a {0} or end the run", msg(name)).prompt(v);
+                    } else if matches!(rule.alternative, TrashChoice::PayOrEnd { explicit: true }) {
+                        msg(rule.prompt()).join(" / ", msg("End the run")).prompt(v);
                     } else if rule.once {
                         let name = match rule.target {
                             trace7_cards::ice::TrashTarget::Program => "program",
@@ -375,7 +424,7 @@ fn redirect(g: &Game, r: &run::Run, v: &mut Value) {
     }
 }
 
-fn stealth(cost: i16) -> Message {
+pub(super) fn stealth(cost: i16) -> Message {
     let key = if cost == 1 {
         "{n} stealth credit"
     } else {
@@ -422,6 +471,27 @@ fn break_count(per: u8) -> u16 {
 }
 
 fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
+    if amount < 0 {
+        let effect = number("This ice gets −{0} strength this encounter", -amount);
+        let price = stealth(cost);
+        let mut row = Message {
+            text: format!("{} · {}", price.text, effect.text),
+            fields: json!({"key":"{cost} · {effect}","args":{"cost":price.fields,"effect":effect.fields}}),
+        }.action("ability");
+        row["terms"] = json!({"effect":effect.fields, "cost":price.fields, "cue":"weaken"});
+        row["message"] = json!({"kind":"stealth","change":amount});
+        row["dynamic"] = "pump".into();
+        row["creditCost"] = cost.into();
+        if g.run
+            .as_ref()
+            .and_then(|r| r.ice)
+            .and_then(|uid| run::strength(g, uid))
+            .is_none_or(|s| s <= 0)
+        {
+            row["secondary"] = true.into();
+        }
+        return actions::link(g, p, row);
+    }
     let effect = number("+{0} strength", amount);
     let stealth_only = run::stealth_cost(
         g,
@@ -514,6 +584,9 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16) -> Value {
         if let Some(kind) = counter {
             row["breakQuote"]["counterBoost"] = json!({"type":kind,"count":plan.times});
         }
+        if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
+            row["breakMode"] = mode.id.into();
+        }
         if let Some((kind, n)) = plan.payment.counter() {
             row["breakQuote"]["breakCounter"] = json!({"type":kind,"count":n});
         }
@@ -555,6 +628,11 @@ fn noncredit(g: &Game, r: &run::Run, p: &Piece, plan: run::BreakPlan) -> Value {
     };
     let terms = json!({"effect":effect.fields,"cost":cost.fields});
     let mut row = effect.join(" · ", cost).action("ability");
+    if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
+        row["breakMode"] = mode.id.into();
+        row["abilityMode"] = mode.id.into();
+        row["abilityOrder"] = mode.order.into();
+    }
     row["terms"] = terms;
     row["breakCount"] = count.into();
     row["breakQuote"] = quote(
@@ -736,6 +814,9 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 actions::priced("dynamic-ability", base, cost)
             };
             row["dynamic"] = "auto-pump-and-break".into();
+            if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
+                row["breakMode"] = mode.id.into();
+            }
             if boost != 0 {
                 row["boostCredits"] = boost.into();
             }
@@ -874,8 +955,11 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["subEffect"] = json!({"trash":true});
             row
         }
-        CoreDamage => {
-            let mut row = mode(msg("Do 1 core damage"), "damage");
+        CoreDamage(offer) => {
+            let mut row = match offer {
+                trace7_cards::ice::CoreOffer::Deal(_) => mode(msg("Do 1 core damage"), "damage"),
+                trace7_cards::ice::CoreOffer::Suffer => mode(msg("Take 1 core damage"), "core"),
+            };
             row["subEffect"] = json!({"damage":1,"core":true});
             row
         }
@@ -915,38 +999,28 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             if matches!(a, Archives(_)) && p.faceup {
                 row["pickByTitle"] = true.into();
                 if p.id.card().kind == Kind::Agenda {
-                    let cost = g.steal_fee(p);
-                    let clicks = g.steal_clicks(p);
+                    let q = g.steal_quote(p);
                     if r.locked {
                         row["pickVerb"] = "Access · can’t steal".into();
-                    } else if cost == 0
-                        && let Some(price) = g.steal_trash(p)
-                    {
-                        let hint = nested("Access · {0} to steal", msg(price));
-                        row["pickVerb"] = hint.text.into();
-                        row["pickVerbMessage"] = hint.fields;
-                    } else if cost == 0 && g.steal_net(p) > 0 {
-                        let hint = nested(
-                            "Access · {0} to steal",
-                            number("{0} net damage", g.steal_net(p)),
-                        );
-                        row["pickVerb"] = hint.text.into();
-                        row["pickVerbMessage"] = hint.fields;
-                    } else if g.steal_net(p) == 0 && (cost > 0) != (clicks > 0) {
-                        let hint = if cost > 0 {
-                            number("Access · {0}₡ to steal", cost)
-                        } else {
-                            nested("Access · {0} to steal", steal_clicks(clicks))
+                    } else if q.taxes.net == 0 && q.taxes.clicks == 0 {
+                        let hint = match (q.fee, q.printed_price()) {
+                            (0, Some(price)) => Some(nested("Access · {0} to steal", price)),
+                            (cost, None) if cost > 0 => {
+                                Some(number("Access · {0}₡ to steal", cost))
+                            }
+                            _ => None,
                         };
-                        row["pickVerb"] = hint.text.into();
-                        row["pickVerbMessage"] = hint.fields;
+                        if let Some(hint) = hint {
+                            row["pickVerb"] = hint.text.into();
+                            row["pickVerbMessage"] = hint.fields;
+                        }
                     }
                 }
             }
             row
         }
         Central => {
-            let mut row = msg(if r.server == "hq" {
+            let mut row = msg(if r.breach_server() == "hq" {
                 "Random card from HQ"
             } else {
                 "Next card from R&D"
@@ -999,21 +1073,11 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     let Some(p) = r.access.and_then(|uid| g.piece(uid)) else {
                         return Value::Null;
                     };
-                    let cost = g.steal_fee(p);
-                    let clicks = g.steal_clicks(p);
-                    let mut label = nested("Steal {0}", printed(p.id));
-                    if cost > 0 {
-                        label = label.priced(cost);
-                    }
-                    if clicks > 0 {
-                        label = label.join(" · ", steal_clicks(clicks));
-                    }
-                    if let Some(price) = g.steal_trash(p) {
-                        label = label.join(" · ", msg(price));
-                    }
-                    if g.steal_net(p) > 0 {
-                        label = label.join(" · ", number("{0} net damage", g.steal_net(p)));
-                    }
+                    let q = g.steal_quote(p);
+                    let cost = q.fee;
+                    let title = nested("Steal {0}", printed(p.id));
+                    let label = Message::series(std::iter::once(title).chain(q.prices()))
+                        .expect("steal label");
                     let mut row = label.action("choice");
                     row["creditCost"] = cost.into();
                     if cost > 0 && crate::pay::ordinary(g) == g.runner.credits {

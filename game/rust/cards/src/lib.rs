@@ -11,6 +11,7 @@ pub mod bonuses;
 mod campaigns;
 mod effect;
 pub mod eligibility;
+pub mod heist;
 pub mod ice;
 pub mod limits;
 pub mod modes;
@@ -71,6 +72,7 @@ pub fn effects_on(
 
 #[derive(Clone, Copy, Debug)]
 pub struct Definition {
+    pub system: Option<&'static heist::Design>,
     /// A shorter printed name for prompts that use a card alias.
     pub prompt_alias: Option<&'static str>,
     /// Localized by the identity reminder UI. Cost and usage come from
@@ -111,10 +113,14 @@ pub struct Definition {
     pub trace: Option<&'static trace::Trace>,
     pub breaker: Option<Breaker>,
     pub breaker_target: Option<run::Restriction>,
+    pub break_mode: Option<ability::AbilityMode>,
     pub bypass: Option<ice::Bypass>,
+    pub power_purchase: Option<ice::PowerPurchase>,
     pub alternate_break: Option<ice::Alternate>,
     pub advanceable: bool,
     pub rez_cost: Option<rez::Cost>,
+    /// Printed restrictions still apply when another card waives all rez costs.
+    pub rez_restriction: Option<fn(behavior::Stats) -> Option<&'static str>>,
     /// The printed row this card can grant to other ice.
     pub granted: Option<ice::Row>,
 }
@@ -131,6 +137,7 @@ impl Definition {
     }
 
     pub const EMPTY: Self = Self {
+        system: None,
         prompt_alias: None,
         identity_caption: None,
         turn_limits: &[],
@@ -165,10 +172,13 @@ impl Definition {
         trace: None,
         breaker: None,
         breaker_target: None,
+        break_mode: None,
         bypass: None,
+        power_purchase: None,
         alternate_break: None,
         advanceable: false,
         rez_cost: None,
+        rez_restriction: None,
         granted: None,
     };
 }
@@ -209,6 +219,7 @@ pub enum Warning {
     NoScoredPoints,
     NoPreviousInstall,
     NoProgramOrHardware,
+    NoIceToMark,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,8 +255,10 @@ pub enum Event {
     FirstRigTrash,
     FirstEventPlayed,
     FirstRunEventPlayed,
+    SuccessfulRunAfterActivation,
     FirstEventTrashed,
     FirstCorpCardTrashedByRunner,
+    CorpBasicCreditOrDraw,
     CorpCardTrashedByRunner,
     FirstInstalledCorpTrash,
     TagAvoided,
@@ -254,6 +267,8 @@ pub enum Event {
     FirstFullBreak,
     FirstRdRun,
     RdBreach,
+    HqAccessCount,
+    RdAccessCount,
     RdMultiAccess,
     ArchivesFlipped,
     FirstSuccessfulRun,
@@ -283,6 +298,9 @@ pub enum Event {
     SuccessfulHq,
     SuccessfulRd,
     HostEncountered,
+    HostPassed,
+    HostRezzed,
+    HostDerezzed,
     FirstHostBreak,
     DiscardEnded,
     ScoredTurnEnded,
@@ -304,11 +322,13 @@ pub enum Event {
     EachBreak,
     EachPrintedBreak,
     FirstProgramInstalled,
+    FirstCompanion,
     HeapProgramInstalled,
     VirusInstalled,
     FirstAccessTrash,
     GripOrDeckTrash,
     FirstHqSuccess,
+    FirstArchivesSuccess,
     FirstCentralSuccess,
     CentralAccessEnded,
     ScoredFromServer,
@@ -368,12 +388,14 @@ impl Trigger {
 }
 
 impl Definition {
-    pub fn recurring_credits(&self) -> Option<i16> {
+    pub fn recurring_credits(&self) -> Option<bonuses::Balance> {
         if let Some(r) = self.bonuses.recurring {
             return Some(r.amount);
         }
         self.modifiers.iter().find_map(|modifier| match *modifier {
-            Modifier::AbilityCredits(n) | Modifier::TrashCredits(n) => Some(n),
+            Modifier::AbilityCredits(n) | Modifier::TrashCredits(n) => {
+                Some(bonuses::Balance::Fixed(n))
+            }
             _ => None,
         })
     }
@@ -389,8 +411,18 @@ impl Definition {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Modifier {
     PreventFirstTagEachRun,
+    PreventTagsOnOwnRun,
     TraceStrengthHere(i16),
     IceStrengthHere(i16),
+    IceRezDiscountHere(i16),
+    RootRezDiscountHere(i16),
+    RootTrashCostHere(i16),
+    StealCreditsHere(i16),
+    StealClicksHere(u8),
+    StealNetHere(u8),
+    AdvancementHere(i16),
+    NoBypassHere,
+    HqOnly,
     StealTaxPerAdvancement(i16),
     SubroutineTraceBonus(i16),
     InstallFaceup,
@@ -421,6 +453,12 @@ pub enum Modifier {
     },
     ExtraWithoutBreaking(u8),
     OtherRootAccess,
+    /// Replace a breach after success without changing the attacked server.
+    BreachInstead {
+        from: Central,
+        to: Central,
+        extra: u8,
+    },
     RecycleTrashed,
     ReplaceSabotage(u8),
     ReplaceRevealTrash(u8),
@@ -430,6 +468,7 @@ pub enum Modifier {
     AbilityCredits(i16),
     RunCredits,
     DiscountAfterHq(i16),
+    CompanionReward,
     CompanionCredits {
         ability: trace7_catalog::Kind,
         run_only: bool,
@@ -444,6 +483,7 @@ pub enum Modifier {
     RunEventPumpDiscount(i16),
     EventDiscount(i16),
     MaxHand(i16),
+    MaxHandWhileTagged(i16),
     ProtectCybernetics,
     Link(i16),
     BasicDraw(u8),
@@ -451,6 +491,7 @@ pub enum Modifier {
     StealTax(i16),
     FirstDoubleDiscount,
     RevealBasicCorpDraw,
+    CorpLossReward(i16),
     AdvanceUnrezzedOnly,
     AdvanceRezzedOnly,
     FirstHardwareOrProgramDiscount(i16),

@@ -310,6 +310,9 @@ impl Match {
         }
         let preference = matches!(decision.choice, Chosen::Preference);
         if !preference {
+            if self.is_heist() && game.trusted_game().winner == Some(Side::Runner) {
+                game.offer_trial(&self.id);
+            }
             self.track(game);
             if self.winner.is_some() && self.option("room").is_string() {
                 self.snapshot_sharing(tx).await?;
@@ -366,6 +369,7 @@ impl Match {
 
     pub(super) fn can_take_back(&self, point: &Point, side: Side) -> bool {
         self.winner.is_none()
+            && (!self.is_heist() || side == Side::Runner && self.option("heistAbandoned") != true)
             && point
                 .decision
                 .as_ref()
@@ -379,7 +383,11 @@ impl Match {
         op: &str,
         p: &Value,
     ) -> Result<Value> {
-        let brief = self.brief(side);
+        let mut brief = self.brief(side);
+        if self.is_heist() && side == Side::Runner {
+            let (game, _) = self.position(tx, 0).await?;
+            self.add_heist(&mut brief, &game);
+        }
         let perspective = if op == "replay" {
             playback::perspective(p, &brief)?
         } else {
@@ -424,6 +432,8 @@ impl Match {
         let path = self.branch(tx).await?;
         let page = playback::projection_range(op, p, brief, &path)?;
         let mut history = Vec::new();
+        let mut first_free = 0;
+        let heist = self.is_heist();
         let mut stream = (op != "history")
             .then(|| playback::Stream::new(op, p, brief))
             .transpose()?;
@@ -493,10 +503,12 @@ impl Match {
                     if let Some(turn) = puzzle_turn {
                         info["turn"] = Value::from(turn);
                     }
-                    if rev == self.head && self.can_take_back(&point, side) {
-                        info["free"] = true.into();
-                    }
                     history.push(info);
+                    // In a Heist, every uninterrupted reversible Runner
+                    // decision is selectable, even across gaps after a fork.
+                    if !(self.can_take_back(&point, side) && (heist || rev == self.head)) {
+                        first_free = history.len();
+                    }
                 }
                 if brief["puzzle"].is_string() {
                     puzzle_turn = Some(super::puzzle_turn(
@@ -511,7 +523,12 @@ impl Match {
         .await?;
         match stream {
             Some(out) => out.finish(),
-            None => Ok(json!({"history":history})),
+            None => {
+                for info in &mut history[first_free..] {
+                    info["free"] = true.into();
+                }
+                Ok(json!({"history":history}))
+            }
         }
     }
 
@@ -544,6 +561,10 @@ impl Match {
             }
             (p["to"].as_i64(), side, false)
         };
+        let heist = self.is_heist();
+        if heist && (self.winner.is_some() || self.option("heistAbandoned") == true) {
+            return Err("Completed Heist raids are final.".into());
+        }
         if self.both("votes") {
             return Err("Rewind is closed because both players agreed to a rematch.".into());
         }
@@ -569,7 +590,23 @@ impl Match {
             .ok_or("Choose an earlier decision on this timeline")?;
         // A valid position may belong to a discarded future. Checking only
         // the requested target cannot establish membership in this branch.
-        self.visit_branch(tx, &path, |_, _, _| Ok(())).await?;
+        let mut last = None;
+        self.visit_branch(tx, &path, |i, frame, parent| {
+            if heist && i >= index {
+                // Recompute eligibility from the signed positions and intents.
+                // Reuse the head and each preceding board we already decoded.
+                let step = if frame.step() == head.frame.step() {
+                    head
+                } else {
+                    let previous = self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
+                    &last.insert(previous).1
+                };
+                if !self.can_take_back(step, side) {
+                    return Err("You can only rewind your own moves since the last reveal or Corp decision.".into());
+                }
+            }
+            Ok(())
+        }).await?;
         let count = path.len() - index;
         self.bump()?;
         if !approved

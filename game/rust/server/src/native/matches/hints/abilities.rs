@@ -95,6 +95,7 @@ impl Seat<'_> {
             Requirement::Tagged => msg("The Runner must be tagged."),
             Requirement::DuringRun => msg("Only during a run."),
             Requirement::InstalledIce => msg("Unrezzed ice"),
+            Requirement::MoveUpgrade => msg("No rezzed upgrade can move."),
             Requirement::OncePerRun if self.view["run"].is_null() => msg("Only during a run."),
             Requirement::OncePerRun => msg("once per run"),
             Requirement::AdvancementTarget(
@@ -111,7 +112,10 @@ impl Seat<'_> {
             Requirement::CanSwap if self.view["run"].is_null() => msg("Only during a run."),
             Requirement::CanSwap => msg("No legal swap with HQ."),
             Requirement::ProgramTrade => msg("Requires an installed program."),
+            Requirement::MarkedIce(_) => msg("Only on the chosen ice."),
             Requirement::Grip => msg("No eligible card"),
+            Requirement::RunnerScoredCard => msg("Forfeit an agenda"),
+            Requirement::UnrezzedCard => msg("No eligible cards"),
             Requirement::HeapProgram => msg("No eligible program"),
             Requirement::Heap | Requirement::Stack => {
                 let zone = if requirement == Requirement::Heap {
@@ -177,12 +181,34 @@ impl Seat<'_> {
                     return Some(msg("Cannot break with this ability"));
                 }
             }
+            Some(Encounter::Interface(_) | Encounter::Sweep) => {
+                let ice = self.encountered_ice()?;
+                let (_, id) = printed(ice)?;
+                let class = definition(print)?.breaker?.class;
+                if class
+                    .subtype()
+                    .is_some_and(|kind| !id.card().has_subtype(kind))
+                {
+                    return Some(msg("Wrong ice subtype."));
+                }
+                if let Some(reason) = self.break_restriction(piece, ice) {
+                    return Some(reason);
+                }
+                if piece["strength"].as_i64()? < ice["strength"].as_i64()? {
+                    return Some(amount("Requires strength {0}.", ice["strength"].as_u64()?));
+                }
+            }
             Some(Encounter::Break { host_only, .. }) => {
                 if host_only && host.is_none_or(|h| self.view["run"]["ice"] != h["uid"]) {
                     return Some(msg("Only on the ice hosting this card."));
                 }
                 if let Some(reason) = self.break_restriction(piece, self.encountered_ice()?) {
                     return Some(reason);
+                }
+            }
+            Some(Encounter::DerezAfterFullBreak) => {
+                if !self.game.all_subroutines_broken() {
+                    return Some(msg("Break all subroutines"));
                 }
             }
             Some(Encounter::ReturnAfterFullBreak(class)) => {
@@ -235,6 +261,14 @@ impl Seat<'_> {
             | Cost::TrashAndAdvance(_) => {
                 if let Some(reason) = missing_counter(piece, a.cost) {
                     return Some(reason);
+                }
+            }
+            Cost::Stealth(n) => {
+                let p = self.game.rig.iter().find(|p| self.game.handle(p) == slot)?;
+                let available = funding::stealth(self.game, p.uid);
+                if available < n {
+                    let price = |n| json!({"key":if n == 1 { "{n} stealth credit" } else { "{n} stealth credits" }, "args":{"n":n}});
+                    return Some(short(price(n), price(available)));
                 }
             }
             Cost::Pay(n) | Cost::TrashAndPay(n) if n > 0 => {
@@ -312,7 +346,12 @@ impl Seat<'_> {
             }
             let is_break = matches!(
                 a.encounter(),
-                Some(Encounter::Break { .. } | Encounter::ManualBreak(_))
+                Some(
+                    Encounter::Break { .. }
+                        | Encounter::Interface(_)
+                        | Encounter::Sweep
+                        | Encounter::ManualBreak(_)
+                )
             );
             let ice = &self.view["run"]["ice"];
             let hint = self.add(slot, if is_break { "break" } else { "" }, terms, reason);

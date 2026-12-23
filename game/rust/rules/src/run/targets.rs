@@ -55,7 +55,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             if r.trash.is_some_and(|rule| {
                 matches!(
                     rule.alternative,
-                    TrashChoice::SelectOrEnd | TrashChoice::PayOrEnd
+                    TrashChoice::SelectOrEnd | TrashChoice::PayOrEnd { .. }
                 )
             }) {
                 out.push(Action::Encounter(Choice::EndRun));
@@ -139,7 +139,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             r.trash_limit_reached |= rule.once;
             continue_firing(g)?;
             after_trash(g, source, rule)?;
-            if rule.alternative == TrashChoice::PayOrEnd {
+            if matches!(rule.alternative, TrashChoice::PayOrEnd { .. }) {
                 g.trash_as_cost(uid)?;
             } else {
                 g.trash_by(rule.chooser, uid)?;
@@ -229,7 +229,7 @@ pub(super) fn trash(g: &mut Game, uid: Uid, rule: Trash) -> Result<()> {
     let eligible = g.rig.iter().any(|p| rule.target.accepts(p.id.card()));
     if !eligible {
         match rule.alternative {
-            TrashChoice::EndOrTrash | TrashChoice::PayOrEnd => return finish(g),
+            TrashChoice::EndOrTrash | TrashChoice::PayOrEnd { .. } => return finish(g),
             TrashChoice::Mill(n) => return g.effects(Side::Runner, uid, &[Effect::TrashStack(n)]),
             TrashChoice::None | TrashChoice::ThenEnd => return after_trash(g, uid, rule),
             TrashChoice::SelectOrEnd => (),

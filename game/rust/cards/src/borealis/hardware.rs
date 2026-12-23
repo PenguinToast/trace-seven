@@ -5,6 +5,27 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "zenit_chip_jz_2mj",
+        &Definition {
+            turn_limits: &[TurnLimit::new(
+                "Draw on central success",
+                Usage::SuccessfulCentral,
+            )],
+            timing: crate::eligibility::Timing {
+                reads_stack: Some(|w| w.name == "approach-server" && w.first_central),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            reactions: &[Reaction::new(Event::FirstCentralSuccess, |g| {
+                OrderHint::draw(g, Side::Runner, 1)
+            })],
+            triggers: &[
+                on(Event::Installed, Effect::CyberneticDamage(Damage::Core, 1)),
+                on(Event::FirstCentralSuccess, Effect::Draw(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "pan_weave",
         &Definition {
             ai: &[Hint::FlexibleIncome],

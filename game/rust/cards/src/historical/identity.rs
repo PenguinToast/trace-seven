@@ -186,6 +186,21 @@ pub(crate) const CARDS: crate::Definitions = &[
         },
     ),
     (
+        "alice_merchant_clan_agitator",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::TrashFromHq {
+                optional: false,
+                prompt: "Trash",
+                effects: &[],
+            }),
+            triggers: &[on(
+                Event::FirstArchivesSuccess,
+                selection(Selection::TrashFromHq),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "gabriel_santiago_consummate_professional",
         &Definition {
             reactions: &[Reaction::fixed(Event::FirstHqSuccess)],

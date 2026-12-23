@@ -176,6 +176,7 @@ impl Game {
         side: Side,
         delta: i16,
     ) -> Result<()> {
+        let goal = self.goal_for(side);
         let player = self.player_mut(side);
         let card = player
             .scored
@@ -193,7 +194,7 @@ impl Game {
             .points
             .checked_add(after - before)
             .ok_or("Point limit")?;
-        if player.points >= self.goal {
+        if player.points >= goal {
             self.win(side, "points");
         }
         Ok(())

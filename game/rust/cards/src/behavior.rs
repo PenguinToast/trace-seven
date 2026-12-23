@@ -107,6 +107,7 @@ pub struct Context {
     pub viruses: i16,
     pub cannot_pay_tag: bool,
     pub can_jack_out: bool,
+    pub can_bypass: bool,
     /// Smart timing can skip an ineffective offer only before it is shown.
     pub skip_ineffective: bool,
 }
@@ -125,6 +126,7 @@ pub enum Count {
     RootedRemotes,
     AdvancedCards,
     ProtectingIce,
+    RezzedAssetsHere,
     ProtectsCentral,
     InstalledRunnerSubtype(&'static str),
     RezzedIce,
@@ -168,7 +170,10 @@ pub trait Actions {
     fn shuffle_hq_into_rd(&mut self);
     fn shuffle_from_score(&mut self) -> Result;
     fn forfeit_self(&mut self) -> Result;
-    fn trash_resource_subtypes(&mut self, subtypes: &[&str]) -> Result;
+    fn trash_resource_subtypes(&mut self, subtypes: &[&str]) -> Result {
+        self.trash_runner_type(trace7_catalog::Kind::Resource, subtypes)
+    }
+    fn trash_runner_type(&mut self, kind: trace7_catalog::Kind, subtypes: &[&str]) -> Result;
     fn mark_scored_this_turn(&mut self, pending: bool) -> Result;
     fn add_to_score(&mut self, side: Side, points: i16) -> Result;
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result;
@@ -303,7 +308,12 @@ pub enum Prompt {
 pub enum Label {
     Answer,
     AnswerWith(Text),
+    AnswerTerms {
+        effect: &'static Text,
+        cost: &'static Text,
+    },
     Choice(Text),
+    Described(Text, &'static ModeTerms),
     Purpose(&'static str),
     /// An explicitly public yes/no choice. Only the preview uses this label.
     Preview(&'static str),

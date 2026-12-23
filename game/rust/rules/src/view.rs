@@ -32,6 +32,9 @@ fn route_focus(g: &Game, source: Uid) -> Option<&Piece> {
 pub fn win_label(condition: &str) -> Option<&'static str> {
     Some(match condition {
         "points" => "Agenda points",
+        "jobComplete" => "Job complete",
+        "bonusSecured" => "Bonus secured",
+        "lockdown" => "Lockdown",
         "flatline" => "Flatline",
         "exhaustion" => "R&D exhausted",
         "concession" => "Concession",
@@ -56,20 +59,41 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     if let Some(progress) = g.objective.as_ref().and_then(|o| o.progress(seat)) {
         v["puzzleCount"] = progress.into();
     }
+    if let Some(raid) = g.heist_view(seat == Side::Runner) {
+        v["heist"] = raid;
+    }
     if let Some(mission) = g.mission_view() {
         v["mission"] = mission;
     }
     if !g.runner_state.marked_ice.is_empty() {
         let mut choices = Vec::new();
         for p in g.rig.iter().filter(|p| p.faceup) {
-            if let Some(&(_, uid)) = g
+            if let Some(&(_, Some(uid))) = g
                 .runner_state
                 .marked_ice
                 .iter()
                 .find(|(source, _)| *source == p.uid)
                 && let Some(ice) = g.servers.iter().flat_map(|s| &s.ice).find(|q| q.uid == uid)
             {
-                let label = msg("Bypass");
+                let effect = definition(p.id).and_then(|d| {
+                    d.abilities.iter().find_map(|a| match a.requirement {
+                        Some(trace7_cards::ability::Requirement::MarkedIce(label)) => Some(label),
+                        _ => None,
+                    })
+                });
+                let label = match effect {
+                    Some(_)
+                        if g.break_limits(p.uid).total == 0
+                            && g.run.as_ref().and_then(|r| r.ice) == Some(uid) =>
+                    {
+                        nested(
+                            "Still linked. {0} can’t break subroutines right now.",
+                            printed(p.id),
+                        )
+                    }
+                    Some(label) => msg(label),
+                    None => msg("Bypass"),
+                };
                 choices.push(json!({"source":g.handle(p),"id":p.id,"card":g.handle(ice),
                     "effect":label.text,"effectMessage":label.fields}));
             }
@@ -110,6 +134,17 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
             .iter()
             .map(|s| {
                 let mut site = json!({"id":s.id,"marked":g.runner_state.mark.as_deref()==Some(&s.id),"label":server(&s.id).text});
+                if let Some(r) = &g.run {
+                    for (server, print) in &r.lingering {
+                        if server == &s.id {
+                            if let Some(entries) = site["persistentUpgrades"].as_array_mut() {
+                                entries.push(print.name().into());
+                            } else {
+                                site["persistentUpgrades"] = json!([print.name()]);
+                            }
+                        }
+                    }
+                }
                 site["root"] = b.pile(&s.root, Zone::Installed);
                 site["ice"] = b.pile(&s.ice, Zone::Installed);
                 site
@@ -117,7 +152,7 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
             .collect(),
     );
     if seat == g.active {
-        if seat == Side::Runner {
+        if seat == Side::Runner && g.heist.is_none() {
             v["centralRuns"] = Value::Array(
                 ["hq", "rd", "archives"]
                     .iter()
@@ -128,7 +163,7 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
             if !g.successful.is_empty() {
                 v["successfulRun"] = true.into();
             }
-        } else if g.successful_last_turn {
+        } else if seat == Side::Corp && g.successful_last_turn {
             v["lastSuccessfulRun"] = true.into();
         }
     }

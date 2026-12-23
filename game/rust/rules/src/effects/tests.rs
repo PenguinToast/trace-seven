@@ -161,6 +161,41 @@ fn repeated_install_keeps_the_original_hq_private_and_requotes_each_destination(
 }
 
 #[test]
+fn a_split_discount_is_spent_once_even_when_a_replacement_was_reviewed() {
+    let mut g = table();
+    install(&mut g, "palisade");
+    let mut ice = g.corp.deck.pop().unwrap();
+    ice.id = id("palisade").unwrap();
+    let target = ice.uid;
+    g.corp.discard.push(ice);
+    g.manual_funding[Corp as usize] = true;
+    operation(&mut g, "reanimation_protocol");
+    g.apply(Action::Select(target)).unwrap();
+    g.apply(Action::Install {
+        uid: target,
+        server: Some("hq".into()),
+        cost: 0,
+    })
+    .unwrap();
+    g.apply(Action::Answer(false)).unwrap();
+    let mut split = restore(&g);
+    let pay = |n| Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n));
+    let before = split.corp.credits;
+    assert_eq!(split.actions().first(), Some(&pay(1)));
+    assert!(split.apply(pay(11)).is_err());
+    split.apply(pay(1)).unwrap();
+    assert!(split.piece(target).unwrap().rezzed);
+    assert_eq!(split.corp.credits, before);
+    assert_eq!(split.bad_pub, 1);
+    g.apply(pay(10)).unwrap();
+    assert_eq!(
+        g.corp.credits,
+        before - id("palisade").unwrap().card().cost.unwrap()
+    );
+    assert_eq!(g.bad_pub, 1);
+}
+
+#[test]
 fn advancement_for_a_tag_follows_the_card_through_installation() {
     let mut g = table();
     g.runner.tags = 1;

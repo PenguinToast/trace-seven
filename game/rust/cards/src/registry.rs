@@ -9,6 +9,7 @@ const CYCLES: &[Cycle] = &[
     (ashes::SETS, ashes::TYPES),
     (borealis::SETS, borealis::TYPES),
     (elevation::SETS, elevation::TYPES),
+    (heist::SETS, heist::TYPES),
     (historical::SETS, historical::TYPES),
     (liberation::SETS, liberation::TYPES),
     (system_gateway::SETS, system_gateway::TYPES),

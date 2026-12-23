@@ -115,7 +115,7 @@ impl Placement {
             .filter_map(|id| take(deck, id))
             .collect();
         deck.splice(..0, hand);
-        g.draw(side, 5)
+        g.draw(side, g.opening_size(side))
     }
 }
 
@@ -133,5 +133,136 @@ impl Game {
             self.servers.push(Server::new(id.to_owned()));
         }
         Ok(())
+    }
+}
+
+// Scenario cards are issued after both hands, outside the shuffled decks.
+// The UID is the physical copy and its handle uses the same private sequence
+// as shuffles, draws and ordinary hidden-zone transitions.
+impl Game {
+    pub(crate) fn is_prep_raid(&self) -> bool {
+        self.heist
+            .as_ref()
+            .is_some_and(|raid| raid.attempt().route.job != trace7_heist::Job::Hq)
+    }
+
+    pub(crate) fn opening_size(&self, seat: Side) -> usize {
+        5 + crate::bonus::printed(&self.player(seat).identity).opening_hand
+    }
+
+    pub(crate) fn kept_opening(&self, seat: Side) -> usize {
+        if seat == Side::Runner && self.heist.is_some() {
+            // Edition 23 always pins the lead and the first sideboard slot.
+            self.player(seat).hand.len().min(2)
+        } else {
+            0
+        }
+    }
+
+    pub fn from_heist(
+        seed: &str,
+        attempt: trace7_heist::Attempt,
+        deal: trace7_heist::setup::Deal,
+    ) -> Result<Self> {
+        use trace7_heist::setup::Deal;
+        let Deal {
+            corp,
+            runner,
+            setup,
+        } = deal;
+        let deck = |identity: PrintId, counts: BTreeMap<PrintId, u8>| super::Deck {
+            identity,
+            format: "open".into(),
+            copies: counts
+                .into_iter()
+                .flat_map(|(id, n)| std::iter::repeat_n(id, usize::from(n)))
+                .collect(),
+        };
+        let mut g = Self::inventory(
+            seed,
+            [
+                deck(corp.identity, corp.cards),
+                deck(runner.identity, runner.cards),
+            ],
+            5,
+        )?;
+        let first_uid = u32::try_from(g.next_handle).map_err(|_| "Too many pieces")?;
+        if !setup.runner.keep_preset {
+            return Err("Missing raid loadout");
+        }
+        let board = Setup {
+            runner: Placement {
+                hand: setup.runner.hand.to_vec(),
+                credits: Some(setup.runner.credits),
+                ..Placement::default()
+            },
+            corp: Placement {
+                credits: Some(setup.corp.credits),
+                ready_ice: setup.corp.ready_ice.map(str::to_owned),
+                ready_ice_index: setup.corp.ready_ice_index,
+                ..Placement::default()
+            },
+            rig: setup.rig,
+            rig_power: setup
+                .rig_power
+                .into_iter()
+                .map(|(id, n)| (id, i16::from(n)))
+                .collect(),
+            servers: setup
+                .servers
+                .into_iter()
+                .map(|s| Site {
+                    id: s.id.into(),
+                    ice: s.ice,
+                    root: s.root.unwrap_or_default(),
+                })
+                .collect(),
+            shuffle_roots: false,
+        };
+        g.heist = Some(crate::heist::Raid::new(attempt, setup.heist_intel));
+        board.deal(&mut g)?;
+        let mut issued = std::collections::BTreeSet::new();
+        for (uid, card) in (first_uid..).zip(setup.system_cards) {
+            let id = card.id;
+            if id.card().set != "heist" || !issued.insert(id) || crate::definition(id).is_none() {
+                return Err("Invalid system card");
+            }
+            let mut piece = Piece::issued(uid, id);
+            piece.handle = g.next_handle;
+            g.next_handle += 1;
+            match (id.card().kind, card.lane) {
+                (Kind::Hardware, "rig") => {
+                    piece.faceup = true;
+                    g.rig.push(piece);
+                }
+                (Kind::Upgrade | Kind::Agenda, lane) => {
+                    let site = g
+                        .servers
+                        .iter_mut()
+                        .find(|s| s.id == lane)
+                        .ok_or("Missing system server")?;
+                    if id.card().kind == Kind::Agenda {
+                        if super::run::central(lane)
+                            || site.root.iter().any(|p| p.id.card().kind != Kind::Upgrade)
+                        {
+                            return Err("Invalid system location");
+                        }
+                        piece.faceup = true;
+                    } else {
+                        piece.rezzed = true;
+                    }
+                    site.root.push(piece);
+                }
+                _ => return Err("Invalid system location"),
+            }
+        }
+        g.begin_raid()?;
+        if g.is_prep_raid() {
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            g.turn = 1;
+            g.serial = 1;
+        }
+        Ok(g)
     }
 }

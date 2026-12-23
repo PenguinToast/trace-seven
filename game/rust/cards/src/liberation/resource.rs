@@ -1,7 +1,36 @@
+use crate::ability::Text;
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "beatriz_friere_gonzalez",
+        &Definition {
+            abilities: &[action(
+                Cost::Click(2),
+                &[Effect::StartRun(Run {
+                    target: Target::Hq,
+                    ..Run::ANY
+                })],
+                |_| Offer {
+                    quick: Some(Quick::Clicks),
+                    cue: Some("run"),
+                    dynamic: Some("resource-action"),
+                    detail: Some(Text::Join(
+                        &Text::Nested("Breach {0} instead", "R&D", None),
+                        &Number("Access +{0}", 1),
+                    )),
+                    ..Offer::new(Key("Run HQ"))
+                },
+            )],
+            modifiers: &[Modifier::BreachInstead {
+                from: crate::Central::Hq,
+                to: crate::Central::Rd,
+                extra: 1,
+            }],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "arruaceiras_crew",
         &Definition {

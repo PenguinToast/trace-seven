@@ -2,6 +2,7 @@
 //! without blocking other games on a database query or password check.
 mod account;
 mod admin;
+mod audience;
 mod cluster;
 mod commands;
 mod matches;
@@ -81,6 +82,8 @@ struct Update {
     notifications: Vec<(String, Value)>,
     refresh_lobby: bool,
     private: bool,
+    waiting: Option<audience::Table>,
+    seating: Option<audience::Event>,
 }
 
 static KEY: OnceLock<[u8; 32]> = OnceLock::new();

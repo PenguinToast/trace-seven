@@ -1,7 +1,7 @@
 use crate::behavior::{Branch, Choice, Count, Damage::Net, Decision, Label, Prompt, when};
 use crate::ice::{
-    ExtraRows, Hit, InstallFrom, Penalty, RowCount, Strength, Subroutine::*, Trash as TrashTarget,
-    pay_end,
+    CoreOffer, ExtraRows, Hit, InstallFrom, Penalty, RowCount, Strength, Subroutine::*,
+    Trash as TrashTarget, pay_end,
 };
 use crate::shared::prelude::*;
 
@@ -115,6 +115,71 @@ const fn trace_end<const BASE: i16>() -> Subroutine {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "hortum",
+        &Definition {
+            advanceable: true,
+            modifiers: &[Modifier::NoAiBreak(3)],
+            triggers: &[when(Event::Subroutine, |ctx| {
+                if ctx.advancement < 3 {
+                    Decision::Apply(|g| g.queue(&[STOP]))
+                } else {
+                    Decision::Apply(|g| {
+                        g.queue(&[
+                            Effect::Corp(CorpEffect::ToHq(crate::orders::Search::UpTo(2))),
+                            STOP,
+                        ])
+                    })
+                }
+            })],
+            ..printed(&[
+                Dynamic(Risk::None, |p| {
+                    Some(Effect::Gain(if p.advancement() >= 3 { 4 } else { 1 }))
+                }),
+                OnFire(Risk::EndRun),
+            ])
+        },
+    ),
+    (
+        "authenticator",
+        &Definition {
+            triggers: &[when(Event::Encountered, |ctx| {
+                if ctx.cannot_pay_tag || !ctx.can_bypass {
+                    return Decision::Done;
+                }
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Text::Join(&Key("Take 1 tag"), &Key("Bypass"))),
+                    yes: Branch::new(Label::Answer, |g| {
+                        g.queue(&[Effect::UnpreventableTag(1), Effect::Bypass])
+                    }),
+                    no: Branch::new(Label::Answer, |_| Ok(())),
+                })
+            })],
+            ..printed(&[Gain(2), EndRun])
+        },
+    ),
+    (
+        "chiyashi",
+        &Definition {
+            triggers: &[when(Event::EachBreak, |_| {
+                Decision::Apply(|g| {
+                    if g.count(Count::InstalledRunnerSubtype("ai")) > 0 {
+                        g.queue(&[Effect::TrashStack(2)])?;
+                    }
+                    Ok(())
+                })
+            })],
+            ..printed(&[Damage(Hit::net(2)), Damage(Hit::net(2)), EndRun])
+        },
+    ),
+    (
+        "inazuma",
+        &printed(&[
+            Resolve(&[Effect::PreventNextBreak]),
+            Resolve(&[Effect::PreventJackUntilEncounter]),
+        ]),
+    ),
+    (
         "data_loop",
         &Definition {
             triggers: &[on(Event::Encountered, Effect::StackFromGrip(2))],
@@ -138,15 +203,37 @@ pub(crate) const CARDS: crate::Definitions = &[
         &double_bioroid(&[Resolve(&[Effect::Damage(Core, 1), Effect::OptionalDraw(1)]); 2]),
     ),
     (
+        "hudson_1_0",
+        &bioroid(&[Resolve(&[Effect::LimitRunAccess(1)]); 2]),
+    ),
+    ("tl_dr", &printed(&[CopyNextRows])),
+    (
+        "wotan",
+        &printed(&[
+            Dynamic(Risk::EndUnless, |_| {
+                Some(Effect::SpendOr {
+                    clicks: 2,
+                    penalty: Penalty::EndRun,
+                })
+            }),
+            pay_end(3),
+            Trash(TrashTarget {
+                alternative: crate::ice::TrashChoice::PayOrEnd { explicit: true },
+                ..TrashTarget::RUNNER_PROGRAM
+            }),
+            CoreOrEnd(CoreOffer::Suffer),
+        ]),
+    ),
+    (
         "fairchild",
         &printed(&[
             pay_end(4),
             pay_end(4),
             Trash(TrashTarget {
-                alternative: crate::ice::TrashChoice::PayOrEnd,
+                alternative: crate::ice::TrashChoice::PayOrEnd { explicit: false },
                 ..TrashTarget::OWN
             }),
-            CoreOrEnd(Side::Runner),
+            CoreOrEnd(CoreOffer::Deal(Side::Runner)),
         ]),
     ),
     (
@@ -369,7 +456,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             ice: Some(Ice {
                 break_clicks: 3,
                 break_count: 3,
-                ..ice(&[PayOrTrash(3), PayOrTrash(3), CoreOrEnd(Side::Corp)])
+                ..ice(&[
+                    PayOrTrash(3),
+                    PayOrTrash(3),
+                    CoreOrEnd(CoreOffer::Deal(Side::Corp)),
+                ])
             }),
             ..Definition::EMPTY
         },

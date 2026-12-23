@@ -9,6 +9,7 @@ mod behavior;
 mod bonus;
 mod corp;
 mod eligibility;
+pub mod heist;
 pub mod mission;
 pub mod pay;
 mod prevention;
@@ -127,6 +128,7 @@ pub enum Phase {
     Run,
     Replace,
     Finished,
+    RaidPayout,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -172,6 +174,7 @@ pub enum Action {
     Encounter(run::Choice),
     Funding(i16),
     Prevent(usize),
+    RaidPayout(trace7_heist::Payload),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -179,6 +182,8 @@ pub struct Game {
     /// Transient facts belong to the action record, never to a checkpoint.
     #[serde(skip)]
     activity: Option<Activity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heist: Option<heist::Raid>,
     pub corp: Player,
     pub runner: Player,
     pub rig: Vec<Piece>,
@@ -209,6 +214,8 @@ pub struct Game {
     pub installed_ice: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub added_archives: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) blocked_breaks: Vec<cards::Class>,
     #[serde(default)]
     pub manual_windows: [bool; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]

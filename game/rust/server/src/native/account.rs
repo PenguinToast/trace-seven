@@ -3,6 +3,7 @@
 //! command, apart from the local browser's long-lived anonymous seat token.
 mod credentials;
 mod google;
+pub(in crate::native) mod heist;
 mod mail;
 mod profile;
 pub(in crate::native) use profile::heist_progress;

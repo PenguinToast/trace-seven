@@ -1,8 +1,48 @@
+use crate::behavior::{
+    Branch, Choice, Decision, Detail, Label as ChoiceLabel, ModeTerms, Prompt, when,
+};
+use crate::orders::{Filter, Install, Rule};
 use crate::shared::prelude::*;
 
-use crate::orders::{Filter, Install, Rule};
+fn reward<const GAIN: i16, const CHANGE: i16>(label: &'static str) -> Branch {
+    Branch::new(
+        ChoiceLabel::Described(
+            Key(label),
+            const {
+                &ModeTerms {
+                    effect: Number("Gain {0}₡", GAIN as i32),
+                    detail: Detail::Text(Key(if CHANGE < 0 {
+                        "Runner gets 1 fewer click next turn."
+                    } else {
+                        "Runner gets 1 extra click next turn."
+                    })),
+                    credit_gain: true,
+                    damage: None,
+                }
+            },
+        ),
+        |g| {
+            g.gain(Side::Corp, GAIN)?;
+            g.change_next_clicks(CHANGE)
+        },
+    )
+}
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "caveat_emptor",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Adjust the Runner’s next turn")),
+                    yes: reward::<6, -1>("Gain 6₡ · Runner gets 1 fewer click"),
+                    no: reward::<10, 1>("Gain 10₡ · Runner gets 1 extra click"),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "reanimation_protocol",
         &Definition {

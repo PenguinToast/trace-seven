@@ -37,6 +37,27 @@ fn may_draw(_: &crate::behavior::Context) -> Decision {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "zealous_judge",
+        &Definition {
+            rez_restriction: Some(|s| (s.tags == 0).then_some("The Runner must be tagged.")),
+            abilities: &[action(Cost::ClickAndPay(1), &[Effect::Tag(1)], |_| {
+                Offer::new(Number("Give {0} tag", 1))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "elizas_toybox",
+        &Definition {
+            abilities: &[action(Cost::Click(3), &[Effect::RezFree], |_| Offer {
+                badge: Badge::Verb(Key("Rez")),
+                ..Offer::new(Key("Rez for free"))
+            })
+            .requires(Requirement::UnrezzedCard)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "net_analytics",
         &Definition {
             triggers: &[

@@ -102,6 +102,14 @@ impl Facts for Context<'_> {
         self.game.installed_resource()
     }
 
+    fn host_protects_attacked(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .and_then(|r| self.game.server(&r.server))
+            .is_some_and(|server| server.ice.iter().any(|p| Some(p.uid) == self.source.host))
+    }
+
     fn host_rezzed(&self) -> bool {
         self.source
             .host
@@ -137,6 +145,13 @@ impl Facts for Context<'_> {
 
     fn advancement(&self) -> i16 {
         self.source.advancement
+    }
+
+    fn resolved_subroutine(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.resolved_subroutine)
     }
 
     fn used(&self) -> bool {

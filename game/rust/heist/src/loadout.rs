@@ -174,6 +174,33 @@ impl Loadout {
         Ok([a, a, b, b, print("vrcation"), print("vrcation")])
     }
 
+    pub(crate) fn tracks_central_runs(&self) -> bool {
+        std::iter::once(&self.signature)
+            .chain(&self.loot)
+            .any(|id| id.name() == "jeitinho")
+    }
+
+    pub(crate) fn probe(&self, route: &Route) -> Option<PrintId> {
+        if !route.control()[1].contains(&crate::System::Probe) {
+            return None;
+        }
+        let [wall, gate, killer] = self.runner.kit().breakers;
+        let mut breakers = self.slots(route).into_iter().map(|(card, _)| card);
+        if route.job == Job::Hq {
+            let gear = self.gear.unwrap_or([wall, gate]);
+            return breakers.find(|id| gear.contains(id));
+        }
+        let pin = self.sideboard.unwrap_or(self.preset(route.job).ok()?)[0];
+        if breakers.any(|id| id == pin) {
+            return Some(pin);
+        }
+        Some(match route.job {
+            Job::Warehouse => killer,
+            Job::Lab => gate,
+            _ => wall,
+        })
+    }
+
     fn slots(&self, route: &Route) -> Vec<(PrintId, usize)> {
         let mut slots = Vec::with_capacity(6);
         for (i, base) in self.runner.kit().breakers.into_iter().enumerate() {

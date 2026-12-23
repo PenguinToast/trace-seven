@@ -22,6 +22,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "pulse",
         &Definition {
+            timing: crate::eligibility::Timing {
+                click_threat: Some(0),
+                ..crate::eligibility::Timing::DEFAULT
+            },
             triggers: &[on(
                 Event::RezzedAgainstThisServer,
                 Effect::LoseClicks(Side::Runner, 1),
@@ -130,9 +134,14 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "anemone",
         &Definition {
+            order_rule: Some(&crate::orders::Rule::TrashFromHq {
+                optional: true,
+                prompt: "Trash a card from HQ to do 2 net damage",
+                effects: &[Effect::Damage(crate::behavior::Damage::Net, 2)],
+            }),
             triggers: &[on(
                 Event::RezzedAgainstThisServer,
-                selection(Selection::TrashForNet(2)),
+                selection(Selection::TrashFromHq),
             )],
             ice: Some(ice(&[Subroutine::Damage(Hit::net(1))])),
             ..Definition::EMPTY

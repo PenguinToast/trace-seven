@@ -8,6 +8,34 @@ use crate::selection::{FollowUp, Swap};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    ("false_lead", &Definition {
+        scoring:Some(&Scoring::CORP_EFFECT),
+        timing:Timing {
+            smart_stop:Some(|w| w.active == Side::Runner && w.runner_clicks >= 2
+                && match w.name {
+                    "start-window"=>true,
+                    "response"=>w.runner_clicks == 2,
+                    "approach-ice"=>w.runner.demands_clicks(w.name),
+                    "approach-server"=>w.runner_clicks < 4 && w.runner.demands_clicks(w.name),
+                    _=>false,
+                }),
+            ..Timing::DEFAULT
+        },
+        abilities:&[action(Cost::ForfeitSelf,&[Effect::Resolve(Event::Activated)], |_| Offer {
+            badge: Badge::Verb(Key("Forfeit")),
+            ..Offer::new(crate::ability::Text::WithNumber(
+                "The Runner loses {0} if they have at least {1} left",
+                &Number("{0}[click]",2),
+                2,
+            ))
+        })],
+        triggers:&[when(Event::Activated, |ctx| {
+            if ctx.stats.runner_clicks >= 2 {
+                Decision::Apply(|g|g.queue(&[Effect::LoseClicks(Side::Runner,2)]))
+            } else { Decision::Done }
+        })],
+        ..Definition::EMPTY
+    }),
     ("sds_drone_deployment", &Definition {
         order_rule: Some(&Rule::Target(crate::selection::Target {
             prompt:"Trash a program",

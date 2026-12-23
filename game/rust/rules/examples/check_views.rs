@@ -23,11 +23,15 @@ struct Case {
     decks: Option<[Seat; 2]>,
     puzzle: Option<trace7_rules::puzzle::Position>,
     choices: Vec<usize>,
+    raid: Option<(trace7_heist::Attempt, String)>,
 }
 
 fn compare(case: Case, out: &mut impl Write) -> Result<(), Box<dyn std::error::Error>> {
     let mut game = if let Some(puzzle) = case.puzzle {
         puzzle.open()?
+    } else if let Some((attempt, private)) = case.raid {
+        let deal = attempt.briefing().deal(&private)?;
+        Game::from_heist(&case.seed, attempt, deal)?
     } else {
         let decks = case.decks.ok_or("Missing decks")?.map(|d| Deck {
             format: case.format.clone(),

@@ -30,6 +30,8 @@ pub(crate) struct Account {
     pub total: i16,
     pub recurring: bool,
     pub upkeep: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub companion: bool,
     pub empty: bool,
     pub stealth: bool,
 }
@@ -41,6 +43,7 @@ impl Account {
             total,
             recurring: false,
             upkeep: false,
+            companion: false,
             empty: false,
             stealth: false,
         }
@@ -63,6 +66,7 @@ impl Account {
         }
         let mut a = Self::new(Source::Card(p.uid), p.credits);
         a.stealth = p.id.card().has_subtype("stealth");
+        a.companion = p.id.card().has_subtype("companion");
         if matches!(purpose, Purpose::Stealth(_)) && !a.stealth {
             return None;
         }
@@ -81,6 +85,7 @@ impl Account {
                 || server.is_some_and(|site| {
                     (recurring.accepts)(Spend::Run {
                         central: crate::run::central(site),
+                        hq: site == "hq",
                     })
                 })
             {
@@ -208,6 +213,9 @@ fn needs_stealth(g: &Game) -> bool {
         .any(|p| {
             definition(p.id).is_some_and(|d| {
                 d.run_notes.redirect.is_some_and(|r| r.stealth() > 0)
+                    || d.abilities
+                        .iter()
+                        .any(|a| matches!(a.cost, trace7_cards::Cost::Stealth(_)))
                     || d.bypass.is_some_and(|b| {
                         matches!(b.cost, trace7_cards::ice::BypassCost::Stealth(_))
                     })
@@ -265,5 +273,30 @@ pub(super) fn suggest(g: &Game, accounts: &[Account], owed: i16) -> (Vec<i16>, b
     for (i, a) in accounts.iter().enumerate() {
         ask |= a.empty && owed >= a.total && split[i] >= a.total - 1;
     }
+    ask |= companion_rewards(g, accounts, &split).next().is_some();
     (split, ask)
+}
+
+/// Offer the bonus only when no proposed or committed credit would earn it.
+/// An assigned source is never reconsidered on a later payment screen.
+pub(crate) fn companion_rewards<'a>(
+    g: &'a Game,
+    sources: &[Account],
+    split: &[i16],
+) -> impl Iterator<Item = PrintId> + 'a {
+    let missed = g.runner_state.companion != Some(g.serial)
+        && sources.iter().any(|a| a.companion)
+        && !sources
+            .iter()
+            .zip(split)
+            .any(|(a, &n)| n > 0 && a.companion);
+    g.rig
+        .iter()
+        .take(if missed { g.rig.len() } else { 0 })
+        .filter(move |p| {
+            p.faceup
+                && p.used != Some(g.serial)
+                && definition(p.id).is_some_and(|d| d.modifiers.contains(&CompanionReward))
+        })
+        .map(|p| p.id)
 }

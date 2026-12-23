@@ -3,6 +3,7 @@
 mod board;
 mod bot;
 mod events;
+pub(super) mod heist;
 mod hints;
 pub(in crate::native) mod import;
 mod language;
@@ -158,7 +159,7 @@ impl Match {
             json!({"turn":state.turn,"corp":state.corp.points,"runner":state.runner.points});
         self.guest_expires_at = self.guest_expires_at.map(|_| at + 30 * DAY);
         let short = self.option("room").is_null()
-            && self.option("heist").is_null()
+            && !self.is_heist()
             && ["puzzle", "lesson", "chapter", "campaign", "runId"]
                 .iter()
                 .any(|key| !self.option(key).is_null());
@@ -241,6 +242,15 @@ impl Match {
             "lastDecisionBy":point.decision.as_ref().map(|d| d.by), "rewind":self.rewind,
             "lastRewind":self.option("lastRewind"),"livePointers":self.option("livePointers")
         });
+        if side == Side::Runner {
+            self.add_heist(&mut result["brief"], game);
+        }
+        if self.option("spectators") == true {
+            let names = super::audience::names(|| super::audience::Table::Game(self.id.clone()));
+            if !names.is_empty() {
+                result["spectatorNames"] = json!(names);
+            }
+        }
         if self.rewind.is_some() && self.option("rewindPrivate")["side"] == side.name() {
             result["rewind"]["point"] = self.option("rewindPrivate").clone();
         }
@@ -349,6 +359,16 @@ pub(super) async fn create(
     title: &str,
     settings: &Value,
 ) -> Result<String> {
+    create_with_opening(tx, seats, title, settings, None).await
+}
+
+pub(super) async fn create_with_opening(
+    tx: &Transaction<'_>,
+    seats: &Value,
+    title: &str,
+    settings: &Value,
+    raid: Option<heist::Opening>,
+) -> Result<String> {
     let guest = SIDES.iter().any(|side| {
         let player = &seats[side.name()];
         player["owner"] != "AI" && player["account"] != true
@@ -373,7 +393,9 @@ pub(super) async fn create(
         pending_timing: None,
         settings: settings.as_object().ok_or(INVALID)?.clone(),
     };
-    let mut game = if m.option("puzzle").is_string() {
+    let mut game = if let Some(opening) = raid {
+        m.open_heist(opening)?
+    } else if m.option("puzzle").is_string() {
         m.seed = puzzles::seed(&m)?;
         puzzles::init(&mut m)?;
         ManualMatch::from_puzzle(m.option("puzzleDefinition"))?
@@ -410,6 +432,7 @@ pub(super) fn handles(op: &str) -> bool {
     matches!(
         op,
         "watch"
+            | "abandonHeist"
             | "history"
             | "puzzleSolution"
             | "openMatches"
@@ -442,6 +465,9 @@ pub(super) async fn handle(
         op,
         "watch" | "history" | "replay" | "log" | "puzzleSolution"
     );
+    if op == "abandonHeist" {
+        heist::check_abandon(tx, &identity.owner, id, p).await?;
+    }
     let Some(mut m) = Match::find(tx, id, &identity.owner, !read).await? else {
         if read && op != "puzzleSolution" {
             return legacy::read(tx, &identity.owner, op, p).await.map(reply);
@@ -483,6 +509,14 @@ pub(super) async fn handle(
                 return Err("This lesson is already in free play.".into());
             }
             m.leave_guide();
+        }
+        "abandonHeist" => {
+            if m.winner.is_none() {
+                point = m
+                    .advance(tx, &mut game, &point, side, Input::Concede)
+                    .await?;
+            }
+            m.settings.insert("heistAbandoned".into(), true.into());
         }
         "move" if p["key"] == "undo" => {
             let target = if m.option("puzzle").is_string() {

@@ -134,6 +134,11 @@ function installed(puzzle, id, scenario) {
   puzzle.runner.hand = ['sure_gamble','jailbreak','carmen','sure_gamble','cleaver']
   puzzle.runner.deck = Array(6).fill('sure_gamble')
   if (scenario === 'charged' && /tag/i.test(text)) puzzle.runner.tags = 2
+  if (scenario === 'charged' && /forfeit/i.test(text)) puzzle[cards[id].side].scored = ['offworld_office','superconducting_hub']
+  if (scenario === 'charged' && type === 'asset' && /rez.*ignoring/i.test(text)) {
+    puzzle.servers[0].ice = [{id:'palisade',rezzed:false}]
+    puzzle.servers.push({id:'remote2',ice:[{id:'tithe',rezzed:false}],root:[{id:'nico_campaign',rezzed:false}]})
+  }
   puzzle.rig = ['akamatsu_mem_chip','cleaver']
   if (type === 'resource') puzzle.rig.push({id,counters})
   else puzzle.servers[0].root[0] = {id,counters,rezzed:scenario !== 'access'}

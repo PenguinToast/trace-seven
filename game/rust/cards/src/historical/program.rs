@@ -6,6 +6,51 @@ use crate::limits::{TurnLimit, Usage};
 use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::shared::prelude::*;
 
+// Match the current ice first. Otherwise maximize the number of rezzed
+// defenses covered and stay closest to the card's usual strength.
+fn exact_power(
+    b: &crate::ice::Budget,
+    ice: &mut dyn Iterator<Item = crate::ice::Defense>,
+) -> Option<i16> {
+    let standard = (4 - b.strength).clamp(0, b.credits);
+    let mut frequency = std::collections::BTreeMap::new();
+    for target in ice {
+        let amount = target.strength - b.strength;
+        if (0..=b.credits).contains(&amount) {
+            if target.current {
+                return Some(amount);
+            }
+            *frequency.entry(amount).or_insert(0usize) += 1;
+        }
+    }
+    Some(
+        frequency
+            .into_iter()
+            .min_by_key(|&(n, count)| (std::cmp::Reverse(count), n.abs_diff(standard), n))
+            .map_or(standard, |(n, _)| n),
+    )
+}
+
+fn temporary_power(
+    b: &crate::ice::Budget,
+    ice: &mut dyn Iterator<Item = crate::ice::Defense>,
+) -> Option<i16> {
+    // Short menus display direct choices. In a long menu, reserve enough
+    // credits to actually reach the strength of the chosen defense.
+    if b.credits < 4 {
+        return None;
+    }
+    let mut best = 0;
+    for target in ice {
+        let boosts = (i32::from(target.strength - b.strength).max(0) + 1) / 2;
+        let need = i16::try_from(target.rows).ok()? - b.power;
+        if need > best && i32::from(need) + boosts * 2 <= i32::from(b.credits) {
+            best = need;
+        }
+    }
+    Some(best)
+}
+
 const fn returning(class: Class) -> crate::Ability {
     use crate::ability::Text;
     encounter(Cost::Pay(2), Encounter::ReturnAfterFullBreak(class), |_| {
@@ -74,12 +119,207 @@ const fn cerberus(class: Class) -> Definition {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "crescentus",
+        &Definition {
+            abilities: &[encounter(
+                Cost::TrashAndPay(0),
+                Encounter::DerezAfterFullBreak,
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Derez"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ixodidae",
+        &Definition {
+            modifiers: &[Modifier::CorpLossReward(1)],
+            triggers: &[on(Event::Purged, Effect::TrashSelf)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gorman_drip_v1",
+        &Definition {
+            triggers: &[on(Event::CorpBasicCreditOrDraw, Effect::AddVirus(1))],
+            abilities: &[click(
+                &[Effect::Runner(RunnerEffect::CashInVirus(1))],
+                |p| Offer {
+                    quick: Some(Quick::Trash),
+                    ..Offer::gain(p.viruses.into())
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "tapwrm",
+        &Definition {
+            requires: &[Condition::AnyCentral],
+            triggers: &[
+                when(Event::TurnStarted, |_| {
+                    Decision::Apply(|g| g.gain(Side::Runner, g.context().stats.corp_credits / 5))
+                }),
+                on(Event::Purged, Effect::TrashSelf),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "kyuban",
+        &Definition {
+            modifiers: &[Modifier::HostIce],
+            triggers: &[on(Event::HostPassed, Effect::Gain(2))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "pheromones",
+        &Definition {
+            bonuses: Bonuses {
+                recurring: Some(crate::bonuses::Recurring {
+                    amount: crate::bonuses::Balance::Virus,
+                    accepts: |s| matches!(s, Spend::Run { hq: true, .. }),
+                }),
+                ..Bonuses::NONE
+            },
+            triggers: &[on(Event::SuccessfulHq, Effect::AddVirus(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "medium",
+        &Definition {
+            triggers: &[
+                on(Event::SuccessfulRd, Effect::AddVirus(1)),
+                on(
+                    Event::RdAccessCount,
+                    Effect::Runner(RunnerEffect::ExtraAccessPerVirus),
+                ),
+            ],
+            reactions: &[Reaction::when(Event::RdAccessCount, |g| g.viruses() > 1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "nerve_agent",
+        &Definition {
+            triggers: &[
+                on(Event::SuccessfulHq, Effect::AddVirus(1)),
+                on(
+                    Event::HqAccessCount,
+                    Effect::Runner(RunnerEffect::ExtraAccessPerVirus),
+                ),
+            ],
+            reactions: &[Reaction::when(Event::HqAccessCount, |g| g.viruses() > 1)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "nyashia",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                on(
+                    Event::RdBreach,
+                    Effect::Runner(RunnerEffect::ExtraAccessForPower),
+                ),
+            ],
+            reactions: &[Reaction::when(Event::RdBreach, |g| g.power() > 0)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "upya",
+        &Definition {
+            triggers: &[on(
+                Event::SuccessfulRd,
+                Effect::Runner(RunnerEffect::Power(1)),
+            )],
+            abilities: &[
+                action(Cost::ClickPower(3), &[Effect::GainClicks(2)], |_| Offer {
+                    quick: Some(Quick::Spend),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Gain {0} clicks", 2))
+                })
+                .once(),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "dai_v",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 0, 0, 1, 1)),
+            abilities: &[encounter(Cost::Stealth(2), Encounter::Sweep, |_| Offer {
+                badge: Badge::Hidden,
+                ..Offer::new(Key("Break all subroutines"))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "switchblade",
+        &Definition {
+            breaker: Some(fixed(Class::Sentry, 0, 0, 0, 0)),
+            modifiers: &[Modifier::StealthPump(7)],
+            abilities: &[encounter(
+                Cost::Stealth(1),
+                Encounter::Interface(u8::MAX),
+                |_| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Key("Break any number"))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "atman",
+        &Definition {
+            breaker: Some(Breaker {
+                target_strength: crate::ice::StrengthRule::Exact,
+                ..fixed(Class::Any, 1, 1, 0, 0)
+            }),
+            triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::BuyPower))],
+            power_purchase: Some(crate::ice::PowerPurchase {
+                prompt: "Pay for power counters",
+                suggest: exact_power,
+            }),
+            strength: Some(|p| p.power()),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "mammon",
+        &Definition {
+            breaker: Some(Breaker {
+                payment: BreakPayment::Power(1),
+                ..fixed(Class::Any, 0, 1, 2, 2)
+            }),
+            triggers: &[
+                on(Event::TurnStarted, Effect::Runner(RunnerEffect::BuyPower)),
+                on(
+                    Event::DiscardEnded,
+                    Effect::Runner(RunnerEffect::ClearPower),
+                ),
+            ],
+            power_purchase: Some(crate::ice::PowerPurchase {
+                prompt: "Power counters",
+                suggest: temporary_power,
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "femme_fatale",
         &Definition {
             breaker: Some(fixed(Class::Sentry, 1, 1, 2, 1)),
             triggers: &[on(Event::Installed, Effect::Runner(RunnerEffect::MarkIce))],
             bypass: Some(crate::ice::Bypass {
-                class: Class::Any,
+                subtypes: &[],
                 marked: true,
                 once: false,
                 cost: crate::ice::BypassCost::PerSubroutine(1),

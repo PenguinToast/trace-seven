@@ -45,7 +45,8 @@ pub(super) fn scheduled(g: &mut Game) -> Option<Uid> {
     // even though its UID still exists in the heap.
     if matches!(run.phase, Window::Success | Window::RunEnd) && g.side == Side::Runner {
         run.pending.retain(|t| {
-            t.uid == g.runner.identity.uid
+            matches!(t.event, RunEvent::Emit(Event::SuccessfulRunAfterActivation))
+                || t.uid == g.runner.identity.uid
                 || g.rig.iter().any(|p| p.uid == t.uid && p.faceup)
                 || (run.source == Some(t.uid)
                     && (matches!(t.event, RunEvent::Emit(Event::OwnRunSuccessful))
@@ -71,6 +72,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let run = active(g)?;
     let mut pending = Vec::new();
     let identity = &g.runner.identity;
+    let first_archives = run.server == "archives" && !g.successful.iter().any(|s| s == "archives");
     let first_hq = run.server == "hq" && !g.successful.iter().any(|server| server == "hq");
     let first_central = central(&run.server) && !g.successful.iter().any(|s| central(s));
     // Follow active-card order. An installed run source keeps its rig slot,
@@ -92,6 +94,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             Event::SuccessfulRd,
             Event::FirstSuccessfulRun,
             Event::FirstHqSuccess,
+            Event::FirstArchivesSuccess,
         ] {
             if (event != Event::SuccessfulCentral || central(&run.server))
                 && (event != Event::FirstCentralSuccess || first_central)
@@ -99,6 +102,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
                 && (event != Event::SuccessfulRd || run.server == "rd")
                 && (event != Event::FirstSuccessfulRun || g.successful.is_empty())
                 && (event != Event::FirstHqSuccess || first_hq)
+                && (event != Event::FirstArchivesSuccess || first_archives)
                 && g.matches_trigger(p, event)
             {
                 pending.push(Trigger {
@@ -135,6 +139,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
 
 pub(crate) fn finish(g: &mut Game) -> Result<()> {
     g.complete_mission_breach();
+    g.complete_raid_breach();
     if g.winner.is_some() {
         return Ok(());
     }
@@ -195,6 +200,12 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
         });
     }
     let successful = run.successful;
+    if successful {
+        pending.extend(run.deferred.iter().map(|&uid| Trigger {
+            uid,
+            event: RunEvent::Emit(Event::SuccessfulRunAfterActivation),
+        }));
+    }
     // Match now, before a Runner run-end ability changes the tag count.
     // Resolve only after all of the active player's abilities have finished.
     let mut corp_end = Vec::new();
@@ -213,6 +224,7 @@ pub(crate) fn finish(g: &mut Game) -> Result<()> {
         g.accessed_turn = Some(g.serial);
     }
     let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
+    crate::heist::systems::run_end(g)?;
     let run = current(g)?;
     run.open(Window::RunEnd);
     run.corp_end = corp_end;

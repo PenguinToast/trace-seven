@@ -16,6 +16,8 @@ pub(crate) struct History {
     pub(crate) no_access: bool,
     pub(crate) skip_next: u8,
     pub(super) skip: u8,
+    pub(super) block_next: bool,
+    pub(super) blocked: bool,
     #[serde(default)]
     activated: bool,
 }
@@ -123,6 +125,13 @@ fn stealth_pump(g: &Game, p: &Piece, out: &mut Vec<Action>) {
     };
     for m in d.modifiers {
         if let Modifier::StealthPump(amount) = *m
+            && (amount > 0
+                || g.run.as_ref().is_some_and(|r| {
+                    r.phase == Window::EncounterIce
+                        && r.ice
+                            .and_then(|id| g.piece(id))
+                            .is_some_and(|ice| d.breaker.is_some_and(|b| matches(ice, b.class)))
+                }))
             && crate::pay::stealth(g, p.uid) > 0
         {
             out.push(Action::Encounter(Choice::Pump {
@@ -189,6 +198,16 @@ impl trace7_cards::BreakTarget for Position<'_> {
 }
 
 impl Game {
+    pub fn all_subroutines_broken(&self) -> bool {
+        self.run.as_ref().is_some_and(|run| {
+            run.ice
+                .and_then(|uid| self.piece(uid))
+                .is_some_and(|p| p.rezzed)
+                && !run.subs.is_empty()
+                && run.subs.iter().all(|s| s.broken)
+        })
+    }
+
     pub fn fully_broken_by(&self, source: Uid, class: Class) -> bool {
         self.run.as_ref().is_some_and(|run| {
             run.ice
@@ -439,6 +458,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                 Cost::Power(n) => p.power >= i16::from(n),
                 Cost::TakeTags(n) => g.runner.tags.checked_add(n).is_some(),
                 Cost::Pay(n) | Cost::TrashAndPay(n) => n <= crate::pay::ability(g, p.uid),
+                Cost::Stealth(n) => n <= crate::pay::stealth(g, p.uid),
                 _ => false,
             };
             if !affordable {
@@ -446,16 +466,21 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             }
             let can_break = target.left > 0 && g.break_limits(p.uid).total > 0;
             let legal = match interaction {
-                Interaction::Bypass(class) => {
-                    matches(ice, class) && !text.modifiers.contains(&Modifier::NoBypass)
-                }
+                Interaction::Bypass(class) => matches(ice, class) && can_bypass(g, ice_uid),
                 Interaction::Derez(class) => {
                     matches(ice, class) && strength(g, p.uid).is_some_and(|s| s >= target.strength)
+                }
+                Interaction::Interface(_) | Interaction::Sweep => {
+                    can_break
+                        && card.breaker.is_some_and(|b| matches(ice, b.class))
+                        && strength(g, p.uid).is_some_and(|s| s >= target.strength)
+                        && g.breaker_restriction(p).is_none()
                 }
                 Interaction::ManualBreak(accepts) => {
                     can_break && accepts(ice.id.card(), target.strength)
                 }
                 Interaction::ReturnAfterFullBreak(class) => g.fully_broken_by(p.uid, class),
+                Interaction::DerezAfterFullBreak => g.all_subroutines_broken(),
                 Interaction::WeakenIfStrong(_) => {
                     strength(g, p.uid).is_some_and(|s| s >= target.strength)
                 }
@@ -470,13 +495,14 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
             }
         }
     }
+    let ice_break = left > 0 && g.break_limits(ice_uid).total > 0;
     let blocked = g.bioroid_lock == Some(g.serial) && ice.id.card().has_subtype("bioroid");
-    if !blocked && d.break_clicks > 0 && left > 0 && g.runner.clicks >= d.break_clicks {
+    if !blocked && d.break_clicks > 0 && ice_break && g.runner.clicks >= d.break_clicks {
         out.push(Action::Encounter(Choice::ClickBreak(d.break_clicks)));
     }
     for modifier in text.modifiers {
         if let Modifier::BreakWithCredits(price) = *modifier
-            && left > 0
+            && ice_break
             && price <= money
         {
             out.push(Action::Encounter(Choice::CreditBreak(price)));
@@ -575,6 +601,11 @@ pub(super) fn pump(g: &mut Game, uid: Uid, cost: i16, n: i16) -> Result<()> {
     .is_some()
     {
         crate::pay::stealth_pay(g, uid, cost)?;
+        if n < 0 {
+            current(g)?.weakened -= n;
+            g.passed = false;
+            return Ok(());
+        }
     } else {
         crate::pay::ability_pay(g, uid, cost)?;
     }
@@ -840,26 +871,49 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         Cost::Power(n) => p.spend_power(n)?,
         Cost::TakeTags(n) => g.unpreventable_tag(n)?,
         Cost::Pay(n) => crate::pay::ability_pay(g, uid, n)?,
+        Cost::Stealth(n) => crate::pay::stealth_pay(g, uid, n)?,
         Cost::TrashAndPay(n) => {
+            let defer = g
+                .piece(uid)
+                .is_some_and(|p| g.matches_trigger(p, Event::SuccessfulRunAfterActivation));
             crate::pay::ability_pay(g, uid, n)?;
             g.trash_as_cost(uid)?;
+            if defer {
+                current(g)?.deferred.push(uid);
+            }
         }
         _ => return Err("Unexpected encounter cost"),
     }
     match interaction {
+        Interaction::Sweep => {
+            let mut limits = g.break_limits(uid);
+            let mut count = 0;
+            let mut printed = 0;
+            for row in &mut current(g)?.subs {
+                if limits.eligible(row) {
+                    break_row(row, uid);
+                    limits.total -= 1;
+                    count += 1;
+                    if !row.granted {
+                        limits.printed -= 1;
+                        printed += 1;
+                    }
+                }
+            }
+            after_activation(g, uid, 1, count, printed)?;
+        }
         Interaction::ManualBreak(_) => select(g, uid, 1)?,
-        Interaction::Break { count: n, .. } => {
+        Interaction::Break { count: n, .. } | Interaction::Interface(n) => {
             select(g, uid, n)?;
         }
         Interaction::TrashIce { .. } => g.trash_encountered_ice()?,
-        Interaction::Derez(_) | Interaction::ReturnAfterFullBreak(_) => {
+        Interaction::Derez(_)
+        | Interaction::ReturnAfterFullBreak(_)
+        | Interaction::DerezAfterFullBreak => {
             if matches!(interaction, Interaction::ReturnAfterFullBreak(_)) {
                 g.return_to_hand(uid)?;
             }
-            let ice = g.piece_mut(target).ok_or("Missing encountered ice")?;
-            ice.rezzed = false;
-            ice.runner_seen = true;
-            ice.faceup = false;
+            g.derez(target)?;
             current(g)?.open(Window::Displaced);
         }
         Interaction::Bypass(_) => {

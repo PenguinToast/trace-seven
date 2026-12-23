@@ -9,6 +9,7 @@ mod depths;
 pub(crate) use depths::heap_programs;
 pub use depths::{After, Mode, Modes, programs, rd_access};
 pub(crate) use depths::{after, mode_warning};
+mod power;
 mod reactions;
 mod returns;
 pub use reactions::{Trigger, notify, triggers};
@@ -42,7 +43,7 @@ const INVALID: &str = "That action is unavailable";
 pub struct State {
     /// Public physical targets remain attached across swaps and derezzes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) marked_ice: Vec<(Uid, Uid)>,
+    pub(crate) marked_ice: Vec<(Uid, Option<Uid>)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fully_broken: Option<u32>,
     pub(crate) first_core: Option<u32>,
@@ -90,6 +91,9 @@ pub struct State {
     pub(crate) trashed_own: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) trashed_installed_corp: Option<u32>,
+    /// A companion installed or used for payment consumes the same opportunity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) companion: Option<u32>,
     pub(crate) installed_program: Option<u32>,
     pub(crate) installed_hardware: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -107,6 +111,9 @@ pub enum Pending {
     HeapProgram {
         source: Uid,
     },
+    ShuffleCopy {
+        source: Uid,
+    },
     TradeProgram {
         source: Uid,
         index: usize,
@@ -118,6 +125,9 @@ pub enum Pending {
     ChargeInstalled {
         source: Uid,
         target: Uid,
+    },
+    AccessVirus {
+        source: Uid,
     },
     AccessPower {
         source: Uid,
@@ -137,6 +147,10 @@ pub enum Pending {
         after_install: AfterInstall,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cards: Option<trace7_cards::selection::GripInstall>,
+    },
+    BuyPower {
+        source: Uid,
+        preferred: Option<i16>,
     },
     MarkIce {
         source: Uid,
@@ -209,6 +223,7 @@ impl Pending {
 pub enum Choice {
     Resource(resource::Choice),
     Mode(Mode),
+    Amount(i16),
     Order(Uid),
     Confirm(bool),
     Pick(Uid),
@@ -319,6 +334,12 @@ fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if let Some(pending) = &g.runner_pending {
         match pending {
+            Pending::AccessVirus { source } => {
+                if let Some(p) = g.piece(*source) {
+                    out.extend((0..p.virus).map(|n| Action::Runner(Choice::Amount(n))));
+                }
+            }
+            Pending::BuyPower { source, .. } => power::options(g, *source, out),
             Pending::Resource(p) => resource::options(g, p, out),
             Pending::Host { .. } | Pending::Memory { .. } | Pending::OverMemory { .. } => {
                 install::options(g, pending, out)
@@ -334,7 +355,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             | Pending::Grip { .. }
             | Pending::MarkIce { .. }
             | Pending::Swap { .. } => reactions::options(g, pending, out),
-            Pending::TradeProgram { .. }
+            Pending::ShuffleCopy { .. }
+            | Pending::TradeProgram { .. }
             | Pending::HeapProgram { .. }
             | Pending::ProgramSearch { .. }
             | Pending::Charge { .. }
@@ -497,6 +519,17 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         };
         let pending = g.runner_pending.take().ok_or(INVALID)?;
         return match pending {
+            Pending::AccessVirus { source } => {
+                let Choice::Amount(n) = *choice else {
+                    return Err(INVALID);
+                };
+                if !(0..g.piece(source).ok_or(INVALID)?.virus).contains(&n) {
+                    return Err(INVALID);
+                }
+                run::extra_access(g, n as usize)?;
+                finish(g)
+            }
+            Pending::BuyPower { source, .. } => power::resume(g, source, choice),
             Pending::Resource(p) => resource::resume(g, *p, choice),
             Pending::Host { .. } | Pending::Memory { .. } | Pending::OverMemory { .. } => {
                 install::resume(g, pending, choice)
@@ -512,7 +545,8 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             | Pending::Grip { .. }
             | Pending::MarkIce { .. }
             | Pending::Swap { .. } => reactions::resume(g, pending, choice),
-            Pending::TradeProgram { .. }
+            Pending::ShuffleCopy { .. }
+            | Pending::TradeProgram { .. }
             | Pending::HeapProgram { .. }
             | Pending::ProgramSearch { .. }
             | Pending::Charge { .. }
@@ -555,9 +589,24 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::InstallThenCharge(amount) => {
             returns::offer_install(g, uid, amount, AfterInstall::Charge, None)
         }
+        RunnerEffect::ExtraAccessPerVirus => {
+            if p.virus > 1 {
+                interrupt(g, Pending::AccessVirus { source: uid })?;
+            }
+            Ok(())
+        }
         RunnerEffect::ExtraAccessForPower => depths::access(g, uid, 1),
         RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
         RunnerEffect::ChooseModes => depths::modes(g, uid),
+        RunnerEffect::BuyPower => power::purchase(g, uid),
+        RunnerEffect::ClearPower => {
+            g.piece_mut(uid).ok_or(INVALID)?.power = 0;
+            Ok(())
+        }
+        RunnerEffect::Power(n) if n < 0 => g
+            .piece_mut(uid)
+            .ok_or(INVALID)?
+            .spend_power(u8::try_from(n.unsigned_abs()).map_err(|_| INVALID)?),
         RunnerEffect::Power(n) => {
             let v = p.power.checked_add(n).ok_or(INVALID)?;
             g.piece_mut(uid).ok_or(INVALID)?.power = v;
@@ -571,6 +620,12 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                 let index = g.random(3);
                 g.runner_state.mark = Some(g.servers.get(index).ok_or(INVALID)?.id.clone());
             }
+            Ok(())
+        }
+        RunnerEffect::ShuffleCopy => depths::shuffle_copy(g, uid),
+        RunnerEffect::LimitIceRezzes(limit) => {
+            let run = g.run.as_mut().ok_or(INVALID)?;
+            run.ice_rezzes_left = Some(run.ice_rezzes_left.unwrap_or(limit).min(limit));
             Ok(())
         }
         RunnerEffect::MarkIce => reactions::mark_ice(g, uid),
@@ -616,11 +671,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         }
         RunnerEffect::DerezHostAt(threshold) => {
             if p.virus >= i16::from(threshold)
-                && let Some(host) = p.host.and_then(|id| g.piece_mut(id)).filter(|h| h.rezzed)
+                && let Some(host) = p.host.filter(|uid| g.piece(*uid).is_some_and(|h| h.rezzed))
             {
-                host.rezzed = false;
-                host.faceup = false;
-                host.runner_seen = true;
+                g.derez(host)?;
             }
             Ok(())
         }
@@ -635,7 +688,7 @@ pub fn start(g: &mut Game) -> Result<()> {
     // Recurring credit accounts refill before start-of-turn triggers.
     for p in std::iter::once(&mut g.runner.identity).chain(g.rig.iter_mut().filter(|p| p.faceup)) {
         if let Some(n) = definition(p.id).and_then(|d| d.recurring_credits()) {
-            p.credits = p.credits.max(n);
+            p.credits = p.credits.max(crate::bonus::refill(&g.servers, p, n));
         }
     }
     notify(g, Event::TurnStarted)

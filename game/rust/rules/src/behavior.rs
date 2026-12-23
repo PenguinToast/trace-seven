@@ -39,7 +39,8 @@ impl Game {
             stats: self.stats(),
             viruses: piece.virus,
             cannot_pay_tag: self.cannot_pay_tag(),
-            can_jack_out: self.run.as_ref().is_some_and(|r| !r.no_jack_out),
+            can_jack_out: self.run.as_ref().is_some_and(|r| !r.jack_locked()),
+            can_bypass: event == Event::Encountered && run::can_bypass(self, uid),
             advancement: if event == Event::Scored {
                 piece.scored_advancement
             } else {
@@ -355,6 +356,16 @@ impl Actions for Resolution<'_> {
                     .iter()
                     .filter(|p| p.faceup && p.id.card().has_subtype(subtype))
                     .count(),
+                RezzedAssetsHere => game
+                    .servers
+                    .iter()
+                    .find(|s| s.root.iter().any(|p| p.uid == self.source))
+                    .map_or(0, |s| {
+                        s.root
+                            .iter()
+                            .filter(|p| p.rezzed && p.id.card().kind == crate::Kind::Asset)
+                            .count()
+                    }),
                 ProtectingIce => game
                     .servers
                     .iter()
@@ -430,15 +441,15 @@ impl Actions for Resolution<'_> {
         self.game.shuffle_hand_back(Side::Corp);
     }
 
-    fn trash_resource_subtypes(&mut self, subtypes: &[&str]) -> Result<()> {
+    fn trash_runner_type(&mut self, kind: crate::Kind, subtypes: &[&str]) -> Result<()> {
         let targets: Vec<_> = self
             .game
             .rig
             .iter()
             .filter(|p| {
                 p.faceup
-                    && p.id.card().kind == crate::Kind::Resource
-                    && subtypes.iter().any(|s| p.id.card().has_subtype(s))
+                    && p.id.card().kind == kind
+                    && (subtypes.is_empty() || subtypes.iter().any(|s| p.id.card().has_subtype(s)))
             })
             .map(|p| p.uid)
             .collect();
@@ -478,7 +489,7 @@ impl Actions for Resolution<'_> {
         // Adding a card directly does not count as scoring or stealing.
         piece.score_value = Some(points);
         self.game.enter_score_area(piece, side, from_archives)?;
-        if self.game.player(side).points >= self.game.goal {
+        if self.game.player(side).points >= self.game.goal_for(side) {
             self.game.win(side, "points");
         }
         Ok(())

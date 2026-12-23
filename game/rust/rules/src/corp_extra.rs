@@ -88,6 +88,11 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             .ok_or("Missing ability source")?
             .spend_advancement(n)?,
         Cost::Agenda(n) => g.spend_agenda(uid, n)?,
+        Cost::ForfeitSelf => {
+            // Forfeit reactions must finish before the paid consequence.
+            g.effects(Corp, uid, ability.effects())?;
+            return g.forfeit(uid);
+        }
         Cost::RemoveSelf => {
             let mut p = g.take(uid)?;
             p.rezzed = false;
@@ -135,7 +140,7 @@ fn targets(g: &Game, effect: CorpEffect) -> impl Iterator<Item = &Piece> {
         | ShuffleFromHand(_)
         | ShuffleUpToFromHand(_)
         | RedrawFromHand => &g.corp.hand,
-        ReturnToGrip(_) => &g.rig,
+        ReturnToGrip(_) | TrashRig { .. } => &g.rig,
         OptionalAgendaCounter | Forfeit { .. } => &g.corp.scored,
         Recycle(_) | BottomFromArchives(_) | OptionalRecover => &g.corp.discard,
         ToHq(s) if s.from_archives() => &g.corp.discard,
@@ -218,6 +223,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
         effect,
         TrashFromHand
             | Forfeit { .. }
+            | TrashRig { .. }
             | ShuffleFromHand(_)
             | ReturnToGrip(_)
             | TrashResources {
@@ -236,6 +242,7 @@ pub(crate) fn group_limit(g: &Game, effect: CorpEffect) -> Option<usize> {
     Some(match effect {
         DiscardAny | ShuffleUpToFromHand(None) | RedrawFromHand => g.corp.hand.len(),
         ReturnToGrip(n) => g.rig.len().min(usize::from(n)),
+        TrashRig { count, .. } => g.rig.len().min(usize::from(count)),
         Forfeit { count, .. } if count > 1 => g.corp.scored.len().min(usize::from(count)),
         TrashResources { count, .. } if count > 1 => g
             .rig
@@ -244,7 +251,9 @@ pub(crate) fn group_limit(g: &Game, effect: CorpEffect) -> Option<usize> {
             .take(usize::from(count))
             .count(),
         ShuffleFromHand(n) | ShuffleUpToFromHand(Some(n)) => g.corp.hand.len().min(usize::from(n)),
-        ToHq(Search::Many { count, .. }) => g.corp.deck.len().min(usize::from(count)),
+        ToHq(Search::Many { count, .. } | Search::UpTo(count)) => {
+            g.corp.deck.len().min(usize::from(count))
+        }
         BottomFromArchives(1) => return None,
         Recycle(n) | BottomFromArchives(n) => g.corp.discard.len().min(usize::from(n)),
         _ => return None,
@@ -255,8 +264,10 @@ pub(crate) fn group_limit(g: &Game, effect: CorpEffect) -> Option<usize> {
 /// because each move to a private zone generates a fresh handle.
 fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece>) {
     let search = effect == RevealNonAgenda || matches!(effect, ToHq(s) if !s.from_archives());
-    let direct =
-        matches!(effect, ToHq(Search::Unrestricted | Search::Agenda)) || g.pool_version < 5;
+    let direct = matches!(
+        effect,
+        ToHq(Search::Unrestricted | Search::Agenda | Search::UpTo(_))
+    ) || g.pool_version < 5;
     if search && !direct {
         g.shuffle(Corp);
     }
@@ -298,7 +309,24 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         _ => return Err("Invalid group selection"),
     };
     if !done && g.selected.len() < limit && targets(g, effect).next().is_some() {
-        return g.ask(Corp, Corp, source, Effect::Corp(effect));
+        let chooser = if matches!(effect, TrashRig { .. }) {
+            crate::Side::Runner
+        } else {
+            Corp
+        };
+        return g.ask(chooser, Corp, source, Effect::Corp(effect));
+    }
+    if let TrashRig { publicity, .. } = effect {
+        let chosen = std::mem::take(&mut g.selected);
+        if !chosen.is_empty() && publicity > 0 {
+            g.effects(Corp, source, &[Effect::BadPublicity(publicity)])?;
+        }
+        for uid in chosen {
+            if g.rig.iter().any(|p| p.uid == uid) {
+                g.trash_installed(Some(crate::Side::Runner), uid)?;
+            }
+        }
+        return Ok(());
     }
     if let Forfeit {
         count,
@@ -400,10 +428,7 @@ pub(crate) fn apply(
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
             }
             if let Some(Action::Select(uid)) = answer {
-                let target = g.piece_mut(uid).ok_or("Missing derez target")?;
-                target.rezzed = false;
-                target.faceup = false;
-                target.runner_seen = true;
+                g.derez(uid)?;
                 if effect == DerezToLockBioroids {
                     g.bioroid_lock = Some(g.serial);
                 }
@@ -479,8 +504,9 @@ pub(crate) fn apply(
         | RedrawFromHand
         | ReturnToGrip(_)
         | TrashResources { .. }
+        | TrashRig { .. }
         | BottomFromArchives(_)
-        | ToHq(Search::Many { .. }) => {
+        | ToHq(Search::Many { .. } | Search::UpTo(_)) => {
             return group(g, source, effect, answer);
         }
         OptionalSearchNonAgenda if answer.is_none() => {

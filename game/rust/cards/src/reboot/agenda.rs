@@ -6,6 +6,48 @@ use crate::trace::{Bid, Trace};
 
 pub(super) const CARDS: crate::Definitions = &[
     (
+        "reboot_project_ares",
+        &crate::historical::agenda::ares::<2>(),
+    ),
+    (
+        "reboot_communalink_rollout",
+        &Definition {
+            modifiers: &[Modifier::MaxRunnerHand(1), Modifier::MaxHandWhileTagged(3)],
+            scoring: Some(&Scoring::CORP_EFFECT),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_smear_campaign",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Apply(|g| {
+                    g.lose_credits(Side::Runner, g.context().stats.grip as i16);
+                    g.queue(&[Effect::BadPublicity(1)])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_power_grid_reroute",
+        &Definition {
+            triggers: &[when(Event::Scored, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Trash")),
+                    yes: Branch::new(Label::Choice(Key("Hardware")), |g| {
+                        g.trash_runner_type(trace7_catalog::Kind::Hardware, &[])
+                    }),
+                    no: Branch::new(Label::Choice(Key("Virtual resources only")), |g| {
+                        g.trash_runner_type(trace7_catalog::Kind::Resource, &["virtual"])
+                    }),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "reboot_license_acquisition",
         &crate::historical::agenda::license::<2>(),
     ),
