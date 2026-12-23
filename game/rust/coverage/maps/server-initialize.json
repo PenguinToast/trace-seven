@@ -1,0 +1,276 @@
+[
+  {
+    "ts": "tests/server/initialize.test.ts:17",
+    "lane": "postgres",
+    "title": "a restored migration ledger cannot admit a replica without live choices or maintained match summaries",
+    "assertions": [
+      24,
+      29,
+      32
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::ledger_alone_cannot_admit_a_replica_missing_live_keys_or_summaries"
+    ],
+    "digest": "372c7b02e2a78259b28d2c54"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:37",
+    "lane": "postgres",
+    "title": "a slow match backfill leaves other games writable and resumes from committed batches",
+    "assertions": [
+      65,
+      73,
+      74,
+      82,
+      86,
+      87,
+      100,
+      101,
+      102,
+      104
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::a_cancelled_backfill_resumes_at_its_first_uncommitted_batch_without_blocking_moves"
+    ],
+    "digest": "14f448927cad03a60e417d03"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:107",
+    "lane": "postgres",
+    "title": "the admin directory follows pre-upgrade games through finish and expiry under an older writer",
+    "assertions": [
+      119,
+      125,
+      126,
+      128
+    ],
+    "rust": [
+      "server/src/native/admin/tests/directory/old_writer.rs::upgrading_an_older_game_preserves_owner_search_and_tracks_winner_and_guest_expiry"
+    ],
+    "digest": "a417fc69ee45a3c68948557c"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:131",
+    "lane": "postgres",
+    "title": "Puzzle stats include earlier attempts once, even when a standalone game adopts the ledger",
+    "assertions": [
+      145,
+      147,
+      151,
+      160,
+      164
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::standalone_puzzle_stats_survive_ledger_adoption_rollback_and_repeated_writes"
+    ],
+    "digest": "5c3eae11353dd699e7078de8"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:167",
+    "lane": "postgres",
+    "title": "Migration 12 publishes the puzzle library once while a previous replica serves",
+    "assertions": [
+      180,
+      186
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::a_serving_replica_can_keep_its_lease_while_the_catalog_is_published_once"
+    ],
+    "digest": "567f965e755658d6819c3aa2"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:193",
+    "lane": "postgres",
+    "title": "Production initialization refuses to run the game as the migration owner",
+    "assertions": [
+      196,
+      197
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::owner_login_rejected_before_any_schema_changes"
+    ],
+    "digest": "c56ae81e194be7bcbe280270"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:200",
+    "lane": "postgres",
+    "title": "ledger adoption preserves the original browser namespace through a rename",
+    "assertions": [
+      210
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::original_browser_namespace_survives_rename_and_name_reuse"
+    ],
+    "digest": "1c598aec1f3ba845a327d062"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:213",
+    "lane": "postgres",
+    "title": "admin membership follows the account through renames and cannot come from a profile or reused name",
+    "assertions": [
+      220,
+      221,
+      226,
+      227,
+      229
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::admin_requires_an_explicit_account_reference_independent_of_username_and_profile"
+    ],
+    "digest": "fcf7dfeaf2acbd71aec9041e"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:232",
+    "lane": "postgres",
+    "title": "migration pins only retained branches referenced by older bug reports",
+    "assertions": [
+      247
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::bug_reports_pin_only_retained_ancestry"
+    ],
+    "digest": "02709cc58aa92dea1f7ef711"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:250",
+    "lane": "postgres",
+    "title": "legacy data is stamped once and unchanged releases preflight while the writer keeps playing",
+    "assertions": [
+      259,
+      260,
+      264,
+      274
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::offline_stamp_needs_lease_but_the_idempotent_preflight_keeps_writers_running"
+    ],
+    "digest": "c2033f2c23e04e1988f5a2a5"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:283",
+    "lane": "postgres",
+    "title": "a failed legacy upgrade keeps existing accounts and rolls back the revision and game DDL",
+    "assertions": [
+      290,
+      293
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::invalid_legacy_email_uniqueness_rolls_back_ddl_and_keeps_accounts"
+    ],
+    "digest": "962d0e11deceac576c7f4fea"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:296",
+    "lane": "postgres",
+    "title": "replica schema can be installed while the version 1 writer holds its exclusive lease",
+    "assertions": [
+      312,
+      313,
+      314
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::a_version_one_writer_can_still_insert_receipts_and_keep_its_exclusive_lease"
+    ],
+    "digest": "d2f19135a988a1bbf49495dd"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:320",
+    "lane": "postgres",
+    "title": "rollback accepts a newer compatible schema, and rejects incompatible or edited migration history",
+    "assertions": [
+      329,
+      330,
+      332
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::compatible_rollback_checks_the_minimum_runtime_and_historical_checksums"
+    ],
+    "digest": "b8514f2561bf73295e3fbf52"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:335",
+    "lane": "postgres",
+    "title": "serving and schema preflight no longer depend on the retired browser archive",
+    "assertions": [
+      340,
+      344
+    ],
+    "rust": [
+      "database/src/native/schema_test/initialize.rs::serving_never_requires_the_retired_browser_archive"
+    ],
+    "digest": "3364d7a1190783af4d3e795f"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:347",
+    "lane": "postgres",
+    "title": "skipped builds publish together once, including simultaneous binds, restarts and rollback",
+    "assertions": [
+      351,
+      364,
+      366,
+      367,
+      368,
+      369,
+      370,
+      372,
+      373,
+      374,
+      376,
+      379,
+      380,
+      382,
+      391,
+      394,
+      395
+    ],
+    "rust": [
+      "server/src/native/releases/initialize.rs::skipped_releases_publish_together_once_across_same_and_different_simultaneous_builds"
+    ],
+    "digest": "6cd956a40599a4b548449933"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:401",
+    "lane": "postgres",
+    "title": "failed publication rolls back its build stamp and all change IDs",
+    "assertions": [
+      407,
+      408,
+      409,
+      411
+    ],
+    "rust": [
+      "server/src/native/releases/initialize.rs::duplicate_first_id_rolls_back_the_stamp_and_every_claim"
+    ],
+    "digest": "8208ef25014a8e5bfcc48969"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:414",
+    "lane": "postgres",
+    "title": "migration 11 honors legacy editions published before and during an upgrade",
+    "assertions": [
+      428,
+      429,
+      433
+    ],
+    "rust": [
+      "server/src/native/releases/initialize.rs::legacy_editions_published_before_and_during_online_migration_are_honored"
+    ],
+    "digest": "62a104fe30dedd043bd664a2"
+  },
+  {
+    "ts": "tests/server/initialize.test.ts:436",
+    "lane": "postgres",
+    "title": "migration 6 rewrites cumulative history once, including builds outside the visible window",
+    "assertions": [
+      454,
+      456,
+      462,
+      463,
+      465
+    ],
+    "rust": [
+      "server/src/native/releases/initialize.rs::cumulative_editions_are_normalized_only_once_including_outside_the_visible_window"
+    ],
+    "digest": "c0c3f62131235225441c7966"
+  }
+]

@@ -32,6 +32,28 @@ impl Change {
     }
 }
 
+// Only the first ID could have shipped before the namespaced ledger.
+// Resolve references and entries by ID, so repeated IDs still conflict.
+fn ledger_catalog(mut catalog: Vec<Change>) -> Vec<Change> {
+    let Some(first) = catalog.first().map(|entry| entry.id.clone()) else {
+        return catalog;
+    };
+    let qualify = |id: &mut String| {
+        if *id != first {
+            id.insert_str(0, "change:");
+        }
+    };
+    for entry in &mut catalog {
+        qualify(&mut entry.id);
+        match &mut entry.supersedes {
+            Some(Replacements::One(id)) => qualify(id),
+            Some(Replacements::Many(ids)) => ids.iter_mut().for_each(qualify),
+            None => {}
+        }
+    }
+    catalog
+}
+
 fn highlights(entries: &[&Change]) -> Value {
     let hidden: HashSet<_> = entries.iter().flat_map(|entry| entry.replaced()).collect();
     let visible: Vec<_> = entries.iter().filter(|e| !hidden.contains(&e.id)).collect();
@@ -71,22 +93,10 @@ async fn publish(
         .await
         .map_err(io::Error::other)?;
     let seen: HashSet<&str> = prior.iter().map(|r| r.get(0)).collect();
-    // Only the first ID could have shipped before the namespaced ledger.
-    let ids: Vec<_> = catalog
+    let (pending, entries): (Vec<_>, Vec<_>) = catalog
         .iter()
-        .enumerate()
-        .map(|(i, e)| {
-            if i == 0 {
-                e.id.clone()
-            } else {
-                format!("change:{}", e.id)
-            }
-        })
-        .collect();
-    let (pending, entries): (Vec<_>, Vec<_>) = ids
-        .iter()
-        .zip(catalog)
-        .filter(|(id, _)| !seen.contains(id.as_str()))
+        .filter(|entry| !seen.contains(entry.id.as_str()))
+        .map(|entry| (entry.id.as_str(), entry))
         .unzip();
     let notes = highlights(&entries);
     let inserted = tx
@@ -138,22 +148,28 @@ async fn publish(
     Ok((published(current), earlier.iter().map(published).collect()))
 }
 
+pub(super) fn number() -> io::Result<u64> {
+    static NUMBER: std::sync::LazyLock<Option<u64>> = std::sync::LazyLock::new(|| {
+        let release = env::var("GAME_RELEASE_NUMBER").unwrap_or_default();
+        if release.trim().is_empty() {
+            Some(0)
+        } else {
+            release
+                .trim()
+                .parse::<u64>()
+                .ok()
+                .filter(|n| *n <= 9_007_199_254_740_991)
+        }
+    });
+    NUMBER.ok_or_else(|| io::Error::other("Invalid GAME_RELEASE_NUMBER"))
+}
+
 pub(super) async fn greeting(db: Option<&mut Client>) -> io::Result<Value> {
     let manifest: Value = serde_json::from_slice(&fs::read("public/manifest.json")?)?;
     let version = manifest["version"]
         .as_str()
         .ok_or_else(|| io::Error::other("Missing browser version"))?;
-    let release = env::var("GAME_RELEASE_NUMBER").unwrap_or_default();
-    let release = if release.trim().is_empty() {
-        0
-    } else {
-        release
-            .trim()
-            .parse::<u64>()
-            .ok()
-            .filter(|n| *n <= 9_007_199_254_740_991)
-            .ok_or_else(|| io::Error::other("Invalid GAME_RELEASE_NUMBER"))?
-    };
+    let release = number()?;
     let commit = env::var("GAME_COMMIT_SHA").unwrap_or_default();
     if !commit.is_empty()
         && (commit.len() != 40
@@ -171,7 +187,9 @@ pub(super) async fn greeting(db: Option<&mut Client>) -> io::Result<Value> {
             .ok_or_else(|| io::Error::other("Missing replay schema"))?;
         format!("last-address/{schema}-{commit}")
     };
-    let catalog: Vec<Change> = serde_json::from_slice(&fs::read("server/releaseNotes.json")?)?;
+    let catalog = ledger_catalog(serde_json::from_slice(&fs::read(
+        "server/releaseNotes.json",
+    )?)?);
     let last = catalog
         .last()
         .ok_or_else(|| io::Error::other("Missing release notes"))?;
@@ -191,6 +209,9 @@ pub(super) async fn greeting(db: Option<&mut Client>) -> io::Result<Value> {
         "release": {"live":live,"earlier":earlier,"started":started,"browser":manifest["browser"]}
     }))
 }
+
+#[cfg(all(test, unix))]
+mod initialize;
 
 #[cfg(test)]
 #[tokio::test]
