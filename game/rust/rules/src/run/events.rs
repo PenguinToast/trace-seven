@@ -72,6 +72,8 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let run = active(g)?;
     let mut pending = Vec::new();
     let identity = &g.runner.identity;
+    let first_mark =
+        !g.runner_state.mark_success && g.runner_state.mark.as_deref() == Some(run.server.as_str());
     let first_archives = run.server == "archives" && !g.successful.iter().any(|s| s == "archives");
     let first_hq = run.server == "hq" && !g.successful.iter().any(|server| server == "hq");
     let first_central = central(&run.server) && !g.successful.iter().any(|s| central(s));
@@ -95,6 +97,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             Event::FirstSuccessfulRun,
             Event::FirstHqSuccess,
             Event::FirstArchivesSuccess,
+            Event::FirstMarkSuccess,
         ] {
             if (event != Event::SuccessfulCentral || central(&run.server))
                 && (event != Event::FirstCentralSuccess || first_central)
@@ -103,6 +106,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
                 && (event != Event::FirstSuccessfulRun || g.successful.is_empty())
                 && (event != Event::FirstHqSuccess || first_hq)
                 && (event != Event::FirstArchivesSuccess || first_archives)
+                && (event != Event::FirstMarkSuccess || first_mark)
                 && g.matches_trigger(p, event)
             {
                 pending.push(Trigger {
@@ -129,6 +133,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         });
     }
     let server = run.server.clone();
+    g.runner_state.mark_success |= first_mark;
     g.successful.push(server);
     let run = current(g)?;
     run.successful = true;

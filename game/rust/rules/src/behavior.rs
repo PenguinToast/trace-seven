@@ -7,6 +7,8 @@ use trace7_catalog::Scope;
 impl Game {
     pub(crate) fn stats(&self) -> Stats {
         Stats {
+            corp_action_phase: self.active == Side::Corp
+                && matches!(self.phase, crate::Phase::Action | crate::Phase::Response),
             core: self.runner.core,
             grip: self.runner.hand.len(),
             hq: self.corp.hand.len(),
@@ -37,7 +39,7 @@ impl Game {
             .ok_or("Unrecognized card instruction")?;
         let facts = Context {
             stats: self.stats(),
-            viruses: piece.virus,
+            viruses: self.viruses(piece),
             cannot_pay_tag: self.cannot_pay_tag(),
             can_jack_out: self.run.as_ref().is_some_and(|r| !r.jack_locked()),
             can_bypass: event == Event::Encountered && run::can_bypass(self, uid),
@@ -342,6 +344,11 @@ impl Actions for Resolution<'_> {
                     .map(|p| p.id.card().title.as_str())
                     .collect::<std::collections::HashSet<_>>()
                     .len(),
+                ProtectedRemotes => game
+                    .servers
+                    .iter()
+                    .filter(|s| !run::central(&s.id) && !s.ice.is_empty() && !s.root.is_empty())
+                    .count(),
                 RootedRemotes => game
                     .servers
                     .iter()
@@ -413,7 +420,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn gain(&mut self, side: Side, amount: i16) -> Result<()> {
-        self.game.gain(side, amount)
+        self.game.card_gain(self.source, side, amount)
     }
 
     fn change_next_clicks(&mut self, delta: i16) -> Result<()> {
@@ -545,6 +552,13 @@ impl Actions for Resolution<'_> {
         self.game.lose_credits(side, amount)
     }
 
+    fn claim_first_advance(&mut self) -> bool {
+        let serial = self.game.serial;
+        self.game
+            .piece_mut(self.source)
+            .is_some_and(|p| p.first_advanced.replace(serial) != Some(serial))
+    }
+
     fn mark_used(&mut self) -> Result<()> {
         let serial = self.game.serial;
         self.game
@@ -554,6 +568,15 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
     fn change_virus(&mut self, amount: i16) -> Result<()> {
+        if amount < 0 {
+            let count = u8::try_from(amount.unsigned_abs()).map_err(|_| "Too many counters")?;
+            return crate::runner::virus::spend(
+                self.game,
+                self.source,
+                count,
+                crate::runner::virus::Then::Done,
+            );
+        }
         let p = self.game.piece_mut(self.source).ok_or("Missing source")?;
         p.virus = p
             .virus

@@ -3,6 +3,21 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "scrounge",
+        &Definition {
+            heap_install: Some(&crate::ability::HeapInstall {
+                discount: 0,
+                prompt: "Choose a card to install",
+                trade_hint: None,
+            }),
+            play: &[
+                Effect::Runner(RunnerEffect::InstallProgramFromHeap),
+                Effect::RunnerPile(crate::selection::RunnerPile::BottomProgram),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "clean_getaway",
         &Definition {
             run_notes: crate::RunNotes::CHOOSE,

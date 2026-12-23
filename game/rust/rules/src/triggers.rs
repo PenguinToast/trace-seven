@@ -105,7 +105,12 @@ impl Game {
             .filter(|p| p.rezzed && self.matches_trigger(p, event))
             .map(|p| p.uid)
             .collect();
-        if sources.len() > 1 && matches!(event, Event::RunnerRemovedTag | Event::TagAvoided) {
+        if sources.len() > 1
+            && matches!(
+                event,
+                Event::RunnerRemovedTag | Event::TagAvoided | Event::FirstAgenda | Event::TurnEnded
+            )
+        {
             self.queue.push(Task::Triggers {
                 event,
                 sources,
@@ -238,6 +243,9 @@ impl Game {
         self.piece(uid).filter(|p| {
             p.uid == self.corp.identity.uid
                 || p.rezzed
+                || (p.faceup
+                    && p.id.card().kind == crate::Kind::Agenda
+                    && self.installed().any(|q| q.uid == p.uid))
                 || self.corp.scored.iter().any(|agenda| agenda.uid == uid)
                 || (p.score_active(Side::Runner) && self.runner.scored.iter().any(|a| a.uid == uid))
         })

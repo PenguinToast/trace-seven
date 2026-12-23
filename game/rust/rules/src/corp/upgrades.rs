@@ -27,8 +27,14 @@ impl Game {
     pub fn root_rez_cost(&self, p: &Piece) -> Option<i16> {
         let mut price = p.id.card().cost?;
         for m in self.local_modifiers(p, false) {
-            if let Modifier::RootRezDiscountHere(n) = m {
-                price -= n;
+            match m {
+                Modifier::RootRezDiscountHere(n) => price -= n,
+                Modifier::RootRezDiscountAtThreat { minimum, amount }
+                    if self.corp.points.max(self.runner.points) >= minimum =>
+                {
+                    price -= amount
+                }
+                _ => {}
             }
         }
         Some(price.max(0))

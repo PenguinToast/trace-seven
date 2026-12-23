@@ -17,6 +17,7 @@ pub struct AbilityMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cost {
     ClickPower(u8),
+    ClickVirus(u8),
     ClickAdvance(u8),
     ClickAgenda(u8),
     ClickRemoveTag,
@@ -31,6 +32,7 @@ pub enum Cost {
     TakeTags(u8),
     TrashAndPay(i16),
     RemoveTag,
+    TrashTarget,
     Click(u8),
     Virus(u8),
     RemoveSelf,
@@ -50,6 +52,7 @@ impl Cost {
             Self::Click(n) | Self::ClickAndTrash(n) | Self::Expend { clicks: n, .. } => Some(n),
             Self::ClickAdvance(_) => Some(1),
             Self::ClickPower(_)
+            | Self::ClickVirus(_)
             | Self::ClickAgenda(_)
             | Self::ClickAndPay(_)
             | Self::ClickThenPay(_)
@@ -68,6 +71,9 @@ pub enum Requirement {
     Untagged,
     Tagged,
     DuringRun,
+    BrokenSubroutine,
+    DuringLocalRun,
+    RunTarget(&'static str),
     OncePerRun,
     MoveUpgrade,
     ApproachingRezzed(&'static str),
@@ -85,6 +91,7 @@ pub enum Requirement {
     Stack,
     CanCharge,
     CanSwap,
+    Virus(u8),
     Advancement(u8),
 }
 

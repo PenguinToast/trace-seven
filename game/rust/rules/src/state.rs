@@ -27,6 +27,7 @@ impl Piece {
             installed: 0,
             cannot_score: None,
             used: None,
+            first_advanced: None,
         }
     }
 
@@ -281,6 +282,8 @@ impl Game {
                 .any(|id| cards::effects(*id, Event::CorpAction).next().is_some())
                 .then(Vec::new),
             installed_hq: false,
+            removed_tag: false,
+            agenda_op_credit: false,
             installed_ice: false,
             added_archives: false,
             blocked_breaks: Vec::new(),
@@ -325,6 +328,7 @@ impl Game {
             breached: Vec::new(),
             successful: Vec::new(),
             successful_last_turn: false,
+            successful_servers_last_turn: Vec::new(),
             ran_last_turn: false,
             stolen_last_turn: false,
             acted: false,
@@ -511,6 +515,9 @@ impl Game {
                 p.faceup = false;
                 self.rotate(p);
             }
+            if !hand.is_empty() {
+                self.trigger(self.corp.identity.uid, Event::CorpTrashedFromHq)?;
+            }
             self.corp.discard.append(&mut hand);
             Ok(())
         } else {
@@ -597,6 +604,23 @@ impl Game {
         Ok(())
     }
     /// A card effect may also specify a negative gain.
+    /// Printed card payouts are distinct from a click, a system grant, or
+    /// moving a credit between pools. Each payout is one occurrence.
+    pub(crate) fn card_gain(&mut self, source: Uid, side: Side, amount: i16) -> Result<()> {
+        self.gain(side, amount)?;
+        if side == Side::Corp
+            && amount > 0
+            && !self.agenda_op_credit
+            && self
+                .piece(source)
+                .is_some_and(|p| matches!(p.id.card().kind, Kind::Agenda | Kind::Operation))
+        {
+            self.agenda_op_credit = true;
+            self.trigger(self.corp.identity.uid, Event::FirstAgendaOpCredit)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn gain(&mut self, side: Side, amount: i16) -> Result<()> {
         if amount < 0 {
             self.lose_credits(side, amount.saturating_neg());
@@ -786,6 +810,7 @@ impl Game {
         p.installed = 0;
         p.cannot_score = None;
         p.used = None;
+        p.first_advanced = None;
         Ok(p)
     }
 
@@ -852,6 +877,9 @@ impl Game {
         paid: bool,
     ) -> Result<()> {
         let objective = actor.and_then(|side| self.trash_target(side, uid));
+        if actor == Some(Side::Corp) && self.corp.hand.iter().any(|p| p.uid == uid) {
+            self.trigger(self.corp.identity.uid, Event::CorpTrashedFromHq)?;
+        }
         let mut first_corp = false;
         if self.rig.iter().any(|p| p.uid == uid && p.faceup) {
             self.trigger(uid, Event::TrashedFromRig)?;
@@ -877,6 +905,7 @@ impl Game {
             .any(|p| p.uid == uid);
         let installed = self.installed().find(|p| p.uid == uid);
         let own = installed.is_some_and(|p| p.id.card().side == Side::Runner);
+        let corp_installed = installed.is_some_and(|p| p.id.card().side == Side::Corp);
         let program = installed.is_some_and(|p| p.faceup && p.id.card().kind == Kind::Program);
         let first_rig = actor == Some(Side::Runner)
             && installed.is_some()
@@ -896,6 +925,7 @@ impl Game {
         }
         p.faceup = reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner;
         p.rezzed = false;
+        let trashed_corp = actor == Some(Side::Runner) && p.id.card().side == Side::Corp;
         self.discard_from(p, tracked);
         runner::observe(
             self,
@@ -904,6 +934,8 @@ impl Game {
                 first_rig.then_some(Event::FirstRigTrash),
                 first_own.then_some(Event::FirstTrashedOwn),
                 program.then_some(Event::InstalledProgramTrashed),
+                corp_installed.then_some(Event::InstalledCorpTrashed),
+                trashed_corp.then_some(Event::RunnerTrashedCorp),
                 (paid && own).then_some(Event::PaidTrash),
             ],
         )?;

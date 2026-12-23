@@ -165,7 +165,7 @@ impl Game {
                     .host
                     .and_then(|uid| self.piece(uid))
                     .is_some_and(|h| h.rezzed);
-                check(p.virus, rezzed)
+                check(self.viruses(p), rezzed)
             });
             if self.active == Runner
                 && (before_purge || self.side == Runner && priority::charge_before(self, p))

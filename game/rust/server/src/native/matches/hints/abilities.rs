@@ -14,7 +14,7 @@ fn counter(piece: &Value, name: &str) -> i16 {
 
 fn missing_counter(piece: &Value, cost: Cost) -> Option<Value> {
     let (name, key, n) = match cost {
-        Cost::Virus(n) => (
+        Cost::Virus(n) | Cost::ClickVirus(n) => (
             "virus",
             if n == 1 {
                 "{n} virus counter"
@@ -91,9 +91,26 @@ impl Seat<'_> {
                 };
                 json!({"key":"Requires {0} on this card.","args":{"0":{"key":unit,"args":{"n":n}}}})
             }
+            Requirement::Virus(n) => {
+                let unit = if n == 1 {
+                    "{n} virus counter"
+                } else {
+                    "{n} virus counters"
+                };
+                json!({"key":"Requires {0} on this card.","args":{"0":{"key":unit,"args":{"n":n}}}})
+            }
             Requirement::Untagged => msg("The Runner must be untagged."),
             Requirement::Tagged => msg("The Runner must be tagged."),
             Requirement::DuringRun => msg("Only during a run."),
+            Requirement::BrokenSubroutine => msg("Requires a broken subroutine on this ice."),
+            Requirement::DuringLocalRun => msg("Only during a run on this server."),
+            Requirement::RunTarget(reason) => {
+                if self.game.run.is_none() {
+                    msg("Only during a run.")
+                } else {
+                    msg(reason)
+                }
+            }
             Requirement::InstalledIce => msg("Unrezzed ice"),
             Requirement::MoveUpgrade => msg("No rezzed upgrade can move."),
             Requirement::OncePerRun if self.view["run"].is_null() => msg("Only during a run."),
@@ -318,8 +335,17 @@ impl Seat<'_> {
             }
             let target = self.printed_requirement(slot, piece, print, a, host);
             let can_highlight = target.is_none() && self.priority && self.phase == "encounter-ice";
+            let viruses = self
+                .game
+                .rig
+                .iter()
+                .find(|p| p.faceup && self.game.handle(p) == slot)
+                .map_or_else(|| counter(piece, "virus"), |p| self.game.viruses(p));
             let Some(reason) = target
-                .or_else(|| missing_counter(piece, a.cost))
+                .or_else(|| match a.cost {
+                    Cost::Virus(n) | Cost::ClickVirus(n) if viruses >= i16::from(n) => None,
+                    _ => missing_counter(piece, a.cost),
+                })
                 .or_else(|| {
                     (!self.priority).then(|| msg("Requires priority in a paid ability window."))
                 })
@@ -333,7 +359,7 @@ impl Seat<'_> {
                     runner_resource: self.game.installed_resource(),
                     trashed_program: self.game.trashed_program(),
                     credits: counter(piece, "credit"),
-                    viruses: counter(piece, "virus"),
+                    viruses,
                     power: counter(piece, "power"),
                     advancement: counter(piece, "advancement"),
                     installed_hq: self.game.installed_hq,

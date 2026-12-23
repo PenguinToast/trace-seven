@@ -63,6 +63,9 @@ impl Game {
         let mut cap = usize::MAX;
         for modifier in text.modifiers {
             let limit = match *modifier {
+                Modifier::BreakWhileUntagged if ice.uid == uid && self.runner.tags > 0 => {
+                    return BreakLimits::blocked("The Runner must be untagged.", false);
+                }
                 Modifier::OnlyFracter if !is(self.piece(uid), "fracter") => {
                     return BreakLimits::blocked(
                         "This card can’t break the remaining printed subroutines.",

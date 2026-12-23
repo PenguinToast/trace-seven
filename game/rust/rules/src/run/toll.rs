@@ -15,6 +15,31 @@ pub(crate) fn approach_offers<'a>(
         .filter_map(|p| Some((p.uid, definition(p.id)?.approach_offer()?)))
 }
 
+fn advanced_price(g: &Game, rate: i16) -> i16 {
+    g.run
+        .as_ref()
+        .and_then(|r| g.server(&r.server))
+        .into_iter()
+        .flat_map(|s| &s.ice)
+        .filter(|p| p.advancement > 0)
+        .fold(0i16, |n, _| n.saturating_add(rate))
+}
+
+/// A queued price is only a preview. Recalculate it when the triggering
+/// window closes in case another ability moved advancement counters.
+pub(crate) fn advanced_toll(g: &Game) -> Option<i16> {
+    let r = g.run.as_ref()?;
+    let offer = match r.phase {
+        Window::ApproachServer => preview(g)?.1,
+        Window::ApproachCost => definition(g.piece(r.focus?)?.id)?.approach_offer()?,
+        _ => return None,
+    };
+    match offer {
+        ApproachOffer::AdvancedIce(rate) => Some(advanced_price(g, rate)),
+        _ => None,
+    }
+}
+
 /// Only a single, public, imminent question can be answered before both
 /// players finish passing priority.
 fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
@@ -31,7 +56,8 @@ fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
     let (uid, offer) = matches.next()?;
     (matches.next().is_none()
         && g.side == offer.payer()
-        && offer.available(g.corp.credits, g.corp.hand.len()))
+        && offer.available(g.corp.credits, g.corp.hand.len())
+        && !matches!(offer, ApproachOffer::AdvancedIce(rate) if advanced_price(g, rate) > available(g)))
     .then_some((uid, offer))
 }
 
@@ -49,6 +75,13 @@ fn ice_sources<'a>(g: &'a Game, site: &'a crate::Server) -> impl Iterator<Item =
         .map(|p| p.uid)
 }
 
+pub(super) fn runner_approach(g: &Game, ice: Uid) -> bool {
+    g.piece(ice).is_some_and(|p| !p.rezzed)
+        && g.rig
+            .iter()
+            .any(|p| p.faceup && g.matches_trigger(p, Event::ApproachUnrezzedIce))
+}
+
 pub(crate) fn ice_preview(g: &Game) -> Option<Uid> {
     let r = g.run.as_ref()?;
     if g.phase != Phase::Run
@@ -60,7 +93,10 @@ pub(crate) fn ice_preview(g: &Game) -> Option<Uid> {
         return None;
     }
     let site = g.server(&r.server)?;
-    site.ice.get(r.position.checked_sub(1)?)?;
+    let ice = site.ice.get(r.position.checked_sub(1)?)?;
+    if runner_approach(g, ice.uid) {
+        return None;
+    }
     let mut sources = ice_sources(g, site);
     let uid = sources.next()?;
     (sources.next().is_none() && g.public_question(uid, Event::ApproachIce)).then_some(uid)
@@ -118,6 +154,11 @@ pub(super) fn previews(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     match preview(g).map(|(_, offer)| offer) {
+        Some(ApproachOffer::AdvancedIce(rate)) => {
+            out.extend(
+                [Choice::Pay(advanced_price(g, rate)), Choice::EndRun].map(Action::Encounter),
+            );
+        }
         Some(ApproachOffer::Runner { credits, clicks }) => {
             out.extend(costs(g, credits, clicks).map(Action::Encounter))
         }
@@ -177,7 +218,7 @@ fn resolve(g: &mut Game, uid: Uid) -> Result<()> {
         .and_then(|rule| rule.approach_offer())
         .ok_or("Missing approach instruction")?;
     offer(g, uid, instruction)?;
-    let r = current(g)?;
+    let Some(r) = &mut g.run else { return Ok(()) };
     if let Some((source, answer)) = r.early.take()
         && source == uid
     {
@@ -202,6 +243,17 @@ pub(super) fn offer(g: &mut Game, uid: Uid, instruction: ApproachOffer) -> Resul
     }
     g.side = instruction.payer();
     match instruction {
+        ApproachOffer::AdvancedIce(rate) => {
+            let price = advanced_price(g, rate);
+            if price > available(g) {
+                return finish(g);
+            }
+            current(g)?.ask(
+                Window::ApproachCost,
+                uid,
+                [Choice::Pay(price), Choice::EndRun],
+            );
+        }
         ApproachOffer::Runner { credits, clicks } => {
             let options = costs(g, credits, clicks).collect::<Vec<_>>();
             current(g)?.ask(Window::ApproachCost, uid, options);

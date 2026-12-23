@@ -818,3 +818,60 @@ fn filtered_searches_allow_declining_only_in_rd_and_place_the_physical_copy() {
         .unwrap();
     assert_eq!(g.corp.deck.last().unwrap().uid, wanted);
 }
+
+#[test]
+fn trashing_a_rezzed_card_locks_in_the_printed_ceiling_for_the_runner_target() {
+    let mut g = board();
+    let ice = install(&mut g, "palisade");
+    let cheap = install(&mut g, "fermenter");
+    let exact = install(&mut g, "cleaver");
+    let costly = install(&mut g, "endurance");
+    score(&mut g, "kimberlite_field", 4);
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert!(
+        declined
+            .server("hq")
+            .unwrap()
+            .ice
+            .iter()
+            .any(|p| p.uid == ice)
+    );
+    g.apply(Action::Select(ice)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(cheap), Action::Select(exact)]);
+    g.apply(Action::Select(exact)).unwrap();
+    assert!(g.rig.iter().any(|p| p.uid == costly));
+    assert!(g.runner.discard.iter().any(|p| p.uid == exact));
+    assert!(g.corp.discard.iter().any(|p| p.uid == ice));
+}
+
+#[test]
+fn turn_start_hq_and_archives_options_have_different_disclosures_and_rewards() {
+    let mut g = board();
+    let source = install(&mut g, "cohort_guidance_program");
+    let target = install(&mut g, "cleaver");
+    let mut archive = g.corp.deck.pop().unwrap();
+    archive.faceup = false;
+    let hidden = archive.uid;
+    g.corp.discard.push(archive);
+    let hand = g.corp.hand[0].uid;
+    let initial = (g.corp.credits, g.corp.hand.len());
+    g.trigger(source, crate::Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    let mut flip = restore(&g);
+    flip.apply(Action::Select(hidden)).unwrap();
+    assert!(flip.piece(hidden).unwrap().faceup);
+    let mut flip = restore(&flip);
+    flip.apply(Action::Select(target)).unwrap();
+    assert_eq!(flip.piece(target).unwrap().advancement, 1);
+    assert_eq!((flip.corp.credits, flip.corp.hand.len()), initial);
+
+    g.apply(Action::Select(hand)).unwrap();
+    assert!(g.corp.discard.iter().all(|p| !p.faceup));
+    assert_eq!(g.corp.discard.len(), 2);
+    assert_eq!(
+        (g.corp.credits, g.corp.hand.len()),
+        (initial.0 + 2, initial.1)
+    );
+}

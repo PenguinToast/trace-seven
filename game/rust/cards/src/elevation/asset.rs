@@ -8,6 +8,47 @@ const ANTHILL_PAYOUT: i16 = 4;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "phat_gioan_baotixita",
+        &Definition {
+            turn_limits: &[crate::limits::TurnLimit::new(
+                "Agenda damage",
+                crate::limits::Usage::FirstAgenda,
+            )],
+            timing: crate::eligibility::Timing {
+                before_steal: true,
+                smart_rez: Some(|w| {
+                    (w.active == Side::Corp && w.name == "end-window")
+                        || (w.first_agenda && w.may_steal)
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            triggers: &[
+                on(Event::TurnEnded, Effect::Corp(CorpEffect::ChangePower(1))),
+                on(Event::FirstAgenda, order(Orders::ChooseAmount)),
+            ],
+            reactions: &[Reaction::fixed(Event::TurnEnded)],
+            amount: Some(&crate::orders::Amount {
+                play_cost: false,
+                confirm_zero: false,
+                numeric: true,
+                prompt: |_| Some(Key("Remove power to increase damage")),
+                purpose: "",
+                limit: |b| b.power.min(2),
+                preferred: |b, _| b.power.min(2),
+                quote: |_, n| crate::orders::Quote {
+                    label: None,
+                    pay: None,
+                    remove_tags: 0,
+                    then: smallvec::smallvec![
+                        Effect::Corp(CorpEffect::ChangePower(-n)),
+                        Effect::Damage(Damage::Net, 1 + n as u8)
+                    ],
+                },
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "byte",
         &Definition {
             modifiers: &[Modifier::RevealFromRd],

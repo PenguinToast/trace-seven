@@ -86,6 +86,7 @@ pub const fn when(on: Event, begin: Callback) -> crate::Trigger {
 /// Facts used by continuous modifiers. No mutable or hidden collections.
 #[derive(Clone, Copy)]
 pub struct Stats {
+    pub corp_action_phase: bool,
     pub tags: u8,
     pub bad_pub: u8,
     pub corp_credits: i16,
@@ -124,6 +125,7 @@ pub enum Count {
     ScoredCopies(Side),
     DistinctScoredTitles(Side),
     RootedRemotes,
+    ProtectedRemotes,
     AdvancedCards,
     ProtectingIce,
     RezzedAssetsHere,
@@ -187,6 +189,7 @@ pub trait Actions {
     fn remove_from_game(&mut self) -> Result;
     fn return_to_hand(&mut self) -> Result;
     fn mark_used(&mut self) -> Result;
+    fn claim_first_advance(&mut self) -> bool;
     fn change_virus(&mut self, amount: i16) -> Result;
     fn grant_approached_row(&mut self) -> Result;
     fn add_run_strength(&mut self, amount: i16) -> Result;

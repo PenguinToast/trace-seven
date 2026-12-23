@@ -9,6 +9,18 @@ struct Context<'a> {
 }
 
 impl Facts for Context<'_> {
+    fn successful_here_last_turn(&self) -> bool {
+        self.game.successful_servers_last_turn.iter().any(|id| {
+            self.game
+                .server(id)
+                .is_some_and(|s| s.root.iter().any(|p| p.uid == self.source.uid))
+        })
+    }
+
+    fn has_hq_or_facedown_archive(&self) -> bool {
+        !self.game.corp.hand.is_empty() || self.game.corp.discard.iter().any(|p| !p.faceup)
+    }
+
     fn hq_at_limit(&self) -> bool {
         self.game.corp.hand.len() == self.game.hand_limit(crate::Side::Corp)
     }
@@ -22,7 +34,7 @@ impl Facts for Context<'_> {
     }
 
     fn viruses(&self) -> i16 {
-        self.source.virus
+        self.game.viruses(self.source)
     }
 
     fn power(&self) -> i16 {
@@ -55,6 +67,10 @@ impl Facts for Context<'_> {
 
     fn archives_flipped(&self) -> usize {
         self.game.archives_revealed.len()
+    }
+
+    fn heap_empty(&self) -> bool {
+        self.game.runner.discard.is_empty()
     }
 
     fn archives_empty(&self) -> bool {
@@ -102,6 +118,13 @@ impl Facts for Context<'_> {
         self.game.installed_resource()
     }
 
+    fn unused_in_run(&self) -> bool {
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|run| !run.activated.contains(&self.source.uid))
+    }
+
     fn host_protects_attacked(&self) -> bool {
         self.game
             .run
@@ -145,6 +168,14 @@ impl Facts for Context<'_> {
 
     fn advancement(&self) -> i16 {
         self.source.advancement
+    }
+
+    fn agenda_op_credit(&self) -> bool {
+        self.game.agenda_op_credit
+    }
+
+    fn hq_size(&self) -> usize {
+        self.game.corp.hand.len()
     }
 
     fn resolved_subroutine(&self) -> bool {

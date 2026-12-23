@@ -3,6 +3,47 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "concerto",
+        &Definition {
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::RevealToFundRun],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "katorga_breakout",
+        &Definition {
+            reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
+                g.heap_empty().then_some(OrderHint::FIXED)
+            })],
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run::ANY)],
+            triggers: &[on(
+                Event::SuccessfulRun,
+                Effect::RunnerPile(crate::selection::RunnerPile::RecoverOne),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "raindrops_cut_stone",
+        &Definition {
+            reactions: &[Reaction::new(Event::OwnRunEnded, |g| {
+                (g.power() == 0).then_some(OrderHint::FIXED)
+            })],
+            run_notes: crate::RunNotes::CHOOSE,
+            play: &[Effect::StartRun(Run {
+                power_on_fire: true,
+                ..Run::ANY
+            })],
+            triggers: &[
+                on(Event::OwnRunEnded, Effect::DrawPerPower),
+                on(Event::OwnRunEnded, Effect::Gain(3)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "carpe_diem",
         &Definition {
             ai: &[Hint::credits(4)],

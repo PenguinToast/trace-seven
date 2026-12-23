@@ -45,6 +45,8 @@ pub struct Run {
     pub rez_tax: i16,
     pub credits: i16,
     pub draw_on_success: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub power_on_fire: bool,
     #[serde(default)]
     pub gain_after_success: i16,
     #[serde(default)]
@@ -62,6 +64,7 @@ impl Run {
         rez_tax: 0,
         credits: 0,
         draw_on_success: 0,
+        power_on_fire: false,
         gain_after_success: 0,
         gain_after: 0,
         gain_after_per_passed: 0,
@@ -164,6 +167,7 @@ pub enum Access {
 /// This is a projection of the printed instruction, never checkpoint data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApproachOffer {
+    AdvancedIce(i16),
     Runner { credits: i16, clicks: u8 },
     Corp { credits: i16, cards: u8 },
 }
@@ -171,21 +175,21 @@ pub enum ApproachOffer {
 impl ApproachOffer {
     pub fn payer(self) -> Side {
         match self {
-            Self::Runner { .. } => Side::Runner,
+            Self::Runner { .. } | Self::AdvancedIce(_) => Side::Runner,
             Self::Corp { .. } => Side::Corp,
         }
     }
 
     pub fn hq_cost(self) -> usize {
         match self {
-            Self::Runner { .. } => 0,
+            Self::Runner { .. } | Self::AdvancedIce(_) => 0,
             Self::Corp { cards, .. } => usize::from(cards),
         }
     }
 
     pub fn available(self, corp_credits: i16, hq: usize) -> bool {
         match self {
-            Self::Runner { .. } => true,
+            Self::Runner { .. } | Self::AdvancedIce(_) => true,
             Self::Corp { credits, .. } => corp_credits >= credits && hq >= self.hq_cost(),
         }
     }

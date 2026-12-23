@@ -1,4 +1,5 @@
-use crate::behavior::{Decision, Scoring, when};
+use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Prompt, Scoring, when};
+use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 fn award(_: &crate::behavior::Context) -> Decision {
@@ -9,6 +10,42 @@ fn award(_: &crate::behavior::Context) -> Decision {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "sacrifice_zone_expansion",
+        &Definition {
+            modifiers: &[Modifier::InstallFaceup],
+            turn_limits: &[
+                TurnLimit::new("Advancement bonus", Usage::FirstAdvancement),
+                TurnLimit::new("Meat damage", Usage::InstalledSource),
+            ],
+            reactions: &[Reaction::when(Event::SuccessfulRunElsewhere, |p| {
+                !p.used() && p.advancement() > 0
+            })],
+            triggers: &[
+                when(Event::Advanced, |_| {
+                    Decision::Apply(|g| {
+                        if g.claim_first_advance() {
+                            g.gain(Side::Corp, 3)?;
+                        }
+                        Ok(())
+                    })
+                }),
+                when(Event::SuccessfulRunElsewhere, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Key("Remove an advancement to do 1 meat damage?")),
+                        yes: Branch::new(Answer::Answer, |g| {
+                            g.spend_advancement(1)?;
+                            g.mark_used()?;
+                            g.damage(1, Damage::Meat)
+                        }),
+                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "lotus_haze",
         &Definition {

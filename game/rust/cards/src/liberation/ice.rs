@@ -12,6 +12,97 @@ const HQ_TRASH: Subroutine = Subroutine::Resolve(&[selection(Selection::TrashFro
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "descent",
+        &Definition {
+            triggers: &[crate::behavior::when(Event::TurnStarted, |_| {
+                crate::campaigns::public_question(Source("Add {0} to HQ?"), |g| g.return_to_hand())
+            })],
+            abilities: &[action(
+                Cost::Expend {
+                    clicks: 1,
+                    credits: 1,
+                },
+                &[
+                    Effect::Draw(1),
+                    selection(Selection::RecycleAgendas { limit: 2, moved: 0 }),
+                ],
+                |_| Offer {
+                    label: Label::Custom(Source("Expend {0} for 1 credit")),
+                    badge: Badge::Hidden,
+                    cue: Some("draw"),
+                    detail: Some(Key(
+                        "Reveal up to 2 agendas in HQ and/or Archives and shuffle them into R&D",
+                    )),
+                    ..Offer::new(Key("Draw 1 card"))
+                },
+            )],
+            ice: Some(ice(&[Subroutine::EndRun])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "ablative_barrier",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                prompt: "Install a non-agenda card",
+                destination: Some("Choose another server"),
+                filter: crate::orders::Filter::NonAgenda,
+                except_attacked: true,
+                quote: true,
+                ..crate::orders::Install::DEFAULT
+            })),
+            triggers: &[crate::behavior::when(
+                Event::RezzedAgainstThisServer,
+                |ctx| {
+                    if ctx.stats.threat < 3 {
+                        return crate::behavior::Decision::Done;
+                    }
+                    crate::behavior::Decision::Apply(|g| {
+                        g.queue(&[crate::orders::order(crate::orders::Orders::InstallFrom(
+                            crate::Origin::HandOrArchives,
+                        ))])
+                    })
+                },
+            )],
+            ice: Some(ice(&[Subroutine::EndRun])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "m_i_c",
+        &Definition {
+            timing: crate::eligibility::Timing {
+                click_threat: Some(0),
+                smart_stop: Some(|w| {
+                    w.at_server && (w.name == "approach-server" || w.broken_subroutine)
+                }),
+                ..crate::eligibility::Timing::DEFAULT
+            },
+            abilities: &[action(
+                Cost::TrashAndAdvance(0),
+                &[Effect::SpendOr {
+                    clicks: 1,
+                    penalty: crate::ice::Penalty::EndRun,
+                }],
+                |_| Offer {
+                    detail: Some(crate::ability::Text::Nested(
+                        "The Runner may spend {0} to continue.",
+                        "{0}[click]",
+                        Some(1),
+                    )),
+                    ..Offer::new(Key("End the run"))
+                },
+            )
+            .requires(Requirement::DuringLocalRun)],
+            ice: Some(ice(&[
+                Subroutine::LoseClicks(1),
+                Subroutine::LoseClicks(1),
+                Subroutine::EndRun,
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "boto",
         &Definition {
             order_rule: Some(&crate::orders::Rule::TrashFromHq {

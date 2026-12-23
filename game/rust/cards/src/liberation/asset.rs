@@ -6,6 +6,25 @@ use trace7_catalog::Kind;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "cohort_guidance_program",
+        &Definition {
+            triggers: &[on(Event::TurnStarted, selection(Selection::TrashOrReveal))],
+            order_rule: Some(&Rule::TrashOrReveal {
+                trash: &[Effect::Gain(2), Effect::Draw(1)],
+                reveal: &[order(Orders::PlaceOn {
+                    count: 1,
+                    target: crate::orders::Placement::Installed,
+                })],
+                trash_hint: "Trash from HQ to gain 2₡ and draw 1.",
+                reveal_hint: "Turn a card faceup in Archives to place 1 advancement.",
+            }),
+            reactions: &[Reaction::optional(Event::TurnStarted, |g| {
+                g.has_hq_or_facedown_archive()
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "behold",
         &Definition {
             modifiers: &[Modifier::RevealFromRd],

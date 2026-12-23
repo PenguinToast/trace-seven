@@ -265,6 +265,22 @@ pub(super) async fn listing(
     op: &str,
     p: &Value,
 ) -> Result<Value> {
+    if op == "chapterAttempt" {
+        let run = crate::native::commands::identifier(&p["runId"]).ok_or(INVALID)?;
+        let chapter = p["chapter"].as_u64().ok_or(INVALID)?;
+        crate::native::rooms::campaign::chapter(chapter, &Value::Null).ok_or(INVALID)?;
+        return Ok(games(tx, owner, now(), true)
+            .await?
+            .into_iter()
+            .map(|e| e.brief)
+            .find(|b| {
+                b["room"].is_null()
+                    && b["campaign"] == "second-shift"
+                    && b["runId"] == run
+                    && b["chapter"] == chapter
+            })
+            .unwrap_or(Value::Null));
+    }
     if op == "openMatches" {
         return Ok(games(tx, owner, now(), false)
             .await?

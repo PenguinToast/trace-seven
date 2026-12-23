@@ -2,6 +2,7 @@ use crate::ability::Text::Numbers;
 use crate::behavior::{
     Branch, Choice, Damage, Decision, Detail, Label, ModeTerms, Price, Prompt, when,
 };
+use crate::orders::modes::{Benefit as Mode, Count, Menu, Progress};
 use crate::orders::{Amount, Benefit, Budget, Filter, Install, Quote, Rule};
 use crate::shared::prelude::*;
 use smallvec::smallvec;
@@ -13,6 +14,52 @@ fn enforcement_limit(budget: Budget) -> i16 {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "key_performance_indicators",
+        &Definition {
+            order_rule: Some(&Rule::Modes(Menu {
+                public_trigger: None,
+                count: Count::TwoDifferent,
+                rows: &[
+                    (
+                        "draw-and-shuffle",
+                        Mode::DrawThenShuffle("Draw 1, then shuffle 1 from HQ into R&D"),
+                    ),
+                    (
+                        "install-ice-for-free",
+                        Mode::Install {
+                            label: "Install ice from HQ for free",
+                            empty: "No eligible ice",
+                        },
+                    ),
+                    (
+                        "place-1-advancement-counter",
+                        Mode::Advance("Place 1 advancement"),
+                    ),
+                    ("gain-2-credits", Mode::Credits(2)),
+                ],
+                install: Some(Install {
+                    filter: Filter::Ice,
+                    price: crate::orders::InstallPrice::Free,
+                    quote: true,
+                    optional: false,
+                    focus: false,
+                    ..Install::DEFAULT
+                }),
+            })),
+            play: &[order(Orders::Modes(Progress::First))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "petty_cash",
+        &Definition {
+            requires: &[Condition::FirstAction],
+            play: &[Effect::Gain(5)],
+            archive_play: Some(crate::orders::ArchivePlay { gain: 5, refund: 1 }),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "peer_review",
         &Definition {

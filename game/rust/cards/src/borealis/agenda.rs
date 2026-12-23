@@ -3,6 +3,24 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "kimberlite_field",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                owner: Some(Side::Corp),
+                optional: true,
+                prompt: "Trash one of your rezzed cards?",
+                destination: crate::selection::Destination::MatchTrashCost,
+                ..crate::selection::Target::trash(|t| t.rezzed)
+            })),
+            triggers: &[on(
+                Event::Scored,
+                selection(Selection::Installed { margin: 0 }),
+            )],
+            reactions: &[Reaction::optional(Event::Scored, |g| g.has_target())],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "regenesis",
         &Definition {
             triggers: &[on(

@@ -1,3 +1,4 @@
+mod pile;
 mod resource;
 use super::*;
 mod runner_choice;
@@ -139,8 +140,24 @@ fn current_reaction(g: &Game, seat: Side, v: &mut Value) {
             }
             return;
         }
+        Effect::RunnerPile(trace7_cards::selection::RunnerPile::RecoverOne) => {
+            if let Some(p) = g.runner.resolving.iter().find(|p| p.uid == prompt.source) {
+                v["reaction"] = json!({"source":p.id.name()});
+            }
+            return;
+        }
         Effect::Order(_) => {}
         _ => {
+            // A mode that returned the source to HQ still belongs to the
+            // same public activation. Never expose the card's new handle.
+            if let Some(event) = prompt.event
+                && crate::corp_extra::orders::modes::menu(g, prompt.source)
+                    .is_some_and(|menu| menu.public_trigger == Some(event))
+                && let Some(p) = g.corp.hand.iter().find(|p| p.uid == prompt.source)
+            {
+                v["reaction"] = json!({"source":p.id.name()});
+                return;
+            }
             // Only a public source can be identified to both players.
             let triggered = std::iter::once(&g.player(prompt.owner).identity).filter(|p| {
                 prompt
@@ -193,6 +210,9 @@ fn order_choice(g: &Game, p: &Piece, event: crate::Event) -> Value {
         crate::Event::TagAvoided => Some("avoidedTag"),
         crate::Event::CorpCardTrashedByRunner => Some("trash"),
         crate::Event::Scored => Some("score"),
+        crate::Event::FirstAgenda => Some("steal"),
+        crate::Event::TurnEnded => Some("turnEnd"),
+        crate::Event::SuccessfulRun => Some("success"),
         _ => None,
     };
     let matched = g.ordered_event(event, p.uid);
@@ -299,6 +319,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             return row;
         }
+        Some(Effect::RunnerPile(rule)) => return pile::option(g, p, rule),
         Some(Effect::ToGrip(rule)) => {
             let mut row = target(g, p, "select", "");
             if let Some((_, verb)) = rule.group() {
@@ -412,8 +433,55 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             CorpEffect::Orders(DerezWithSource) => "derez",
             CorpEffect::SelectCards(trace7_cards::Selection::InstallInOtherRemote(_)) => "install",
-            CorpEffect::SelectCards(trace7_cards::Selection::AdvanceRoot) => "advance",
-            CorpEffect::SelectCards(trace7_cards::Selection::PayTrash) => "trash",
+            CorpEffect::SelectCards(
+                trace7_cards::Selection::AdvanceRoot
+                | trace7_cards::Selection::AdvanceProtectingIce
+                | trace7_cards::Selection::OfferFirstAdvancement,
+            ) => "advance",
+            CorpEffect::SelectCards(trace7_cards::Selection::SearchSubtype(_)) => {
+                let mut row = target(g, p, "select", "");
+                row["pickByTitle"] = true.into();
+                row["pickVerb"] = "Reveal".into();
+                row["pickVerbMessage"] = msg("Reveal").fields;
+                return row;
+            }
+            CorpEffect::SelectCards(trace7_cards::Selection::RecycleAgendas { .. }) => "recycle",
+            CorpEffect::SelectCards(
+                trace7_cards::Selection::PayTrash | trace7_cards::Selection::TrashKinds { .. },
+            ) => "trash",
+            CorpEffect::SelectCards(trace7_cards::Selection::TrashRunnerUpTo(_)) => "trash",
+            CorpEffect::SelectCards(
+                step @ (trace7_cards::Selection::TrashOrReveal
+                | trace7_cards::Selection::Installed { .. }),
+            ) if step == trace7_cards::Selection::TrashOrReveal
+                || g.prompt
+                    .and_then(|q| crate::corp_extra::selection::target(g, q.source))
+                    .is_some_and(|t| {
+                        matches!(
+                            t.destination,
+                            trace7_cards::selection::Destination::MatchTrashCost
+                        )
+                    }) =>
+            {
+                let label = if step == trace7_cards::Selection::TrashOrReveal {
+                    msg(if g.corp.hand.iter().any(|q| q.uid == uid) {
+                        "Trash"
+                    } else {
+                        "Turn faceup"
+                    })
+                } else {
+                    number("Limit {0}₡", p.id.card().cost.unwrap_or(0))
+                };
+                let mut row = target(g, p, "select", "trash");
+                if step == trace7_cards::Selection::TrashOrReveal
+                    && g.corp.discard.iter().any(|q| q.uid == uid)
+                {
+                    row["pickByTitle"] = true.into();
+                }
+                row["pickVerb"] = label.text.into();
+                row["pickVerbMessage"] = label.fields;
+                return row;
+            }
             CorpEffect::SelectCards(trace7_cards::Selection::Installed { .. }) => g
                 .prompt
                 .and_then(|p| crate::corp_extra::selection::target(g, p.source))
@@ -431,10 +499,23 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 }
                 return row;
             }
+            CorpEffect::Orders(ShuffleOneFromHq) => {
+                let mut row = target(g, p, "select", "recycle");
+                row["pickVerb"] = "Shuffle in".into();
+                row["pickVerbMessage"] = msg("Shuffle in").fields;
+                return row;
+            }
             CorpEffect::SelectCards(trace7_cards::Selection::TopOfDeck) => {
                 let mut row = target(g, p, "select", "returnToDeck");
                 row["pickVerb"] = "Put on top".into();
                 row["pickVerbMessage"] = msg("Put on top").fields;
+                return row;
+            }
+            CorpEffect::SelectCards(trace7_cards::Selection::FilterRd(_)) => {
+                let mut row = target(g, p, "select", "trash");
+                if let Some(i) = g.corp.deck.iter().position(|p| p.uid == uid) {
+                    row["deckPosition"] = (i + 1).into();
+                }
                 return row;
             }
             CorpEffect::SelectCards(trace7_cards::Selection::TrashFromHq) => "trash",
@@ -603,6 +684,7 @@ impl Board<'_> {
                     }
                     let source = match prompt.effect {
                         Effect::Trace(bid) if bid.row.is_none() => None,
+                        Effect::RunnerPile(rule) if !pile::focus(rule) => None,
                         Effect::Corp(CorpEffect::ToHq(trace7_cards::orders::Search::Recover)) => {
                             None
                         }
@@ -614,7 +696,10 @@ impl Board<'_> {
                     if let Some(p) = source
                         && !matches!(
                             prompt.effect,
-                            Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::KeepHidden))
+                            Effect::Corp(CorpEffect::Orders(
+                                trace7_cards::Orders::KeepHidden
+                                    | trace7_cards::Orders::ShuffleOneFromHq
+                            ))
                         )
                         && !(matches!(
                             prompt.effect,
@@ -722,6 +807,7 @@ impl Board<'_> {
                                 }),
                             )
                         }
+                        Effect::RunnerPile(rule) => pile::prompt(g, v, prompt.source, rule),
                         Effect::ToGrip(rule) => {
                             use trace7_cards::selection::ToGrip::*;
                             if let Some((_, verb)) = rule.group() {
@@ -799,7 +885,7 @@ pub(super) fn start_intent(g: &Game, seat: Side, v: &mut Value) {
         Action::Answer(yes) => answer
             .question
             .effect
-            .map_or_else(|| actions::answer(*yes), decline),
+            .map_or_else(|| actions::answer(*yes), |effect| decline(g, effect)),
         _ => return,
     };
     v["earlyChoice"] = json!({
@@ -825,7 +911,7 @@ pub(super) fn pick_group(g: &Game, v: &mut Value, verb: &str) {
     });
 }
 
-fn decline(effect: CorpEffect) -> Value {
+fn decline(g: &Game, effect: CorpEffect) -> Value {
     use CorpEffect::*;
     use trace7_cards::Orders::Move;
     let mut row = msg("Decline").action("choice");
@@ -836,9 +922,45 @@ fn decline(effect: CorpEffect) -> Value {
         row["defaultDecline"] = true.into();
     }
     match effect {
-        SelectCards(
-            trace7_cards::Selection::Installed { .. } | trace7_cards::Selection::TrashFromHq,
-        ) => row["pickPurpose"] = "trash".into(),
+        SelectCards(trace7_cards::Selection::OfferFirstAdvancement) => {
+            row["pickPurpose"] = "advance".into();
+        }
+        SelectCards(trace7_cards::Selection::TrashOrReveal) => {
+            row = msg("Skip").action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = false.into();
+            row["pickPurpose"] = "trash".into();
+        }
+        SelectCards(trace7_cards::Selection::RecycleAgendas { .. }) => {
+            row["pickPurpose"] = "recycle".into();
+        }
+        SelectCards(trace7_cards::Selection::SearchSubtype(index)) => {
+            let subtype = g
+                .prompt
+                .and_then(|d| crate::corp_extra::selection::search_subtype(g, d.source, index))
+                .unwrap_or_default();
+            row = nested("Skip {0}", msg(subtype)).action("choice");
+            row["mode"] = "decline".into();
+            row["defaultDecline"] = false.into();
+        }
+        SelectCards(trace7_cards::Selection::Installed { .. }) => {
+            if let Some(rule) = g
+                .prompt
+                .and_then(|p| crate::corp_extra::selection::target(g, p.source))
+                && !rule.purpose.is_empty()
+            {
+                if matches!(
+                    rule.destination,
+                    trace7_cards::selection::Destination::MatchTrashCost
+                ) {
+                    row = msg("Trash nothing").action("choice");
+                    row["mode"] = "decline".into();
+                    row["defaultDecline"] = false.into();
+                }
+                row["pickPurpose"] = rule.purpose.into();
+            }
+        }
+        SelectCards(trace7_cards::Selection::TrashFromHq) => row["pickPurpose"] = "trash".into(),
         ToHq(
             trace7_cards::orders::Search::Any
             | trace7_cards::orders::Search::Agenda
@@ -874,7 +996,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
     let Some(prompt) = g.prompt else {
         if let Some(q) = g.start_question() {
             return match q.effect {
-                Some(effect) => decline(effect),
+                Some(effect) => decline(g, effect),
                 None => behavior::answer(g, q.source, crate::Event::TurnStarted, yes),
             };
         }
@@ -930,6 +1052,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row["pickPurpose"] = "jackOut".into();
             row
         }
+        Effect::RunnerPile(rule) => pile::decline(rule),
         Effect::ToGrip(rule) => {
             let search = rule == trace7_cards::selection::ToGrip::Breaker;
             let mut row = msg(if search { "Shuffle only" } else { "Decline" }).action("choice");
@@ -1009,7 +1132,15 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         | Effect::SelectRezIce(_)
         | Effect::Corp(
             Orders(DerezWithSource | Move | Predict(_) | AddAgenda(_))
-            | SelectCards(TrashFromHq | InstallInOtherRemote(_) | Installed { .. })
+            | SelectCards(
+                TrashFromHq
+                | TrashOrReveal
+                | OfferFirstAdvancement
+                | InstallInOtherRemote(_)
+                | Installed { .. }
+                | RecycleAgendas { .. }
+                | SearchSubtype(_),
+            )
             | DerezToLockBioroids
             | OptionalDerez
             | OptionalTrashResource
@@ -1026,7 +1157,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             | BottomFromArchives(_)
             | RevealNonAgenda,
         ) if !yes => match prompt.effect {
-            Effect::Corp(effect) => decline(effect),
+            Effect::Corp(effect) => decline(g, effect),
             _ => {
                 let mut row = msg("Decline").action("choice");
                 row["mode"] = "decline".into();

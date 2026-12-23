@@ -10,7 +10,12 @@ use trace7_cards::{
 /// The agenda's own text and all matching observers resolve in a single
 /// Corp window, before the Runner's score reactions. Match local observers
 /// to the server the agenda left, even if a later effect moves a card.
-pub(crate) fn score_reactions(g: &mut Game, agenda: Uid, origin: Option<usize>) -> Result<()> {
+pub(crate) fn score_reactions(
+    g: &mut Game,
+    agenda: Uid,
+    origin: Option<usize>,
+    first: bool,
+) -> Result<()> {
     let mut sources = Vec::new();
     let mut observers = Vec::new();
     let mut add = |p: &Piece, event| {
@@ -29,6 +34,9 @@ pub(crate) fn score_reactions(g: &mut Game, agenda: Uid, origin: Option<usize>) 
     for (i, site) in g.servers.iter().enumerate() {
         for p in site.root.iter().filter(|p| p.rezzed) {
             add(p, Event::AgendaScored);
+            if first {
+                add(p, Event::FirstAgenda);
+            }
             if Some(i) == origin {
                 add(p, Event::ScoredFromServer);
             }
@@ -41,11 +49,13 @@ pub(crate) fn score_reactions(g: &mut Game, agenda: Uid, origin: Option<usize>) 
 }
 
 fn paid_sources(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .flat_map(|site| &site.root)
-        .filter(|p| p.rezzed)
-        .chain(g.scored_sources())
+    std::iter::once(&g.corp.identity).chain(
+        g.servers
+            .iter()
+            .flat_map(|site| site.root.iter().chain(&site.ice))
+            .filter(|p| p.rezzed && !g.suppressed(p.uid))
+            .chain(g.scored_sources()),
+    )
 }
 
 pub(crate) fn paid_options(g: &Game, out: &mut Vec<Action>) {
@@ -81,6 +91,7 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
                     .ok_or("Missing ability source")?
                     .spend_advancement(n)?;
             }
+            crate::run::before_paid_trash(g, uid);
             g.trash(uid)?;
         }
         Cost::Advancement(n) => g
@@ -99,7 +110,19 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             p.faceup = true;
             g.corp.removed.push(p);
         }
-        Cost::RemoveTag => g.runner.tags -= 1,
+        Cost::TrashTarget => {
+            g.effects(Corp, uid, ability.effects())?;
+            return selection::apply(
+                g,
+                uid,
+                None,
+                trace7_cards::Selection::Installed { margin: 0 },
+            );
+        }
+        Cost::RemoveTag => {
+            g.effects(Corp, uid, ability.effects())?;
+            return g.remove_tags_by(Corp, 1);
+        }
         _ => return Err("Unavailable paid ability"),
     }
     if let Some(effect) = cash_out {
@@ -455,9 +478,21 @@ pub(crate) fn apply(
         }
         EndRun => crate::run::finish(g)?,
         Purge => g.purge()?,
+        ClearPower => {
+            g.piece_mut(source)
+                .ok_or("Missing power counter source")?
+                .power = 0;
+        }
         ChangePower(amount) => {
             let p = g.piece_mut(source).ok_or("Missing hosted counter source")?;
-            p.power = (p.power + amount).max(0);
+            if amount < 0 {
+                p.power_spent |= p.power > 0;
+            }
+            p.power = p
+                .power
+                .checked_add(amount)
+                .ok_or("Power counter limit")?
+                .max(0);
         }
         AdvanceIce(_) | OptionalAdvance { .. } => {
             let count = match effect {

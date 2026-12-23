@@ -3,9 +3,56 @@ use crate::behavior::{
 };
 use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
+use crate::orders::modes::{Benefit, Count, Menu, Progress};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "wall_to_wall",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::Modes(Menu {
+                public_trigger: Some(Event::TurnStarted),
+                count: Count::MoreIfOnlyAsset {
+                    maximum: 3,
+                    one: "Another asset is rezzed. Choose one effect.",
+                    many: "Choose up to 3 different effects",
+                },
+                rows: &[
+                    ("draw", Benefit::Draw(1)),
+                    ("gain", Benefit::Credits(1)),
+                    ("advance", Benefit::AdvanceIce("Place 1 advancement on ice")),
+                    ("return", Benefit::ReturnSource),
+                ],
+                install: None,
+            })),
+            triggers: &[crate::Trigger::question(
+                Event::TurnStarted,
+                CorpEffect::Orders(Orders::Modes(Progress::First)),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "daily_quest",
+        &Definition {
+            rez_restriction: Some(|s| {
+                (!s.corp_action_phase).then_some("Only during your action phase.")
+            }),
+            triggers: &[
+                on(Event::TurnStarted, Effect::Gain(3)),
+                when(Event::SuccessfulRun, |_| {
+                    Decision::Apply(|g| g.gain(Side::Runner, 2))
+                }),
+            ],
+            reactions: &[
+                Reaction::fixed(Event::TurnStarted)
+                    .only_if(|g| !g.successful_here_last_turn())
+                    .quoted(|_| crate::campaigns::income(3)),
+                Reaction::fixed(Event::SuccessfulRun),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "public_health_portal",
         &Definition {

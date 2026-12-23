@@ -5,6 +5,48 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "wake_implant_v2a_jrj",
+        &Definition {
+            reactions: &[
+                Reaction::fixed(Event::SuccessfulHq),
+                Reaction::when(Event::RdBreach, |g| g.power() > 0),
+            ],
+            triggers: &[
+                on(Event::Installed, Effect::Damage(Damage::Meat, 1)),
+                on(Event::SuccessfulHq, Effect::Runner(RunnerEffect::Power(1))),
+                on(
+                    Event::RdBreach,
+                    Effect::Runner(RunnerEffect::ExtraAccessForPower(3)),
+                ),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "poison_vial",
+        &Definition {
+            triggers: &[
+                on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
+                on(Event::Emptied, Effect::TrashSelf),
+            ],
+            abilities: &[encounter(
+                Cost::Power(1),
+                Encounter::Break {
+                    count: 2,
+                    host_only: false,
+                },
+                |_| Offer {
+                    label: Label::Custom(Key("Break up to 2 subroutines · 1 power counter")),
+                    cost: Some(Key("1 power")),
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Break up to {0}", 2))
+                },
+            )
+            .requires(Requirement::BrokenSubroutine)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "zenit_chip_jz_2mj",
         &Definition {
             turn_limits: &[TurnLimit::new(

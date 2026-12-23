@@ -80,6 +80,9 @@ fn price(g: &Game, action: &Action) -> Option<(Purpose, i16)> {
             .price(g, action)
             .map(|(uid, n)| (Purpose::Ability(uid), n));
     }
+    if let Some(n) = super::run::fees::amount(g, action) {
+        return Some((Purpose::Ordinary, n));
+    }
     if *action == Action::RemoveTag {
         return Some((Purpose::RemoveTag, 2));
     }

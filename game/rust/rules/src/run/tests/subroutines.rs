@@ -626,3 +626,72 @@ fn unaffordable_encounter_ends_before_breaking_without_partial_payment() {
     }
     assert_eq!(g.runner.credits, 2);
 }
+
+#[test]
+fn chosen_type_adds_a_separate_nonrecursive_damage_packet_per_hit() {
+    use crate::corp_extra::orders::Choice as CorpChoice;
+    for (kind, n) in [(Kind::Event, 6), (Kind::Hardware, 3)] {
+        let mut g = table();
+        install(&mut g, "saisentan");
+        while g.runner.hand.len() < 7 {
+            g.runner.hand.push(g.runner.deck.pop().unwrap());
+        }
+        g.apply(Action::Run("hq".into())).unwrap();
+        let choose = Action::CorpChoice(CorpChoice::Type(kind));
+        while !g.actions().contains(&choose) {
+            g.apply(Continue).unwrap();
+        }
+        g.apply(choose).unwrap();
+        let mut g = restore(&g);
+        pass(&mut g, Window::Movement);
+        assert_eq!(g.runner.hand.len(), 7 - n);
+    }
+}
+
+#[test]
+fn advanced_ice_selects_both_victims_before_committing_either_trash() {
+    let mut g = table();
+    let source = install(&mut g, "colossus");
+    let program = install(&mut g, "magnum_opus");
+    let resource = install(&mut g, "daily_casts");
+    g.piece_mut(source).unwrap().advancement = 3;
+    g.apply(Action::Run("hq".into())).unwrap();
+    while !g.actions().contains(&Action::Select(program)) {
+        g.apply(Continue).unwrap();
+    }
+    assert_eq!(g.runner.tags, 2);
+    g.apply(Action::Select(program)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.rig.len(), 2);
+    assert_eq!(g.actions(), [Action::Select(resource)]);
+    g.apply(Action::Select(resource)).unwrap();
+    assert!(g.rig.is_empty());
+}
+
+#[test]
+fn expend_search_moves_each_revealed_copy_and_shuffles_even_after_a_skip() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.hand[0].id = id("tocsin").unwrap();
+    let uid = g.corp.hand[0].uid;
+    g.corp.deck[0].id = id("palisade").unwrap();
+    let barrier = g.corp.deck[0].uid;
+    g.corp.deck[1].id = id("tithe").unwrap();
+    let sentry = g.corp.deck[1].uid;
+    let before = g.random_index;
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    assert_eq!(
+        g.actions(),
+        [Action::Select(barrier), Action::Answer(false)]
+    );
+    g.apply(Action::Select(barrier)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.random_index, before);
+    assert!(g.corp.hand.iter().any(|p| p.uid == barrier));
+    assert_eq!(g.actions(), [Action::Select(sentry), Action::Answer(false)]);
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.random_index > before);
+    assert!(g.corp.deck.iter().any(|p| p.uid == sentry));
+}

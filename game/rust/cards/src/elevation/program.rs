@@ -26,7 +26,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(2))),
                 on(
                     Event::RdBreach,
-                    Effect::Runner(RunnerEffect::ExtraAccessForPower),
+                    Effect::Runner(RunnerEffect::ExtraAccessForPower(1)),
                 ),
             ],
             ..Definition::EMPTY

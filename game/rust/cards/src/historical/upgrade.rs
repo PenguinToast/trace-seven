@@ -170,7 +170,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "underway_grid",
         &Definition {
             timing: AT_ICE,
-            modifiers: &[Modifier::NoBypassHere],
+            modifiers: &[Modifier::NoBypassHere, Modifier::NoExposeHere],
             ..Definition::EMPTY
         },
     ),

@@ -36,6 +36,7 @@ fn price(cost: Cost) -> Message {
     match cost {
         Cost::Click(n) => clicks(n),
         Cost::Power(n) => number("{0} power", n),
+        Cost::ClickVirus(n) => plus(clicks(1), price(Cost::Virus(n))),
         Cost::ClickPower(n) => {
             let key = if n == 1 {
                 "{n} power counter"
@@ -83,6 +84,7 @@ fn price(cost: Cost) -> Message {
         Cost::TrashAndPay(0) => msg("Trash this card"),
         Cost::TrashAndPay(n) => plus(number("Pay {0}₡", n), msg("trash this card")),
         Cost::RemoveTag => number("Remove {0} tag", 1),
+        Cost::TrashTarget => msg("Trash"),
         Cost::Virus(n) => {
             let key = if n == 1 {
                 "{n} virus counter"
@@ -177,6 +179,9 @@ impl Terms {
         }
         if let (Some(Quick::Spend), Cost::ClickPower(n)) = (self.quote.quick, cost) {
             fields["boardPrice"] = json!({"counter":{"count":n,"type":"power"},"clicks":1});
+        }
+        if let (Some(Quick::Spend), Cost::ClickVirus(n)) = (self.quote.quick, cost) {
+            fields["boardPrice"] = json!({"counter":{"count":n,"type":"virus"},"clicks":1});
         }
         if matches!(self.quote.quick, Some(Quick::SpendForCredits)) {
             let payment = match cost {

@@ -3,7 +3,48 @@ use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "nyusha_sable_sintashta_symphonic_prodigy",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Extra click on mark", Usage::SuccessfulMark)],
+            reactions: &[
+                Reaction::identify_mark(),
+                Reaction::fixed(Event::FirstMarkSuccess),
+            ],
+            triggers: &[
+                on(
+                    Event::TurnStarted,
+                    Effect::Runner(RunnerEffect::IdentifyMark),
+                ),
+                on(Event::FirstMarkSuccess, Effect::GainClicks(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "pravdivost_consulting_political_solutions",
+        &Definition {
+            turn_limits: &[TurnLimit::new("Free advancement", Usage::SuccessfulRun)],
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                prompt: "Place 1 advancement?",
+                detail: None,
+                purpose: "advance",
+                focus: true,
+                owner: Some(Side::Corp),
+                optional: true,
+                remote_root: false,
+                eligible: |c| c.advanceable,
+                destination: crate::selection::Destination::Advance(|_| 1),
+            })),
+            triggers: &[on(
+                Event::FirstSuccessfulRun,
+                selection(Selection::Installed { margin: 0 }),
+            )],
+            ..Definition::EMPTY
+        },
+    ),
     // Singleton restrictions are enforced at registration.
+    ("ampere_cybernetics_for_anyone", &Definition::EMPTY),
     ("nova_initiumia_catalyst_impetus", &Definition::EMPTY),
     (
         "captain_padma_isbister_intrepid_explorer",

@@ -626,7 +626,7 @@ impl Match {
         if self.winner.is_some() {
             self.capacity(tx).await?;
         }
-        for k in ["shares", "votes", "swapSides"] {
+        for k in ["shares", "votes", "swapSides", "replayLinks"] {
             self.settings.remove(k);
         }
         self.settings.insert(

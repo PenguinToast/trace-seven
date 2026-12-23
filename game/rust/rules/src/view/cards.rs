@@ -70,6 +70,7 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
             Risk::CreditsOrTag => json!({"credit":true,"tag":true}),
             Risk::EndOrTag => json!({"end":"run","tag":true}),
             Risk::Tag => json!({"tag":true}),
+            Risk::Trash => json!({"trash":true}),
             Risk::ConditionalEndAndTag => json!({"end":"conditional","tag":true}),
             Risk::EndRun => json!({"end":"run"}),
             Risk::EndUnless => json!({"end":"unless"}),
@@ -124,6 +125,9 @@ pub(super) fn subroutine(id: PrintId, row: trace7_cards::ice::Row) -> Value {
         }
         Damage(hit) => {
             let mut risk = json!({"damage":hit.amount});
+            if let AfterDamage::ExtraIfChosenType(amount) = hit.after {
+                risk["damage"] = (hit.amount + amount).into();
+            }
             if hit.kind == trace7_cards::behavior::Damage::Core {
                 risk["core"] = true.into();
             }
@@ -183,12 +187,25 @@ pub(super) fn turn_limits(g: &Game, p: &Piece) -> Option<Value> {
         }
         let used = match limit.usage {
             Usage::System => crate::heist::systems::spent(g, p.id),
+            Usage::FirstAgenda => g.stolen_this_turn || g.scored_this_turn,
             Usage::Companion => g.runner_state.companion == Some(g.serial),
+            Usage::InstalledSource | Usage::FirstAdvancement => {
+                if !g.installed().any(|q| q.uid == p.uid) {
+                    continue;
+                }
+                match limit.usage {
+                    Usage::FirstAdvancement => p.first_advanced == Some(g.serial),
+                    _ => p.used == Some(g.serial),
+                }
+            }
+            Usage::TagRemoved => g.removed_tag,
+            Usage::AgendaOpCredit => g.agenda_op_credit,
             Usage::Source => p.used == Some(g.serial),
             Usage::Tag => g.received_tag,
             Usage::CoreDamage => g.runner_state.first_core == Some(g.serial),
             Usage::Purge => g.purged,
             Usage::StealOrTrash => g.stolen_this_turn || g.trashed_corp_this_turn,
+            Usage::SuccessfulMark => g.runner_state.mark_success,
             Usage::SuccessfulRun => !g.successful.is_empty(),
             Usage::SuccessfulCentral => g.successful.iter().any(|s| crate::run::central(s)),
             Usage::RunStarted => !g.ran.is_empty(),
@@ -420,8 +437,8 @@ impl Board<'_> {
             && let Some(d) = definition(p.identity.id)
             && let Some(caption) = d.identity_caption
             && let Some(ability) = d.abilities.first()
-            && let Some(cost) = ability.cost.clicks()
         {
+            let cost = ability.cost.clicks().unwrap_or(0);
             let mut profile = json!({"caption":caption,"clickCost":cost});
             if let trace7_cards::Cost::ClickAndPay(credits) = ability.cost {
                 profile["creditCost"] = credits.into();

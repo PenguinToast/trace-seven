@@ -223,7 +223,7 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
         Access::Virus => run
             .source
             .and_then(|uid| g.piece(uid))
-            .map_or(0, |p| p.virus.max(0) as usize),
+            .map_or(0, |p| g.viruses(p).max(0) as usize),
     };
     let site = g
         .server(run.breach_server())
@@ -244,7 +244,12 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
     }
     quota += g.begin_raid_breach(&server)?;
     g.breached.push(server);
+    let observed = g
+        .rig
+        .iter()
+        .any(|p| p.faceup && g.matches_trigger(p, Event::CleanBreach));
     let run = current(g)?;
+    run.clean_breach = observed;
     run.remaining += quota;
     run.persistent = persistent;
     routes::begin(g)
@@ -265,10 +270,21 @@ fn central_pile<'a>(g: &'a Game, server: &str) -> &'a [Piece] {
     }
 }
 
+fn complete(g: &mut Game) -> Result<()> {
+    if std::mem::take(&mut current(g)?.clean_breach) {
+        g.queue.push(crate::effects::Task::FinishBreach);
+        return crate::runner::notify(g, Event::CleanBreach);
+    }
+    finish(g)
+}
+
 pub(super) fn next(g: &mut Game) -> Result<()> {
     let r = active(g)?;
-    if r.single_access || r.breaks.no_access || r.access_limit.is_some_and(|max| r.index >= max) {
+    if r.single_access {
         return finish(g);
+    }
+    if r.breaks.no_access || r.access_limit.is_some_and(|max| r.index >= max) {
+        return complete(g);
     }
     let mut choices = Vec::new();
     if let Some(site) = g.server(r.breach_server()) {
@@ -306,7 +322,7 @@ pub(super) fn next(g: &mut Game) -> Result<()> {
             // These are accesses, but they never contribute to the count
             // shown while the Runner is choosing an interactive target.
             run.index += deferred;
-            finish(g)
+            complete(g)
         }
         &[one] => access(g, one),
         _ => {
@@ -462,7 +478,9 @@ pub(crate) fn pay_printed(g: &mut Game, uid: Uid) -> Result<()> {
 
 pub(crate) fn complete_steal(g: &mut Game, uid: Uid) -> Result<()> {
     finish_access(g, uid)?;
-    current(g)?.stolen = true;
+    let run = current(g)?;
+    run.stolen = true;
+    run.clean_breach = false;
     g.steal(uid)
 }
 
@@ -521,6 +539,7 @@ fn trash(g: &mut Game, uid: Uid) -> Result<()> {
         let entry = (site.id.clone(), p.id);
         current(g)?.lingering.push(entry);
     }
+    current(g)?.clean_breach = false;
     g.mission_collect(uid);
     g.trash_by(Side::Runner, uid)?;
     let p = &mut g.runner.identity;
@@ -577,6 +596,11 @@ pub(super) fn access(g: &mut Game, choice: Choice) -> Result<()> {
     if let Choice::Root(_) = choice {
         g.piece_mut(uid).ok_or("Missing root")?.runner_seen = true;
         g.trigger(uid, Event::AccessedInstalled)?;
+        if g.piece(uid)
+            .is_some_and(|p| p.faceup && p.id.card().kind == Kind::Agenda)
+        {
+            g.trigger(g.corp.identity.uid, Event::FaceupAgendaAccessed)?;
+        }
     }
     Ok(())
 }

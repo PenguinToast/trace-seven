@@ -66,8 +66,8 @@ grant to those projections. Signed choices are issued only for live play.
   legal choices in a fresh position. Community attempts pin a published
   edition to the solver. Fifteen of the 54 bundled puzzles currently
   admit a complete solution through the native socket checks.
-* Registry coverage currently includes 1,238 of 2,709 prints across all editions,
-  including all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
+* Registry coverage currently includes 1,288 of 2,709 prints across all editions,
+  including 62 of 187 identities and all 75 System Gateway prints. Of 120 Skirmish lists, 25 register.
   All 112 compatible pairings of these lists open, including Advanced Anarch.
   The 21 distinct campaign setups and nine guided lesson openings pass the
   comparison against TypeScript. These checks cover the deal. Gameplay,
@@ -80,12 +80,16 @@ grant to those projections. Signed choices are issued only for live play.
   They also compare scouting reports, responses and trial offers.
   [Opening comparisons](heist/openings.mjs) run the real engines through
   mulligans on a separate set of 384 deals, with both seats compared.
+  In the 1,288-print build, 104 deals opened and matched across 454
+  seat projections. The other 280 deals require missing cards. The
+  [socket check](checkHeist.mjs) also exercises setup on a private database.
   The driver reports missing prints separately. Pass `--require-all` to
   fail on missing coverage. The server validates a continuation against
   the latest signed position. Unregistered decks still block some routes.
 * Two local Rust processes can share a PostgreSQL database. They coordinate
   room membership, table revisions, retries, reconnects and revocations.
-  The [replica check](checkReplicas.mjs) exercises races over real sockets.
+  The [replica check](checkReplicas.mjs) exercises races over real sockets,
+  including replay link rotation and revocation on another process.
   Public hosting remains gated.
   Unsupported actions fail locally. The native process never shells out to Bun.
 * [Schema setup](database/src/native.rs) prepares fresh local databases and

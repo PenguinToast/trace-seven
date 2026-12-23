@@ -10,11 +10,12 @@ mod funding;
 mod message;
 mod pending;
 mod prevention;
+mod run_fee;
 #[cfg(test)]
 mod tests;
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Side, Uid, card, definition, run, runner};
 pub use abilities::{ability_mode, ability_terms};
-pub use actions::action;
+pub use actions::{action, archive_terms};
 use cards::{Board, Zone};
 use message::{Message, msg, nested, number, printed, server};
 use serde_json::{Value, json};
@@ -65,7 +66,9 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
     if let Some(mission) = g.mission_view() {
         v["mission"] = mission;
     }
-    if !g.runner_state.marked_ice.is_empty() {
+    if !g.runner_state.marked_ice.is_empty()
+        || g.run.as_ref().is_some_and(|r| !r.card_types.is_empty())
+    {
         let mut choices = Vec::new();
         for p in g.rig.iter().filter(|p| p.faceup) {
             if let Some(&(_, Some(uid))) = g
@@ -96,6 +99,32 @@ pub fn view(g: &Game, seat: Side, menu: &[Action]) -> Value {
                 };
                 choices.push(json!({"source":g.handle(p),"id":p.id,"card":g.handle(ice),
                     "effect":label.text,"effectMessage":label.fields}));
+            }
+        }
+        if let Some(run) = &g.run {
+            for &(source, kind) in &run.card_types {
+                let Some(p) = g
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.ice)
+                    .find(|p| p.uid == source && p.rezzed)
+                else {
+                    continue;
+                };
+                let Some(trace7_cards::orders::Rule::CardType { effect }) =
+                    definition(p.id).and_then(|d| d.order_rule)
+                else {
+                    continue;
+                };
+                let value = match kind {
+                    Kind::Event | Kind::Program | Kind::Hardware | Kind::Resource => {
+                        msg(kind.name())
+                    }
+                    _ => msg(&format!("{kind:?}")),
+                };
+                choices.push(json!({"source":g.handle(p),"id":p.id,
+                    "effect":effect,"effectMessage":msg(effect).fields,
+                    "value":value.text,"valueMessage":value.fields}));
             }
         }
         if !choices.is_empty() {

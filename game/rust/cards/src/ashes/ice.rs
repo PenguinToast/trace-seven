@@ -1,7 +1,56 @@
 use crate::ice::{Hit, Trash};
 use crate::shared::prelude::*;
 
+const CHOSEN_HIT: Subroutine = Subroutine::Damage(Hit {
+    after: crate::ice::AfterDamage::ExtraIfChosenType(1),
+    ..Hit::net(1)
+});
+
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "saisentan",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::CardType {
+                effect: "Net damage from these subroutines does 1 more net damage if it trashes this type.",
+            }),
+            triggers: &[on(Event::Encountered, order(Orders::ChooseCardType))],
+            ice: Some(ice(&[CHOSEN_HIT; 3])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "colossus",
+        &Definition {
+            advanceable: true,
+            strength: Some(|p| p.advancement()),
+            ice: Some(ice(&[
+                Subroutine::Dynamic(crate::ice::Risk::Tag, |p| {
+                    Some(Effect::Tag(if p.advancement() >= 3 { 2 } else { 1 }))
+                }),
+                Subroutine::Dynamic(crate::ice::Risk::Trash, |p| {
+                    Some(selection(Selection::TrashKinds {
+                        kind: trace7_catalog::Kind::Program,
+                        next: (p.advancement() >= 3).then_some(trace7_catalog::Kind::Resource),
+                    }))
+                }),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "f2p",
+        &Definition {
+            modifiers: &[Modifier::BreakWithCredits(2), Modifier::BreakWhileUntagged],
+            order_rule: Some(&crate::orders::Rule::Target(
+                crate::selection::Target::RETURN_TO_GRIP,
+            )),
+            ice: Some(ice(&[
+                Subroutine::Resolve(&[selection(Selection::Installed { margin: 0 })]),
+                Subroutine::Tag(1),
+            ])),
+            ..Definition::EMPTY
+        },
+    ),
     (
         "akhet",
         &Definition {

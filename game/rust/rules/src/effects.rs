@@ -4,6 +4,7 @@ use super::*;
 use Side::{Corp, Runner};
 mod grip;
 mod picks;
+mod pile;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
@@ -21,6 +22,8 @@ pub enum Task {
     FinishPlay {
         owner: Side,
         source: Uid,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        remove_after: bool,
     },
     RunnerTriggers(Vec<runner::Trigger>),
     Triggers {
@@ -47,8 +50,10 @@ pub enum Task {
         cost: i16,
     },
     CheckJackOut,
+    ApproachCorp(Uid),
     CompleteJackOut,
     BeginBreach,
+    FinishBreach,
     MandatoryDraw,
     EndTurn,
     CheckMission,
@@ -116,8 +121,11 @@ impl Prompt {
                             | Orders::PlaceOn { .. }
                             | Orders::Distribute(_)
                             | Orders::AdvanceLocal
-                    ) | CorpEffect::SelectCards(Selection::AdvanceRoot | Selection::ReturnTop)
-                        | CorpEffect::ToHq(cards::orders::Search::Recover)
+                    ) | CorpEffect::SelectCards(
+                        Selection::AdvanceRoot
+                            | Selection::AdvanceProtectingIce
+                            | Selection::ReturnTop
+                    ) | CorpEffect::ToHq(cards::orders::Search::Recover)
                         | CorpEffect::ReturnToGrip(_)
                         | CorpEffect::ShuffleFromHand(_)
                         | CorpEffect::RepeatScore { optional: false }
@@ -130,7 +138,15 @@ impl Game {
     /// A played event or operation stays public through every nested
     /// decision, including the entire run it initiates. It is not yet a
     /// valid target for a search or install from the discard pile.
-    pub(crate) fn play_card(&mut self, mut card: Piece) -> Result<()> {
+    pub(crate) fn play_card(&mut self, card: Piece) -> Result<()> {
+        self.resolve_play(card, None)
+    }
+
+    pub(crate) fn resolve_play(
+        &mut self,
+        mut card: Piece,
+        archive: Option<cards::orders::ArchivePlay>,
+    ) -> Result<()> {
         let owner = card.id.card().side;
         let source = card.uid;
         let rule = definition(card.id).ok_or("Missing play instructions")?;
@@ -139,7 +155,14 @@ impl Game {
         }
         card.faceup = true;
         self.player_mut(owner).resolving.push(card);
-        self.queue.push(Task::FinishPlay { owner, source });
+        self.queue.push(Task::FinishPlay {
+            owner,
+            source,
+            remove_after: archive.is_some(),
+        });
+        if let Some(terms) = archive {
+            self.effects(owner, source, &[Effect::GainClicks(terms.refund)])?;
+        }
         self.effects(owner, source, rule.play)?;
         self.trigger(source, Event::Played)?;
         if owner == Runner {
@@ -208,6 +231,9 @@ impl Game {
     pub(crate) fn remove_tags_by(&mut self, owner: Side, n: u8) -> Result<()> {
         let removed = n.min(self.runner.tags);
         self.runner.tags -= removed;
+        if removed > 0 && !std::mem::replace(&mut self.removed_tag, true) {
+            self.trigger(self.corp.identity.uid, Event::FirstTagRemoved)?;
+        }
         if removed > 0 && owner == Runner {
             if self.active == Corp {
                 runner::notify(self, Event::RunnerRemovedTag)?;
@@ -308,16 +334,25 @@ impl Game {
                         }
                     }
                     Task::Prevent(pending) => self.continue_prevention(*pending)?,
-                    Task::FinishPlay { owner, source } => {
+                    Task::FinishPlay {
+                        owner,
+                        source,
+                        remove_after,
+                    } => {
                         let player = self.player_mut(owner);
                         if let Some(i) = player.resolving.iter().position(|p| p.uid == source) {
                             let mut card = player.resolving.remove(i);
                             card.credits = 0;
                             card.credit_spent = false;
+                            card.power = 0;
                             // Terminal ends the entire action phase after the
                             // operation and all of its choices have resolved.
                             let terminal = card.id.card().has_subtype("terminal");
-                            self.discard_card(card);
+                            if remove_after {
+                                player.removed.push(card);
+                            } else {
+                                self.discard_card(card);
+                            }
                             // Completing an event trashes it from the resolving
                             // zone, distinct from a grip or stack trash.
                             if owner == Runner && !self.runner_state.event_trashed {
@@ -347,8 +382,10 @@ impl Game {
                     Task::CompleteSteal(uid) => run::complete_steal(self, uid)?,
                     Task::CompleteRez { source, cost } => self.rez(source, cost)?,
                     Task::CheckJackOut => run::check_jack_out(self)?,
+                    Task::ApproachCorp(ice) => run::approach_corp(self, ice)?,
                     Task::CompleteJackOut => run::finish(self)?,
                     Task::BeginBreach => run::begin_breach(self)?,
+                    Task::FinishBreach => run::finish(self)?,
                     Task::MandatoryDraw => {
                         self.draw(Corp, 1)?;
                         if self.winner.is_none()
@@ -459,6 +496,7 @@ impl Game {
             ),
             Effect::RezPayment(cost) => self.rez_payments(prompt.source, cost, out),
             Effect::ToGrip(rule) => grip::options(self, rule, out),
+            Effect::RunnerPile(rule) => pile::options(self, rule, out),
             Effect::Trace(_) => {
                 out.extend((0..=crate::trace::budget(self, self.side)).map(Action::Bid))
             }
@@ -506,7 +544,7 @@ impl Game {
     fn instruction(&mut self, owner: Side, source: Uid, effect: Effect) -> Result<()> {
         let missing = "Missing effect source";
         match effect {
-            Effect::Gain(n) => self.gain(owner, n)?,
+            Effect::Gain(n) => self.card_gain(source, owner, n)?,
             Effect::GainClicks(n) => self.gain_clicks(owner, n)?,
             Effect::Draw(n) => self.draw(owner, n.into())?,
             Effect::DrawTogether(n) => self.draw_together(n.into())?,
@@ -524,7 +562,7 @@ impl Game {
             }
             Effect::GainAgendaValue { agenda, side } => {
                 if let Some(points) = self.piece(agenda).and_then(|p| p.score_points(side)) {
-                    self.gain(owner, points.max(0))?;
+                    self.card_gain(source, owner, points.max(0))?;
                 }
             }
             Effect::TrashTop | Effect::TrashTopRd => {
@@ -554,6 +592,14 @@ impl Game {
                 self.shuffle_hand_back(owner);
             }
             Effect::ToGrip(rule) => grip::begin(self, source, rule)?,
+            Effect::RunnerPile(rule) => pile::begin(self, source, rule)?,
+            Effect::RevealToFundRun => pile::reveal_run(self, source)?,
+            Effect::DrawPerPower => {
+                let n = self.piece(source).ok_or(missing)?.power;
+                if n > 0 {
+                    self.draw(owner, n as usize)?;
+                }
+            }
             Effect::ReturnInstalled(uid) => {
                 if self.rig.iter().any(|p| p.uid == uid) {
                     self.return_to_hand(uid)?;
@@ -573,7 +619,7 @@ impl Game {
                 };
                 p.spend_hosted_credits(taken)?;
                 let empty = p.credits == 0;
-                self.gain(owner, taken)?;
+                self.card_gain(source, owner, taken)?;
                 // The last installment trashes the source even when
                 // another instruction already removed all its credits.
                 if empty {
@@ -651,6 +697,7 @@ impl Game {
             Effect::BadPublicity(n) => {
                 self.bad_pub = self.bad_pub.checked_add(n).ok_or("Bad publicity limit")?;
             }
+            Effect::RemoveTags(count) => self.remove_tags_by(owner, count)?,
             Effect::RemoveBadPublicity(n) => {
                 self.bad_pub = self.bad_pub.checked_sub(n).ok_or("Missing bad publicity")?;
             }
@@ -661,7 +708,8 @@ impl Game {
             }
             Effect::StartRun(spec) => runner::choose_run(self, source, spec)?,
             Effect::SearchIcebreaker => runner::search(self, source)?,
-            Effect::EndUnlessPay { .. }
+            Effect::PayPerAdvancedIce(_)
+            | Effect::EndUnlessPay { .. }
             | Effect::PayIfAbleOrEndRun(_)
             | Effect::LockAccess
             | Effect::AccessOnlySource
@@ -720,6 +768,7 @@ impl Game {
             }
             (Effect::RezPayment(cost), payment) => self.settle_rez(source, cost, payment)?,
             (Effect::ToGrip(rule), action) => grip::resolve(self, source, rule, action)?,
+            (Effect::RunnerPile(rule), action) => pile::resolve(self, source, rule, action)?,
             (Effect::Trace(bid), Action::Bid(n)) => {
                 crate::trace::commit(self, source, bid, respondent, n)?
             }
@@ -767,7 +816,7 @@ impl Game {
             }
             (Effect::GainOrDraw { credits, cards, .. }, Action::Answer(gain)) => {
                 if gain {
-                    self.gain(owner, credits)?;
+                    self.card_gain(source, owner, credits)?;
                 } else {
                     self.draw(owner, cards.into())?;
                 }

@@ -4,6 +4,45 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "vasilisa",
+        &Definition {
+            triggers: &[when(Event::Encountered, |ctx| {
+                if ctx.stats.corp_credits < 1 {
+                    return Decision::Done;
+                }
+                Decision::Apply(|g| g.queue(&[selection(Selection::Installed { margin: 0 })]))
+            })],
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                prompt: "Pay {0} credit to place an advancement counter",
+                purpose: "advance",
+                optional: true,
+                owner: Some(Side::Corp),
+                destination: crate::selection::Destination::PayToAdvance(1),
+                ..crate::selection::Target::trash(|p| p.advanceable)
+            })),
+            ice: Some(ice(&[Subroutine::Tag(1)])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "stavka",
+        &Definition {
+            triggers: &[on(
+                Event::Rezzed,
+                selection(Selection::Installed { margin: 0 }),
+            )],
+            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
+                prompt: "Trash another installed card for +5 strength this run",
+                optional: true,
+                owner: Some(Side::Corp),
+                destination: crate::selection::Destination::TrashForStrength(5),
+                ..crate::selection::Target::trash(|p| !p.source)
+            })),
+            ice: Some(ice(&[Subroutine::Trash(crate::ice::Trash::PROGRAM); 2])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "bloop",
         &Definition {
             rez_cost: Some(crate::rez::Cost::DerezIce {

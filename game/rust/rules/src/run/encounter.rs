@@ -56,6 +56,14 @@ pub(super) fn start_triggers(g: &mut Game, uid: Uid) -> Result<()> {
 }
 
 impl Run {
+    pub(crate) fn strengthen(&mut self, uid: Uid, bonus: i16) {
+        if let Some((_, n)) = self.ice_strength.iter_mut().find(|(id, _)| *id == uid) {
+            *n += bonus;
+        } else {
+            self.ice_strength.push((uid, bonus));
+        }
+    }
+
     pub(super) fn movement(&mut self, passed: Option<Uid>) {
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
         if passed.is_some() {
@@ -97,7 +105,14 @@ fn offer_toll(g: &mut Game, uid: Uid, cost: Choice, penalty: Penalty) -> Result<
     // continues at the next unresolved subroutine instead.
     let phase = match active(g)?.phase {
         Window::Fire => Window::IceToll,
-        Window::EncounterIce => Window::EncounterToll,
+        window if window.paid().is_some() => {
+            // A paid ability may demand clicks during another ice's
+            // encounter or outside an encounter entirely.
+            let side = g.side;
+            current(g)?.toll_resume = Some((window, side));
+            g.side = Side::Runner;
+            Window::EncounterToll
+        }
         _ => return Err("Unexpected ice cost"),
     };
     current(g)?.ask(phase, uid, [cost, Choice::Resolve(penalty)]);
@@ -122,7 +137,12 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Window::*;
     match (active(g)?.phase, a) {
         (phase @ (IceToll | EncounterToll), Encounter(option)) => {
-            current(g)?.open(if phase == IceToll { Fire } else { EncounterIce });
+            let (window, side) = current(g)?.toll_resume.take().unwrap_or((
+                if phase == IceToll { Fire } else { EncounterIce },
+                Side::Runner,
+            ));
+            current(g)?.open(window);
+            g.side = side;
             match option {
                 Choice::Pay(cost) => payment(g, cost)?,
                 Choice::Spend(n) => g.spend(Side::Runner, n)?,
@@ -228,6 +248,12 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
     };
     r.subs[index].fired = true;
     r.resolved_subroutine = true;
+    if r.spec.power_on_fire
+        && let Some(source) = r.source
+    {
+        let p = g.piece_mut(source).ok_or("Missing run event")?;
+        p.power = p.power.checked_add(1).ok_or("Power counter limit")?;
+    }
     use Subroutine::*;
     let p = g.piece(uid).ok_or("Missing ice")?;
     let instruction = live_subroutines(g, p)
@@ -320,13 +346,9 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
         }
         Strengthen(amount) => {
             // Ice installed later in the run was outside this effect's scope.
-            let boosts = &mut g.run.as_mut().ok_or("Missing run")?.ice_strength;
+            let run = g.run.as_mut().ok_or("Missing run")?;
             for ice in g.servers.iter().flat_map(|s| &s.ice) {
-                if let Some((_, total)) = boosts.iter_mut().find(|(id, _)| *id == ice.uid) {
-                    *total += amount;
-                } else {
-                    boosts.push((ice.uid, amount));
-                }
+                run.strengthen(ice.uid, amount);
             }
         }
         EndIf(test) => {
@@ -418,6 +440,21 @@ pub(crate) fn after_damage(
     let Subroutine::Damage(hit) = row.instruction else {
         return Err("Expected damage row");
     };
+    if let AfterDamage::ExtraIfChosenType(amount) = hit.after
+        && let Some(&(_, kind)) = active(g)?
+            .card_types
+            .iter()
+            .find(|(source, _)| *source == uid)
+        && report.trashed.iter().any(|id| id.card().kind == kind)
+    {
+        // Resolve a fresh, preventable packet without replaying this trigger.
+        g.offer_damage(
+            Some(uid),
+            amount.into(),
+            hit.kind,
+            crate::prevention::After::Continue,
+        )?;
+    }
     if hit.ends_run(report) {
         finish(g)?;
     } else if matches!(hit.after, AfterDamage::OfferJackOut) && !active(g)?.jack_locked() {

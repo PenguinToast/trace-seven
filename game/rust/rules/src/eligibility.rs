@@ -19,7 +19,7 @@ impl Game {
             runner_resource: self.installed_resource(),
             trashed_program: self.trashed_program(),
             credits: p.credits,
-            viruses: p.virus,
+            viruses: self.viruses(p),
             installed_hq: self.installed_hq,
             power: p.power,
             advancement: p.advancement,
@@ -32,9 +32,22 @@ impl Game {
         match requirement {
             Requirement::OwnTurn => self.active == source.id.card().side,
             Requirement::Advancement(n) => source.advancement >= i16::from(n),
+            Requirement::Virus(n) => self.viruses(source) >= i16::from(n),
             Requirement::Untagged => self.runner.tags == 0,
             Requirement::Tagged => self.runner.tags > 0,
             Requirement::DuringRun => self.run.is_some(),
+            Requirement::BrokenSubroutine => self
+                .run
+                .as_ref()
+                .is_some_and(|r| r.subs.iter().any(|s| s.broken)),
+            Requirement::DuringLocalRun => self
+                .run
+                .as_ref()
+                .and_then(|r| self.server(&r.server))
+                .is_some_and(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == source.uid)),
+            Requirement::RunTarget(_) => {
+                self.run.is_some() && crate::corp_extra::selection::has_target(self, source)
+            }
             Requirement::MoveUpgrade => {
                 self.manual_windows[Side::Corp as usize]
                     || corp_extra::orders::movable_upgrades(self).next().is_some()
@@ -119,9 +132,10 @@ impl Game {
             (Side::Corp, Cost::Advancement(n) | Cost::TrashAndAdvance(n)) => {
                 source.advancement >= i16::from(n)
             }
+            (Side::Corp, Cost::TrashTarget) => true,
             (Side::Corp, Cost::RemoveTag) => self.runner.tags > 0,
             (Side::Runner, Cost::Power(n)) => source.power >= i16::from(n),
-            (Side::Runner, Cost::Virus(n)) => source.virus >= i16::from(n),
+            (Side::Runner, Cost::Virus(n)) => self.viruses(source) >= i16::from(n),
             (Side::Runner, Cost::Pay(n) | Cost::TrashAndPay(n)) => {
                 n == 0 || (n > 0 && n <= pay::ability(self, source.uid))
             }

@@ -17,6 +17,16 @@ impl GripInstall {
     }
 }
 
+/// Preserve the printed order and disclosure rules for a Runner pile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RunnerPile {
+    /// Optionally put one of the top N cards on the bottom.
+    Look(u8),
+    RecoverOne,
+    BottomProgram,
+    RecycleDifferent(u8),
+}
+
 /// Distinct zones imply distinct visibility, ordering and shuffle rules.
 /// The optional heap pair is committed together after the second answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +59,7 @@ impl ToGrip {
 pub struct Candidate<'a> {
     pub card: &'a trace7_catalog::Card,
     pub rezzed: bool,
+    pub attacked: bool,
     pub source: bool,
     pub same_print: bool,
     pub advanceable: bool,
@@ -65,10 +76,14 @@ pub enum Destination {
     Trash,
     TrashFor(i16),
     TrashForCost,
+    /// Trash a card, then constrain the second selection by its printed cost.
+    MatchTrashCost,
     Score,
     GrantSubroutine,
     /// Amount derived from the source's advancement at resolution.
     Advance(fn(i16) -> u8),
+    PayToAdvance(u8),
+    TrashForStrength(i16),
     OfferCounters(crate::orders::Counter, u8),
     AdvancementCredits {
         per: i16,
@@ -95,6 +110,13 @@ pub struct Target {
 }
 
 impl Target {
+    pub const RETURN_TO_GRIP: Self = Self {
+        prompt: "Return an installed card to the grip",
+        purpose: "",
+        destination: Destination::Grip,
+        ..Self::trash(|_| true)
+    };
+
     pub const fn trash(eligible: fn(Candidate<'_>) -> bool) -> Self {
         Self {
             prompt: "Trash",
@@ -193,7 +215,15 @@ impl FollowUp {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Selection {
+    /// Each chosen copy moves immediately. Shuffle only after all picks.
+    RecycleAgendas {
+        limit: u8,
+        moved: u8,
+    },
+    SearchSubtype(u8),
     PayTrash,
+    OfferFaceup,
+    FilterRd(u8),
     InstallInOtherRemote(u32),
     Swap,
     SwapIn(u32),
@@ -204,7 +234,16 @@ pub enum Selection {
         site: Site,
     },
     TrashFromHq,
+    TrashOrReveal,
+    TrashRunnerUpTo(i16),
+    /// Commit both targets together, including when the first type is absent.
+    TrashKinds {
+        kind: trace7_catalog::Kind,
+        next: Option<trace7_catalog::Kind>,
+    },
     AdvanceRoot,
+    AdvanceProtectingIce,
+    OfferFirstAdvancement,
     TopOfDeck,
     ReturnTop,
     Installed {

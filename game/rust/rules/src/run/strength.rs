@@ -22,7 +22,7 @@ impl Strength for Context<'_> {
         self.card.advancement
     }
     fn viruses(&self) -> i16 {
-        self.card.virus
+        self.game.viruses(self.card)
     }
     fn power(&self) -> i16 {
         self.card.power
@@ -189,12 +189,19 @@ pub(crate) fn with_sources(
                 }
             }
         }
-        for source in site.root.iter().filter(|p| p.rezzed) {
+        for source in site
+            .root
+            .iter()
+            .filter(|p| p.rezzed && !g.suppressed(p.uid))
+        {
             for modifier in definition(source.id)?.modifiers {
-                if let Modifier::IceStrengthHere(n) = modifier {
-                    total += *n;
-                    observe(Source::Card(source.id), *n);
-                }
+                let bonus = match modifier {
+                    Modifier::IceStrengthHere(n) => *n,
+                    Modifier::AdvancedIceStrengthHere(n) if card.advancement > 0 => *n,
+                    _ => continue,
+                };
+                total += bonus;
+                observe(Source::Card(source.id), bonus);
             }
         }
     }
@@ -265,7 +272,7 @@ pub(crate) fn with_sources(
                     .server()
                     .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid))
             }),
-            viruses: source.virus,
+            viruses: g.viruses(source),
         });
         if amount != 0
             && !(amount < 0 && card.rezzed && rule.modifiers.contains(&Modifier::CannotLower))

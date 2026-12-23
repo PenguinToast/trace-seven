@@ -23,6 +23,7 @@ pub struct Window<'a> {
     pub first_success: bool,
     pub first_central: bool,
     pub may_steal: bool,
+    pub first_agenda: bool,
     pub advancement: i16,
     pub corp_credits: i16,
     pub runner_clicks: u8,
@@ -41,6 +42,8 @@ pub struct Window<'a> {
     pub agenda: i16,
     pub tags: u8,
     pub passed_tag: bool,
+    pub broken_subroutine: bool,
+    pub advanced_ice_ahead: bool,
     pub approach_cards: usize,
     pub rez_draw: usize,
 }

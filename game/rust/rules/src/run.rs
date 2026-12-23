@@ -12,6 +12,7 @@ mod breach;
 mod breakers;
 mod encounter;
 mod events;
+pub(crate) mod fees;
 mod grants;
 pub(crate) use grants::grant;
 mod limits;
@@ -26,7 +27,7 @@ mod toll;
 pub(crate) use breach::viewed_access;
 pub use breach::{StealQuote, access_visible, finish_access};
 pub(crate) use breach::{complete_steal, pay_printed};
-pub(crate) use breakers::{BreakPlan, break_plan};
+pub(crate) use breakers::{BreakPlan, break_plan, resume_virus_ability, select};
 pub use breakers::{breaker, pump_options};
 pub(crate) use encounter::after_damage;
 pub use encounter::live_subroutines;
@@ -38,9 +39,9 @@ pub(super) use routes::{may_steal, root_at_risk};
 pub(crate) use strength::Context as IceContext;
 pub use strength::strength;
 pub(crate) use strength::{Source as StrengthSource, with_sources};
-pub(crate) use toll::approach_offers;
 pub use toll::early;
 pub(crate) use toll::ice_preview;
+pub(crate) use toll::{advanced_toll, approach_offers};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Window {
@@ -209,6 +210,7 @@ pub struct Run {
     jack_until_encounter: bool,
     pub(crate) no_spend: bool,
     pub ice_strength: Vec<(Uid, i16)>,
+    pub card_types: Vec<(Uid, Kind)>,
     #[serde(default)]
     pub passed_tag: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -258,6 +260,9 @@ pub struct Run {
     pub bypassed: Option<Uid>,
     #[serde(default)]
     pub single_access: bool,
+    /// A breach observer matched at entry. A steal or access trash cancels it.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    clean_breach: bool,
     /// A cap on the whole breach leaves both central and root choices open.
     pub access_limit: Option<usize>,
     choices: Vec<Choice>,
@@ -266,6 +271,8 @@ pub struct Run {
     pub(crate) schedule: Option<crate::triggers::Schedule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) access_only: Vec<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    toll_resume: Option<(Window, Side)>,
     persistent: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) lingering: Vec<(String, crate::PrintId)>,
@@ -313,7 +320,7 @@ impl Run {
 fn active(g: &Game) -> Result<&Run> {
     g.run.as_ref().ok_or("Missing run")
 }
-fn jack_out(g: &mut Game) -> Result<()> {
+pub(crate) fn jack_out(g: &mut Game) -> Result<()> {
     g.queue.push(crate::effects::Task::CheckJackOut);
     g.scored_reactions(crate::Event::JackOutAttempt, false)
 }
@@ -323,6 +330,7 @@ pub(crate) fn check_jack_out(g: &mut Game) -> Result<()> {
         // A prevented jack out resumes the suspended run. It does not
         // count as the Runner voluntarily taking the other offered cost.
         return match active(g)?.phase {
+            Window::ApproachIce => Ok(()),
             Window::JackOut => apply(g, Action::Continue),
             Window::LeaveIce => apply(g, Action::Answer(false)),
             Window::JackOutOrDamage(_) => encounter::continue_firing(g),
@@ -387,6 +395,30 @@ pub fn start(
     if !crate::runner::targets(g, spec.target).any(|id| id == server) {
         return Err("Invalid run target");
     }
+    let fee = fees::quote(g, g.server(server).ok_or("Missing server")?);
+    if !fee.free() {
+        if let Some(source) = source {
+            return crate::runner::ask(
+                g,
+                crate::runner::Pending::RunToll {
+                    source,
+                    server: server.to_owned(),
+                    spec,
+                },
+            );
+        }
+        fee.pay(g)?;
+    }
+    enter(g, server, position, source, spec)
+}
+
+pub(crate) fn enter(
+    g: &mut Game,
+    server: &str,
+    position: usize,
+    source: Option<Uid>,
+    spec: trace7_cards::Run,
+) -> Result<()> {
     let mut credits = i16::from(g.bad_pub);
     if spec.credits > 0 {
         if let Some(event) = g
@@ -428,6 +460,7 @@ pub fn start(
         jack_until_encounter: false,
         no_spend: false,
         ice_strength: Vec::new(),
+        card_types: Vec::new(),
         grants: Vec::new(),
         copies: 0,
         next_copies: 0,
@@ -459,11 +492,13 @@ pub fn start(
         full_break_triggered: false,
         bypassed: None,
         single_access: false,
+        clean_breach: false,
         access_limit: None,
         choices: Vec::new(),
         pending: Vec::new(),
         schedule: None,
         access_only: Vec::new(),
+        toll_resume: None,
         persistent: Vec::new(),
         lingering: Vec::new(),
         corp_end: Vec::new(),
@@ -685,6 +720,35 @@ pub fn apply(g: &mut Game, mut a: Action) -> Result<()> {
     }
 }
 
+/// Adjust the inward cursor only when a still-unpassed piece of ice
+/// leaves play as an ability cost. For the approached copy itself we
+/// keep the slot until movement, which consumes it in the usual way.
+pub(crate) fn before_paid_trash(g: &mut Game, uid: Uid) {
+    let Some(r) = &mut g.run else { return };
+    let Some(index) = g
+        .servers
+        .iter()
+        .find(|s| s.id == r.server)
+        .and_then(|s| s.ice.iter().position(|p| p.uid == uid))
+    else {
+        return;
+    };
+    if r.ice != Some(uid) && index < r.position {
+        r.position -= 1;
+    }
+}
+
+/// The Runner can leave the run before Corp approach reactions resolve.
+pub(crate) fn approach_corp(g: &mut Game, ice: Uid) -> Result<()> {
+    if g.run
+        .as_ref()
+        .is_some_and(|r| r.phase == Window::ApproachIce && r.ice == Some(ice))
+    {
+        toll::approach_ice(g)?;
+    }
+    Ok(())
+}
+
 fn advance(g: &mut Game, phase: Window) -> Result<()> {
     use Window::*;
     match phase {
@@ -698,8 +762,13 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
             let r = current(g)?;
             r.ice = uid;
             r.open(if uid.is_some() { ApproachIce } else { Movement });
-            if uid.is_some() {
-                toll::approach_ice(g)?;
+            if let Some(ice) = uid {
+                if toll::runner_approach(g, ice) {
+                    g.queue.push(crate::effects::Task::ApproachCorp(ice));
+                    crate::runner::notify_on(g, Event::ApproachUnrezzedIce, Some(ice))?;
+                } else {
+                    toll::approach_ice(g)?;
+                }
             }
         }
         ApproachIce => encounter::enter(g)?,
@@ -811,17 +880,41 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         Success if g.server(&r.server).is_none() => finish(g)?,
         Success => {
             // Corp triggers follow the Runner's success group and precede access.
-            let sources = g
-                .server(&r.server)
-                .into_iter()
-                .flat_map(|s| &s.root)
-                .filter(|p| p.rezzed && !g.suppressed(p.uid))
-                .chain(&g.corp.scored)
-                .filter(|p| g.matches_trigger(p, Event::SuccessfulRun))
-                .map(|p| p.uid)
-                .collect();
+            let mut sources = Vec::new();
+            let mut observers = Vec::new();
+            if g.successful.len() == 1
+                && g.matches_trigger(&g.corp.identity, Event::FirstSuccessfulRun)
+            {
+                sources.push(g.corp.identity.uid);
+                observers.push((g.corp.identity.uid, Event::FirstSuccessfulRun));
+            }
+            for site in &g.servers {
+                let local = site.id == r.server;
+                let event = if local {
+                    Event::SuccessfulRun
+                } else {
+                    Event::SuccessfulRunElsewhere
+                };
+                for p in &site.root {
+                    if (p.rezzed || (p.faceup && p.id.card().kind == Kind::Agenda))
+                        && g.matches_trigger(p, event)
+                    {
+                        sources.push(p.uid);
+                        if !local {
+                            observers.push((p.uid, event));
+                        }
+                    }
+                }
+            }
+            sources.extend(
+                g.corp
+                    .scored
+                    .iter()
+                    .filter(|p| g.matches_trigger(p, Event::SuccessfulRun))
+                    .map(|p| p.uid),
+            );
             g.queue.push(crate::effects::Task::BeginBreach);
-            g.order_triggers(Event::SuccessfulRun, sources, Vec::new())?;
+            g.order_triggers(Event::SuccessfulRun, sources, observers)?;
         }
         Breach => breach::next(g)?,
         RunEnd if !r.corp_end.is_empty() || (r.stolen && !r.persistent.is_empty()) => {

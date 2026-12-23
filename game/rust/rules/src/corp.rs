@@ -58,6 +58,15 @@ impl Game {
             }
             self.install_options(p, out);
         }
+        for p in &self.corp.discard {
+            let cost = p.id.card().cost.unwrap_or(0);
+            if cost <= credits
+                && definition(p.id).is_some_and(|d| d.archive_play.is_some())
+                && self.can_play(p.id)
+            {
+                out.push(Action::Play { uid: p.uid, cost });
+            }
+        }
         let installed = || {
             self.servers
                 .iter()
@@ -111,7 +120,7 @@ impl Game {
             if let Some(text) = definition(program.id) {
                 for modifier in text.modifiers {
                     if let cards::Modifier::AdvancementAtVirus { count, bonus } = *modifier
-                        && program.virus >= count
+                        && self.viruses(program) >= count
                     {
                         adjustment += bonus;
                     }
@@ -308,6 +317,9 @@ impl Game {
         let first = !std::mem::replace(&mut self.stolen_this_turn, true);
         self.award(uid, Runner)?;
         if self.winner.is_none() {
+            if first && !self.scored_this_turn {
+                self.trigger_rezzed_roots(Event::FirstAgenda)?;
+            }
             crate::heist::systems::collected(self, first)?;
         }
         Ok(())
@@ -359,9 +371,10 @@ impl Game {
         }
         if seat == Corp {
             self.scored_points += points;
+            let first = !self.scored_this_turn && !self.stolen_this_turn;
             self.scored_this_turn = true;
             runner::notify_on(self, Event::Scored, Some(uid))?;
-            return corp_extra::score_reactions(self, uid, origin);
+            return corp_extra::score_reactions(self, uid, origin, first);
         }
         // Punishment for a steal uses the printed value, independently
         // of point modifiers while the card is in a score area.
@@ -417,9 +430,17 @@ impl Game {
                     self.after_action()?;
                     return corp_extra::orders::choose_amount(self, uid);
                 }
+                let replay = self.corp.discard.iter().any(|p| p.uid == uid);
                 let card = self.take(uid)?;
                 self.pay(Corp, cost)?;
-                self.play_card(card)?;
+                if replay {
+                    let terms = definition(id)
+                        .and_then(|d| d.archive_play)
+                        .ok_or("Cannot play this operation from Archives")?;
+                    self.resolve_play(card, Some(terms))?;
+                } else {
+                    self.play_card(card)?;
+                }
             }
             Action::Ability { uid, index } if corp_extra::is_paid(self, uid, index) => {
                 return corp_extra::paid(self, uid, index);
@@ -440,7 +461,10 @@ impl Game {
                     }
                     Cost::ClickRemoveTag => {
                         self.spend(Corp, 1)?;
-                        self.runner.tags = self.runner.tags.checked_sub(1).ok_or("Missing tag")?;
+                        // The consequence waits for the cost and its responses.
+                        self.effects(Corp, uid, a.effects())?;
+                        self.remove_tags_by(Corp, 1)?;
+                        return self.after_action();
                     }
                     Cost::ClickAgenda(n) => {
                         self.spend(Corp, 1)?;
@@ -473,7 +497,7 @@ impl Game {
                         self.spend(Corp, clicks)?;
                         self.pay(Corp, credits)?;
                         self.revealed.push(id);
-                        self.trash(uid)?;
+                        self.trash_by(Corp, uid)?;
                     }
                     _ => return Err("Invalid Corp cost"),
                 }

@@ -290,9 +290,9 @@ pub(crate) fn companion_rewards<'a>(
             .iter()
             .zip(split)
             .any(|(a, &n)| n > 0 && a.companion);
-    g.rig
+    let candidates: &[Piece] = if missed { &g.rig } else { &[] };
+    candidates
         .iter()
-        .take(if missed { g.rig.len() } else { 0 })
         .filter(move |p| {
             p.faceup
                 && p.used != Some(g.serial)

@@ -207,6 +207,13 @@ impl Game {
                 return Ok(());
             }
             self.after_damage(pending.kind)?;
+            if pending
+                .source
+                .and_then(|uid| self.piece(uid))
+                .is_none_or(|p| p.id.card().side == Side::Corp)
+            {
+                self.trigger(self.corp.identity.uid, crate::Event::CorpDamageDealt)?;
+            }
             report
         };
         match pending.after {

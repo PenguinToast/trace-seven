@@ -873,3 +873,82 @@ fn third_basic_action_refunds_exactly_once_after_restoring() {
         assert_eq!(g.corp.clicks, 3 + u8::from(n >= 3) - n);
     }
 }
+
+mod identities;
+
+#[test]
+fn distinct_choices_keep_the_original_limit_and_source_when_it_returns_to_hq() {
+    use super::orders::Choice::{Done, Mode};
+    use Action::CorpChoice;
+    let mut g = corp();
+    let source = install(&mut g, "wall_to_wall");
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    assert!(g.actions().contains(&CorpChoice(Done)));
+    assert!(!g.actions().contains(&CorpChoice(Mode(2))));
+    let credits = g.corp.credits;
+    g.apply(CorpChoice(Mode(3))).unwrap();
+    assert!(g.corp.hand.iter().any(|p| p.uid == source));
+    let mut g = restore(&g);
+    let opponent = crate::view::view(&g, crate::Side::Runner, &g.actions());
+    assert_eq!(opponent["reaction"]["source"], "wall_to_wall");
+    assert!(!opponent.to_string().contains(&g.uid(source)));
+    assert!(!g.actions().contains(&CorpChoice(Mode(3))));
+    g.apply(CorpChoice(Mode(1))).unwrap();
+    assert_eq!(g.corp.credits, credits + 1);
+    assert_eq!(g.actions(), [CorpChoice(Mode(0)), CorpChoice(Done)]);
+    g.apply(CorpChoice(Done)).unwrap();
+    assert!(g.prompt.is_none());
+
+    let mut g = corp();
+    let source = install(&mut g, "wall_to_wall");
+    install(&mut g, "nico_campaign");
+    install(&mut g, "diviner");
+    g.trigger(source, Event::TurnStarted).unwrap();
+    g.settle().unwrap();
+    assert!(g.actions().contains(&CorpChoice(Mode(2))));
+    assert!(!g.actions().contains(&CorpChoice(Done)));
+    g.apply(CorpChoice(Mode(1))).unwrap();
+    assert!(g.prompt.is_none());
+}
+
+#[test]
+fn agenda_damage_can_spend_power_only_for_the_first_agenda() {
+    let mut g = table();
+    let source = install(&mut g, "phat_gioan_baotixita");
+    let first = agenda(&mut g, "offworld_office");
+    let second = agenda(&mut g, "offworld_office");
+    g.piece_mut(source).unwrap().power = 3;
+    let grip = g.runner.hand.len();
+    g.steal(first).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    let spend = |n| Action::CorpChoice(super::orders::Choice::Amount(n));
+    assert!(!g.actions().contains(&spend(3)));
+    g.apply(spend(2)).unwrap();
+    assert_eq!(g.runner.hand.len(), grip - 3);
+    assert_eq!(g.piece(source).unwrap().power, 1);
+    g.steal(second).unwrap();
+    g.settle().unwrap();
+    assert!(g.prompt.is_none());
+    assert_eq!(g.runner.hand.len(), grip - 3);
+}
+
+#[test]
+fn daily_quest_only_checks_runs_on_its_own_server_in_the_previous_turn() {
+    use crate::Side::Runner;
+    let mut g = corp();
+    let source = install(&mut g, "daily_quest");
+    let print = g.piece(source).unwrap().id;
+    assert!(g.rez_minimum(print, 0).is_ok());
+    g.active = Runner;
+    assert!(g.rez_minimum(print, 0).is_err());
+    g.successful.push("hq".into());
+    g.begin_turn(Corp).unwrap();
+    let mut g = restore(&g);
+    assert!(!g.matches_trigger(g.piece(source).unwrap(), Event::TurnStarted));
+    g.begin_turn(Runner).unwrap();
+    g.successful.push("rd".into());
+    g.begin_turn(Corp).unwrap();
+    assert!(g.matches_trigger(g.piece(source).unwrap(), Event::TurnStarted));
+}

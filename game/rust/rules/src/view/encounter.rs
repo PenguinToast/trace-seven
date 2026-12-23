@@ -215,6 +215,7 @@ impl Board<'_> {
             v["earlyChoice"] = json!({"state":"open","id":p.id.name()});
             v["focus"] = self.face(p, Zone::Installed);
             match definition(p.id).and_then(|rule| rule.approach_offer()) {
+                Some(ApproachOffer::AdvancedIce(_)) => {}
                 Some(ApproachOffer::Runner { clicks, credits }) => {
                     let key = "Spend {0} clicks or pay {1}₡ to keep running?";
                     let text = key
@@ -236,6 +237,15 @@ impl Board<'_> {
         }
         if let Some(p) = r.focus.and_then(|uid| g.piece(uid)) {
             v["focus"] = self.face(p, Zone::Installed);
+        }
+        if let Some(price) = run::advanced_toll(g) {
+            msg(if price > 0 {
+                "Pay 2₡ per advanced ice to continue?"
+            } else {
+                "No ice is advanced. Continue for free?"
+            })
+            .prompt(v);
+            return;
         }
         match r.phase {
             Window::Redirect => redirect(g, r, v),
@@ -351,7 +361,7 @@ impl Board<'_> {
             | Window::EncounterToll
             | Window::CorpContinue
             | Window::PayOrTrash => {
-                if let Some(p) = r.ice.and_then(|uid| g.piece(uid)) {
+                if let Some(p) = r.focus.or(r.ice).and_then(|uid| g.piece(uid)) {
                     printed(p.id).prompt(v);
                 }
             }
@@ -871,6 +881,17 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         Pay(n) if matches!(r.phase, Window::CorpContinue | Window::PayOrTrash) => {
             let mut row = mode(number("Pay {0}₡", n), "pay");
             row["creditCost"] = n.into();
+            row
+        }
+        Pay(_) | EndRun if run::advanced_toll(g).is_some() => {
+            let label = match a {
+                EndRun => msg("End the run"),
+                Pay(0) => msg("Continue run"),
+                Pay(n) => number("Pay {0}₡", n),
+                _ => unreachable!(),
+            };
+            let mut row = label.action("choice");
+            row["answer"] = matches!(a, Pay(_)).into();
             row
         }
         Pay(n) => payment(n),

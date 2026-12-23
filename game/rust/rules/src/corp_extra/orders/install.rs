@@ -18,12 +18,16 @@ fn sites<'a>(
 ) -> impl Iterator<Item = (&'a str, i16)> + 'a {
     g.install_destinations(p)
         .filter(|(id, _)| !spec.remote || !run::central(id))
+        .filter(move |(id, _)| {
+            !spec.except_attacked || g.run.as_ref().is_none_or(|r| *id != r.server)
+        })
 }
 
-fn eligible(g: &Game, spec: &'static Install, p: &Piece) -> bool {
+pub(crate) fn eligible(g: &Game, spec: &'static Install, p: &Piece) -> bool {
     let card = p.id.card();
     let allowed = match spec.filter {
         Filter::Any => true,
+        Filter::NonAgenda => card.kind != Kind::Agenda,
         Filter::Facedown => !p.faceup,
         Filter::Ice => card.kind == Kind::Ice,
         Filter::AssetOrUpgrade => matches!(card.kind, Kind::Asset | Kind::Upgrade),
@@ -134,7 +138,12 @@ pub(in crate::corp_extra) fn install_at(
     if let cards::orders::InstallPrice::Split(discount) = spec.price {
         return g.install_and_rez(target, server, cost, discount);
     }
-    g.install_corp(target, server, spec.price.fee(cost))
+    let fee = spec.price.fee(cost);
+    if spec.reveal {
+        g.install_revealed(target, server, fee)
+    } else {
+        g.install_corp(target, server, fee)
+    }
 }
 
 pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {

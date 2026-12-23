@@ -12,6 +12,7 @@ pub(crate) use depths::{after, mode_warning};
 mod power;
 mod reactions;
 mod returns;
+pub(crate) mod virus;
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{after_break, interrupt, notify_host, notify_on, trashed};
 pub(crate) use reactions::{ice_rezzed, observe, played};
@@ -68,6 +69,8 @@ pub struct State {
     /// Explicit one-shot request, consumed only after selecting a host.
     pub review_programs: bool,
     pub mark: Option<String>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub(crate) mark_success: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub played_run: Option<u32>,
     /// Applies only while selecting the install, a host, or program replacements.
@@ -105,6 +108,7 @@ pub struct State {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Pending {
     Resource(Box<resource::Pending>),
+    SpendVirus(Box<virus::Payment>),
     ProgramSearch {
         source: Uid,
     },
@@ -187,6 +191,11 @@ pub enum Pending {
         source: Uid,
         spec: Run,
     },
+    RunToll {
+        source: Uid,
+        server: String,
+        spec: Run,
+    },
     Host {
         incoming: Piece,
     },
@@ -238,7 +247,7 @@ pub enum Choice {
     Install(bool),
 }
 
-fn ask(g: &mut Game, pending: Pending) -> Result<()> {
+pub(crate) fn ask(g: &mut Game, pending: Pending) -> Result<()> {
     if g.runner_pending.is_some() {
         return Err("Unresolved Runner decision");
     }
@@ -322,6 +331,7 @@ fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
         Cost::Click(n) | Cost::ClickAndTrash(n) => n <= g.runner.clicks,
         Cost::ClickAndPay(n) => g.runner.clicks > 0 && crate::pay::ordinary(g) >= n,
         Cost::ClickPower(n) => g.runner.clicks > 0 && p.power >= i16::from(n),
+        Cost::ClickVirus(n) => g.runner.clicks > 0 && g.viruses(p) >= i16::from(n),
         _ => false,
     };
     can_pay
@@ -334,9 +344,10 @@ fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if let Some(pending) = &g.runner_pending {
         match pending {
+            Pending::SpendVirus(payment) => payment.options(g, out),
             Pending::AccessVirus { source } => {
                 if let Some(p) = g.piece(*source) {
-                    out.extend((0..p.virus).map(|n| Action::Runner(Choice::Amount(n))));
+                    out.extend((0..g.viruses(p)).map(|n| Action::Runner(Choice::Amount(n))));
                 }
             }
             Pending::BuyPower { source, .. } => power::options(g, *source, out),
@@ -390,7 +401,12 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             });
         }
     }
-    out.extend(g.servers.iter().map(|s| Action::Run(s.id.clone())));
+    out.extend(
+        g.servers
+            .iter()
+            .filter(|s| run::fees::quote(g, s).can_pay(g, true))
+            .map(|s| Action::Run(s.id.clone())),
+    );
     if g.runner.tags > 0 && crate::pay::remove_tag(g) >= 2 {
         out.push(Action::RemoveTag);
     }
@@ -497,6 +513,10 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     match ability.cost {
         Cost::ClickAndPay(n) => crate::pay::debit(g, n)?,
         Cost::ClickAndTrash(_) => g.trash_as_cost(uid)?,
+        Cost::ClickVirus(n) => {
+            g.after_action()?;
+            return virus::spend(g, uid, n, virus::Then::Done);
+        }
         Cost::ClickPower(n) => {
             let p = g.piece_mut(uid).ok_or(INVALID)?;
             p.spend_power(n)?;
@@ -519,11 +539,12 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         };
         let pending = g.runner_pending.take().ok_or(INVALID)?;
         return match pending {
+            Pending::SpendVirus(payment) => payment.resume(g, choice),
             Pending::AccessVirus { source } => {
                 let Choice::Amount(n) = *choice else {
                     return Err(INVALID);
                 };
-                if !(0..g.piece(source).ok_or(INVALID)?.virus).contains(&n) {
+                if !(0..g.viruses(g.piece(source).ok_or(INVALID)?)).contains(&n) {
                     return Err(INVALID);
                 }
                 run::extra_access(g, n as usize)?;
@@ -590,12 +611,12 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             returns::offer_install(g, uid, amount, AfterInstall::Charge, None)
         }
         RunnerEffect::ExtraAccessPerVirus => {
-            if p.virus > 1 {
+            if g.viruses(p) > 1 {
                 interrupt(g, Pending::AccessVirus { source: uid })?;
             }
             Ok(())
         }
-        RunnerEffect::ExtraAccessForPower => depths::access(g, uid, 1),
+        RunnerEffect::ExtraAccessForPower(max) => depths::access(g, uid, max),
         RunnerEffect::ExtraMultiAccess => depths::access(g, uid, 0),
         RunnerEffect::ChooseModes => depths::modes(g, uid),
         RunnerEffect::BuyPower => power::purchase(g, uid),
@@ -664,13 +685,26 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             Ok(())
         }
         RunnerEffect::SwapIce => reactions::swap(g, uid),
+        RunnerEffect::ExposeApproached => {
+            let r = g.run.as_mut().ok_or(INVALID)?;
+            let ice = r.ice.ok_or(INVALID)?;
+            r.activated.push(uid);
+            g.trigger(uid, Event::ExposureFinished)?;
+            g.expose(ice)
+        }
+        RunnerEffect::JackOut => crate::run::jack_out(g),
+        RunnerEffect::ConvertVirus(rate) => {
+            let gain = g.viruses(p).checked_mul(rate).ok_or(INVALID)?;
+            g.clear_viruses(uid)?;
+            g.gain(Runner, gain)
+        }
         RunnerEffect::CashInVirus(rate) => {
-            let gain = p.virus.checked_mul(rate).ok_or(INVALID)?;
+            let gain = g.viruses(p).checked_mul(rate).ok_or(INVALID)?;
             g.effects(Runner, uid, &[Effect::Gain(gain)])?;
             g.trash_as_cost(uid)
         }
         RunnerEffect::DerezHostAt(threshold) => {
-            if p.virus >= i16::from(threshold)
+            if g.viruses(p) >= i16::from(threshold)
                 && let Some(host) = p.host.filter(|uid| g.piece(*uid).is_some_and(|h| h.rezzed))
             {
                 g.derez(host)?;
@@ -680,15 +714,46 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
     }
 }
 
+impl Game {
+    pub fn can_expose(&self, target: &Piece) -> bool {
+        target.id.card().side == Side::Corp
+            && !target.rezzed
+            && !target.faceup
+            && self.installed().any(|p| p.uid == target.uid)
+            && !self
+                .local_modifiers(target, target.id.card().kind == Kind::Ice)
+                .any(|m| matches!(m, Modifier::NoExposeHere))
+    }
+
+    /// Keep the installed physical copy facedown and record the Runner's
+    /// knowledge. Subsequent installs reset that memory through detach.
+    pub fn expose(&mut self, uid: Uid) -> Result<()> {
+        if self.piece(uid).is_some_and(|p| self.can_expose(p)) {
+            let p = self.piece_mut(uid).ok_or(INVALID)?;
+            p.runner_seen = true;
+            let print = p.id;
+            self.revealed.push(print);
+            notify_on(self, Event::Exposed, Some(uid))?;
+        }
+        Ok(())
+    }
+}
+
 pub fn run_start(g: &mut Game) -> Result<()> {
     reactions::run_start(g)
 }
 
 pub fn start(g: &mut Game) -> Result<()> {
     // Recurring credit accounts refill before start-of-turn triggers.
-    for p in std::iter::once(&mut g.runner.identity).chain(g.rig.iter_mut().filter(|p| p.faceup)) {
-        if let Some(n) = definition(p.id).and_then(|d| d.recurring_credits()) {
-            p.credits = p.credits.max(crate::bonus::refill(&g.servers, p, n));
+    fn refill(g: &Game, p: &Piece) -> i16 {
+        definition(p.id)
+            .and_then(|d| d.recurring_credits())
+            .map_or(p.credits, |n| p.credits.max(crate::bonus::refill(g, p, n)))
+    }
+    g.runner.identity.credits = refill(g, &g.runner.identity);
+    for i in 0..g.rig.len() {
+        if g.rig[i].faceup {
+            g.rig[i].credits = refill(g, &g.rig[i]);
         }
     }
     notify(g, Event::TurnStarted)

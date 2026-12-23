@@ -261,6 +261,7 @@ pub enum Penalty {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Risk {
+    Trash,
     None,
     Credits,
     Damage(u8),
@@ -295,6 +296,7 @@ pub struct Hit {
 #[derive(Clone, Copy, Debug)]
 pub enum AfterDamage {
     Continue,
+    ExtraIfChosenType(u8),
     OfferJackOut,
     EndIf {
         test: fn(&DamageReport) -> bool,

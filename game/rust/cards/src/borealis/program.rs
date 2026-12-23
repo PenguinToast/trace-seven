@@ -190,17 +190,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             breaker: Some(fixed(Class::Any, 2, 2, 2, 2)),
             breaker_target: Some(|t| (!t.marked()).then_some("Only on the marked server.")),
-            reactions: &[Reaction::new(Event::TurnStarted, |g| {
-                use crate::reactions::Group;
-                Some(OrderHint {
-                    group: Some(if g.has_mark() {
-                        Group::Inert
-                    } else {
-                        Group::Mark
-                    }),
-                    ..OrderHint::FIXED
-                })
-            })],
+            reactions: &[Reaction::identify_mark()],
             triggers: &[on(
                 Event::TurnStarted,
                 Effect::Runner(RunnerEffect::IdentifyMark),

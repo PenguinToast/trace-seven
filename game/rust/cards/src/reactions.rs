@@ -6,7 +6,9 @@ use smallvec::SmallVec;
 use trace7_catalog::Side;
 
 pub trait Facts {
+    fn successful_here_last_turn(&self) -> bool;
     fn hq_at_limit(&self) -> bool;
+    fn has_hq_or_facedown_archive(&self) -> bool;
     fn runner_credits(&self) -> i16;
     fn credits(&self) -> i16;
     fn viruses(&self) -> i16;
@@ -18,6 +20,7 @@ pub trait Facts {
     fn protecting_ice(&self) -> usize;
     fn archives_flipped(&self) -> usize;
     fn archives_empty(&self) -> bool;
+    fn heap_empty(&self) -> bool;
     fn has_unrezzed_ice(&self) -> bool;
     fn has_resource(&self) -> bool;
     fn other_scored_copy(&self) -> bool;
@@ -27,6 +30,7 @@ pub trait Facts {
     fn tagged(&self) -> bool;
     fn host_rezzed(&self) -> bool;
     fn host_protects_attacked(&self) -> bool;
+    fn unused_in_run(&self) -> bool;
     fn has_hosted(&self) -> bool;
     fn runner_has_drawn(&self) -> bool;
     fn grip_size(&self) -> usize;
@@ -37,6 +41,8 @@ pub trait Facts {
     fn advancement(&self) -> i16;
     fn used(&self) -> bool;
     fn resolved_subroutine(&self) -> bool;
+    fn agenda_op_credit(&self) -> bool;
+    fn hq_size(&self) -> usize;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -116,6 +122,19 @@ pub struct Reaction {
 }
 
 impl Reaction {
+    pub(crate) const fn identify_mark() -> Self {
+        Self::new(Event::TurnStarted, |g| {
+            Some(Hint {
+                group: Some(if g.has_mark() {
+                    Group::Inert
+                } else {
+                    Group::Mark
+                }),
+                ..Hint::FIXED
+            })
+        })
+    }
+
     pub(crate) const fn new(event: Event, hint: fn(&dyn Facts) -> Option<Hint>) -> Self {
         Self {
             event,

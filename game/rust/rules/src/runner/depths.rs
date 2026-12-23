@@ -151,8 +151,12 @@ pub fn rd_access(g: &mut Game) -> Result<()> {
     notify(g, Event::RdBreach)
 }
 
-pub(super) fn access(g: &mut Game, source: Uid, cost: u8) -> Result<()> {
-    if g.piece(source).is_some_and(|p| p.power >= i16::from(cost)) {
+pub(super) fn access(g: &mut Game, source: Uid, limit: u8) -> Result<()> {
+    let Some(p) = g.piece(source) else {
+        return Ok(());
+    };
+    let cost = p.power.clamp(0, i16::from(limit)) as u8;
+    if cost > 0 || limit == 0 {
         interrupt(g, Pending::AccessPower { source, cost })?;
     }
     Ok(())
@@ -230,6 +234,9 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 out.push(Action::Runner(Choice::Pass));
             }
         }
+        Pending::AccessPower { cost, .. } if *cost > 1 => {
+            out.extend((0..=i16::from(*cost)).map(|n| Action::Runner(Choice::Amount(n))));
+        }
         Pending::AccessPower { cost, .. } if *cost > 0 => {
             out.extend([false, true].map(|yes| Action::Runner(Choice::Confirm(yes))))
         }
@@ -299,7 +306,14 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             }
             finish(g)
         }
-        (Pending::AccessPower { source, cost }, Choice::Confirm(yes)) => {
+        (Pending::AccessPower { source, cost }, Choice::Amount(n))
+            if cost > 1 && (0..=i16::from(cost)).contains(n) =>
+        {
+            g.piece_mut(source).ok_or(INVALID)?.spend_power(*n as u8)?;
+            run::extra_access(g, *n as usize)?;
+            finish(g)
+        }
+        (Pending::AccessPower { source, cost }, Choice::Confirm(yes)) if cost <= 1 => {
             if *yes {
                 let p = g.piece_mut(source).ok_or(INVALID)?;
                 p.spend_power(cost)?;

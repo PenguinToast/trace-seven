@@ -63,6 +63,15 @@ pub fn search(g: &mut Game, source: Uid) -> Result<()> {
 
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     match pending {
+        Pending::RunToll { server, .. } => {
+            if let Some(site) = g.server(server)
+                && run::fees::quote(g, site).can_pay(g, false)
+            {
+                out.extend([true, false].map(|yes| Action::Runner(Choice::Confirm(yes))));
+            } else {
+                out.push(Action::Runner(Choice::Pass));
+            }
+        }
         Pending::Route { spec, .. } => {
             out.extend(targets(g, spec.target).map(|s| Action::Runner(Choice::Run(s.into()))))
         }
@@ -92,6 +101,20 @@ fn add(g: &mut Game, mut found: Piece) -> Result<()> {
 
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
+        (
+            Pending::RunToll {
+                source,
+                server,
+                spec,
+            },
+            Choice::Confirm(true),
+        ) => {
+            let site = g.server(&server).ok_or(INVALID)?;
+            let position = site.ice.len();
+            run::fees::quote(g, site).pay(g)?;
+            run::enter(g, &server, position, Some(source), spec)
+        }
+        (Pending::RunToll { .. }, Choice::Confirm(false) | Choice::Pass) => super::finish(g),
         (Pending::Route { source, spec }, Choice::Run(server))
             if targets(g, spec.target).any(|s| s == server) =>
         {

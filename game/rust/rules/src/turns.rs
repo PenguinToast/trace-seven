@@ -405,6 +405,8 @@ impl Game {
             history.clear();
         }
         self.installed_hq = false;
+        self.removed_tag = false;
+        self.agenda_op_credit = false;
         self.installed_ice = false;
         self.added_archives = false;
         self.active = seat;
@@ -416,6 +418,7 @@ impl Game {
         if seat == Corp {
             self.turn += 1;
             self.successful_last_turn = !self.successful.is_empty();
+            std::mem::swap(&mut self.successful_servers_last_turn, &mut self.successful);
             self.blocked_breaks.clear();
             self.ran_last_turn = !self.ran.is_empty();
             self.stolen_last_turn = self.stolen_this_turn;
@@ -428,6 +431,7 @@ impl Game {
         self.runner_state.damage_attempts = 0;
         self.runner_state.ice_rezzed = false;
         self.runner_state.event_played = false;
+        self.runner_state.mark_success = false;
         self.runner_state.event_trashed = false;
         self.runner_state.trashed_installed = false;
         self.runner_state.trashed_program = false;
@@ -489,6 +493,10 @@ impl Game {
                         self.trigger(uid, Event::DiscardEnded)?;
                     }
                     self.scored_reactions(Event::ScoredTurnEnded, false)?;
+                    self.trigger_rezzed_roots(Event::TurnEnded)?;
+                    if self.matches_trigger(&self.corp.identity, Event::DiscardEnded) {
+                        self.trigger(self.corp.identity.uid, Event::DiscardEnded)?;
+                    }
                     if self.corp.discard.iter().any(|p| !p.faceup) {
                         self.trigger(self.corp.identity.uid, Event::EndWithFacedownArchives)?;
                     }

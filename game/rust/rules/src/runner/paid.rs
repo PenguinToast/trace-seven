@@ -69,7 +69,10 @@ pub fn resolve_paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             }
             return g.trash_as_cost(uid);
         }
-        Cost::Virus(n) => g.piece_mut(uid).ok_or(INVALID)?.virus -= i16::from(n),
+        Cost::Virus(n) => {
+            g.effects(Runner, uid, a.effects())?;
+            return super::virus::spend(g, uid, n, super::virus::Then::Done);
+        }
         Cost::Power(n) => g.piece_mut(uid).ok_or(INVALID)?.spend_power(n)?,
         Cost::Pay(_) => {}
         _ => return Err(INVALID),

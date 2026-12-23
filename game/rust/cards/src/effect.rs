@@ -45,6 +45,7 @@ pub enum Effect {
         cards: u8,
         both_if_tagged: bool,
     },
+    PayPerAdvancedIce(i16),
     EndUnlessPay {
         credits: i16,
         clicks: u8,
@@ -53,6 +54,7 @@ pub enum Effect {
     UnpreventableTag(u8),
     BadPublicity(u8),
     RemoveBadPublicity(u8),
+    RemoveTags(u8),
     EndUnlessTagged(u8),
     PayIfAbleOrEndRun(i16),
     LockAccess,
@@ -77,6 +79,9 @@ pub enum Effect {
     StartRun(Run),
     SearchIcebreaker,
     ToGrip(crate::selection::ToGrip),
+    RunnerPile(crate::selection::RunnerPile),
+    RevealToFundRun,
+    DrawPerPower,
     ReturnInstalled(u32),
     ShuffleHandAndDiscard,
     AddVirus(u8),
@@ -115,6 +120,7 @@ impl Effect {
     /// payment terms between registration, previews and resolution.
     pub fn approach_offer(self) -> Option<ApproachOffer> {
         match self {
+            Self::PayPerAdvancedIce(rate) => Some(ApproachOffer::AdvancedIce(rate)),
             Self::EndUnlessPay { credits, clicks } => {
                 Some(ApproachOffer::Runner { credits, clicks })
             }
@@ -155,6 +161,7 @@ pub enum CorpEffect {
     Purge,
     AdvanceIce(u8),
     ChangePower(i16),
+    ClearPower,
     OptionalTrashResource,
     OptionalRecover,
     ToHq(crate::orders::Search),
@@ -224,7 +231,7 @@ pub enum RunnerEffect {
     BuyPower,
     ClearPower,
     ShuffleCopy,
-    ExtraAccessForPower,
+    ExtraAccessForPower(u8),
     ExtraAccessPerVirus,
     ExtraMultiAccess,
     ChooseModes,
@@ -251,5 +258,8 @@ pub enum RunnerEffect {
     /// Trash the source as a cost and gain the indicated credits per
     /// virus counter that was hosted immediately before payment.
     CashInVirus(i16),
+    ConvertVirus(i16),
+    ExposeApproached,
+    JackOut,
     DerezHostAt(u8),
 }

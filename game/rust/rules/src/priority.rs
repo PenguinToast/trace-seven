@@ -138,6 +138,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
             && g.run
                 .as_ref()
                 .is_some_and(|r| crate::run::may_steal(g, r, false)),
+        first_agenda: !g.stolen_this_turn && !g.scored_this_turn,
         advancement: p.advancement,
         corp_credits: g.corp.credits,
         runner_clicks: g.runner.clicks,
@@ -172,6 +173,16 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         agenda: p.agenda,
         tags: g.runner.tags,
         passed_tag: g.run.as_ref().is_some_and(|r| r.passed_tag),
+        advanced_ice_ahead: name == "approach-ice"
+            && g.run
+                .as_ref()
+                .and_then(|r| r.ice)
+                .and_then(|uid| g.piece(uid))
+                .is_some_and(|p| p.advancement > 0),
+        broken_subroutine: name == "encounter-ice"
+            && g.run
+                .as_ref()
+                .is_some_and(|r| r.subs.iter().any(|s| s.broken)),
         approach_cards,
         rez_draw,
     }

@@ -36,8 +36,36 @@ fn quote_targets(g: &Game, row: &mut Value, effects: &[Effect]) {
     }
 }
 
+pub fn archive_terms(terms: trace7_cards::orders::ArchivePlay, cost: i16) -> Value {
+    let clicks = number("{0}[click]", terms.refund);
+    json!({
+        "effect": number("Gain {0}₡", terms.gain).fields,
+        "creditGain": true,
+        "detail": msg("Remove this operation from the game.").fields,
+        "cost": {"key":"{first} + {second}","args":{
+            "first": nested("Spend and regain {0}", clicks).fields,
+            "second": number("Pay {0}₡",cost).fields
+        }}
+    })
+}
+
+fn play_warning(row: &mut Value, warning: &Message) {
+    row["secondary"] = true.into();
+    row["playWarning"] = warning.text.as_str().into();
+    row["playWarningMessage"] = warning.fields.clone();
+}
+
 fn play(g: &Game, p: &Piece, cost: i16) -> Value {
     let rule = definition(p.id);
+    if let Some(terms) = rule.and_then(|d| d.archive_play)
+        && g.corp.discard.iter().any(|q| q.uid == p.uid)
+    {
+        let title = nested("Play {0} from Archives", printed(p.id));
+        let mut row = priced("play", title, cost);
+        row["dynamic"] = "discard-action".into();
+        row["terms"] = archive_terms(terms, cost);
+        return link(g, p, row);
+    }
     let variable = rule.is_some_and(|d| d.variable_play_cost());
     let title = nested("Play {0}", printed(p.id));
     let mut label = if variable {
@@ -82,9 +110,7 @@ fn play(g: &Game, p: &Piece, cost: i16) -> Value {
             _ => None,
         };
         if let Some(warning) = warning {
-            row["secondary"] = true.into();
-            row["playWarning"] = warning.text.as_str().into();
-            row["playWarningMessage"] = warning.fields.clone();
+            play_warning(&mut row, &warning);
             row["poolAfter"] = (g.player(g.side).credits - cost).into();
             label = label.join(" · ", warning);
         }
@@ -134,12 +160,11 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
             && g.servers.iter().all(|site| site.ice.is_empty())
         {
             let warning = msg("No ice to choose");
-            let mut row = label.priced(cost).join(" · ", warning).action("play");
-            row["creditCost"] = cost.into();
-            row["secondary"] = true.into();
-            let warning = msg("No ice to choose");
-            row["playWarning"] = warning.text.into();
-            row["playWarningMessage"] = warning.fields;
+            let mut row = json!({"kind":"play", "creditCost":cost});
+            play_warning(&mut row, &warning);
+            let label = label.priced(cost).join(" · ", warning);
+            row["label"] = label.text.into();
+            row["labelMessage"] = label.fields;
             if cost > 0 && crate::pay::install(g, p.id) == g.runner.credits {
                 row["poolAfter"] = (g.runner.credits - cost).into();
             }
@@ -378,11 +403,7 @@ fn offer(g: &Game, a: &Action) -> Value {
             }
             row
         }
-        Run(id) => {
-            let mut row = nested("Run {0}", server(id)).action("run");
-            row["server"] = id.as_str().into();
-            row
-        }
+        Run(id) => run_fee::action(g, id),
         RemoveTag => priced("remove-tag", msg("Remove a tag"), 2),
         Purge => {
             let mut row = msg("Purge virus counters · 3 clicks").action("purge");

@@ -4,6 +4,7 @@
 use super::{Action, Effect, Game, Kind, Piece, Result, Uid, definition};
 use crate::{Side::Corp, cards};
 pub(crate) mod install;
+pub(crate) mod modes;
 use cards::{
     CorpEffect,
     Orders::{self, *},
@@ -15,8 +16,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
+    Mode(u8),
+    Done,
     Amount(i16),
     Predict(Kind),
+    Type(Kind),
     MoveTo(String),
     Restrict(cards::Class),
     SearchPile(Option<Origin>),
@@ -71,6 +75,7 @@ fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
 pub(crate) fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
     let printed = definition(g.piece(source)?.id)?.amount?;
     let budget = Budget {
+        power: g.piece(source)?.power,
         credits: g.corp.credits,
         bad_pub: i16::from(g.bad_pub),
         tags: g.runner.tags.into(),
@@ -115,6 +120,8 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
 pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action>) {
     use Action::{Answer, CorpChoice, Select};
     match order {
+        Modes(progress) => modes::options(g, source, progress, out),
+        ShuffleOneFromHq => out.extend(g.corp.hand.iter().map(|p| Select(p.uid))),
         InstallFrom(origin) | InstallSeveral { origin, .. } => {
             install::options(g, source, origin, out);
             if origin == Search {
@@ -244,6 +251,18 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .filter(|p| p.faceup && p.id.card().kind == Kind::Resource)
                 .map(|p| Select(p.uid)),
         ),
+        ChooseCardType => {
+            use Kind::*;
+            let kinds: &[Kind] = if g.pool_version < 6 {
+                &[Event, Program, Hardware, Resource]
+            } else {
+                &[
+                    Event, Hardware, Program, Resource, Agenda, Asset, Ice, Operation, Upgrade,
+                    Identity,
+                ]
+            };
+            out.extend(kinds.iter().map(|&k| CorpChoice(Choice::Type(k))));
+        }
         Predict(_) => {
             if !g.corp.deck.is_empty()
                 && let Some(Rule::Prediction { kinds, .. }) = printed(g, source)
@@ -315,6 +334,22 @@ pub(super) fn apply(
     use Action::{Answer, CorpChoice, Select};
     let missing = "Missing Corp effect target";
     match (order, answer) {
+        (Modes(progress), None) => return modes::offer(g, source, progress),
+        (Modes(progress), Some(CorpChoice(Choice::Mode(index)))) => {
+            return modes::select(g, source, progress, index);
+        }
+        (Modes(progress), Some(CorpChoice(Choice::Done)))
+            if modes::optional(g, source, progress) =>
+        {
+            return Ok(());
+        }
+        (ShuffleOneFromHq, Some(Select(uid))) => {
+            let mut card = g.take(uid)?;
+            card.faceup = false;
+            g.rotate(&mut card);
+            g.corp.deck.push(card);
+            g.shuffle(Corp);
+        }
         (BlockBreaks, Some(CorpChoice(Choice::Restrict(class)))) => {
             if !g.blocked_breaks.contains(&class) {
                 g.blocked_breaks.push(class);
@@ -351,7 +386,10 @@ pub(super) fn apply(
             }
         }
         (AdvanceForTag { target }, Some(Answer(true))) => {
-            g.runner.tags = g.runner.tags.checked_sub(1).ok_or("No tag to remove")?;
+            if g.runner.tags == 0 {
+                return Err("No tag to remove");
+            }
+            g.remove_tags_by(Corp, 1)?;
             g.piece_mut(target).ok_or(missing)?.advancement += 1;
         }
         (KeepHidden, Some(Select(uid))) => {
@@ -446,6 +484,7 @@ pub(super) fn apply(
         (Move | MoveUpgrade, Some(CorpChoice(Choice::MoveTo(destination)))) => {
             let p = g.take(source)?;
             g.server_mut(&destination).ok_or(missing)?.root.push(p);
+            g.trigger(source, crate::Event::UpgradeMoved)?;
         }
         (DerezWithSource, Some(Select(uid))) => {
             for id in [source, uid] {
@@ -472,6 +511,11 @@ pub(super) fn apply(
             return arrange(g, source, n);
         }
         (DrawIfBare(_), Some(Answer(true))) => g.draw(Corp, 1)?,
+        (ChooseCardType, Some(CorpChoice(Choice::Type(kind)))) => {
+            let r = g.run.as_mut().ok_or("Missing encounter")?;
+            r.card_types.retain(|&(uid, _)| uid != source);
+            r.card_types.push((source, kind));
+        }
         (Predict(gain), Some(CorpChoice(Choice::Predict(kind)))) => {
             let p = g.corp.deck.first().ok_or(missing)?;
             g.corp_look.push(p.id);

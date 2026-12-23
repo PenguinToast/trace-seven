@@ -1,6 +1,21 @@
 use crate::shared::prelude::*;
 
+use crate::selection::RunnerPile;
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "blueberry_diesel",
+        &Definition {
+            play: &[Effect::RunnerPile(RunnerPile::Look(2)), Effect::Draw(2)],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "harmony_ar_therapy",
+        &Definition {
+            play: &[Effect::RunnerPile(RunnerPile::RecycleDifferent(5))],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "bravado",
         &Definition {

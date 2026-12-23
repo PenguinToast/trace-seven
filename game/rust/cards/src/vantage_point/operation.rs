@@ -30,6 +30,22 @@ fn reward<const GAIN: i16, const CHANGE: i16>(label: &'static str) -> Branch {
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "flood_the_market",
+        &Definition {
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| {
+                    let count = u8::try_from(g.count(crate::behavior::Count::ProtectedRemotes))
+                        .map_err(|_| "Advancement limit")?;
+                    g.queue(&[order(Orders::PlaceOn {
+                        count,
+                        target: crate::orders::Placement::Advanceable,
+                    })])
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "caveat_emptor",
         &Definition {
             triggers: &[when(Event::Played, |_| {

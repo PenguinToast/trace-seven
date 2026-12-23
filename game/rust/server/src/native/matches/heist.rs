@@ -62,6 +62,8 @@ impl Match {
     /// play for lobby listings and the settled head for debriefing.
     pub(super) fn add_heist(&self, brief: &mut Value, game: &super::ManualMatch) {
         if let Some(raid) = &game.trusted_game().heist {
+            // The Corp's plan stays hidden throughout the prep raids.
+            brief["shared"] = (raid.attempt().route.job == Job::Hq).into();
             let mut h = raid.attempt().brief();
             if self.winner.is_some() {
                 h["bonus"] = raid.attempt().bonus.into();

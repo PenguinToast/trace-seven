@@ -69,8 +69,74 @@ pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
     })
 }
 
+pub(crate) fn search_subtype(g: &Game, source: Uid, index: u8) -> Option<&'static str> {
+    let trace7_cards::orders::Rule::SearchSubtypes(types) =
+        definition(g.piece(source)?.id)?.order_rule?
+    else {
+        return None;
+    };
+    types.get(index as usize).copied()
+}
+
 pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Action>) {
     match effect {
+        RecycleAgendas { .. } => {
+            out.extend(
+                g.corp
+                    .hand
+                    .iter()
+                    .chain(&g.corp.discard)
+                    .filter(|p| p.id.card().kind == Kind::Agenda)
+                    .map(|p| Action::Select(p.uid)),
+            );
+            out.push(Action::Answer(false));
+        }
+        SearchSubtype(index) => {
+            let Some(subtype) = search_subtype(g, source, index) else {
+                return;
+            };
+            let mut hits: Vec<_> = g
+                .corp
+                .deck
+                .iter()
+                .filter(|p| p.id.card().subtypes.iter().any(|s| s == subtype))
+                .collect();
+            hits.sort_by_key(|p| p.id.name());
+            out.extend(hits.into_iter().map(|p| Action::Select(p.uid)));
+            out.push(Action::Answer(false));
+        }
+        TrashKinds { kind, .. } => out.extend(
+            g.rig
+                .iter()
+                .filter(|p| p.id.card().kind == kind && !g.selected.contains(&p.uid))
+                .map(|p| Action::Select(p.uid)),
+        ),
+        FilterRd(n) => out.extend(
+            g.corp
+                .deck
+                .iter()
+                .take(n.into())
+                .map(|p| Action::Select(p.uid)),
+        ),
+        TrashOrReveal => {
+            let start = out.len();
+            out.extend(
+                g.corp
+                    .hand
+                    .iter()
+                    .chain(g.corp.discard.iter().filter(|p| !p.faceup))
+                    .map(|p| Action::Select(p.uid)),
+            );
+            if out.len() > start {
+                out.push(Action::Answer(false));
+            }
+        }
+        TrashRunnerUpTo(limit) => out.extend(
+            g.rig
+                .iter()
+                .filter(|p| p.faceup && p.id.card().cost.is_some_and(|n| n <= limit))
+                .map(|p| Action::Select(p.uid)),
+        ),
         PayTrash => {
             if let Some(rule) = target(g, source) {
                 out.extend(installed(g, source, rule, 0).map(|p| Action::Select(p.uid)));
@@ -131,13 +197,27 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 );
             }
         }
-        AdvanceRoot => {
+        AdvanceRoot | AdvanceProtectingIce | OfferFirstAdvancement => {
             if let Some(site) = g
                 .servers
                 .iter()
                 .find(|s| s.root.iter().any(|p| p.uid == source))
             {
-                out.extend(site.root.iter().map(|p| Action::Select(p.uid)));
+                let zone = if effect == AdvanceRoot {
+                    &site.root
+                } else {
+                    &site.ice
+                };
+                let first = effect == OfferFirstAdvancement;
+                let start = out.len();
+                out.extend(
+                    zone.iter()
+                        .filter(|p| !first || p.advancement == 0)
+                        .map(|p| Action::Select(p.uid)),
+                );
+                if first && out.len() > start {
+                    out.push(Action::Answer(false));
+                }
             }
         }
         TopOfDeck | ReturnTop | TrashFromHq => {
@@ -197,6 +277,7 @@ fn installed<'a>(
                     power: p.power,
                     can_score: !g.scoring_blocked && p.cannot_score != Some(g.serial),
                     rezzed: p.rezzed,
+                    attacked: placement(g, p.uid).is_some(),
                     faceup: p.faceup,
                     runner_faction: &g.runner.identity.id.card().faction,
                     margin,
@@ -282,6 +363,43 @@ pub(crate) fn apply(
 ) -> Result<()> {
     use Action::{Answer, Select};
     match (effect, answer) {
+        (RecycleAgendas { limit, moved }, Some(choice)) => {
+            if let Select(uid) = choice {
+                let mut p = g.take(uid)?;
+                g.revealed.push(p.id);
+                p.faceup = false;
+                g.corp.deck.push(p);
+                if moved + 1 < limit {
+                    return apply(
+                        g,
+                        source,
+                        None,
+                        RecycleAgendas {
+                            limit,
+                            moved: moved + 1,
+                        },
+                    );
+                }
+            } else if moved == 0 {
+                return Ok(());
+            }
+            g.shuffle(Corp);
+            Ok(())
+        }
+        (SearchSubtype(index), Some(choice)) => {
+            if let Select(uid) = choice {
+                let mut p = g.take(uid)?;
+                g.revealed.push(p.id);
+                p.faceup = false;
+                g.rotate(&mut p);
+                g.corp.hand.push(p);
+            }
+            if search_subtype(g, source, index + 1).is_some() {
+                return apply(g, source, None, SearchSubtype(index + 1));
+            }
+            g.shuffle(Corp);
+            Ok(())
+        }
         (TagToPreventTrash, Some(Answer(yes))) => {
             if !g.rig.iter().any(|p| p.uid == source) {
                 return Err("Missing prevention target");
@@ -291,6 +409,73 @@ pub(crate) fn apply(
             } else {
                 g.trash_installed(Some(Corp), source)
             }
+        }
+        (TrashKinds { kind, next }, selection) => {
+            if let Some(Select(uid)) = selection {
+                g.selected.push(uid);
+            } else if g
+                .rig
+                .iter()
+                .any(|p| p.id.card().kind == kind && !g.selected.contains(&p.uid))
+            {
+                return g.ask(Corp, Corp, source, rule(effect));
+            }
+            if let Some(kind) = next {
+                return apply(g, source, None, TrashKinds { kind, next: None });
+            }
+            for uid in std::mem::take(&mut g.selected) {
+                if g.rig.iter().any(|p| p.uid == uid) {
+                    g.trash_installed(Some(Corp), uid)?;
+                }
+            }
+            Ok(())
+        }
+        (FilterRd(n), Some(Select(uid))) => {
+            if !g.corp.deck.iter().take(n.into()).any(|p| p.uid == uid) {
+                return Err("Missing R&D target");
+            }
+            let count = g.corp.deck.len().min(n.into());
+            g.trash_installed(Some(Corp), uid)?;
+            for _ in 1..count {
+                let mut card = g.corp.deck.remove(0);
+                g.rotate(&mut card);
+                g.corp.hand.push(card);
+            }
+            Ok(())
+        }
+        (OfferFaceup, Some(Answer(true))) => {
+            g.piece_mut(source).ok_or("Missing install target")?.faceup = true;
+            Ok(())
+        }
+        (TrashOrReveal, Some(Select(uid))) => {
+            let Some(trace7_cards::orders::Rule::TrashOrReveal { trash, reveal, .. }) =
+                g.piece(source).and_then(|p| definition(p.id)?.order_rule)
+            else {
+                return Err("Missing HQ or Archives instructions");
+            };
+            if g.corp.hand.iter().any(|p| p.uid == uid) {
+                g.effects(Corp, source, trash)?;
+                g.trash_installed(Some(Corp), uid)
+            } else {
+                let p = g
+                    .corp
+                    .discard
+                    .iter_mut()
+                    .find(|p| p.uid == uid && !p.faceup)
+                    .ok_or("Missing facedown card")?;
+                p.faceup = true;
+                g.effects(Corp, source, reveal)
+            }
+        }
+        (TrashRunnerUpTo(limit), Some(Select(uid))) => {
+            if !g
+                .rig
+                .iter()
+                .any(|p| p.uid == uid && p.faceup && p.id.card().cost.is_some_and(|n| n <= limit))
+            {
+                return Err("Invalid trash target");
+            }
+            g.trash_installed(Some(Corp), uid)
         }
         (PayTrash, Some(Select(uid))) => {
             let rule = target(g, source).ok_or("Missing cost target rule")?;
@@ -306,11 +491,28 @@ pub(crate) fn apply(
                 .ok_or("Invalid installed target")?;
             match target.destination {
                 Destination::Trash => g.trash_installed(Some(Corp), uid)?,
+                Destination::MatchTrashCost => {
+                    let limit = p.id.card().cost.unwrap_or(0);
+                    g.effects(Corp, source, &[rule(TrashRunnerUpTo(limit))])?;
+                    g.trash_installed(Some(Corp), uid)?;
+                }
                 Destination::Score => g.queue.push(crate::effects::Task::CompleteScore(uid)),
                 Destination::GrantSubroutine => {
                     if p.rezzed {
                         let by = g.piece(source).ok_or("Missing granting card")?.id;
                         run::grant(g, uid, by)?;
+                    }
+                }
+                Destination::PayToAdvance(cost) => {
+                    g.pay(Corp, i16::from(cost))?;
+                    g.piece_mut(uid)
+                        .ok_or("Missing advancement target")?
+                        .advancement += 1;
+                }
+                Destination::TrashForStrength(amount) => {
+                    g.trash_installed(Some(Corp), uid)?;
+                    if let Some(r) = &mut g.run {
+                        r.strengthen(source, amount);
                     }
                 }
                 Destination::Advance(amount) => {
@@ -342,7 +544,7 @@ pub(crate) fn apply(
                 }
                 Destination::AdvancementCredits { per, trash } => {
                     let n = per.checked_mul(p.advancement).ok_or("Credit limit")?;
-                    g.gain(Corp, n)?;
+                    g.card_gain(source, Corp, n)?;
                     if trash {
                         g.trash_installed(Some(Corp), uid)?;
                     }
@@ -397,7 +599,7 @@ pub(crate) fn apply(
             g.trash_installed(Some(Corp), uid)?;
             g.effects(Corp, source, effects)
         }
-        (AdvanceRoot, Some(Select(uid))) => {
+        (AdvanceRoot | AdvanceProtectingIce | OfferFirstAdvancement, Some(Select(uid))) => {
             g.piece_mut(uid)
                 .ok_or("Missing installed card")?
                 .advancement += 1;
@@ -405,11 +607,16 @@ pub(crate) fn apply(
         }
         (_, None) => {
             let mut choices = Vec::new();
+            if let FilterRd(n) = effect {
+                g.corp_look
+                    .extend(g.corp.deck.iter().take(n.into()).map(|p| p.id));
+            }
             options(g, source, effect, &mut choices);
-            if choices.is_empty()
-                || (choices == [Answer(false)] && !g.manual_windows[Corp as usize])
-            {
+            if choices.is_empty() {
                 return Ok(());
+            }
+            if choices == [Answer(false)] && !g.manual_windows[Corp as usize] {
+                return apply(g, source, Some(Answer(false)), effect);
             }
             g.ask(Corp, Corp, source, rule(effect))
         }

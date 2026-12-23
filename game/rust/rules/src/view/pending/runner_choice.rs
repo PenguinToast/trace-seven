@@ -5,6 +5,16 @@ mod modes;
 
 pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
     match a {
+        Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::AccessPower { .. })) => {
+            let mut row = if *n == 0 {
+                msg("None")
+            } else {
+                number("Spend {0}", *n)
+            }
+            .action("choice");
+            row["mode"] = (*n).into();
+            row
+        }
         Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::AccessVirus { .. })) => {
             let Some(Pending::AccessVirus { source }) = g.runner_pending else {
                 return Value::Null;
@@ -16,7 +26,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             }
             .action("choice");
             row["mode"] = (*n).into();
-            if *n >= 4 && g.piece(source).is_some_and(|p| p.virus == n + 1) {
+            if *n >= 4 && g.piece(source).is_some_and(|p| g.viruses(p) == n + 1) {
                 row["amountOffer"] = json!({"value":n,"preferred":true});
             }
             row
@@ -106,13 +116,18 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 )
             ) {
                 let mut row = actions::pick_install(g, p);
-                if matches!(g.runner_pending, Some(Pending::ProgramSearch { .. })) {
+                if matches!(g.runner_pending, Some(Pending::ProgramSearch { .. } | Pending::HeapProgram { .. })) {
                     row["pickByTitle"] = true.into();
                 }
                 row
             } else {
                 target(g, p, "select", "")
             }
+        }
+        Choice::Pass if matches!(g.runner_pending, Some(Pending::RunToll { .. })) => {
+            let mut row = msg("Continue without running").action("choice");
+            row["mode"] = "skip".into();
+            row
         }
         Choice::Pass => {
             let search = matches!(g.runner_pending, Some(Pending::ProgramSearch { .. }));
@@ -253,7 +268,10 @@ impl Board<'_> {
                 } else {
                     msg(terms.prompt)
                 };
-                (question, Some(card))
+                (
+                    question,
+                    (card.id.card().kind != Kind::Event).then_some(card),
+                )
             }
             Pending::ProgramSearch { source } => {
                 if runner::programs(g).next().is_none() {
@@ -278,6 +296,7 @@ impl Board<'_> {
                     Some(card),
                 )
             }
+            Pending::SpendVirus(payment) => (msg("Spend virus counter"), g.piece(payment.source)),
             Pending::AccessVirus { source } => {
                 let Some(card) = g.piece(*source) else { return };
                 (printed(card.id), Some(card))
@@ -353,6 +372,9 @@ impl Board<'_> {
                 ),
                 g.piece(*source),
             ),
+            Pending::RunToll { source, server, .. } => {
+                (run_fee::prompt(g, server), g.piece(*source))
+            }
             Pending::Route { source, .. } => {
                 let p = g.piece(*source);
                 let notes = p

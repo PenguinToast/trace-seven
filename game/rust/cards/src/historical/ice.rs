@@ -436,12 +436,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "sandman",
         &Definition {
-            order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
-                prompt: "Return an installed card to the grip",
-                purpose: "",
-                destination: crate::selection::Destination::Grip,
-                ..crate::selection::Target::trash(|_| true)
-            })),
+            order_rule: Some(&crate::orders::Rule::Target(
+                crate::selection::Target::RETURN_TO_GRIP,
+            )),
             ..printed(&[MOVE_INSTALLED; 2])
         },
     ),

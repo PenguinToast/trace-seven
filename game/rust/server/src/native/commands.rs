@@ -65,6 +65,10 @@ fn allowed_guest(op: &str) -> bool {
             | "opponentNext"
             | "openMatches"
             | "matchHistory"
+            | "chapterAttempt"
+            | "replayLink"
+            | "setReplayLink"
+            | "linkedReplay"
             | "log"
             | "history"
             | "replay"
@@ -80,7 +84,7 @@ fn allowed_guest(op: &str) -> bool {
 
 fn cost(op: &str) -> u32 {
     match op {
-        "solo" | "rewind" | "rematch" | "swapRematch" | "history" | "replay" => 20,
+        "solo" | "rewind" | "rematch" | "swapRematch" | "history" | "replay" | "linkedReplay" => 20,
         "followLobby" | "lobbyChat" | "spectate" | "spectatorChat" | "setPlayerPrivacy" => 5,
         "setJoinPush" | "spectatorLog" | "publishPuzzle" | "puzzleSolution" => 20,
         "followSpectators" | "puzzles" | "communityPuzzles" | "puzzleDrafts"
@@ -88,7 +92,8 @@ fn cost(op: &str) -> u32 {
         "playerCard" | "previewPlayerCard" | "adminDirectory" | "adminSpectate" => 5,
         "adminReplay" | "adminLog" => 20,
         "visitPlayerCard" | "reportBug" => 10,
-        "puzzleStats" | "communityPuzzle" | "matchHistory" | "openMatches" | "savePuzzleDraft" => 3,
+        "puzzleStats" | "communityPuzzle" | "matchHistory" | "openMatches" | "chapterAttempt"
+        | "savePuzzleDraft" => 3,
         _ => 1,
     }
 }
@@ -251,6 +256,9 @@ pub(super) async fn dispatch(
                 | "history"
                 | "log"
                 | "replay"
+                | "linkedReplay"
+                | "replayLink"
+                | "chapterAttempt"
                 | "puzzleSolution"
                 | "openMatches"
                 | "matchHistory"
@@ -294,6 +302,12 @@ pub(super) async fn dispatch(
             handle(&tx, &client, "joinPushStatus", p, false)
                 .await?
                 .value
+        } else if op == "setReplayLink" {
+            let current = handle(&tx, &client, "replayLink", p, false).await?.value;
+            if matches::links::receipt(&current) != value {
+                return Err(matches::links::CHANGED.into());
+            }
+            current
         } else if draft {
             puzzles::confirmed(&tx, who, &value)
                 .await
@@ -376,10 +390,13 @@ pub(super) async fn dispatch(
         None
     };
     if op != "roomActive" || result.refresh_lobby {
-        // Draft responses can contain share links. Store only the row
-        // address and version, and reauthorize access on every retry.
+        // Never store a sharing key in the retry table. Resolve it again
+        // under current permissions, and require the same version or grant.
         let saved;
-        let value = if draft {
+        let value = if op == "setReplayLink" {
+            saved = matches::links::receipt(&result.value);
+            &saved
+        } else if draft {
             saved =
                 serde_json::json!({"id":result.value["id"],"revision":result.value["revision"]});
             &saved

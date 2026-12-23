@@ -88,6 +88,9 @@ pub struct Piece {
     pub cannot_score: Option<u32>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub used: Option<u32>,
+    /// Independent from a paid or optional ability on the same copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) first_advanced: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -211,6 +214,10 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "is_default")]
     pub installed_hq: bool,
     #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) removed_tag: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) agenda_op_credit: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
     pub installed_ice: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub added_archives: bool,
@@ -246,6 +253,8 @@ pub struct Game {
     pub ran: Vec<String>,
     pub breached: Vec<String>,
     pub successful: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub successful_servers_last_turn: Vec<String>,
     pub successful_last_turn: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub ran_last_turn: bool,

@@ -69,17 +69,18 @@ fn first_discount(g: &Game, id: PrintId) -> i16 {
 
 fn quote(g: &Game, id: PrintId) -> (i16, i16) {
     let card = id.card();
+    // Apply discounts for an event's own text and active effects together.
+    let mut value = card.cost.unwrap_or_default();
     if card.kind == Kind::Event {
-        let discount: i16 = bonuses(g)
+        value -= bonuses(g)
             .filter_map(|m| match m {
                 Modifier::EventDiscount(n) => Some(n),
                 _ => None,
             })
-            .sum();
-        return ((card.cost.unwrap_or_default() - discount).max(0), 0);
+            .sum::<i16>();
+    } else {
+        value -= g.runner_state.install_discount + first_discount(g, id);
     }
-    let mut value =
-        card.cost.unwrap_or_default() - g.runner_state.install_discount - first_discount(g, id);
     if card.kind == Kind::Resource && !card.has_subtype("virtual") {
         for modifier in g.corp.scored.iter().flat_map(modifiers) {
             if let Modifier::PhysicalResourceTax(n) = modifier {
@@ -489,7 +490,7 @@ fn place(g: &mut Game, mut incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
     incoming.installed = g.serial;
     incoming.faceup = true;
     if let Some(balance) = crate::bonus::printed(&incoming).recurring {
-        incoming.credits = crate::bonus::refill(&g.servers, &incoming, balance.amount);
+        incoming.credits = crate::bonus::refill(g, &incoming, balance.amount);
     }
     let first_program = incoming.id.card().kind == Kind::Program
         && g.runner_state.installed_program != Some(g.serial);

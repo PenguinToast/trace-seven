@@ -15,6 +15,34 @@ fn printed(g: &mut Game, name: &str) -> Action {
 }
 
 #[test]
+fn heap_recycling_rejects_duplicate_titles_and_resumes_a_distinct_batch() {
+    let mut g = table();
+    let play = printed(&mut g, "harmony_ar_therapy");
+    let mut ids = Vec::new();
+    for name in ["sure_gamble", "sure_gamble", "diesel", "easy_mark"] {
+        let mut p = g.runner.hand.pop().unwrap();
+        p.id = id(name).unwrap();
+        p.faceup = true;
+        ids.push(p.uid);
+        g.runner.discard.push(p);
+    }
+    g.apply(play).unwrap();
+    assert_eq!(g.picks_remaining(), Some(3));
+    let saved = serde_json::to_value(&g).unwrap();
+    assert!(g.apply_picks(ids[..2].to_vec()).is_err());
+    assert_eq!(serde_json::to_value(&g).unwrap(), saved);
+    g.apply(Action::Select(ids[1])).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.picks_remaining(), Some(2));
+    assert!(!g.actions().contains(&Action::Select(ids[0])));
+    let before = g.runner.deck.len();
+    g.apply_picks(vec![ids[2]]).unwrap();
+    assert_eq!(g.runner.deck.len(), before + 2);
+    assert_eq!(g.runner.discard.len(), 2);
+    assert_eq!(g.runner.removed[0].id, id("harmony_ar_therapy").unwrap());
+}
+
+#[test]
 fn printed_click_cost_and_priority_restriction_apply_before_payment() {
     let mut g = table();
     let income = printed(&mut g, "day_job");
@@ -121,6 +149,71 @@ fn operation(g: &mut Game, name: &str) {
     g.corp.credits = 10;
     let op = printed(g, name);
     g.apply(op).unwrap();
+}
+
+#[test]
+fn first_action_replay_refunds_its_click_and_removes_only_the_resolving_copy() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.credits = 10;
+    let ordinary = printed(&mut g, "petty_cash");
+    let mut card = g.corp.deck.pop().unwrap();
+    card.id = id("petty_cash").unwrap();
+    let uid = card.uid;
+    g.discard_card(card);
+    let archive = Action::Play { uid, cost: 3 };
+    let row = crate::view::action(&g, &archive);
+    assert_eq!(row["dynamic"], "discard-action");
+    let mut played = restore(&g);
+    played.apply(ordinary.clone()).unwrap();
+    assert_eq!((played.corp.clicks, played.corp.credits), (2, 12));
+    assert_eq!(played.corp.discard.len(), 2);
+    g.apply(archive.clone()).unwrap();
+    assert_eq!((g.corp.clicks, g.corp.credits), (3, 12));
+    assert_eq!(g.corp.removed[0].uid, uid);
+    assert!(g.corp.discard.is_empty());
+    for mut game in [played, g] {
+        game.apply(Action::Continue).unwrap();
+        game.apply(Action::Continue).unwrap();
+        assert!(!game.actions().contains(&archive));
+        assert!(!game.actions().contains(&ordinary));
+    }
+}
+
+#[test]
+fn suspended_mode_resumes_only_after_install_and_keeps_the_prior_choice_spent() {
+    let mut g = table();
+    let mode = |index| Action::CorpChoice(crate::corp_extra::orders::Choice::Mode(index));
+    g.corp.hand[1].id = id("offworld_office").unwrap();
+    let agenda = g.corp.hand[1].uid;
+    g.corp.hand[2].id = id("palisade").unwrap();
+    let ice = g.corp.hand[2].uid;
+    operation(&mut g, "red_level_clearance");
+    g.apply(mode(3)).unwrap();
+    assert!(!g.actions().contains(&Action::Select(agenda)));
+    g.apply(Action::Select(ice)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Install {
+        uid: ice,
+        server: Some("hq".into()),
+        cost: 0,
+    })
+    .unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [mode(0), mode(1), mode(2)]);
+    let view = crate::view::view(&g, Corp, &g.actions());
+    assert_eq!(view["effectChoices"]["rows"][3]["taken"], 1);
+    assert!(
+        crate::view::view(&g, Runner, &g.actions())
+            .get("effectChoices")
+            .is_none()
+    );
+    assert!(g.apply(mode(3)).is_err());
+    g.apply(mode(2)).unwrap();
+    assert_eq!(g.corp.clicks, 3);
+    assert!(g.corp.resolving.is_empty());
 }
 
 #[test]

@@ -45,7 +45,10 @@ pub(super) fn split_full(g: &mut Game, uid: Uid) -> Result<bool> {
     let r = active(g)?;
     let ice = r.ice.ok_or(INVALID)?;
     let b = breaker(g, g.piece(uid).ok_or(INVALID)?.id).ok_or(INVALID)?;
-    if !reacts(g, ice) && b.pump.counter().is_none() {
+    if !reacts(g, ice)
+        && b.pump.counter().is_none()
+        && !matches!(b.payment, trace7_cards::ice::BreakPayment::Virus(_))
+    {
         return Ok(false);
     }
     let plan = break_plan(g, uid).ok_or(INVALID)?;
@@ -181,6 +184,10 @@ impl Batch {
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
         loop {
+            if let Some(crate::runner::Pending::SpendVirus(payment)) = &mut g.runner_pending {
+                payment.batch = Some(self);
+                return Ok(());
+            }
             if let Some(funding) = &mut g.funding {
                 funding.batch = Some(self);
                 return Ok(());

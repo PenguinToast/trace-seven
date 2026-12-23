@@ -1,5 +1,6 @@
 //! Actor-only questions for Corp effects, including private search hints.
 use super::*;
+mod modes;
 use trace7_cards::{CorpEffect, Dividend};
 
 pub(super) fn prompt(
@@ -10,6 +11,11 @@ pub(super) fn prompt(
 ) -> Message {
     use CorpEffect::*;
     use Dividend::*;
+    if let Orders(trace7_cards::Orders::Modes(progress)) = effect
+        && let Some(source) = source
+    {
+        return modes::prompt(g, v, source, progress);
+    }
     let mut hint = |key: &str| {
         v["pickHint"] = key.into();
         v["pickHintMessage"] = msg(key).fields;
@@ -21,6 +27,34 @@ pub(super) fn prompt(
             || msg("Install a card"),
             |p| msg(crate::corp_extra::orders::install::terms(g, p.uid).prompt),
         ),
+        SelectCards(TrashRunnerUpTo(max)) => {
+            number("Trash a Runner card costing {0}₡ or less", max)
+        }
+        SelectCards(TrashOrReveal) => {
+            let hand = !g.corp.hand.is_empty();
+            let hidden = g.corp.discard.iter().any(|p| !p.faceup);
+            if let Some(trace7_cards::orders::Rule::TrashOrReveal {
+                trash_hint,
+                reveal_hint,
+                ..
+            }) = source.and_then(|p| definition(p.id)?.order_rule)
+            {
+                let detail = if hand && hidden {
+                    msg(trash_hint).join(" ", msg(reveal_hint))
+                } else if hand {
+                    msg(trash_hint)
+                } else {
+                    msg(reveal_hint)
+                };
+                v["pickHint"] = detail.text.into();
+                v["pickHintMessage"] = detail.fields;
+            }
+            msg(if hand && hidden {
+                "Choose 1 card in HQ or Archives"
+            } else {
+                "Choose 1 card"
+            })
+        }
         SelectCards(PayTrash) => source
             .and_then(|p| {
                 let (_, prompt) = definition(p.id)?.steal_trash?;
@@ -40,7 +74,18 @@ pub(super) fn prompt(
             {
                 hint(next);
             }
+            if matches!(
+                target.destination,
+                trace7_cards::selection::Destination::MatchTrashCost
+            ) {
+                hint(
+                    "Then trash a Runner card. Its printed install cost can’t exceed your card’s printed rez cost.",
+                );
+            }
             let prompt = match target.destination {
+                trace7_cards::selection::Destination::PayToAdvance(cost) => {
+                    number(target.prompt, cost)
+                }
                 trace7_cards::selection::Destination::Advance(amount) => {
                     number(target.prompt, amount(source.map_or(0, |p| p.advancement)))
                 }
@@ -113,11 +158,26 @@ pub(super) fn prompt(
                 _ => unreachable!(),
             }
         }
+        SelectCards(RecycleAgendas { .. }) => msg("Reveal an agenda to shuffle into R&D"),
+        SelectCards(SearchSubtype(index)) => {
+            let subtype = source
+                .and_then(|p| crate::corp_extra::selection::search_subtype(g, p.uid, index))
+                .unwrap_or_default();
+            nested("Search R&D for a {0}", msg(subtype))
+        }
+        SelectCards(TrashKinds { kind, .. }) => nested("Trash an installed {0}", msg(kind.name())),
         SelectCards(TrashFromHq) => match source.and_then(|p| definition(p.id)?.order_rule) {
             Some(trace7_cards::orders::Rule::TrashFromHq { prompt, .. }) => msg(prompt),
             _ => msg("Trash from HQ"),
         },
+        SelectCards(OfferFaceup) => source.map_or_else(
+            || msg("Install faceup?"),
+            |p| nested("Install {0} faceup?", printed(p.id)),
+        ),
+        SelectCards(FilterRd(_)) => msg("Trash 1 and add the rest to HQ"),
         SelectCards(AdvanceRoot) => msg("Advance a card in this root"),
+        SelectCards(AdvanceProtectingIce) => msg("Advance protecting ice"),
+        SelectCards(OfferFirstAdvancement) => msg("Place a first advancement counter?"),
         SelectCards(TopOfDeck) => msg("Put on top of R&D"),
         SelectCards(ReturnTop) => msg("Top of R&D"),
         OptionalTrashResource => msg("Trash a resource?"),
@@ -226,6 +286,7 @@ pub(super) fn prompt(
         OptionalSearchNonAgenda => msg("Search R&D for a non-agenda?"),
         RevealNonAgenda => msg("Reveal 1 non-agenda"),
         OptionalAdvance { .. } => msg("Place 1 advancement counter"),
+        AdvanceIce(1) => msg("Place an advancement on ice"),
         AdvanceIce(n) => msg(&format!("Place {n} advancements on ice")),
         SpendDividend(benefit) => nested(
             "Spend 1 agenda counter to {0}?",
@@ -276,6 +337,9 @@ pub(super) fn choice(g: &Game, choice: &crate::corp_extra::orders::Choice) -> Va
     use crate::corp_extra::orders::{Choice, amount};
     use trace7_cards::orders::Scored;
     match choice {
+        Choice::Mode(index) => modes::choice(g, *index),
+        Choice::Done => modes::done(g),
+        Choice::Type(kind) => msg(&format!("{kind:?}")).action("choice"),
         Choice::Predict(kind) => encounter::mode(msg(kind.name()), kind.name()),
         Choice::Restrict(class) => msg(class.subtype().unwrap_or("Ice")).action("choice"),
         Choice::Shuffle => {
@@ -407,6 +471,8 @@ fn instruction(
             .and_then(|d| d.order_rule)
     };
     match instruction {
+        Modes(_) => msg("Choose one effect"),
+        ShuffleOneFromHq => msg("Choose 1 card in HQ to shuffle into R&D"),
         BlockBreaks => msg("Choose ice subtypes"),
         Move => nested("Move {0}?", name()),
         MoveUpgrade => msg("Move to which root?"),
@@ -447,6 +513,15 @@ fn instruction(
             target: trace7_cards::orders::Placement::PreviouslyInstalled,
             count: 1,
         } => msg("Place 1 advancement counter"),
+        PlaceOn { count: 1, .. }
+            if matches!(
+                rule(),
+                Some(trace7_cards::orders::Rule::TrashOrReveal { .. })
+            ) =>
+        {
+            msg("Place 1 advancement")
+        }
+        PlaceOn { count: 1, .. } => number("Place {0} advancement counter", 1),
         PlaceOn { count, .. } => number("Place {0} advancement counters", count),
         InstallFrom(origin) | InstallSeveral { origin, .. } => {
             let Some(p) = source else {
@@ -498,6 +573,8 @@ fn instruction(
             .and_then(|(a, budget)| (a.prompt)(budget))
             .map_or_else(name, |text| Message::from_text(text, source.map(|p| p.id))),
         ReturnResource => msg("Return a resource to the top of the stack"),
+        ChooseCardType if g.pool_version < 6 => msg("Choose a Runner card type"),
+        ChooseCardType => msg("Choose a card type"),
         Predict(_) => match rule() {
             Some(trace7_cards::orders::Rule::Prediction { prompt, .. }) => msg(prompt),
             _ => name(),

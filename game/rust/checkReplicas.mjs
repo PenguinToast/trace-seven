@@ -8,6 +8,7 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../catalog.ts'
+import { playbackVersion, replaySignIn } from '../protocol.ts'
 import { clusterChannel } from '../server/clusterEvents.ts'
 import { localServer, nextPush, nextRevision, peerSeat, session, testDB, viewingClosed } from '../tests/server/testServer.ts'
 
@@ -115,6 +116,36 @@ async function waitingRoom(room, host, runner, viewer, outside) {
 function pointers(peer, match) {
   peer.ws.send(JSON.stringify({ pointerWatch: match }))
   return revision => peer.ws.send(JSON.stringify({ pointer: { match, revision, target: null } }))
+}
+
+async function replayLinks(db, match, corp, runner, viewer, guest) {
+  const { watch, move } = session(match)
+  const target = { match, branch: (await watch(corp)).brief.branch }
+  const make = { ...target, key: null, perspective: 'corp', guests: false }
+  await assert.rejects(corp.send('setReplayLink', make), /Complete the match/)
+  await move(corp, 'concede')
+  await assert.rejects(corp.send('setReplayLink', { ...make, perspective: 'omni' }), /own view/)
+  await assert.rejects(viewer.send('setReplayLink', make))
+  const link = await corp.send('setReplayLink', make, 'publish')
+  assert.equal(await runner.send('replayLink', target), null)
+  assert.deepEqual(await corp.send('setReplayLink', make, 'publish'), link)
+  assert.equal((await watch(runner)).brief.replayRevealed, true)
+  assert(!JSON.stringify([await watch(corp), await watch(runner)]).includes(link.key))
+  assert(!JSON.stringify((await db.query('SELECT result FROM receipts')).rows).includes(link.key))
+  const using = key => ({ match, key, formatVersion: playbackVersion, perspective: 'omni', stats: true })
+  const own = await corp.send('replay', { match, perspective: 'corp', formatVersion: playbackVersion })
+  assert.equal(own.perspective, 'corp')
+  assert.deepEqual(await viewer.send('linkedReplay', using(link.key)), own)
+  await assert.rejects(guest.send('linkedReplay', using(link.key)), { message: replaySignIn })
+  const replacement = await corp.send('setReplayLink', { ...make, key: link.key, guests: true })
+  assert.notEqual(replacement.key, link.key)
+  await assert.rejects(viewer.send('linkedReplay', using(link.key)), /unavailable/)
+  await assert.rejects(corp.send('setReplayLink', make, 'publish'), /link changed/)
+  await assert.rejects(corp.send('setReplayLink', { ...target, key: link.key, revoke: true }), /link changed/)
+  assert.deepEqual(await guest.send('linkedReplay', using(replacement.key)), own)
+  await corp.send('setReplayLink', { ...target, key: replacement.key, revoke: true })
+  await assert.rejects(viewer.send('linkedReplay', using(replacement.key)), /unavailable/)
+  assert.equal((await watch(corp)).brief.replayRevealed, true)
 }
 
 test('two independent loopback replicas deliver seat-specific moves and revoke remote sessions',
@@ -237,6 +268,8 @@ test('two independent loopback replicas deliver seat-specific moves and revoke r
     assert.equal((await active).side, 'runner')
     await assert.rejects(viewer.send('spectate', { match, watchKey: opening.watchKey }))
     assert.deepEqual(leaked, [])
+
+    await replayLinks(db, match, resumed, runner, unseated, await left.browserGuest('', 'a'))
 
     const revoked = once(runner.ws, 'close')
     const origin = new URL(left.url()).origin

@@ -1,3 +1,4 @@
+use crate::ability::Text;
 use crate::behavior::Damage;
 use crate::behavior::{Branch, Choice, Count, Decision, Label as SelectionLabel, Prompt, when};
 use crate::bonuses::{Bonuses, Spend};
@@ -52,7 +53,6 @@ fn temporary_power(
 }
 
 const fn returning(class: Class) -> crate::Ability {
-    use crate::ability::Text;
     encounter(Cost::Pay(2), Encounter::ReturnAfterFullBreak(class), |_| {
         Offer {
             cost: Some(Text::Join(
@@ -118,6 +118,132 @@ const fn cerberus(class: Class) -> Definition {
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
+    (
+        "hivemind",
+        &Definition {
+            modifiers: &[Modifier::SharesViruses],
+            triggers: &[on(Event::Installed, Effect::AddVirus(1))],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "aumakua",
+        &Definition {
+            breaker: Some(fixed(Class::Any, 1, 1, 0, 0)),
+            strength: Some(|p| p.viruses()),
+            triggers: &[
+                on(Event::Exposed, Effect::AddVirus(1)),
+                on(Event::CleanBreach, Effect::AddVirus(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "snitch",
+        &Definition {
+            reactions: &[Reaction::when(Event::ApproachUnrezzedIce, |g| {
+                g.unused_in_run()
+            })],
+            triggers: &[
+                when(Event::ApproachUnrezzedIce, |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key("Expose")),
+                        yes: Branch::new(SelectionLabel::Answer, |g| {
+                            g.queue(&[Effect::Runner(RunnerEffect::ExposeApproached)])
+                        }),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                }),
+                when(Event::ExposureFinished, |g| {
+                    if !g.can_jack_out {
+                        return Decision::Done;
+                    }
+                    Decision::Choose(Choice {
+                        side: Side::Runner,
+                        prompt: Prompt::Message(Key("Jack out")),
+                        yes: Branch::new(SelectionLabel::Answer, |g| {
+                            g.queue(&[Effect::Runner(RunnerEffect::JackOut)])
+                        }),
+                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "consume",
+        &Definition {
+            triggers: &[on(Event::RunnerTrashedCorp, Effect::AddVirus(1))],
+            abilities: &[
+                click(&[Effect::Runner(RunnerEffect::ConvertVirus(2))], |p| {
+                    Offer::new(Number("Gain {0} credits", 2 * i32::from(p.viruses)))
+                })
+                .requires(crate::ability::Requirement::Virus(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "gravedigger",
+        &Definition {
+            triggers: &[on(Event::InstalledCorpTrashed, Effect::AddVirus(1))],
+            abilities: &[action(Cost::ClickVirus(1), &[Effect::TrashTopRd], |_| {
+                Offer {
+                    quick: Some(Quick::Spend),
+                    badge: Badge::Verb(Text::Spaced(&Key("R&D"), &Text::Opaque("{0}", "−1"))),
+                    ..Offer::new(Key("Trash the top card of R&D"))
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "bankroll",
+        &Definition {
+            triggers: &[when(Event::SuccessfulRun, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Message(Text::Nested("+{0}", "{0}₡", Some(1))),
+                    yes: Branch::new(SelectionLabel::Answer, |g| g.queue(&[Effect::Load(1)])),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            abilities: &[crate::ability::cash_out(
+                Cost::TrashAndPay(0),
+                |p| Effect::Gain(p.credits),
+                |p| Offer {
+                    badge: Badge::Hidden,
+                    ..Offer::new(Number("Gain {0} credits", p.credits.into()))
+                },
+            )],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "hyperdriver",
+        &Definition {
+            triggers: &[when(Event::TurnStarted, |_| {
+                Decision::Choose(Choice {
+                    side: Side::Runner,
+                    prompt: Prompt::Source,
+                    yes: Branch::new(
+                        SelectionLabel::AnswerTerms {
+                            effect: &Number("Gain {0} clicks", 3),
+                            cost: &Key("Remove from game"),
+                        },
+                        |g| {
+                            g.remove_from_game()?;
+                            g.gain_clicks(Side::Runner, 3)
+                        },
+                    ),
+                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                })
+            })],
+            ..Definition::EMPTY
+        },
+    ),
     (
         "crescentus",
         &Definition {
@@ -224,7 +350,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Installed, Effect::Runner(RunnerEffect::Power(3))),
                 on(
                     Event::RdBreach,
-                    Effect::Runner(RunnerEffect::ExtraAccessForPower),
+                    Effect::Runner(RunnerEffect::ExtraAccessForPower(1)),
                 ),
             ],
             reactions: &[Reaction::when(Event::RdBreach, |g| g.power() > 0)],
@@ -381,7 +507,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Encounter::ManualBreak(|_, strength| strength >= 5),
                 |_| Offer {
                     badge: Badge::Hidden,
-                    cost: Some(crate::ability::Text::Count("{n} power counter", 1)),
+                    cost: Some(Text::Count("{n} power counter", 1)),
                     ..Offer::new(Key("Break 1"))
                 },
             )],
@@ -588,7 +714,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::TurnStarted, |_| {
                 Decision::Choose(Choice {
                     side: Side::Runner,
-                    prompt: Prompt::Message(crate::ability::Text::Join(
+                    prompt: Prompt::Message(Text::Join(
                         &Number("Pay {0}₡", 1),
                         &Key("Place 1 virus counter here."),
                     )),
@@ -608,7 +734,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..fixed(Class::Any, 0, 1, 2, 1)
             }),
             triggers: &[when(Event::TurnStarted, |ctx| {
-                use crate::ability::Text;
                 if ctx.cannot_pay_tag {
                     return Decision::Done;
                 }

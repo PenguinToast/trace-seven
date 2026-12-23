@@ -209,6 +209,30 @@ impl Seat<'_> {
         }
     }
 
+    fn archives(&mut self, piece: &Value) {
+        let Some((slot, print)) = printed(piece) else {
+            return;
+        };
+        let Some(rule) = definition(print) else {
+            return;
+        };
+        let Some(terms) = rule.archive_play else {
+            return;
+        };
+        if self.offered(slot, &["select", "play"]) {
+            return;
+        }
+        let cost = print.card().cost.unwrap_or(0);
+        let count = u64::from(self.game.play_clicks(print));
+        let reason = self
+            .click_reason(None, count)
+            .or_else(|| self.game.unmet_requirement(rule).and_then(requirement))
+            .or_else(|| self.click_reason(cost.try_into().ok(), count));
+        if let Some(reason) = reason {
+            self.add(slot, "play", view::archive_terms(terms, cost), reason);
+        }
+    }
+
     fn score(&mut self, slot: &str, piece: &Value) {
         if self.offered(slot, &["score"]) {
             return;
@@ -460,6 +484,11 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
     };
     for p in rows(&player["hand"]) {
         seat.hand(p, side);
+    }
+    if side == "corp" {
+        for card in rows(&player["discard"]) {
+            seat.archives(card);
+        }
     }
     if let Some((slot, print)) = printed(&player["identity"]) {
         seat.abilities(slot, &player["identity"], print, None);

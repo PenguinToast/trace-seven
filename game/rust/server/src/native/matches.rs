@@ -9,6 +9,7 @@ pub(in crate::native) mod import;
 mod language;
 mod legacy;
 pub(in crate::native) mod lessons;
+pub(super) mod links;
 mod pace;
 mod perspective;
 mod plan;
@@ -199,7 +200,8 @@ impl Match {
             "replayExpired":self.option("replayExpired"),
             "replayExpiresAt":self.guest_expires_at.filter(|_|self.winner.is_some())
                 .or_else(|| self.option("replayExpiresAt").as_u64()),
-            "shared":self.option("room").is_null()||self.both("shares"),
+            "shared":!self.is_heist() && (self.option("room").is_null()||self.both("shares")),
+            "replayRevealed":self.option("replayRevealed"),
             "share":self.voted("shares",side),"rematch":self.voted("votes",side),"rematched":self.both("votes"),
             "swapSides":self.option("swapSides"),"grantedView":self.option("grantedView")
         });
@@ -437,7 +439,11 @@ pub(super) fn handles(op: &str) -> bool {
             | "puzzleSolution"
             | "openMatches"
             | "matchHistory"
+            | "chapterAttempt"
             | "replay"
+            | "replayLink"
+            | "setReplayLink"
+            | "linkedReplay"
             | "log"
             | "move"
             | "rewind"
@@ -454,8 +460,11 @@ pub(super) async fn handle(
     op: &str,
     p: &Value,
 ) -> Result<Update> {
-    if matches!(op, "matchHistory" | "openMatches") {
+    if matches!(op, "matchHistory" | "openMatches" | "chapterAttempt") {
         return store::listing(tx, &identity.owner, op, p).await.map(reply);
+    }
+    if matches!(op, "replayLink" | "setReplayLink" | "linkedReplay") {
+        return links::handle(tx, identity, op, p).await;
     }
     let id = p["match"]
         .as_str()

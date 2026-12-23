@@ -1,8 +1,17 @@
 //! Printed terms for shared Corp selections. Checkpoints store the source
 //! and selected copies. The definitions own the text and follow-up rules.
+pub mod modes;
 use crate::{CorpEffect, Effect, ability::Text};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Kind;
+
+/// A second play from Archives refunds the click after resolving the
+/// printed gain. The resolving copy leaves the game only after reactions.
+#[derive(Clone, Copy, Debug)]
+pub struct ArchivePlay {
+    pub gain: i16,
+    pub refund: u8,
+}
 
 /// Which installed cards can receive a printed advancement effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,7 +24,18 @@ pub enum Placement {
 
 #[derive(Debug)]
 pub enum Rule {
+    SearchSubtypes(&'static [&'static str]),
+    CardType {
+        effect: &'static str,
+    },
+    Modes(modes::Menu),
     BreakRestriction(&'static [crate::Class]),
+    TrashOrReveal {
+        trash: &'static [Effect],
+        reveal: &'static [Effect],
+        trash_hint: &'static str,
+        reveal_hint: &'static str,
+    },
     TrashFromHq {
         optional: bool,
         prompt: &'static str,
@@ -96,6 +116,7 @@ pub struct Install {
     pub reveal: bool,
     pub filter: Filter,
     pub remote: bool,
+    pub except_attacked: bool,
     pub price: InstallPrice,
     pub optional: bool,
     pub focus: bool,
@@ -115,6 +136,7 @@ impl Install {
         destination: None,
         reveal: false,
         remote: false,
+        except_attacked: false,
         price: InstallPrice::Standard,
         optional: true,
         focus: true,
@@ -132,6 +154,7 @@ impl crate::Definition {
     pub fn install_order(&self, expended: bool) -> Option<&'static Install> {
         match self.order_rule? {
             Rule::Install(install) | Rule::TargetThenInstall { install, .. } => Some(install),
+            Rule::Modes(menu) => menu.install.as_ref(),
             Rule::InstallOrExpend { install, expend } => {
                 Some(if expended { expend } else { install })
             }
@@ -143,6 +166,7 @@ impl crate::Definition {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
     Any,
+    NonAgenda,
     AssetOrUpgrade,
     Facedown,
     Barrier,
@@ -171,6 +195,7 @@ pub struct Reordered {
 /// payment use the same quote, rebuilt when a choice is committed.
 #[derive(Clone, Copy)]
 pub struct Budget {
+    pub power: i16,
     pub credits: i16,
     pub bad_pub: i16,
     pub tags: i16,
@@ -238,6 +263,8 @@ pub struct Quote {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Orders {
+    Modes(modes::Progress),
+    ShuffleOneFromHq,
     DerezWithSource,
     Place(u8),
     PlaceOn {
@@ -257,6 +284,7 @@ pub enum Orders {
     PlaceRevealed,
     AdvanceLocal,
     Predict(i16),
+    ChooseCardType,
     Reveal(i16),
     Look(u8),
     Arrange(u8),

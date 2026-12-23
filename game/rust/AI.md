@@ -40,7 +40,7 @@ The seed is `t7-native-{corp}-{runner}-{i}` with the list IDs printed in the
 output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
 
-## 1,095-print comparison
+## 1,095- and 1,238-print comparisons
 
 All 99 games finished in 59,219 decisions, with 40 Corp wins and 59 Runner
 wins. Comparing the same seeds against the earlier reference below, only

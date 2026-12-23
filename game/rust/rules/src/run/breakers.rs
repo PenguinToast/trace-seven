@@ -364,7 +364,7 @@ impl<'a> Target<'a> {
                 let balance = if matches!(b.payment, BreakPayment::Power(_)) {
                     p.power
                 } else {
-                    p.virus
+                    g.viruses(p)
                 };
                 usize::try_from(balance.checked_div(n.into())?).ok()? * usize::from(per)
             }
@@ -454,7 +454,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
                 continue;
             }
             let affordable = match a.cost {
-                Cost::Virus(n) => p.virus >= i16::from(n),
+                Cost::Virus(n) => g.viruses(p) >= i16::from(n),
                 Cost::Power(n) => p.power >= i16::from(n),
                 Cost::TakeTags(n) => g.runner.tags.checked_add(n).is_some(),
                 Cost::Pay(n) | Cost::TrashAndPay(n) => n <= crate::pay::ability(g, p.uid),
@@ -636,7 +636,7 @@ fn break_row(row: &mut Sub, uid: Uid) {
     row.by = Some(uid);
 }
 
-fn select(g: &mut Game, source: Uid, n: u8) -> Result<()> {
+pub(crate) fn select(g: &mut Game, source: Uid, n: u8) -> Result<()> {
     let limits = g.break_limits(source);
     let exact = n > 1
         && g.piece(source)
@@ -787,6 +787,15 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 .and_then(|p| breaker(g, p.id))
                 .ok_or("Missing breaker")?;
             crate::pay::ability_pay(g, uid, cost)?;
+            if let BreakPayment::Virus(n) = b.payment {
+                used(current(g)?, uid, b);
+                return crate::runner::virus::spend(
+                    g,
+                    uid,
+                    n,
+                    crate::runner::virus::Then::Break(count),
+                );
+            }
             pay_interface(g, uid, b.payment, 1)?;
             let r = current(g)?;
             used(r, uid, b);
@@ -867,8 +876,20 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         p.used = Some(serial);
     }
     match ability.cost {
-        Cost::Virus(n) => p.virus -= i16::from(n),
-        Cost::Power(n) => p.spend_power(n)?,
+        Cost::Virus(n) => {
+            return crate::runner::virus::spend(
+                g,
+                uid,
+                n,
+                crate::runner::virus::Then::Ability(index),
+            );
+        }
+        Cost::Power(n) => {
+            p.spend_power(n)?;
+            if p.power == 0 {
+                g.trigger(uid, Event::Emptied)?;
+            }
+        }
         Cost::TakeTags(n) => g.unpreventable_tag(n)?,
         Cost::Pay(n) => crate::pay::ability_pay(g, uid, n)?,
         Cost::Stealth(n) => crate::pay::stealth_pay(g, uid, n)?,
@@ -884,6 +905,19 @@ fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         }
         _ => return Err("Unexpected encounter cost"),
     }
+    interact(g, uid, target, interaction)
+}
+
+pub(crate) fn resume_virus_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
+    let (target, _) = ice(g)?;
+    let interaction = g
+        .piece(uid)
+        .and_then(|p| definition(p.id)?.abilities.get(index)?.encounter())
+        .ok_or("Missing encounter ability")?;
+    interact(g, uid, target, interaction)
+}
+
+fn interact(g: &mut Game, uid: Uid, target: Uid, interaction: Interaction) -> Result<()> {
     match interaction {
         Interaction::Sweep => {
             let mut limits = g.break_limits(uid);

@@ -9,6 +9,8 @@ pub struct Replacement {
     pub server: String,
     pub selected: Vec<Uid>,
     pub mandatory: usize,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    revealed: bool,
     price: i16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     allowance: Option<i16>,
@@ -136,7 +138,9 @@ impl Replacement {
         p.installed = g.serial;
         p.rezzed = false;
         p.faceup = p.installs_faceup();
-        p.runner_seen = false;
+        // Revealing during selection survives a replacement prompt without
+        // making an unrezzed card faceup or active.
+        p.runner_seen = self.revealed;
         let site = g
             .server_mut(&self.server)
             .ok_or("Missing reserved server")?;
@@ -169,6 +173,21 @@ impl Replacement {
             g.trigger(self.uid, Event::InstalledOutsideHq)?;
         }
         g.trigger(self.uid, Event::Installed)?;
+        if let Some(p) = g.piece(self.uid)
+            && !g.suppressed(g.corp.identity.uid)
+            && definition(g.corp.identity.id).is_some_and(|d| {
+                d.modifiers
+                    .contains(&cards::Modifier::OfferFaceup(p.id.card().kind))
+            })
+        {
+            g.effects(
+                Corp,
+                self.uid,
+                &[Effect::Corp(cards::CorpEffect::SelectCards(
+                    cards::Selection::OfferFaceup,
+                ))],
+            )?;
+        }
         if self.resume == Phase::Action {
             g.after_action()?;
         }
@@ -255,11 +274,11 @@ impl Game {
     }
 
     pub(crate) fn install_inward(&mut self, uid: Uid, server: &str, index: usize) -> Result<()> {
-        self.reserve_install(uid, server.to_owned(), 0, Some(index), None)
+        self.reserve_install(uid, server.to_owned(), 0, Some(index), None, false)
     }
 
     pub(crate) fn install_corp(&mut self, uid: Uid, server: String, cost: i16) -> Result<()> {
-        self.reserve_install(uid, server, cost, None, None)
+        self.reserve_install(uid, server, cost, None, None, false)
     }
 
     pub(crate) fn install_and_rez(
@@ -269,13 +288,17 @@ impl Game {
         cost: i16,
         discount: i16,
     ) -> Result<()> {
-        self.reserve_install(uid, server, cost, None, Some(discount))
+        self.reserve_install(uid, server, cost, None, Some(discount), false)
     }
 
     pub(crate) fn finish_discounted_install(&mut self, amount: i16) -> Result<()> {
         let mut plan = self.replacement.take().ok_or("Missing reserved install")?;
         plan.allocate(self, amount)?;
         plan.commit(self)
+    }
+
+    pub(crate) fn install_revealed(&mut self, uid: Uid, server: String, cost: i16) -> Result<()> {
+        self.reserve_install(uid, server, cost, None, None, true)
     }
 
     fn reserve_install(
@@ -285,6 +308,7 @@ impl Game {
         price: i16,
         inward: Option<usize>,
         allowance: Option<i16>,
+        revealed: bool,
     ) -> Result<()> {
         if server == "new" {
             if !self.can_create_remote() {
@@ -320,6 +344,7 @@ impl Game {
             uid,
             server,
             mandatory: selected.len(),
+            revealed,
             selected,
             price,
             allowance,

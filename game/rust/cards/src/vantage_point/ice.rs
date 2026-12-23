@@ -4,6 +4,29 @@ use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "tocsin",
+        &Definition {
+            order_rule: Some(&crate::orders::Rule::SearchSubtypes(&["barrier", "sentry"])),
+            abilities: &[action(
+                Cost::Expend {
+                    clicks: 1,
+                    credits: 1,
+                },
+                &[selection(Selection::SearchSubtype(0))],
+                |_| Offer {
+                    label: Label::Custom(Source("Expend {0} for 1 credit")),
+                    badge: Badge::Hidden,
+                    detail: Some(Key("Add those cards to HQ")),
+                    ..Offer::new(Key(
+                        "Search R&D for up to 1 barrier and up to 1 sentry and reveal them",
+                    ))
+                },
+            )],
+            ice: Some(ice(&[LoseCredits(2), EndRun, EndRun])),
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "ansel_2_0",
         &Definition {
             ice: Some(Ice {

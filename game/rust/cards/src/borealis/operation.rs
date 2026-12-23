@@ -7,6 +7,17 @@ const SHIPMENT: u8 = 4;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
+        "backroom_machinations",
+        &Definition {
+            requires: &[Condition::RunnerTagged],
+            pay_extra: &[Effect::RemoveTags(1)],
+            triggers: &[when(Event::Played, |_| {
+                Decision::Apply(|g| g.add_to_score(Side::Corp, 1))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
         "trust_operation",
         &Definition {
             requires: &[Condition::RunnerTagged],
