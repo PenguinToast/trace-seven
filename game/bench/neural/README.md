@@ -1292,6 +1292,7 @@ support a matched comparison.
 - E1520 checks whether a combination of later choices succeeds when each change looks unhelpful alone. `plan_complements.py 1` uses E1517. Stage 2 decomposes the effect of revising the opening turn in E1518.
 - E1521 checks 35 ordinary evaluations per learner. Advance midpoint reached 61.11% Corp and 45.49% Runner against Hard. `scaling_path.py` separates training from shuffles at identical weights and shows the uncertainty in the recent trend.
 - E1522 released only the two expired shared Summit and Unroll worker packages (351,323,866 bytes) during Advance. `advance_expired.py` verifies the original local and R2 recoveries and the four protected staging bases.
+- E1523 removed 2,355,215,762 bytes of superseded R2 generations in the two closed planning deployments. `fork_generations.py` preserves all four terminal recoveries and excludes the ordinary deployment with matching job names.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

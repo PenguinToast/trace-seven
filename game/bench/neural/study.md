@@ -63684,3 +63684,37 @@ Total removed **351,323,866 bytes**. The worker reported
 Use the verified inventory sizes for savings. The live file system
 also changes during training and snapshot retirement. Require the
 normal fresh free-space check again before Voyage.
+
+### E1523. Retire superseded planning checkpoints on R2
+
+E1397 excluded both E1367 waves. Use `fork_generations.py first`
+and `second` from the trusted operator to verify each journal,
+both local final archives, the specific wave's terminal report,
+the successor's exact parent assignment, claims and devices.
+The job names repeat across three deployments. Require the
+wave-specific launch, prefix and original attempt.
+
+Add `--ssm-tools SSM --inventory` to lock and compare the exact
+12 objects per wave. A concurrent local validation held the second
+journal on the first attempt. The inventory waited for its release
+and succeeded on retry. After review use
+`--ssm-tools SSM --apply INVENTORY_SHA256`. Rebuild the inventory,
+check every protected object and condition each removal on its
+ETag. Require all four old payloads absent before removing their
+markers. Verify the four survivors against the original listing
+and read back the completion receipt. Three focused tests include
+stale reviews, worker aliasing, lock contention and conditional
+deletion races against an in-memory store.
+
+| Wave | Removed A | Removed B | Retained A, B | Objects removed | Removed bytes |
+| --- | --- | --- | --- | ---: | ---: |
+| First | 26, 27 | 20, 21 | 28, 22 | 8 | 1,182,173,237 |
+| Second | 21, 22 | 25, 26 | 23, 27 | 8 | 1,173,042,525 |
+
+Total R2 savings **2,355,215,762 bytes**. All four terminal
+payloads and their four markers survived. Active Advance and
+ordinary Traverse were outside both allowlists. No training
+settings or lease controls changed.
+
+* First inventory `204106ce6cbbf44a2c41804190904cb3bb4b4ab42534c385bfc950ae40f179e8`
+* Second inventory `4499e30ec374cd110afa699b59f77258d78cdcf0c8de6bb901f03accb2441398`
