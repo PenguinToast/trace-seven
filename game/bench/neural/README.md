@@ -32,6 +32,26 @@ support the target in **both** seats.
 | Do new openings need another round of follow-through? | [E1515](study.md#e1515-do-changed-openings-work-better-with-another-turn-of-follow-through) tested 1,728 starts. The extra round changed the opening advantage by +0.04 points against Medium and Guarded and −0.66 against Hard. | Both intervals include zero. Test alternatives across several decisions while keeping the ordinary course. |
 | Which decisions improve together? | [E1399](study.md#e1399-scaling-improved-runner-play-without-a-clear-handoff-penalty) found +8.51 points on Medium and Guarded over a million games. Switching policies within or across turns had no clear cost. [E1419](study.md#e1419-runner-growth-was-distributed-across-the-turn) attributed a separate +7.99 points across opening main decisions (+3.08), later main decisions (+2.13) and other decisions (+2.78). | Keep the entire turn in scope. These handoffs measure where the player improved, leaving the causes of remaining losses open. |
 
+[Advance](study.md#e1530-how-much-does-scaling-explain-through-advance)
+finished at 338/576 as Corp (58.7%) and 253/576 as Runner (43.9%)
+against Hard. The same-seat Hard controls were 178/288 (61.8%)
+and 110/288 (38.2%). The fitted Runner gain across twelve courses
+was 8.31 points against Hard. It was 1.83 across the last six,
+with a 95% family interval of −3.88 to +7.47. Voyage continues
+all four original optimizers on fresh registered pairs.
+
+[Finishing the planned turn](study.md#e1524-following-the-chosen-four-click-plan-changes-games-without-a-clear-gain)
+cost two net wins against Medium and Guarded on 576 starts.
+[Extending through the next turn](study.md#e1526-what-does-committing-to-the-next-runner-turn-add)
+cost six against the same opponents. In
+[E1529](study.md#e1529-does-a-ranked-plan-propose-the-same-move-after-the-corp-reply)
+only 102 of 406 real substitutions reproduced an ordered pair of
+actions from a forecast. Both actions could still be legal even
+when the ranking changed. Test plans that track the intended
+action and reconsider it using the new board before training on
+their selections. The current experiments do not show a reliable
+benefit over ordinary play.
+
 On two development shuffles of the original league, ordinary Traverse
 won 673/1,152 as Corp (58.4%) and 505/1,152 as Runner (43.8%) against
 Hard. Hard playing the same seats won 349/576 (60.6%) and 227/576
@@ -1310,6 +1330,9 @@ support a matched comparison.
   matched both proposed actions in any of four scenarios.
   Conditioning on those matches gained three wins on transfer
   and lost three against Hard. Keep the ordinary comparator.
+- E1530 closes the twelve-course comparison. Advance ended
+  at 338/576 Corp and 253/576 Runner against Hard. Recent
+  growth remains uncertain despite positive longer-run trends.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

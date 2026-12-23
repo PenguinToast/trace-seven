@@ -64081,3 +64081,74 @@ discrepancy was 0.000000358 for both forecast arms. Both sets of
 * Ordered menu digest `6344ca9ee5c07f55cd29a3bb6dc6a255be4d26ccace51d5a8f99a03e8e39ec9d`
 * Ordered switch digest `6d455e10c099e5be403d18579d63e858baab4dc4bdd8bee33e3a2231c9cac5b7`
 * Sorted verified JSON `a1fb6648fea17d3386cd5e91bb8a848278bb3a7025027ab2c36166c28062b090`
+
+### E1530. How much does scaling explain through Advance?
+
+Close the development panel after both terminal archives.
+Use `pooled_growth.py --advance --through 240 --trend END` and
+`scaling_path.py --advance MID --terminal END` with the E1521
+midpoint and the terminal digest below. At each of 36
+measurements keep all four learners together for each of
+144 registered matchups. Two grids each use a different
+shuffle and a separate Hard control. Adjacent courses start
+at identical weights on fresh deals.
+
+Each row shows wins. Against a single rival, the four learners
+play 576 games and Hard plays 288 in the same seat. Transfer
+adds Medium, Guarded and Past equally, giving 1,728 candidate
+and 864 control games. The last column is the change from the
+start of Advance in points with a paired 95% interval.
+
+| Seat | Rival | Hard control | Start | Middle | End | Change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | 178 | 335 | 352 | 338 | +0.52 [−4.69, +5.90] |
+| Corp | Medium | 238 | 441 | 451 | 451 | +1.74 [−2.08, +5.56] |
+| Corp | Guarded | 261 | 525 | 526 | 520 | −0.87 [−3.99, +2.08] |
+| Corp | Past | 223 | 472 | 461 | 475 | +0.52 [−2.78, +3.82] |
+| Corp | Transfer | 722 | 1,438 | 1,438 | 1,446 | +0.46 [−1.62, +2.43] |
+| Runner | Hard | 110 | 256 | 262 | 253 | −0.52 [−5.56, +4.51] |
+| Runner | Medium | 158 | 363 | 349 | 347 | −2.78 [−8.33, +2.43] |
+| Runner | Guarded | 208 | 398 | 405 | 415 | +2.95 [−1.04, +7.12] |
+| Runner | Past | 229 | 464 | 447 | 450 | −2.43 [−6.77, +2.08] |
+| Runner | Transfer | 595 | 1,225 | 1,201 | 1,212 | −0.75 [−3.65, +2.14] |
+
+The final Hard rates are **58.68% Corp and 43.92% Runner**.
+Hard's own rates were 61.81% and 38.19%. Advance added 103,680
+audited games and 1.22 training GPU-hours per learner. The
+midpoint gains against Hard mostly disappeared. Neither seat
+has reached the 70% target. Keep independent confirmation closed.
+
+Over all twelve courses each learner added 1,244,160 games.
+Fit win rate against training age as in E1521 and express the
+fitted change over the indicated span, in points. The recent
+window starts at Grow, halfway through this series. The
+intervals below resample both deck family axes and condition on
+these learners. The last column subtracts the same-seat Hard
+control at every measurement before fitting the full span.
+
+| Seat and field | Full [95%] | Recent [95%] | Full relative to Hard [95%] |
+| --- | ---: | ---: | ---: |
+| Corp vs Hard | +6.69 [1.23, 12.08] | +4.05 [−2.11, 9.79] | +6.72 [−3.82, 17.06] |
+| Runner vs Hard | +8.31 [2.72, 13.74] | +1.83 [−3.88, 7.47] | +8.29 [−2.11, 18.70] |
+| Corp vs transfer | +5.33 [2.49, 8.64] | +2.01 [−1.18, 5.74] | +5.70 [1.23, 10.61] |
+| Runner vs transfer | +6.36 [2.79, 10.13] | +0.05 [−3.72, 3.96] | +7.48 [0.90, 14.67] |
+
+Median absolute motion against Hard when redrawing deals at
+fixed weights was 1.04 points for Corp and 2.08 for Runner.
+After a full course on matched deals it was 1.30 and 1.13.
+Continue the unchanged comparator. The full fit supports
+continued learning over the long span. The shorter window
+allows both gains and losses. Neither slope supports a reliable
+projection to 70%.
+
+The retained worker published Voyage generation two for both
+devices. The independent progress reader verified 9,504 and
+9,936 new games, 22 and 23 updates, and 4,181,867 and 4,363,036
+voluntary decisions. The two cold rates were 71,991 and 72,722
+games/h. The controller reconnected on both status channels
+after a socket interruption. The independent CPU evaluator
+started a new grid after Advance closed.
+
+* END `6e62e4271b0fc3efd495770bd5096b281732be5cea2569644db64b7591be1bb7`
+* Sorted pooled comparison `16efbfa51f7214d53d52521aea5ac79ed968c75985a42faed62b8455673fc7b2`
+* Sorted learning curve `8a94934723c4d1c24a8b73639e4fb0cbaa8208b02d6a0c027b5b4f7c5f9d420f`
