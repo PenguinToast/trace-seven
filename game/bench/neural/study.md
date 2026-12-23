@@ -64152,3 +64152,85 @@ started a new grid after Advance closed.
 * END `6e62e4271b0fc3efd495770bd5096b281732be5cea2569644db64b7591be1bb7`
 * Sorted pooled comparison `16efbfa51f7214d53d52521aea5ac79ed968c75985a42faed62b8455673fc7b2`
 * Sorted learning curve `8a94934723c4d1c24a8b73639e4fb0cbaa8208b02d6a0c027b5b4f7c5f9d420f`
+
+### E1531. Name the intended action before the next Corp reply
+
+E1529 found that changing the action at a planned time could
+produce a different move from the one evaluated. Give the
+plan a visible destination and a single scheduled intervention.
+Keep the entire rollout through the second subsequent Runner
+main phase. The restriction to one later substitution makes it
+possible to hold the preceding moves fixed.
+
+Use the original 3e−6 Scratch learners Advance A0 and B1 at
+update 240. Run both grids with distinct fresh deal seeds
+`intent-dev-e1531-a` and `intent-dev-e1531-b`. Each grid uses
+144 registered development matchups and Medium, Guarded and
+Hard. Keep the E1517 turn three/six counterbalancing. Use
+only the frozen manual compact-9-pass policy, both registered
+lists and seat evidence. The actual opponent never supplies a
+training target. The simulations use the network in each seat
+with separate state and a fresh simulated Corp memory.
+
+1. At the first eligible main consider the ordinary draw and
+   the highest-ranked other opening. For each, play the usual
+   policy in sampled scenario zero. At each of the next three
+   main opportunities on this turn and four on the next,
+   propose the highest-ranked alternative by its visible
+   action features. Discard ambiguous instructions.
+2. Score each (opening, later instruction) against playing
+   that opening alone. Replay the named move when uniquely
+   legal and otherwise keep the ordinary draw. Rank by mean
+   terminal score or Runner value over scenarios one through
+   three. All use common policy uniforms, including the Runner
+   draws used in the real game. Scenario zero verifies the
+   proposed action and has zero weight in the score. No
+   outcome on the real deal enters this choice.
+3. Optimize the current and future windows separately. Both
+   can choose either opening with no later intervention.
+   Prefer that fallback on a tie. The staged forecast and
+   choices are written before any real continuation. Expire
+   each opportunity in its actual turn. A missed, skipped or
+   ambiguous move cannot slide to a later turn.
+4. For each window, compare release, rank and named in one
+   live batch. All three take the same selected opening.
+   At the reserved menu, if the named move uniquely resolves
+   and differs from the ordinary draw, rank takes the highest
+   scoring other move and named takes the proposed one.
+   Release always takes the ordinary draw. Resume ordinary
+   play immediately. Also run plain and the best opening alone.
+   Rank controls execution of the same plan. Selection favors
+   the named arm. This does not compare independent optimizers.
+
+The primary comparison is **future named versus future release**
+against Medium and Guarded pooled. Compare future named versus
+matched rank to isolate the action choice. Report current-turn
+effects, each whole method versus plain and opening, actual
+switch coverage, different choices, gains, losses and all caps.
+Count every assigned start. Credit caps as zero wins and show
+sensitivity. Report Hard separately. Pair by registration and
+resample both family axes with all siblings together. A gain
+against rank alone would not justify training on these labels.
+Keep the unchanged Voyage comparison and independent confirmation
+separate.
+
+Visible intent includes print, kind, source and target faces,
+host, destination, action modes and quoted fields. Dereference
+local board addresses. Identify central servers by flags and
+a remote by its unique visible layout, including root age.
+Never compare hand order, physical handles or wire keys. A
+changed layout can invalidate a proposal. Two different
+remotes with identical visible histories can coincide across
+scenarios. Compact mode codes can collide. A later prompt
+can still resolve a target after the proposed main action.
+This is a test of visible action intent.
+
+Run `intent_plan.py GRID SHARD` from operator game/ using
+a/b and 0/1, CPU Torch, one thread, CUDA hidden and pinned
+Bun. The disjoint `a 0 --pilot` completed six starts and 48
+real continuations, including absent, ordinary, rank and
+different outcomes for instruction matching. Eight focused
+tests passed. Require identical prefixes, identical inputs
+at the intervention and identical complete traces whenever
+the actions agree. On restart verify completed batches and
+retain every published preview.

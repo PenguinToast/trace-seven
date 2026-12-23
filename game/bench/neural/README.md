@@ -1333,6 +1333,9 @@ support a matched comparison.
 - E1530 closes the twelve-course comparison. Advance ended
   at 338/576 Corp and 253/576 Runner against Hard. Recent
   growth remains uncertain despite positive longer-run trends.
+- E1531 tests whether a Runner can plan a specific action
+  for a later click. It compares following that proposal
+  with releasing and switching by rank on the same menus.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes
