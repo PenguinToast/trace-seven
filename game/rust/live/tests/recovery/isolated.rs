@@ -17,6 +17,8 @@ type Aliases = HashMap<String, String>;
 mod committed;
 #[path = "continuations.rs"]
 mod continuations;
+#[path = "funding.rs"]
+mod funding;
 #[path = "instructions.rs"]
 mod instructions;
 #[path = "interruptions.rs"]
@@ -838,4 +840,9 @@ fn retain_encounter_triggers_bids_and_breaker_offers() {
 #[test]
 fn restore_the_public_server_and_type_before_target_selection() {
     verify_group(include_str!("bound-choices.json"), 3);
+}
+
+#[test]
+fn funding_account_splits_after_access_activation_and_install() {
+    verify_group(include_str!("funding.json"), 9);
 }

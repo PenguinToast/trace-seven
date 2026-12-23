@@ -597,6 +597,27 @@ export function reviewed({ visibility, continuation, instruction: standalone, fi
       row.stage.parent = 'Run'
       return row
     })],
+    ['funding', [60, 151, 202, 225, 256, 336, 1745, 1746, 1747].map(i => {
+      const { assigned, payment } = open(fixtures[i]).decisionState().selection
+      assert.deepEqual(assigned, [])
+      const row = decision(i)
+      row.stage = { instruction: 'Funding', source: payment.target.uid }
+      // The repeatable virus ability used a localized cost message. The
+      // native offer also binds its numeric price. Use the same, already
+      // quoted amount to distinguish it from this copy's free break.
+      if (i === 1746 || i === 1747) {
+        for (const path of row.paths) {
+          for (const step of path) {
+            if (step.next?.[1] !== 'encounter-ice') continue
+            const ability = step.next[2].filter(o => o.kind === 'ability'
+              && o.card === payment.target.uid && !o.dynamic && o.creditCost === undefined)
+            assert.equal(ability.length, 1)
+            ability[0].creditCost = payment.amount
+          }
+        }
+      }
+      return row
+    })],
     ['bound-choices', [477, 480, 1437].map(i => {
       const sample = fixtures[i]
       const game = open(sample)

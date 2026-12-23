@@ -185,7 +185,7 @@ function branch(index) {
 // unmodified archive (including its receipts), then take the same signed
 // input IDs with current timing. Only the additional pump is permitted.
 // Keep the current menu in the oracle so Rust must also offer it.
-function currentRun(index) {
+function currentRun(index, pump, cost) {
   const sample = fixtures[index]
   const record = branch(index)
   let added = 0
@@ -204,10 +204,10 @@ function currentRun(index) {
       assert.deepEqual(now.delta, step.delta)
       if (now.next?.[1] === 'movement' && now.next[2].length === step.next[2].length + 1) {
         const extra = game.current.options.at(-1)
-        assert.equal(extra.id, 'cleaver')
+        assert.equal(extra.id, pump)
         assert.equal(extra.kind, 'ability')
         assert.equal(extra.dynamic, 'pump')
-        assert.equal(extra.creditCost, 2)
+        assert.equal(extra.creditCost, cost)
         step.next[2].push(now.next[2].at(-1))
         added++
       }
@@ -466,6 +466,7 @@ const standalone = [
 ]
 function instruction(index) {
   const { expected, ids } = cases[index]
+  if (index === 225) return currentRun(index, 'afterimage', 1)
   if (expected.covered) return branch(index)
   const record = capture(index)
   for (const answer of record.answers) assert.equal(typeof answer.receipt, 'string')
@@ -570,7 +571,7 @@ for (const [name, records] of [
   ['triggered', [896, 1002].map(bindChoices)],
   ['semantic', semantic.map(bindChoices)],
   ['decisions', paid],
-  ['movement', [96, 126, 128, 129, 137, 157, 164].map(currentRun)],
+  ['movement', [96, 126, 128, 129, 137, 157, 164].map(i => currentRun(i, 'cleaver', 2))],
   ['continuations', continuations.map(continuation)],
   ['standalone', standalone.map(instruction)],
   ['stops', stops.map(instruction)],

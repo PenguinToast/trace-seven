@@ -21,6 +21,7 @@ pub(super) enum Body {
     Trigger(Event),
     Protection,
     Run(super::replace::Question),
+    Funding,
     ScheduledIce {
         rez: bool,
         server: String,
@@ -150,7 +151,9 @@ impl Body {
                 ));
                 vec![Effect::Corp(CorpEffect::ToHq(cards::orders::Search::Deck))]
             }
-            Self::Protection | Self::Run(_) | Self::ScheduledIce { .. } => unreachable!(),
+            Self::Protection | Self::Run(_) | Self::Funding | Self::ScheduledIce { .. } => {
+                unreachable!()
+            }
             Self::Psi { corp, runner } => {
                 let stakes = def.psi.expect("printed psi stakes");
                 if corp == runner {
@@ -372,7 +375,9 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     let owner_key = record["owner"].as_str().unwrap().split('/').next().unwrap();
     // Shared questions sometimes name a mechanic rather than a print.
     // Bind those to the archived selection's exact physical source.
-    if owner_key.is_empty() || owner_key.starts_with('@') {
+    if matches!(stage.instruction, Body::Funding) {
+        assert_eq!(record["owner"], "/funding-source");
+    } else if owner_key.is_empty() || owner_key.starts_with('@') {
         let key = archive
             .runtime
             .resolution
@@ -411,6 +416,9 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             assert_eq!(subject, Some(uid));
             g.run.as_mut().unwrap().access = Some(uid);
         }
+    }
+    if matches!(stage.instruction, Body::Funding) {
+        return super::funding::resume(g, &archive, source);
     }
     if stage.parent == Some(Parent::Access) {
         let outer = archive.runtime.resolution.active.first().unwrap();
