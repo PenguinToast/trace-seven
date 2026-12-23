@@ -188,6 +188,7 @@ pub enum Source<'a> {
     Printed,
     Turn,
     Card(crate::PrintId),
+    Contributor(&'a Piece),
     Server(&'static str, &'a str),
     Run,
     Encounter,
@@ -240,7 +241,7 @@ pub fn with_sources(
                     }
                     _ => continue,
                 };
-                observe(Source::Card(source.id), delta);
+                observe(Source::Contributor(source), delta);
                 total = total.saturating_add(delta);
             }
         }
@@ -250,7 +251,7 @@ pub fn with_sources(
             for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
                 if let Modifier::BreakerStrengthAfterIceDerez(delta) = *modifier {
                     total += delta;
-                    observe(Source::Card(source.id), delta);
+                    observe(Source::Contributor(source), delta);
                 }
             }
         }
@@ -273,7 +274,7 @@ pub fn with_sources(
                 };
                 if n != 0 {
                     total += n;
-                    observe(Source::Card(p.id), n);
+                    observe(Source::Contributor(p), n);
                 }
             }
         }
@@ -329,17 +330,17 @@ pub fn with_sources(
                     && let Some(n) = g.corp.credits.checked_div(step)
                 {
                     total += n;
-                    observe(Source::Card(source.id), n);
+                    observe(Source::Contributor(source), n);
                 }
                 if let Modifier::AllIceStrength(n) = modifier {
                     total += *n;
-                    observe(Source::Card(source.id), *n);
+                    observe(Source::Contributor(source), *n);
                 }
                 if let Modifier::IceStrengthOf(subtype, n) = modifier
                     && g.ice_has_type(card, subtype)
                 {
                     total += *n;
-                    observe(Source::Card(source.id), *n);
+                    observe(Source::Contributor(source), *n);
                 }
             }
         }
@@ -356,7 +357,7 @@ pub fn with_sources(
                     _ => continue,
                 };
                 total += bonus;
-                observe(Source::Card(source.id), bonus);
+                observe(Source::Contributor(source), bonus);
             }
         }
     }
@@ -404,7 +405,7 @@ pub fn with_sources(
             .find(|(id, _)| *id == card.uid)
             && let Some(event) = run.source.and_then(|uid| g.piece(uid))
         {
-            observe(Source::Card(event.id), n);
+            observe(Source::Contributor(event), n);
             total += n;
         }
         if let Some(&(_, n)) = run.breaks.bonuses.iter().find(|(id, _)| *id == card.uid) {
@@ -474,7 +475,7 @@ pub fn with_sources(
                 && !blank
                 && rule.modifiers.contains(&Modifier::CannotLower))
         {
-            observe(Source::Card(source.id), amount);
+            observe(Source::Contributor(source), amount);
             total += amount;
         }
     }

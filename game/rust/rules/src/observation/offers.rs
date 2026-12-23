@@ -97,8 +97,7 @@ impl Board<'_> {
                 if let Some(p) = g.piece(*uid)
                     && let Some(d) = definition(p.id)
                 {
-                    o.play_warning = lacks_target && g.run_warning(d).is_some()
-                        || g.play_warning(p, d).is_some();
+                    o.play_warning = lacks_target || g.play_warning(p, d).is_some();
                     o.secondary |= o.play_warning;
                 }
             }
@@ -132,6 +131,8 @@ impl Board<'_> {
             Ability { uid, index } => {
                 if let Some(p) = g.piece(*uid) {
                     o.ability(self, p, *index);
+                    o.play_warning |= lacks_target;
+                    o.secondary |= lacks_target;
                 }
             }
             Run(server) => {

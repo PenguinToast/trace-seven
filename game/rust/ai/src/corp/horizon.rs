@@ -21,7 +21,7 @@ struct Start<'a> {
 
 /// Sampling without replacement. A fractional last access is a mixture
 /// of two adjacent sample sizes, as an extra-access event may be unknown.
-fn sample(size: usize, good: usize, draws: f64) -> f64 {
+pub(super) fn sample(size: usize, good: usize, draws: f64) -> f64 {
     if size == 0 || good == 0 {
         return 0.;
     }
@@ -34,36 +34,6 @@ fn sample(size: usize, good: usize, draws: f64) -> f64 {
 }
 
 impl Seat<'_> {
-    /// An installed access bonus affects the immediate breach. An event
-    /// that might still be in grip only affects longer-term forecasts.
-    pub(super) fn installed_accesses(&self, name: &str) -> f64 {
-        use trace7_rules::cards::Target;
-        if self.level != ARCHITECT {
-            return 1.;
-        }
-        1. + self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-            .map(|m| match *m {
-                Modifier::FirstBreachHq(n) if name == "hq" => f64::from(n),
-                Modifier::ExtraCentralWhenTagged(n) if self.view.runner.tags > 0 => f64::from(n),
-                Modifier::ExtraBreach(t, n)
-                    if matches!(
-                        (t, name),
-                        (Target::Hq, "hq")
-                            | (Target::Rd, "rd")
-                            | (Target::Any | Target::Central | Target::HqOrRd, _)
-                    ) =>
-                {
-                    f64::from(n)
-                }
-                _ => 0.,
-            })
-            .sum::<f64>()
-    }
-
     /// Installing a defender removes one non-agenda from HQ.
     pub(super) fn hq_after_install(&self) -> (f64, f64) {
         self.hq_risk(

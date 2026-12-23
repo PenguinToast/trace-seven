@@ -337,6 +337,7 @@ impl<'a> Board<'a> {
                 let label = match source {
                     Printed => printed(p.id),
                     Card(id) => printed(id),
+                    Contributor(piece) => printed(piece.id),
                     Server(key, site) => nested(key, server(site)),
                     Finale(label) => msg("Finale").join(" · ", msg(label)),
                     Turn => msg("This turn"),

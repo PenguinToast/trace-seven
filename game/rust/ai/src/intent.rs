@@ -30,6 +30,7 @@ enum Want {
     Advance(String),
     Run(String),
     Install(Install),
+    Tutor(PrintId),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -92,6 +93,7 @@ impl Want {
         let target = |uid: &String| a.card.as_ref() == Some(uid);
         match self {
             Self::Advance(card) if a.pick_purpose == Some("advance") => Some(target(card)),
+            Self::Tutor(print) if a.card_pick && a.kind == "select" => Some(a.id == Some(*print)),
             Self::Run(site) if a.pick_purpose == Some("run") => server(v, a).map(|s| s == site),
             Self::Install(w) if !v.side.is_corp() => {
                 if let Some(uid) = &w.sacrifice
@@ -435,6 +437,8 @@ impl Goal {
         let source = a.card.as_ref()?;
         let want = if s.corp() {
             Want::Advance(s.corp_target(a)?)
+        } else if let Some(id) = s.breaker_tutor(a) {
+            Want::Tutor(id)
         } else if !a.run_targets.is_empty() {
             let (site, _) = a
                 .run_targets

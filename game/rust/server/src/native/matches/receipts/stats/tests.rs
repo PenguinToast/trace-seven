@@ -44,6 +44,129 @@ fn act(game: &mut ManualMatch, index: usize, kind: &str) -> [Value; 2] {
     })
 }
 #[test]
+fn identity_suppression_is_owned_by_the_public_play_for_every_viewer() {
+    let mut game = fixture(
+        json!(["direct_access"]),
+        json!(["pelangi"]),
+        json!([{"id":"hq","ice":[{"id":"palisade","rezzed":true}]}]),
+    );
+    let g = game.trusted_game();
+    let identities = [g.handle(&g.corp.identity), g.handle(&g.runner.identity)];
+    let index = game
+        .menu(Runner)
+        .iter()
+        .position(|a| matches!(a, Action::Play { .. }))
+        .unwrap();
+    let views = act(&mut game, index, "play");
+    for seat in ["corp", "runner", "public", "omni"] {
+        let v = perspective::project(&views, seat).unwrap();
+        let play = v["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "play" && e["id"] == "direct_access")
+            .unwrap();
+        assert_eq!(play["action"]["kind"], "play");
+        let changes: Vec<_> = v["statChanges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["stat"] == "suppression")
+            .collect();
+        assert_eq!(changes.len(), identities.len());
+        for (row, uid) in changes.into_iter().zip(&identities) {
+            assert_eq!(row["uid"], uid.as_str());
+            assert_eq!(row["action"], play["action"]);
+            assert_eq!(
+                row["cause"],
+                json!({"kind":"card","id":"direct_access",
+                "uid":play["uid"],"playEvent":play["eventId"]})
+            );
+        }
+    }
+}
+
+#[test]
+fn delayed_unblank_keeps_the_play_receipt_through_the_post_run_choice() {
+    use trace7_rules::runner::Choice;
+    let mut game = fixture(json!(["direct_access"]), json!([]), json!([]));
+    let mut anchors = Default::default();
+    let mut previous = SIDES.map(|seat| board::view(&game, seat));
+    let mut played = None;
+    for _ in 0..16 {
+        let g = game.trusted_game();
+        let actor = g.side;
+        let options = game.menu(actor);
+        let index = options
+            .iter()
+            .position(|a| match a {
+                Action::Play { .. } => played.is_none(),
+                Action::Runner(Choice::Run(site)) => site == "archives",
+                Action::Answer(true) | Action::Continue => true,
+                _ => false,
+            })
+            .unwrap_or_else(|| panic!("unexpected run choice {options:?}"));
+        let kind = match options[index] {
+            Action::Play { .. } => "play",
+            Action::Continue => "continue",
+            _ => "choice",
+        };
+        let before = Slots::capture(&game);
+        game.begin_recording();
+        game.apply(actor, game.revision(), index).unwrap();
+        let mut events = Events::capture(&game);
+        events.bind_slots(&before);
+        events.anchors = anchors;
+        events.offsets(&previous);
+        let mut views = SIDES.map(|seat| board::view(&game, seat));
+        anchors = std::array::from_fn(|i| {
+            events
+                .project(&game, SIDES[i], actor, kind, &mut views[i])
+                .anchors
+        });
+        let v = &views[Runner as usize];
+        if kind == "play" {
+            played = Some(
+                v["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["kind"] == "play")
+                    .unwrap()
+                    .clone(),
+            );
+        } else if let Some(removed) = v["statChanges"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|c| c["stat"] == "suppression" && c["to"] == 0)
+        {
+            let play = played.unwrap();
+            assert_eq!(removed["cause"]["playEvent"], play["eventId"]);
+            assert_eq!(removed["action"], play["action"]);
+            for view in &views {
+                let shuffle = view["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["kind"] == "shuffle")
+                    .unwrap();
+                assert_eq!(
+                    shuffle["cause"],
+                    json!({"kind":"card","id":"direct_access"})
+                );
+                assert!(shuffle.get("action").is_none());
+                assert!(shuffle.get("uid").is_none());
+            }
+            assert!(game.trusted_game().resolving_plays().next().is_none());
+            return;
+        }
+        previous = views;
+    }
+    panic!("Direct Access did not stop suppressing identities");
+}
+
+#[test]
 fn an_install_and_core_damage_have_independent_receipts() {
     let mut game = fixture(
         json!(["marrow", "mayfly", "sure_gamble"]),
@@ -142,11 +265,15 @@ fn removing_a_tag_does_not_publish_a_hidden_agenda_requirement() {
         .iter()
         .position(|a| *a == Action::RemoveTag)
         .unwrap();
+    let g = game.trusted_game();
+    let agenda = g.handle(&g.server("remote1").unwrap().root[0]);
     let views = act(&mut game, index, "remove-tag");
     for seat in ["corp", "omni"] {
         let v = perspective::project(&views, seat).unwrap();
         let change = &v["statChanges"][0];
         assert_eq!(change["stat"], "advancement");
+        assert_eq!(change["uid"], agenda);
+        assert_eq!(change["cause"]["kind"], "card");
         assert_eq!(change["from"], 3);
         assert_eq!(change["to"], 4);
         assert_eq!(change["cause"]["id"], "freedom_of_information");
@@ -187,12 +314,13 @@ fn an_attachment_owns_the_loss_of_ice_text() {
         let source = g.handle(&g.rig[0]);
         for seat in ["corp", "runner", "public"] {
             let v = perspective::project(&views, seat).unwrap();
-            let change = v["statChanges"]
+            let mut changes = v["statChanges"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|r| r["uid"] == target)
-                .unwrap();
+                .filter(|r| r["uid"] == target);
+            let change = changes.next().unwrap();
+            assert!(changes.next().is_none());
             assert_eq!(
                 change["cause"],
                 json!({"kind":"card","id":"hush","uid":source})

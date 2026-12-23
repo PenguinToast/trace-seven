@@ -5,8 +5,14 @@ use crate::{CounterKind, Piece, id, run};
 use serde_json::{Value, json};
 
 mod boosts;
+mod branches;
 mod breaks;
+mod designations;
+mod exchanges;
 mod installs;
+mod interactions;
+mod passage;
+mod reactions;
 mod rewards;
 
 fn table(rig: Value, hand: &[&str], ice: Value, scored: &[&str]) -> Board {

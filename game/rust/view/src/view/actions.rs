@@ -28,8 +28,11 @@ fn targeted(g: &Game, uid: Uid, kind: &str, key: &str, cost: Option<i16>) -> Val
 }
 
 fn quote_targets(g: &Game, row: &mut Value, action: &Action) {
-    if let Some(servers) = g.offered_servers(action) {
-        row["runTargets"] = Value::Array(servers.into_iter().map(Value::from).collect());
+    if let Some(quote) = g.run_offer(action) {
+        if quote.servers.is_empty() {
+            play_warning(row, &run_fee::unavailable(&quote));
+        }
+        row["runTargets"] = Value::Array(quote.servers.into_iter().map(Value::from).collect());
     }
 }
 
@@ -77,20 +80,6 @@ fn play(g: &Game, p: &Piece, cost: i16, action: &Action) -> Value {
     let mut row = json!({});
     if let Some(d) = rule {
         quote_targets(g, &mut row, action);
-        if row["runTargets"].as_array().is_some_and(Vec::is_empty)
-            && let Some(reason) = g.run_warning(d)
-        {
-            let clicks = number("{0}[click]", g.play_clicks(p.id));
-            let paid = if cost > 0 {
-                abilities::plus(clicks, number("{0}₡", cost))
-            } else {
-                clicks
-            };
-            let warning =
-                run_fee::warning(reason).join("\n", nested("You’ll still spend {0}.", paid));
-            row["secondary"] = true.into();
-            row["playWarningMessage"] = warning.fields;
-        }
         let warning = match g.play_warning(p, d) {
             Some(Warning::NoScoredPoints) => Some(number("{0} damage", 0)),
             Some(Warning::NoInstallFromHq) => Some(msg("Nothing to install")),

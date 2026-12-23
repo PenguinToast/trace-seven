@@ -2,7 +2,9 @@
 //! Popping a reaction restores its own parent, so sibling triggers never
 //! acquire one another's effects as causes. A prompt suspends the current
 //! scope until its answer, even when the game is saved and reopened.
-use super::{Cause, EventId, EventRef, JournalEntry, Occurrence, Origin, Receipt, Rule, Source};
+use super::{
+    Activation, Cause, EventId, EventRef, JournalEntry, Occurrence, Origin, Receipt, Rule, Source,
+};
 use crate::effects::Task;
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +48,38 @@ pub(crate) struct Stack {
 }
 
 impl crate::Game {
+    /// A play remains responsible for its continuous effects between
+    /// decisions, including after a run ends and while a nested play runs.
+    /// Only the closing instruction for that physical copy owns its origin.
+    pub fn resolving_plays(&self) -> impl Iterator<Item = Origin> + '_ {
+        self.queue.pending.iter().filter_map(|pending| {
+            let Task::FinishPlay { owner, source, .. } = &pending.task else {
+                return None;
+            };
+            let origin = pending.scope?.origin;
+            let Cause::Play(card) = origin.cause else {
+                return None;
+            };
+            (*source == card.uid
+                && self
+                    .player(*owner)
+                    .resolving
+                    .iter()
+                    .any(|p| Source::from(p) == card))
+            .then_some(origin)
+        })
+    }
+
+    /// Apply a rule within an instruction. Descendant tasks retain the rule
+    /// while the caller continues in the original invocation afterwards.
+    pub(crate) fn during_rule<T>(&mut self, rule: Rule, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = self.queue.suspend();
+        self.start_rule(rule);
+        let result = f(self);
+        self.queue.resume(previous);
+        result
+    }
+
     /// Schedule a reaction to a specific event. Instructions copy this parent
     /// when queued. Restore the original parent afterwards without undoing a
     /// cost consumed by the enclosing action or a newly opened invocation.
@@ -78,17 +112,22 @@ impl crate::Game {
         result
     }
 
-    /// An additional cost can itself open a reaction. Give that payment
-    /// its own source without consuming the pending play's clicks or ID.
-    pub(crate) fn pay_before_play(
+    /// A public print can own an effect without exposing the copy entering
+    /// a private zone. Keep its causal parent and original physical source
+    /// in the journal, without consuming a pending play's clicks or ID.
+    pub(crate) fn with_print_source<T>(
         &mut self,
-        card: crate::Uid,
-        pay: impl FnOnce(&mut Self) -> crate::Result<()>,
-    ) -> crate::Result<()> {
-        let play = self.queue.current;
-        self.start_source(card, Cause::PrintOnly);
-        let result = pay(self);
-        self.queue.current = play;
+        card: Source,
+        effect: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = self.queue.current;
+        if self.activity.is_some() {
+            let parent = self.queue.current_parent();
+            let activation = self.activation(Cause::PrintOnly(card));
+            self.queue.current = Some(self.queue.scope(activation, parent));
+        }
+        let result = effect(self);
+        self.queue.current = previous;
         result
     }
 }
@@ -155,11 +194,12 @@ impl Stack {
         self.sequence
     }
 
-    fn scope(&mut self, cause: Cause, parent: Option<EventId>) -> Scope {
+    fn scope(&mut self, activation: Activation, parent: Option<EventId>) -> Scope {
         Scope::new(
             Origin {
                 invocation: self.next(),
-                cause,
+                cause: activation.cause,
+                public_slot: activation.public_slot,
             },
             parent,
         )
@@ -262,9 +302,24 @@ impl Stack {
     }
 
     pub(crate) fn resume_event(&mut self, started: EventRef) {
-        let mut scope = Scope::new(started.origin, Some(started.id));
+        self.resume_invocation(started.origin, started.id);
+    }
+
+    pub(crate) fn resume_invocation(&mut self, origin: Origin, parent: EventId) {
+        let mut scope = Scope::new(origin, Some(parent));
         scope.announced = true;
         self.current = Some(scope);
+    }
+
+    /// Only these instructions belong to the original play. Leave the
+    /// triggering access or run result in place for the other reactions.
+    pub(crate) fn extend_play(&mut self, origin: Origin, tasks: impl Iterator<Item = Task>) {
+        let mut scope = Scope::new(origin, self.current_parent());
+        scope.announced = true;
+        self.pending.extend(tasks.map(|task| Pending {
+            task,
+            scope: Some(scope),
+        }));
     }
 
     pub(super) fn reminder(&mut self, fact: Occurrence, owner: Option<EventRef>) -> JournalEntry {
@@ -274,6 +329,7 @@ impl Stack {
             .unwrap_or_else(|| Origin {
                 invocation: self.next(),
                 cause: Cause::Rule(Rule::Action),
+                public_slot: false,
             });
         JournalEntry {
             id: EventId(self.next()),
@@ -323,13 +379,19 @@ impl Stack {
             )
     }
 
-    pub(super) fn start(&mut self, cause: Cause) {
-        self.start_child(cause, None);
+    pub(super) fn start_rule(&mut self, rule: Rule) {
+        self.start_child(
+            Activation {
+                cause: Cause::Rule(rule),
+                public_slot: false,
+            },
+            None,
+        );
     }
 
-    pub(super) fn start_child(&mut self, cause: Cause, parent: Option<EventRef>) {
-        let scope = self.scope(cause, parent.map(|event| event.id));
-        if matches!(cause, Cause::Play(_))
+    pub(super) fn start_child(&mut self, activation: Activation, parent: Option<EventRef>) {
+        let scope = self.scope(activation, parent.map(|event| event.id));
+        if matches!(scope.origin.cause, Cause::Play(_))
             && let Some(parent) = self.current
             && let Some(log) = &mut self.cascades
         {
@@ -340,8 +402,12 @@ impl Stack {
 
     /// A passive reward is its own invocation. It cannot own the
     /// subsequent instructions of the interrupted action.
-    pub(super) fn record_modifier(&mut self, source: Source, fact: Occurrence) -> JournalEntry {
-        let scope = self.scope(Cause::Card(source), self.current_parent());
+    pub(super) fn record_modifier(
+        &mut self,
+        activation: Activation,
+        fact: Occurrence,
+    ) -> JournalEntry {
+        let scope = self.scope(activation, self.current_parent());
         JournalEntry {
             id: EventId(self.next()),
             parent: scope.parent,
@@ -362,7 +428,7 @@ impl Stack {
             Some(event) => (event.origin, Some(event.id)),
             None => {
                 if self.current.is_none() {
-                    self.start(Cause::Rule(Rule::Setup));
+                    self.start_rule(Rule::Setup);
                 }
                 (self.current.expect("active invocation").origin, parent)
             }
@@ -377,7 +443,7 @@ impl Stack {
 
     pub(crate) fn extend_card(
         &mut self,
-        cause: Option<Cause>,
+        activation: Option<Activation>,
         nested: bool,
         tasks: impl Iterator<Item = Task>,
     ) {
@@ -385,14 +451,15 @@ impl Stack {
         if tasks.peek().is_none() {
             return;
         }
-        let scope = match cause {
-            Some(cause)
+        let scope = match activation {
+            Some(activation)
                 if nested
-                    || cause
+                    || activation
+                        .cause
                         .source()
                         .is_some_and(|card| self.source(card.uid).is_none()) =>
             {
-                Some(self.scope(cause, self.current_parent()))
+                Some(self.scope(activation, self.current_parent()))
             }
             _ => self.current,
         };
@@ -437,6 +504,15 @@ impl Stack {
     /// the causal scope of any instruction in the stack.
     pub(crate) fn defer_last(&mut self, depth: usize) {
         self.pending[depth..].rotate_right(1);
+    }
+
+    /// Schedule these already queued reactions before the work pushed
+    /// after them. The surrounding continuation stays below both groups.
+    /// Preserve LIFO order and each task's captured invocation in both.
+    pub(crate) fn prioritize(&mut self, tasks: std::ops::Range<usize>) {
+        if !tasks.is_empty() {
+            self.pending[tasks.start..].rotate_left(tasks.len());
+        }
     }
 
     pub(crate) fn insert(&mut self, index: usize, task: Task) {

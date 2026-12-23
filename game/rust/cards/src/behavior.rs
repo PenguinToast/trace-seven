@@ -230,6 +230,9 @@ pub trait Actions {
         matches: fn(PrintId) -> bool,
         reason: &'static str,
     );
+    /// Establish the printed score-area balance, including on a steal.
+    fn load_agenda_counters(&mut self, side: Side, amount: i16) -> Result;
+    /// Place additional counters as an independent effect.
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result;
     /// Set the counter balance from the score-time excess. A printed
     /// threshold takes precedence over the game's modified requirement.

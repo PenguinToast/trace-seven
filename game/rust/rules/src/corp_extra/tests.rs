@@ -5,6 +5,9 @@ use crate::{
 };
 use trace7_cards::orders::modes::ModeId;
 
+mod operation_modes;
+mod search;
+
 fn corp() -> Game {
     let mut g = table();
     g.active = Corp;
@@ -121,8 +124,29 @@ fn sprint_restores_a_partially_chosen_pair_and_shuffles_once() {
     assert_eq!(saved.random_index, before);
     assert!(saved.apply(Action::Select(a)).is_err());
     assert!(saved.apply(Action::Answer(false)).is_err());
+    g.begin_recording();
     g.apply(Action::Select(b)).unwrap();
+    saved.begin_recording();
     saved.apply(Action::Select(b)).unwrap();
+    let moves = &saved.activity().events;
+    assert_eq!(
+        moves
+            .iter()
+            .filter(|entry| matches!(
+                entry.fact,
+                crate::Occurrence::Shuffled {
+                    side: Corp,
+                    batch: Some(crate::ShuffleBatch::Hand(2))
+                }
+            ))
+            .count(),
+        1
+    );
+    assert!(
+        !moves
+            .iter()
+            .any(|entry| matches!(entry.fact, crate::Occurrence::HandToDeck(_)))
+    );
     assert_eq!(saved.corp.hand.len(), 5);
     assert!(saved.random_index > before);
     assert_eq!(
@@ -143,7 +167,15 @@ fn serum_can_recycle_the_just_trashed_hq_card() {
     g.apply(Action::Answer(false)).unwrap();
     assert!(!g.corp.discard[0].faceup);
     assert!(g.actions().contains(&Action::Select(uid)));
+    g.begin_recording();
     g.apply(Action::Select(uid)).unwrap();
+    assert!(g.activity().events.iter().any(|entry| matches!(
+        entry.fact,
+        crate::Occurrence::Shuffled {
+            side: Corp,
+            batch: Some(crate::ShuffleBatch::Discard(1))
+        }
+    )));
     assert!(g.corp.deck.iter().any(|p| p.uid == uid));
     assert!(g.corp.discard.is_empty());
     assert_eq!(g.phase, Phase::Response);
@@ -339,7 +371,21 @@ fn removal_cost_keeps_the_source_out_of_recycle_options() {
     g.corp.discard.push(top);
     g.phase = Phase::Response;
     g.combine().unwrap();
+    g.begin_recording();
     g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    let removal = g
+        .activity()
+        .events
+        .iter()
+        .find(|event| {
+            matches!(
+                &event.fact, crate::Occurrence::Removed {
+                    card, from: crate::Location::Installed(Some(_)), public: true, ..
+                } if card.uid == uid
+            )
+        })
+        .unwrap();
+    assert_eq!(removal.origin.cause.source().unwrap().uid, uid);
     let mut g = restore(&g);
     assert_eq!(g.corp.removed[0].uid, uid);
     assert!(!g.actions().contains(&Action::Select(uid)));

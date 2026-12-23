@@ -56,7 +56,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             triggers: &[when(Event::Scored, |_| {
-                Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 3))
+                Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 3))
             })],
             abilities: &[
                 action(Cost::Agenda(1), &[order(Orders::ChooseUpgrade)], |_| {

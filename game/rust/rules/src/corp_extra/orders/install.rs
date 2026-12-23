@@ -141,9 +141,15 @@ pub(in crate::corp_extra) fn choose(
     uid: Uid,
     origin: Origin,
 ) -> Result<()> {
-    if terms(g, source).reveal {
+    let reveal = terms(g, source).reveal;
+    if reveal && !matches!(origin, Deck | Search) {
         let id = g.piece(uid).ok_or("Missing revealed card")?.id;
-        g.reveal_by_corp(id);
+        if matches!(origin, Hand | HandTogether(_)) {
+            g.reveal_group(Corp, vec![id], Some(crate::Location::Hand), true);
+            g.first_corp_reveal();
+        } else {
+            g.reveal_by_corp(id);
+        }
     }
     if let HandTogether(Some(previous)) = origin {
         let site = crate::corp_extra::subject_server(g, previous)
@@ -157,7 +163,7 @@ pub(in crate::corp_extra) fn choose(
     }
     if origin == Search
         || (origin == Deck
-            && (terms(g, source).reveal
+            && (reveal
                 || matches!(
                     terms(g, source).price,
                     cards::orders::InstallPrice::Split(_)
@@ -168,6 +174,10 @@ pub(in crate::corp_extra) fn choose(
     }
     if matches!(origin, Deck | Search) {
         g.shuffle(Corp);
+        if reveal {
+            let print = g.piece(uid).ok_or("Missing searched card")?.id;
+            g.reveal_from_rd(print);
+        }
     }
     let spec = terms(g, source);
     if spec.repeat {

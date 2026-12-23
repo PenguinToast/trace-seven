@@ -188,7 +188,7 @@ pub(super) const CARDS: crate::Definitions = &[
                 "advertisement",
             ])),
             triggers: &[when(Event::Scored, |_| {
-                Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 2))
+                Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
             })],
             abilities: &[action(
                 Cost::Agenda(1),
@@ -460,7 +460,7 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 when(Event::Scored, |_| {
-                    Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 2))
+                    Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
                 }),
                 on(Event::Scored, Effect::ShuffleHandBack),
             ],
@@ -505,7 +505,7 @@ pub(super) const CARDS: crate::Definitions = &[
             }],
             reactions: &[Reaction::fixed(Event::Scored)],
             triggers: &[when(Event::Scored, |_| {
-                Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 2))
+                Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
             })],
             abilities: &[action(
                 Cost::ClickAgenda(1),
@@ -529,7 +529,7 @@ pub(super) const CARDS: crate::Definitions = &[
             }),
             triggers: &[when(Event::Scored, |c| {
                 if c.stats.tags > 0 {
-                    Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1))
+                    Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
                 } else {
                     Decision::Done
                 }

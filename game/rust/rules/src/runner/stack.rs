@@ -350,10 +350,8 @@ pub(crate) fn offer(
 }
 
 fn take_to_grip(g: &mut Game, uid: Uid) -> Result<()> {
-    let mut card = g.take(uid)?;
-    card.faceup = false;
-    g.rotate(&mut card);
-    g.runner.hand.push(card);
+    let card = g.take(uid)?;
+    g.give_to_hand(card, crate::Location::Deck);
     Ok(())
 }
 

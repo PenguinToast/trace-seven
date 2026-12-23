@@ -629,6 +629,7 @@ fn power_limits_a_selective_pump_and_is_debited_once_per_batch() {
                 kind: crate::CounterKind::Power,
                 delta,
                 remaining,
+                ..
             } = &entry.fact
                 && card.uid == lady
             {
@@ -1693,6 +1694,11 @@ fn one_trash_event_tracks_actor_and_previous_zone_independently() {
     let operation = g.corp.hand[0].uid;
     g.trash_by(Runner, operation).unwrap();
     g.settle().unwrap();
+    assert_eq!(g.piece(consume).unwrap().virus, 0);
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.piece(consume).unwrap().virus, 0);
+    g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.piece(digger).unwrap().virus, 1);
     assert_eq!(g.piece(consume).unwrap().virus, 1);
     let mut fork = restore(&g);

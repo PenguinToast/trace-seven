@@ -99,6 +99,9 @@ pub struct Definition {
     /// Copies of this printed ability can decline all remaining faceup
     /// Archives targets without selecting those cards individually.
     pub decline_archives: bool,
+    /// Declining this program's encounter trigger has no side effects.
+    /// A single explicit decline may cover matching copies on this ice.
+    pub decline_encounter: bool,
     pub modes: Option<&'static modes::Menu>,
     pub order_rule: Option<&'static orders::Rule>,
     pub amount: Option<&'static orders::Amount>,
@@ -200,6 +203,7 @@ impl Definition {
         observes: |_, _| false,
         timing: eligibility::Timing::DEFAULT,
         decline_archives: false,
+        decline_encounter: false,
         modes: None,
         order_rule: None,
         amount: None,

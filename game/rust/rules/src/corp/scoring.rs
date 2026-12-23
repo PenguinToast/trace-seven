@@ -59,6 +59,12 @@ impl Piece {
     }
 }
 
+#[derive(Clone, Copy)]
+enum AgendaCounters {
+    Load(i16),
+    Change(i16),
+}
+
 impl Game {
     pub fn scoring_blocked(&self) -> bool {
         self.score_locks.iter().any(|lock| lock.target.is_none())
@@ -428,6 +434,24 @@ impl Game {
         side: Side,
         delta: i16,
     ) -> Result<()> {
+        self.update_agenda_counters(uid, side, AgendaCounters::Change(delta))
+    }
+
+    pub(crate) fn load_agenda_counters(
+        &mut self,
+        uid: crate::Uid,
+        side: Side,
+        amount: i16,
+    ) -> Result<()> {
+        self.update_agenda_counters(uid, side, AgendaCounters::Load(amount))
+    }
+
+    fn update_agenda_counters(
+        &mut self,
+        uid: crate::Uid,
+        side: Side,
+        update: AgendaCounters,
+    ) -> Result<()> {
         let player = self.player_mut(side);
         let card = player
             .scored
@@ -435,11 +459,13 @@ impl Game {
             .find(|p| p.uid == uid)
             .ok_or("Missing scored card")?;
         let before = card.score_points(side).ok_or("Missing score value")?;
-        card.agenda = card
-            .agenda
-            .checked_add(delta)
-            .filter(|&n| n >= 0)
-            .ok_or("Invalid agenda counter total")?;
+        let prior = card.agenda;
+        card.agenda = match update {
+            AgendaCounters::Change(delta) => prior.checked_add(delta),
+            AgendaCounters::Load(n) => Some(n),
+        }
+        .filter(|&n| n >= 0)
+        .ok_or("Invalid agenda counter total")?;
         let after = card.score_points(side).ok_or("Missing score value")?;
         player.points = player
             .points
@@ -447,7 +473,12 @@ impl Game {
             .ok_or("Point limit")?;
         let source = Source::from(&*card);
         let remaining = card.agenda;
-        let change = self.record_counter(source, CounterKind::Agenda, delta, remaining);
+        let change = match update {
+            AgendaCounters::Load(_) => self.record_agenda_load(source, prior, remaining),
+            AgendaCounters::Change(delta) => {
+                self.record_counter(source, CounterKind::Agenda, delta, remaining)
+            }
+        };
         if self.has_winning_score(side) {
             self.counter_win(side, change);
         }

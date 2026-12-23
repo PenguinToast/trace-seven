@@ -4,6 +4,8 @@
 //! No signed TS menu, displayed label or positional index is a Rust action.
 #[path = "forks.rs"]
 mod forks;
+#[path = "isolated.rs"]
+mod isolated;
 
 use super::{Checkpoint, FIXTURES, Value, history, metadata};
 use serde_json::json;

@@ -289,7 +289,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
                 return Ok(());
             }
             let card = g.take(source)?;
-            g.runner.removed.push(card);
+            g.place_removed(card, crate::Location::Discard, false);
             crate::runner::choose_run(g, source, trace7_cards::Run::ANY)
         }
         (DivideHand, Action::Select(uid)) => {
@@ -371,8 +371,9 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
             if g.selected.len() < count {
                 return ask(g, source, rule);
             }
-            for card in std::mem::take(&mut g.selected) {
-                g.return_to_hand(card)?;
+            for uid in std::mem::take(&mut g.selected) {
+                let card = g.take(uid)?;
+                g.give_to_hand(card, crate::Location::Discard);
             }
             Ok(())
         }

@@ -39,11 +39,12 @@ node --experimental-strip-types ai/comparison.mjs 2 80 --teacher-force
 ### Comparison during the port
 
 The paired two-seed run compared 875 decisions. Both engines reached the
-same board for every decision. The policies chose the same action 853
-times. In the eight-seed run, 33 of 96 games reached a different policy
-choice before the limit. Of the other games, 36 finished and 27 reached
-the 160-step cap. The first-divergence run saw no board disagreement or
-engine error in 4,756 decisions.
+same board for every decision. The policies chose the same action 863
+times. The 12 differences were all on Hard Runner. In the eight-seed run,
+28 of 96 games reached a different policy choice before the limit. Of the
+other games, 39 finished and 29 reached the 160-step cap. The first
+disagreement ended each comparison. Both engines agreed on the boards
+and menus for all 4,958 decisions.
 
 An additional teacher-forced run followed all 2,354 Easy and Medium Runner
 decisions across the same eight seeds and two deck pairs. All choices,
@@ -83,3 +84,9 @@ comparison runs in memory without a database or network.
 The seed is `t7-native-{corp}-{runner}-{i}` with the list IDs printed in the
 output and `i` starting at zero. Both seats use `i % 3`, cycling through
 Apprentice, Operator and Architect.
+
+The migration run covered 27 pairings and 99 games. All 99 finished, with
+57 Corp wins and 42 Runner wins. The bots made 62,717 decisions and started
+1,232 runs, including 832 basic runs. These results exercise native play
+through the final decision. For action agreement against the TypeScript
+policy, use the paired comparison above.

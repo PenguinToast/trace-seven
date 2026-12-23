@@ -964,3 +964,169 @@ fn a_click_breakable_outer_layer_never_promises_a_locked_scoring_window() {
     assert_eq!(both.tax, 9.);
     assert!(!single.stop && !both.stop);
 }
+
+#[test]
+fn opening_a_scoring_remote_requires_both_the_rez_and_all_advances() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.limit = 5;
+    v.corp.deck = 16;
+    v.corp.clicks = 3;
+    v.runner.credits = 6;
+    v.hand = vec![
+        card("palisade", "wall"),
+        card("offworld_office", "one"),
+        card("offworld_office", "two"),
+    ];
+    v.servers.push(Server {
+        id: "hq".into(),
+        ..Default::default()
+    });
+    v.offers = vec![
+        install(&v.hand[0], "hq"),
+        install(&v.hand[0], "new"),
+        install(&v.hand[1], "new"),
+        credit(),
+    ];
+    let pool = List::from([(id("unity").unwrap(), 1)]);
+    let pick = |v: &Observation| {
+        let ctx = Context {
+            level: ARCHITECT,
+            opponent: Some(&pool),
+            practice: true,
+            ..Default::default()
+        };
+        decide(v, &Memory::default(), ctx).unwrap().index
+    };
+    // Pay three for the wall and four to advance, including one today.
+    v.corp.credits = 6;
+    assert_eq!(v.offers[pick(&v)].server.as_deref(), Some("hq"));
+    v.corp.credits = 7;
+    assert_eq!(pick(&v), 1);
+    let wall = v.hand.remove(0);
+    v.servers.push(Server {
+        id: "remote1".into(),
+        ice: vec![wall],
+        ..Default::default()
+    });
+    v.corp.clicks = 2;
+    v.offers = vec![
+        install(&v.hand[0], "remote1"),
+        install(&v.hand[1], "new"),
+        credit(),
+    ];
+    let stage = &v.offers[pick(&v)];
+    assert_eq!(stage.id, v.hand[0].id);
+    assert_eq!(stage.server.as_deref(), Some("remote1"));
+}
+
+#[test]
+fn draw_first_reserves_a_click_for_immediate_losses_not_for_every_bonus_access() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.clicks = 3;
+    v.corp.limit = 5;
+    v.corp.deck = 10;
+    v.runner.points = v.runner.goal - 2;
+    v.hand = vec![card("palisade", "wall")];
+    v.rig.push(card("docklands_pass", "access"));
+    let own = List::from([
+        (id("palisade").unwrap(), 1),
+        (id("offworld_office").unwrap(), 1),
+        (id("hedge_fund").unwrap(), 9),
+    ]);
+    let pool = List::from([(id("unity").unwrap(), 1)]);
+    let ctx = Context {
+        level: ARCHITECT,
+        own: Some(&own),
+        opponent: Some(&pool),
+        practice: true,
+        ..Default::default()
+    };
+    let memory = Memory::default();
+    let seat = Seat::new(&v, &memory, ctx);
+    assert_eq!(seat.installed_accesses("hq"), 2.);
+    assert!(!seat.urgent_central("hq"));
+    assert!(seat.urgent_central("rd"));
+    v.runner.points -= 1;
+    assert!(!Seat::new(&v, &memory, ctx).urgent_central("rd"));
+}
+
+#[test]
+fn bonus_accesses_stack_but_a_run_event_cannot_borrow_a_programs_counter_pool() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.active_identity = Some(id("mercury_chrome_libertador").unwrap());
+    let mut conduit = card("conduit", "run");
+    conduit.counters.virus = 3;
+    let mut hardware = card("the_twinning", "bank");
+    hardware.counters.power = 3;
+    v.rig = vec![conduit, hardware, card("docklands_pass", "hq")];
+    let m = Memory::default();
+    assert_eq!(seat(&v, &m).installed_accesses("hq"), 5.);
+    assert_eq!(seat(&v, &m).installed_accesses("rd"), 7.);
+    for (via, handle, expected) in [("conduit", "run", 7.), ("jailbreak", "event", 5.)] {
+        v.run = Some(Run {
+            source: Some(id(via).unwrap()),
+            source_handle: Some(handle.into()),
+            server: "rd".into(),
+            ..Default::default()
+        });
+        assert_eq!(seat(&v, &m).installed_accesses("rd"), expected);
+    }
+}
+
+#[test]
+fn the_first_advance_refund_is_funded_upfront_and_counted_once_across_turns() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.active_identity = Some(id("weyland_consortium_built_to_last").unwrap());
+    v.corp.deck = 15;
+    v.corp.limit = 5;
+    v.hand = vec![
+        card("send_a_message", "long"),
+        card("off_the_books", "short"),
+        card("hedge_fund", "a"),
+        card("hedge_fund", "b"),
+        card("hedge_fund", "c"),
+    ];
+    v.servers = vec![
+        Server {
+            id: "remote1".into(),
+            ice: vec![card("palisade", "wall")],
+            ..Default::default()
+        },
+        Server {
+            id: "hq".into(),
+            ..Default::default()
+        },
+    ];
+    let memory = Memory::default();
+    let pool = List::from([(id("sure_gamble").unwrap(), 8)]);
+    let commits = |v: &mut Observation, slot: usize, extra: i64, clicks: i64| {
+        v.corp.credits = 3 + extra;
+        v.corp.clicks = clicks;
+        let s = Seat::new(
+            v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                opponent: Some(&pool),
+                practice: true,
+                ..Default::default()
+            },
+        );
+        let target = &v.hand[slot];
+        s.stage_agenda(target.id, printed(target).unwrap(), &v.servers[0]) > 0
+    };
+    // A five-advance score starts today and needs three more credits tomorrow.
+    assert!(!commits(&mut v, 0, 2, 3));
+    assert!(commits(&mut v, 0, 3, 3));
+    // A three-advance score starts tomorrow and needs one spendable credit.
+    assert!(!commits(&mut v, 1, 0, 1));
+    assert!(commits(&mut v, 1, 1, 1));
+    assert!(commits(&mut v, 1, 0, 2));
+    v.runner.points = v.runner.goal - 3;
+    assert!(commits(&mut v, 0, 2, 3));
+    v.servers[1].ice.push(Seen {
+        rezzed: true,
+        ..card("palisade", "hq")
+    });
+    assert!(!commits(&mut v, 0, 2, 3));
+}

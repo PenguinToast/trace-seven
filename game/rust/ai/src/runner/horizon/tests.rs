@@ -1,0 +1,210 @@
+use super::*;
+use trace7_rules::{Action, Game, Side::Runner, id, puzzle::Position};
+
+fn guarded(tutor: bool, hidden: &str) -> (Game, List) {
+    let mut grip = vec!["femme_fatale"; 2];
+    if tutor {
+        grip.push("special_order");
+    }
+    let stack = ["corroder", "gordian_blade", "magnum_opus", "sure_gamble"];
+    let position: Position = serde_json::from_value(serde_json::json!({
+        "id":"rig-horizon","side":"runner","clicks":1,
+        "target":{"kind":"steal","card":"project_beale"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":7,
+            "hand":["project_beale"],"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":if tutor {7} else {4},
+            "hand":grip,"deck":stack},
+        "servers":[{"id":"rd","ice":[{"id":hidden,"rezzed":false}]},
+                   {"id":"hq","ice":[{"id":"enigma","rezzed":false}]}]
+    }))
+    .unwrap();
+    let mut own = List::new();
+    for name in grip.into_iter().chain(stack) {
+        *own.entry(id(name).unwrap()).or_default() += 1;
+    }
+    (opening(position), own)
+}
+
+fn opening(position: Position) -> Game {
+    let mut g = position.open().unwrap();
+    for _ in 0..4 {
+        if g.actions().contains(&Action::Run("rd".into())) {
+            return g;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    panic!("No Runner action window");
+}
+
+fn mix(walls: u16, gates: u16) -> List {
+    List::from([
+        (id("ice_wall").unwrap(), walls),
+        (id("enigma").unwrap(), gates),
+        (id("project_beale").unwrap(), 3),
+    ])
+}
+
+fn open<'a>(own: &'a List, opponent: &'a List) -> Context<'a> {
+    Context {
+        level: ARCHITECT,
+        practice: true,
+        own: Some(own),
+        opponent: Some(opponent),
+        ..Default::default()
+    }
+}
+
+fn plan(g: &Game, ctx: Context<'_>) -> Option<Plan> {
+    let v = g.observe(Runner, &g.actions()).unwrap();
+    Seat::new(&v, &Memory::default(), ctx).prepare_breakers()
+}
+
+#[test]
+fn a_last_click_search_binds_the_tool_for_the_registered_mix() {
+    for hidden in ["ice_wall", "enigma"] {
+        let (mut g, own) = guarded(true, hidden);
+        let walls = mix(3, 1);
+        let wall = plan(&g, open(&own, &walls)).unwrap();
+        assert_eq!(wall.turn, 1);
+        assert_eq!(wall.tools[0].unwrap().name(), "corroder");
+        g.runner.deck.reverse();
+        assert_eq!(plan(&g, open(&own, &walls)), Some(wall));
+
+        let gates = mix(1, 3);
+        let ctx = open(&own, &gates);
+        let gate = plan(&g, ctx).unwrap();
+        assert_eq!(gate.tools[0].unwrap().name(), "gordian_blade");
+        let mut memory = Memory::default();
+        for step in 0..2 {
+            let menu = g.actions();
+            let v = g.observe(Runner, &menu).unwrap();
+            let decision = decide(&v, &memory, ctx).unwrap();
+            let choice = &v.offers[decision.index];
+            if step == 0 {
+                assert_eq!(decision.index, gate.action);
+                assert_eq!(choice.id.unwrap().name(), "special_order");
+            } else {
+                assert_eq!(choice.id, gate.tools[0]);
+            }
+            g.apply(menu[decision.index].clone()).unwrap();
+            memory = decision.memory;
+        }
+        assert!(g.runner.hand.iter().any(|c| Some(c.id) == gate.tools[0]));
+        assert!(!g.runner.hand.iter().any(|c| c.id.name() == "corroder"));
+    }
+}
+
+#[test]
+fn a_dig_budgets_the_install_and_break_across_two_turn_boundaries() {
+    let (mut g, own) = guarded(false, "ice_wall");
+    let guards = mix(1, 3);
+    let ctx = open(&own, &guards);
+    let p = plan(&g, ctx).unwrap();
+    let v = g.observe(Runner, &g.actions()).unwrap();
+    assert_eq!(
+        v.offers[decide(&v, &Memory::default(), ctx).unwrap().index].kind,
+        "draw"
+    );
+    assert_eq!(p.turn, 2);
+    assert_eq!(p.tools[0].unwrap().name(), "gordian_blade");
+    assert!(p.bank >= 6);
+    g.runner.deck.reverse();
+    assert_eq!(plan(&g, ctx), Some(p));
+    assert!(plan(&g, open(&own, &mix(0, 0))).is_none());
+}
+
+fn fort(pair: bool, campaign: bool) -> Game {
+    let mut rig = vec![];
+    if !pair {
+        rig.push(serde_json::json!("corroder"));
+    }
+    if campaign {
+        rig.push(serde_json::json!({"id":"daily_casts","counters":{"credit":2}}));
+    }
+    let deck = if pair {
+        vec!["corroder", "gordian_blade", "surfer", "surfer"]
+    } else {
+        vec!["surfer"; 4]
+    };
+    let outer = if pair { "enigma" } else { "wall_of_static" };
+    let mut servers = vec![serde_json::json!({"id":"remote1","ice":["wall_of_static",outer]})];
+    if !pair {
+        servers.push(serde_json::json!({"id":"rd","ice":["enigma"]}));
+    }
+    opening(
+        serde_json::from_value(serde_json::json!({
+           "id":"fort","side":"runner","clicks":1,
+           "target":{"kind":"steal","card":"project_atlas"},
+           "corp":{"identity":"weyland_consortium_building_a_better_world","credits":5,
+                "deck":["hedge_fund"],"hand":["hedge_fund"]},
+           "runner":{"identity":"the_catalyst_convention_breaker","credits":if pair {9}else{7},
+               "hand":["surfer","surfer","surfer","surfer"],"deck":deck},
+           "rig":rig,"servers":servers
+        }))
+        .unwrap(),
+    )
+}
+
+#[test]
+fn preparing_a_fort_reserves_the_steal_and_both_breaks_but_counts_stored_income() {
+    for (bill, campaign) in [(true, false), (false, false), (true, true)] {
+        let g = fort(false, campaign);
+        let agenda = if bill {
+            "napd_contract"
+        } else {
+            "project_atlas"
+        };
+        let list = List::from([
+            (id("wall_of_static").unwrap(), 2),
+            (id("enigma").unwrap(), 1),
+            (id(agenda).unwrap(), 3),
+        ]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        };
+        let p = plan(&g, ctx);
+        if bill && !campaign {
+            let p = p.unwrap();
+            let v = g.observe(Runner, &g.actions()).unwrap();
+            assert_eq!(
+                v.offers[decide(&v, &Memory::default(), ctx).unwrap().index].kind,
+                "credit"
+            );
+            assert_eq!(p.bank, 8);
+            assert_eq!(p.turn, 1);
+        } else {
+            assert!(p.is_none());
+        }
+    }
+}
+
+#[test]
+fn opening_a_barrier_and_gate_requires_funding_both_tools_and_drawing_the_pair() {
+    let mut g = fort(true, false);
+    let own = List::from([
+        (id("corroder").unwrap(), 1),
+        (id("gordian_blade").unwrap(), 1),
+        (id("surfer").unwrap(), 6),
+    ]);
+    let list = List::from([
+        (id("wall_of_static").unwrap(), 1),
+        (id("enigma").unwrap(), 1),
+        (id("project_atlas").unwrap(), 3),
+    ]);
+    let ctx = open(&own, &list);
+    let p = plan(&g, ctx).unwrap();
+    let v = g.observe(Runner, &g.actions()).unwrap();
+    assert_eq!(
+        v.offers[decide(&v, &Memory::default(), ctx).unwrap().index].kind,
+        "draw"
+    );
+    assert_eq!(p.turn, 2);
+    assert!(p.tools.contains(&Some(id("corroder").unwrap())));
+    assert!(p.tools.contains(&Some(id("gordian_blade").unwrap())));
+    assert_eq!(p.reach, Some(1.));
+    g.runner.deck.reverse();
+    assert_eq!(plan(&g, ctx), Some(p));
+}

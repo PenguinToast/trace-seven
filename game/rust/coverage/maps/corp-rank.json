@@ -170,5 +170,71 @@
     "rust": [
       "ai/src/corp/tests.rs::rd_risk_uses_the_accounted_list_not_the_order_of_the_actual_deck"
     ]
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:187",
+    "title": "A funded scoring window can beat guarding the agendas together in HQ",
+    "digest": "7ccb823a83418fbed75754cb",
+    "assertions": [
+      201,
+      202,
+      205,
+      206
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::opening_a_scoring_remote_requires_both_the_rez_and_all_advances"
+    ]
+  },
+  {
+    "ts": "tests/ai/agendaRisk.test.ts:67",
+    "title": "Stack public access bonuses but count Conduit only when it starts the run",
+    "digest": "c888c602e8ac6fda00ba1888",
+    "assertions": [
+      75,
+      76
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::bonus_accesses_stack_but_a_run_event_cannot_borrow_a_programs_counter_pool"
+    ]
+  },
+  {
+    "ts": "tests/ai/agendaRisk.test.ts:67",
+    "title": "Stack public access bonuses but count Conduit only when it starts the run",
+    "digest": "c888c602e8ac6fda00ba1888",
+    "assertions": [
+      82
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::bonus_accesses_stack_but_a_run_event_cannot_borrow_a_programs_counter_pool"
+    ],
+    "params": [
+      {
+        "source": {
+          "expression": "conduit"
+        }
+      },
+      {
+        "source": {
+          "expression": "add(g, 'jailbreak')"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/corpWindows.test.ts:70",
+    "title": "Budget both turns of a protected score and collect the first advancement refund only once",
+    "digest": "61555bd5136151ea0307fcf9",
+    "assertions": [
+      85,
+      86,
+      88,
+      89,
+      90,
+      94,
+      96
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::the_first_advance_refund_is_funded_upfront_and_counted_once_across_turns"
+    ]
   }
 ]

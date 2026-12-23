@@ -864,9 +864,18 @@ pub(super) fn resolve_row(
         }
         Strengthen(amount) => {
             // Ice installed later in the run was outside this effect's scope.
+            let origin = g
+                .queue
+                .origin()
+                .filter(|o| matches!(o.cause, crate::Cause::Subroutine(card) if card.uid == uid))
+                .filter(|_| g.piece(uid).is_some_and(|ice| ice.rezzed || ice.faceup));
             let run = g.run.as_mut().ok_or("Missing run")?;
             for ice in g.servers.iter().flat_map(|s| &s.ice) {
                 run.strengthen(ice.uid, amount);
+                if let Some(origin) = origin {
+                    run.lasting_strength
+                        .push((crate::Source::from(ice), origin, amount));
+                }
             }
         }
         EndIf(test) => {

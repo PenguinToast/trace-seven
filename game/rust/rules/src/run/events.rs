@@ -302,22 +302,35 @@ impl RunStop {
 }
 
 pub(crate) fn finish_jack(g: &mut Game) -> Result<()> {
-    finish_run(g, RunStop::Jack, None)
+    finish_run(g, End::Jack)
 }
 
 pub(crate) fn finish_by(g: &mut Game, source: Uid) -> Result<()> {
-    // Only an explicit, publicly visible ice source identifies an ice
-    // stop. An ending while encountering ice does not establish its cause.
-    let via = g.public_piece(source).map(crate::Source::from);
-    let ice = via.is_some_and(|s| s.print.card().kind == Kind::Ice);
-    finish_run(g, if ice { RunStop::Ice } else { RunStop::Stop }, via)
+    finish_run(g, End::Card(source))
 }
 
 pub(crate) fn finish(g: &mut Game) -> Result<()> {
-    finish_run(g, RunStop::Stop, None)
+    finish_run(g, End::Rule)
 }
 
-fn finish_run(g: &mut Game, reason: RunStop, via: Option<crate::Source>) -> Result<()> {
+enum End {
+    Rule,
+    Jack,
+    Card(Uid),
+}
+
+fn finish_run(g: &mut Game, end: End) -> Result<()> {
+    // A vanished server is an outcome of the run. An explicit end-the-run
+    // instruction belongs to its source even if that source is private.
+    let (reason, via) = match end {
+        End::Rule => (RunStop::Stop, None),
+        End::Jack => (RunStop::Jack, None),
+        End::Card(source) => {
+            let via = g.public_piece(source).map(crate::Source::from);
+            let ice = via.is_some_and(|s| s.print.card().kind == Kind::Ice);
+            (if ice { RunStop::Ice } else { RunStop::Stop }, via)
+        }
+    };
     super::cascade::finish_run(g, matches!(reason, RunStop::Ice | RunStop::Jack));
     g.complete_mission_breach();
     g.complete_raid_breach();
@@ -551,6 +564,12 @@ fn finish_run(g: &mut Game, reason: RunStop, via: Option<crate::Source>) -> Resu
     let first_failure = !successful && g.failed_run.replace(g.serial) != Some(g.serial);
     // A follow-up can suspend this run while resolving its end abilities.
     // Record the result now, before that second run can start.
+    if matches!(end, End::Rule)
+        && !successful
+        && let Some(started) = active(g)?.started
+    {
+        g.queue.resume_event(started);
+    }
     let ended = g.record_run_event(crate::Occurrence::RunEnded {
         successful,
         stopped,
@@ -580,6 +599,16 @@ fn finish_run(g: &mut Game, reason: RunStop, via: Option<crate::Source>) -> Resu
     Ok(())
 }
 
+impl Game {
+    pub(crate) fn resolving_run_play(&self, source: Uid) -> Option<crate::Origin> {
+        let run = self.run.as_ref()?;
+        if run.source != Some(source) || !self.runner.resolving.iter().any(|p| p.uid == source) {
+            return None;
+        }
+        run.initiating_play()
+    }
+}
+
 pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let run = current(g)?;
     let i = run
@@ -591,17 +620,18 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         uid, event: effect, ..
     } = run.pending.remove(i);
     let outcome = run.trigger_parent;
-    if matches!(effect, RunEvent::Source)
-        && let Some(started) = run.started
-        && started
-            .origin
-            .cause
-            .source()
-            .is_some_and(|card| card.uid == uid)
-    {
-        // This is the rest of the same run instruction, not an invocation of
-        // an unrelated triggered ability printed on the same physical copy.
-        g.queue.resume_event(outcome.unwrap_or(started));
+    let started = run.started;
+    let continuation = match effect {
+        RunEvent::Source => started
+            .map(|s| s.origin)
+            .filter(|o| o.cause.source().is_some_and(|card| card.uid == uid)),
+        RunEvent::Income(_) | RunEvent::FollowUp => g.resolving_run_play(uid),
+        _ => None,
+    };
+    if let (Some(origin), Some(parent)) = (continuation, outcome.or(started)) {
+        // The run's outcome opened this window. A different card or a
+        // rule may have ended the run, while the original play owns the reward.
+        g.queue.resume_invocation(origin, parent.id);
     } else if !matches!(effect, RunEvent::Emit(_)) {
         g.start_card_from(uid, outcome);
     }

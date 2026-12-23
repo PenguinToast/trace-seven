@@ -68,15 +68,13 @@ impl HqChanges {
             {
                 HqChange::Seen(card.print)
             }
-            ToHand { card, revealed, .. }
+            ToHand { card, public, .. }
             | Returned {
                 card,
-                public: revealed,
+                public,
                 reported: true,
                 hand: Some(_),
-            } if card.print.card().side == Corp => {
-                HqChange::Arrived(revealed.then_some(card.print))
-            }
+            } if card.print.card().side == Corp => HqChange::Arrived(public.then_some(card.print)),
             Installed {
                 card,
                 swap: Some(_),
@@ -200,15 +198,15 @@ impl History {
                     self.hold(*id, size);
                 }
             }
-            ToHand { card, revealed, .. }
+            ToHand { card, public, .. }
             | Returned {
                 card,
-                public: revealed,
+                public,
                 reported: true,
                 hand: Some(_),
             } if card.print.card().side == Runner => {
                 self.check_grip_size(size.saturating_sub(1));
-                if *revealed {
+                if *public {
                     self.hold(card.print, size);
                 }
                 self.grip_size = size;

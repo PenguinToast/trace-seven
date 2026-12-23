@@ -173,7 +173,8 @@ pub enum Interaction {
     AccessCount,
     GainCredits(i16),
     Draw(u8),
-    AddVirus(u8),
+    /// Net counters placed on accepting a free optional reward.
+    AddCounters(i16),
     TrashForAccess {
         extra: i64,
     },

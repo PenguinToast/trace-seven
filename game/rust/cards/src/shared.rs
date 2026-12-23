@@ -130,6 +130,21 @@ pub(crate) const VIRUS_WEAKENER: crate::Definition = {
     }
 };
 
+/// The Runner can always take the tag. The choice machinery applies it
+/// directly when the Runner cannot afford the alternative.
+pub(crate) fn tag_unless_paid<const COST: i16>(
+    _: &crate::behavior::Context,
+) -> crate::behavior::Decision {
+    use crate::behavior::{Branch, Choice, Decision, Label, Price, Prompt};
+    use prelude::{Number, Side};
+    Decision::Choose(Choice {
+        side: Side::Runner,
+        prompt: Prompt::Message(Number("Avoid {0} tag?", 1)),
+        yes: Branch::new(Label::TakeTags(1), |g| g.tag(1)),
+        no: Branch::new(Label::Pay, |_| Ok(())).paying(Price::credits(COST)),
+    })
+}
+
 pub(crate) fn offer_corp_credit(_: &crate::behavior::Context) -> crate::behavior::Decision {
     use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
     use prelude::{Number, Side};

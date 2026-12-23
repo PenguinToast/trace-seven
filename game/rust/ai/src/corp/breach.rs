@@ -1,9 +1,10 @@
 //! Immediate breach risk using only the Corp's hand and its accounted
 //! deck list. Repeat-run events influence placement, not this sample.
 use super::*;
+use trace7_rules::cards::{Access, Event, RunnerEffect, Target, effects};
 use trace7_rules::{Side, cards::behavior::ScoreEntry};
 
-fn prize(id: PrintId) -> Option<usize> {
+fn prize(id: PrintId, from_archives: bool) -> Option<usize> {
     if id.card().kind != Kind::Agenda {
         return None;
     }
@@ -13,7 +14,7 @@ fn prize(id: PrintId) -> Option<usize> {
         .map_or(points, |rule| {
             let counters = (rule.added_counters)(ScoreEntry {
                 side: Side::Runner,
-                from_archives: false,
+                from_archives,
             });
             rule.value(Side::Runner, counters, points)
         });
@@ -66,7 +67,132 @@ fn sample(size: usize, accesses: usize, prizes: &[usize], need: usize) -> (f64, 
     (hit, wins / total)
 }
 
+fn attacks(target: Target, name: &str) -> bool {
+    matches!(
+        (target, name),
+        (Target::Hq, "hq")
+            | (Target::Rd, "rd")
+            | (Target::Any | Target::Central | Target::HqOrRd, _)
+    )
+}
+
 impl Seat<'_> {
+    /// Only one card can start the run. Before it begins, price the
+    /// strongest visible option. Once started use the public source,
+    /// preserving its handle so a second copy contributes no counters.
+    pub(super) fn installed_accesses(&self, name: &str) -> f64 {
+        let (breach, count) = match name {
+            "rd" => (Event::RdBreach, Event::RdAccessCount),
+            "hq" => (Event::HqBreach, Event::HqAccessCount),
+            _ => return 1.,
+        };
+        if self.level != ARCHITECT {
+            return 1.;
+        }
+        let live = self.view.run.as_ref().filter(|r| r.server == name);
+        let runner = &self.view.runner;
+        let mut draws: i64 = 1;
+        let mut best = 0;
+        let mut multi = false;
+        if let Some(id) = runner.active_identity {
+            for m in definition(id).into_iter().flat_map(|d| d.modifiers) {
+                if let Modifier::ExtraWithoutBreaking(n) = *m {
+                    draws += i64::from(n);
+                }
+            }
+        }
+        let source_bonus = |e: &Effect, counters: i64| match e {
+            Effect::StartRun(spec) if attacks(spec.target, name) => match spec.extra_access {
+                Access::Virus => counters,
+                Access::Extra(n) => i64::from(n),
+                Access::UnusedMemory(n) => {
+                    (runner.max_memory - runner.memory).clamp(0, i64::from(n))
+                }
+                _ => 0,
+            },
+            _ => 0,
+        };
+        if let Some(source) = live
+            .and_then(|r| r.source)
+            .filter(|s| s.card().kind == Kind::Event)
+            .and_then(definition)
+        {
+            best = source
+                .play
+                .iter()
+                .map(|e| source_bonus(e, 0))
+                .max()
+                .unwrap_or(0);
+        }
+        for card in self.rig().filter(|p| !p.suppressed) {
+            let Some(id) = card.id else { continue };
+            let Some(def) = definition(id) else { continue };
+            for &m in def.modifiers {
+                draws += match m {
+                    Modifier::FirstBreachHq(n)
+                        if name == "hq"
+                            && (live.is_none() || !card.used.first().copied().unwrap_or(false)) =>
+                    {
+                        i64::from(n)
+                    }
+                    Modifier::ExtraCentralWhenTagged(n) if runner.tags > 0 => i64::from(n),
+                    Modifier::ExtraBreach(t, n) if attacks(t, name) => i64::from(n),
+                    _ => 0,
+                };
+            }
+            if live.is_none_or(|r| r.source_handle.as_ref() == Some(&card.uid)) {
+                for e in def.abilities.iter().flat_map(|a| a.effects()) {
+                    best = best.max(source_bonus(e, card.counters.virus));
+                }
+            }
+            for e in effects(id, breach) {
+                if let Effect::Runner(RunnerEffect::ExtraAccessForPower(n)) = e {
+                    draws += card.counters.power.min(i64::from(n));
+                }
+            }
+            if effects(id, count)
+                .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraAccessPerVirus)))
+            {
+                draws += card.counters.virus;
+            }
+            multi |= name == "rd"
+                && effects(id, Event::RdMultiAccess)
+                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::ExtraMultiAccess)));
+        }
+        let total = draws + best;
+        (total + i64::from(total > 1 && multi)) as f64
+    }
+
+    pub(super) fn urgent_central(&self, name: &str) -> bool {
+        if !matches!(name, "hq" | "rd" | "archives") {
+            return false;
+        }
+        let alternate = self.rig().filter(|p| !p.suppressed).any(|p| {
+            matches!(
+                (name, p.id.map(PrintId::name)),
+                ("archives", Some("eru_ayase_pessoa")) | ("hq", Some("beatriz_friere_gonzalez"))
+            )
+        });
+        if alternate {
+            return true;
+        }
+        let draws = self.installed_accesses(name) as usize;
+        match name {
+            "hq" => self.hq_risk(None, draws).1 > 0.,
+            "rd" => self.rd_risk(draws).is_some_and(|(_, win)| win > 0.),
+            _ => {
+                self.view
+                    .corp
+                    .discard
+                    .iter()
+                    .chain(&self.server(name).root)
+                    .filter_map(|p| p.id.and_then(|id| prize(id, true)))
+                    .sum::<usize>()
+                    >= self.needed()
+            }
+        }
+    }
+
     fn needed(&self) -> usize {
         (self.view.runner.goal - self.view.runner.points).max(1) as usize
     }
@@ -77,7 +203,7 @@ impl Seat<'_> {
         for card in self.hand {
             if !removed.is_some_and(|p| card.uid == p.uid) {
                 size += 1;
-                prizes.extend(card.id.and_then(prize));
+                prizes.extend(card.id.and_then(|id| prize(id, false)));
             }
         }
         sample(size, draws, &prizes, self.needed())
@@ -91,7 +217,7 @@ impl Seat<'_> {
         let mut hit = false;
         for id in self.memory.knowledge.prefix().take(draws) {
             picks += 1;
-            if let Some(n) = prize(id) {
+            if let Some(n) = prize(id, false) {
                 points += n;
                 hit = true;
             }
@@ -113,7 +239,7 @@ impl Seat<'_> {
         }
         let mut prizes = Vec::new();
         for (id, copies) in pool {
-            if let Some(points) = prize(id) {
+            if let Some(points) = prize(id, false) {
                 prizes.extend(std::iter::repeat_n(points, usize::from(copies)));
             }
         }

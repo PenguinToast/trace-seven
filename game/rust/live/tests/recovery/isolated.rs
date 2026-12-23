@@ -1,0 +1,291 @@
+//! tests/server/frozenPositions.test.ts:105, isolated decisions and cold
+//! match forks. The TypeScript oracle is pinned to the original settlement
+//! digests in cases.json. Rust verifies the board, unique legal choices,
+//! every sampled answer and the next question after a checkpoint round trip.
+//! A cold path must also reach its next action phase or victory.
+use super::{
+    CASES, FIXTURES, Game, ManualMatch, Side, Value, history, id, json, reload, settle, view,
+};
+use std::collections::HashMap;
+use trace7_archive::digest;
+
+use trace7_rules::{Action, Phase, Piece};
+
+type Aliases = HashMap<String, String>;
+
+#[path = "snapshot.rs"]
+mod snapshot;
+
+fn material(g: &Game) -> Value {
+    let pile = |zone: &[Piece]| {
+        zone.iter()
+            .map(|p| {
+                let host = p.host.map(|u| g.piece(u).unwrap().id);
+                if [p.advancement, p.credits, p.virus, p.agenda, p.power] == [0; 5]
+                    && !p.rezzed
+                    && host.is_none()
+                {
+                    json!(p.id)
+                } else {
+                    json!([
+                        p.id,
+                        p.rezzed,
+                        p.advancement,
+                        p.credits,
+                        p.virus,
+                        p.agenda,
+                        p.power,
+                        host
+                    ])
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut state = json!({
+        "active":g.active,"turn":g.turn,"serial":g.serial,"cursor":g.random_index,"winner":g.winner,
+        "badPub":g.bad_pub,"tags":g.runner.tags,"core":g.runner.core,"rig":pile(&g.rig),
+        "run":g.run.as_ref().map(|r|(&r.server,r.position,r.credits)),
+        "servers":g.servers.iter().map(|s|(&s.id,pile(&s.ice),pile(&s.root))).collect::<Vec<_>>(),
+    });
+    for (seat, p) in [("runner", &g.runner), ("corp", &g.corp)] {
+        state[seat] = json!([p.identity.id, p.credits, p.clicks, p.points]);
+        state[format!("{seat}.deck")] = digest(&serde_json::to_vec(&pile(&p.deck)).unwrap()).into();
+        for (k, ps) in [
+            ("hand", &p.hand),
+            ("discard", &p.discard),
+            ("scored", &p.scored),
+        ] {
+            state[format!("{seat}.{k}")] = pile(ps).into();
+        }
+        let mut other = pile(&p.removed);
+        other.extend(pile(&p.resolving));
+        for held in g
+            .hosted
+            .iter()
+            .filter(|c| c.id.card().side == p.identity.id.card().side)
+        {
+            other.extend(pile(std::slice::from_ref(held)));
+        }
+        state[format!("{seat}.other")] = other.into();
+    }
+    state
+}
+
+fn same(expected: &Value, actual: &Value, step: &str) {
+    for (k, v) in expected.as_object().unwrap() {
+        assert_eq!(v, &actual[k], "{step} {k}");
+    }
+}
+
+fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize> {
+    let g = game.trusted_game();
+    let actual = game
+        .menu(g.side)
+        .iter()
+        .map(|a| {
+            let mut row = view::action(g, a);
+            if let Some(amount) = row["amountOffer"].get("value") {
+                row["amount"] = amount.clone();
+            }
+            row.as_object_mut().unwrap().retain(|k, _| {
+                matches!(
+                    k.as_str(),
+                    "kind" | "id" | "mode" | "server" | "amount" | "answer" | "card" | "access"
+                )
+            });
+            if let Some(card) = row["card"].as_str().and_then(|name| aliases.get(name)) {
+                row["card"] = card.clone().into();
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+    let mut indices = Vec::new();
+    for option in expected.as_array().unwrap() {
+        let hits = actual
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| (row == option).then_some(i))
+            .collect::<Vec<_>>();
+        assert_eq!(hits.len(), 1, "expected {option}, got {}", json!(actual));
+        assert!(!indices.contains(&hits[0]));
+        indices.push(hits[0]);
+    }
+    assert_eq!(
+        indices.len(),
+        actual.len(),
+        "unexpected menu: {}",
+        json!(actual)
+    );
+    indices
+}
+
+fn check(record: &Value) {
+    let index = record["index"].as_u64().unwrap() as usize;
+    let case = &CASES[index];
+    eprintln!(
+        "frozen position {index} {} from {}",
+        case["ids"][0], case["source"]
+    );
+    assert_eq!(case["ids"], json!([record["owner"], "@play"]));
+    assert_eq!(case["expected"]["before"], record["before"]);
+
+    let fixture = &FIXTURES[index];
+    let seed = fixture["match"]["seed"].as_str().unwrap();
+    let history = history(fixture["frames"].as_array().unwrap());
+    let (g, aliases) = snapshot::read(fixture, history.head().unwrap());
+    let before = material(&g);
+    let mut rows = before.as_object().unwrap().iter().collect::<Vec<_>>();
+    rows.sort_by_key(|row| row.0);
+    assert_eq!(
+        record["material"],
+        digest(&serde_json::to_vec(&rows).unwrap()),
+        "initial snapshot"
+    );
+    let game = reopen(g, record);
+    same(&before, &material(game.trusted_game()), "before");
+    assert_eq!(record["actor"], json!(game.trusted_game().side));
+    let key = format!("play-{index}");
+    let (cold, parent) = reload(&game, seed, &key, 0, None);
+    let menu = orders(&cold, &aliases, &record["actions"]);
+    let answer_sets = &case["expected"]["answers"];
+    if let Some(answers) = record["answers"].as_array() {
+        assert_eq!(answers.len(), answer_sets.as_object().unwrap().len());
+        let mut seen = std::collections::HashSet::new();
+        for fork in answers {
+            let rank = fork["rank"].to_string();
+            assert!(seen.insert(rank.clone()));
+            assert_eq!(fork["receipt"], answer_sets[rank]);
+            let child = branch(cold.clone(), &menu, fork);
+            let (restored, _) = reload(&child, seed, &key, 1, Some(&parent));
+            verify_answer(&restored, &before, fork, &aliases);
+        }
+    } else {
+        let paths = record["paths"].as_array().unwrap();
+        assert_eq!(paths.len(), answer_sets.as_array().unwrap().len());
+        for (n, path) in paths.iter().enumerate() {
+            let mut game = cold.clone();
+            let mut parent = parent.clone();
+            let mut options = menu.clone();
+            let mut expected = before.clone();
+            assert_eq!(
+                path.as_array().unwrap().len(),
+                answer_sets[n].as_array().unwrap().len()
+            );
+            for (j, fork) in path.as_array().unwrap().iter().enumerate() {
+                assert_eq!(fork["token"], fixture["paths"][n][j]);
+                assert_eq!(fork["receipt"], answer_sets[n][j]);
+                let child = branch(game, &options, fork);
+                let (restored, frame) = reload(&child, seed, &key, j as u32 + 1, Some(&parent));
+                options = verify_answer(&restored, &expected, fork, &aliases);
+                expected = material(restored.trusted_game());
+                parent = frame;
+                game = restored;
+            }
+            assert!(matches!(
+                game.trusted_game().phase,
+                Phase::Action | Phase::Finished
+            ));
+        }
+    }
+}
+
+// The fixture was captured after paying for the play. Undo exactly that
+// payment, then let the ordinary play command populate the native task stack.
+// This is only valid for a source whose first question leaves the same state.
+fn reopen(mut g: Game, record: &Value) -> ManualMatch {
+    let source = id(record["owner"].as_str().unwrap().split('/').next().unwrap()).unwrap();
+    let side = source.card().side;
+    let pos = g
+        .player(side)
+        .resolving
+        .iter()
+        .position(|p| p.id == source)
+        .expect("missing source");
+    let mut card = g.player_mut(side).resolving.remove(pos);
+    card.faceup = false;
+    card.credits = 0;
+    let uid = card.uid;
+    let cost = if side == Side::Runner {
+        g.runner_hand_cost(source)
+    } else {
+        g.operation_cost(source)
+    };
+    let clicks = g.play_clicks(source);
+    let p = g.player_mut(side);
+    p.hand.push(card);
+    p.clicks += clicks;
+    p.credits += cost;
+    g.manual_windows = [true; 2];
+    let mut game = ManualMatch::opened(g);
+    let play = game
+        .menu(side)
+        .iter()
+        .position(|a| a == &Action::Play { uid, cost })
+        .expect("unavailable play");
+    game.apply(side, game.revision(), play).unwrap();
+    game.set_priority([false; 2], false, false);
+    game.set_smart(true, [true; 2]);
+    game
+}
+
+fn branch(mut child: ManualMatch, menu: &[usize], fork: &Value) -> ManualMatch {
+    let actor = child.trusted_game().side;
+    let chosen = menu[fork["pick"].as_u64().unwrap() as usize];
+    child.apply(actor, child.revision(), chosen).unwrap();
+    if !fork["next"].is_null() {
+        settle(&mut child);
+    }
+    child
+}
+
+fn verify_answer(
+    child: &ManualMatch,
+    before: &Value,
+    fork: &Value,
+    aliases: &Aliases,
+) -> Vec<usize> {
+    let mut expected = before.clone();
+    expected
+        .as_object_mut()
+        .unwrap()
+        .extend(fork["delta"].as_object().unwrap().clone());
+    let end = child.trusted_game();
+    same(&expected, &material(end), "after");
+    if let Some(next) = fork["next"].as_array() {
+        assert_eq!(json!([end.side, end.phase_name()]), json!(&next[..2]));
+        if next[2].is_null() {
+            Vec::new()
+        } else {
+            orders(child, aliases, &next[2])
+        }
+    } else {
+        assert!(
+            matches!(
+                end.phase,
+                Phase::Action | Phase::Response | Phase::End | Phase::Finished
+            ),
+            "unsettled {:?}",
+            end.phase
+        );
+        Vec::new()
+    }
+}
+
+fn verify_group(data: &str, expected: usize) {
+    let records: Vec<Value> = serde_json::from_str(data).unwrap();
+    assert_eq!(records.len(), expected);
+    let mut seen = std::collections::HashSet::new();
+    for record in records {
+        assert!(seen.insert(record["index"].as_u64().unwrap()));
+        check(&record);
+    }
+}
+
+#[test]
+fn isolated_plays() {
+    verify_group(include_str!("isolated.json"), 101);
+}
+#[test]
+fn cold_plays() {
+    verify_group(include_str!("plays.json"), 26);
+}

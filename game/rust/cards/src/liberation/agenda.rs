@@ -9,7 +9,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 when(Event::Scored, |_| {
-                    Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1))
+                    Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
                 }),
                 on(
                     Event::RunStarted,
@@ -73,7 +73,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             triggers: &[
                 when(Event::Scored, |_| {
-                    Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 2))
+                    Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 2))
                 }),
                 when(Event::Stolen, |ctx| {
                     if ctx.stats.archives == 0 {

@@ -15,6 +15,47 @@ use trace7_cards::{Cost, Effect, behavior::Decision};
 const INVALID: &str = "Invalid payment";
 
 impl Game {
+    /// Some events load at play time and others when the Runner chooses a
+    /// server. The run sees the same reserve in either case. Only the actual
+    /// increase belongs to its start, never a second copy of the deposit.
+    pub(crate) fn fund_run_event(
+        &mut self,
+        source: Uid,
+        budget: i16,
+        started: Option<crate::EventRef>,
+    ) -> Result<()> {
+        let event = self.piece_mut(source).ok_or(INVALID)?;
+        let increase = budget - event.credits;
+        if increase > 0 {
+            event.credits = budget;
+            let card = crate::Source::from(&*event);
+            self.record_counter_on(started, card, crate::CounterKind::Credits, increase, budget);
+        }
+        Ok(())
+    }
+
+    /// A balance removed with its bank is neither a payment nor a second
+    /// ability. Keep the movement's original physical card and parent.
+    pub(crate) fn retire_credits(
+        &mut self,
+        movement: Option<crate::EventRef>,
+        card: crate::Source,
+        amount: i16,
+    ) {
+        if amount > 0 && movement.is_some() {
+            self.record_child(
+                movement,
+                crate::Occurrence::Counter {
+                    card,
+                    kind: crate::CounterKind::Credits,
+                    delta: -amount,
+                    loaded: false,
+                    remaining: 0,
+                },
+            );
+        }
+    }
+
     /// Capture the exact copy and balance before a spent-credit reaction
     /// can empty, move, or trash the bank.
     fn debit_bank(&mut self, uid: Uid, n: i16) -> Result<(crate::Source, i16)> {
@@ -137,13 +178,60 @@ pub(crate) fn shared_install_cost(
     id: crate::PrintId,
     activation: i16,
 ) -> i16 {
-    if activation <= 0 {
-        return 0;
+    shared_cost(
+        g,
+        Purpose::Ability(source),
+        Purpose::Install(id),
+        activation,
+    )
+    .0
+}
+
+/// Maximise the funds remaining for a second payment without committing
+/// the player to an allocation. Track whether the first payment can earn
+/// a Companion reward using an account exclusive to it.
+fn shared_cost(g: &Game, first: Purpose, next: Purpose, cost: i16) -> (i16, bool) {
+    if cost <= 0 {
+        return (0, false);
     }
-    let exclusive = accounts(g, Purpose::Ability(source))
-        .filter(|a| !accounts(g, Purpose::Install(id)).any(|b| b.source == a.source))
-        .fold(0i16, |sum, a| sum.saturating_add(a.total));
-    (activation - exclusive).max(0)
+    let mut shared = cost;
+    let mut companion = false;
+    for a in accounts(g, first) {
+        if !accounts(g, next).any(|b| b.source == a.source) {
+            shared = shared.saturating_sub(a.total).max(0);
+            companion |= a.companion && a.installed(g);
+        }
+    }
+    (shared, companion)
+}
+
+/// Quote the toll before committing an event payment. Neither bad
+/// publicity nor the credits provided by starting this run exist yet.
+pub(crate) fn initiation_funds(g: &Game, action: &Action, cost: i16) -> i16 {
+    let available = ordinary(g);
+    let first = match *action {
+        Action::Play { uid, .. } if cost > 0 => {
+            let Some(p) = g.piece(uid) else { return 0 };
+            event_purpose(p.id)
+        }
+        Action::Ability { uid, .. } if cost > 0 => Purpose::Ability(uid),
+        _ => return available,
+    };
+    let (shared, companion) = shared_cost(g, first, Purpose::Ordinary, cost);
+    let mut funds = available.saturating_sub(shared);
+    if companion && g.runner_state.companion != Some(g.serial) && g.locked_pool_event().is_none() {
+        for p in crate::runner::active(g) {
+            if p.used != Some(g.serial)
+                && definition(p.id).is_some_and(|d| {
+                    d.modifiers
+                        .contains(&trace7_cards::Modifier::CompanionReward)
+                })
+            {
+                funds = funds.saturating_add(1);
+            }
+        }
+    }
+    funds.max(0)
 }
 
 pub fn ordinary(g: &Game) -> i16 {

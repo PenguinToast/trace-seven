@@ -1,0 +1,532 @@
+//! Compare a paid install, a search, a speculative draw and saving for a
+//! held tool on the same clock. Only the first click is committed. An
+//! unknown guard is a distribution over remaining prints, never a slot.
+use super::*;
+mod layers;
+#[cfg(test)]
+mod tests;
+use trace7_rules::cards::{ai::Setup, ice, selection::ToGrip};
+use trace7_rules::observation::row::consequence;
+
+#[derive(Clone, Copy)]
+enum Preparation {
+    Search,
+    Draw(i64),
+    Install(usize),
+    Fund,
+}
+
+#[derive(Clone, Copy)]
+struct Step {
+    choice: Preparation,
+    income: i64,
+    clicks: i64,
+}
+
+impl Step {
+    fn useful(&self, t: &Tool, credits: i64) -> bool {
+        match self.choice {
+            Preparation::Search | Preparation::Draw(_) => t.held.is_none(),
+            Preparation::Install(i) => t.held == Some(i),
+            Preparation::Fund => t.held.is_some() && t.price + 4 > credits,
+        }
+    }
+
+    fn score(&self, base: f64, gain: f64, credits: i64) -> f64 {
+        match self.choice {
+            Preparation::Draw(_) => {
+                7.5_f64.min(base.max(if credits >= 3 { 3.5 } else { 0. }) + 6. * gain)
+            }
+            Preparation::Search => 8.8_f64.min(base + 6. * gain),
+            Preparation::Install(_) => 6.0_f64.min(base + 2.8 * gain),
+            Preparation::Fund => 6.2_f64.min(base + 1.5 * gain * self.income.min(2) as f64),
+        }
+    }
+}
+
+struct Gap {
+    site: usize,
+    weight: f64,
+    expiry: f64,
+    cost: i64,
+    turn: i64,
+}
+
+struct Tool {
+    id: PrintId,
+    held: Option<usize>,
+    price: i64,
+    count: u16,
+    gaps: Vec<Gap>,
+}
+
+impl Tool {
+    fn coverage(&self, turn: i64, bank: i64) -> f64 {
+        self.gaps
+            .iter()
+            .filter(|g| g.turn <= turn && g.cost <= bank)
+            .map(|g| {
+                let urgency = if turn == 0 {
+                    1. + g.expiry
+                } else {
+                    1. - 0.5 * g.expiry
+                };
+                urgency * g.weight / (1. + 0.08 * g.cost as f64)
+            })
+            .sum::<f64>()
+            .min(1.)
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) struct Plan {
+    pub action: usize,
+    tools: [Option<PrintId>; 2],
+    #[cfg(test)]
+    turn: i64,
+    #[cfg(test)]
+    bank: i64,
+    #[cfg(test)]
+    reach: Option<f64>,
+}
+
+fn tutor(a: &Offer) -> bool {
+    a.kind == "play"
+        && rules(a).is_some_and(|d| {
+            d.ai.iter()
+                .any(|h| matches!(h, Hint::Setup(Setup::BreakerSearch)))
+                || matches!(d.play, [Effect::ToGrip(ToGrip::Breaker)])
+        })
+}
+
+// With one copy sufficient, each extra title contributes only the drop
+// in the probability of missing every more valuable title. A second hit
+// in the same sample does not buy another installation or another run.
+fn best_draw(deck: i64, drawn: i64, hits: &[(f64, &Tool)]) -> f64 {
+    let mut outs = 0;
+    let mut miss = 1.;
+    let mut value = 0.;
+    for &(weight, tool) in hits {
+        outs += i64::from(tool.count);
+        let mut next = 1.;
+        for k in 0..drawn.min(deck) {
+            next *= (deck - outs - k).max(0) as f64 / (deck - k) as f64;
+        }
+        value += (miss - next) * weight;
+        if next == 0. {
+            break;
+        }
+        miss = next;
+    }
+    value
+}
+
+fn impact(p: &Seen) -> f64 {
+    let mut risk: f64 = 0.;
+    let Some(ice) = rules(p).and_then(|d| d.ice) else {
+        return 0.;
+    };
+    for row in &p.subs {
+        let fx = &row.effect;
+        if fx.safe_to_fire {
+            continue;
+        }
+        if fx.end.is_some() || fx.no_steal || fx.core || fx.trash {
+            return if ice.break_clicks > 0 { 0.45 } else { 1. };
+        }
+        if fx.return_to_grip || fx.no_spend || fx.damage.is_some() || fx.damage_per_tag || fx.tag {
+            risk = 0.45;
+        }
+    }
+    risk
+}
+
+fn possible_layer(layer: &Seen, id: PrintId) -> Seen {
+    let mut p = Seen {
+        uid: layer.uid.clone(),
+        id: Some(id),
+        suppressed: layer.suppressed,
+        rez_cost: layer.rez_cost,
+        ..Default::default()
+    };
+    p.counters.advancement = layer.counters.advancement;
+    p.counters.virus = layer.counters.virus;
+    if let Some(ice) = definition(id).and_then(|d| d.ice) {
+        p.subs = ice
+            .subs
+            .iter()
+            .enumerate()
+            .map(|(i, &instruction)| Row {
+                effect: consequence(
+                    id,
+                    ice::Row {
+                        label: ice::RowLabel::Printed(i),
+                        instruction,
+                    },
+                )
+                .unwrap_or_default(),
+                ..Default::default()
+            })
+            .collect();
+    }
+    p
+}
+
+impl Seat<'_> {
+    fn available_guards(&self) -> List {
+        let known = &self.memory.knowledge;
+        let mut guards: List = self
+            .opponent
+            .into_iter()
+            .flat_map(|list| list.keys())
+            .filter(|i| i.card().kind == Kind::Ice)
+            .map(|&id| (id, known.possible(self.opponent, id.name())))
+            .collect();
+        for id in known.known_hq().chain(known.prefix()).chain(
+            self.layers()
+                .filter(|p| p.id.is_none())
+                .filter_map(|p| p.seen_id),
+        ) {
+            if let Some(n) = guards.get_mut(&id) {
+                *n = n.saturating_sub(1);
+            }
+        }
+        guards.retain(|_, n| *n > 0);
+        guards
+    }
+
+    fn tools(&self) -> Vec<Tool> {
+        let r = &self.view.runner;
+        let stack = self.remaining_stack().unwrap_or_default();
+        // Price a held answer first, including tools we cannot yet afford.
+        let mut tools = Vec::new();
+        let held = self
+            .hand
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((p.id?, Some(i), 0)));
+        let drawn = stack
+            .into_iter()
+            .filter(|(_, n)| *n > 0)
+            .map(|(id, n)| (id, None, n));
+        for (id, hand, count) in held.chain(drawn) {
+            let Some(d) = definition(id) else { continue };
+            let print = id.card();
+            if d.breaker.is_none()
+                || !d.pay_extra.is_empty()
+                || self.installed(id.name())
+                || r.memory + i64::from(print.memory.unwrap_or_default()) > r.max_memory
+                || tools.iter().any(|t: &Tool| t.id == id)
+            {
+                continue;
+            }
+            let offer = hand.and_then(|i| {
+                self.view.offers.iter().find(|a| {
+                    a.kind == "play" && !a.secondary && a.card.as_ref() == Some(&self.hand[i].uid)
+                })
+            });
+            let price = offer.map_or_else(
+                || {
+                    let discount: i64 = self
+                        .rig()
+                        .filter(|p| !p.suppressed)
+                        .flat_map(|p| {
+                            rules(p)
+                                .into_iter()
+                                .flat_map(|d| d.modifiers)
+                                .map(move |m| (p, m))
+                        })
+                        .map(|(p, m)| match *m {
+                            Modifier::ProgramDiscount(n) => i64::from(n),
+                            Modifier::FirstProgramDiscount(n)
+                                if !p.used.first().copied().unwrap_or(false) =>
+                            {
+                                i64::from(n)
+                            }
+                            _ => 0,
+                        })
+                        .sum();
+                    (i64::from(print.cost.unwrap_or_default()) - discount).max(0)
+                },
+                cost,
+            );
+            if offer.is_some_and(|a| a.play_warning)
+                || (hand.is_some() && offer.is_none() && price <= self.credits)
+            {
+                continue;
+            }
+            tools.push(Tool {
+                id,
+                held: hand,
+                price,
+                count,
+                gaps: vec![],
+            });
+        }
+        tools
+    }
+
+    fn coverage(&self, tools: &mut [Tool], pool: &List) {
+        let total: f64 = pool.values().map(|&n| f64::from(n)).sum();
+        for (index, site) in self.view.servers.iter().enumerate() {
+            if site.ice.is_empty() || site.id == "archives" {
+                continue;
+            }
+            let remote = site.id != "hq" && site.id != "rd";
+            let priority = if remote { 1.2 } else { 1. } / (site.ice.len() as f64).sqrt();
+            let expiry = if remote && !site.root.is_empty() {
+                self.memory
+                    .knowledge
+                    .remote(self.view, site, self.opponent)
+                    .estimate
+            } else {
+                0.
+            };
+            let tax: i64 = site
+                .root
+                .iter()
+                .filter(|p| p.rezzed && !p.suppressed)
+                .filter_map(rules)
+                .flat_map(|d| d.modifiers)
+                .filter_map(|m| match *m {
+                    Modifier::StealCreditsHere(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .sum();
+            let mut consider = |p: &Seen, probability: f64| {
+                let Some(card) = printed(p) else { return };
+                let fee = if p.rezzed {
+                    0
+                } else {
+                    p.rez_cost
+                        .unwrap_or(i64::from(card.cost.unwrap_or_default()))
+                };
+                let turn = ((fee - self.view.corp.credits).max(0) + 2) / 3;
+                let weight = probability * priority * impact(p);
+                if turn > 2 || weight <= 0. || self.route_price(p).is_some() {
+                    return;
+                }
+                let mut held = i64::MAX;
+                for t in tools.iter_mut() {
+                    let face = Seen {
+                        id: Some(t.id),
+                        ..Default::default()
+                    };
+                    let Some(price) = self.breaker_price(&face, p) else {
+                        continue;
+                    };
+                    let cost = tax + t.price + price;
+                    if t.held.is_some() {
+                        held = held.min(cost);
+                    } else if cost >= held {
+                        continue;
+                    }
+                    t.gaps.push(Gap {
+                        site: index,
+                        weight,
+                        expiry,
+                        cost,
+                        turn,
+                    });
+                }
+            };
+            for layer in &site.ice {
+                if layer.id.is_some() && !layer.subs.is_empty() {
+                    consider(layer, 1.);
+                } else if let Some(id) = layer.print() {
+                    consider(&possible_layer(layer, id), 1.);
+                } else {
+                    for (&id, &count) in pool {
+                        consider(&possible_layer(layer, id), f64::from(count) / total);
+                    }
+                }
+            }
+        }
+    }
+
+    fn preparation(&self, a: &Offer) -> Option<Step> {
+        if a.early_answer || a.secondary || a.play_warning {
+            return None;
+        }
+        let mut clicks = a.click_cost.max(1);
+        let mut install = None;
+        let (income, drawn) = if tutor(a) {
+            return Some(Step {
+                choice: Preparation::Search,
+                income: -cost(a),
+                clicks,
+            });
+        } else if a.kind == "play"
+            && let Some((credits, draw, loss)) = rules(a)?.ai.iter().find_map(|h| match *h {
+                Hint::Refill {
+                    credits,
+                    draw,
+                    lose_click,
+                } => Some((credits, draw, lose_click)),
+                _ => None,
+            })
+        {
+            // A lost click on the last click of a turn costs nothing.
+            clicks = (clicks + i64::from(loss)).min(self.clicks);
+            (
+                i64::from(credits) - cost(a),
+                i64::from(draw).min(self.view.runner.deck),
+            )
+        } else if let Some(e) = economy::Income::from_offer(a) {
+            clicks = e.clicks;
+            (e.credits - e.cost, e.draw)
+        } else {
+            let step = self.step(a)?;
+            install = step
+                .install
+                .and_then(|p| self.hand.iter().position(|f| std::ptr::eq(f, p)));
+            (
+                step.income,
+                if a.kind == "draw" {
+                    self.basic_cards(1)
+                } else {
+                    0
+                },
+            )
+        };
+        let choice = if drawn > 0 {
+            if drawn > self.view.runner.deck || self.hand.len() as i64 > self.view.runner.limit {
+                return None;
+            }
+            Preparation::Draw(drawn)
+        } else if let Some(i) = install {
+            Preparation::Install(i)
+        } else if income > 0 {
+            Preparation::Fund
+        } else {
+            return None;
+        };
+        Some(Step {
+            choice,
+            income,
+            clicks,
+        })
+    }
+
+    pub(crate) fn breaker_tutor(&self, a: &Offer) -> Option<PrintId> {
+        if !tutor(a) {
+            return None;
+        }
+        let p = self.prepare_breakers()?;
+        if self.view.offers[p.action].card != a.card {
+            return None;
+        }
+        p.tools
+            .into_iter()
+            .flatten()
+            .find(|id| !self.hand.iter().any(|p| p.id == Some(*id)))
+    }
+
+    pub(super) fn prepare_breakers(&self) -> Option<Plan> {
+        let v = self.view;
+        let r = &v.runner;
+        if self.opponent.is_none()
+            || self.clicks <= 0
+            || r.tags > 0
+            || v.phase != "action"
+            || !v.servers.iter().any(|s| {
+                !s.ice.is_empty()
+                    && (!matches!(s.id.as_str(), "rd" | "hq" | "archives")
+                        || s.ice.len() >= 2
+                        || s.ice.iter().any(|p| !p.rezzed))
+            })
+        {
+            return None;
+        }
+        let scores = v
+            .offers
+            .iter()
+            .map(|a| self.rank(a) as f64 / 10.)
+            .collect::<Vec<_>>();
+        let mut best = scores.iter().copied().fold(0., f64::max);
+        if best >= 9. {
+            return None;
+        }
+        let mut tools = self.tools();
+        let pool = self.available_guards();
+        if !tools.is_empty() {
+            self.coverage(&mut tools, &pool);
+        }
+        tools.retain(|t| !t.gaps.is_empty());
+        let steps: Vec<_> = v
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if scores[i] < 0. {
+                    return None;
+                }
+                let step = self.preparation(a)?;
+                (step.clicks <= self.clicks && self.credits + step.income >= 0)
+                    .then_some((i, step, scores[i]))
+            })
+            .collect();
+        let mut plan = None;
+        let mut hits = Vec::with_capacity(tools.len());
+        for &(action, step, base) in &steps {
+            let drawn = match step.choice {
+                Preparation::Draw(n) => n,
+                _ => 0,
+            };
+            let installed = matches!(step.choice, Preparation::Install(_));
+            for turn in 0..=2 {
+                let spare = self.clicks - step.clicks + 4 * turn - if installed { 1 } else { 2 };
+                if spare < 0 {
+                    continue;
+                }
+                let extra = if drawn > 0 {
+                    4.min(r.deck - drawn).min(spare)
+                } else {
+                    0
+                };
+                for more in 0..=extra {
+                    let bank =
+                        self.credits + spare - more + if installed { 0 } else { step.income };
+                    hits.clear();
+                    for t in &tools {
+                        if step.useful(t, self.credits) {
+                            let value = t.coverage(turn, bank);
+                            if value > 0. {
+                                hits.push((value, t));
+                            }
+                        }
+                    }
+                    if hits.is_empty() {
+                        continue;
+                    }
+                    hits.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    let mass = if drawn > 0 {
+                        best_draw(r.deck, drawn + more, &hits)
+                    } else {
+                        hits[0].0
+                    };
+                    let gain = mass / (1. + 0.18 * turn as f64 + 0.16 * more as f64);
+                    let score = step.score(base, gain, self.credits);
+                    if score > best {
+                        best = score;
+                        plan = Some(Plan {
+                            action,
+                            tools: [Some(hits[0].1.id), None],
+                            #[cfg(test)]
+                            turn,
+                            #[cfg(test)]
+                            bank,
+                            #[cfg(test)]
+                            reach: None,
+                        });
+                    }
+                }
+            }
+        }
+        if best < 8. && !steps.is_empty() {
+            self.prepare_layers(&tools, &pool, &steps, best).or(plan)
+        } else {
+            plan
+        }
+    }
+}

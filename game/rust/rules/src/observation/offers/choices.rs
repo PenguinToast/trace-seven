@@ -18,6 +18,14 @@ impl Offer {
             return;
         }
         match g.prompt.map(|p| p.effect) {
+            Some(Effect::OptionalVirus(n)) if yes => {
+                self.answer = Some(true);
+                self.interaction = Some(Interaction::AddCounters(n.into()));
+            }
+            Some(Effect::OptionalPower(n)) if yes => {
+                self.answer = Some(true);
+                self.interaction = Some(Interaction::AddCounters(n));
+            }
             Some(Effect::OptionalDraw(_)) => {
                 self.pick_purpose = Some("draw");
                 self.answer = Some(yes);
@@ -155,6 +163,14 @@ impl Offer {
             Run(server) => {
                 self.mode(server);
                 self.pick_purpose = Some("run");
+                if g.route_is_direct()
+                    && g.server(server)
+                        .and_then(|s| run::fees::shortfall(g, s))
+                        .is_some()
+                {
+                    self.play_warning = true;
+                    self.secondary = true;
+                }
             }
             Replace(uid) => self.pick(b, *uid, Some("replace")),
             Reveal(uid) => {
@@ -206,7 +222,7 @@ impl Offer {
                         self.interaction = Some(Interaction::GainCredits(*amount));
                     }
                     Some(Pending::Virus { count, .. }) if *yes => {
-                        self.interaction = Some(Interaction::AddVirus(*count));
+                        self.interaction = Some(Interaction::AddCounters((*count).into()));
                     }
                     Some(Pending::TrashReward { reward, .. }) if *yes => {
                         self.interaction = match *reward {

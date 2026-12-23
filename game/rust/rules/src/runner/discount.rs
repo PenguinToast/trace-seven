@@ -242,12 +242,18 @@ fn complete(g: &mut Game, mut piece: Piece, destination: Destination, amount: i1
             } else {
                 None
             };
+            let depth = g.queue.len();
             pay::event_pay(g, piece.id, cost)?;
+            let payment_reactions = depth..g.queue.len();
             let Destination::Event { from, .. } = destination else {
                 return Err(INVALID);
             };
             let played = piece.uid;
             g.play_with_costs(piece, None, false, from)?;
+            // The event is now in the resolving zone. Its payment
+            // reactions (including any further choices) must finish
+            // before quoting a run toll or executing its printed text.
+            g.queue.prioritize(payment_reactions);
             if let Some((base, parts)) = quote
                 && let Some(activity) = &mut g.activity
                 && let Some(receipt) = activity

@@ -117,7 +117,7 @@ impl Seat<'_> {
         count.min(self.view.runner.deck)
     }
 
-    fn remaining_income(&self) -> Option<Vec<(u16, Income)>> {
+    pub(super) fn remaining_stack(&self) -> Option<List> {
         let v = self.view;
         let runner = &v.runner;
         let mut remaining = self.own?.clone();
@@ -141,7 +141,12 @@ impl Seat<'_> {
         if remaining.values().map(|n| i64::from(*n)).sum::<i64>() != runner.deck {
             return None;
         }
-        let mut outs: Vec<_> = remaining
+        Some(remaining)
+    }
+
+    fn remaining_income(&self) -> Option<Vec<(u16, Income)>> {
+        let mut outs: Vec<_> = self
+            .remaining_stack()?
             .into_iter()
             .filter_map(|(id, count)| {
                 if count == 0 {

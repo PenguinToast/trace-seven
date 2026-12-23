@@ -952,6 +952,7 @@ fn scheduled_run_end_preserves_event_income_between_optional_reactions() {
     g.apply(Encounter(Choice::Leave)).unwrap();
     let credits = g.runner.credits;
     let ended = active(&g).unwrap().trigger_parent.unwrap();
+    let play = active(&g).unwrap().initiating_play().unwrap();
     assert!(g.activity().events.iter().any(|e| e.id == ended.id
         && matches!(
             e.fact,
@@ -974,12 +975,18 @@ fn scheduled_run_end_preserves_event_income_between_optional_reactions() {
     assert_eq!(g.runner.credits, credits + 5);
     assert!(g.activity().events.iter().any(|e| {
         e.parent == Some(ended.id)
+            && e.origin == play
             && matches!(&e.fact, crate::Occurrence::Credits(t)
             if t.side == Runner && t.delta == 5)
     }));
     g.apply(Action::Runner(crate::runner::Choice::Confirm(true)))
         .unwrap();
     assert_eq!(g.runner.credits, credits + 6);
+    assert!(g.activity().events.iter().any(|e| {
+        e.origin != play
+            && matches!(&e.fact, crate::Occurrence::Credits(t)
+            if t.side == Runner && t.delta == 1)
+    }));
     assert!(g.run.is_none());
     assert!(!g.has_schedule());
 }

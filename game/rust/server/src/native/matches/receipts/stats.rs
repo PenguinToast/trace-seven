@@ -55,6 +55,7 @@ pub(in super::super) struct Sample {
     mission: Option<Box<(Side, MissionView)>>,
     parts: Vec<Part>,
     cards: Vec<trace7_live::manual::view::stats::Card>,
+    plays: Vec<trace7_live::manual::Origin>,
 }
 
 impl Sample {
@@ -113,6 +114,7 @@ impl Sample {
                 .map(|m| Box::new((g.active, m.into_owned()))),
             parts,
             cards: trace7_live::manual::view::stats::sample(g),
+            plays: g.resolving_plays().collect(),
         }
     }
 
@@ -125,6 +127,17 @@ impl Sample {
 }
 
 impl Writer<'_> {
+    // No single contribution owns the residual. The reference samples
+    // this after the action finishes, in the remaining rules context.
+    fn stat_rule(&self) -> Value {
+        rule(match &self.g.run {
+            Some(run) if run.access.is_some() => "access",
+            Some(_) => "run",
+            None if self.g.serial > 0 => "turn",
+            None => "setup",
+        })
+    }
+
     pub(in super::super) fn stats(&mut self) {
         let Some(before) = &self.events.prior else {
             return;
@@ -135,16 +148,26 @@ impl Writer<'_> {
             let (key, side) = stat.fields();
             let mut from = i32::from(before.values[index]);
             let to = i32::from(after.values[index]);
-            let mut receipt = |n: i16, id, include_action| {
+            let mut lifecycle = Vec::new();
+            let mut receipt = |n: i16, id, source: Option<Source>| {
                 let Some(link) = self.report.links.active.get(&Receipt::Event(id)) else {
                     return;
                 };
+                // Several lifecycle events can refer to one contributor
+                // in a single decision, e.g. installing and rezzing it.
+                if let Some(card) = source {
+                    if lifecycle.contains(&card) {
+                        return;
+                    }
+                    lifecycle.push(card);
+                }
                 let next = from + i32::from(n);
                 let mut row = json!({"stat":key, "side":side,"from":from,"to":next,"cause":link.cause(self.g)});
-                if include_action
-                    && let Some(action) = self.report.events
-                        [(link.ordinal - self.report.count - 1) as usize]
-                        .get("action")
+                if let Some(action) = self
+                    .report
+                    .events
+                    .get((link.ordinal - self.report.count - 1) as usize)
+                    .and_then(|e| e.get("action"))
                 {
                     row["action"] = action.clone();
                 }
@@ -171,8 +194,11 @@ impl Writer<'_> {
                         amount,
                         lethal: false,
                         ..
-                    } if stat == Stat::Hand(Runner) => receipt(-(amount as i16), e.id, true),
-                    Occurrence::Installed { card, .. }
+                    } if stat == Stat::Hand(Runner) => receipt(-(amount as i16), e.id, None),
+                    Occurrence::Scored { card, .. }
+                    | Occurrence::AddedToScore { card, .. }
+                    | Occurrence::ScoreLeft { card, .. }
+                    | Occurrence::Installed { card, .. }
                     | Occurrence::Rezzed { card, .. }
                     | Occurrence::Trash { card, .. }
                     | Occurrence::Derezzed { card, .. }
@@ -185,8 +211,8 @@ impl Writer<'_> {
                                 .map(|p| p.amount)
                         };
                         match (part(before), part(after)) {
-                            (None, Some(n)) => receipt(n, e.id, false),
-                            (Some(n), None) => receipt(-n, e.id, true),
+                            (None, Some(n)) => receipt(n, e.id, Some(card)),
+                            (Some(n), None) => receipt(-n, e.id, Some(card)),
                             _ => (),
                         }
                     }
@@ -210,7 +236,7 @@ impl Writer<'_> {
                         .copied()
                         .filter(|p| before.value(*p).is_none()),
                 )
-                .filter(|p| p.stat == stat)
+                .filter(|p| p.stat == stat && !lifecycle.contains(&p.card))
                 .filter(|p| {
                     let awarded = awards
                         .iter()
@@ -220,14 +246,13 @@ impl Writer<'_> {
                     i32::from(before.value(*p).unwrap_or(0)) + awarded
                         != i32::from(after.value(*p).unwrap_or(0))
                 });
-            let cause = match (changed.next(), changed.next()) {
-                (Some(p), None) if p.public => {
-                    json!({"kind":"card","id":p.card.print.name(),"uid":self.g.journal_handle(p.card)})
-                }
+            let mut row = json!({"stat":key,"side":side,"from":from,"to":to});
+            row["cause"] = match (changed.next(), changed.next()) {
+                (Some(p), None) if p.public => self.stat_source(&mut row, p.card),
                 (Some(_), None) => json!({"kind":"hidden"}),
-                _ => rule(self.command),
+                _ => self.stat_rule(),
             };
-            changes.push(json!({"stat":key,"side":side,"from":from,"to":to,"cause":cause}));
+            changes.push(row);
         }
         self.card_stats(&mut changes, &before.cards, &after.cards);
         // The active seat owns progress at the end of the decision.

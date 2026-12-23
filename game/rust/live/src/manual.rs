@@ -13,7 +13,7 @@ pub use trace7_rules::{
 pub use trace7_rules::{
     Activity, Cause, ClickChange, CounterKind, DamageType, EventId, Finish, JournalEntry, Location,
     ModifierChange, Occurrence, Origin, Outcome, PaymentReason, Pool, Receipt, Rule, ScoreExit,
-    Source, Transaction, mission::MissionView,
+    ShuffleBatch, Source, Transaction, mission::MissionView,
 };
 use trace7_rules::{Deck, definition};
 pub use trace7_view::view::{self, ability_terms};

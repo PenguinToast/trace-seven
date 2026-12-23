@@ -224,16 +224,7 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             g.effects(Corp, uid, ability.effects())?;
             return g.forfeit(uid);
         }
-        Cost::RemoveSelf => {
-            let mut p = g.take(uid)?;
-            p.rezzed = false;
-            p.faceup = true;
-            p.clear_advancement();
-            p.credits = 0;
-            p.power = 0;
-            p.empty_credit_counter = false;
-            g.corp.removed.push(p);
-        }
+        Cost::RemoveSelf => g.remove_from_game(uid)?,
         Cost::TrashTarget => {
             g.effects(Corp, uid, ability.effects())?;
             return selection::apply(
@@ -1004,7 +995,7 @@ pub fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<usize> {
 
 /// Some effects move a card to HQ *before* shuffling. Preserve this order
 /// because each move to a private zone generates a fresh handle.
-fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece>) {
+fn to_hq(g: &mut Game, effect: CorpEffect, found: Vec<Piece>) {
     let search = effect == RevealNonAgenda || matches!(effect, ToHq(s) if !s.from_archives());
     let direct = matches!(
         effect,
@@ -1020,8 +1011,13 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece
     if search && !direct {
         g.shuffle(Corp);
     }
-    for mut p in found {
-        if matches!(
+    let from = if search {
+        crate::Location::Deck
+    } else {
+        crate::Location::Discard
+    };
+    let reveal = !found.is_empty()
+        && matches!(
             effect,
             RevealNonAgenda
                 | ToHq(
@@ -1037,12 +1033,25 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: impl IntoIterator<Item = Piece
                         | Search::RecoverOperation
                         | Search::Many { reveal: true, .. }
                 )
-        ) {
-            g.reveal_by_corp(p.id);
+        );
+    // The group is revealed once. Only a single-card reveal identifies
+    // the physical copy that moved next. Never pair duplicates by title.
+    let single = reveal && found.len() == 1;
+    let receipt = if reveal {
+        let by_source = matches!(effect, ToHq(Search::IceUnder { archives: true, .. }));
+        let ids = found.iter().map(|p| p.id).collect();
+        let receipt = g.reveal_group(Corp, ids, Some(from.clone()), by_source);
+        g.first_corp_reveal();
+        receipt
+    } else {
+        None
+    };
+    for p in found {
+        if single {
+            g.give_revealed_to_hand(p, from.clone(), receipt);
+        } else {
+            g.give_to_hand(p, from.clone());
         }
-        p.faceup = false;
-        g.rotate(&mut p);
-        g.corp.hand.push(p);
     }
     if search && direct {
         g.shuffle(Corp);
@@ -1267,9 +1276,13 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             }
             Group::RevealHq { per, .. } => {
                 let chosen = std::mem::take(&mut g.selected);
-                for uid in &chosen {
-                    let id = g.piece(*uid).ok_or("Missing card in HQ")?.id;
-                    g.reveal_by_corp(id);
+                if !chosen.is_empty() {
+                    let ids = chosen
+                        .iter()
+                        .map(|&uid| g.piece(uid).map(|p| p.id).ok_or("Missing card in HQ"))
+                        .collect::<Result<Vec<_>>>()?;
+                    g.reveal_group(Corp, ids, Some(crate::Location::Hand), false);
+                    g.first_corp_reveal();
                 }
                 return g.card_gain(source, Corp, per * chosen.len() as i16);
             }
@@ -1300,9 +1313,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             }
             Group::OrderTop(_) => {
                 for uid in std::mem::take(&mut g.selected).into_iter().rev() {
-                    let mut p = g.take(uid)?;
-                    g.rotate(&mut p);
-                    g.corp.deck.insert(0, p);
+                    g.place_hand_on_deck(uid)?;
                 }
                 return Ok(());
             }
@@ -1417,16 +1428,22 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
             }
             Group::RevealForAdvance(_) => {
                 let mut total = 0;
+                let mut ids = Vec::with_capacity(g.selected.len());
                 for uid in std::mem::take(&mut g.selected) {
                     let p = g.take(uid)?;
                     if p.faceup {
                         return Err("Expected a facedown card in Archives");
                     }
                     total += u8::from(p.id.card().kind == Kind::Agenda);
-                    g.reveal_by_corp(p.id);
+                    ids.push(p.id);
                     g.corp.deck.push(p);
                 }
-                g.shuffle(Corp);
+                let count = ids.len();
+                if count > 0 {
+                    g.reveal_group(Corp, ids, Some(crate::Location::Discard), false);
+                    g.first_corp_reveal();
+                }
+                g.shuffle_batch(Corp, crate::ShuffleBatch::Discard(count));
                 if total > 0 {
                     g.effects(
                         Corp,
@@ -1459,15 +1476,16 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 }
                 for uid in std::mem::take(&mut g.exchange) {
                     let mut p = g.take(uid)?;
+                    g.record_occurrence(crate::Occurrence::DiscardedFromHand(crate::Source::from(
+                        &p,
+                    )));
                     g.rotate(&mut p);
                     p.faceup = false;
                     g.corp.discard.push(p);
                 }
                 for uid in std::mem::take(&mut g.selected) {
-                    let mut p = g.take(uid)?;
-                    g.rotate(&mut p);
-                    p.faceup = false;
-                    g.corp.hand.push(p);
+                    let p = g.take(uid)?;
+                    g.give_to_hand(p, crate::Location::Discard);
                 }
                 return Ok(());
             }
@@ -1543,9 +1561,8 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
 
             Group::RecoverFromArchives(_) | Group::RecoverFacedown(_) => {
                 for uid in std::mem::take(&mut g.selected) {
-                    let mut p = g.take(uid)?;
-                    g.rotate(&mut p);
-                    g.corp.hand.push(p);
+                    let p = g.take(uid)?;
+                    g.give_to_hand(p, crate::Location::Discard);
                 }
                 return Ok(());
             }
@@ -1555,8 +1572,24 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                     .iter()
                     .filter_map(|&uid| g.piece(uid).map(|p| p.id))
                     .collect();
-                for id in revealed {
-                    g.reveal_by_corp(id);
+                if !revealed.is_empty() {
+                    let from = if g
+                        .selected
+                        .iter()
+                        .all(|uid| g.corp.hand.iter().any(|p| p.uid == *uid))
+                    {
+                        Some(crate::Location::Hand)
+                    } else if g
+                        .selected
+                        .iter()
+                        .all(|uid| g.corp.discard.iter().any(|p| p.uid == *uid))
+                    {
+                        Some(crate::Location::Discard)
+                    } else {
+                        None
+                    };
+                    g.reveal_group(Corp, revealed, from, true);
+                    g.first_corp_reveal();
                 }
                 if let Group::RevealAgendas { per, .. } = batch {
                     g.card_gain(source, Corp, per * g.selected.len() as i16)?;
@@ -1609,7 +1642,19 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
         }
     }
     if shuffle {
-        g.shuffle(Corp);
+        use crate::ShuffleBatch::{Discard, Hand};
+        match effect {
+            ShuffleFromHand(_) | ShuffleUpToFromHand(_) | RedrawFromHand => {
+                g.shuffle_batch(Corp, Hand(count));
+            }
+            Recycle(_)
+            | RecycleIfChosen(_)
+            | Batch(Group::RecycleForDraw(_) | Group::RecycleArchives(_)) => {
+                g.shuffle_batch(Corp, Discard(count));
+            }
+            // Selections can span different piles. Keep such a shuffle anonymous.
+            _ => g.shuffle(Corp),
+        }
     }
     if effect == CycleToBottom && count > 0 {
         let count = u8::try_from(count).map_err(|_| "Too many cards selected")?;
@@ -2460,7 +2505,7 @@ pub(crate) fn apply(
                 }
             } else {
                 let card = choice.map(|uid| g.take(uid)).transpose()?;
-                to_hq(g, effect, card);
+                to_hq(g, effect, card.into_iter().collect());
             }
         }
         OptionalSearchNonAgenda => {}

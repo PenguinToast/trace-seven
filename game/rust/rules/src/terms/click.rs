@@ -77,14 +77,20 @@ impl Game {
     }
 
     pub fn offered_servers(&self, action: &Action) -> Option<Vec<&str>> {
-        let effects = match *action {
+        self.run_offer(action).map(|quote| quote.servers)
+    }
+
+    /// What the initiating player can afford after the action. The
+    /// payment prompt will quote again with the actual allocation.
+    pub fn run_offer(&self, action: &Action) -> Option<crate::run::fees::Offer<'_>> {
+        let (effects, once) = match *action {
             Action::Play { uid, .. } => {
                 let p = self.piece(uid)?;
                 let d = definition(p.id)?;
                 if d.run_notes.deferred_target || runner::additional_run_cost(p) {
                     return None;
                 }
-                d.play
+                (d.play, false)
             }
             Action::Ability { uid, index } => {
                 let d = definition(self.ability_print(self.piece(uid)?))?;
@@ -92,14 +98,26 @@ impl Game {
                 if d.run_notes.deferred_target || ability.extra.is_some() {
                     return None;
                 }
-                ability.effects()
+                (ability.effects(), ability.once)
             }
             _ => return None,
         };
-        effects.iter().rev().find_map(|effect| match effect {
-            Effect::StartRun(spec) => Some(runner::targets(self, spec.target).collect()),
-            _ => None,
-        })
+        let (at, target) =
+            effects
+                .iter()
+                .enumerate()
+                .rev()
+                .find_map(|(at, effect)| match effect {
+                    Effect::StartRun(spec) => Some((at, spec.target)),
+                    _ => None,
+                })?;
+        let mut refund = 0_u8;
+        for e in &effects[..at] {
+            if let Effect::GainClicks(n) = e {
+                refund = refund.saturating_add(*n);
+            }
+        }
+        Some(crate::run::fees::offer(self, action, target, refund, once))
     }
 
     pub fn discard_count(&self, action: &Action) -> Option<usize> {

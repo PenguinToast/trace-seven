@@ -471,6 +471,9 @@ pub(super) fn run_after_trash(
 }
 
 pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
+    if let Look(count) = rule {
+        g.look_at_top(Runner, Runner, count.into(), true);
+    }
     if rule == OmitStartingCard {
         let pool = g.pool_scope().map_err(|_| "Missing starting pool")?;
         let omitted = g.starting_cards().find(|&id| !pool.has(id));
@@ -615,13 +618,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             }
         }
         AgendaOrPeek(count) => {
-            g.looks[Runner as usize].extend(
-                g.corp
-                    .deck
-                    .iter()
-                    .take(usize::from(count))
-                    .map(|p| (Corp, p.id)),
-            );
+            g.look_at_top(Runner, Corp, count.into(), true);
         }
         RevealSubtype(_) => {
             let cards = std::mem::take(&mut g.selected);
@@ -699,6 +696,7 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
             }
         }
         RecycleTrash(_) | RecycleDifferent(_) | Recycle(_) => {
+            let count = g.selected.len();
             let mut titles = Vec::new();
             for uid in std::mem::take(&mut g.selected) {
                 let mut p = g.take(uid)?;
@@ -713,7 +711,11 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 g.rotate(&mut p);
                 g.runner.deck.insert(0, p);
             }
-            g.shuffle(Runner);
+            if matches!(rule, RecycleDifferent(_) | RecycleTrash(_)) {
+                g.shuffle_batch(Runner, crate::ShuffleBatch::Discard(count));
+            } else {
+                g.shuffle(Runner);
+            }
         }
         BottomAndDraw => {
             let cards = std::mem::take(&mut g.selected);
@@ -1039,12 +1041,11 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                 )
             }
             BottomDrawn { .. } | ShuffleFromGrip => {
-                let mut p = g.take(uid)?;
-                p.faceup = false;
-                g.rotate(&mut p);
-                g.runner.deck.push(p);
+                g.hand_to_deck(uid, true)?;
                 if rule == ShuffleFromGrip {
                     g.shuffle(Runner);
+                } else {
+                    g.ordered_placement(Runner, Runner, true, None);
                 }
                 Ok(())
             }
@@ -1077,15 +1078,23 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                 g.effects(Runner, source, &[Effect::Load(n)])?;
                 g.trash_by(Runner, uid)
             }
-            RecoverFaction | RecoverOne | Look(_) | BottomProgram => {
+            RecoverFaction | RecoverOne => {
+                let p = g.take(uid)?;
+                g.give_to_hand(p, crate::Location::Discard);
+                Ok(())
+            }
+            Look(_) | BottomProgram => {
                 let mut p = g.take(uid)?;
+                let public = if rule == BottomProgram {
+                    g.record_occurrence(crate::Occurrence::DiscardToDeck(Runner));
+                    Some(p.id)
+                } else {
+                    None
+                };
                 p.faceup = false;
                 g.rotate(&mut p);
-                if matches!(rule, RecoverOne | RecoverFaction) {
-                    g.runner.hand.push(p);
-                } else {
-                    g.runner.deck.push(p);
-                }
+                g.runner.deck.push(p);
+                g.ordered_placement(Runner, Runner, true, public);
                 Ok(())
             }
             _ => {
@@ -1098,11 +1107,10 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
 }
 
 pub(super) fn reveal_top(g: &mut Game, uid: Uid) -> Result<crate::PrintId> {
-    let mut p = g.take(uid)?;
+    let p = g.take(uid)?;
     let id = p.id;
-    g.reveal_one(Runner, id, Some(crate::Location::Deck));
-    g.rotate(&mut p);
-    g.runner.hand.push(p);
+    let reveal = g.reveal_one(Runner, id, Some(crate::Location::Deck));
+    g.give_revealed_to_hand(p, crate::Location::Deck, reveal);
     Ok(id)
 }
 
@@ -1110,7 +1118,7 @@ pub(super) fn reveal_run(g: &mut Game, source: Uid) -> Result<()> {
     let mut spec = cards::Run::ANY;
     if let Some(uid) = g.runner.deck.first().map(|p| p.uid) {
         spec.credits = reveal_top(g, uid)?.card().cost.unwrap_or(0);
-        g.piece_mut(source).ok_or("Missing run event")?.credits = spec.credits;
+        g.add_hosted_credits(source, spec.credits)?;
     }
     runner::choose_run(g, source, spec)
 }

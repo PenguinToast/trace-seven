@@ -34,7 +34,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             triggers: &[crate::behavior::when(Event::Scored, |_| {
-                crate::behavior::Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1))
+                crate::behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
             })],
             abilities: &[action(
                 Cost::Agenda(1),
@@ -91,10 +91,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             triggers: &[
                 crate::behavior::when(Event::Scored, |_| {
-                    crate::behavior::Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1))
+                    crate::behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1))
                 }),
                 crate::behavior::when(Event::Stolen, |_| {
-                    crate::behavior::Decision::Apply(|g| g.add_agenda_counters(Side::Runner, 1))
+                    crate::behavior::Decision::Apply(|g| g.load_agenda_counters(Side::Runner, 1))
                 }),
             ],
             abilities: &[action(

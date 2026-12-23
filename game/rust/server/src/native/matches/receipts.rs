@@ -11,6 +11,7 @@ use trace7_live::manual::{
 use trace7_live::manual::{EventId, Receipt};
 
 pub(super) mod archives;
+mod bank;
 mod outcome;
 pub(super) mod stats;
 fn pile(v: &Value) -> &[Value] {
@@ -421,10 +422,17 @@ impl<'a> Writer<'a> {
         };
         self.action = None;
         if let Some(entry) = entry {
-            if matches!(entry.fact, Occurrence::ToHand { revealed: true, .. })
-                && let Some(previous) = entry
-                    .parent
-                    .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
+            if matches!(
+                entry.fact,
+                Occurrence::ToHand {
+                    revealed: true,
+                    from: trace7_live::manual::Location::Deck
+                        | trace7_live::manual::Location::Resolving,
+                    ..
+                }
+            ) && let Some(previous) = entry
+                .parent
+                .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
             {
                 event["revealAt"] = previous.at.into();
                 event["revealEvent"] = previous.reference(self.g);
@@ -827,6 +835,9 @@ impl<'a> Writer<'a> {
     ) {
         let mut row = json!({"side":side,"kind":kind,"amount":amount});
         let source = match entry.fact {
+            // The rez announces its own print, even when a nested effect
+            // derezzes it before the next frame. Keep the grantor as action.
+            Occurrence::Rezzed { card, .. } if payment => Some(card),
             Occurrence::Installed { card, .. } if payment => (card.print.card().side == self.seat
                 || card.print.card().side == Side::Runner)
                 .then(|| self.named(card).map(|_| card))
@@ -849,6 +860,17 @@ impl<'a> Writer<'a> {
             // There is no announced action or physical public handle yet.
             row["owner"] = "payment".into();
             row["cause"] = json!({"kind":"hidden"});
+        } else if matches!(
+            entry.fact,
+            Occurrence::Counter {
+                kind: CounterKind::Credits,
+                ..
+            }
+        ) && self.current.is_none()
+        {
+            // A play may add to its reserve without a new log entry.
+            row["owner"] = "bank".into();
+            self.pending_payment(&mut row, entry, source);
         } else if Self::unnamed_gain(entry) {
             row["owner"] = "unannounced".into();
             row["cause"] = source.map_or_else(
@@ -873,17 +895,28 @@ impl<'a> Writer<'a> {
             row["sourceMessage"] = title(card);
             row["source"] = card.print.card().title.as_str().into();
             row["sourceId"] = card.print.name().into();
-            if kind != "storedCredits"
-                && amount > 0
-                && !matches!(entry.origin.cause, Cause::Play(_) | Cause::PrintOnly(_))
-                && (self.visible_slot(card)
-                    || (matches!(entry.origin.cause, Cause::Card(_))
-                        && self
-                            .report
-                            .links
-                            .active
-                            .contains_key(&Receipt::Invocation(entry.origin.invocation))))
-            {
+            if self.g.player(card.print.card().side).identity.uid == card.uid {
+                row["identity"] = card.print.name().into();
+            }
+            // Tag and bad-publicity changes refer to the public slot at
+            // activation, even if the card trashed itself to pay the cost.
+            // A scored agenda may fund income without occupying such a slot.
+            let show_slot = match entry.fact {
+                Occurrence::Tags { .. } | Occurrence::BadPublicity(_) => entry.origin.public_slot,
+                _ => {
+                    kind == "credits"
+                        && amount > 0
+                        && !matches!(entry.origin.cause, Cause::Play(_) | Cause::PrintOnly(_))
+                        && (self.visible_slot(card)
+                            || (matches!(entry.origin.cause, Cause::Card(_))
+                                && self
+                                    .report
+                                    .links
+                                    .active
+                                    .contains_key(&Receipt::Invocation(entry.origin.invocation))))
+                }
+            };
+            if show_slot {
                 row["sourceUid"] = self.uid(card).into();
             }
         } else {

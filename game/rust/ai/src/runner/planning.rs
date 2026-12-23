@@ -96,6 +96,11 @@ impl Seat<'_> {
         best
     }
 
+    pub(super) fn future_steal(&self, site: &Server, id: PrintId) -> Option<(i64, i64, i64)> {
+        let p = self.steal_cost(site, Some(id));
+        (p.points > 0).then_some((p.spend.credits, p.spend.clicks, p.spend.cards))
+    }
+
     fn prize(&self, site: &Server) -> Prize {
         self.steal_cost(site, None)
     }

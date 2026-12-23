@@ -105,6 +105,60 @@ pub(super) fn warning(w: fees::RunWarning) -> Message {
     printed(id).join("\n", msg(key))
 }
 
+fn join(messages: Vec<Message>, separator: &str) -> Message {
+    if messages.len() == 1 {
+        return messages.into_iter().next().unwrap();
+    }
+    let mut fields = json!({"key":"@join","args":{"separator":separator}});
+    for (i, message) in messages.into_iter().enumerate() {
+        fields["args"][i.to_string()] = message.fields;
+    }
+    Message { fields }
+}
+
+pub(super) fn unavailable(offer: &fees::Offer<'_>) -> Message {
+    let mut lines: Vec<_> = offer.short.iter().map(shortfall).collect();
+    if let Some(blocked) = offer.blocked {
+        lines.push(warning(blocked));
+    }
+    let paid = payment(offer.spent);
+    let cost = if offer.refund == 0 {
+        nested("You’ll still spend {0}.", paid)
+    } else {
+        pair(
+            "You’ll spend {0} and regain {1}.",
+            paid,
+            number("{0}[click]", offer.refund),
+        )
+    };
+    lines.push(if offer.once {
+        cost.join(" ", msg("You can’t use this ability again this turn."))
+    } else {
+        cost
+    });
+    join(lines, "\n")
+}
+
+fn shortfall(short: &fees::Shortfall<'_>) -> Message {
+    let reason = pair(
+        "You’ll be {0} short to run {1}.",
+        payment(short.missing),
+        server(short.server),
+    );
+    let titles = short.sources.iter().copied().map(printed).collect();
+    join(titles, " + ").join("\n", reason)
+}
+
+pub(super) fn picker(g: &Game, id: &str, row: &mut Value) {
+    let Some(site) = g.server(id) else { return };
+    if let Some(missing) = fees::shortfall(g, site) {
+        row["secondary"] = true.into();
+        row["playWarningMessage"] = shortfall(&missing).fields;
+    } else {
+        explain(row, group(fees::sources(g, site, false)));
+    }
+}
+
 pub(super) fn prompt(g: &Game, id: &str) -> Message {
     let Some(site) = g.server(id) else {
         return msg("Run");

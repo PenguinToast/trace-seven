@@ -1,7 +1,7 @@
 //! A return keeps the public, pre-move handle. Only the owner receives
 //! the new hand handle. Returning a facedown card does not reveal its name.
 use super::*;
-use trace7_live::manual::{Kind, Location};
+use trace7_live::manual::{Kind, Location, ShuffleBatch};
 
 fn named(mut event: Value, source: Option<Source>) -> Value {
     if let Some(card) = source {
@@ -10,11 +10,76 @@ fn named(mut event: Value, source: Option<Source>) -> Value {
     event
 }
 
+fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
+    let (hand, n) = match batch {
+        ShuffleBatch::Hand(n) => (true, n),
+        ShuffleBatch::Discard(n) => (false, n),
+    };
+    let who = if source.is_some() {
+        "{card}"
+    } else {
+        seat(side)
+    };
+    let mut args = json!({});
+    if let Some(source) = source {
+        args["card"] = title(source);
+    }
+    let destination = if side.is_corp() {
+        let key = if n == 0 { "server" } else { "server2" };
+        args[key] = site("rd");
+        format!("{{{key}}}")
+    } else {
+        "the stack".to_owned()
+    };
+    let key = if n == 0 {
+        format!("{who} shuffles {destination}")
+    } else {
+        args["n"] = n.into();
+        let pile = if side.is_corp() {
+            args["server"] = site(if hand { "hq" } else { "archives" });
+            "{server}"
+        } else if hand {
+            "the grip"
+        } else {
+            "the heap"
+        };
+        let noun = if n == 1 { "card" } else { "cards" };
+        format!("{who} shuffles {{n}} {noun} from {pile} into {destination}")
+    };
+    if args.as_object().unwrap().is_empty() {
+        language::msg(&key)
+    } else {
+        json!({"key":key, "args":args})
+    }
+}
+
 pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
     let source = w.origin(entry);
     match &entry.fact {
-        Fact::Shuffled(side) => {
-            w.silent(entry, named(json!({"kind":"shuffle","side":side}), source));
+        Fact::Shuffled { side, batch } => {
+            let mut event = named(json!({"kind":"shuffle","side":side}), source);
+            let Some(batch) = *batch else {
+                return w.silent(entry, event);
+            };
+            let (from, count) = match batch {
+                ShuffleBatch::Hand(n) => ("hand", n),
+                ShuffleBatch::Discard(n) => ("discard", n),
+            };
+            if count != 0 {
+                event["from"] = from.into();
+                event["count"] = count.into();
+            }
+            let message = shuffle(*side, source, batch);
+            w.record(entry, row("other", Some(*side), message), event);
+        }
+        Fact::DiscardToDeck(side) => {
+            w.silent(
+                entry,
+                named(
+                    json!({"kind":"transfer","side":side,"from":"discard","destination":"deck"}),
+                    source,
+                ),
+            );
         }
         Fact::HandToDeck(card) | Fact::DiscardedFromHand(card) => {
             let side = card.print.card().side;
@@ -36,6 +101,7 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
         Fact::ToHand {
             card,
             from,
+            public,
             revealed,
         } => {
             let side = card.print.card().side;
@@ -48,7 +114,7 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
             }
             if matches!(from, Location::Discard) {
                 event["kind"] = "recover".into();
-                let name = if !side.is_corp() || w.has_view(side) || *revealed {
+                let name = if w.has_view(side) || *public {
                     title(*card)
                 } else {
                     language::msg("a facedown card")

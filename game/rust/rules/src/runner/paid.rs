@@ -201,8 +201,7 @@ pub(crate) fn resolve_bound(
             return super::interrupt(g, super::Pending::TrashGrip { source: uid, index });
         }
         Cost::RemoveSelf => {
-            let p = g.detach(uid)?;
-            g.runner.removed.push(p);
+            g.remove_from_game(uid)?;
         }
         Cost::TrashAndPay(0)
             if a.run_boost_target()

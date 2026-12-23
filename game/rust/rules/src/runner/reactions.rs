@@ -1220,6 +1220,37 @@ fn same_heap_print(g: &Game, next: &Trigger, id: crate::PrintId) -> bool {
             .any(|p| p.uid == next.source && p.id == id)
 }
 
+/// Limit a joint answer to the repeated title in this exact occurrence.
+/// A deferred or unrelated trigger cannot be bundled into the decline.
+fn encounter_copies(
+    g: &Game,
+    offered: &[Trigger],
+    first: Uid,
+    direct: bool,
+) -> Option<crate::PrintId> {
+    let ice = g.run.as_ref()?.ice?;
+    let id = g.piece(first)?.id;
+    if !trace7_cards::definition(id)?.decline_encounter {
+        return None;
+    }
+    let mut sources = Vec::new();
+    if direct {
+        sources.push(first);
+    }
+    for trigger in offered {
+        if trigger.event != Event::EncounteredIce || trigger.target != Some(ice) || trigger.deferred
+        {
+            return None;
+        }
+        if g.piece(trigger.source)?.id == id {
+            sources.push(trigger.source);
+        } else if direct {
+            return None;
+        }
+    }
+    (sources.contains(&first) && g.identical_sources(Runner, Some(ice), &sources)).then_some(id)
+}
+
 fn interchangeable(g: &Game, remaining: &[Trigger], uid: Uid) -> bool {
     !remaining.is_empty()
         && g.piece(uid)
@@ -1240,6 +1271,24 @@ fn archive_skip_target(g: &Game, remaining: &[Trigger]) -> Option<Uid> {
 }
 
 impl Game {
+    // A direct question can represent several interchangeable copies. Only
+    // its own immediately pending siblings can be skipped, never a nested
+    // encounter or a different source's compulsory trigger.
+    pub(crate) fn joint_encounter_decline(&self) -> Option<Uid> {
+        let prompt = self.prompt?;
+        if prompt.event != Some(Event::EncounteredIce)
+            || self.side != Runner
+            || prompt.owner != Runner
+        {
+            return None;
+        }
+        let Some(Task::RunnerTriggers(remaining)) = self.queue.last() else {
+            return None;
+        };
+        encounter_copies(self, remaining, prompt.source, true)?;
+        Some(prompt.source)
+    }
+
     pub fn archives_order_focus(&self) -> Option<Uid> {
         let Pending::Order { remaining } = self.runner_pending.as_ref()? else {
             return None;
@@ -1288,15 +1337,20 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             let archives = archive_skip_target(g, remaining).is_some();
             let mut seen = Vec::new();
             let mut offered = Vec::new();
-            for t in remaining
-                .iter()
-                .filter(|t| (archives || t.event == Event::EncounterFromHeap) && !t.deferred)
-            {
+            for t in remaining.iter().filter(|t| {
+                (archives || matches!(t.event, Event::EncounterFromHeap | Event::EncounteredIce))
+                    && !t.deferred
+            }) {
                 let Some(p) = g.piece(t.source) else { continue };
                 if archives && !g.may_decline_archives(p.id) {
                     continue;
                 }
                 if seen.contains(&p.id) && !offered.contains(&p.id) {
+                    if t.event == Event::EncounteredIce
+                        && encounter_copies(g, remaining, t.source, false).is_none()
+                    {
+                        continue;
+                    }
                     offered.push(p.id);
                     out.push(Action::Runner(if archives {
                         Choice::SkipArchiveCopies(t.source)
@@ -1389,8 +1443,12 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)
         }
         (Pending::Order { mut remaining }, Choice::SkipEncounterCopies(source)) => {
-            let id = g.piece(*source).ok_or(INVALID)?.id;
-            remaining.retain(|t| !same_heap_print(g, t, id));
+            if let Some(id) = encounter_copies(g, &remaining, *source, false) {
+                remaining.retain(|t| g.piece(t.source).is_none_or(|p| p.id != id));
+            } else {
+                let id = g.piece(*source).ok_or(INVALID)?.id;
+                remaining.retain(|t| !same_heap_print(g, t, id));
+            }
             finish(g)?;
             triggers(g, remaining)
         }

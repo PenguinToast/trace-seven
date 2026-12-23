@@ -179,6 +179,7 @@ pub(super) fn counter(
         kind,
         delta,
         remaining,
+        ..
     } = entry.fact
     else {
         unreachable!()

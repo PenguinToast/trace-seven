@@ -2,7 +2,7 @@ use super::{Writer, rule};
 use serde_json::{Value, json};
 use trace7_live::manual::Receipt;
 use trace7_live::manual::{
-    ModifierChange, Occurrence, Origin, Source,
+    Cause, ModifierChange, Occurrence, Origin, PrintId, Source,
     view::stats::{Card, Strength},
 };
 
@@ -10,6 +10,8 @@ use trace7_live::manual::{
 enum Attribution {
     Rule(&'static str),
     Card(Source),
+    Template(PrintId),
+    Hidden,
     Activation(Origin),
     PaidBoost(Origin, trace7_live::manual::EventId),
     Selection(Source, Option<trace7_live::manual::EventId>),
@@ -23,15 +25,42 @@ fn changed_source(old: Option<Source>, new: Option<Source>) -> Option<Attributio
 }
 
 impl Writer<'_> {
-    fn stat_source(&self, source: Source) -> Value {
-        let mut cause =
-            json!({"kind":"card","id":source.print.name(),"uid":self.g.journal_handle(source)});
-        if let Some(link) = self.events.journal.iter().find_map(|e| {
-            matches!(e.fact,Occurrence::Played{card,..} if card==source)
-                .then(|| self.report.links.active.get(&Receipt::Event(e.id)))
-                .flatten()
-        }) {
+    /// Stat snapshots live across decisions. A public play in this move
+    /// or an explicitly retained play origin may identify the activation.
+    /// A card's print alone never names an invocation.
+    pub(super) fn stat_source(&self, row: &mut Value, source: Source) -> Value {
+        let uid = self.g.journal_handle(source);
+        let mut cause = json!({"kind":"card","id":source.print.name(),"uid":uid});
+        let played = self
+            .events
+            .journal
+            .iter()
+            .find_map(|e| {
+                matches!(e.fact, Occurrence::Played { card, .. } if card == source)
+                    .then_some(e.origin)
+            })
+            .or_else(|| {
+                self.events
+                    .after
+                    .plays
+                    .iter()
+                    .chain(self.events.prior.iter().flat_map(|sample| &sample.plays))
+                    .find(|o| o.cause == Cause::Play(source))
+                    .copied()
+            });
+        if let Some(origin) = played
+            && let Some(link) = self
+                .report
+                .links
+                .active
+                .get(&Receipt::Invocation(origin.invocation))
+        {
             cause["playEvent"] = link.reference(self.g);
+            if row.get("action").is_none()
+                && let Some(action) = super::super::outcome::action(self.g, origin, &uid)
+            {
+                row["action"] = action;
+            }
         }
         cause
     }
@@ -39,7 +68,9 @@ impl Writer<'_> {
     fn attribute_card_stat(&self, row: &mut Value, by: Option<Attribution>) {
         row["cause"] = match by {
             Some(Attribution::Rule(key)) => rule(key),
-            Some(Attribution::Card(card)) => self.stat_source(card),
+            Some(Attribution::Card(card)) => self.stat_source(row, card),
+            Some(Attribution::Template(id)) => json!({"kind":"card","id":id.name()}),
+            Some(Attribution::Hidden) => json!({"kind":"hidden"}),
             Some(Attribution::PaidBoost(origin, id)) => {
                 let Some(card) = origin.cause.source() else {
                     return;
@@ -62,12 +93,12 @@ impl Writer<'_> {
                 if let Some(action) = super::super::outcome::action(self.g, origin, &uid) {
                     row["action"] = action;
                 }
-                self.stat_source(card)
+                self.stat_source(row, card)
             }
             Some(Attribution::Selection(card, receipt)) => receipt
                 .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))
-                .map_or_else(|| self.stat_source(card), |link| link.cause(self.g)),
-            None => rule(self.command),
+                .map_or_else(|| self.stat_source(row, card), |link| link.cause(self.g)),
+            None => self.stat_rule(),
         };
     }
 
@@ -91,6 +122,33 @@ impl Writer<'_> {
             None
         }){
             return Some(activation)
+        }
+        let amount = |sample: &Strength, source| {
+            sample
+                .modifiers
+                .iter()
+                .find(|p| p.card == source)
+                .map_or(0, |p| p.amount)
+        };
+        let mut sources = a
+            .modifiers
+            .iter()
+            .chain(
+                b.modifiers
+                    .iter()
+                    .filter(|p| !a.modifiers.iter().any(|q| q.card == p.card)),
+            )
+            .filter(|p| amount(a, p.card) != amount(b, p.card));
+        if let (Some(part), None) = (sources.next(), sources.next())
+            && diff(amount(a, part.card), amount(b, part.card))
+        {
+            return Some(if !part.public {
+                Attribution::Hidden
+            } else if part.print_only {
+                Attribution::Template(part.card.print)
+            } else {
+                Attribution::Card(part.card)
+            });
         }
         if diff(a.intrinsic, b.intrinsic) {
             return changed_source(old.host_suppressor, new.host_suppressor)
@@ -208,6 +266,7 @@ impl Writer<'_> {
                     // the face-up copy that supplied the alternate rows.
                     let cause = changed_source(a.replaced_by, b.replaced_by)
                         .or_else(|| changed_source(old.host_suppressor, new.host_suppressor))
+                        .or_else(|| b.changed_grant(a, target.print).map(Attribution::Template))
                         .unwrap_or(Attribution::Card(target));
                     emit("subroutines", from, to, Some(cause));
                 }

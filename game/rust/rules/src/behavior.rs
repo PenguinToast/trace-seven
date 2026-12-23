@@ -760,11 +760,12 @@ impl Actions for Resolution<'_> {
 
     fn shuffle_source_into_deck(&mut self) -> Result<()> {
         let mut card = self.detach()?;
+        let source = crate::Source::from(&card);
         let owner = card.id.card().side;
         card.faceup = false;
         self.game.rotate(&mut card);
         self.game.player_mut(owner).deck.insert(0, card);
-        self.game.shuffle(owner);
+        self.game.with_print_source(source, |g| g.shuffle(owner));
         Ok(())
     }
 
@@ -845,6 +846,10 @@ impl Actions for Resolution<'_> {
         // Adding a card directly does not count as scoring or stealing.
         piece.score_value = Some(points);
         self.game.add_score_from(piece, side, Some(from))
+    }
+
+    fn load_agenda_counters(&mut self, side: Side, amount: i16) -> Result<()> {
+        self.game.load_agenda_counters(self.source, side, amount)
     }
 
     fn add_agenda_counters(&mut self, side: Side, count: i16) -> Result<()> {
@@ -1085,26 +1090,6 @@ impl Actions for Resolution<'_> {
     }
 
     fn remove_from_game(&mut self) -> Result<()> {
-        let from = self.game.location_before_move(self.source);
-        let public = self
-            .game
-            .piece(self.source)
-            .is_some_and(|p| p.faceup || p.rezzed)
-            || (self.game.accessed_card() == Some(self.source)
-                && run::access_visible(self.game, Side::Corp));
-        let piece = self.detach()?;
-        if !matches!(from, crate::Location::Resolving) {
-            self.game.record_occurrence(crate::Occurrence::Removed {
-                card: crate::Source::from(&piece),
-                from,
-                public,
-                announce: false,
-            });
-        }
-        self.game
-            .player_mut(piece.id.card().side)
-            .removed
-            .push(piece);
-        Ok(())
+        self.game.remove_from_game(self.source)
     }
 }

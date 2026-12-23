@@ -45,9 +45,9 @@ impl Game {
         ids: Vec<PrintId>,
         from: Option<Location>,
         by_source: bool,
-    ) {
+    ) -> Option<EventRef> {
         if ids.is_empty() {
-            return;
+            return None;
         }
         self.revealed.extend_from_slice(&ids);
         self.record_occurrence(Occurrence::Reveal {
@@ -55,10 +55,14 @@ impl Game {
             ids,
             from,
             by_source,
-        });
+        })
     }
 
     pub(crate) fn reveal_top(&mut self, side: Side, deck: Side, n: usize) {
+        self.reveal_top_cards(side, deck, n, false);
+    }
+
+    pub(crate) fn reveal_top_cards(&mut self, side: Side, deck: Side, n: usize, by_source: bool) {
         let ids = self
             .player(deck)
             .deck
@@ -66,6 +70,6 @@ impl Game {
             .take(n)
             .map(|p| p.id)
             .collect();
-        self.reveal_group(side, ids, Some(Location::Deck), false);
+        self.reveal_group(side, ids, Some(Location::Deck), by_source);
     }
 }

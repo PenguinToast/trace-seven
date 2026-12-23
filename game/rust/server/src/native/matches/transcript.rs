@@ -168,13 +168,15 @@ pub(super) fn render(
             continue;
         }
         match entry.fact {
-            Fact::HandToDeck(_) => {
+            Fact::HandToDeck(_) | Fact::DiscardToDeck(_) => {
                 placements.push(entry);
                 continue;
             }
-            Fact::Shuffled(side) => placements.retain(
-                |e| !matches!(e.fact, Fact::HandToDeck(card) if card.print.card().side == side),
-            ),
+            Fact::Shuffled { side, .. } => placements.retain(|e| match e.fact {
+                Fact::HandToDeck(card) => card.print.card().side != side,
+                Fact::DiscardToDeck(owner) => owner != side,
+                _ => true,
+            }),
             _ => {}
         }
         fact(&mut w, viewer, state, entry);
@@ -291,7 +293,8 @@ fn credit_message(n: u16) -> Value {
 
 fn credits(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
     let payment = t.is_payment();
-    if w.pending_play_charge(entry)
+    if w.activation_debit(entry)
+        || w.pending_play_charge(entry)
         || Writer::unnamed_gain(entry)
         || t.purpose.is_some_and(PaymentReason::included)
     {
@@ -370,8 +373,9 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
         Fact::ToHand { .. }
         | Fact::Returned { .. }
         | Fact::HandToDeck(_)
+        | Fact::DiscardToDeck(_)
         | Fact::DiscardedFromHand(_)
-        | Fact::Shuffled(_) => {
+        | Fact::Shuffled { .. } => {
             return moves::write(w, entry);
         }
         Fact::Purged {
@@ -431,6 +435,21 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             amount,
             spent,
         } => {
+            if *spent && let Some(credits) = w.activation_price(entry) {
+                let n = amount.unsigned_abs();
+                let clicks = if n == 1 { "{n} click" } else { "{n} clicks" };
+                let message = json!({
+                    "key": format!("{} spends {{clicks}} and {{credits}}",seat(*side)),
+                    "args":{"clicks":{"key":clicks,"args":{"n":n}},"credits":credit_message(credits)}
+                });
+                w.record(
+                    entry,
+                    lower(row("economy", Some(*side), attributed(message, origin))),
+                    json!({"kind":"effect","type":"payment"}),
+                );
+                w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
+                return;
+            }
             let line = click_change(*side, *amount, *spent, false, origin);
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
             w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
@@ -1237,6 +1256,9 @@ fn purchase<'a>(
             return false;
         }
         if let Some(purpose) = t.purpose {
+            if let PaymentReason::Rez(target) = purpose {
+                return matches!(result.fact, Fact::Rezzed { card, paid:1.. } if card==target);
+            }
             return matches!(
                 (purpose, &result.fact),
                 (PaymentReason::Trace, Fact::Trace(_))
@@ -1283,6 +1305,9 @@ fn counter(
     };
     let uid = w.uid(card);
     let initial = w.initial_balance(entry);
+    if !initial && kind == CounterKind::Credits && w.silent_balance(entry, card, delta) {
+        return;
+    }
     if !initial {
         let line = if w.named(card).is_some() || w.visible_slot(card) {
             captions::counter(w, game, entry, label)

@@ -1268,15 +1268,15 @@ pub(crate) fn apply(
         (SearchMatching | SearchToHq | SearchToTop | SearchSubtype(_), Some(choice)) => {
             if let Select(uid) = choice {
                 let mut p = g.take(uid)?;
-                g.reveal_by_corp(p.id);
-                p.faceup = false;
-                g.rotate(&mut p);
+                let reveal = g.reveal_from_rd(p.id);
                 if effect == SearchToTop {
+                    p.faceup = false;
+                    g.rotate(&mut p);
                     g.shuffle(Corp);
                     g.corp.deck.insert(0, p);
                     return Ok(());
                 }
-                g.corp.hand.push(p);
+                g.give_revealed_to_hand(p, crate::Location::Deck, reveal);
             }
             if let SearchSubtype(index) = effect
                 && search_subtype(g, source, index + 1).is_some()
@@ -2319,8 +2319,7 @@ pub(crate) fn apply(
                     g.return_to_hand(uid)?;
                 }
                 Destination::Removed => {
-                    let piece = g.detach(uid)?;
-                    g.runner.removed.push(piece);
+                    g.remove_from_game(uid)?;
                 }
             }
             Ok(())
@@ -2340,12 +2339,9 @@ pub(crate) fn apply(
         (JackOut { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
         (JackOut { .. }, Some(Answer(true))) => run::finish(g),
         (TopOfDeck | PutOnTop | ReturnTop | BottomHq | BottomDrawn, Some(Select(uid))) => {
-            let mut p = g.take(uid)?;
-            g.rotate(&mut p);
-            if matches!(effect, BottomHq | BottomDrawn) {
-                g.corp.deck.push(p);
-            } else {
-                g.corp.deck.insert(0, p);
+            g.hand_to_deck(uid, matches!(effect, BottomHq | BottomDrawn))?;
+            if effect == TopOfDeck {
+                g.ordered_placement(Corp, Corp, false, None);
             }
             Ok(())
         }

@@ -541,7 +541,7 @@ impl Game {
             .and_then(|_| self.piece(source))
             .map(Source::from);
         self.queue.extend_card(
-            card.map(crate::Cause::Card),
+            card.map(|c| self.activation(crate::Cause::Card(c))),
             false,
             effects.iter().rev().map(|&effect| Task::Apply {
                 owner,
@@ -597,36 +597,55 @@ impl Game {
         }
         .ok_or("Missing trigger source")?;
         let print = subject.and_then(|uid| self.piece(uid)).map(|p| p.id);
+        let tasks = cards::effects_on(id, event, subject, print)
+            .rev()
+            .map(|effect| Task::Apply {
+                owner: id.card().side,
+                source,
+                subject,
+                event: Some(event),
+                effect,
+            });
+        if matches!(
+            event,
+            Event::OwnRunSuccessful
+                | Event::OwnTargetSuccessful
+                | Event::OwnRunEnded
+                | Event::OwnFirstNonAgenda
+                | Event::OwnFirstRemoteNonAgenda
+        ) && let Some(play) = self.resolving_run_play(source)
+        {
+            self.queue.extend_play(play, tasks);
+            return Ok(());
+        }
         let card = self
             .activity
             .as_ref()
             .and_then(|_| self.piece(source))
             .map(Source::from);
         self.queue.extend_card(
-            card.map(|source| match event {
-                Event::Accessed | Event::AccessedInstalled => crate::Cause::Access(source),
-                // A run can outlive the card that started it. Its result
-                // links to the original activation, but a later trigger
-                // from the heap has no installed slot or new action.
-                Event::OwnRunSuccessful | Event::OwnTargetSuccessful | Event::OwnRunEnded
-                    if self.runner.discard.iter().any(|p| p.uid == source.uid) =>
-                {
-                    crate::Cause::PrintOnly(source)
-                }
-                _ => crate::Cause::Card(source),
+            card.map(|source| {
+                self.activation(match event {
+                    Event::Accessed
+                    | Event::AccessedInstalled
+                    | Event::AccessedUninstalled
+                    | Event::AccessedOutsideArchives
+                    | Event::AccessedFromRd => crate::Cause::Access(source),
+                    // A run can outlive the card that started it. Its result
+                    // links to the original activation, but a later trigger
+                    // from the heap has no installed slot or new action.
+                    Event::OwnRunSuccessful | Event::OwnTargetSuccessful | Event::OwnRunEnded
+                        if self.runner.discard.iter().any(|p| p.uid == source.uid) =>
+                    {
+                        crate::Cause::PrintOnly(source)
+                    }
+                    _ => crate::Cause::Card(source),
+                })
             }),
             // A card's own play and firing instructions retain their action
             // and receipt. Reactions to them still own separate invocations.
             !matches!(event, Event::Emptied | Event::Played | Event::Subroutine),
-            cards::effects_on(id, event, subject, print)
-                .rev()
-                .map(|effect| Task::Apply {
-                    owner: id.card().side,
-                    source,
-                    subject,
-                    event: Some(event),
-                    effect,
-                }),
+            tasks,
         );
         Ok(())
     }
@@ -896,9 +915,8 @@ impl Game {
                         cards,
                     } => {
                         self.card_gain(source, Runner, credits)?;
-                        for mut card in cards {
-                            self.rotate(&mut card);
-                            self.runner.hand.push(card);
+                        for card in cards {
+                            self.give_to_hand(card, crate::Location::Deck);
                         }
                     }
                     Task::Prevent(pending) => self.continue_prevention(*pending)?,
@@ -907,9 +925,10 @@ impl Game {
                     }
                     Task::EndActionPhase(owner) => {
                         if owner == self.active && self.phase == Phase::Response {
-                            let before = self.player(owner).clicks;
-                            self.player_mut(owner).clicks = 0;
-                            self.record_clicks(owner, before, None);
+                            // The queued continuation retains this play's
+                            // invocation across reactions and funding prompts.
+                            let remaining = self.player(owner).clicks;
+                            self.lose_clicks(owner, remaining)?;
                             self.discard_step()?;
                         }
                     }
@@ -932,7 +951,7 @@ impl Game {
                             && let Some(i) = player.resolving.iter().position(|p| p.uid == source)
                         {
                             let mut card = player.resolving.remove(i);
-                            card.credits = 0;
+                            let expired = std::mem::take(&mut card.credits);
                             card.credit_spent = 0;
                             card.power = 0;
                             // Terminal ends the entire action phase after the
@@ -945,7 +964,7 @@ impl Game {
                             } else {
                                 self.discard_card(card);
                             }
-                            self.record_resolution(resolved, removed);
+                            self.record_resolution(resolved, removed, expired);
                             if owner == Corp && !remove_after {
                                 runner::notify_on(self, Event::DiscardedOperation, Some(source))?;
                             }
@@ -1496,6 +1515,11 @@ impl Game {
             Effect::Corp(effect) => corp_extra::options(self, prompt.source, effect, out),
             _ => out.extend([Action::Answer(true), Action::Answer(false)]),
         }
+        if let Some(source) = self.joint_encounter_decline()
+            && out.contains(&Action::Answer(false))
+        {
+            out.push(Action::Runner(runner::Choice::SkipEncounterCopies(source)));
+        }
     }
     fn instruction(&mut self, owner: Side, source: Uid, effect: Effect) -> Result<()> {
         let missing = "Missing effect source";
@@ -1650,7 +1674,7 @@ impl Game {
                 let count = self.runner.deck.len().min(usize::from(count));
                 let start = self.runner.discard.len();
                 let mut cards = Vec::with_capacity(count);
-                self.reveal_top(Runner, Runner, count);
+                self.reveal_top_cards(Runner, Runner, count, true);
                 for mut p in self.runner.deck.drain(..count) {
                     if p.id.card().kind == trash {
                         p.faceup = true;
@@ -1743,9 +1767,15 @@ impl Game {
             Effect::ShuffleDeck(side) => self.shuffle(side),
             Effect::ShuffleHandBack => self.shuffle_hand_back(owner),
             Effect::RemoveFromTop(n) => {
-                let p = self.player_mut(owner);
-                let limit = p.deck.len().min(usize::from(n));
-                p.removed.extend(p.deck.drain(..limit));
+                let deck = &mut self.player_mut(owner).deck;
+                let limit = deck.len().min(usize::from(n));
+                let cards = deck.drain(..limit).collect::<Vec<_>>();
+                if !cards.is_empty() {
+                    self.disclose();
+                }
+                for card in cards {
+                    self.place_removed(card, crate::Location::Deck, false);
+                }
             }
             Effect::ShuffleHandAndDiscard => {
                 let player = self.player_mut(owner);
@@ -1907,8 +1937,7 @@ impl Game {
             }
             Effect::RemoveFromRig => {
                 if self.rig.iter().any(|p| p.uid == source) {
-                    let card = self.detach(source)?;
-                    self.runner.removed.push(card);
+                    self.remove_from_game(source)?;
                 }
             }
             Effect::DerezAndLock(uid) => {
@@ -1926,7 +1955,12 @@ impl Game {
             }
             Effect::Inspect(step) => inspect::begin(self, source, step)?,
             Effect::OfferOrderRd(_) => self.ask(Corp, owner, source, effect)?,
-            Effect::RevealRd(count) => self.reveal_rd(usize::from(count)),
+            Effect::RevealRd(count) => {
+                if count > 0 && !self.corp.deck.is_empty() {
+                    self.reveal_top_cards(Corp, Corp, count.into(), true);
+                    self.first_corp_reveal();
+                }
+            }
             Effect::PredictExposure(_) => self.ask(Runner, owner, source, effect)?,
             Effect::OrderRd { side, count } => order::begin(self, source, side, count)?,
             Effect::SiftRd { count, step } => order::sift(self, source, count, step)?,
@@ -1958,7 +1992,7 @@ impl Game {
                     })
                     .max()
                     .unwrap_or(0);
-                self.reveal_top(Runner, Runner, n.into());
+                self.reveal_top_cards(Runner, Runner, n.into(), true);
                 if let Some(run) = &mut self.run {
                     run.matching_stack = count as u8;
                 }
@@ -2011,7 +2045,7 @@ impl Game {
             }
             Effect::RevealAndOfferBottom => {
                 if let Some(top) = self.runner.deck.first() {
-                    self.reveal_one(Runner, top.id, Some(crate::Location::Deck));
+                    self.reveal_group(Runner, vec![top.id], Some(crate::Location::Deck), true);
                     self.ask(Runner, Runner, source, effect)?;
                 }
             }
@@ -2023,8 +2057,7 @@ impl Game {
             }
             Effect::InspectStackForTrash(n) => {
                 let count = usize::from(n).min(self.runner.deck.len());
-                self.looks[Runner as usize]
-                    .extend(self.runner.deck[..count].iter().map(|p| (Runner, p.id)));
+                self.look_at_top(Runner, Runner, count, true);
                 pile::begin(
                     self,
                     source,
@@ -2039,7 +2072,7 @@ impl Game {
                     .filter(|p| p.faceup && p.id == id)
                     .count()
                     .min(self.runner.deck.len());
-                self.look_at_top(Runner, Runner, count, false);
+                self.look_at_top(Runner, Runner, count, true);
                 pile::begin(
                     self,
                     source,
@@ -2051,7 +2084,7 @@ impl Game {
             }
             Effect::RevealPrograms(n) => {
                 let count = n.min(self.runner.deck.len().min(u8::MAX as usize) as u8);
-                self.reveal_top(Runner, Runner, count.into());
+                self.reveal_top_cards(Runner, Runner, count.into(), true);
                 pile::begin(
                     self,
                     source,
@@ -2450,6 +2483,16 @@ impl Game {
     }
 
     pub(crate) fn respond(&mut self, a: Action) -> Result<()> {
+        let a = match a {
+            Action::Runner(runner::Choice::SkipEncounterCopies(source)) => {
+                if self.joint_encounter_decline() != Some(source) {
+                    return Err("No matching encounter copies");
+                }
+                self.queue.pop();
+                Action::Answer(false)
+            }
+            action => action,
+        };
         let Prompt {
             owner,
             source,
@@ -2602,6 +2645,7 @@ impl Game {
             (Effect::OfferBottomStack | Effect::RevealAndOfferBottom, Action::Answer(yes)) => {
                 if yes && !self.runner.deck.is_empty() {
                     self.runner.deck.rotate_left(1);
+                    self.ordered_placement(Runner, Runner, true, None);
                 }
             }
             (Effect::ClaimAndTrash, Action::Runner(runner::Choice::Amount(n)))

@@ -81,18 +81,52 @@ impl Seat<'_> {
     /// Estimate the cheapest way past the printed ice. Damage can be
     /// absorbed and a bioroid can be clicked even without a breaker.
     pub(super) fn install_threat(&self, p: &Seen, site: &Server) -> f64 {
-        let Some(face) = printed(p) else { return 0. };
-        let rows = rules(p).and_then(|d| d.ice).map_or(0, |ice| ice.subs.len());
+        let price = self
+            .rig()
+            .filter_map(|tool| self.install_break(tool, p, site))
+            .min();
+        self.layer_threat(p, price)
+    }
+
+    fn install_break(&self, tool: &Seen, ice: &Seen, site: &Server) -> Option<i64> {
+        let face = printed(ice)?;
+        let rows = rules(ice)?.ice?.subs.len();
         let strength = if face.id == "palisade" && remote(site) {
             4
         } else {
             i64::from(face.strength.unwrap_or_default())
         };
-        let price = self
-            .rig()
-            .filter_map(|tool| self.breaker_price_at(tool, p, strength, rows))
-            .min();
-        self.layer_threat(p, price)
+        self.breaker_price_at(tool, ice, strength, rows)
+    }
+
+    /// The registered list can establish odds, never a card location.
+    /// Count only tools whose installation and use fit before the run.
+    fn grip_answer_risk(&self, ice: &Seen, site: &Server) -> f64 {
+        let Some(list) = self.opponent else { return 0. };
+        let runner = &self.view.runner;
+        if runner.hand_size == 0 {
+            return 0.;
+        }
+        let mut answers = 0;
+        for &id in list.keys() {
+            if definition(id).and_then(|d| d.breaker).is_none() {
+                continue;
+            }
+            let tool = Seen {
+                id: Some(id),
+                ..Seen::default()
+            };
+            if self.install_break(&tool, ice, site).is_some_and(|price| {
+                price + i64::from(id.card().cost.unwrap_or(0)) <= runner.credits + 2
+            }) {
+                if self.memory.knowledge.held(id.name()) {
+                    return 1.;
+                }
+                answers += usize::from(self.memory.knowledge.possible(self.opponent, id.name()));
+            }
+        }
+        let size = runner.hand_size + runner.deck.max(0) as usize;
+        horizon::sample(size, answers, runner.hand_size as f64)
     }
 
     fn layer_threat(&self, p: &Seen, price: Option<i64>) -> f64 {
@@ -241,12 +275,16 @@ impl Seat<'_> {
                 } else {
                     0.
                 };
-                if self.opponent.is_some() && count > 0 && self.view.phase == "action" {
+                if hard
+                    && !self.view.mission
+                    && self.view.phase == "action"
+                    && (count == 0 || self.opponent.is_some())
+                {
                     // The installation itself may leave an inner layer
                     // unaffordable. Compare complete routes in encounter order.
                     let gain =
                         self.price_defense(site, bank - count, Some(ice), None).tax - defense;
-                    if gain <= 0. {
+                    if count > 0 && gain <= 0. {
                         return 0.;
                     }
                     if hit > 0.
@@ -272,6 +310,17 @@ impl Seat<'_> {
                     && (win > 0. || (hit >= 0.5 && (pressure || self.clicks == 1)))
                 {
                     return 10. + urgency + coverage.min(8.) * 0.15;
+                }
+                // Once one central has two layers, close a remaining
+                // open route before stacking more ice on the other.
+                if hard
+                    && !self.view.mission
+                    && count == 0
+                    && payable
+                    && coverage >= 1.3
+                    && self.server(if rd { "hq" } else { "rd" }).ice.len() >= 2
+                {
+                    return 9.6 + coverage.min(8.) * 0.08;
                 }
                 let mut base: f64 = if rd {
                     6.3
@@ -348,6 +397,20 @@ impl Seat<'_> {
                 return (if urgent { 10. } else { 5.6 }) + coverage * 0.2 - price as f64 * 0.22;
             }
             _ => {
+                // Consider the scoring line before ruling out a second
+                // remote. A better room may fit this turn's actual budget.
+                if self.opponent.is_some()
+                    && !deployed
+                    && agendas > 0
+                    && self.clicks >= 2
+                    && !site
+                        .root
+                        .iter()
+                        .any(|p| printed(p).is_some_and(|f| f.kind == Kind::Asset))
+                    && let Some(score) = self.secure_install(ice, site, bank, agendas)
+                {
+                    return score;
+                }
                 if coverage < 1.3
                     || site.root.iter().any(|p| {
                         printed(p).is_some_and(|f| f.kind == Kind::Asset && f.id != "urtica_cipher")
@@ -368,25 +431,6 @@ impl Seat<'_> {
                     })
                 {
                     return 0.;
-                }
-                // Opening a room and installing now can force a score
-                // before the Runner can assemble an answer. Reserve the
-                // full rez and advance payments across both turns.
-                if self.opponent.is_some()
-                    && !deployed
-                    && count == 0
-                    && self.clicks >= 2
-                    && coverage >= 9.
-                    && self.credits - price >= 3
-                    && self.hand.iter().filter(agenda).any(|p| {
-                        left(p) <= self.credits - price
-                            && left(p) <= self.clicks + 1 + self.delayed_advances()
-                            && self.view.offers.iter().any(|a| {
-                                a.kind == "play" && a.card.as_ref() == Some(&p.uid) && legal(a)
-                            })
-                    })
-                {
-                    return 11.5 + coverage.min(10.) * 0.1;
                 }
                 let enough = if hard {
                     (self.view.runner.credits + 5).min(13)
@@ -424,6 +468,64 @@ impl Seat<'_> {
             score -= 1.3
         }
         score
+    }
+
+    /// Reprice a scoring attempt after installing the proposed outer
+    /// layer. Account for its click, the surcharge and the entire rez
+    /// budget, including any existing ice and root tolls.
+    fn secure_install(&self, ice: &Seen, site: &Server, bank: i64, agendas: usize) -> Option<f64> {
+        let surcharge = site.ice.len() as i64;
+        let after = self.coverage_after(site, bank - surcharge, Some(ice));
+        if !after.stop {
+            return None;
+        }
+        let funds = self.credits - surcharge - after.paid;
+        let with_refund = funds + self.bank().refund;
+        let acceleration = self.delayed_advances();
+        let probe = Seat {
+            clicks: self.clicks - 1,
+            credits: self.credits - surcharge,
+            new_server: Server::default(),
+            ..*self
+        };
+        for p in self.hand.iter().filter(agenda) {
+            let face = printed(p)?;
+            let rescue = agendas == 1
+                && self.view.corp.deck > 2
+                && near_win(
+                    &self.view.runner,
+                    i64::from(face.points.unwrap_or_default()),
+                )
+                && left(p) <= 3 + acceleration
+                && with_refund >= 3;
+            if !rescue
+                && (funds < 3
+                    || with_refund < left(p)
+                    || left(p) > self.clicks + 1 + acceleration
+                    || self.coverage_after(site, bank, None).stop)
+            {
+                continue;
+            }
+            if probe.stage_behind(p.id, face, site, Some(ice)) < 100
+                || self.view.servers.iter().any(|other| {
+                    remote(other)
+                        && !other.ice.is_empty()
+                        && !other
+                            .root
+                            .iter()
+                            .any(|q| printed(q).is_some_and(|c| c.kind == Kind::Asset))
+                        && self.stage_agenda(p.id, face, other) >= if rescue { 1 } else { 100 }
+                })
+            {
+                continue;
+            }
+            return Some(if rescue {
+                13. + after.tax.min(20.) * 0.1 - after.paid as f64 * 0.02
+            } else {
+                11.5 + after.tax.min(10.) * 0.1 - self.grip_answer_risk(ice, site)
+            });
+        }
+        None
     }
 
     fn can_spare_ice(&self) -> bool {
@@ -483,10 +585,6 @@ impl Seat<'_> {
     /// During installation the Runner still has a turn to deploy a known
     /// breaker. Charge the click and install once, and require that same
     /// program and the existing rig to cover all affordable layers.
-    pub(super) fn scoring_guard(&self, site: &Server, budget: i64) -> Guard {
-        self.coverage_after(site, budget, None)
-    }
-
     pub(super) fn coverage_after(&self, site: &Server, budget: i64, outer: Option<&Seen>) -> Guard {
         let mut guard = self.price_defense(site, budget, outer, None);
         let Some(list) = self.opponent else {
@@ -588,11 +686,17 @@ impl Seat<'_> {
             {
                 forfeits += 1;
             }
-            let route = self
-                .route_price(ice)
-                .into_iter()
-                .chain(extra.and_then(|tool| self.breaker_price(tool, ice)))
-                .min();
+            let route = if outer.is_some_and(|added| std::ptr::eq(added, ice)) {
+                self.rig()
+                    .chain(extra)
+                    .filter_map(|tool| self.install_break(tool, ice, site))
+                    .min()
+            } else {
+                self.route_price(ice)
+                    .into_iter()
+                    .chain(extra.and_then(|tool| self.breaker_price(tool, ice)))
+                    .min()
+            };
             let threat = self.layer_threat(ice, route);
             if ice.suppressed && !stop(ice) {
                 continue;

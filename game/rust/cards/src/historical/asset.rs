@@ -1862,18 +1862,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "city_surveillance",
         &Definition {
-            triggers: &[when(Event::OpponentTurnStarted, |g| {
-                if g.stats.runner_credits < 1 {
-                    return Decision::Apply(|g| g.tag(1));
-                }
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Message(Number("Avoid {0} tag?", 1)),
-                    yes: Branch::new(Label::TakeTags(1), |g| g.tag(1)),
-                    no: Branch::new(Label::Pay, |_| Ok(()))
-                        .paying(crate::behavior::Price::credits(1)),
-                })
-            })],
+            triggers: &[when(
+                Event::OpponentTurnStarted,
+                crate::shared::tag_unless_paid::<1>,
+            )],
             ..Definition::EMPTY
         },
     ),

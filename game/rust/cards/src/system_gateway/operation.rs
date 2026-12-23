@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Price, Prompt, when};
+use crate::behavior::{Damage, Decision, when};
 use crate::shared::prelude::*;
 
 const AVOID_TAG: i16 = 8;
@@ -59,14 +59,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[Hint::TagUnlessPay(AVOID_TAG)],
             requires: &[Condition::SuccessfulLastTurn],
-            triggers: &[when(Event::Played, |_| {
-                Decision::Choose(Choice {
-                    side: Side::Runner,
-                    prompt: Prompt::Message(Number("Avoid {0} tag?", 1)),
-                    yes: Branch::new(Label::Pay, |_| Ok(())).paying(Price::credits(AVOID_TAG)),
-                    no: Branch::new(Label::TakeTags(1), |game| game.tag(1)),
-                })
-            })],
+            triggers: &[when(
+                Event::Played,
+                crate::shared::tag_unless_paid::<AVOID_TAG>,
+            )],
             ..Definition::EMPTY
         },
     ),

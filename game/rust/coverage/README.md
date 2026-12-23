@@ -73,6 +73,16 @@ from the acting seat's menu, submits it on the live position and a reopened
 copy, and compares both seat views, private state and next actions. Cargo
 runs these cases independently of the collector.
 
+Frozen decisions have a separate [native recovery harness](../live/tests/recovery/isolated.rs).
+It loads the physical copies and context for supported scenarios, opens a
+native frame, answers the restored question and checks the resulting state
+and follow-up offers against the reference. Run it with
+`cargo test --locked -p trace7-live --features checkpoint --test recovery frozen::`
+from `game/rust`. Seven complete histories and 127 partial snapshots have
+native continuations. The other 1,705 partial snapshots still need coverage.
+Decoding an old frame alone does not qualify as a continuation test. The
+test fixtures grant no additional permissions to import live games.
+
 Each `maps/*.json` contains an array. Use one record per group of assertions
 that have exactly the same reviewed Rust tests. Here is a single assertion
 from the older and current Pelangi menus.

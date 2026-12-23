@@ -17,6 +17,10 @@ pub(crate) fn excess<const RATE: i16>(g: &mut dyn Actions) -> crate::behavior::R
     g.add_agenda_counters(Corp, extra / RATE)
 }
 
+fn load<const N: i16>(_: &crate::behavior::Context) -> Decision {
+    Decision::Apply(|g| g.load_agenda_counters(Corp, N))
+}
+
 fn counters<const N: i16>(_: &crate::behavior::Context) -> Decision {
     Decision::Apply(|g| g.add_agenda_counters(Corp, N))
 }
@@ -153,7 +157,7 @@ pub(crate) const fn astro<const OLDER: bool>() -> Definition {
         }
     }
     Definition {
-        triggers: const { &[when(Event::Scored, counters::<1>)] },
+        triggers: const { &[when(Event::Scored, load::<1>)] },
         timing: Timing {
             smart_stop: Some(|w| w.early_advance),
             ..Timing::DEFAULT
@@ -244,7 +248,7 @@ pub(crate) const fn wotan<const COUNT: i16>() -> Definition {
     const {
         Definition {
             triggers: &[
-                when(Event::Scored, counters::<COUNT>),
+                when(Event::Scored, load::<COUNT>),
                 when(Event::Activated, |_| {
                     Decision::Apply(|g| g.grant_approached_row())
                 }),
@@ -1105,7 +1109,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[when(Event::Scored, |_| {
                 Decision::Apply(|g| {
-                    g.add_agenda_counters(Corp, 1)?;
+                    g.load_agenda_counters(Corp, 1)?;
                     g.shuffle_hq_into_rd();
                     Ok(())
                 })
@@ -1132,7 +1136,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "nisei_mk_ii",
         &Definition {
-            triggers: &[when(Event::Scored, counters::<1>)],
+            triggers: &[when(Event::Scored, load::<1>)],
             reactions: &[Reaction::fixed(Event::Scored)],
             timing: Timing::END_RUN,
             abilities: &[
@@ -1225,7 +1229,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "efficiency_committee",
         &Definition {
             triggers: &[
-                when(Event::Scored, counters::<3>),
+                when(Event::Scored, load::<3>),
                 when(Event::Activated, |_| {
                     Decision::Apply(|g| {
                         g.gain_clicks(Corp, 2)?;
@@ -1251,7 +1255,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "geothermal_fracking",
         &Definition {
             reactions: &[Reaction::fixed(Event::Scored)],
-            triggers: &[when(Event::Scored, counters::<2>)],
+            triggers: &[when(Event::Scored, load::<2>)],
             abilities: &[action(
                 Cost::ClickAgenda(1),
                 &[Effect::Gain(7), Effect::BadPublicity(1)],
@@ -1322,7 +1326,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             scoring: Some(&Scoring::COUNTER_BONUS),
             triggers: &[when(Event::Scored, |c| {
                 if c.stats.tags > 0 {
-                    counters::<1>(c)
+                    load::<1>(c)
                 } else {
                     Decision::Done
                 }

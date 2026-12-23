@@ -139,6 +139,42 @@ impl Seat<'_> {
     }
 
     pub(crate) fn event_priority(&self, d: &Definition) -> Option<i64> {
+        if matches!(
+            d.play,
+            [Effect::ToGrip(
+                trace7_rules::cards::selection::ToGrip::Breaker
+            )]
+        ) {
+            if self.view.runner.deck == 0 {
+                return Some(0);
+            }
+            let Some(pool) = self.remaining_stack() else {
+                return Some(50);
+            };
+            let mut value = 0;
+            for (id, count) in pool {
+                if count == 0
+                    || self.installed(id.name())
+                    || self.hand.iter().any(|p| p.id == Some(id))
+                {
+                    continue;
+                }
+                if let Some(b) = definition(id).and_then(|d| d.breaker) {
+                    let target = Offer {
+                        id: Some(id),
+                        ..Default::default()
+                    };
+                    value = value.max(self.breaker_install(&target, b));
+                }
+            }
+            return Some(if value >= 70 {
+                80
+            } else if value > 0 {
+                41
+            } else {
+                0
+            });
+        }
         let hand = self.hand.len();
         let last = self.clicks == 1;
         d.ai.iter().find_map(|h| match *h {

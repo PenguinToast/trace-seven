@@ -78,11 +78,24 @@ impl Seat<'_> {
 
     pub(super) fn possible_inward_ice(&self) -> bool {
         let corp = &self.view.corp;
-        corp.hand_size > 0
+        let held = || self.memory.knowledge.known_hq().take(corp.hand_size);
+        if held().any(|p| p.card().kind == Kind::Ice)
             || corp
                 .discard
                 .iter()
-                .any(|p| printed(p).is_none_or(|c| c.kind == Kind::Ice))
+                .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice))
+        {
+            return true;
+        }
+        let hidden =
+            held().count() < corp.hand_size || corp.discard.iter().any(|p| p.print().is_none());
+        hidden
+            && self.opponent.is_none_or(|list| {
+                list.keys().any(|id| {
+                    id.card().kind == Kind::Ice
+                        && self.memory.knowledge.possible(Some(list), id.name()) > 0
+                })
+            })
     }
 
     /// Once the stopping rows are broken, preventing a new inward layer
@@ -141,11 +154,14 @@ impl Seat<'_> {
         }
         let clicks = action.break_clicks;
         if self.practice
-            && self.level != ARCHITECT
             && clicks > 0
-            && self.inward_install(0).is_some()
+            && let Some(cover) = self.inward_install(0)
         {
-            return 0;
+            return if cover && self.level == ARCHITECT {
+                61
+            } else {
+                0
+            };
         }
         if clicks > 0
             && self.practice
@@ -255,6 +271,10 @@ mod tests {
             .index
         };
         assert_eq!(pick(&v, APPRENTICE), 1);
+        assert_eq!(pick(&v, ARCHITECT), 0);
+        v.corp.hand_size = 0;
+        assert_eq!(pick(&v, ARCHITECT), 1);
+        v.corp.hand_size = 1;
         v.offers.push(Offer {
             kind: "dynamic-ability",
             auto_break: true,

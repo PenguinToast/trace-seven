@@ -270,8 +270,14 @@ impl Replacement {
                 g.run.as_mut().ok_or("Missing run")?.position -= passed;
             }
         }
-        for uid in self.selected {
-            g.trash_installed(None, uid)?;
+        // The install rule owns replacements, including when an operation
+        // or ice granted the installation. Retain that grant for the install.
+        if !self.selected.is_empty() {
+            g.during_rule(crate::Rule::Install, |g| {
+                self.selected
+                    .into_iter()
+                    .try_for_each(|uid| g.trash_installed(None, uid))
+            })?;
         }
         // An uninstalled card staged for installation is outside the
         // ordinary piles, even when stored among resolving operations.

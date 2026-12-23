@@ -38,6 +38,18 @@ resolves references within each viewer’s stream before comparing events.
 Changing a title or an opaque handle leaves the links intact. Choosing
 a different parent must fail even if the two messages look the same.
 
+The catalog sweep also has a diagnostic mode. Run
+`node --experimental-strip-types rust/rules/sweep.mjs --history` from
+`game/` to compare the journal on the same choices. Keep its results
+separate from the board comparison. In the migration sample, all 24,964
+seat views agreed on the checked board fields. Of 2,709 prints, 213 had
+a history difference. The overlapping counts include 191 with different
+log messages, 160 with different events and 24 with different resource
+receipts. Inspect the first differing fact and its parent before changing
+the projector. A missing transfer and an extra causal link each count as
+one difference for the affected print. This diagnostic does not block
+the ordinary board check.
+
 ## Persistent choices
 
 Give each additional printed ability a permanent, unique `.identified(id)`

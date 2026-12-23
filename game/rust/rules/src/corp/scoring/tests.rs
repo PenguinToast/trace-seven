@@ -149,6 +149,7 @@ fn moving_between_scores_preserves_the_counters_and_reapplies_the_entry_effect()
                 card,
                 kind: crate::CounterKind::Agenda,
                 delta: 4,
+                loaded: true,
                 remaining: 8
             },
         ]
@@ -180,12 +181,14 @@ fn an_expiring_countdown_changes_points_once_without_another_theft() {
                 card,
                 kind: crate::CounterKind::Agenda,
                 delta: -3,
+                loaded: false,
                 remaining: 1
             },
             &crate::Occurrence::Counter {
                 card,
                 kind: crate::CounterKind::Agenda,
                 delta: -1,
+                loaded: false,
                 remaining: 0
             },
             &crate::Occurrence::ScoreLeft {
@@ -257,6 +260,8 @@ fn stolen(g: &mut Game, name: &str) -> Uid {
 fn scoring_captures_distinct_loads_and_placements_on_the_same_copy() {
     for (name, advance, amount, initial) in [
         ("project_wotan", 5, 3, true),
+        ("house_of_knives", 5, 3, false),
+        ("elective_upgrade", 5, 2, false),
         ("embedded_reporting", 5, 4, false),
         ("project_yagi_uda", 5, 2, false),
     ] {
@@ -278,7 +283,7 @@ fn scoring_captures_distinct_loads_and_placements_on_the_same_copy() {
             .iter()
             .find(|e| {
                 matches!(e.fact, crate::Occurrence::Counter {
-            card, kind: crate::CounterKind::Agenda, delta, remaining,
+            card, kind: crate::CounterKind::Agenda, delta, remaining, ..
         } if card.uid == uid && delta == amount && remaining == amount)
             })
             .unwrap();

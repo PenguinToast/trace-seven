@@ -99,8 +99,7 @@ pub(super) fn apply(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
             }
         }
         Mode::RemoveForNonVirus => {
-            let p = g.detach(uid)?;
-            g.runner.removed.push(p);
+            g.remove_from_game(uid)?;
             super::stack::start(
                 g,
                 source,

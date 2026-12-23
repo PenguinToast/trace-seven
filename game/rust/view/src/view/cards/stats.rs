@@ -2,7 +2,7 @@
 //! rules as the board, but never render labels for unchanged ice.
 use super::{Game, Kind, Piece, PrintId, Side, Value, replacement, resolved_sub, run};
 use crate::{Origin, Source};
-use trace7_cards::ice::{Assignment, Row};
+use trace7_cards::ice::{Assignment, Row, RowLabel};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct IceTypes(u8);
@@ -75,6 +75,46 @@ impl Rows {
                 .zip(&other.labels)
                 .any(|(a, b)| a.1.is_some() != b.1.is_some())
     }
+    /// Encounter grants with their own named template use its print.
+    /// Live variable counts, shared operation instructions and self-grants
+    /// are attributed to the physical ice. A label alone cannot distinguish
+    /// the two since all these rows are displayed as granted.
+    pub fn changed_grant(&self, previous: &Self, ice: PrintId) -> Option<PrintId> {
+        let encounter = trace7_cards::definition(ice)
+            .and_then(|d| d.ice?.extra)
+            .is_some_and(|extra| {
+                matches!(extra.count, trace7_cards::ice::RowCount::OnEncounter(_))
+            });
+        let source = |row: &Row| match row.label {
+            RowLabel::Granted(_) if encounter => Some(trace7_cards::rule_print(ice)),
+            RowLabel::GrantedBy(id, _) if id != ice && id.card().kind != Kind::Operation => {
+                Some(trace7_cards::rule_print(id))
+            }
+            _ => None,
+        };
+        let count = |rows: &Rows, id| {
+            rows.labels
+                .iter()
+                .filter(|(row, _)| source(row) == Some(id))
+                .count()
+        };
+        let mut changed = None;
+        for id in self
+            .labels
+            .iter()
+            .chain(&previous.labels)
+            .filter_map(|(r, _)| source(r))
+        {
+            if changed == Some(id) || count(self, id) == count(previous, id) {
+                continue;
+            }
+            if changed.replace(id).is_some() {
+                return None;
+            }
+        }
+        changed
+    }
+
     pub fn labels(&self, id: PrintId) -> Value {
         Value::Array(
             self.labels
@@ -95,6 +135,17 @@ pub struct Strength {
     pub encounter: i16,
     pub intrinsic: i16,
     pub lasting: Vec<(Origin, i16)>,
+    pub modifiers: Vec<Contribution>,
+}
+
+/// A public hosted operation supplies its text but not a stable board slot.
+/// Snapshot disclosure while the source is still active.
+#[derive(Clone, Copy)]
+pub struct Contribution {
+    pub card: Source,
+    pub amount: i16,
+    pub print_only: bool,
+    pub public: bool,
 }
 
 impl Strength {
@@ -106,6 +157,26 @@ impl Strength {
             Turn => parts.turn += n,
             Encounter => parts.encounter += n,
             Printed | Server(..) => parts.intrinsic += n,
+            Contributor(piece) if n != 0 => {
+                let card = crate::Source::from(piece);
+                if let Some(old) = parts.modifiers.iter_mut().find(|p| p.card == card) {
+                    old.amount += n;
+                } else {
+                    let print_only = piece.host.is_some()
+                        && matches!(piece.id.card().kind, Kind::Operation | Kind::Event);
+                    parts.modifiers.push(Contribution {
+                        card,
+                        amount: n,
+                        print_only,
+                        public: piece.faceup
+                            || piece.rezzed
+                            || g.run
+                                .as_ref()
+                                .and_then(|r| r.initiating_play())
+                                .is_some_and(|o| o.cause.source() == Some(card)),
+                    });
+                }
+            }
             _ => (),
         })?;
         if let Some(r) = &g.run {

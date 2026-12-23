@@ -1506,7 +1506,11 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     }
     match ability.cost {
         Cost::ClickThenPay(n) => crate::pay::ability_pay(g, uid, n)?,
-        Cost::ClickAndPay(n) => crate::pay::debit(g, n)?,
+        Cost::ClickAndPay(n) => {
+            g.pay_for(crate::PaymentReason::Activation, |g| {
+                crate::pay::debit(g, n)
+            })?;
+        }
         Cost::ClickAndTrash(_) => g.trash_as_cost(uid)?,
         Cost::ClickVirus(n) => {
             g.after_action()?;
@@ -1615,8 +1619,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     return Err(INVALID);
                 }
                 finish(g)?;
-                let p = g.detach(uid)?;
-                g.runner.removed.push(p);
+                g.remove_from_game(uid)?;
                 g.card_gain(source, Runner, credits)
             }
             Pending::RunBoost {
@@ -2270,7 +2273,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                 return Ok(());
             };
             let target = top.uid;
-            g.reveal_one(Runner, top.id, Some(crate::Location::Deck));
+            g.reveal_group(Runner, vec![top.id], Some(crate::Location::Deck), true);
             returns::offer_install(
                 g,
                 uid,

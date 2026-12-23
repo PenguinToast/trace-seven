@@ -13,7 +13,7 @@ pub(super) struct Step<'a> {
 }
 
 impl Seat<'_> {
-    fn step(&self, a: &Offer) -> Option<Step<'_>> {
+    pub(super) fn step(&self, a: &Offer) -> Option<Step<'_>> {
         if a.early_answer || a.secondary || a.play_warning || a.click_cost > 1 {
             return None;
         }

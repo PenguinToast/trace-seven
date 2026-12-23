@@ -1430,12 +1430,39 @@ fn a_facedown_program_does_not_remove_the_empty_target_warning() {
 fn terminal_trace_resumes_after_the_first_bid_and_a_tie_is_a_failure() {
     let mut g = table();
     g.ran_last_turn = true;
+    g.begin_recording();
     operation(&mut g, "hard_hitting_news");
+    let play = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, crate::Occurrence::Played { .. }))
+        .unwrap()
+        .clone();
     g.apply(Action::Bid(1)).unwrap();
     assert_eq!(g.corp.credits, 6);
     assert_eq!(g.side, Runner);
     let mut tied = restore(&g);
+    tied.begin_recording();
     tied.apply(Action::Bid(5)).unwrap();
+    let losses = tied
+        .activity()
+        .events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.fact,
+                crate::Occurrence::Clicks {
+                    side: Corp,
+                    amount: -2,
+                    spent: false
+                }
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(losses.len(), 1);
+    assert_eq!(losses[0].origin.invocation, play.origin.invocation);
+    assert_eq!(losses[0].parent, Some(play.id));
     assert_eq!(tied.runner.tags, 0);
     assert_eq!(tied.corp.clicks, 0);
     assert_eq!(tied.runner.credits, 7);

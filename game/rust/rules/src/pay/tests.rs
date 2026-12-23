@@ -1,5 +1,6 @@
 use super::*;
 mod recovery;
+mod tolls;
 use crate::{
     Event,
     Side::Corp,
@@ -192,6 +193,7 @@ fn run_only_and_unrestricted_event_credits_can_fund_the_same_run() {
                 kind: crate::CounterKind::Credits,
                 delta,
                 remaining,
+                ..
             } => Some((card.uid, *delta, *remaining)),
             crate::Occurrence::Credits(crate::Transaction {
                 pool: crate::Pool::Hosted { card, remaining },
@@ -211,18 +213,35 @@ fn run_only_and_unrestricted_event_credits_can_fund_the_same_run() {
 
 #[test]
 fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
+    use crate::Occurrence;
     let mut g = table();
     g.bad_pub = 2;
     let card = &mut g.runner.hand[0];
     card.id = crate::id("overclock").unwrap();
     let event = card.uid;
+    g.begin_recording();
     g.apply(Action::Play {
         uid: event,
         cost: 1,
     })
     .unwrap();
+    assert_eq!(g.piece(event).unwrap().credits, 0);
+    g.begin_recording();
     g.apply(Action::Runner(runner::Choice::Run("hq".into())))
         .unwrap();
+    let journal = &g.activity().events;
+    let start = journal
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::RunStarted(_)))
+        .unwrap();
+    assert!(
+        journal
+            .iter()
+            .any(|e| matches!(e.fact, Occurrence::Counter {
+        card, kind:crate::CounterKind::Credits, delta:5,remaining:5, ..
+    } if card.uid==event)
+                && e.initializes_balance_on(start))
+    );
     let sources = accounts(&g, Purpose::Ordinary)
         .map(|a| (a.source, a.total))
         .collect::<Vec<_>>();
@@ -242,10 +261,106 @@ fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
     let board = view::view(&g, Corp, &g.actions());
     assert_eq!(board["run"]["credits"], 3);
     assert_eq!(board["runner"]["other"][0]["counters"]["credit"], 3);
+    g.begin_recording();
     run::finish(&mut g).unwrap();
     g.settle().unwrap();
     assert_eq!(g.runner.discard[0].credits, 0);
     assert_eq!(ordinary(&g), 11);
+    let journal = &g.activity().events;
+    let end = journal
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::RunEnded { .. }))
+        .unwrap();
+    let resolution = journal
+        .iter()
+        .find(|e| {
+            matches!(e.fact,Occurrence::Resolved{card,by:Some(id),..}
+        if card.uid==event&&id==end.id)
+        })
+        .unwrap();
+    assert!(journal.iter().any(|e| e.parent == Some(resolution.id)
+        && matches!(e.fact,Occurrence::Counter{
+        card,kind:crate::CounterKind::Credits,delta:-3,remaining:0,..
+    } if card.uid==event)));
+}
+
+#[test]
+fn a_revealed_price_loads_once_before_the_run_and_funds_access_after_restore() {
+    let mut g = table();
+    let event = g.runner.hand[0].uid;
+    g.runner.hand[0].id = crate::id("concerto").unwrap();
+    let top = crate::id("cleaver").unwrap();
+    g.runner.deck[0].id = top;
+    let asset = put(&mut g, "regolith_mining_license");
+    g.runner.credits = 0;
+    g.begin_recording();
+    g.apply(Action::Play {
+        uid: event,
+        cost: 0,
+    })
+    .unwrap();
+    assert!(g.runner.hand.iter().any(|p| p.id == top));
+    assert_eq!(g.piece(event).unwrap().credits, top.card().cost.unwrap());
+    let journal = &g.activity().events;
+    let reveal = journal
+        .iter()
+        .find(|e| matches!(&e.fact, crate::Occurrence::Reveal { ids, .. } if ids == &[top]))
+        .unwrap();
+    assert!(journal.iter().any(|e| e.parent == Some(reveal.id) && matches!(
+        e.fact,
+        crate::Occurrence::ToHand {card, from: crate::Location::Deck, public: true, revealed: true}
+        if card.print == top
+    )));
+    let play = journal
+        .iter()
+        .find(|e| matches!(e.fact,crate::Occurrence::Played{card,..} if card.uid==event))
+        .unwrap();
+    assert_eq!(
+        journal
+            .iter()
+            .filter(|e| e.initializes_balance_on(play))
+            .count(),
+        1
+    );
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+        .unwrap();
+    assert!(!g.activity().events.iter().any(|e| matches!(e.fact,
+        crate::Occurrence::Counter{kind:crate::CounterKind::Credits,card,..} if card.uid==event)));
+    let root = Action::Encounter(Choice::Root(asset));
+    for _ in 0..32 {
+        if g.actions().contains(&root) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    g.apply(root).unwrap();
+    let trash = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Encounter(Choice::Trash(_))))
+        .unwrap();
+    g.apply(trash).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == asset));
+    assert_eq!(g.runner.credits, 0);
+}
+
+#[test]
+fn trash_retires_only_the_departing_copys_unspent_balance() {
+    let mut g = table();
+    let departing = loaded(&mut g, "ngo_front", 5);
+    let retained = loaded(&mut g, "ngo_front", 4);
+    g.begin_recording();
+    g.trash_installed(Some(Corp), departing).unwrap();
+    let entries = &g.activity().events;
+    let movement = entries
+        .iter()
+        .find(|e| matches!(e.fact,crate::Occurrence::Trash{card,..} if card.uid==departing))
+        .unwrap();
+    assert!(entries.iter().any(|e|e.parent==Some(movement.id)&&matches!(e.fact,
+        crate::Occurrence::Counter{card,kind:crate::CounterKind::Credits,delta:-5,remaining:0,..} if card.uid==departing)));
+    assert_eq!(g.piece(retained).unwrap().credits, 4);
 }
 
 #[test]

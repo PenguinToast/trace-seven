@@ -118,10 +118,12 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
         PlaceHqSample(count) => {
             commit(g, source)?;
             g.selected = g.sample_hq(count.into());
-            for uid in &g.selected {
-                let print = g.piece(*uid).ok_or(INVALID)?.id;
-                g.revealed.push(print);
-            }
+            let ids = g
+                .selected
+                .iter()
+                .map(|&uid| g.piece(uid).map(|p| p.id).ok_or(INVALID))
+                .collect::<Result<Vec<_>>>()?;
+            g.reveal_group(Runner, ids, Some(crate::Location::Hand), false);
             if !g.selected.is_empty() {
                 g.ask(
                     Runner,
@@ -450,9 +452,8 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
                 return g.ask(Corp, Runner, source, Effect::ReplaceBreach(rule));
             }
             for uid in std::mem::take(&mut g.selected).into_iter().rev() {
-                let mut p = g.take(uid)?;
-                g.rotate(&mut p);
-                g.corp.deck.insert(0, p);
+                g.place_hand_on_deck(uid)?;
+                g.ordered_placement(Corp, Corp, false, None);
             }
             Ok(())
         }
@@ -516,14 +517,8 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             if !g.corp.hand.iter().any(|p| p.uid == uid) {
                 return Err(INVALID);
             }
-            let mut p = g.take(uid)?;
-            g.rotate(&mut p);
-            p.faceup = false;
-            if top {
-                g.corp.deck.insert(0, p);
-            } else {
-                g.corp.deck.push(p);
-            }
+            g.hand_to_deck(uid, !top)?;
+            g.ordered_placement(Corp, Runner, !top, None);
             if !g.selected.is_empty() && previous.is_none() {
                 g.ask(
                     Runner,
@@ -573,7 +568,10 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
                     hits.push(uid);
                 }
             }
-            g.reveal_group(Runner, ids, Some(crate::Location::Hand), false);
+            if !ids.is_empty() {
+                g.reveal_group(Corp, ids, Some(crate::Location::Hand), true);
+                g.first_corp_reveal();
+            }
             g.effects(Runner, source, &[Effect::Gain(reward * hits.len() as i16)])?;
             for uid in hits {
                 g.trash_by(Runner, uid)?;

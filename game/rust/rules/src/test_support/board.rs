@@ -11,6 +11,7 @@ use serde_json::{Value, from_slice, to_vec};
 pub(super) struct Board {
     pub game: Game,
     seed: String,
+    pub hold_encounter: bool,
     pub accesses: Vec<String>,
 }
 
@@ -21,9 +22,14 @@ impl Board {
             .unwrap()
             .open()
             .unwrap();
+        Self::start(game, seed)
+    }
+
+    pub fn start(game: Game, seed: String) -> Self {
         let mut board = Self {
             game,
             seed,
+            hold_encounter: false,
             accesses: Vec::new(),
         };
         board.present();
@@ -35,7 +41,11 @@ impl Board {
         // an actual decision, even if the next test selector would miss it.
         for _ in 0..64 {
             let actions = self.game.actions();
-            match priority::policy(&self.game, &actions, Mode::Smart, true) {
+            let hold = self.hold_encounter
+                && self.game.side == Side::Runner
+                && self.game.window() == Some("encounter-ice");
+            let mode = if hold { Mode::Always } else { Mode::Smart };
+            match priority::policy(&self.game, &actions, mode, !hold) {
                 Decision::Stop => return,
                 Decision::Combine => self.game.combine().unwrap(),
                 Decision::Pass(i) => {
@@ -56,10 +66,12 @@ impl Board {
 
     pub fn reopen(&self) -> Self {
         let mut game: Game = from_slice(&to_vec(&self.game).unwrap()).unwrap();
-        game.bind(&self.seed, ["puzzle"; 2]).unwrap();
+        game.bind(&self.seed, self.game.formats.each_ref().map(String::as_str))
+            .unwrap();
         let other = Self {
             game,
             seed: self.seed.clone(),
+            hold_encounter: self.hold_encounter,
             accesses: self.accesses.clone(),
         };
         self.compare(&other);

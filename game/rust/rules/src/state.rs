@@ -773,7 +773,18 @@ impl Game {
     /// any private cards moved into the deck may be inferred here.
     pub fn shuffle(&mut self, seat: Side) {
         self.shuffle_deck(seat);
-        self.record_occurrence(crate::Occurrence::Shuffled(seat));
+        self.record_occurrence(Occurrence::Shuffled {
+            side: seat,
+            batch: None,
+        });
+    }
+
+    pub(crate) fn shuffle_batch(&mut self, side: Side, batch: crate::ShuffleBatch) {
+        self.shuffle_deck(side);
+        self.record_occurrence(Occurrence::Shuffled {
+            side,
+            batch: Some(batch),
+        });
     }
 
     /// Scenario setup and mulligans have separate announcements.
@@ -805,7 +816,7 @@ impl Game {
             .hand
             .sort_by_key(|p| candidates.contains(&p.uid));
         self.return_hand(seat, keep);
-        self.shuffle(seat);
+        self.shuffle_batch(seat, crate::ShuffleBatch::Hand(candidates.len()));
     }
 
     pub(crate) fn shuffle_hand_back(&mut self, seat: Side) {
@@ -1293,6 +1304,12 @@ impl Game {
         self.first_corp_reveal();
     }
 
+    pub(crate) fn reveal_from_rd(&mut self, print: PrintId) -> Option<EventRef> {
+        let reveal = self.reveal_one(Side::Corp, print, Some(Location::Deck));
+        self.first_corp_reveal();
+        reveal
+    }
+
     pub(crate) fn reveal_grip_by_corp(&mut self) {
         self.reveal_grip(Side::Corp, false);
     }
@@ -1312,7 +1329,7 @@ impl Game {
     pub(crate) fn reveal_hq(&mut self) {
         if !self.corp.hand.is_empty() {
             let ids = self.corp.hand.iter().map(|p| p.id).collect();
-            self.reveal_group(Side::Corp, ids, Some(crate::Location::Hand), false);
+            self.reveal_group(Side::Corp, ids, Some(crate::Location::Hand), true);
             self.first_corp_reveal();
         }
     }
@@ -1914,6 +1931,38 @@ impl Game {
 
     /// A faceup card can replace its destination when it leaves the rig.
     /// Trash from grip/stack never qualifies, even for the same design.
+    /// Remove a physical card as a cost or an effect. Capture its original
+    /// location before detaching it can also clear a server or end access.
+    pub(crate) fn remove_from_game(&mut self, uid: Uid) -> Result<()> {
+        let from = self.location_before_move(uid);
+        if self.accessed_card() == Some(uid) {
+            crate::run::finish_access(self, uid)?;
+        }
+        let card = self.detach(uid)?;
+        self.place_removed(card, from, false);
+        Ok(())
+    }
+
+    /// Public removal is distinct from storage for deferred cards or
+    /// temporary copies. A play that removes itself resolves exactly once,
+    /// since FinishPlay will no longer find it in the resolving pile.
+    pub(crate) fn place_removed(&mut self, mut card: Piece, from: crate::Location, announce: bool) {
+        let source = crate::Source::from(&card);
+        card.faceup = true;
+        card.rezzed = false;
+        self.player_mut(card.id.card().side).removed.push(card);
+        if from == crate::Location::Resolving {
+            self.record_resolution(source, true, 0);
+        } else {
+            self.record_occurrence(crate::Occurrence::Removed {
+                card: source,
+                from,
+                public: true,
+                announce,
+            });
+        }
+    }
+
     pub(crate) fn leave_play(&mut self, uid: Uid) -> Result<Option<Piece>> {
         if self
             .rig
@@ -1932,13 +1981,11 @@ impl Game {
                 && definition(p.id)
                     .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoveOnUninstall))
         });
-        let mut p = self.detach(uid)?;
         if remove {
-            p.rezzed = false;
-            self.runner.removed.push(p);
+            self.remove_from_game(uid)?;
             return Ok(None);
         }
-        Ok(Some(p))
+        self.detach(uid).map(Some)
     }
 
     /// Reinstall effects count the printed cost even if the returned card
@@ -1964,15 +2011,39 @@ impl Game {
     /// The placement itself carries a private link to the old hand copy.
     /// A shuffle instead owns the whole batch and suppresses these links.
     pub(crate) fn place_hand_on_deck(&mut self, uid: Uid) -> Result<()> {
+        self.hand_to_deck(uid, false)
+    }
+
+    pub(crate) fn hand_to_deck(&mut self, uid: Uid, bottom: bool) -> Result<()> {
         let mut piece = self.take(uid)?;
         let card = Source::from(&piece);
         self.rotate(&mut piece);
         piece.faceup = false;
-        self.player_mut(card.print.card().side)
-            .deck
-            .insert(0, piece);
+        let deck = &mut self.player_mut(card.print.card().side).deck;
+        if bottom {
+            deck.push(piece);
+        } else {
+            deck.insert(0, piece);
+        }
         self.record_occurrence(Occurrence::HandToDeck(card));
         Ok(())
+    }
+
+    /// Deliberate placement is announced independently from any private
+    /// hand transfer. Revealing candidates never makes the choice public.
+    pub(crate) fn ordered_placement(
+        &mut self,
+        side: Side,
+        actor: Side,
+        bottom: bool,
+        public: Option<PrintId>,
+    ) {
+        self.record_occurrence(Occurrence::DeckOrder {
+            side,
+            actor,
+            bottom,
+            public,
+        });
     }
 
     pub(crate) fn returned_card(
@@ -2004,10 +2075,13 @@ impl Game {
     }
 
     pub(crate) fn give_to_hand(&mut self, piece: Piece, from: Location) {
+        let public = matches!(from, Location::Discard)
+            && (piece.id.card().side == Side::Runner || piece.faceup);
         let card = self.move_to_hand(piece);
         self.record_occurrence(Occurrence::ToHand {
             card,
             from,
+            public,
             revealed: false,
         });
     }
@@ -2026,6 +2100,7 @@ impl Game {
             Occurrence::ToHand {
                 card,
                 from,
+                public: true,
                 revealed: true,
             },
         );
@@ -2292,6 +2367,9 @@ impl Game {
             .chain(&self.runner.deck)
             .any(|p| p.uid == uid);
         let installed = self.installed().find(|p| p.uid == uid);
+        let bank = installed
+            .filter(|p| p.credits > 0 && self.activity.is_some())
+            .map(|p| (Source::from(p), p.credits));
         let own = installed.is_some_and(|p| p.id.card().side == Side::Runner);
         let corp_installed = installed.is_some_and(|p| p.id.card().side == Side::Corp);
         let rezzed = installed.is_some_and(|p| p.rezzed);
@@ -2344,6 +2422,9 @@ impl Game {
             return Ok(None);
         };
         let movement = trash.and_then(|fact| self.record_occurrence(fact));
+        if let Some((card, amount)) = bank {
+            self.retire_credits(movement, card, amount);
+        }
         self.resolved_by(movement);
         // A facedown Corp card gets a new handle when it moves to
         // Archives, even if trashing during access reveals it immediately.

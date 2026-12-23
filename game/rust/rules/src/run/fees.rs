@@ -194,6 +194,137 @@ pub fn basic(g: &Game, site: &crate::Server) -> Price {
     total(g, site, true)
 }
 
+/// Public facts for the action quote. Ineligible sites never become
+/// drag targets but the activation remains legal.
+pub struct Offer<'a> {
+    pub servers: Vec<&'a str>,
+    pub short: Vec<Shortfall<'a>>,
+    pub blocked: Option<RunWarning>,
+    pub spent: Price,
+    pub refund: u8,
+    pub once: bool,
+}
+
+pub struct Shortfall<'a> {
+    pub server: &'a str,
+    pub missing: Price,
+    pub sources: Vec<PrintId>,
+}
+
+/// A picker remains usable after a different allocation. Its warning
+/// reflects the actual credits left, before any run-only money appears.
+pub fn shortfall<'a>(g: &'a Game, site: &'a crate::Server) -> Option<Shortfall<'a>> {
+    shortfall_after(g, site, false, g.runner.clicks, || pay::ordinary(g))
+}
+
+fn shortfall_after<'a>(
+    g: &'a Game,
+    site: &'a crate::Server,
+    blank: bool,
+    clicks: u8,
+    funds: impl FnOnce() -> i16,
+) -> Option<Shortfall<'a>> {
+    let tolls = || charges(g, site, false).filter(|(p, _)| !blank || p.uid != g.corp.identity.uid);
+    let mut missing = Price::default();
+    for (_, price) in tolls() {
+        missing.add(price);
+    }
+    missing.clicks = missing.clicks.saturating_sub(clicks);
+    if missing.credits > 0 {
+        missing.credits = (missing.credits - funds()).max(0);
+    }
+    if missing.free() {
+        return None;
+    }
+    let mut sources = Vec::new();
+    for (p, price) in tolls() {
+        if ((missing.credits > 0 && price.credits > 0) || (missing.clicks > 0 && price.clicks > 0))
+            && !sources.contains(&p.id)
+        {
+            sources.push(p.id);
+        }
+    }
+    Some(Shortfall {
+        server: &site.id,
+        missing,
+        sources,
+    })
+}
+
+pub(crate) fn offer<'a>(
+    g: &'a Game,
+    action: &Action,
+    target: trace7_cards::Target,
+    mut refund: u8,
+    once: bool,
+) -> Offer<'a> {
+    let mut blank = false;
+    if let Action::Play { uid, .. } = action
+        && let Some(p) = g.piece(*uid)
+    {
+        blank = definition(p.id).is_some_and(|d| {
+            d.modifiers
+                .contains(&Modifier::BlankIdentitiesWhileResolving)
+        });
+        if p.id.card().has_subtype("run") && g.runner_state.played_run != Some(g.serial) {
+            for effect in runner::active(g)
+                .flat_map(|p| trace7_cards::effects(p.id, crate::Event::FirstRunEventPlayed))
+            {
+                if let Effect::GainClicks(n) = effect {
+                    refund = refund.saturating_add(n);
+                }
+            }
+        }
+    }
+    let terms = g.action_terms(action);
+    let spent = Price {
+        clicks: terms.clicks.unwrap_or_default(),
+        credits: terms.credits.unwrap_or_default(),
+    };
+    let clicks = g
+        .runner
+        .clicks
+        .saturating_sub(spent.clicks)
+        .saturating_add(refund);
+    let mut funds = None;
+    let mut servers = Vec::new();
+    let mut short = Vec::new();
+    for server in runner::targets(g, target) {
+        let Some(site) = g.server(server) else {
+            continue;
+        };
+        if let Some(reason) = shortfall_after(g, site, blank, clicks, || {
+            *funds.get_or_insert_with(|| pay::initiation_funds(g, action, spent.credits))
+        }) {
+            if servers.is_empty() {
+                short.push(reason);
+            }
+        } else {
+            servers.push(server);
+        }
+    }
+    let mut blocked = None;
+    if servers.is_empty() {
+        blocked = g.prohibited_runs(target).next().map(|(_, reason)| reason);
+        if blocked.is_none() && short.is_empty() {
+            blocked = Some(match target {
+                trace7_cards::Target::Protected => RunWarning::NoProtectedServer,
+                _ => RunWarning::NoAffordableServer,
+            });
+        }
+    } else {
+        short.clear();
+    }
+    Offer {
+        servers,
+        short,
+        blocked,
+        spent,
+        refund,
+        once,
+    }
+}
+
 fn total(g: &Game, site: &crate::Server, basic: bool) -> Price {
     sources(g, site, basic).fold(Price::default(), |mut total, (_, price)| {
         total.add(price);

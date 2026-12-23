@@ -731,6 +731,14 @@ impl Run {
             .min(game.server(&self.server).map_or(0, |site| site.ice.len()))
     }
 
+    /// Keep a run event's play distinct from a later activation of the
+    /// same card, even after a nested run or a saved decision.
+    pub fn initiating_play(&self) -> Option<crate::Origin> {
+        let origin = self.started?.origin;
+        matches!(origin.cause, crate::Cause::Play(card) if Some(card.uid) == self.source)
+            .then_some(origin)
+    }
+
     pub(crate) fn starts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
         std::iter::successors(Some(self), |r| r.suspended.as_deref())
             .flat_map(|r| {
@@ -1307,19 +1315,12 @@ pub(crate) fn begin(
         g.runner_state.basic_run = true;
     }
     let mut credits = i16::from(g.effective_bad_pub());
-    if spec.credits > 0 {
-        if let Some(event) = g
-            .runner
-            .resolving
-            .iter_mut()
-            .find(|p| Some(p.uid) == source)
-        {
-            event.credits = spec.credits;
-        } else {
-            credits = credits
-                .checked_add(spec.credits)
-                .ok_or("Run credit limit")?;
-        }
+    let bank =
+        source.filter(|&uid| spec.credits > 0 && g.runner.resolving.iter().any(|p| p.uid == uid));
+    if spec.credits > 0 && bank.is_none() {
+        credits = credits
+            .checked_add(spec.credits)
+            .ok_or("Run credit limit")?;
     }
     g.ran.push(server.to_owned());
     open_window(g, server, position, source, spec, credits);
@@ -1336,6 +1337,9 @@ pub(crate) fn begin(
     }
     let started = g.record_run_event(crate::Occurrence::RunStarted(server.to_owned()));
     current(g)?.started = started;
+    if let Some(uid) = bank {
+        g.fund_run_event(uid, spec.credits, started)?;
+    }
     g.resolved_by(started);
     g.during_event(started, start_reactions)
 }

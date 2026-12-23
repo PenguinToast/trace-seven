@@ -1094,7 +1094,7 @@ pub fn counter_message(n: usize, kind: &str) -> Value {
     counter_cost(n, kind).fields
 }
 
-fn counter_cost(n: usize, kind: &str) -> Message {
+pub(super) fn counter_cost(n: usize, kind: &str) -> Message {
     let key = match (kind, n) {
         ("power", 1) => "{n} power counter",
         ("power", _) => "{n} power counters",

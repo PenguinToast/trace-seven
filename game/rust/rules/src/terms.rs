@@ -12,7 +12,7 @@ pub use grip::{GripFollow, GripPump};
 pub use target::{BoundTarget, ClickTarget};
 #[cfg(test)]
 mod tests;
-use crate::{Action, Effect, Game, Phase, Piece, definition, run, runner};
+use crate::{Action, Game, Phase, Piece, definition, run, runner};
 pub use click::ClickTerms;
 use serde::Serialize;
 use trace7_cards::{Ability, Cost, ability::Encounter};
@@ -139,24 +139,6 @@ impl Game {
         t
     }
 
-    pub fn run_warning(&self, d: &trace7_cards::Definition) -> Option<run::fees::RunWarning> {
-        use run::fees::RunWarning;
-        d.play.iter().rev().find_map(|e| {
-            let Effect::StartRun(spec) = e else {
-                return None;
-            };
-            if let Some((_, reason)) = self.prohibited_runs(spec.target).next() {
-                return Some(reason);
-            }
-            match spec.target {
-                trace7_cards::Target::Protected => Some(RunWarning::NoProtectedServer),
-                trace7_cards::Target::WithUnrezzedIce | trace7_cards::Target::Remote => {
-                    Some(RunWarning::NoAffordableServer)
-                }
-                _ => None,
-            }
-        })
-    }
     pub fn play_warning(
         &self,
         p: &Piece,

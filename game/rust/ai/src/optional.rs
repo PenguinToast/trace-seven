@@ -56,7 +56,7 @@ impl Seat<'_> {
                 // cannot get it back, and the game caps the eligible cards.
                 Interaction::AccessCount => a.amount?,
                 Interaction::GainCredits(n) => take(*n > 0),
-                Interaction::AddVirus(n) => take(*n > 0),
+                Interaction::AddCounters(n) => take(*n > 0),
                 Interaction::Draw(n) => take(*n > 0 && self.view.runner.deck > 0),
                 Interaction::TrashForAccess { extra } => {
                     let n = a.amount?;
@@ -107,5 +107,80 @@ impl Seat<'_> {
                 }
             }))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trace7_rules::{Action, Side, puzzle::Position, run::Choice};
+
+    #[test]
+    fn an_offered_counter_is_valuable_only_on_the_accepting_branch() {
+        for card in ["upya", "consume"] {
+            let position: Position = serde_json::from_value(serde_json::json!({
+                "id":"optional-counter", "side":"runner", "clicks":4,
+                "target":{"kind":"points"},
+                "corp":{"identity":"the_syndicate_profit_over_principle", "credits":5,
+                    "hand":["offworld_office"],"deck":["pad_campaign","hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker", "credits":10,
+                    "hand":["sure_gamble"],"deck":["creative_commission"]},
+                "rig":[card]
+            }))
+            .unwrap();
+            let mut g = position.open().unwrap();
+            let mut ran = false;
+            for _ in 0..32 {
+                let menu = g.actions();
+                if menu.contains(&Action::Answer(true)) {
+                    break;
+                }
+                let action = if let Some(trash) = menu
+                    .iter()
+                    .find(|a| matches!(a, Action::Encounter(Choice::Trash(_))))
+                {
+                    trash.clone()
+                } else if !ran && menu.contains(&Action::Run("rd".into())) {
+                    ran = true;
+                    Action::Run("rd".into())
+                } else {
+                    Action::Continue
+                };
+                g.apply(action).unwrap();
+            }
+            let menu = g.actions();
+            assert!(ran);
+            assert!(g.observe(Side::Corp, &menu).is_err());
+            let mut view = g.observe(Side::Runner, &menu).unwrap();
+            assert_eq!(view.offers.len(), 2);
+            for (action, offer) in menu.iter().zip(&view.offers) {
+                let Action::Answer(yes) = action else {
+                    panic!("missing counter choice: {action:?}")
+                };
+                assert_eq!(offer.answer, Some(*yes));
+                assert_eq!(
+                    offer.interaction,
+                    yes.then_some(Interaction::AddCounters(1))
+                );
+            }
+            // The preference belongs to the answer, independently of menu order.
+            for _ in 0..2 {
+                let i = choose(&view, ARCHITECT).unwrap();
+                assert_eq!(view.offers[i].answer, Some(true), "{card}");
+                view.offers.reverse();
+            }
+            let yes = view
+                .offers
+                .iter_mut()
+                .find(|o| o.answer == Some(true))
+                .unwrap();
+            yes.interaction = None;
+            let i = choose(&view, ARCHITECT).unwrap();
+            assert_eq!(
+                view.offers[i].answer,
+                Some(false),
+                "an unknown prompt still needs consent"
+            );
+        }
     }
 }

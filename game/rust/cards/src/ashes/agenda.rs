@@ -22,7 +22,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 || w.name == "approach-server" && matches!(w.server, Some("hq" | "rd")))),
             ..Timing::DEFAULT
         },
-        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.add_agenda_counters(Side::Corp,5)))],
+        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.load_agenda_counters(Side::Corp,5)))],
         abilities: &[action(Cost::Agenda(1), &[
             Effect::RevealRdTop,
             Effect::Draw(2),
@@ -42,7 +42,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             smart_stop:Some(|w|w.name=="approach-server" && !w.success_blocked),
             ..Timing::DEFAULT
         },
-        triggers:&[when(Event::Scored, |_|Decision::Apply(|g|g.add_agenda_counters(Side::Corp,2)))],
+        triggers:&[when(Event::Scored, |_|Decision::Apply(|g|g.load_agenda_counters(Side::Corp,2)))],
         abilities:&[action(Cost::Agenda(1),&[Effect::Corp(CorpEffect::PreventSuccess)],|_|Offer{
             badge:Badge::Verb(Key("Prevent")), ..Offer::new(Key("Prevent successful run"))
         }).once().requires(Requirement::DuringRun)],
@@ -96,7 +96,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         ..Definition::EMPTY
     }),
     ("remastered_edition", &Definition {
-        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.add_agenda_counters(Side::Corp, 1)))],
+        triggers: &[when(Event::Scored, |_| Decision::Apply(|g| g.load_agenda_counters(Side::Corp, 1)))],
         timing: Timing {
             smart_stop: Some(|w| w.early_advance || w.can_advance_ice || (w.name == "approach-server" && w.root_occupied)),
             ..Timing::DEFAULT

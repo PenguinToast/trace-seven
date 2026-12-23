@@ -142,14 +142,17 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             run_notes: crate::RunNotes::CHOOSE,
             reactions: &[Reaction::fixed(Event::SuccessfulRun)],
-            play: &[Effect::StartRun(Run {
-                target: Target::Rd,
-                credits: 4,
-                store_on_success: 2,
-                extra_access: AccessCount::Extra(1),
-                follow_up:Some(crate::FollowUp::Remote),
-                ..Run::ANY
-            })],
+            play: &[
+                Effect::Load(4),
+                Effect::StartRun(Run {
+                    target: Target::Rd,
+                    credits: 4,
+                    store_on_success: 2,
+                    extra_access: AccessCount::Extra(1),
+                    follow_up: Some(crate::FollowUp::Remote),
+                    ..Run::ANY
+                }),
+            ],
             ..Definition::EMPTY
         },
     ),

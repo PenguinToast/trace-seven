@@ -180,10 +180,13 @@ impl Bill {
     }
 
     fn debit(&self, g: &mut Game, pay: impl FnOnce(&mut Game) -> Result<()>) -> Result<()> {
-        if matches!(self, Self::Trace(..)) {
-            g.pay_for(crate::PaymentReason::Trace, pay)
-        } else {
-            pay(g)
+        match self {
+            Self::Trace(..) => g.pay_for(crate::PaymentReason::Trace, pay),
+            Self::Rez(uid, _) | Self::RezWithDiscard(uid) => {
+                let target = crate::Source::from(g.piece(*uid).ok_or(INVALID)?);
+                g.pay_for(crate::PaymentReason::Rez(target), pay)
+            }
+            Self::Install(_) | Self::Advance(_) => pay(g),
         }
     }
 

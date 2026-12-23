@@ -1,0 +1,282 @@
+[
+  {
+    "ts": "tests/matches/rig.test.ts:18",
+    "assertions": [24],
+    "matrix": {"registrations":true,"count":9,"digest":"93c9c0bdb450ee45f6a68053"},
+    "rust": ["rules/src/test_support/rig/designations.rs::site_designations_limit_both_the_install_tax_and_the_available_break"],
+    "digest": "891b2df07d619ae5c5f22349"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:18",
+    "assertions": [27],
+    "matrix": {"registrations":true,"count":9,"digest":"40e3adc43bfc136bbc386ec8"},
+    "rust": ["rules/src/test_support/rig/designations.rs::site_designations_limit_both_the_install_tax_and_the_available_break"],
+    "digest": "891b2df07d619ae5c5f22349"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:18",
+    "assertions": [28],
+    "matrix": {"registrations":true,"count":3,"digest":"e55127a286c93a96dfa11d2b"},
+    "rust": ["rules/src/test_support/rig/designations.rs::site_designations_limit_both_the_install_tax_and_the_available_break"],
+    "digest": "891b2df07d619ae5c5f22349"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:18",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"registrations":true,"count":21,"digest":"3f1d0018e70361292eb29e70"},
+    "rust": ["rules/src/test_support/rig/designations.rs::site_designations_limit_both_the_install_tax_and_the_available_break"],
+    "digest": "891b2df07d619ae5c5f22349"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:18",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"registrations":true,"count":21,"digest":"ab89338cf964e61b75541e7d"},
+    "rust": ["rules/src/test_support/rig/designations.rs::site_designations_limit_both_the_install_tax_and_the_available_break"],
+    "digest": "891b2df07d619ae5c5f22349"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:18",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"registrations":true,"count":21,"digest":"b9b478581f70b398e82c5ce4"},
+    "rust": ["rules/src/test_support/rig/designations.rs::site_designations_limit_both_the_install_tax_and_the_available_break"],
+    "digest": "891b2df07d619ae5c5f22349"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:31",
+    "assertions": [36],
+    "matrix": {"registrations":true,"count":6,"digest":"c723d53240be3a1d4669366e"},
+    "rust": ["rules/src/test_support/rig/designations.rs::central_success_only_offers_the_counter_reward_on_the_chosen_server"],
+    "digest": "e44a938863d1bb473d6d4283"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:31",
+    "assertions": [41],
+    "matrix": {"registrations":true,"count":6,"digest":"c6254a756e3570f2b73a758b"},
+    "rust": ["rules/src/test_support/rig/designations.rs::central_success_only_offers_the_counter_reward_on_the_chosen_server"],
+    "digest": "e44a938863d1bb473d6d4283"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:31",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"registrations":true,"count":24,"digest":"d46d14b472f6926438d0e2a1"},
+    "rust": ["rules/src/test_support/rig/designations.rs::central_success_only_offers_the_counter_reward_on_the_chosen_server"],
+    "digest": "e44a938863d1bb473d6d4283"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:31",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"registrations":true,"count":24,"digest":"e138d1b09e66dded6c0274a6"},
+    "rust": ["rules/src/test_support/rig/designations.rs::central_success_only_offers_the_counter_reward_on_the_chosen_server"],
+    "digest": "e44a938863d1bb473d6d4283"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:31",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"registrations":true,"count":24,"digest":"ef7efd525ddbcf65740e60ae"},
+    "rust": ["rules/src/test_support/rig/designations.rs::central_success_only_offers_the_counter_reward_on_the_chosen_server"],
+    "digest": "e44a938863d1bb473d6d4283"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:46",
+    "assertions": [50],
+    "matrix": {"registrations":true,"count":3,"digest":"19aeed8baedd39b9e3beda04"},
+    "rust": ["rules/src/test_support/rig/designations.rs::matching_an_installed_declaration_with_a_painted_type_allows_the_paid_break"],
+    "digest": "e3151944b5550cfe8fb060c0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:46",
+    "assertions": [52],
+    "matrix": {"registrations":true,"count":3,"digest":"67c493bad87e1f0e332a672b"},
+    "rust": ["rules/src/test_support/rig/designations.rs::matching_an_installed_declaration_with_a_painted_type_allows_the_paid_break"],
+    "digest": "e3151944b5550cfe8fb060c0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:46",
+    "assertions": [54],
+    "matrix": {"registrations":true,"count":3,"digest":"e99790ca1cbe3bdce5f8c895"},
+    "rust": ["rules/src/test_support/rig/designations.rs::matching_an_installed_declaration_with_a_painted_type_allows_the_paid_break"],
+    "digest": "e3151944b5550cfe8fb060c0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:46",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"registrations":true,"count":21,"digest":"4496ce5ac6033de1a49b7ca6"},
+    "rust": ["rules/src/test_support/rig/designations.rs::matching_an_installed_declaration_with_a_painted_type_allows_the_paid_break"],
+    "digest": "e3151944b5550cfe8fb060c0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:46",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"registrations":true,"count":21,"digest":"09fcb9692e0e8e0b73425771"},
+    "rust": ["rules/src/test_support/rig/designations.rs::matching_an_installed_declaration_with_a_painted_type_allows_the_paid_break"],
+    "digest": "e3151944b5550cfe8fb060c0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:46",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"registrations":true,"count":21,"digest":"ce17de3a7389a4fc860a6262"},
+    "rust": ["rules/src/test_support/rig/designations.rs::matching_an_installed_declaration_with_a_painted_type_allows_the_paid_break"],
+    "digest": "e3151944b5550cfe8fb060c0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "panchatantra adds exactly the selected subtype to the encountered ice",
+    "assertions": [71],
+    "matrix": {"count":10100,"digest":"d98da999a37f1f8242d5fee9"},
+    "rust": ["rules/src/test_support/rig/designations.rs::panchatantra_offers_every_secondary_type_and_can_leave_the_ice_unchanged"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "panchatantra adds exactly the selected subtype to the encountered ice",
+    "assertions": [72],
+    "matrix": {"count":1,"digest":"20f016ae05f359bb78c7b73e"},
+    "rust": ["rules/src/test_support/rig/designations.rs::panchatantra_offers_every_secondary_type_and_can_leave_the_ice_unchanged"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "panchatantra adds exactly the selected subtype to the encountered ice",
+    "assertions": [74],
+    "matrix": {"count":100,"digest":"630941822784d0a79ede5df2"},
+    "rust": ["rules/src/test_support/rig/designations.rs::panchatantra_offers_every_secondary_type_and_can_leave_the_ice_unchanged"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "panchatantra adds exactly the selected subtype to the encountered ice",
+    "assertions": [75],
+    "matrix": {"count":100,"digest":"630941822784d0a79ede5df2"},
+    "rust": ["rules/src/test_support/rig/designations.rs::panchatantra_offers_every_secondary_type_and_can_leave_the_ice_unchanged"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "panchatantra adds exactly the selected subtype to the encountered ice",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"count":103,"digest":"a0c0453795d1c6c08f3c5270"},
+    "rust": ["rules/src/test_support/rig/designations.rs::panchatantra_offers_every_secondary_type_and_can_leave_the_ice_unchanged"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "panchatantra adds exactly the selected subtype to the encountered ice",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"count":103,"digest":"a0c0453795d1c6c08f3c5270"},
+    "rust": ["rules/src/test_support/rig/designations.rs::panchatantra_offers_every_secondary_type_and_can_leave_the_ice_unchanged"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "panchatantra adds exactly the selected subtype to the encountered ice",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"count":103,"digest":"a0c0453795d1c6c08f3c5270"},
+    "rust": ["rules/src/test_support/rig/designations.rs::panchatantra_offers_every_secondary_type_and_can_leave_the_ice_unchanged"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "pelangi adds exactly the selected subtype to the encountered ice",
+    "assertions": [71],
+    "matrix": {"count":441,"digest":"8d94802710dd005f74a76ca6"},
+    "rust": ["rules/src/test_support/rig/designations.rs::pelangi_grants_exactly_one_ice_subtype_and_spends_one_counter"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "pelangi adds exactly the selected subtype to the encountered ice",
+    "assertions": [74],
+    "matrix": {"count":21,"digest":"b769568442e3264dba4abf9e"},
+    "rust": ["rules/src/test_support/rig/designations.rs::pelangi_grants_exactly_one_ice_subtype_and_spends_one_counter"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "pelangi adds exactly the selected subtype to the encountered ice",
+    "assertions": [75],
+    "matrix": {"count":21,"digest":"b769568442e3264dba4abf9e"},
+    "rust": ["rules/src/test_support/rig/designations.rs::pelangi_grants_exactly_one_ice_subtype_and_spends_one_counter"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "pelangi adds exactly the selected subtype to the encountered ice",
+    "assertions": [76],
+    "matrix": {"count":21,"digest":"b769568442e3264dba4abf9e"},
+    "rust": ["rules/src/test_support/rig/designations.rs::pelangi_grants_exactly_one_ice_subtype_and_spends_one_counter"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "pelangi adds exactly the selected subtype to the encountered ice",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"count":24,"digest":"611c5548117c47c0bdc4db9c"},
+    "rust": ["rules/src/test_support/rig/designations.rs::pelangi_grants_exactly_one_ice_subtype_and_spends_one_counter"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "pelangi adds exactly the selected subtype to the encountered ice",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"count":24,"digest":"611c5548117c47c0bdc4db9c"},
+    "rust": ["rules/src/test_support/rig/designations.rs::pelangi_grants_exactly_one_ice_subtype_and_spends_one_counter"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:59",
+    "title": "pelangi adds exactly the selected subtype to the encountered ice",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"count":24,"digest":"611c5548117c47c0bdc4db9c"},
+    "rust": ["rules/src/test_support/rig/designations.rs::pelangi_grants_exactly_one_ice_subtype_and_spends_one_counter"],
+    "digest": "95bd3af88c0b29073949cf5a"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:82",
+    "assertions": [86],
+    "matrix": {"registrations":true,"count":2,"digest":"5280e53fd8038fbb57789801"},
+    "rust": ["rules/src/test_support/rig/designations.rs::installed_power_is_permanent_while_an_adjustable_boost_is_reversible"],
+    "digest": "c741c16536c027b3124d462b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:82",
+    "assertions": [87],
+    "matrix": {"registrations":true,"count":2,"digest":"8b228c368894751ad48ee59e"},
+    "rust": ["rules/src/test_support/rig/designations.rs::installed_power_is_permanent_while_an_adjustable_boost_is_reversible"],
+    "digest": "c741c16536c027b3124d462b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:82",
+    "assertions": [88],
+    "matrix": {"registrations":true,"count":2,"digest":"3a79a018585d1cac4a5ebddc"},
+    "rust": ["rules/src/test_support/rig/designations.rs::installed_power_is_permanent_while_an_adjustable_boost_is_reversible"],
+    "digest": "c741c16536c027b3124d462b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:82",
+    "assertions": [90],
+    "matrix": {"registrations":true,"count":2,"digest":"8b287e934871b85df6d880c9"},
+    "rust": ["rules/src/test_support/rig/designations.rs::installed_power_is_permanent_while_an_adjustable_boost_is_reversible"],
+    "digest": "c741c16536c027b3124d462b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:43"],
+    "matrix": {"registrations":true,"count":10,"digest":"c371b4f2f560b809cc55c059"},
+    "rust": ["rules/src/test_support/rig/designations.rs::installed_power_is_permanent_while_an_adjustable_boost_is_reversible"],
+    "digest": "c741c16536c027b3124d462b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:45"],
+    "matrix": {"registrations":true,"count":10,"digest":"90f75eeea9f134a440a2bdc8"},
+    "rust": ["rules/src/test_support/rig/designations.rs::installed_power_is_permanent_while_an_adjustable_boost_is_reversible"],
+    "digest": "c741c16536c027b3124d462b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:62"],
+    "matrix": {"registrations":true,"count":10,"digest":"656aa0f2d264104ab53dfbf7"},
+    "rust": ["rules/src/test_support/rig/designations.rs::installed_power_is_permanent_while_an_adjustable_boost_is_reversible"],
+    "digest": "c741c16536c027b3124d462b"
+  }
+]

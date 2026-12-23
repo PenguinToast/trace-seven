@@ -1865,18 +1865,10 @@ impl Board<'_> {
                                 .join(" · ", msg("Trash this card"))
                         }
                         Effect::OptionalPower(n) => {
-                            let key = if n == 1 {
-                                "{n} power counter"
-                            } else {
-                                "{n} power counters"
-                            };
-                            nested(
-                                "+{0}",
-                                Message::from_text(
-                                    trace7_cards::ability::Text::Count(key, n.into()),
-                                    None,
-                                ),
-                            )
+                            nested("+{0}", encounter::counter_cost(n.max(0) as usize, "power"))
+                        }
+                        Effect::OptionalVirus(n) => {
+                            nested("+{0}", encounter::counter_cost(n.into(), "virus"))
                         }
                         Effect::Deposit(_) if prompt.owner == Side::Runner => {
                             source.map_or_else(|| msg("Credit pool"), |p| printed(p.id))

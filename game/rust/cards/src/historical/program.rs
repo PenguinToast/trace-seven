@@ -487,6 +487,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "panchatantra",
         &Definition {
+            decline_encounter: true,
             reactions: &[Reaction::when(Event::EncounteredIce, |g| !g.used())],
             triggers: &[crate::on_subject(
                 Event::EncounteredIce,
@@ -987,6 +988,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "laamb",
         &Definition {
+            decline_encounter: true,
             breaker: Some(fixed(Class::Barrier, 2, u8::MAX, 3, 6)),
             reactions: PAINTERS,
             triggers: &[when(Event::EncounteredIce, |_| {
@@ -998,6 +1000,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "engolo",
         &Definition {
+            decline_encounter: true,
             breaker: Some(fixed(Class::CodeGate, 1, 1, 2, 4)),
             reactions: PAINTERS,
             triggers: &[when(Event::EncounteredIce, |_| {
@@ -1346,7 +1349,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "consume",
         &Definition {
-            triggers: &[on(Event::RunnerTrashedCorp, Effect::AddVirus(1))],
+            triggers: &[on(Event::RunnerTrashedCorp, Effect::OptionalVirus(1))],
             abilities: &[
                 click(&[Effect::Runner(RunnerEffect::ConvertVirus(2))], |p| {
                     Offer::new(Number("Gain {0} credits", 2 * i32::from(p.viruses)))
@@ -1531,10 +1534,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "upya",
         &Definition {
-            triggers: &[on(
-                Event::SuccessfulRd,
-                Effect::Runner(RunnerEffect::Power(1)),
-            )],
+            triggers: &[on(Event::SuccessfulRd, Effect::OptionalPower(1))],
             abilities: &[
                 action(Cost::ClickPower(3), &[Effect::GainClicks(2)], |_| Offer {
                     quick: Some(Quick::Spend),

@@ -646,10 +646,9 @@ impl Seat<'_> {
         {
             return None;
         }
-        if matches!(dest, "hq" | "rd")
-            && (self.installed_accesses(dest) > 1.
-                || dest == "hq" && self.hq_after_install().1 > 0.)
-        {
+        // Protect against an immediate win before looking for a better
+        // layer. A bonus access on its own does not make a draw unsafe.
+        if self.urgent_central(dest) {
             return None;
         }
 
@@ -709,9 +708,19 @@ impl Seat<'_> {
     }
 
     fn stage_agenda(&self, id: Option<PrintId>, face: &Card, site: &Server) -> i64 {
+        self.stage_behind(id, face, site, None)
+    }
+
+    fn stage_behind(
+        &self,
+        id: Option<PrintId>,
+        face: &Card,
+        site: &Server,
+        outer: Option<&Seen>,
+    ) -> i64 {
         let points = i64::from(face.points.unwrap_or(0));
         let needed = i64::from(face.advancement.unwrap_or(5));
-        if site.ice.is_empty() {
+        if site.ice.is_empty() && outer.is_none() {
             return 0;
         }
         // Keep only one exposed scoring attempt. An immediate score
@@ -724,8 +733,11 @@ impl Seat<'_> {
         if self.clicks <= now || self.level == ARCHITECT && self.credits == 0 && now > 0 {
             return 0;
         }
-        let funds = (self.credits - now).max(0);
-        let guard = self.scoring_guard(site, funds);
+        // A fresh agenda can earn its first-advance payout this turn or
+        // next, never both. The first credit must already be available.
+        let refund = self.bank().refund;
+        let funds = (self.credits - now + if now > 0 { refund } else { 0 }).max(0);
+        let guard = self.coverage_after(site, funds, outer);
         let hard = self.level == ARCHITECT;
         let tax = if hard && guard.stop { 9. } else { guard.tax };
         if tax < 1.3 {
@@ -741,9 +753,30 @@ impl Seat<'_> {
         if !guard.stop && tax < minimum && self.view.corp.deck >= 6 {
             return 0;
         }
-        if hard && funds - guard.paid + self.clicks - 1 - now < (needed - now - acceleration).min(3)
-        {
-            return 0;
+        let later = needed - now;
+        let next_actions = ((later + 1) / 2).max(later - acceleration);
+        // A spare click on either side of the intervening Runner turn
+        // can fund the first advance. Rezzing ice must be funded earlier.
+        let spare = (self.clicks - 1 - now) + (3 - next_actions);
+        let bank = funds - guard.paid + spare;
+        let deferred = if now == 0 && bank > 0 { refund } else { 0 };
+        let short = hard && bank + deferred < next_actions;
+        if short {
+            // When HQ is about to concede the game, forcing another run
+            // can be preferable even if a complete score needs more cash.
+            if self.opponent.is_none() {
+                return 0;
+            }
+            if self.view.corp.deck >= 6 && self.hand.iter().filter(agenda).count() < 3 {
+                let (hit, win) = self.hq_risk(None, self.installed_accesses("hq") as usize);
+                if win == 0. && hit < 0.5
+                    || self
+                        .coverage_after(self.server("hq"), self.credits, None)
+                        .stop
+                {
+                    return 0;
+                }
+            }
         }
         // A payout only influences staging on Hard, where it replaces
         // the points bonus while short of funds. Otherwise ties respect
@@ -770,7 +803,7 @@ impl Seat<'_> {
         } else {
             77
         };
-        base + (tax.min(12.) * 1.3).round() as i64 + reward
+        base + (tax.min(12.) * 1.3).round() as i64 + reward - if short { 32 } else { 0 }
     }
 
     pub(super) fn corp_play(&self, action: &Offer, face: &Card, d: &Definition) -> i64 {

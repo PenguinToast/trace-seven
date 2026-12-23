@@ -956,6 +956,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             }
             row["mode"] = id.as_str().into();
             row["pickPurpose"] = "run".into();
+            run_fee::picker(g, id, &mut row);
             row
         }
         Choice::Replace(uid) | Choice::Trash(uid) | Choice::Host(uid) | Choice::Reveal(uid) => {

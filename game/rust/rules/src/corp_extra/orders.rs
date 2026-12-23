@@ -240,7 +240,8 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
     }
     if quote.remove_tags > 0 {
         if printed.play_cost {
-            g.pay_before_play(source, |g| g.remove_tags_by(Corp, quote.remove_tags))?;
+            let card = crate::Source::from(g.piece(source).ok_or("Missing play source")?);
+            g.with_print_source(card, |g| g.remove_tags_by(Corp, quote.remove_tags))?;
         } else {
             g.remove_tags_by(Corp, quote.remove_tags)?;
         }
@@ -1117,7 +1118,7 @@ pub(super) fn apply(
             card.faceup = false;
             g.rotate(&mut card);
             g.corp.deck.push(card);
-            g.shuffle(Corp);
+            g.shuffle_batch(Corp, crate::ShuffleBatch::Hand(1));
         }
         (BlockBreaks, Some(CorpChoice(Choice::Restrict(class)))) => {
             if !g.blocked_breaks.contains(&class) {
@@ -1721,10 +1722,9 @@ pub(super) fn apply(
             g.trash(source)?;
         }
         (GiveFromStack(_), Some(CorpChoice(Choice::Revealed(uid)))) => {
-            let mut card = g.take(uid)?;
+            let card = g.take(uid)?;
             g.card_gain(source, Corp, card.id.card().cost.unwrap_or(0))?;
-            g.rotate(&mut card);
-            g.runner.hand.push(card);
+            g.give_to_hand(card, crate::Location::Deck);
             g.shuffle(crate::Side::Runner);
             g.trash(source)?;
         }
@@ -1766,7 +1766,7 @@ pub(super) fn apply(
                     printed(g, source),
                     Some(Rule::PlayFromDeck { reveal: true, .. })
                 ) {
-                    g.reveal_by_corp(id);
+                    g.reveal_from_rd(id);
                 }
                 // Set aside the selected operation before shuffling. Its
                 // cost and effects may consult R&D, even for a zero cost.

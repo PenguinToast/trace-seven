@@ -1,6 +1,7 @@
 //! Plan one route at a time. A quote for a visible ice is an estimate for
 //! planning only: encounter decisions use the engine's actual legal offers.
 mod economy;
+mod horizon;
 mod planning;
 mod preparation;
 mod rig;
@@ -59,6 +60,7 @@ impl Seat<'_> {
         }
         self.winning_run()
             .or_else(|| self.clear_tags())
+            .or_else(|| self.prepare_breakers().map(|p| p.action))
             .or_else(|| self.economy_search())
     }
 
