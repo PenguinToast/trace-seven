@@ -63533,3 +63533,44 @@ Past yielded 1,420 to 1,406 and 1,222 to 1,236.
 For the new course use `--advance --through 120 --midpoint SHA256`
 or `--advance --through 240 --trend SHA256` with the respective
 completed score receipt. The same commands accept `--voyage`.
+
+### E1520. Do setup choices need one another?
+
+This exploratory readout was specified while E1517 and E1518 were
+running, before reviewing any main-panel winners. It requires no
+additional games, policy changes, knowledge of card effects or
+reward shaping. Count caps as no Runner win as in the main panels.
+
+**Within one turn.** Run `plan_complements.py 1`. Fix the first
+move chosen by E1517. Compare the predicted two-round value of
+the entire plan with the value of changing each proposed later
+choice separately, always relative to the ordinary continuation.
+Classify by the forecast available before acting. The combination
+group needs at least two proposed changes, with no single one
+scoring above ordinary on its own. Keep the other multi-change
+plans, single changes, unchanged continuations and missing previews
+separate. A choice refers to the rule applied at that menu. It can
+result in different moves after different histories.
+
+Count actual wins added and lost by executing the later choices
+instead of just the opening. Divide every contribution by **all**
+scheduled games in that field. Check that they sum to the primary
+contrast. Do not select games based on whether the turn actually
+lasted long enough. For a separate diagnostic, select and classify
+on two worlds and measure the same forecast difference on the
+other two. Reverse roles and average. Divide signed differences
+by two to express them on a win scale.
+
+**Across the Corp turn.** Run `plan_complements.py 2`. In E1518
+the base and revised first turns each have an ordinary second
+turn and an individually optimized second turn. Subtract the gain
+from extending the base plan from the gain from extending the
+revised plan. Adding this interaction to the first-turn change with
+ordinary follow-through must reproduce the total change between
+the two optimized plans on every start. This includes any benefit
+of tailoring the second turn differently to each first turn.
+
+Separate Medium and Guarded pooled from Hard. Pair both grids
+on each of 144 registrations. Use 10,000 registration and crossed
+family resamples. These are diagnostics on development data.
+Positive preview differences are expected after selection.
