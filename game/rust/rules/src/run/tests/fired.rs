@@ -167,6 +167,37 @@ fn copied_trace_keeps_the_encounter_and_uses_the_selected_source() {
     assert!(!active(&g).unwrap().subs[0].fired);
 }
 
+#[test]
+fn a_deep_chain_of_chosen_copies_can_finish_after_restore() {
+    let mut g = table();
+    let exit = install(&mut g, "tree_line");
+    let inner = install(&mut g, "wormhole");
+    let outer = install(&mut g, "wormhole");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::CopyIce(CopyScope::Other));
+
+    // Each copy was a separate Corp decision. Finishing the last one
+    // must also settle all of the suspended callers.
+    let mut point = crate::DecisionPoint::new(g);
+    for target in [inner, outer].into_iter().cycle().take(1_050) {
+        let pick = point
+            .menu()
+            .iter()
+            .position(|a| *a == Action::Select(target))
+            .unwrap();
+        point = point.play(pick).unwrap();
+        assert_eq!(point.menu(), [Encounter(Choice::Sub(0))]);
+        point = point.play(0).unwrap();
+    }
+    let mut g = restore(point.game());
+    let credits = g.corp.credits;
+    g.apply(Action::Select(exit)).unwrap();
+    g.apply(Encounter(Choice::Sub(0))).unwrap();
+    assert_eq!(g.corp.credits, credits + 1);
+    assert!(g.run.is_none());
+    assert!(g.queue.is_empty());
+}
+
 /// tests/ai/historicalCorp.test.ts:323 · An earlier pool keeps its mandatory Wormhole targets for existing action histories.
 #[test]
 fn closed_wormhole_loops_terminate_even_when_the_original_pool_is_pinned() {

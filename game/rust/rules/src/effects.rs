@@ -969,7 +969,22 @@ impl Game {
         Ok(())
     }
     pub(crate) fn settle(&mut self) -> Result<()> {
-        for _ in 0..1024 {
+        // Earlier choices can leave an arbitrarily deep stack of callers.
+        // Bound automatic work between returns to those callers. Only a
+        // new minimum depth counts as progress, so pushing and popping the
+        // same work cannot keep a runaway reaction alive.
+        const MAX_STEPS_WITHOUT_PROGRESS: usize = 1024;
+        let mut min_depth = self.queue.len();
+        let mut steps = 0;
+        loop {
+            if self.queue.len() < min_depth {
+                min_depth = self.queue.len();
+                steps = 0;
+            }
+            if steps == MAX_STEPS_WITHOUT_PROGRESS {
+                return Err("Too many effects in one decision");
+            }
+            steps += 1;
             // A win freezes the board at the award, before the next checkpoint
             // can destroy the remote from which the last agenda was scored.
             if self.is_finished() {
@@ -1674,7 +1689,6 @@ impl Game {
             }
             return Ok(());
         }
-        Err("Too many effects in one decision")
     }
     pub fn ask(&mut self, side: Side, owner: Side, source: Uid, effect: Effect) -> Result<()> {
         if self.prompt.is_some() {

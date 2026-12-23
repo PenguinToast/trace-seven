@@ -329,6 +329,18 @@ For a series of Corp installs, validate the remaining picks and selected
 copies against the [card's instructions](cards/src/orders.rs). Keep an
 already chosen count even when a later effect changes credits or points.
 
+Each decision can suspend more work, for example when one subroutine
+copies another. The [effect resolver](rules/src/effects.rs) limits automatic
+steps between returns to earlier callers. Only reaching a new minimum stack
+depth resets the limit. A restored chain can therefore unwind in full,
+while a loop that keeps replacing its own work still stops.
+
+For [Runner installs](rules/src/runner/install.rs), only programs need room
+before placement. Resolve other installs before checking the rig's memory
+limit. Leaving the grip can reduce capacity and the installed card can
+restore it. If the rig is still over capacity, resume the mandatory trash
+choice with the install and its costs already committed.
+
 Ordinary replay and rewind previews read authenticated historical positions.
 They do not re-execute commands. Knowledge, the actual effects, their causes,
 the selected cards and branch come from that step. Current display code

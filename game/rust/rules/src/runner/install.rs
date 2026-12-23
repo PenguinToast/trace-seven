@@ -558,6 +558,12 @@ pub(super) fn removable(p: &Piece, removed: &[Uid]) -> bool {
 }
 
 pub fn needs_memory(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
+    // Only programs need room before placement. Leaving the grip can
+    // shrink the limit, but new hardware can also restore it. Check the
+    // resulting rig in enforce_memory after the install resolves.
+    if incoming.id.card().kind != Kind::Program {
+        return false;
+    }
     let rig = pool::retained(g, replacing, None);
     pool::usage(g, rig.clone(), Some(incoming)) > max_with_install(g, incoming, rig)
 }

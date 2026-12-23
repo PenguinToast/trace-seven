@@ -723,6 +723,48 @@ fn hosted_credit_payout_is_once_per_turn_and_trashes_only_when_empty() {
 }
 
 #[test]
+fn grip_based_memory_checks_nonprograms_after_install_and_programs_before() {
+    let mut g = table();
+    install(&mut g, "reboot_ekomind");
+    let breaker = install(&mut g, "unity");
+    let virus = install(&mut g, "datasucker");
+    g.runner.hand.truncate(2);
+    assert_eq!((memory(&g), max_memory(&g)), (2, 2));
+
+    // A chip replaces the lost MU before there is any need to trash.
+    let mut with_chip = restore(&g);
+    let chip = play(&mut with_chip, "akamatsu_mem_chip");
+    assert!(with_chip.rig.iter().any(|p| p.uid == chip));
+    assert_eq!((memory(&with_chip), max_memory(&with_chip)), (2, 2));
+    assert_eq!(with_chip.phase, Phase::Response);
+
+    // A program needs space before it can enter play.
+    let mut with_program = restore(&g);
+    let program = play(&mut with_program, "cleaver");
+    assert_eq!(with_program.program_under_review().unwrap().uid, program);
+    assert!(!with_program.rig.iter().any(|p| p.uid == program));
+    assert!(
+        !with_program
+            .actions()
+            .contains(&Action::Runner(Choice::Keep))
+    );
+
+    let resource = play(&mut g, "reboot_fester");
+    assert!(g.rig.iter().any(|p| p.uid == resource));
+    assert_eq!((memory(&g), max_memory(&g)), (2, 1));
+    assert_eq!(g.runner.clicks, 3);
+    let trash = |uid| Action::Runner(Choice::Trash(uid));
+    assert_eq!(g.actions(), [trash(breaker), trash(virus)]);
+    let mut g = restore(&g);
+    g.apply(trash(virus)).unwrap();
+    assert_eq!((memory(&g), max_memory(&g)), (1, 1));
+    assert_eq!(g.phase, Phase::Response);
+    assert_eq!(g.runner.clicks, 3);
+    assert!(g.rig.iter().any(|p| p.uid == resource));
+    assert!(g.runner.discard.iter().any(|p| p.uid == virus));
+}
+
+#[test]
 fn hardware_loss_interrupts_other_seat_until_a_minimal_set_is_committed() {
     let mut g = table();
     let old: Vec<_> = (0..6).map(|_| install(&mut g, "unity")).collect();
