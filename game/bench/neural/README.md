@@ -1299,6 +1299,9 @@ support a matched comparison.
   identical first turns, sticking to the second turn gained 41 wins
   and lost 47 on 576 transfer starts. Hard was even at 21 each.
   Keep ordinary play as the comparator for adaptive planning.
+- E1527 completed 414,720 Advance games at 84,872 accepted
+  games/h per GPU. Voyage continues the same four Scratch
+  optimizers from verified archives on the same worker.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -63892,3 +63892,51 @@ baseline. Do not distill these selections into it.
 * Ordered batch digest `69f2078a49f0da1e42be084579fed809cdf7969b36312ec3121672543bc2fa9e`
 * Sorted score JSON `6782dc82a2dfdf2be6159ff7c86d3b2a4466f68b994bbb17d5749e806d72de12`
 * Sorted E1520 JSON `369c228c81ff61f781313bc12457ffc540ec2781fc5c22adb1ce2949cc7c8a20`
+
+### E1527. Continue all four Advance learners on the same pair
+
+Reproduce `advance_results.py ATTEMPT` from the two verified
+generation 22 archives. Each device finished 480 alternating
+updates without restarting. Each of the four Scratch learners
+contributed 103,680 accepted games. Keep the two PPO passes,
+every independent replay and all recovery time.
+
+| GPU | Games | Voluntary decisions | Replays for recovery | Disputes | Games/h | Decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 207,360 | 90,281,377 | 0 | 0 | 84,739 | 10,248 |
+| B | 207,360 | 89,279,968 | 1 | 0 | 85,006 | 10,167 |
+
+Across 17,591 GPU seconds the training rate was 84,872 games/h
+and 10,208 voluntary decisions/s per GPU. Counting both GPUs from the first worker start to
+the last completed archive gives **82,809 games/h per GPU**
+over 9,014.7 wall seconds. This second rate includes the final
+upload tail. Both measures exclude the subsequent handoff
+and separate CPU evaluation. Across 4,433 device samples the
+mean activity was 65.6% and 61.9%. Activity measures time with
+work in flight. It does not measure arithmetic efficiency.
+
+The seven paired verifier periods gave +0.55% games/h with
+compact verification [−0.20%, +1.32%] and +0.28% decisions/s
+[−0.88%, +1.45%]. These are descriptive paired intervals.
+Both implementations verified every game. Keep the same
+crossover on Voyage and the 100,000 games/h per GPU goal.
+
+Review `voyage_parents.review` against that terminal report.
+Run `voyage_plan.py ADVANCE_ATTEMPT --preview --deals`. Seal
+the reviewed digests, build again without preview, stage
+`circuit_panels.py --voyage --stage` and preflight
+`voyage_follow.py` before adding `--run`. The two builds agreed
+on 1,181 files and 205,161,506 bytes. Staging reused the pinned
+Advance worker package and sent a 2,933,633-byte delta. The
+watchdog and project cap remain in force on the original pair.
+The E1505 reservation skips E1466's expanded catalogue deals.
+These four unchanged continuations still use the frozen
+613-print catalogue, separate from the 2,653-print CPU trials.
+
+* Advance report `e903a61a5e69c701abb16749f8d695f1e8d5d86d03f9cae16cd5e5814d08edfb`
+* Voyage optimizer manifest `d19e365d1e90412f13b92e8541eab3e507124b52bf447c45d54ea64cb369185d`
+* Plan `a32aaf079e530273c691e8a0d36de59f69fbd07db3ab99534338e7680759ca81`
+* Launch `03b68355c8f42c266423804b29329d85d14b87f8aa3aa9aa5ba2d73acbc66bd9`
+* Inputs `8b1385e9925d566ce7c0a38ab35ac12d7714e5768c79a66847f2cb5599ed3cd0`
+* Assignment `3e33541ff37fb9e15e22face6249b4c8197a94e895521910fd650cc53f75887f`
+* CPU reference `c86ef3b305af00926cc26d3e348f7c49ea462594dfbda569af3393f2c782971b`

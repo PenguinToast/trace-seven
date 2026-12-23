@@ -27,8 +27,8 @@ import voyage_rule as adapter
 TARGET = Path('.neural/cloud-voyage-e1505')
 BINARY = predecessor.BINARY
 WORKERS = (*source.WORKERS[:2], *cloud_queue.VOYAGE_WORKERS, *source.WORKERS[2:])
-PLAN = None
-LAUNCH = None
+PLAN = 'a32aaf079e530273c691e8a0d36de59f69fbd07db3ab99534338e7680759ca81'
+LAUNCH = '03b68355c8f42c266423804b29329d85d14b87f8aa3aa9aa5ba2d73acbc66bd9'
 
 
 def check_registration():
