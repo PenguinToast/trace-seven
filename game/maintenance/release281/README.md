@@ -61,3 +61,47 @@ node --experimental-strip-types --test maintenance/release281/verifyPosition.tes
    Verify server health and test cold restore before continuing. A committed
    batch can be resumed with fresh proposals. Never overwrite a later move
    with an earlier snapshot. Discard private inputs and SQL after verification.
+
+## Finished recordings without a catalog pin
+
+[pin-recordings.sql](pin-recordings.sql) is a separate, one-time operation
+for retained `playbackOnly` games. Both readers already interpret an absent
+catalog version as 1. This appends the explicit value to the original header
+text, preserving registration order, unknown fields, sharing and puzzle
+metadata. It never updates a step or changes an epoch. Historical playback
+reads the recorded facts even if a current rule or timing shortcut differs.
+Do not manufacture missing command arguments, cause links or hidden copies.
+
+For the release 281 inventory we verified the original catalog order against
+80 source builds, checked 16,952 registrations and checked the archived
+parent chains and audience projections. All 8,476 eligible headers matched
+the expected post-update digests. The other 36 pool-1 headers already had
+explicit pins and stayed unchanged.
+
+For a new inventory, repeat the verification independently. Use the
+[archive check](../../rust/archive/README.md) across every retained branch.
+Exclude ambiguous catalog membership, conflicting pins, expired games,
+live saves and recordings without a valid opening and head. Compare the
+opening build as well as the header build. A successful game under current
+rules alone cannot establish an old registration's pool.
+
+1. In a private copy replace the entire `-- VERIFIED_ROWS` line with one
+   pipe-delimited row per verified game, in the order of the COPY columns.
+   Use lowercase hexadecimal SHA-256 over UTF-8 for the ID, original data
+   text, desired data text and `summary::text`. Construct the desired text
+   by replacing just the final `}` with `,"cardPoolVersion":1}`. Then supply
+   the exact `last-address/4-` build with its 40 lowercase hex digits,
+   decimal head, revision and branch, and SHA-256 of the original binary
+   opening and head frames. Validate every field before inserting it into
+   the script. Never send raw match data in the manifest.
+2. Rehearse on an isolated local copy with the summary trigger. Check the
+   exact output, idempotence and rejection of changed rows. With approval,
+   apply a small sample first. Each statement locks at most 16 recordings,
+   skips locks held by other writers and commits before the delay. Recheck
+   both data and summary digests, branch and server readiness between batches.
+   Reinspect any skipped record before retrying.
+3. If reversal is required, use the approved manifest only. Under the same
+   locks require the exact post-update and summary digests and unchanged
+   branch and tip. Replace only the verified appended suffix with `}` and
+   check the resulting original digest before writing. A later change
+   requires a fresh review. Remove private exports and generated SQL.
