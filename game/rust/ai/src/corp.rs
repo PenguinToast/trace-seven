@@ -1,5 +1,6 @@
 //! Score windows, central pressure and damage races from the Corp's seat.
 use super::*;
+use std::cell::{OnceCell, RefCell};
 mod agenda_filter;
 mod agenda_rewards;
 mod ambush;
@@ -41,6 +42,33 @@ pub(crate) mod tests;
 mod turn;
 mod upgrade;
 mod windows;
+
+/// Estimates live only for one immutable seat observation. A projected
+/// hand or credit balance starts fresh, even if it borrows the same board.
+/// None of these estimates are persisted in the player's memory.
+#[derive(Default)]
+pub(crate) struct Estimates {
+    central_risk: OnceCell<f64>,
+    income: OnceCell<contest::Income>,
+    guards: Quotes<defense::Position, defense::Guard>,
+    ice: Quotes<usize, f64>,
+}
+
+// Only a handful of distinct routes and offers recur within an action
+// window. Keep their evaluation order and allocate only on first use.
+#[derive(Default)]
+struct Quotes<K, V>(RefCell<Vec<(K, V)>>);
+
+impl<K: Eq, V: Copy> Quotes<K, V> {
+    fn get_or_price(&self, key: K, price: impl FnOnce() -> V) -> V {
+        if let Some((_, value)) = self.0.borrow().iter().find(|(k, _)| *k == key) {
+            return *value;
+        }
+        let value = price();
+        self.0.borrow_mut().push((key, value));
+        value
+    }
+}
 
 fn campaign(action: &Offer) -> bool {
     action.id.is_some_and(|id| {
@@ -821,8 +849,7 @@ impl Seat<'_> {
                 && a.kind == "play"
                 && let Some(face) = printed(a).filter(|f| f.kind == Kind::Ice)
             {
-                let site = self.server(a.server.as_deref().unwrap_or_default());
-                ranks.push(self.ice_install(a, face, site));
+                ranks.push(self.quoted_ice(i, face));
                 continue;
             }
             let rank = self.development_rank(a);
@@ -1003,6 +1030,7 @@ impl Seat<'_> {
         let next = Seat {
             clicks: self.clicks - 1,
             credits: self.credits + gain,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };
@@ -1355,7 +1383,20 @@ impl Seat<'_> {
                 // income asset when otherwise wasting a funded guard.
                 self.agenda_install(action, face, target).saturating_sub(10)
             }
-            Kind::Ice => (10. * self.ice_install(action, face, target)).round() as i64,
+            Kind::Ice => {
+                // Horizon searches also score synthetic offers. Only
+                // reuse a menu price for that exact observed action.
+                let score = match self
+                    .view
+                    .offers
+                    .iter()
+                    .position(|a| std::ptr::eq(a, action))
+                {
+                    Some(i) => self.quoted_ice(i, face),
+                    None => self.ice_install(action, face, target),
+                };
+                (10. * score).round() as i64
+            }
             Kind::Asset if root.is_empty() && !target.ice.is_empty() && self.expand_remotes() => {
                 let duplicate = self
                     .view

@@ -122,6 +122,93 @@ fn an_offered_start_window_cannot_resume_with_two_recorded_passes() {
     assert!(at(0).resume_step::<()>(&key(&stored)).is_err());
 }
 
+fn reconnect(game: &ManualMatch) -> ManualMatch {
+    let (_, frame) = at(0).save_step(game, &(), None).unwrap();
+    let (cold, ()) = at(0).resume_step(&frame).unwrap();
+    same(game, &cold);
+    cold
+}
+
+#[test]
+fn the_last_click_preview_tracks_both_timing_controls_across_reconnect() {
+    use crate::manual::Phase;
+    use Side::{Corp, Runner};
+    let mut g = starter("test").game;
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    g.runner.clicks = 1;
+    let mut source = g.runner.deck.pop().unwrap();
+    source.id = trace7_rules::id("cacophony").unwrap();
+    source.faceup = true;
+    source.power = 2;
+    g.rig.push(source);
+    let mut game = ManualMatch::interactive(g);
+    for action in [Action::Credit, Action::Continue, Action::Continue] {
+        apply(&mut game, action);
+    }
+    assert!(game.menu(Runner).contains(&Action::Answer(true)));
+    let revision = game.revision();
+    for direct in [false, true] {
+        for smart in [false, true] {
+            if direct {
+                game.set_start_smart([true, smart]);
+            } else {
+                game.set_priority([false, !smart], false, false);
+            }
+            assert_eq!(game.revision(), revision);
+            assert_eq!(game.trusted_game().legal_actions(), [Action::EndTurn]);
+            assert!(game.menu(Corp).is_empty());
+            for answer in [true, false] {
+                assert_eq!(game.menu(Runner).contains(&Action::Answer(answer)), smart);
+            }
+            game = reconnect(&game);
+        }
+    }
+    for (spend, remaining) in [(true, 0), (false, 2)] {
+        let mut branch = game.clone();
+        apply(&mut branch, Action::Answer(spend));
+        assert_eq!(branch.trusted_game().rig[0].power, remaining);
+    }
+}
+
+#[test]
+fn forgetting_a_kept_pass_reopens_the_same_draw_offer_before_and_after_reconnect() {
+    use Side::{Corp, Runner};
+    let mut game = starter("test");
+    for _ in 0..2 {
+        apply(&mut game, Action::Keep);
+    }
+    let mut g = game.game;
+    for (site, print, rezzed) in [
+        ("remote1", "csr_campaign", true),
+        ("remote2", "nico_campaign", false),
+    ] {
+        let mut root = g.corp.deck.pop().unwrap();
+        root.id = trace7_rules::id(print).unwrap();
+        root.rezzed = rezzed;
+        let mut server = trace7_rules::Server::new(site.into());
+        server.root.push(root);
+        g.servers.push(server);
+    }
+    g.keep_turn_pass().unwrap();
+    let mut game = reconnect(&ManualMatch::interactive(g));
+    let legal = game.trusted_game().legal_actions();
+    assert!(!game.menu(Corp).contains(&Action::Answer(true)));
+    game.forget_turn_pass(Corp, Corp).unwrap();
+    assert!(game.menu(Corp).contains(&Action::Answer(true)));
+    assert_eq!(game.trusted_game().legal_actions(), legal);
+    let hand = game.trusted_game().corp.hand.len();
+    for (accept, draws) in [(true, 2), (false, 1)] {
+        let mut branch = reconnect(&game);
+        apply(&mut branch, Action::Answer(accept));
+        assert_eq!(branch.trusted_game().side, Runner);
+        assert_eq!(branch.trusted_game().corp.hand.len(), hand);
+        apply(&mut branch, Action::Continue);
+        assert_eq!(branch.trusted_game().corp.hand.len(), hand + draws);
+    }
+}
+
 #[test]
 fn multilingual_deltas_authenticate_the_exact_encoded_length_and_content() {
     let game = starter("test");
@@ -194,4 +281,72 @@ fn an_invalid_funding_source_cannot_be_sealed_or_restored_for_spending() {
     let invalid = binding.open_step(&bytes, None).unwrap();
     assert!(binding.resume_step::<()>(&invalid).is_err());
     assert_eq!(game.trusted_game().runner.credits, 3);
+}
+
+#[test]
+fn owned_play_and_live_recovery_agree_on_entropy_passes_and_recorded_effects() {
+    use trace7_rules::{
+        DecisionPoint,
+        priority::{self, Decision, Mode},
+    };
+
+    let mut live = starter("test");
+    live.set_priority([false; 2], false, false);
+    live.set_manual_funding([false; 2]);
+    live.set_smart(true, [true; 2]);
+    let mut branch = DecisionPoint::new(live.trusted_game().clone());
+    assert!(branch.clone().play(branch.menu().len()).is_err());
+    let mut automatic = 0;
+    let mut random = 123u64;
+    for step in 1..=120 {
+        let actor = live.trusted_game().side;
+        let menu = live.menu(actor);
+        assert_eq!(branch.menu(), menu);
+        if live.trusted_game().is_finished() {
+            break;
+        }
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        // Force a redraw, then exercise paid windows and interruptions.
+        let index = if step == 1 {
+            1
+        } else {
+            (random >> 32) as usize % menu.len()
+        };
+        live.begin_revision(step);
+        branch.begin_revision(step);
+        live.apply(actor, live.revision(), index).unwrap();
+        let (next, counts) = branch.play(index).unwrap().settle_smart().unwrap();
+        branch = next;
+        let mut expected = [0; 2];
+        loop {
+            let g = live.trusted_game();
+            let seat = g.side;
+            match priority::policy(g, live.menu(seat), Mode::Smart, true) {
+                Decision::Stop => break,
+                Decision::Combine => {
+                    live.combine().unwrap();
+                    break;
+                }
+                Decision::Pass(i) => {
+                    expected[seat as usize] += 1;
+                    automatic += 1;
+                    live.apply_automatic(seat, live.revision(), i).unwrap();
+                }
+            }
+        }
+        assert_eq!(counts, expected);
+        let g = live.trusted_game();
+        assert_eq!(g.side, branch.game().side);
+        assert_eq!(g.random_index, branch.game().random_index);
+        assert_eq!(g.activity(), branch.game().activity());
+        assert!(
+            cbor(g).unwrap() == cbor(branch.game()).unwrap(),
+            "state drift at step {step}"
+        );
+        if step == 31 {
+            let (_, frame) = at(step).save_step(&live, &(), None).unwrap();
+            (live, ()) = at(step).resume_step(&frame).unwrap();
+        }
+    }
+    assert!(automatic > 0);
 }

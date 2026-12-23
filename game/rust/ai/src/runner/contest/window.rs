@@ -39,7 +39,7 @@ impl<'a> Budget<'a> {
             .chain(self.memory.known_hq())
             .filter(|i| *i == id)
             .count();
-        usize::from(self.memory.possible(Some(self.list), id.name())).saturating_sub(known)
+        usize::from(self.memory.copies(Some(self.list), id)).saturating_sub(known)
     }
 
     pub(super) fn new(seat: &'a Seat<'_>, site: &Server, list: &'a List, install: bool) -> Self {

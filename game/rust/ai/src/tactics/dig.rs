@@ -124,6 +124,7 @@ impl Seat<'_> {
             hand: &hand,
             credits: race.funds,
             clicks: race.clicks,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };

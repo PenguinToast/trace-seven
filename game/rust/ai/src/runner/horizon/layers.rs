@@ -25,6 +25,63 @@ struct Kit<'a> {
     affordable: f64,
 }
 
+// All kits face the same replies at this site. A break quote depends on
+// the observed guard and the tool. Remaining cash, grip and clicks are
+// checked separately for each route by Passage::cross.
+struct BreakQuotes<'a> {
+    guard: &'a Seen,
+    installed: Option<i64>,
+    candidates: Vec<(PrintId, Option<i64>)>,
+}
+
+impl<'a> BreakQuotes<'a> {
+    fn price(seat: &Seat<'_>, guard: &Seen, tool: &Seen) -> Option<i64> {
+        let rule = rules(tool)?.breaker?;
+        if rule.pump.counter().is_some()
+            || !matches!(
+                rule.payment,
+                BreakPayment::Credits | BreakPayment::OncePerEncounter
+            )
+        {
+            return None;
+        }
+        seat.breaker_price(tool, guard)
+    }
+
+    fn new(seat: &Seat<'_>, guard: &'a Seen, tag_fee: Option<i64>) -> Self {
+        let installed = seat
+            .rig()
+            .filter_map(|tool| Self::price(seat, guard, tool))
+            .chain(seat.accessory_price(guard))
+            .chain(tag_fee)
+            .min();
+        Self {
+            guard,
+            installed,
+            candidates: Vec::new(),
+        }
+    }
+
+    fn cheapest(&mut self, seat: &Seat<'_>, tools: &[&Tool]) -> Option<i64> {
+        tools
+            .iter()
+            .filter_map(|tool| {
+                if let Some((_, price)) = self.candidates.iter().find(|(id, _)| *id == tool.id) {
+                    return *price;
+                }
+                let face = Seen {
+                    id: Some(tool.id),
+                    ..Default::default()
+                };
+                let price = Self::price(seat, self.guard, &face);
+                self.candidates.push((tool.id, price));
+                price
+            })
+            .chain(self.installed)
+            .min()
+    }
+}
+
 #[derive(Default)]
 struct Passage {
     clicks: i64,
@@ -187,6 +244,7 @@ impl Seat<'_> {
                 let width = self.access_width(site.id == "rd", Access::None, None);
                 ((0.6 + 0.2 * width as f64).min(1.2), self.fast_window().1)
             };
+            let mut hits = Vec::with_capacity(kits.len());
             for &(action, step, base) in steps {
                 let funding = matches!(step.choice, Preparation::Fund);
                 let install = matches!(step.choice, Preparation::Install(_));
@@ -195,7 +253,6 @@ impl Seat<'_> {
                 } else {
                     0
                 };
-                let mut hits = Vec::with_capacity(kits.len());
                 for (turn, &income) in payouts.iter().enumerate().skip(usize::from(staged)) {
                     let bank = self.credits + income + if install { 0 } else { step.income };
                     let clicks = self.clicks - step.clicks + turn as i64 * 4;
@@ -313,6 +370,9 @@ impl Seat<'_> {
             return vec![];
         }
         let prices = self.steal_prices(site);
+        if prices.is_empty() {
+            return vec![];
+        }
         let tag_stops_run = self.tag_stops_run(&site.id);
         let bank = self.view.corp.credits
             + if staged && site.ice.iter().any(|ice| !ice.rezzed) {
@@ -323,6 +383,7 @@ impl Seat<'_> {
         let known = defense::remembered(site);
         let worlds = defense::worlds(site, &worlds, &known, bank, 0);
         let mut result = Vec::new();
+        let mut quotes = Vec::<BreakQuotes>::new();
         let mut kits = vec![Vec::new()];
         let mut ranked = tools
             .iter()
@@ -370,13 +431,9 @@ impl Seat<'_> {
                     }
                 })
                 .sum::<i64>();
-            let cards = kit
-                .iter()
-                .map(|t| Seen {
-                    id: Some(t.id),
-                    ..Default::default()
-                })
-                .collect::<Vec<_>>();
+            if price > max_bank {
+                continue;
+            }
             let uninstalled =
                 self.hand.len() - kit.iter().filter(|tool| tool.held.is_some()).count();
             let even = self.hand.iter().enumerate().any(|(index, face)| {
@@ -384,9 +441,6 @@ impl Seat<'_> {
             });
             let mut routes = vec![];
             let mut affordable = 0.;
-            if price > max_bank {
-                continue;
-            }
             for world in &worlds {
                 let mut paid = Passage::default();
                 let mut live = Passage::default();
@@ -404,24 +458,16 @@ impl Seat<'_> {
                             projected.clicks = 4;
                             break;
                         }
-                        let quote = self
-                            .rig()
-                            .chain(&cards)
-                            .filter_map(|t| {
-                                let rule = rules(t)?.breaker?;
-                                if rule.pump.counter().is_some()
-                                    || !matches!(
-                                        rule.payment,
-                                        BreakPayment::Credits | BreakPayment::OncePerEncounter
-                                    )
-                                {
-                                    return None;
-                                }
-                                self.breaker_price(t, guard)
-                            })
-                            .chain(self.accessory_price(guard))
-                            .chain(tag_fee)
-                            .min();
+                        // Two hidden layouts can assign different prints to
+                        // the same handle. Share only this exact observed row.
+                        let slot = quotes
+                            .iter()
+                            .position(|q| std::ptr::eq(q.guard, guard))
+                            .unwrap_or_else(|| {
+                                quotes.push(BreakQuotes::new(self, guard, tag_fee));
+                                quotes.len() - 1
+                            });
+                        let quote = quotes[slot].cheapest(self, &kit);
                         let damage = self.unbroken_damage(guard);
                         let allow_hit = (remaining >= 3 && even && routes::odd_cost_stop(guard))
                             || guard.subs.iter().all(|row| {
@@ -514,7 +560,7 @@ impl Seat<'_> {
             let count = if actual.is_some() {
                 1.
             } else {
-                f64::from(self.memory.knowledge.possible(self.opponent, id.name()))
+                f64::from(self.memory.knowledge.copies(self.opponent, id))
             };
             if count == 0. {
                 continue;

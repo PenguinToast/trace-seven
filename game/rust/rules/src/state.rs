@@ -1,7 +1,6 @@
 use super::*;
 use std::sync::Arc;
 use trace7_cards::behavior::{Damage, DamageReport};
-use trace7_entropy::{HANDLE, handles};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TrashCause {
@@ -710,7 +709,7 @@ impl Game {
             known_pick: None,
             generation: 0,
             chance: Some(Chance::new(seed)),
-            handles: Arc::new(Handles(seed.as_bytes().to_vec())),
+            handles: Arc::new(Handles::new(seed.as_bytes())),
             next_handle: u64::from(next),
             next_row: 0,
             next_instruction: 0,
@@ -748,7 +747,7 @@ impl Game {
             return Err("Unsupported rules checkpoint");
         }
         self.chance = Some(Chance::resume(seed.as_bytes(), self.random_index));
-        self.handles = Arc::new(Handles(seed.as_bytes().to_vec()));
+        self.handles = Arc::new(Handles::new(seed.as_bytes()));
         Ok(())
     }
 
@@ -942,9 +941,7 @@ impl Game {
             let index = handle & u64::from(u16::MAX);
             return format!("encounter-{turn}-{index}");
         }
-        let mut out = [0; HANDLE];
-        handles(&self.handles.0, handle, &mut out);
-        String::from_utf8(out.to_vec()).expect("base64 handle")
+        self.handles.get(handle)
     }
     /// A new physical copy outside either registration needs a stable uid
     /// distinct from every original copy, even after rotating its handle.

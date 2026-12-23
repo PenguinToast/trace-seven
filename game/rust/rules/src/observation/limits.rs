@@ -1,27 +1,32 @@
 use crate::{Game, Piece, Side, definition};
 
 pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static str, bool)>> {
+    let rows: Vec<_> = visible(g, p, viewer).collect();
+    (!rows.is_empty()).then_some(rows)
+}
+
+// The board needs labels and usage. A policy needs just the usage bits.
+pub(super) fn visible<'a>(
+    g: &'a Game,
+    p: &'a Piece,
+    viewer: Side,
+) -> impl Iterator<Item = (&'static str, bool)> + 'a {
     use trace7_cards::limits::Usage;
-    let mut rows = Vec::new();
-    for limit in definition(p.id)?.turn_limits {
+    let limits = definition(p.id).map_or(&[][..], |d| d.turn_limits);
+    limits.iter().filter_map(move |limit| {
         if !limit.visible(p.id.card().side, g.active) {
-            continue;
+            return None;
         }
         let used = match limit.usage {
             Usage::BrokenOuter => g.runner_state.broke_outer == Some(g.serial),
             Usage::Encounter => g.runner_state.encounter_count > 0,
-            Usage::ServerAssignment => {
-                let Some((_, spent)) = g.assigned_server(p.uid) else {
-                    continue;
-                };
-                spent
-            }
+            Usage::ServerAssignment => g.assigned_server(p.uid)?.1,
             Usage::System => crate::heist::systems::spent(g, p.id),
             Usage::CorpReveal => g.corp_revealed_this_turn(),
             // A late install must not disclose a privately accepted look.
             Usage::HardwareDuringRun => {
                 if viewer != Side::Runner && p.installed == g.serial && p.used != Some(g.serial) {
-                    continue;
+                    return None;
                 }
                 g.runner_state.hardware_during_run == Some(g.serial)
             }
@@ -29,7 +34,7 @@ pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static st
             Usage::Companion => g.runner_state.companion == Some(g.serial),
             Usage::InstalledSource | Usage::FirstAdvancement => {
                 if !g.installed().any(|q| q.uid == p.uid) {
-                    continue;
+                    return None;
                 }
                 match limit.usage {
                     Usage::FirstAdvancement => p.first_advanced == Some(g.serial),
@@ -38,7 +43,7 @@ pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static st
             }
             Usage::TagRemoved => g.removed_tag,
             Usage::AgendaOpCredit => g.agenda_op_credit,
-            Usage::AgendaCounter if p.agenda == 0 && p.used != Some(g.serial) => continue,
+            Usage::AgendaCounter if p.agenda == 0 && p.used != Some(g.serial) => return None,
             Usage::Source | Usage::AgendaCounter => p.used == Some(g.serial),
             Usage::RootInstall => g.servers.iter().any(|s| {
                 g.installed_roots.contains(&s.id) && s.root.iter().any(|q| q.uid == p.uid)
@@ -47,7 +52,7 @@ pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static st
             Usage::CoreDamage => g.runner_state.first_core == Some(g.serial),
             Usage::FactionTrash => {
                 if g.runner.identity.id.card().faction.starts_with("neutral") {
-                    continue;
+                    return None;
                 }
                 g.runner_state.first_faction_trash == Some(g.serial)
             }
@@ -68,7 +73,7 @@ pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static st
             Usage::RunStarted => !g.ran.is_empty(),
             Usage::RootInstalled => !g.installed_roots.is_empty(),
             Usage::ResourceAction => g.runner_state.resource_action == Some(g.serial),
-            Usage::OperationOnReverse if p.face == 0 => continue,
+            Usage::OperationOnReverse if p.face == 0 => return None,
             Usage::OperationOnReverse => g.operation_played,
             Usage::DoubleOperation => g.played_double == Some(g.serial),
             Usage::Run(server) => g.ran.servers().iter().any(|s| s == server),
@@ -93,7 +98,6 @@ pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static st
             }
             Usage::BasicDraw => g.runner_state.drew == Some(g.serial),
         };
-        rows.push((limit.label, used));
-    }
-    (!rows.is_empty()).then_some(rows)
+        Some((limit.label, used))
+    })
 }

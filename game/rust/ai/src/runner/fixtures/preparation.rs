@@ -20,7 +20,7 @@ fn plan(g: &Game, list: &List) -> Option<&'static str> {
     let mut memory = Memory::default();
     memory.knowledge.observe(&v, ARCHITECT, true);
     let seat = Seat::new(&v, &memory, listed(list));
-    let action = seat.contest_remote(None)?;
+    let action = seat.contest_remote(None, &crate::Menu::default())?;
     let offer = &v.offers[action];
     Some(offer.id.map_or(offer.kind, |p| p.name()))
 }

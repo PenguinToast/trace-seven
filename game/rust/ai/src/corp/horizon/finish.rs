@@ -109,12 +109,13 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, a)| legal(a))
         {
+            let mut rank = None;
             for start in self.starts(index) {
                 if start
                     .first
                     .is_none_or(|p| targets.iter().any(|t| p.uid == t.uid))
                 {
-                    starts.push((start, self.rank(action)));
+                    starts.push((start, *rank.get_or_insert_with(|| self.rank(action))));
                 }
             }
         }

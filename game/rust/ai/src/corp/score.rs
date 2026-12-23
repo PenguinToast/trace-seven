@@ -379,6 +379,7 @@ impl Seat<'_> {
             let next = Seat {
                 clicks: 3,
                 credits,
+                estimates: Default::default(),
                 new_server: Server::default(),
                 ..*self
             };

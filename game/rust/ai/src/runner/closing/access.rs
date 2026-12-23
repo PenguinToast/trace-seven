@@ -386,7 +386,7 @@ impl Seat<'_> {
             *held.entry(p).or_insert(0usize) += 1;
         }
         for &id in list.keys() {
-            let n = memory.possible(Some(list), id.name()) as usize;
+            let n = memory.copies(Some(list), id) as usize;
             let seen = held.get(&id).copied().unwrap_or_default()
                 + breach.rd.iter().flatten().filter(|p| **p == id).count();
             let left = n.checked_sub(seen)?;

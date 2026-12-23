@@ -198,7 +198,7 @@ impl Seat<'_> {
             .flat_map(List::keys)
             .filter(|id| {
                 id.card().kind == Kind::Agenda
-                    && self.memory.knowledge.possible(self.opponent, id.name()) > 0
+                    && self.memory.knowledge.copies(self.opponent, **id) > 0
             })
             .filter_map(|id| crate::prizes::prize(*id, false))
             .map(|n| v.runner.points + n as i64)
@@ -229,7 +229,7 @@ impl Seat<'_> {
                     || !d.ai.iter().any(
                         |h| matches!(h,Hint::TagUnlessPay(amount) if credits<i64::from(*amount)),
                     )
-                    || seen.possible(self.opponent, tag.name()) == 0
+                    || seen.copies(self.opponent, tag) == 0
                 {
                     continue;
                 }
@@ -330,7 +330,7 @@ impl Seat<'_> {
                 .take(2)
                 .count()
                 == 2;
-            let possible = i64::from(known.possible(Some(list), id.name()));
+            let possible = i64::from(known.copies(Some(list), id));
             let live = possible
                 .min(c.hand_size as i64 + 1)
                 .min(if spare || pair { 2 } else { 1 });
@@ -371,8 +371,7 @@ impl Seat<'_> {
                     let cost = i64::from(source.card().cost.unwrap_or_default());
                     bank >= cost
                         && bank + i64::from(*n) - cost >= 2 * price
-                        && (c.hand_size as i64 >= live
-                            && known.possible(Some(list), source.name()) > 0
+                        && (c.hand_size as i64 >= live && known.copies(Some(list), source) > 0
                             || c.deck > 1
                                 && recover > 0
                                 && available - 1 > covered

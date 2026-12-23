@@ -155,25 +155,40 @@ impl Seat<'_> {
                 if let Some(c) = choice {
                     entry.setup.install = Some(&c.tool);
                 }
+                // Different hidden layouts can leave exactly the same active
+                // ice, e.g. when several possible rezzes are unaffordable.
+                // Reuse the quote for this commitment only. Keep every
+                // layout and its original probability in the sum.
+                let mut quoted = Vec::new();
                 let mut chance = 0.;
                 let mut value = 0.;
                 'world: for world in &worlds {
                     let mut worst = f64::INFINITY;
                     for reply in &world.replies {
-                        let Some(path) = self
-                            .approach_cost(
-                                &site.id,
-                                reply.iter().copied().rev(),
-                                attack.budget,
-                                attack.grip,
-                                attack.tax,
-                                Some(entry),
-                            )
-                            .filter(|p| !p.pending_install)
-                        else {
-                            continue 'world;
+                        let score = if let Some((_, score)) =
+                            quoted.iter().find(|(guards, _)| *guards == reply)
+                        {
+                            *score
+                        } else {
+                            let score = self
+                                .approach_cost(
+                                    &site.id,
+                                    reply.iter().copied().rev(),
+                                    attack.budget,
+                                    attack.grip,
+                                    attack.tax,
+                                    Some(entry),
+                                )
+                                .filter(|p| !p.pending_install)
+                                .as_ref()
+                                .map(&offer);
+                            if worlds.len() > 1 {
+                                quoted.push((reply, score));
+                            }
+                            score
                         };
-                        worst = worst.min(offer(&path));
+                        let Some(score) = score else { continue 'world };
+                        worst = worst.min(score);
                     }
                     chance += world.chance;
                     value += world.chance * worst;

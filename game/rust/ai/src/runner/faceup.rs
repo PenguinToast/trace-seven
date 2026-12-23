@@ -54,9 +54,9 @@ impl Seat<'_> {
                         .requires
                         .iter()
                         .any(|r| matches!(r,Condition::Threat(n) if threat<i64::from(*n)))
-                    && self.opponent.is_none_or(|list| {
-                        self.memory.knowledge.possible(Some(list), id.name()) > 0
-                    })
+                    && self
+                        .opponent
+                        .is_none_or(|list| self.memory.knowledge.copies(Some(list), id) > 0)
                     && grip < hit as i64)
                     .then_some(i64::from(payment))
             })

@@ -70,6 +70,7 @@ impl Seat<'_> {
                     let mut cash = hit.credits;
                     let projected = Seat {
                         clicks: (self.clicks - moves).max(1),
+                        estimates: Default::default(),
                         new_server: Server::default(),
                         ..*self
                     };

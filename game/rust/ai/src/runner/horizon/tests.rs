@@ -161,7 +161,7 @@ fn open<'a>(own: &'a List, opponent: &'a List) -> Context<'a> {
 
 fn plan(g: &Game, ctx: Context<'_>) -> Option<Plan> {
     let v = g.observe(Runner, &g.actions()).unwrap();
-    Seat::new(&v, &Memory::default(), ctx).prepare_breakers()
+    Seat::new(&v, &Memory::default(), ctx).prepare_breakers(&crate::Menu::default())
 }
 
 #[test]
@@ -361,7 +361,7 @@ fn capped_breaker_search_prefers_the_grip_refill_over_a_basic_draw() {
     ];
     let plan = |v: &Observation| {
         Seat::new(v, &Memory::default(), open(&own, &corp))
-            .prepare_breakers()
+            .prepare_breakers(&crate::Menu::default())
             .unwrap()
     };
     for _ in 0..2 {

@@ -126,6 +126,7 @@ impl Seat<'_> {
     fn research_finish(&self, hand: &[Seen], trashed: Option<&Seen>) -> i64 {
         let candidate = Seat {
             hand,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };

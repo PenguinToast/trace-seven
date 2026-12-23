@@ -20,7 +20,7 @@ impl Seat<'_> {
         let mut risk = None;
         let identity = crate::tolls::retaliation(c.active_identity, 0);
         for &id in list.keys() {
-            if self.memory.knowledge.possible(Some(list), id.name()) == 0 {
+            if self.memory.knowledge.copies(Some(list), id) == 0 {
                 continue;
             }
             let Some(d) = definition(id) else { continue };

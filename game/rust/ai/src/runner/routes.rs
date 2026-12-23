@@ -515,12 +515,53 @@ impl Seat<'_> {
             .unwrap_or_else(|| self.rank(offer) * 10)
     }
 
-    pub(crate) fn runner_scores(&self) -> Vec<i64> {
-        self.view
-            .offers
-            .iter()
-            .map(|a| self.menu_score(a))
-            .collect()
+    pub(crate) fn menu_scores<'m>(&self, menu: &'m crate::Menu) -> &'m [i64] {
+        let scores = &menu.runner;
+        &scores
+            .precise
+            .get_or_init(|| {
+                let ranks = scores.ranks.get();
+                let mut routes = Vec::new();
+                let cents = self
+                    .view
+                    .offers
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| {
+                        if let Some(quote) = self.run_offer(a) {
+                            routes.push(i);
+                            quote
+                        } else {
+                            ranks.map_or_else(|| self.rank(a), |values| values[i]) * 10
+                        }
+                    })
+                    .collect();
+                Precise { cents, routes }
+            })
+            .cents
+    }
+
+    pub(super) fn menu_ranks<'m>(&self, menu: &'m crate::Menu) -> &'m [i64] {
+        let scores = &menu.runner;
+        scores.ranks.get_or_init(|| {
+            let offers = &self.view.offers;
+            let Some(precise) = scores.precise.get() else {
+                return offers.iter().map(|a| self.rank(a)).collect();
+            };
+            let mut ranks: Vec<_> = precise.cents.iter().map(|c| c / 10).collect();
+            for &i in &precise.routes {
+                let offer = &offers[i];
+                // Basic runs use the identical quote, but may still receive
+                // an overriding action priority. Events and paid abilities
+                // have their own play and activation rules.
+                ranks[i] = if offer.kind == "run" && offer.id.is_none() {
+                    self.rank_with_run(offer, || route_rank(precise.cents[i]))
+                } else {
+                    self.rank(offer)
+                };
+            }
+            ranks
+        })
     }
 
     pub(super) fn route_menu(&self, menu: &crate::Menu) -> Option<usize> {
@@ -532,7 +573,7 @@ impl Seat<'_> {
         if v.phase != "action" && !choosing {
             return None;
         }
-        let scores = menu.runner.get_or_init(|| self.runner_scores());
+        let scores = self.menu_scores(menu);
         let best = (0..scores.len()).rev().max_by_key(|&i| scores[i])?;
         // Hard has already compared multi-click preparations with the menu.
         if self.level != ARCHITECT

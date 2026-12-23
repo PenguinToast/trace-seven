@@ -254,7 +254,7 @@ impl Seat<'_> {
             if count == 0 || face.kind != Kind::Ice {
                 continue;
             }
-            let remaining = u32::from(self.memory.knowledge.possible(self.opponent, id.name()));
+            let remaining = u32::from(self.memory.knowledge.copies(self.opponent, id));
             total += remaining;
             if remaining == 0 || i64::from(face.cost.unwrap_or(0)) > budget {
                 continue;

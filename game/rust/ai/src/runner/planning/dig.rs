@@ -214,6 +214,7 @@ impl Seat<'_> {
         }
         let seat = Seat {
             clicks,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };

@@ -60,12 +60,7 @@ pub(super) fn prompt(board: &Board<'_>, pending: &Pending, view: &mut DecisionVi
             row
         })
         .collect::<Vec<_>>();
-    let target = pending.target(g);
-    let focus = match pending.sources[index].source {
-        Source::Card(uid) => g.piece(uid),
-        Source::Pool | Source::Run => target,
-    };
-    if let Some(p) = focus {
+    if let Some(p) = pending.focus(g) {
         let player = g.player(p.id.card().side);
         let zone = if p.uid == player.identity.uid {
             Zone::Identity
@@ -79,7 +74,7 @@ pub(super) fn prompt(board: &Board<'_>, pending: &Pending, view: &mut DecisionVi
     let cause = if pending.is_steal() {
         run::viewed_access(g, Side::Runner)
     } else {
-        target
+        pending.target(g)
     };
     let reason = match (pending.verb(), cause) {
         (Some(verb), Some(p)) => msg(verb).join(" · ", printed(p.id)),

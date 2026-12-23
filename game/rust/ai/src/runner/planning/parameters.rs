@@ -96,6 +96,7 @@ impl<'a> Line<'a> {
             } else {
                 seat.clicks
             },
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*seat
         };

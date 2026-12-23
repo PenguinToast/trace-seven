@@ -18,20 +18,15 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use trace7_ai::{Context, List, Memory, decide};
+use trace7_ai::{Context, List, Memory, decide_owned};
 use trace7_catalog::Side::{self, Corp, Runner};
-use trace7_live::manual::ManualMatch;
-use trace7_rules::{
-    Game,
-    observation::Observation,
-    priority::{self, Decision, Mode},
-};
+use trace7_rules::{DecisionPoint, Game, observation::Observation, run};
 use trace7_sampling::decks::{Pair, Pool, matchups};
 
 const USAGE: &str = "\
 throughput [--games 8] [--threads 1] [--offset 0] [--seed t7-throughput]
            [--pool starter] [--level 2] [--timing smart] [--warmup 1]
-           [--max-decisions 4200]
+           [--max-decisions 4200] [--audit]
 Pools: starter, standard, open, all, varied, swiss, dev, confirm.
 Levels: 0, 1, 2. Timing: smart, manual. Warmup counts complete unmeasured games.
 Deal i uses seed <seed>/<i>. Offset selects the first deal in the schedule.";
@@ -46,6 +41,7 @@ struct Config {
     pool: Pool,
     level: u8,
     smart: bool,
+    audit: bool,
 }
 
 impl Config {
@@ -60,9 +56,14 @@ impl Config {
             pool: Pool::Starter,
             level: 2,
             smart: true,
+            audit: false,
         };
         let mut args = env::args().skip(1);
         while let Some(key) = args.next() {
+            if key == "--audit" {
+                c.audit = true;
+                continue;
+            }
             if matches!(key.as_str(), "-h" | "--help") {
                 println!("{USAGE}");
                 std::process::exit(0);
@@ -154,25 +155,18 @@ struct Played {
     seats: [Seat; 2],
     winner: Option<Side>,
     choices: [u8; 32],
+    trace: Option<[u8; 32]>,
     outcome: [u8; 32],
     checksum_time: Duration,
     elapsed: Duration,
 }
 
-fn settle(game: &mut ManualMatch, seats: &mut [Seat; 2]) -> Result<(), &'static str> {
-    for _ in 0..256 {
-        let g = game.trusted_game();
-        let side = g.side;
-        match priority::policy(g, game.menu(side), Mode::Smart, true) {
-            Decision::Stop => return Ok(()),
-            Decision::Combine => return game.combine(),
-            Decision::Pass(index) => {
-                game.apply_automatic(side, game.revision(), index)?;
-                seats[side as usize].passes += 1;
-            }
-        }
+fn settle(game: DecisionPoint, seats: &mut [Seat; 2]) -> Result<DecisionPoint, &'static str> {
+    let (next, passes) = game.settle_smart()?;
+    for (seat, count) in seats.iter_mut().zip(passes) {
+        seat.passes += count;
     }
-    Err("Smart priority did not settle")
+    Ok(next)
 }
 
 // A separate reproducible policy stream. Only the scalar sample reaches the
@@ -196,30 +190,32 @@ fn roll(seed: &Sha256, view: &Observation, ordinal: u32) -> Option<f64> {
 fn play(c: &Config, pair: Pair, index: usize, seed: &str) -> Result<Played, String> {
     let start = Instant::now();
     let lists: [List; 2] = pair.map(|l| l.entries().map(|(id, n)| (id, u16::from(n))).collect());
-    let mut game = ManualMatch::opened(Game::recorded_deal(seed, pair.map(|l| l.deck()), None)?);
-    game.set_priority([!c.smart; 2], false, false);
-    game.set_manual_funding([!c.smart; 2]);
-    game.set_smart(c.smart, [c.smart; 2]);
+    let mut g = Game::recorded_deal(seed, pair.map(|l| l.deck()), None)?;
+    run::configure(&mut g, [!c.smart; 2]);
+    g.manual_funding = [!c.smart; 2];
+    run::set_smart(&mut g, c.smart, [c.smart; 2]);
+    let mut game = DecisionPoint::new(g);
     let mut memories: [Memory; 2] = Default::default();
     let mut seats: [Seat; 2] = Default::default();
     if c.smart {
-        settle(&mut game, &mut seats)?;
+        game = settle(game, &mut seats)?;
     }
     let rolls = Sha256::new()
         .chain_update(b"policy/")
         .chain_update(seed.as_bytes());
     let mut choices = Sha256::new();
+    let mut trace = c.audit.then(Sha256::new);
     let mut scratch = vec![0u8; 256];
     let mut checksum_time = Duration::ZERO;
     for step in 1..=c.limit {
-        let g = game.trusted_game();
+        let g = game.game();
         if g.is_finished() {
             break;
         }
         let actor = g.side;
         let side = actor as usize;
         let before = Instant::now();
-        let view = game.observation(actor)?;
+        let view = game.observation()?;
         let observed = Instant::now();
         let ctx = Context {
             level: c.level,
@@ -228,10 +224,10 @@ fn play(c: &Config, pair: Pair, index: usize, seed: &str) -> Result<Played, Stri
             opponent: (c.level == 2).then_some(&lists[1 - side]),
             roll: roll(&rolls, &view, g.decision_number()),
         };
-        let choice = decide(&view, &memories[side], ctx)?;
+        let choice = decide_owned(&view, std::mem::take(&mut memories[side]), ctx)?;
         let decided = Instant::now();
         let selected = game
-            .menu(actor)
+            .menu()
             .get(choice.index)
             .ok_or("AI selected an unoffered action")?;
         // Use the same typed identity as a signed offer, including costs and
@@ -248,11 +244,19 @@ fn play(c: &Config, pair: Pair, index: usize, seed: &str) -> Result<Played, Stri
         choices.update(bytes);
         let checked = Instant::now();
         game.begin_revision(step);
-        game.apply(actor, game.revision(), choice.index)?;
+        game = game.play(choice.index)?;
         if c.smart {
-            settle(&mut game, &mut seats)?;
+            game = settle(game, &mut seats)?;
         }
         let applied = Instant::now();
+        if let Some(hash) = &mut trace {
+            // Compare private state transitions in a separate verification run.
+            // Only the aggregate digest leaves the trusted executor.
+            let record = (actor, &choice.memory, game.game().activity());
+            serde_json::to_writer(&mut *hash, &record).map_err(|e| e.to_string())?;
+            hash.update(b"\n");
+            checksum_time += applied.elapsed();
+        }
         memories[side] = choice.memory;
         let stats = &mut seats[side];
         stats.decisions += 1;
@@ -262,7 +266,7 @@ fn play(c: &Config, pair: Pair, index: usize, seed: &str) -> Result<Played, Stri
         checksum_time += checked - decided;
         stats.apply_offer += applied - checked;
     }
-    let g = game.trusted_game();
+    let g = game.game();
     let result = g.result().ok_or_else(|| {
         format!(
             "unfinished after {} decisions on turn {} ({})",
@@ -284,6 +288,7 @@ fn play(c: &Config, pair: Pair, index: usize, seed: &str) -> Result<Played, Stri
         seats,
         winner: result.winning_side(),
         choices: choices.finalize().into(),
+        trace: trace.map(|h| h.finalize().into()),
         outcome,
         checksum_time,
         elapsed: start.elapsed(),
@@ -327,10 +332,14 @@ fn report(c: &Config, schedule: &[Pair], mut games: Vec<Played>, wall: Duration)
     games.sort_unstable_by_key(|g| g.index);
     let mut choices = Sha256::new();
     let mut outcomes = Sha256::new();
+    let mut trace = c.audit.then(Sha256::new);
     let mut deals = Sha256::new();
     let mut seats: [Seat; 2] = Default::default();
     for (game, pair) in games.iter().zip(schedule) {
         choices.update(game.choices);
+        if let Some(h) = &mut trace {
+            h.update(game.trace.expect("audit enabled for all workers"));
+        }
         outcomes.update(game.outcome);
         deals.update(format!("{}/{}\0", c.seed, game.index));
         for list in pair {
@@ -364,7 +373,7 @@ fn report(c: &Config, schedule: &[Pair], mut games: Vec<Played>, wall: Duration)
             "ai_ms": ms(s.ai),
         })
     };
-    let report = json!({
+    let mut report = json!({
         "games": games.len(),
         "threads": c.threads,
         "seed": c.seed,
@@ -391,6 +400,9 @@ fn report(c: &Config, schedule: &[Pair], mut games: Vec<Played>, wall: Duration)
         "corp": seat(Corp),
         "runner": seat(Runner),
     });
+    if let Some(hash) = trace {
+        report["trace_sha256"] = json!(format!("{:x}", hash.finalize()));
+    }
     println!("{report}");
 }
 

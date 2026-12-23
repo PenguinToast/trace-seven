@@ -188,6 +188,7 @@ impl Seat<'_> {
         // action costs. Keep the same observation and decision memory.
         let next = Seat {
             clicks: self.clicks - spent,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };
@@ -232,7 +233,7 @@ impl Seat<'_> {
             })
     }
 
-    pub(super) fn rez_pressure(&self) -> Option<Probe> {
+    pub(super) fn rez_pressure(&self, menu: &crate::Menu) -> Option<Probe> {
         let cash = self.view.corp.credits;
         if self.view.runner.passage.outer_ice_block
             || self.opponent.is_none()
@@ -261,18 +262,20 @@ impl Seat<'_> {
         if destinations.len() < 2 {
             return None;
         }
-        let mut best = self.view.offers.iter().map(|a| self.menu_score(a)).max()? as f64;
+        let scores = self.menu_scores(menu);
+        let mut best = *scores.iter().max()? as f64;
         if best >= 1600. {
             return None;
         }
         let mut selected = None;
+        let mut quoted = BTreeMap::new();
         for from in &destinations {
             let Some(action) = from.basic else { continue };
             let a = &self.view.offers[action];
             if self.memory.runs.visits(&from.site.id) > 0 || cost(a) > 0 || a.click_cost > 1 {
                 continue;
             }
-            let direct = self.menu_score(a);
+            let direct = scores[action];
             if from.hidden && direct < 0 {
                 continue;
             }
@@ -284,7 +287,6 @@ impl Seat<'_> {
             let mut probability = 0.;
             #[cfg(test)]
             let mut replies = vec![];
-            let mut quoted = BTreeMap::new();
             for &guard in from.stops.iter().filter(|s| s.plain) {
                 let left = cash - guard.fee;
                 let chance = if from.hidden {

@@ -111,7 +111,7 @@ impl Seat<'_> {
             if !central && !matches!(id.card().kind, Kind::Agenda | Kind::Asset | Kind::Upgrade) {
                 continue;
             }
-            let n = i64::from(self.memory.knowledge.possible(self.opponent, id.name()));
+            let n = i64::from(self.memory.knowledge.copies(self.opponent, id));
             unseen += n;
             if n > 0 && id.card().kind == Kind::Agenda {
                 gain += n * advantage(id);
@@ -271,7 +271,7 @@ impl Seat<'_> {
                 let possible = || {
                     list.keys().copied().filter(|id| {
                         matches!(id.card().kind, Kind::Asset | Kind::Upgrade)
-                            && self.memory.knowledge.possible(self.opponent, id.name()) > 0
+                            && self.memory.knowledge.copies(self.opponent, *id) > 0
                     })
                 };
                 if possible().any(|id| !local_discount(id)) {

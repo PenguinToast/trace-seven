@@ -27,15 +27,7 @@ impl Offer {
     /// need not be the one the Runner is encountering. Use that copy's
     /// current rows, including grants and replacements, on both paths.
     fn fire_sub(&mut self, board: &Board<'_>, uid: Uid, index: usize) {
-        let Some(piece) = board.g.piece(uid) else {
-            return;
-        };
-        let Some(row) = board
-            .observed(piece, Zone::Installed)
-            .subs
-            .into_iter()
-            .nth(index)
-        else {
+        let Some(row) = board.observed_row(uid, index) else {
             return;
         };
         self.pick_purpose = Some("fireSub");

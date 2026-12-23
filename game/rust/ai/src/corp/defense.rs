@@ -191,6 +191,15 @@ fn tag_layer(p: &Seen) -> bool {
         })
 }
 
+/// Physical slots in one observation. A synthetic route with a modified
+/// copy cannot share a quote with its original, even if the UID matches.
+#[derive(Default, Eq, PartialEq)]
+pub(super) struct Position {
+    server: usize,
+    budget: i64,
+    outer: Option<usize>,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Launch {
     pub grip: i64,
@@ -455,6 +464,16 @@ impl Seat<'_> {
             0.9
         };
         price.min(cap)
+    }
+
+    /// Share the unrounded price between tactical planning and ordinary
+    /// menu scoring. Only the tactical rank is rounded to tenths.
+    pub(super) fn quoted_ice(&self, index: usize, face: &Card) -> f64 {
+        self.estimates.ice.get_or_price(index, || {
+            let offer = &self.view.offers[index];
+            let room = self.server(offer.server.as_deref().unwrap_or_default());
+            self.ice_install(offer, face, room)
+        })
     }
 
     pub(super) fn ice_install(&self, action: &Offer, face: &Card, site: &Server) -> f64 {
@@ -838,6 +857,7 @@ impl Seat<'_> {
         let probe = Seat {
             clicks: self.clicks - 1,
             credits: self.credits - surcharge,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };
@@ -1052,12 +1072,41 @@ impl Seat<'_> {
         change: Layer<'_>,
         extra: Option<&Seen>,
     ) -> Guard {
-        self.prepared_defense(
-            site,
-            budget,
-            change,
-            extra.map_or(Tools::Current, Tools::Install),
-            0,
+        if site.root.is_empty() && change.layers(site).next().is_none() {
+            return Guard::default();
+        }
+        let price = || {
+            self.prepared_defense(
+                site,
+                budget,
+                change,
+                extra.map_or(Tools::Current, Tools::Install),
+                0,
+            )
+        };
+        if extra.is_some() {
+            return price();
+        }
+        let outer = match change {
+            Layer::Current => None,
+            Layer::Outside(ice) => {
+                let Some(slot) = self.hand.iter().position(|p| std::ptr::eq(p, ice)) else {
+                    return price();
+                };
+                Some(slot)
+            }
+            _ => return price(),
+        };
+        let Some(server) = self.view.servers.iter().position(|s| std::ptr::eq(s, site)) else {
+            return price();
+        };
+        self.estimates.guards.get_or_price(
+            Position {
+                server,
+                budget,
+                outer,
+            },
+            price,
         )
     }
 

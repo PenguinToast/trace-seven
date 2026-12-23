@@ -68,6 +68,7 @@ impl Seat<'_> {
             hand: &hand,
             clicks,
             credits: self.credits - price,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };

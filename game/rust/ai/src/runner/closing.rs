@@ -126,18 +126,14 @@ impl Seat<'_> {
     }
 
     pub(super) fn hq_win_density(&self, site: &Server) -> f64 {
-        self.payable_hq_density(site, self.credits, self.clicks, self.hand.len() as i64)
+        self.payable_hq_density(|| {
+            self.prize_pool(site, self.credits, self.clicks, self.hand.len() as i64)
+        })
     }
 
     /// Expected winning draws use the cash and time actually left at access.
     /// Do not apply known HQ or R&D prints to a second unknown slot.
-    pub(super) fn payable_hq_density(
-        &self,
-        site: &Server,
-        cash: i64,
-        clicks: i64,
-        grip: i64,
-    ) -> f64 {
+    fn payable_hq_density(&self, pool: impl FnOnce() -> Option<Pool>) -> f64 {
         let v = self.view;
         if self.opponent.is_none()
             || v.corp.hand_size == 0
@@ -150,10 +146,42 @@ impl Seat<'_> {
             size: v.corp.hand_size,
             held: self.memory.knowledge.known_hq().count(),
         };
-        self.prize_pool(site, cash, clicks, grip)
-            .map_or(0., |p| p.win(hq, 1))
+        pool().map_or(0., |p| p.win(hq, 1))
     }
 
+    /// A run and its HQ density premium spend the same credits, clicks
+    /// and cards. Build one eligible prize pool for this particular path.
+    pub(super) fn access_pressure(
+        &self,
+        site: &Server,
+        access: Access,
+        via: Option<PrintId>,
+        after: &Approach,
+        income: Receipts,
+    ) -> f64 {
+        let prizes = OnceCell::new();
+        let pool = || {
+            *prizes.get_or_init(|| {
+                self.prize_pool(
+                    site,
+                    after.credits + income.success,
+                    after.clicks,
+                    after.grip,
+                )
+            })
+        };
+        let pressure = self.pressure_for(site, access, via, after, income, pool);
+        if site.id == "hq"
+            && !self.can_remove_prize(site, via)
+            && self.known_steal_cost(site).is_none()
+        {
+            pressure + 24. * (self.payable_hq_density(pool) - 0.25).max(0.)
+        } else {
+            pressure
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn closing_pressure(
         &self,
         site: &Server,
@@ -161,6 +189,25 @@ impl Seat<'_> {
         via: Option<PrintId>,
         after: &Approach,
         income: Receipts,
+    ) -> f64 {
+        self.pressure_for(site, access, via, after, income, || {
+            self.prize_pool(
+                site,
+                after.credits + income.success,
+                after.clicks,
+                after.grip,
+            )
+        })
+    }
+
+    fn pressure_for(
+        &self,
+        site: &Server,
+        access: Access,
+        via: Option<PrintId>,
+        after: &Approach,
+        income: Receipts,
+        pool: impl FnOnce() -> Option<Pool>,
     ) -> f64 {
         let v = self.view;
         let name = site.id.as_str();
@@ -205,8 +252,7 @@ impl Seat<'_> {
         if width == 0 {
             return 0.;
         }
-        let access_cash = after.credits + income.success;
-        let Some(pool) = self.prize_pool(site, access_cash, after.clicks, after.grip) else {
+        let Some(pool) = pool() else {
             return 0.;
         };
         if self.can_remove_prize(site, via) {
@@ -256,7 +302,7 @@ impl Seat<'_> {
         let mut hidden_wins = 0;
         let mut hidden_blocks = 0;
         for &id in list.keys() {
-            let copies = usize::from(memory.possible(Some(list), id.name()));
+            let copies = usize::from(memory.copies(Some(list), id));
             let known = memory
                 .known_hq()
                 .chain(memory.prefix())
@@ -324,6 +370,7 @@ impl Seat<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Pool {
     slots: usize,
     wins: usize,

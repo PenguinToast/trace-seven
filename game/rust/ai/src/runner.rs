@@ -77,7 +77,26 @@ mod sweep;
 mod tags;
 mod trace_passage;
 use super::*;
+use std::cell::OnceCell;
 use trace7_rules::cards::{Access, Pump, RunnerEffect, ability::Cost, ice::BreakPayment};
+
+/// These two scales differ for runs. A single immutable decision can ask
+/// for either one first. Hypothetical positions must score their own offers.
+#[derive(Default)]
+pub(super) struct Scores {
+    precise: OnceCell<Precise>,
+    ranks: OnceCell<Vec<i64>>,
+}
+
+struct Precise {
+    cents: Vec<i64>,
+    /// Offers valued as routes rather than by their ordinary action rank.
+    routes: Vec<usize>,
+}
+
+fn route_rank(cents: i64) -> i64 {
+    (cents + 5).div_euclid(10)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct BreakCost {
@@ -263,11 +282,7 @@ impl Seat<'_> {
             && self.view.mission.is_none()
             && self.view.heist.is_none()
         {
-            let best = *menu
-                .runner
-                .get_or_init(|| self.runner_scores())
-                .iter()
-                .max()?;
+            let best = *self.menu_scores(menu).iter().max()?;
             return self.prepare_remote(best);
         }
         if self.practice
@@ -308,14 +323,14 @@ impl Seat<'_> {
         {
             return Some(i);
         }
-        if let Some(probe) = self.rez_pressure() {
+        if let Some(probe) = self.rez_pressure(menu) {
             return Some(probe.action);
         }
-        let prepared = self.prepare_breakers();
-        self.contest_remote(prepared.as_ref().map(|p| p.score))
+        let prepared = self.prepare_breakers(menu);
+        self.contest_remote(prepared.as_ref().map(|p| p.score), menu)
             .or_else(|| prepared.map(|p| p.action))
             .or_else(|| self.economy_search())
-            .or_else(|| self.draw_before_play())
+            .or_else(|| self.draw_before_play(menu))
             .or_else(|| {
                 let pilot = self.route_menu(menu)?;
                 let pilot = self.wider_breach(pilot).unwrap_or(pilot);
@@ -584,8 +599,10 @@ impl Seat<'_> {
     }
 
     pub(super) fn route_price(&self, ice: &Seen) -> Option<i64> {
+        let strength = self.encounter_strength(ice);
+        let rows = self.breaks_needed(ice);
         self.rig()
-            .filter_map(|p| self.breaker_price(p, ice))
+            .filter_map(|p| self.breaker_price_at(p, ice, strength, rows))
             .chain(self.accessory_price(ice))
             .min()
     }
@@ -1073,7 +1090,11 @@ impl Seat<'_> {
                 .then(|| self.project_tag_rows(ice, site, projected_tags))
                 .flatten();
             let ice = extra_rows.as_ref().unwrap_or(ice);
-            if extra_rows.is_some() && self.route_price(ice).is_none_or(|n| n > budget) {
+            // Price the same projected face once even if several encounter
+            // restrictions inspect it before the normal break forecast.
+            let price = OnceCell::new();
+            let route_price = || *price.get_or_init(|| self.route_price(ice));
+            if extra_rows.is_some() && route_price().is_none_or(|n| n > budget) {
                 return None;
             }
             if self.level == ARCHITECT && approach.is_some() {
@@ -1089,20 +1110,18 @@ impl Seat<'_> {
                     .and_then(|n| n.checked_sub(1))
                     .map(|n| &active.ice[n])
                     && let Some((_, swap)) = self.shift_past(ice, inner)
-                    && self
-                        .route_price(ice)
-                        .is_some_and(|fee| fee + swap <= budget)
+                    && route_price().is_some_and(|fee| fee + swap <= budget)
                 {
                     slid = true;
                     budget -= swap;
                 }
-                if self.borrows_stop(ice) && self.route_price(ice).is_none() {
+                if self.borrows_stop(ice) && route_price().is_none() {
                     return None;
                 }
                 if passage::encounters::payment_lock(ice) {
                     // An unbroken payment lock leaves credits in the account
                     // but prevents spending them on an inner layer or steal.
-                    match self.route_price(ice).filter(|fee| *fee <= budget) {
+                    match route_price().filter(|fee| *fee <= budget) {
                         Some(fee) => budget -= fee,
                         None => {
                             budget = 0;
@@ -1124,10 +1143,7 @@ impl Seat<'_> {
                 .chain(self.stored_break(ice).map(|(_, price)| price))
                 .min();
             let price = allocated
-                .map_or_else(
-                    || self.route_price(ice),
-                    |step| step.map(|payment| payment.credits),
-                )
+                .map_or_else(route_price, |step| step.map(|payment| payment.credits))
                 .into_iter()
                 .chain(setup_price)
                 .min()
@@ -1352,7 +1368,7 @@ impl Seat<'_> {
         launch: Launch<'_>,
     ) -> i64 {
         let price = self.route_cents(name, via, fee, clicks, plan, launch);
-        (price + 5).div_euclid(10)
+        route_rank(price)
     }
 
     fn route_cents(
@@ -1534,10 +1550,13 @@ impl Seat<'_> {
             pending_install: false,
         });
         let layers = if clear { &[][..] } else { &target.ice[..] };
-        let Some(mut after) = via
-            .filter(|_| matches!(launch, Launch::Now))
-            .and_then(|id| self.bypass_passage(target, id))
-            .or_else(|| self.approach_cost(name, layers.iter(), budget, grip, tax, entry))
+        let now = matches!(launch, Launch::Now);
+        let bypass = via
+            .filter(|_| now)
+            .and_then(|id| self.bypass_passage(target, id));
+        let bypassed = bypass.is_some();
+        let Some(mut after) =
+            bypass.or_else(|| self.approach_cost(name, layers.iter(), budget, grip, tax, entry))
         else {
             return 0;
         };
@@ -1546,7 +1565,7 @@ impl Seat<'_> {
         if via
             .and_then(definition)
             .is_some_and(|d| !d.run_notes.bypasses.is_empty())
-            && via.is_some_and(|id| self.bypass_passage(target, id).is_some())
+            && (bypassed || !now && via.is_some_and(|id| self.bypass_passage(target, id).is_some()))
         {
             value += 120 * target.ice.len() as i64;
         }
@@ -1705,21 +1724,7 @@ impl Seat<'_> {
                     }),
                 };
                 let at_access = |path: &Approach, income: closing::Receipts| {
-                    let pressure = self.closing_pressure(breach, access, via, path, income);
-                    if breach.id == "hq"
-                        && !self.can_remove_prize(breach, via)
-                        && self.known_steal_cost(breach).is_none()
-                    {
-                        let density = self.payable_hq_density(
-                            breach,
-                            path.credits + income.success,
-                            path.clicks,
-                            path.grip,
-                        );
-                        pressure + 24. * (density - 0.25).max(0.)
-                    } else {
-                        pressure
-                    }
+                    self.access_pressure(breach, access, via, path, income)
                 };
                 let mut pressure = at_access(&after, income);
                 // Keep the source's contingent payout in the ordinary run

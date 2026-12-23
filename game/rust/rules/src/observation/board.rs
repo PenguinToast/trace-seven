@@ -9,9 +9,7 @@ use Side::{Corp, Runner};
 
 impl Board<'_> {
     fn uses(&self, p: &Piece) -> Vec<bool> {
-        turn_limits(self.g, p, self.seat)
-            .unwrap_or_default()
-            .into_iter()
+        limits::visible(self.g, p, self.seat)
             .map(|(_, used)| used)
             .collect()
     }
@@ -25,7 +23,27 @@ impl Board<'_> {
             advancement: p.advancement.into(),
         }
     }
-    pub(crate) fn observed(&self, p: &Piece, zone: Zone) -> Card {
+
+    // Call only for a visible face. A remembered print on a hidden
+    // installation does not reveal its current advancement requirement.
+    fn visible_requirement(&self, p: &Piece) -> Option<i64> {
+        (p.id.card().kind == Kind::Agenda).then(|| self.g.requirement(p).into())
+    }
+
+    // Filtering out hosted copies loses the iterator's exact size. Reserve
+    // from the pile before projecting the independent installs.
+    fn installations(&self, pieces: &[Piece]) -> Vec<Card> {
+        let mut cards = Vec::with_capacity(pieces.len());
+        cards.extend(
+            pieces
+                .iter()
+                .filter(|p| p.host.is_none())
+                .map(|p| self.observed(p, Zone::Installed)),
+        );
+        cards
+    }
+
+    fn observed(&self, p: &Piece, zone: Zone) -> Card {
         let g = self.g;
         let installed = zone == Zone::Installed;
         let mut card = Card {
@@ -53,15 +71,34 @@ impl Board<'_> {
             return card;
         }
         card.id = Some(p.id);
-        card.returns_to_stack = installed
-            && self.seat == Runner
+        card.rezzed = p.rezzed;
+        card.cannot_score = g.cannot_score(p.uid);
+        card.advancement = self.visible_requirement(p);
+        if installed || matches!(zone, Zone::Scored | Zone::CorpScored | Zone::Identity) {
+            card.used = self.uses(p);
+        }
+        if !installed {
+            if matches!(zone, Zone::CorpScored | Zone::Scored) {
+                card.score_value = p.score_value;
+            }
+            if zone == Zone::CorpScored {
+                card.marked_server = g
+                    .chosen_servers
+                    .iter()
+                    .find_map(|(uid, name)| (*uid == p.uid).then(|| name.clone()));
+            }
+            return card;
+        }
+        // Host blanking affects both storage offers and the public status.
+        card.suppressed = g.suppressed(p.uid);
+        card.returns_to_stack = self.seat == Runner
             && g.runner_state
                 .return_programs
                 .iter()
                 .any(|&(_, uid)| uid == p.uid);
-        if installed
-            && p.id.card().side == Runner
-            && definition(p.id).is_some_and(|d| {
+        let rule = definition(p.id);
+        if p.id.card().side == Runner {
+            if rule.is_some_and(|d| {
                 d.modifiers.iter().any(|m| {
                     matches!(
                         m,
@@ -69,23 +106,12 @@ impl Board<'_> {
                             | trace7_cards::Modifier::MixedStealthPump { .. }
                     )
                 })
-            })
-        {
-            card.stealth = crate::pay::stealth(g, p.uid).into();
-        }
-        if matches!(zone, Zone::CorpScored | Zone::Scored) {
-            card.score_value = p.score_value;
-        }
-        if zone == Zone::CorpScored {
-            card.marked_server = g
-                .chosen_servers
-                .iter()
-                .find_map(|(uid, name)| (*uid == p.uid).then(|| name.clone()));
-        }
-        if installed && p.id.card().side == Runner {
-            if self.seat == Runner && !g.suppressed(p.uid) {
+            }) {
+                card.stealth = crate::pay::stealth(g, p.uid).into();
+            }
+            if self.seat == Runner && !card.suppressed {
                 use crate::runner::holding;
-                if definition(p.id).is_some_and(|d| d.storage.is_some()) {
+                if rule.is_some_and(|d| d.storage.is_some()) {
                     card.stored_count = g.hosted.iter().filter(|q| q.host == Some(p.uid)).count();
                 }
                 let programs = |(q, price): (&Piece, i16)| {
@@ -96,14 +122,14 @@ impl Board<'_> {
                     card.stored
                         .extend(holding::install_offers(g, p, 0).filter_map(programs));
                 }
-                if let Some(rebate) = definition(p.id)
-                    .and_then(|d| d.abilities.iter().find_map(|a| a.release_discount()))
+                if let Some(rebate) =
+                    rule.and_then(|d| d.abilities.iter().find_map(|a| a.release_discount()))
                 {
                     card.stored
                         .extend(holding::release_offers(g, p.uid, rebate).filter_map(programs));
                 }
             }
-            card.marked_server = match definition(p.id).and_then(|d| d.alternative_breach) {
+            card.marked_server = match rule.and_then(|d| d.alternative_breach) {
                 Some(trace7_cards::AlternativeBreach::GainFirstChosen(_)) => {
                     g.chosen_breach_server(p).map(str::to_owned)
                 }
@@ -123,36 +149,20 @@ impl Board<'_> {
                         .find(|ice| ice.uid == uid)
                 })
                 .map(|ice| g.handle(ice));
+            if p.faceup
+                && rule.is_some_and(|d| {
+                    d.modifiers
+                        .contains(&trace7_cards::Modifier::OneRunPerServer)
+                })
+            {
+                card.blocked_servers = g.blocked_servers(p.uid).collect();
+            }
         }
-        if installed
-            && p.faceup
-            && p.id.card().side == Runner
-            && definition(p.id).is_some_and(|d| {
-                d.modifiers
-                    .contains(&trace7_cards::Modifier::OneRunPerServer)
-            })
-        {
-            card.blocked_servers = g.blocked_servers(p.uid).collect();
-        }
-        card.rezzed = p.rezzed;
-        card.cannot_score = g.cannot_score(p.uid);
-        if installed || matches!(zone, Zone::Scored | Zone::CorpScored | Zone::Identity) {
-            card.used = self.uses(p);
-        }
-        if installed && p.id.card().kind == Kind::Ice && self.seat == Corp {
+        if p.id.card().kind == Kind::Ice && self.seat == Corp {
             card.rez_cost = g.ice_rez_cost(p).map(i64::from);
-        }
-        if p.id.card().kind == Kind::Agenda {
-            card.advancement = Some(g.requirement(p).into());
-        }
-        if !installed {
-            return card;
         }
         card.installed_this_turn =
             p.id.card().side == self.seat && g.serial != 0 && p.installed == g.serial;
-        // Suppression is public on visible installations, including a
-        // host blanked outside a run. Printed rows remain available below.
-        card.suppressed = installed && g.suppressed(p.uid);
         card.strength = self
             .strength(
                 p,
@@ -168,9 +178,9 @@ impl Board<'_> {
                 Some(&mut card.encounter_delta),
             )
             .map(i64::from);
-        if definition(p.id).and_then(|d| d.ice).is_none() {
+        let Some(ice) = rule.and_then(|d| d.ice) else {
             return card;
-        }
+        };
         let live = g
             .run
             .as_ref()
@@ -184,59 +194,88 @@ impl Board<'_> {
                     .collect(),
             );
         }
+        let capacity = live.map_or(ice.subs.len(), |r| r.subs.len());
+        card.subs.reserve_exact(capacity);
+        card.subs.extend(self.observed_rows(p, live));
+        card
+    }
+
+    /// A row-targeting offer only needs the chosen instruction. Preserve the
+    /// same visibility check as the board and evaluate all its predecessors.
+    pub(super) fn observed_row(&self, uid: crate::Uid, index: usize) -> Option<Row> {
+        let p = self.g.piece(uid)?;
+        if !self.visible(p, Zone::Installed) {
+            return None;
+        }
+        definition(p.id)?.ice?;
+        let live = self
+            .g
+            .run
+            .as_ref()
+            .map(|r| r.displayed())
+            .filter(|r| r.ice == Some(uid));
+        self.observed_rows(p, live).nth(index)
+    }
+
+    fn observed_rows<'a>(
+        &'a self,
+        p: &'a Piece,
+        live: Option<&'a run::Run>,
+    ) -> impl Iterator<Item = Row> + 'a {
+        let g = self.g;
+        let prevented = live.is_some_and(|r| r.subroutine_end_prevented());
         // A previous unresolved instruction may still change the condition.
         // Only resolve a stop now if every live predecessor is itself a
         // pure stop. Reassess after breaks and payments, never on a forecast.
-        let mut stable = live.is_some();
-        card.subs = run::live_subroutines(g, p)
-            .enumerate()
-            .map(|(i, sub)| {
-                let status = live.and_then(|r| r.subs.get(i));
-                let replaces = replacement(g, p, i);
-                let mut effect = if let Some(rule) = replaces {
-                    Consequence {
-                        damage: Some(rule.net.into()),
-                        ..Default::default()
-                    }
-                } else {
-                    row::consequence(p.id, sub).unwrap_or_default()
-                };
-                effect.advance = replaces.is_none()
-                    && matches!(sub.instruction, trace7_cards::Subroutine::OptionalAdvance);
-                use trace7_cards::Subroutine::{EndIf, EndRun};
-                if stable
-                    && replaces.is_none()
-                    && let EndIf(test) = sub.instruction
-                {
-                    if test(g.stats()) {
-                        effect.end = Some("run");
-                    } else {
-                        effect.end = None;
-                        effect.safe_to_fire = true;
-                    }
+        run::displayed_subroutines(g, p).scan(live.is_some(), move |stable, (slot, sub)| {
+            let status = live.and_then(|r| r.subs.get(slot?));
+            let replaces = slot.and_then(|i| replacement(g, p, i));
+            let mut effect = if let Some(rule) = replaces {
+                Consequence {
+                    damage: Some(rule.net.into()),
+                    ..Default::default()
                 }
-                if live.is_some_and(|r| r.subroutine_end_prevented())
-                    && matches!(sub.instruction, EndRun | EndIf(_))
-                    && effect.end.take().is_some()
-                {
+            } else {
+                row::consequence(p.id, sub).unwrap_or_default()
+            };
+            // Read the visible instruction once, after any replacement
+            // and before evaluating whether its condition will hold.
+            let displayed_end = !prevented && effect.end.is_some();
+            effect.advance = replaces.is_none()
+                && matches!(sub.instruction, trace7_cards::Subroutine::OptionalAdvance);
+            use trace7_cards::Subroutine::{EndIf, EndRun};
+            if *stable
+                && replaces.is_none()
+                && let EndIf(test) = sub.instruction
+            {
+                if test(g.stats()) {
+                    effect.end = Some("run");
+                } else {
+                    effect.end = None;
                     effect.safe_to_fire = true;
                 }
-                if !status.is_some_and(|s| s.broken || s.fired)
-                    && (replaces.is_some() || !matches!(sub.instruction, EndIf(_) | EndRun))
-                {
-                    stable = false;
-                }
-                Row {
-                    granted: status.map_or_else(|| sub.is_granted(), |s| s.granted),
-                    loses_clicks: replaces.is_none()
-                        && matches!(sub.instruction, trace7_cards::Subroutine::LoseClicks(_)),
-                    broken: status.is_some_and(|s| s.broken),
-                    fired: status.is_some_and(|s| s.fired),
-                    effect,
-                }
+            }
+            if prevented
+                && matches!(sub.instruction, EndRun | EndIf(_))
+                && effect.end.take().is_some()
+            {
+                effect.safe_to_fire = true;
+            }
+            if !status.is_some_and(|s| s.broken || s.fired)
+                && (replaces.is_some() || !matches!(sub.instruction, EndIf(_) | EndRun))
+            {
+                *stable = false;
+            }
+            Some(Row {
+                granted: status.map_or_else(|| sub.is_granted(), |s| s.granted),
+                displayed_end,
+                loses_clicks: replaces.is_none()
+                    && matches!(sub.instruction, trace7_cards::Subroutine::LoseClicks(_)),
+                broken: status.is_some_and(|s| s.broken),
+                fired: status.is_some_and(|s| s.fired),
+                effect,
             })
-            .collect();
-        card
+        })
     }
 
     fn player_stats(&self, owner: Side) -> Player {
@@ -247,7 +286,23 @@ impl Board<'_> {
         } else {
             Zone::Scored
         };
-        let visible = self.hand_visible(owner);
+        let visible_hand = if self.seat == owner {
+            Vec::new()
+        } else {
+            let visible = self.hand_visible(owner);
+            p.hand
+                .iter()
+                .filter(|q| visible(q))
+                .map(|q| self.observed(q, Zone::Revealed))
+                .collect()
+        };
+        // Even the allocation must not reveal cards still pending a heap replacement.
+        let mut discard = if owner == Runner && !g.runner_state.heap_targets.is_empty() {
+            Vec::new()
+        } else {
+            Vec::with_capacity(p.discard.len())
+        };
+        discard.extend(self.discard(owner).map(|q| self.observed(q, Zone::Discard)));
         let mut stats = Player {
             identity: Some(p.identity.id),
             identity_handle: g.handle(&p.identity),
@@ -270,16 +325,8 @@ impl Board<'_> {
                 .chain(self.revealed_search(owner))
                 .map(|q| self.observed(q, self.other_zone(q)))
                 .collect(),
-            visible_hand: p
-                .hand
-                .iter()
-                .filter(|q| self.seat != owner && visible(q))
-                .map(|q| self.observed(q, Zone::Revealed))
-                .collect(),
-            discard: self
-                .discard(owner)
-                .map(|q| self.observed(q, Zone::Discard))
-                .collect(),
+            visible_hand,
+            discard,
             active_identity: (!g.suppressed(p.identity.uid)).then_some(p.identity.id),
             active_current: g.current(owner).map(|card| g.ability_print(card)),
             credits: p.credits.into(),
@@ -432,6 +479,7 @@ impl Board<'_> {
         Card {
             uid: if linked { g.handle(p) } else { "access".into() },
             id: Some(p.id),
+            advancement: self.visible_requirement(p),
             ..Default::default()
         }
     }
@@ -445,6 +493,19 @@ impl Game {
             return Err("No acting decision for this seat".into());
         }
         let b = Board { g: self, seat };
+        // The displayed ice can also appear in a server and in the current
+        // decision. Share only the same seat's installed projection for that
+        // physical copy. A suspended run may display a different encounter.
+        let run = b.run_state();
+        let displayed = self
+            .run
+            .as_ref()
+            .and_then(|r| r.displayed().ice)
+            .zip(run.as_ref().and_then(|r| r.ice.as_ref()));
+        let installed = |p: &Piece| match displayed {
+            Some((uid, seen)) if uid == p.uid => seen.clone(),
+            _ => b.observed(p, Zone::Installed),
+        };
         let mut trace = None;
         let mut psi = None;
         let mut focus = None;
@@ -556,6 +617,8 @@ impl Game {
                 Some(
                     Pending::MarkIce { source }
                     | Pending::BoardTarget { source }
+                    | Pending::TradeRig { source }
+                    | Pending::Discount { source, .. }
                     | Pending::RunBoost { source, .. }
                     | Pending::ChooseInstallType { source, .. }
                     | Pending::ChooseSetAside { source, .. }
@@ -616,6 +679,8 @@ impl Game {
                 matches!(
                     r.phase,
                     run::Window::ApproachCost
+                        | run::Window::Break
+                        | run::Window::LeaveIce
                         | run::Window::CorpToll
                         | run::Window::CostCards
                         | run::Window::CopyIce(_)
@@ -630,7 +695,7 @@ impl Game {
                 .or(r.ice)
                 .and_then(|uid| self.piece(uid))
                 .filter(|p| b.visible(p, Zone::Installed))
-                .map(|p| b.observed(p, Zone::Installed));
+                .map(installed);
         }
         if self.phase == Phase::Run
             && seat == Runner
@@ -658,7 +723,7 @@ impl Game {
             // to this access without revealing a handle for a central draw.
             if p.rezzed && self.installed().any(|q| q.uid == p.uid) && b.visible(p, Zone::Installed)
             {
-                b.observed(p, Zone::Installed)
+                installed(p)
             } else {
                 Card {
                     id: Some(p.id),
@@ -677,6 +742,15 @@ impl Game {
                 .is_some_and(|q| accessed.is_some_and(|p| p.uid == q.source))
         {
             focus = accessed.map(|p| b.access_focus(p));
+        }
+        // Funding can interrupt another decision. Show the payer exactly
+        // the source or target in the current allocation, never the next
+        // prompt's focus.
+        if let Some(payment) = &self.funding {
+            focus = payment
+                .focus(self)
+                .filter(|p| b.visible(p, Zone::Hand))
+                .map(|p| b.decision_focus(p));
         }
         let central_runs = if seat == Runner && self.active == Runner && self.heist.is_none() {
             ["hq", "rd", "archives"]
@@ -740,12 +814,7 @@ impl Game {
                 .iter()
                 .map(|p| b.observed(p, Zone::Hand))
                 .collect(),
-            rig: self
-                .rig
-                .iter()
-                .filter(|p| p.host.is_none())
-                .map(|p| b.observed(p, Zone::Installed))
-                .collect(),
+            rig: b.installations(&self.rig),
             servers: self
                 .servers
                 .iter()
@@ -759,17 +828,8 @@ impl Game {
                         .map(|(_, source)| source.print)
                         .collect(),
                     marked: self.runner_state.mark.as_ref() == Some(&s.id),
-                    root: s
-                        .root
-                        .iter()
-                        .filter(|p| p.host.is_none())
-                        .map(|p| b.observed(p, Zone::Installed))
-                        .collect(),
-                    ice: s
-                        .ice
-                        .iter()
-                        .map(|p| b.observed(p, Zone::Installed))
-                        .collect(),
+                    root: b.installations(&s.root),
+                    ice: s.ice.iter().map(installed).collect(),
                 })
                 .collect(),
             offers: menu
@@ -793,7 +853,7 @@ impl Game {
                     offer
                 })
                 .collect(),
-            run: b.run_state(),
+            run,
             central_runs,
             accessing,
             before_archive: self.prompt.and_then(|q| {

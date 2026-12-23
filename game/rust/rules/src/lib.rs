@@ -46,6 +46,7 @@ pub mod trace;
 mod turn_pass;
 mod turns;
 pub use terms::{ActionTerms, BoundTarget, ClickTarget, ClickTerms, GripFollow, GripPump};
+pub use turns::DecisionPoint;
 pub mod observation;
 pub mod visibility;
 
@@ -67,6 +68,7 @@ pub use trace7_catalog::{
     CURRENT_CARD_POOL, Card, Kind, LAST_UNVERSIONED_POOL, PrintId, Side, card, id,
 };
 use trace7_chance::Chance;
+use trace7_entropy::Handles;
 pub type Uid = u32;
 pub type Result<T> = std::result::Result<T, &'static str>;
 
@@ -549,14 +551,6 @@ pub struct Game {
     pub looks: [Vec<(Side, PrintId)>; 2],
 }
 
-/// Runtime secret. Never encode it or display it in a state dump.
-#[derive(Default)]
-struct Handles(Vec<u8>);
-impl std::fmt::Debug for Handles {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Handles")
-    }
-}
 #[derive(Clone, Debug)]
 pub struct Deck {
     pub identity: PrintId,

@@ -213,7 +213,7 @@ impl Seat<'_> {
             let Some(price) = id.card().trash else {
                 continue;
             };
-            let count = usize::from(self.memory.knowledge.possible(self.opponent, id.name()))
+            let count = usize::from(self.memory.knowledge.copies(self.opponent, id))
                 .saturating_sub(
                     self.memory
                         .knowledge

@@ -126,11 +126,20 @@ impl ManualMatch {
         });
     }
 
+    // The same preview policy also covers answering a trigger while
+    // ending the Runner's action phase after the last click.
+    fn smart_turn_preview(&self) -> bool {
+        let g = &self.game;
+        (g.phase == Phase::Start
+            || g.phase == Phase::Action && g.side == Side::Runner && g.runner.clicks == 0)
+            && g.smart_start()
+    }
+
     /// Rebuild interactive shortcuts from the same state used on reconnect.
     /// No priority passes or queued answers are consumed by reconfiguration.
     pub fn set_window_policy(&mut self, policy: WindowPolicy) {
         let previous = self.game.manual_windows;
-        let start = self.game.smart_start();
+        let preview = self.smart_turn_preview();
         trace7_rules::run::configure(&mut self.game, policy.manual);
         if let Some(smart) = policy.start_smart {
             self.game.set_start_smart(smart);
@@ -141,11 +150,9 @@ impl ManualMatch {
         let runner = &mut self.game.runner_state;
         runner.review_programs = policy.review_programs;
         runner.always_review_programs = policy.always_review_programs;
-        let changed = match self.game.phase {
-            Phase::Start => self.game.smart_start() != start,
-            Phase::Run | Phase::End => self.game.manual_windows != previous,
-            _ => false,
-        };
+        let changed = self.smart_turn_preview() != preview
+            || matches!(self.game.phase, Phase::Run | Phase::End)
+                && self.game.manual_windows != previous;
         if changed {
             self.menu = self.game.actions();
         }
@@ -160,14 +167,20 @@ impl ManualMatch {
     }
 
     pub fn set_start_smart(&mut self, smart: [bool; 2]) {
+        let preview = self.smart_turn_preview();
         self.game.set_start_smart(smart);
-        if self.game.phase == Phase::Start {
+        if self.smart_turn_preview() != preview {
             self.menu = self.game.actions();
         }
     }
 
     pub fn forget_turn_pass(&mut self, seat: Side, owner: Side) -> Result<(), &'static str> {
-        self.game.forget_turn_pass(seat, owner)
+        self.game.forget_turn_pass(seat, owner)?;
+        // A remembered pass suppresses this seat's early answers.
+        if self.game.phase == Phase::Start && self.game.side == seat && self.game.active == owner {
+            self.menu = self.game.actions();
+        }
+        Ok(())
     }
 
     /// Save consent for this seat and active turn only if the pass succeeds.
@@ -248,7 +261,7 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        self.follow_up(seat, generation, index, Game::apply_automatic)
+        self.apply_selected(seat, generation, index, Game::follow_up_automatic)
     }
 
     /// A prepared answer already has the player's consent, including a
@@ -259,29 +272,7 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        self.follow_up(seat, generation, index, Game::apply_and_offer)
-    }
-
-    fn follow_up(
-        &mut self,
-        seat: Side,
-        generation: u64,
-        index: usize,
-        execute: impl FnOnce(&mut Game, Action) -> Result<Vec<Action>, &'static str>,
-    ) -> Result<(), &'static str> {
-        if self.game.revealed.is_empty() && self.game.looks.iter().all(Vec::is_empty) {
-            return self.apply_selected(seat, generation, index, execute);
-        }
-        let mut revealed = std::mem::take(&mut self.game.revealed);
-        let mut private = std::mem::take(&mut self.game.looks);
-        let result = self.apply_selected(seat, generation, index, execute);
-        revealed.append(&mut self.game.revealed);
-        self.game.revealed = revealed;
-        for (prior, next) in private.iter_mut().zip(&mut self.game.looks) {
-            prior.append(next);
-        }
-        self.game.looks = private;
-        result
+        self.apply_selected(seat, generation, index, Game::follow_up_planned)
     }
 
     /// Mark an information-bearing priority decision, including any

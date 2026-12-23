@@ -3,7 +3,7 @@
 use super::{Briefing, List, Memory, Observation, Side, World, models, priors, propose};
 use trace7_ai::{Context, Decision, decide, memory_after, ranked};
 use trace7_catalog::{Kind, PrintId};
-use trace7_rules::observation::Offer;
+use trace7_rules::{DecisionPoint, observation::Offer};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Config {
@@ -130,39 +130,59 @@ fn context(own: Option<&List>) -> Context<'_> {
     }
 }
 
-fn trial(v: &Observation, memory: &Memory, w: &World, choice: &Offer) -> Option<f64> {
-    let start = w.branch(v)?;
-    let index = start.resolve(choice)?;
-    let mut memories: [Memory; 2] = Default::default();
+fn trials(v: &Observation, memory: &Memory, w: &World, options: &[usize]) -> Option<Vec<f64>> {
+    let start = w.decision(v)?;
     let initial = memory.in_branch(v, &start.view, &start.addresses)?;
-    memories[v.side as usize] = memory_after(
-        &start.view,
-        &initial,
-        context(Some(w.registration(v.side))),
-        index,
-    )
-    .ok()?;
-    let mut game = start.game;
-    game.apply(game.actions().get(index)?.clone()).ok()?;
+    let run = |point: DecisionPoint, index| {
+        let committed = memory_after(
+            &start.view,
+            &initial,
+            context(Some(w.registration(v.side))),
+            index,
+        )
+        .ok()?;
+        trial(v, w, point.play(index).ok()?, committed)
+    };
+
+    // Every shortlisted offer was checked when validating the complete
+    // window. Fork only the siblings and consume the original on the last.
+    let (&last, siblings) = options.split_last()?;
+    let mut scores = Vec::with_capacity(options.len());
+    for &i in siblings {
+        let index = start.resolve(&v.offers[i])?;
+        scores.push(run(start.game.clone(), index).unwrap_or(f64::NAN));
+    }
+    let index = start.resolve(&v.offers[last])?;
+    scores.push(run(start.game, index).unwrap_or(f64::NAN));
+    Some(scores)
+}
+
+fn trial(v: &Observation, w: &World, mut point: DecisionPoint, committed: Memory) -> Option<f64> {
+    let mut memories: [Memory; 2] = Default::default();
+    memories[v.side as usize] = committed;
     for _ in 0..270 {
-        crate::refine::next(&mut game)?;
-        if let Some(result) = game.result() {
+        point = crate::refine::next(point)?;
+        if let Some(result) = point.game().result() {
             return Some(
                 result
                     .winning_side()
                     .map_or(0.5, |s| if s == v.side { 1. } else { 0. }),
             );
         }
-        let seat = game.side;
-        let menu = game.actions();
-        let view = game.observe(seat, &menu).ok()?;
+        let view = point.observation().ok()?;
+        let seat = view.side;
         if seat == v.side && view.active == seat && view.turn > v.turn && view.phase == "action" {
             return Some(models::value(&view));
         }
         let m = &mut memories[seat as usize];
-        let decision = decide(&view, m, context(Some(w.registration(seat)))).ok()?;
+        let decision = trace7_ai::decide_owned(
+            &view,
+            std::mem::take(m),
+            context(Some(w.registration(seat))),
+        )
+        .ok()?;
         *m = decision.memory;
-        game.apply(menu.get(decision.index)?.clone()).ok()?;
+        point = point.play(decision.index).ok()?;
     }
     None
 }
@@ -306,12 +326,9 @@ impl Pilot {
         let memory = saved.observed(v);
         let report = compare(v, &options, cfg, |i| {
             let (_, world) = proposals.next_if(|(index, _)| *index == i)?;
-            Some(
-                options
-                    .iter()
-                    .map(|&j| trial(v, &memory, &world, &v.offers[j]).unwrap_or(f64::NAN))
-                    .collect(),
-            )
+            // A proposed but invalid world counts as attempted branches.
+            // A missing proposal above consumes no branch budget.
+            Some(trials(v, &memory, &world, &options).unwrap_or_default())
         });
         if report.selected == 0 {
             return Ok((base, report));

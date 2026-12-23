@@ -640,6 +640,15 @@ impl Pending {
         )
     }
 
+    /// A payment decision focuses the current physical credit source.
+    /// For a fungible pool the payer can instead see the authorized target.
+    pub fn focus<'g>(&self, g: &'g Game) -> Option<&'g crate::Piece> {
+        match self.sources.get(self.assigned.len())?.source {
+            Source::Card(uid) => g.piece(uid),
+            Source::Pool | Source::Run => self.target(g),
+        }
+    }
+
     /// The payer can see the target of a cost as well as the account
     /// currently being allocated. Never link another seat's private card
     /// (e.g. a card accessed from HQ or R&D) through the payment panel.

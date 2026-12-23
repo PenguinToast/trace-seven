@@ -214,3 +214,62 @@ fn an_automatic_replacement_consumes_only_the_first_success_and_leaves_hidden_pr
     p.until_action();
     assert!(route_value(&p, "archives") > 0);
 }
+
+#[test]
+fn preparation_and_route_comparisons_keep_their_prices_in_either_order() {
+    // A basic run pays for Ice Wall. Dirty Laundry has its own fee,
+    // and the second rig increases the value of a fresh R&D access.
+    let mut rd_prices = Vec::new();
+    for interface in [false, true] {
+        let mut rig = vec!["corroder", "conduit"];
+        if interface {
+            rig.push("r_d_interface");
+        }
+        let mut p = access_position(json!({
+            "corp":{"credits":4,"hand":["hedge_fund","hedge_fund"]},
+            "runner":{"credits":7,"hand":["dirty_laundry","sure_gamble","unity"]},
+            "rig":rig,
+            "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        p.level = ARCHITECT;
+        p.roll = None;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let offers = &v.offers;
+        assert!(
+            offers.iter().any(|a| a.kind == "play"
+                && a.id == id("dirty_laundry").ok()
+                && a.credit_cost == 2)
+        );
+        assert!(
+            offers
+                .iter()
+                .any(|a| a.kind == "ability" && a.id == id("conduit").ok())
+        );
+        let rd = offers
+            .iter()
+            .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
+            .unwrap();
+        let direct: Vec<_> = offers.iter().map(|a| seat.menu_score(a)).collect();
+        let ranks: Vec<_> = offers.iter().map(|a| seat.rank(a)).collect();
+        rd_prices.push(direct[rd]);
+        assert!(
+            direct
+                .iter()
+                .zip(&ranks)
+                .any(|(&cents, &rank)| cents != rank * 10)
+        );
+        let best = direct.iter().max().unwrap();
+        let first = direct.iter().position(|value| value == best);
+        for raw_first in [true, false] {
+            let menu = crate::Menu::default();
+            if raw_first {
+                assert_eq!(seat.menu_ranks(&menu), ranks.as_slice());
+            }
+            assert_eq!(seat.menu_scores(&menu), direct.as_slice());
+            assert_eq!(seat.menu_ranks(&menu), ranks.as_slice());
+            assert_eq!(seat.route_menu(&menu), first);
+        }
+    }
+    assert!(rd_prices[1] > rd_prices[0]);
+}

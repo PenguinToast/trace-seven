@@ -8,9 +8,8 @@ use crate::{
 use sha2::{Digest, Sha256};
 use trace7_ai::{List, Memory};
 use trace7_rules::{
-    Game,
+    DecisionPoint, Side,
     observation::{Observation, Offer},
-    priority::{self, Decision, Mode},
 };
 #[cfg(test)]
 mod tests;
@@ -75,109 +74,84 @@ pub struct Comparison<T> {
     pub rejected: usize,
 }
 
-pub(crate) fn next(g: &mut Game) -> Option<()> {
-    for _ in 0..128 {
-        if g.is_finished() {
-            return Some(());
-        }
-        let menu = g.actions();
-        match priority::policy(g, &menu, Mode::Smart, true) {
-            Decision::Stop => return Some(()),
-            Decision::Combine => {
-                g.combine().ok()?;
-                return Some(());
-            }
-            Decision::Pass(i) => {
-                g.apply_automatic(menu.get(i)?.clone()).ok()?;
-            }
-        }
-    }
-    None
+/// Both samplers stop on the same decisions and reject a world if the
+/// automatic pass chain has not reached a decision in 128 iterations.
+pub(crate) fn next(point: DecisionPoint) -> Option<DecisionPoint> {
+    point
+        .settle_smart_with_limit(128)
+        .ok()
+        .map(|(next, _)| next)
+}
+
+fn remember(view: &Observation, memory: &Memory, lists: [&List; 2], pick: usize) -> Option<Memory> {
+    trace7_ai::memory_after(
+        view,
+        memory,
+        trace7_ai::Context {
+            own: Some(lists[view.side as usize]),
+            opponent: Some(lists[view.side.other() as usize]),
+            level: 2,
+            practice: true,
+            roll: None,
+        },
+        pick,
+    )
+    .ok()
 }
 
 fn advance<T>(
-    v: &Observation,
-    history: &History,
-    world: &World,
-    action: &Offer,
+    mut point: DecisionPoint,
+    root: Side,
+    history: History,
+    selected: ActionRow,
+    lists: [&List; 2],
     pack: &impl Fn(Input<'_>) -> T,
 ) -> Option<Leaf<T>> {
-    let branch = world.branch(v)?;
-    let selected = branch.resolve(action)?;
     let mut histories = [History::default(), History::default()];
-    histories[v.side as usize] = History {
-        memory: history
-            .memory
-            .in_branch(v, &branch.view, &branch.addresses)?,
-        belief_weight: history.belief_weight,
-    };
+    histories[root as usize] = history;
     let mut paths: [Vec<T>; 2] = Default::default();
     let mut previous = [None, None];
-    let mut g = branch.game;
-    let lists = world.registered.as_ref().each_ref();
-    for step in 0..=129 {
-        if let Some(end) = g.result() {
+    previous[root as usize] = Some(selected);
+    // The root choice has been played. Allow up to 128 forced moves
+    // followed by one observation of the resulting decision or outcome.
+    for step in 1..=129 {
+        point = next(point)?;
+        if let Some(end) = point.game().result() {
             return Some(Leaf::Terminal(
                 end.winning_side()
-                    .map_or(0, |winner| if winner == v.side { 1 } else { -1 }),
+                    .map_or(0, |winner| if winner == root { 1 } else { -1 }),
             ));
         }
-        let seat = g.side;
-        let i = seat as usize;
-        let menu = g.actions();
-        let view = g.observe(seat, &menu).ok()?;
+        let view = point.observation().ok()?;
+        let i = view.side as usize;
         let history = &mut histories[i];
         history.memory = history.memory.observed(&view);
-        let e = if step == 0 {
-            branch.evidence.clone()
-        } else {
-            Evidence::observe(&view, &history.memory, lists[0])
-        };
+        let e = Evidence::observe(&view, &history.memory, lists[0]);
         let mut ctx = context(&view, lists, &e);
         ctx.previous = previous[i];
         let features = encode_with_selections(&view, &ctx).ok()?;
-        let own = lists[i];
-        let opponent = lists[seat.other() as usize];
-        let pick = if step == 0 {
-            selected
-        } else {
-            let row = pack(Input {
-                view: &view,
-                history,
-                previous: previous[i],
-                own,
-                opponent,
-                features: &features,
+        let row = pack(Input {
+            view: &view,
+            history,
+            previous: previous[i],
+            own: lists[i],
+            opponent: lists[view.side.other() as usize],
+            features: &features,
+        });
+        if features.actions.len() > 1 {
+            return Some(Leaf::Decision {
+                same: view.side == root,
+                row,
+                forced: std::mem::take(&mut paths[i]),
             });
-            if features.actions.len() > 1 {
-                return Some(Leaf::Decision {
-                    same: seat == v.side,
-                    row,
-                    forced: std::mem::take(&mut paths[i]),
-                });
-            }
-            if step > 128 || menu.len() != 1 || features.actions.len() != 1 {
-                return None;
-            }
-            paths[i].push(row);
-            0
-        };
-        previous[i] = Some(*features.actions.get(pick)?);
-        history.memory = trace7_ai::memory_after(
-            &view,
-            &history.memory,
-            trace7_ai::Context {
-                own: Some(own),
-                opponent: Some(opponent),
-                level: 2,
-                practice: true,
-                roll: None,
-            },
-            pick,
-        )
-        .ok()?;
-        g.apply(menu.get(pick)?.clone()).ok()?;
-        next(&mut g)?;
+        }
+        if step > 128 || point.menu().len() != 1 || features.actions.len() != 1 {
+            return None;
+        }
+        paths[i].push(row);
+        previous[i] = Some(features.actions[0]);
+        history.memory = remember(&view, &history.memory, lists, 0)?;
+        point = point.play(0).ok()?;
     }
     None
 }
@@ -194,8 +168,26 @@ pub fn leaves<T>(
     let pairs: Vec<_> = samples
         .iter()
         .filter_map(|world| {
-            let run = |a| advance(v, history, world, a, &pack);
-            Some([run(actions[0])?, run(actions[1])?])
+            let start = world.decision(v)?;
+            let lists = world.registered.as_ref().each_ref();
+            let initial = history
+                .memory
+                .in_branch(v, &start.view, &start.addresses)?
+                .observed(&start.view);
+            let ctx = context(&start.view, lists, &start.evidence);
+            let features = encode_with_selections(&start.view, &ctx).ok()?;
+            let run = |point: DecisionPoint, pick| {
+                let branch = History {
+                    memory: remember(&start.view, &initial, lists, pick)?,
+                    belief_weight: history.belief_weight,
+                };
+                let row = *features.actions.get(pick)?;
+                advance(point.play(pick).ok()?, v.side, branch, row, lists, &pack)
+            };
+            let first = start.resolve(actions[0])?;
+            let left = run(start.game.clone(), first)?;
+            let second = start.resolve(actions[1])?;
+            Some([left, run(start.game, second)?])
         })
         .collect();
     Comparison {

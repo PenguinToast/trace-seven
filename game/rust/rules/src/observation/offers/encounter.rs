@@ -83,8 +83,7 @@ impl Offer {
                     && !g
                         .prompt
                         .is_some_and(|p| p.effect == Effect::ChooseFiringOrder)
-                    && let Some(p) = ice.and_then(|uid| g.piece(uid))
-                    && let Some(row) = b.observed(p, Zone::Installed).subs.into_iter().nth(i)
+                    && let Some(row) = ice.and_then(|uid| b.observed_row(uid, i))
                 {
                     self.row = row;
                     self.sub_index = Some(i);

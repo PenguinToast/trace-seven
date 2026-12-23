@@ -4,7 +4,7 @@ use crate::{PrintId, definition};
 use trace7_cards::Subroutine;
 use trace7_cards::ice::{Row, RowLabel};
 
-#[derive(Default, PartialEq, Debug, Hash, serde::Serialize)]
+#[derive(Clone, Default, PartialEq, Debug, Hash, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Consequence {
     #[serde(skip_serializing_if = "Option::is_none")]

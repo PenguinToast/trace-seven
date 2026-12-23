@@ -5,6 +5,19 @@ use super::*;
 use defense::Guard;
 use trace7_rules::cards::{CompanionSpend, Cost, Event, RunnerEffect, bonuses::Spend, effects};
 
+/// Turn income and the ordered net returns from spending spare clicks.
+/// Independent of which site the Runner is considering.
+pub(super) struct Income {
+    base: i64,
+    payouts: Vec<i64>,
+}
+
+impl Income {
+    fn available(&self, spare: i64) -> i64 {
+        self.base + spare + self.payouts.iter().take(spare as usize).sum::<i64>()
+    }
+}
+
 impl Seat<'_> {
     pub(super) fn run_funding(&self, site: &Server) -> i64 {
         self.view.corp.bad_pub + self.run_accounts(site, true)
@@ -54,7 +67,17 @@ impl Seat<'_> {
     }
 
     pub(super) fn contest_funds(&self, spare: i64, purged: bool) -> i64 {
-        let mut bank = self.view.runner.credits + spare;
+        if purged {
+            return self.contest_income(true).available(spare);
+        }
+        self.estimates
+            .income
+            .get_or_init(|| self.contest_income(false))
+            .available(spare)
+    }
+
+    fn contest_income(&self, purged: bool) -> Income {
+        let mut bank = self.view.runner.credits;
         let mut payouts = Vec::new();
         for p in self.rig().filter(|p| !p.suppressed) {
             let Some(id) = p.id else { continue };
@@ -82,7 +105,10 @@ impl Seat<'_> {
             }
         }
         payouts.sort_unstable_by(|a, b| b.cmp(a));
-        bank + payouts.into_iter().take(spare as usize).sum::<i64>()
+        Income {
+            base: bank,
+            payouts,
+        }
     }
 
     fn can_contest(&self, site: &Server, id: PrintId, wall: Guard, race: bool) -> bool {

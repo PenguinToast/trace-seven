@@ -116,6 +116,7 @@ impl Seat<'_> {
         let probe = Seat {
             clicks: self.clicks + i64::from(placed) + spent,
             credits: self.credits + spent,
+            estimates: Default::default(),
             new_server: Server::default(),
             ..*self
         };

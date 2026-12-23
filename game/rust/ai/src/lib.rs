@@ -135,7 +135,7 @@ fn near_win(player: &Player, points: i64) -> bool {
 #[derive(Default)]
 struct Menu {
     corp: std::cell::OnceCell<Vec<f64>>,
-    runner: std::cell::OnceCell<Vec<i64>>,
+    runner: runner::Scores,
 }
 
 struct Seat<'a> {
@@ -149,6 +149,9 @@ struct Seat<'a> {
     credits: i64,
     clicks: i64,
     level: u8,
+    // Forecasts are scoped to one immutable decision. Every hypothetical
+    // hand, budget or board must construct a fresh set.
+    estimates: corp::Estimates,
     /// A new remote has no installed defenses yet.
     new_server: Server,
 }
@@ -329,6 +332,12 @@ impl Seat<'_> {
     }
 
     fn rank(&self, action: &Offer) -> i64 {
+        self.rank_with_run(action, || {
+            self.offered_route(action, action.server.as_deref().unwrap_or_default())
+        })
+    }
+
+    fn rank_with_run(&self, action: &Offer, run: impl FnOnce() -> i64) -> i64 {
         // An optional install has already been declined over this exact
         // prefix. Reconsider once the known R&D order changes.
         if action.kind == "ability"
@@ -420,7 +429,7 @@ impl Seat<'_> {
             "credit" => 49,
             "draw" if self.corp() && self.hand.len() < 4 && self.view.corp.deck > 6 => 67,
             "play" => self.play(action),
-            "run" => self.offered_route(action, action.server.as_deref().unwrap_or_default()),
+            "run" => run(),
             "jack-out" => self.jack_out(),
             "remove-tag" => self.tag_priority(),
             "trash-resource"
@@ -458,6 +467,7 @@ impl<'a> Seat<'a> {
             credits: actor.credits,
             clicks: actor.clicks,
             level: ctx.level,
+            estimates: Default::default(),
             new_server: Server::default(),
         }
     }
@@ -467,6 +477,11 @@ impl<'a> Seat<'a> {
     }
 
     fn preferred_with(&self, menu: &Menu) -> Option<usize> {
+        // There is no alternative to rank. The caller still observes this
+        // decision, updates memory, and computes explicitly requested scores.
+        if self.view.offers.len() == 1 {
+            return Some(0);
+        }
         if self.practice
             && self.view.psi.is_some()
             && let Some(i) = self.psi_bid()
@@ -518,6 +533,16 @@ pub fn planning_depth(tier: f64, view: &Observation) -> u8 {
 }
 
 pub fn decide(view: &Observation, saved: &Memory, ctx: Context<'_>) -> Result<Decision, String> {
+    decide_owned(view, saved.clone(), ctx)
+}
+
+/// Consume a single-use branch's memory. Live callers that may reject the
+/// proposed move retain their prior memory via `decide` instead.
+pub fn decide_owned(
+    view: &Observation,
+    saved: Memory,
+    ctx: Context<'_>,
+) -> Result<Decision, String> {
     observe_choice(view, saved, ctx, None, None)
 }
 
@@ -530,7 +555,7 @@ pub fn ranked(
     ctx: Context<'_>,
 ) -> Result<(Decision, Vec<f64>), String> {
     let mut ranks = Vec::new();
-    let decision = observe_choice(view, saved, ctx, None, Some(&mut ranks))?;
+    let decision = observe_choice(view, saved.clone(), ctx, None, Some(&mut ranks))?;
     Ok((decision, ranks))
 }
 
@@ -543,18 +568,17 @@ pub fn memory_after(
     ctx: Context<'_>,
     index: usize,
 ) -> Result<Memory, String> {
-    observe_choice(view, saved, ctx, Some(index), None).map(|d| d.memory)
+    observe_choice(view, saved.clone(), ctx, Some(index), None).map(|d| d.memory)
 }
 
 fn observe_choice(
     view: &Observation,
-    saved: &Memory,
+    mut memory: Memory,
     ctx: Context<'_>,
     replay: Option<usize>,
     ranks: Option<&mut Vec<f64>>,
 ) -> Result<Decision, String> {
     let level = ctx.level;
-    let mut memory = saved.clone();
     let practice = ctx.practice && view.heist.is_none() && view.mission.is_none();
     let listed = practice && level == ARCHITECT && ctx.opponent.is_some();
     memory.bluff.observe(view);
@@ -579,11 +603,9 @@ fn observe_choice(
                         .into_inner()
                         .unwrap_or_else(|| seat.development_scores())
                 } else {
-                    menu.runner
-                        .into_inner()
-                        .unwrap_or_else(|| seat.runner_scores())
-                        .into_iter()
-                        .map(|cents| cents as f64 / 100.)
+                    seat.menu_scores(&menu)
+                        .iter()
+                        .map(|&cents| cents as f64 / 100.)
                         .collect()
                 };
                 pilot

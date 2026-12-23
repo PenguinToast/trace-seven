@@ -54,15 +54,10 @@ impl Seat<'_> {
     /// Swapping the encountered piece with the one just inside it
     /// leaves the previous inner piece outside the Runner.
     pub(crate) fn shift_past<'a>(&'a self, outer: &Seen, inner: &Seen) -> Option<(&'a str, i64)> {
-        if !outer.rezzed
-            || !inner.rezzed
-            || self.route_price(outer).is_none()
-            || self.route_price(inner).is_some()
-            || self.ice_threat(inner) == 0
-        {
+        if !outer.rezzed || !inner.rezzed {
             return None;
         }
-        self.rig().filter(|p| !p.suppressed).find_map(|p| {
+        let swap = self.rig().filter(|p| !p.suppressed).find_map(|p| {
             rules(p)?
                 .abilities
                 .iter()
@@ -74,7 +69,11 @@ impl Seat<'_> {
                     }
                     _ => None,
                 })
-        })
+        })?;
+        (self.ice_threat(inner) > 0
+            && self.route_price(outer).is_some()
+            && self.route_price(inner).is_none())
+        .then_some(swap)
     }
 
     pub(in crate::runner) fn prepare_break(&self) -> Option<usize> {

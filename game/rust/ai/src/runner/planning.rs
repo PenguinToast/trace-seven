@@ -434,7 +434,7 @@ impl Seat<'_> {
         // This premium never promotes a hypothetical agenda to a known
         // prize. Require at least one affordable steal in the public list.
         if !list.keys().any(|&id| {
-            if id.card().kind != Kind::Agenda || knowledge.possible(self.opponent, id.name()) == 0 {
+            if id.card().kind != Kind::Agenda || knowledge.copies(self.opponent, id) == 0 {
                 return false;
             }
             let prize = self.steal_cost(site, Some(id));

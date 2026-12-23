@@ -21,12 +21,27 @@ impl Step<'_> {
             .chain(self.install)
             .any(|p| std::ptr::eq(p, card))
     }
+
+    fn same_setup(&self, other: &Self) -> bool {
+        self.income == other.income
+            && self.draw == other.draw
+            && self.drains_source == other.drains_source
+            && self.used.map(std::ptr::from_ref) == other.used.map(std::ptr::from_ref)
+            && self.install.map(std::ptr::from_ref) == other.install.map(std::ptr::from_ref)
+    }
+}
+
+struct SetupLine<'a> {
+    first: usize,
+    clicks: i64,
+    tax: i64,
+    step: Step<'a>,
 }
 
 impl Seat<'_> {
     /// Spending a cover card leaves a refill to do later. Move that draw
     /// ahead of a flexible play when it preserves the cost and timing.
-    pub(super) fn draw_before_play(&self) -> Option<usize> {
+    pub(super) fn draw_before_play(&self, menu: &crate::Menu) -> Option<usize> {
         let r = &self.view.runner;
         // A paid entry or unbroken row may consume a cover card before
         // the breach. Budget for the combined hit even without a list.
@@ -71,15 +86,14 @@ impl Seat<'_> {
         let draw = offers
             .iter()
             .position(|a| a.kind == "draw" && !a.early_answer)?;
-        let (score, best) = offers
-            .iter()
-            .rev()
-            .map(|a| (self.rank(a), a))
-            .max_by_key(|(score, _)| *score)?;
+        let ranks = self.menu_ranks(menu);
+        let best = (0..ranks.len()).rev().max_by_key(|&i| ranks[i])?;
+        let score = ranks[best];
+        let best = &offers[best];
         if best.kind == "run" {
             // One run, even with several destinations, still leaves the
             // remaining clicks free. Draw now when the attack can wait.
-            return self.can_draw_before_run(best, score).then_some(draw);
+            return self.can_draw_before_run(best, score, ranks).then_some(draw);
         }
         if best.kind != "play"
             || score >= 120
@@ -127,7 +141,7 @@ impl Seat<'_> {
         Some(draw)
     }
 
-    fn can_draw_before_run(&self, best: &Offer, score: i64) -> bool {
+    fn can_draw_before_run(&self, best: &Offer, score: i64, ranks: &[i64]) -> bool {
         let Some(list) = self.opponent else {
             return false;
         };
@@ -157,7 +171,7 @@ impl Seat<'_> {
             || list.keys().any(|&id| {
                 id.card().kind == Kind::Agenda
                     && definition(id).is_some_and(|d| i64::from(d.steal_clicks) >= self.clicks - 1)
-                    && self.memory.knowledge.possible(self.opponent, id.name()) > 0
+                    && self.memory.knowledge.copies(self.opponent, id) > 0
                     && crate::prizes::prize(id, false).is_some_and(|n| near_win(runner, n as i64))
             })
         {
@@ -168,12 +182,12 @@ impl Seat<'_> {
         let mut slots = best.click_cost.max(1);
         let mut cash = self.credits - cost(best);
         let mut seen = Vec::new();
-        for a in &self.view.offers {
+        for (a, &rank) in self.view.offers.iter().zip(ranks) {
             if !matches!(a.kind, "play" | "ability")
                 || a.click_cost == 0
                 || !a.run_targets.is_empty()
                 || cost(a) > cash
-                || self.rank(a) < 43
+                || rank < 43
             {
                 continue;
             }
@@ -205,22 +219,15 @@ impl Seat<'_> {
         }
         let knowledge = &self.memory.knowledge;
         let v = self.view;
-        let unknown = |p: &Seen| p.print().or_else(|| knowledge.known_root(&p.uid)).is_none();
-        if site
-            .root
-            .iter()
-            .filter_map(|p| p.print().or_else(|| knowledge.known_root(&p.uid)))
-            .any(|id| matches!(id.card().kind, Kind::Asset | Kind::Agenda))
-        {
-            return 0;
+        let mut placed = None;
+        for p in &site.root {
+            match p.print().or_else(|| knowledge.known_root(&p.uid)) {
+                Some(id) if matches!(id.card().kind, Kind::Asset | Kind::Agenda) => return 0,
+                None => placed = placed.max(Some(p.counters.advancement)),
+                _ => {}
+            }
         }
-        let Some(placed) = site
-            .root
-            .iter()
-            .filter(|p| unknown(p))
-            .map(|p| p.counters.advancement)
-            .max()
-        else {
+        let Some(placed) = placed else {
             return 0;
         };
         // Waiting for a draw is not an option on an empty stack with an
@@ -229,9 +236,11 @@ impl Seat<'_> {
             return 0;
         }
         if let Some(list) = self.opponent {
+            let identity_damage = crate::tolls::retaliation(v.corp.active_identity, 0);
             return list
                 .keys()
                 .copied()
+                .filter(|id| matches!(id.card().kind, Kind::Asset | Kind::Agenda))
                 .filter(|id| knowledge.copies(Some(list), *id) > 0)
                 .filter_map(|id| {
                     if id.card().kind == Kind::Agenda
@@ -239,9 +248,7 @@ impl Seat<'_> {
                     {
                         let copies = v.corp.scored.iter().filter(|p| p.id == Some(id)).count();
                         return Some(
-                            (crate::tolls::retaliation(Some(id), copies)
-                                + crate::tolls::retaliation(v.corp.active_identity, 0))
-                                as i64,
+                            (crate::tolls::retaliation(Some(id), copies) + identity_damage) as i64,
                         );
                     }
                     if id.card().kind != Kind::Asset {
@@ -285,7 +292,7 @@ impl Seat<'_> {
 
     // Immediate scoring threats can beat a longer-term plan, but not
     // the winning run selected before this pass. Only compare real moves.
-    pub(super) fn contest_remote(&self, planned: Option<i64>) -> Option<usize> {
+    pub(super) fn contest_remote(&self, planned: Option<i64>, menu: &crate::Menu) -> Option<usize> {
         if self.opponent.is_none()
             || self.clicks < 2
             || !self
@@ -297,12 +304,12 @@ impl Seat<'_> {
             return None;
         }
         let score = planned.unwrap_or_else(|| {
-            self.view
-                .offers
+            self.menu_ranks(menu)
                 .iter()
-                .map(|a| self.rank(a) * 10)
                 .max()
+                .copied()
                 .unwrap_or_default()
+                * 10
         });
         self.prepare_remote(score)
     }
@@ -363,12 +370,73 @@ impl Seat<'_> {
         Some(step)
     }
 
+    // Price each setup once for every destination. Taking a credit and
+    // drawing, for example, reach the same setup in either order. Preserve
+    // the first move on ties and keep distinct physical cards separate.
+    fn remote_setups(&self) -> Vec<SetupLine<'_>> {
+        let offers = &self.view.offers;
+        let two = self.level == ARCHITECT && self.clicks > 2;
+        let draw = offers
+            .iter()
+            .position(|p| p.kind == "draw" && !p.early_answer);
+        let one_draw = self.basic_cards(1);
+        let two_draws = if two && draw.is_some() {
+            self.basic_cards(2)
+        } else {
+            0
+        };
+        let mut lines = Vec::<SetupLine>::new();
+        for (i, action) in offers.iter().enumerate() {
+            let Some(step) = self.step(action) else {
+                continue;
+            };
+            let tax = if step.income > 1 { 55 } else { 95 };
+            let mut add = |first, extra: bool, income, draw| {
+                let step = Step {
+                    income,
+                    draw,
+                    ..step
+                };
+                let clicks = 2 + i64::from(extra);
+                let tax = tax + if extra { 100 } else { 0 };
+                if !lines.iter().any(|prior| {
+                    prior.clicks == clicks && prior.tax <= tax && prior.step.same_setup(&step)
+                }) {
+                    lines.push(SetupLine {
+                        first,
+                        clicks,
+                        tax,
+                        step,
+                    });
+                }
+            };
+            // step() quotes a single action. Only a basic draw adds cards.
+            let (drawn, after_draw) = if step.draw > 0 {
+                (one_draw, two_draws)
+            } else {
+                (0, one_draw)
+            };
+            add(i, false, step.income, drawn);
+            if two {
+                // A second setup click cannot fund the preceding install.
+                add(i, true, step.income + 1, drawn);
+                if let Some(first) = draw
+                    && after_draw != drawn
+                {
+                    add(first, true, step.income, after_draw);
+                }
+            }
+        }
+        lines
+    }
+
     pub(super) fn prepare_remote(&self, mut score: i64) -> Option<usize> {
         if self.level == APPRENTICE || self.clicks < 2 || self.view.phase != "action" {
             return None;
         }
         let mut best = None;
         let mut threats = Vec::new();
+        let mut setups = None;
         for a in &self.view.offers {
             let Some(name) = a
                 .server
@@ -393,45 +461,13 @@ impl Seat<'_> {
             {
                 threats.push((site, cost(a)));
             }
-            for (i, action) in self.view.offers.iter().enumerate() {
-                let Some(step) = self.step(action) else {
-                    continue;
-                };
-                // A second setup click can cover an additional credit or
-                // draw. It cannot pay for the preceding install.
-                let two = self.level == ARCHITECT && self.clicks > 2;
-                for extra in 0..=if two { 2 } else { 0 } {
-                    let tax =
-                        if step.income > 1 { 55 } else { 95 } + if extra == 0 { 0 } else { 100 };
-                    let mut step = step;
-                    let mut first = i;
-                    if extra == 1 {
-                        step.income += 1;
-                    }
-                    if extra == 2 {
-                        let Some(draw) = self
-                            .view
-                            .offers
-                            .iter()
-                            .position(|p| p.kind == "draw" && !p.early_answer)
-                        else {
-                            continue;
-                        };
-                        if self.basic_cards(step.draw + 1) == self.basic_cards(step.draw) {
-                            continue;
-                        }
-                        step.draw += 1;
-                        first = draw;
-                    }
-                    if step.draw > 0 {
-                        step.draw = self.basic_cards(step.draw);
-                    }
-                    let clicks = 2 + i64::from(extra != 0);
-                    let line = self.prepared_route(site, cost(a), clicks, step);
-                    if line - tax > score {
-                        score = line - tax;
-                        best = Some(first);
-                    }
+            let fee = cost(a);
+            let lines = setups.get_or_insert_with(|| self.remote_setups());
+            for line in lines.iter() {
+                let value = self.prepared_route(site, fee, line.clicks, line.step) - line.tax;
+                if value > score {
+                    score = value;
+                    best = Some(line.first);
                 }
             }
         }
@@ -455,7 +491,7 @@ impl Seat<'_> {
         }
         let next = Launch::Prepared(step);
         let mut line = self.route_cents(name, None, fee, clicks, None, next);
-        for face in self.hand {
+        for (i, face) in self.hand.iter().enumerate() {
             let Some(id) = face.id else { continue };
             let Some(d) = definition(id) else { continue };
             let [Effect::StartRun(plan)] = d.play else {
@@ -477,6 +513,13 @@ impl Seat<'_> {
                 Target::Protected if !site.ice.is_empty() => (),
                 Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
                 _ => continue,
+            }
+            // A second unspent copy launches the same event at the same price.
+            if self.hand[..i]
+                .iter()
+                .any(|p| p.id == Some(id) && !step.consumes(p))
+            {
+                continue;
             }
             line = line.max(self.route_cents(name, Some(id), price, clicks, Some(plan), next));
         }

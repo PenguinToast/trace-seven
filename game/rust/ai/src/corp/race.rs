@@ -161,6 +161,7 @@ impl Seat<'_> {
                 hand: &hand,
                 credits: cash,
                 clicks,
+                estimates: Default::default(),
                 new_server: Default::default(),
                 ..*self
             };

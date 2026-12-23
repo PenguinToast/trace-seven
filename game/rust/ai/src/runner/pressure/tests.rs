@@ -37,7 +37,7 @@ fn contest(via: &str, guards: &[&str]) -> Pilot {
 fn pick(p: &Pilot) -> Option<Probe> {
     let v = p.observe();
     let x = Seat::new(&v, &p.memory, p.context());
-    x.rez_pressure()
+    x.rez_pressure(&crate::Menu::default())
 }
 
 fn act(p: &mut Pilot, rez: bool) -> Offer {

@@ -1,6 +1,9 @@
 use super::*;
 use Side::{Corp, Runner};
 
+mod decision;
+pub use decision::DecisionPoint;
+
 pub(crate) enum Batch {
     Single,
     ImplicitPass,
@@ -12,6 +15,16 @@ pub(crate) enum Batch {
     DeclineArchives(run::Declines),
     Break(run::Batch),
     Order(triggers::Schedule),
+}
+
+impl Batch {
+    fn automatic(action: &Action) -> Self {
+        if *action == Action::Continue {
+            Self::ImplicitPass
+        } else {
+            Self::Single
+        }
+    }
 }
 
 impl Phase {
@@ -235,11 +248,8 @@ impl Game {
     /// A skipped priority window did not offer the player a choice. Advance
     /// the same legal pass without recording consent for a later prompt.
     pub fn apply_automatic(&mut self, action: Action) -> Result<Vec<Action>> {
-        if action == Action::Continue {
-            self.perform(action, Batch::ImplicitPass)
-        } else {
-            self.apply_and_offer(action)
-        }
+        let batch = Batch::automatic(&action);
+        self.perform(action, batch)
     }
 
     /// Return the assignment that the Runner will see. The request still
@@ -287,80 +297,87 @@ impl Game {
             return Err("Invalid or stale action");
         }
         next.known_pick = self.announced_pick(&action);
-        next.revealed.clear();
-        next.looks.iter_mut().for_each(Vec::clear);
-        let action = run::prepare_offer(&mut next, action)?;
+        let offer = next.resolve_offered(action, batch)?;
+        *self = next;
+        Ok(offer)
+    }
+
+    /// Both callers own the candidate exclusively. On error the entire
+    /// candidate is dropped, including any partially consumed entropy.
+    fn resolve_offered(&mut self, action: Action, batch: Batch) -> Result<Vec<Action>> {
+        self.revealed.clear();
+        self.looks.iter_mut().for_each(Vec::clear);
+        let action = run::prepare_offer(self, action)?;
         match batch {
             Batch::Single | Batch::ImplicitPass => {
                 if action == Action::Continue {
                     if matches!(batch, Batch::Single) {
-                        next.remember_corp_response();
-                        next.remember_response();
-                    } else if next.kept_start() {
+                        self.remember_corp_response();
+                        self.remember_response();
+                    } else if self.kept_start() {
                         // An explicitly remembered start pass covers this
                         // same offer after the mandatory draw. Other
                         // automatic passes give no such permission.
-                        next.remember_response();
+                        self.remember_response();
                     }
                 }
                 if matches!(batch, Batch::Single)
                     && action == Action::Continue
-                    && next.phase == Phase::Run
-                    && next.window().is_some()
+                    && self.phase == Phase::Run
+                    && self.window().is_some()
                 {
                     // Only the Corp's own pass can probe a queued Runner
                     // choice. An automatic pass inside the Runner's move
                     // exposes nothing new to its author. Hidden stops and
                     // skips are handled separately by the timing policy.
-                    if next.side == Corp && next.passed && next.movement_queued(Runner) {
-                        next.disclose();
+                    if self.side == Corp && self.passed && self.movement_queued(Runner) {
+                        self.disclose();
                     }
-                    priority::record_pass(&mut next);
+                    priority::record_pass(self);
                 }
-                next.advance(action)?;
+                self.advance(action)?;
             }
-            Batch::DeclineArchives(declines) => next.apply_declines(declines)?,
+            Batch::DeclineArchives(declines) => self.apply_declines(declines)?,
             Batch::ReverseGroups => {
-                next.advance(self.reversed_partition(&action).ok_or("Not a partition")?)?;
+                self.advance(self.reversed_partition(&action).ok_or("Not a partition")?)?;
             }
-            Batch::Install(order) => next.resolve_install_plan(action, order)?,
-            Batch::Discards(ids) => next.commit_discards(action, ids)?,
-            Batch::Picks(_) => next.advance(action)?,
+            Batch::Install(order) => self.resolve_install_plan(action, order)?,
+            Batch::Discards(ids) => self.commit_discards(action, ids)?,
+            Batch::Picks(_) => self.advance(action)?,
             Batch::EventNames(suffix) => {
                 // Follow the same creation and privacy path as individual
                 // answers. Resolve the opening deal once, after the last one.
-                next.advance(action)?;
+                self.advance(action)?;
                 for id in suffix {
-                    next.advance(Action::Name(id))?;
+                    self.advance(Action::Name(id))?;
                 }
             }
             Batch::Break(breaks) => {
-                next.advance(action)?;
-                breaks.finish(&mut next)?;
+                self.advance(action)?;
+                breaks.finish(self)?;
             }
             Batch::Order(order) => {
-                next.schedule(order)?;
-                next.advance(action)?;
+                self.schedule(order)?;
+                self.advance(action)?;
             }
         }
-        let offer = next.resolve_forced()?;
-        if next.funding.is_none()
-            && next.prevention.is_none()
-            && matches!(next.phase, Phase::Response | Phase::Action)
+        let offer = self.resolve_forced()?;
+        if self.funding.is_none()
+            && self.prevention.is_none()
+            && matches!(self.phase, Phase::Response | Phase::Action)
         {
-            next.observed.finish_action();
+            self.observed.finish_action();
         }
-        next.known_pick = None;
-        if !next.revealed.is_empty() || next.looks.iter().any(|looks| !looks.is_empty()) {
-            next.disclose();
+        self.known_pick = None;
+        if !self.revealed.is_empty() || self.looks.iter().any(|looks| !looks.is_empty()) {
+            self.disclose();
         }
-        next.observe_raid();
-        next.observed.check_grip_size(next.runner.hand.len());
-        next.generation = next.generation.checked_add(1).ok_or("Decision limit")?;
-        if !next.is_finished() && offer.is_empty() {
+        self.observe_raid();
+        self.observed.check_grip_size(self.runner.hand.len());
+        self.generation = self.generation.checked_add(1).ok_or("Decision limit")?;
+        if !self.is_finished() && offer.is_empty() {
             return Err("Unresolved decision");
         }
-        *self = next;
         Ok(offer)
     }
 

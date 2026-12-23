@@ -6,7 +6,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use trace7_rules::{
-    PrintId, Side,
+    Game, PrintId, Side,
     Side::{Corp, Runner},
     puzzle::Position,
 };
@@ -229,6 +229,15 @@ fn run_history_stays_private_and_mandatory_draw_updates_only_corp_even_when_orde
         probe(&t, i)
     });
     assert_eq!((r.rejected, r.pairs.len()), (0, 3));
+    // Reverse which sibling owns the original decision and which one forks
+    // it. The opponent's forced path and our remembered visit must agree.
+    let mut reversed = leaves(&t.seat, &t.history, &t.samples, [credit, run], |i| {
+        probe(&t, i)
+    });
+    for pair in &mut reversed.pairs {
+        pair.swap(0, 1);
+    }
+    assert_eq!(r, reversed);
     for [a, b] in r.pairs {
         assert_eq!(
             a,

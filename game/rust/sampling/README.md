@@ -34,6 +34,7 @@ omit `--release` and use `target/debug/examples/throughput`.
 | `--level` | `2` | Both policies use level 0, 1 or 2. Only level 2 receives the opposite registration in this practice harness. |
 | `--timing` | `smart` | `smart` or `manual` for both seats, including funding. Smart settles authorized passes and combined priority windows. |
 | `--warmup` | `1` | Complete unmeasured games using `<seed>/warmup/<i>`. Zero skips warmup. |
+| `--audit` | off | Also hash the acting policy's next memory and the ordered journal after each settled move. Only a digest is printed. |
 | `--max-decisions` | `4200` | Positive per-game limit on policy decisions. An unfinished game fails the run. |
 
 ### Compare runs
@@ -47,8 +48,11 @@ omit `--release` and use `target/debug/examples/throughput`.
    (acting side and serialized typed terms of each policy choice),
    `outcomes_sha256` (result, turn, both scores and reason), decisions, offers
    and automatic passes. Investigate divergence before attributing a speedup.
-   The hashes omit intermediate states and automatic actions. Smart and Manual
-   can ask different questions and require separate comparisons.
+   For an additional check, repeat each schedule with `--audit` and compare
+   `trace_sha256` across builds and thread counts. This includes the events of
+   automatic steps, but omits the full board and RNG state. Audit serialization
+   adds work, so leave the flag off for timed runs. Smart and Manual can ask
+   different questions and require separate comparisons.
 3. Use `matches_per_second` and `decisions_per_second` against `wall_ms`.
    Schedule construction, warmup and reporting are outside the timer. Worker
    startup, dealing, decision checksums and play are inside it. `match_ms` and
@@ -84,29 +88,37 @@ the lists and scouting information it is allowed to know. The caller controls
 these inputs. Preserve separate memory, `Pilot`, `Ages` and `Recent` per seat and
 match. Restore the corresponding history when branching.
 
-This first-decision example uses the same [ManualMatch](../live/src/manual.rs)
-adapter as the harness. It is available to this crate's examples through the
-`trace7-live` development dependency with feature `manual`.
+[DecisionPoint](../rules/src/turns/decision.rs) owns a game and its current
+menu. The executor can consume a disposable branch with `play` and avoid
+cloning the position or generating its menu again. A rejected action
+consumes that branch too. Keep the original branch for speculative search.
+The live adapter retains atomic validation and rollback for client input.
+`decide_owned` moves one seat's memory through a decision, so use it when
+you can discard that work on error. Use `decide` when retaining a prior
+memory for comparison, overrides or rollback.
 
 ```rust
-use trace7_ai::{Context, Memory, decide};
-use trace7_live::manual::ManualMatch;
-use trace7_rules::Game;
+use trace7_ai::{Context, Memory, decide_owned};
+use trace7_rules::{DecisionPoint, Game};
 use trace7_sampling::{decks::{Pool, matchups}, features};
 
-fn first_move() -> Result<(ManualMatch, [Memory; 2]), String> {
+fn first_move() -> Result<(DecisionPoint, [Memory; 2]), String> {
     let pair = matchups(Pool::Starter, 0)[0];
     let deal = Game::recorded_deal("example/0", pair.map(|d| d.deck()), None)?;
-    let mut game = ManualMatch::opened(deal);
+    let mut game = DecisionPoint::new(deal);
     let mut memory: [Memory; 2] = Default::default();
-    let actor = game.trusted_game().side;
-    let view = game.observation(actor)?;
+    let actor = game.game().side;
+    let view = game.observation()?;
     let rows = features::encode(&view, &features::Context::default())?;
     let i = actor as usize;
-    let choice = decide(&view, &memory[i], Context { level: 2, ..Default::default() })?;
+    let choice = decide_owned(
+        &view,
+        std::mem::take(&mut memory[i]),
+        Context { level: 2, ..Default::default() },
+    )?;
     assert!(choice.index < rows.actions.len());
     game.begin_revision(1);
-    game.apply(actor, game.revision(), choice.index)?;
+    let game = game.play(choice.index)?;
     memory[i] = choice.memory;
     Ok((game, memory))
 }
@@ -114,13 +126,14 @@ fn first_move() -> Result<(ManualMatch, [Memory; 2]), String> {
 
 - An appended break-plan row is outside the base menu. Look up the corresponding
   `Selection` using `row - view.offers.len()` in `selections(&view)`. Pass its
-  original offer index, ice and ordered handles to `ManualMatch::check_break`
+  original offer index, ice and ordered handles to the live adapter’s
+  [`ManualMatch::check_break`](../live/src/manual.rs)
   and `apply_break`. The numeric mode is a feature only. If the policy's
   recommendation changes, use `trace7_ai::memory_after` for the accepted base
   offer and commit that seat's resulting memory only after successful play.
 - For labels, call each collector's `selected` before applying the chosen
   action. After resolution and any automatic steps, call `resolved` once and
-  feed each seat's `Recent::record` the resulting `game.trusted_game().activity()`
+  feed each seat's `Recent::record` the resulting `game.game().activity()`
   before beginning the next revision. Keep `Description::truth` for offline
   labeling at the corresponding pre-move position. Withhold labels from play.
 - For counterfactuals, [Deal::open](../rules/src/puzzle/position/simulation.rs)

@@ -32,15 +32,22 @@ impl Step {
         }
     }
 
-    fn score(&self, base: f64, gain: f64, credits: i64) -> f64 {
+    fn ceiling(&self) -> f64 {
         match self.choice {
-            Preparation::Draw(_) => {
-                7.5_f64.min(base.max(if credits >= 3 { 3.5 } else { 0. }) + 6. * gain)
-            }
-            Preparation::Search => 8.8_f64.min(base + 6. * gain),
-            Preparation::Install(_) => 6.0_f64.min(base + 2.8 * gain),
-            Preparation::Fund => 6.2_f64.min(base + 1.5 * gain * self.income.min(2) as f64),
+            Preparation::Draw(_) => 7.5,
+            Preparation::Search => 8.8,
+            Preparation::Install(_) => 6.,
+            Preparation::Fund => 6.2,
         }
+    }
+
+    fn score(&self, base: f64, gain: f64, credits: i64) -> f64 {
+        self.ceiling().min(match self.choice {
+            Preparation::Draw(_) => base.max(if credits >= 3 { 3.5 } else { 0. }) + 6. * gain,
+            Preparation::Search => base + 6. * gain,
+            Preparation::Install(_) => base + 2.8 * gain,
+            Preparation::Fund => base + 1.5 * gain * self.income.min(2) as f64,
+        })
     }
 }
 
@@ -183,7 +190,7 @@ impl Seat<'_> {
             .into_iter()
             .flat_map(|list| list.keys())
             .filter(|i| i.card().kind == Kind::Ice)
-            .map(|&id| (id, known.possible(self.opponent, id.name())))
+            .map(|&id| (id, known.copies(self.opponent, id)))
             .collect();
         for id in known.known_hq().chain(known.prefix()).chain(
             self.layers()
@@ -203,6 +210,7 @@ impl Seat<'_> {
         let stack = self.remaining_stack().unwrap_or_default();
         // Price a held answer first, including tools we cannot yet afford.
         let mut tools = Vec::new();
+        let mut discount = None;
         let held = self
             .hand
             .iter()
@@ -230,7 +238,7 @@ impl Seat<'_> {
             });
             let price = offer.map_or_else(
                 || {
-                    let discount = self.program_discount(true);
+                    let discount = *discount.get_or_insert_with(|| self.program_discount(true));
                     (i64::from(print.cost.unwrap_or_default()) - discount).max(0)
                 },
                 cost,
@@ -278,13 +286,15 @@ impl Seat<'_> {
                 if turn > 2 || weight <= 0. || self.route_price(p).is_some() {
                     return;
                 }
+                let strength = self.encounter_strength(p);
+                let rows = self.breaks_needed(p);
                 let mut held = i64::MAX;
                 for t in tools.iter_mut() {
                     let face = Seen {
                         id: Some(t.id),
                         ..Default::default()
                     };
-                    let Some(price) = self.breaker_price(&face, p) else {
+                    let Some(price) = self.breaker_price_at(&face, p, strength, rows) else {
                         continue;
                     };
                     let cost = tax + t.price + price;
@@ -398,7 +408,7 @@ impl Seat<'_> {
         {
             return Some(id);
         }
-        let p = self.prepare_breakers()?;
+        let p = self.prepare_breakers(&crate::Menu::default())?;
         if self.view.offers[p.action].card != a.card {
             return None;
         }
@@ -408,7 +418,7 @@ impl Seat<'_> {
             .find(|id| !self.hand.iter().any(|p| p.id == Some(*id)))
     }
 
-    pub(super) fn prepare_breakers(&self) -> Option<Plan> {
+    pub(super) fn prepare_breakers(&self, menu: &crate::Menu) -> Option<Plan> {
         let v = self.view;
         let r = &v.runner;
         if self.opponent.is_none()
@@ -424,34 +434,52 @@ impl Seat<'_> {
         {
             return None;
         }
-        let scores = v
-            .offers
-            .iter()
-            .map(|a| self.menu_score(a) as f64 / 100.)
-            .collect::<Vec<_>>();
-        let mut best = scores.iter().copied().fold(0., f64::max);
+        let scores = self.menu_scores(menu);
+        let mut best = scores.iter().copied().max()?.max(0) as f64 / 100.;
         if best >= 9. {
             return None;
         }
-        let mut tools = self.tools();
-        let pool = self.available_guards();
-        if !tools.is_empty() {
-            self.coverage(&mut tools, &pool);
-        }
-        tools.retain(|t| !t.gaps.is_empty());
         let mut steps: Vec<_> = v
             .offers
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if scores[i] < 0. {
+                if scores[i] < 0 {
                     return None;
                 }
                 let step = self.preparation(a)?;
-                (step.clicks <= self.clicks && self.credits + step.income >= 0)
-                    .then_some((i, step, scores[i]))
+                (step.clicks <= self.clicks && self.credits + step.income >= 0).then_some((
+                    i,
+                    step,
+                    scores[i] as f64 / 100.,
+                ))
             })
             .collect();
+        // A multi-layer plan can justify funding the existing rig even
+        // when there are no new tools. Keep those steps in the search.
+        let layered = best < 8.
+            && v.servers
+                .iter()
+                .any(|s| s.id != "archives" && s.ice.len() >= 2);
+        if steps.is_empty() || (!layered && steps.iter().all(|(_, s, _)| s.ceiling() <= best)) {
+            return None;
+        }
+        let mut tools = self.tools();
+        if !layered && tools.is_empty() {
+            return None;
+        }
+        let pool = if self.layers().any(|p| p.print().is_none()) {
+            self.available_guards()
+        } else {
+            List::default()
+        };
+        if !tools.is_empty() {
+            self.coverage(&mut tools, &pool);
+            tools.retain(|t| !t.gaps.is_empty());
+        }
+        if !layered && tools.is_empty() {
+            return None;
+        }
         // Equal scores retain the first plan. Consider the grip's
         // funding and draw events before banking or drawing manually,
         // then installs and finally tutors, as in the setup search.
@@ -474,6 +502,9 @@ impl Seat<'_> {
         let mut plan = None;
         let mut hits = Vec::with_capacity(tools.len());
         for &(action, step, base) in &steps {
+            if step.ceiling() <= best || tools.is_empty() {
+                continue;
+            }
             let drawn = match step.choice {
                 Preparation::Draw(n) => n,
                 _ => 0,
@@ -529,7 +560,7 @@ impl Seat<'_> {
                 }
             }
         }
-        if best < 8. && !steps.is_empty() {
+        if layered && best < 8. {
             self.prepare_layers(&tools, &pool, &steps, best).or(plan)
         } else {
             plan

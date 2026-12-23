@@ -267,10 +267,13 @@ impl Seat<'_> {
     }
 
     pub(in crate::corp) fn central_exposure_risk(&self) -> f64 {
-        self.central_exposure("rd")
-            .1
-            .max(self.central_exposure("hq").1)
-            .max(self.split_danger())
+        // Every candidate is compared to the same unmodified position.
+        *self.estimates.central_risk.get_or_init(|| {
+            self.central_exposure("rd")
+                .1
+                .max(self.central_exposure("hq").1)
+                .max(self.split_danger())
+        })
     }
 
     /// Compare best winning turns. A layer on HQ can still leave a

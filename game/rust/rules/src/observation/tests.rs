@@ -5,23 +5,27 @@ use crate::{
     test_support::{install, restore, table},
 };
 
+fn at_rd_steal(mut g: crate::Game) -> crate::Game {
+    use crate::run::Choice;
+    g.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..32 {
+        if g.actions().contains(&Action::Encounter(Choice::Steal)) {
+            return restore(&g);
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    panic!("Expected a steal decision");
+}
+
 #[test]
 fn a_paid_steal_exposes_its_grip_cost_only_at_the_runners_access() {
-    use crate::run::Choice;
     let mut g = table();
     let print = id("obokata_protocol").unwrap();
     let identity = id("jinteki_personal_evolution").unwrap();
     g.corp.identity.id = identity;
     g.corp.deck[0].id = print;
     g.runner.hand.truncate(4);
-    g.apply(Action::Run("rd".into())).unwrap();
-    for _ in 0..32 {
-        if g.actions().contains(&Action::Encounter(Choice::Steal)) {
-            break;
-        }
-        g.apply(Action::Continue).unwrap();
-    }
-    let g = restore(&g);
+    let g = at_rd_steal(g);
     let menu = g.actions();
     assert!(g.observe(Corp, &menu).is_err());
     let actor = g.observe(Runner, &menu).unwrap();
@@ -42,6 +46,27 @@ fn a_paid_steal_exposes_its_grip_cost_only_at_the_runners_access() {
             .iter()
             .any(|o| o.access == Some("leave") && o.steal.is_none())
     );
+}
+
+#[test]
+fn only_the_revealed_agenda_gets_its_current_requirement_during_access() {
+    let mut g = table();
+    install(&mut g, "the_source");
+    let uid = install(&mut g, "offworld_office");
+    let installed = g.piece_mut(uid).unwrap();
+    installed.rezzed = false;
+    installed.runner_seen = true;
+    let office = installed.id;
+    g.corp.deck[0].id = office;
+    let g = at_rd_steal(g);
+    let v = g.observe(Runner, &g.actions()).unwrap();
+    let focus = v.focus.unwrap();
+    assert_eq!(focus.uid, "access");
+    assert_eq!(focus.id, Some(office));
+    assert_eq!(focus.advancement, Some(5)); // Four printed, plus The Source.
+    let hidden = &v.servers.iter().find(|s| s.id == "hq").unwrap().root[0];
+    assert_eq!(hidden.seen_id, Some(office));
+    assert!(hidden.id.is_none() && hidden.advancement.is_none());
 }
 
 #[test]
@@ -181,6 +206,36 @@ fn actor_learns_subroutine_consequences_only_when_the_ice_is_visible() {
     let ice = &after.servers.iter().find(|s| s.id == "hq").unwrap().ice[0];
     assert_eq!(ice.seen_id, Some(id("palisade").unwrap()));
     assert!(ice.id.is_none() && ice.strength.is_none() && ice.subs.is_empty());
+}
+
+#[test]
+fn visible_conditional_stops_survive_the_current_threat_evaluation() {
+    let mut g = table();
+    install(&mut g, "n_pot");
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..12 {
+        if g.phase_name() == "encounter-ice" {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.phase_name(), "encounter-ice");
+    for (threat, active) in [(0, 1), (2, 2), (4, 3)] {
+        g.corp.points = threat;
+        let g = restore(&g);
+        let menu = g.actions();
+        let view = crate::view::view(&g, g.side, &menu);
+        let observed = g.observe(g.side, &menu).unwrap();
+        let ice = &observed.servers[0].ice[0];
+        assert_eq!(ice.subs.len(), 3);
+        assert_eq!(observed.run.unwrap().ice.unwrap().subs, ice.subs);
+        for (i, sub) in ice.subs.iter().enumerate() {
+            let visible = &view["servers"][0]["ice"][0]["subs"][i];
+            assert!(sub.displayed_end && visible["subEffect"]["end"].is_string());
+            assert_eq!(sub.effect.end, (i < active).then_some("run"));
+            assert_eq!(sub.effect.safe_to_fire, i >= active);
+        }
+    }
 }
 
 #[test]

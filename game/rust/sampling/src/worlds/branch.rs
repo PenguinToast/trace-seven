@@ -1,15 +1,16 @@
 //! Trusted executor. A proposed deal must recreate the complete action
 //! window, not merely the particular move we hope to simulate.
 use super::*;
+use trace7_rules::DecisionPoint;
 
-pub struct Branch {
-    pub game: Game,
+pub struct Branch<G = Game> {
+    pub game: G,
     pub view: Observation,
     pub(crate) addresses: Addresses,
     pub evidence: Evidence,
 }
 
-impl Branch {
+impl<G> Branch<G> {
     pub fn resolve(&self, original: &Offer) -> Option<usize> {
         let card = match &original.card {
             None => None,
@@ -92,6 +93,18 @@ impl Branch {
 
 impl World {
     pub fn branch(&self, v: &Observation) -> Option<Branch> {
+        let start = self.decision(v)?;
+        Some(Branch {
+            game: start.game.into_game(),
+            view: start.view,
+            addresses: start.addresses,
+            evidence: start.evidence,
+        })
+    }
+
+    /// Keep the exact menu that passed validation. Fork this decision once
+    /// per candidate so each rollout owns its game and chance cursor.
+    pub(crate) fn decision(&self, v: &Observation) -> Option<Branch<DecisionPoint>> {
         let clicks = if v.side.is_corp() {
             v.corp.clicks
         } else {
@@ -119,7 +132,8 @@ impl World {
         let (game, addresses) =
             self.deal
                 .open(v, &self.seed, [deck(Side::Corp)?, deck(Side::Runner)?])?;
-        let view = game.observe(v.side, &game.actions()).ok()?;
+        let game = DecisionPoint::new(game);
+        let view = game.observation().ok()?;
         let mut evidence = self.evidence.as_ref().clone();
         evidence.roots = evidence
             .roots

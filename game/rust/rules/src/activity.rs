@@ -1131,7 +1131,7 @@ impl Game {
     }
 
     fn journal_token(&self, domain: &[u8], number: u64) -> String {
-        let key = trace7_entropy::tag(&self.handles.0, domain, &[]);
+        let key = self.handles.domain_key(domain);
         let mut out = [0; trace7_entropy::HANDLE];
         trace7_entropy::handles(&key, number, &mut out);
         String::from_utf8(out.to_vec()).expect("base64 identifier")

@@ -325,7 +325,7 @@ pub enum Orientation {
     Facedown,
 }
 
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Card {
     pub used: Vec<bool>,
     pub rez_cost: Option<i64>,
@@ -375,7 +375,7 @@ pub struct Card {
     pub subs: Vec<Row>,
 }
 
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Counters {
     pub agenda: i64,
     pub credit: i64,
@@ -402,9 +402,12 @@ pub struct Run {
     pub credits: i64,
 }
 
-#[derive(Default, Debug, Hash, PartialEq)]
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
 pub struct Row {
     pub granted: bool,
+    /// Public preview, including conditional stops. In contrast, the
+    /// tactical estimate in `effect` can rule out a dormant stop.
+    pub displayed_end: bool,
     /// A pure click loss has no cost after the Runner's last click.
     pub loses_clicks: bool,
     pub broken: bool,

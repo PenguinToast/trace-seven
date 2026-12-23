@@ -19,18 +19,24 @@ fn spar(seed: &str, seat: Side, advanced: bool, pair: usize) -> (Game, Memory, [
     let decks = ["hb", ["anarch", "criminal", "shaper"][pair]]
         .map(|suffix| preset_deck(&format!("{prefix}-{suffix}")));
     let lists = pile(&decks);
-    let mut g = Game::new(&format!("{seed}/{family}/{pair}"), decks).unwrap();
+    let g = Game::new(&format!("{seed}/{family}/{pair}"), decks).unwrap();
+    let mut point = DecisionPoint::new(g);
     let mut memories: [Memory; 2] = Default::default();
     for _ in 0..150 {
-        crate::refine::next(&mut g).unwrap();
+        point = crate::refine::next(point).unwrap();
+        let g = point.game();
         if g.side == seat && g.active == seat && g.phase == Phase::Action {
-            return (g, std::mem::take(&mut memories[seat as usize]), lists);
+            return (
+                point.into_game(),
+                std::mem::take(&mut memories[seat as usize]),
+                lists,
+            );
         }
-        let v = observe(&g);
+        let v = point.observation().unwrap();
         let m = &mut memories[v.side as usize];
         let d = decide(&v, m, context(Some(&lists[v.side as usize]))).unwrap();
         *m = d.memory;
-        g.apply(g.actions()[d.index].clone()).unwrap();
+        point = point.play(d.index).unwrap();
     }
     panic!("No action phase")
 }
@@ -88,6 +94,30 @@ fn support_bound_is_strict_and_failed_branches_never_count_as_losses() {
             ),
             (2, 4, 0)
         );
+    }
+}
+
+#[test]
+fn a_shared_deal_scores_each_opening_as_in_an_independent_rollout() {
+    for (side, seed, pair) in [(Runner, "search-bound", 2), (Corp, "search-bound-50", 1)] {
+        let (g, saved, lists) = spar(seed, side, false, pair);
+        let v = observe(&g);
+        let own = &lists[side as usize];
+        let (base, scores) = ranked(&v, &saved, context(Some(own))).unwrap();
+        let options = candidates(&v, base.index, &scores, 2);
+        assert_eq!(options.len(), 2);
+        let mut briefing = Briefing::default();
+        if side == Corp {
+            briefing.gear = priors::visible_gear(&v);
+        }
+        let worlds = proposals(&v, &saved, own, &briefing, 1);
+        let memory = saved.observed(&v);
+        let score = |picks: &[usize]| trials(&v, &memory, &worlds[0], picks).unwrap();
+        let shared = score(&options);
+        assert!(shared.iter().all(|v| v.is_finite()));
+        for (&option, value) in options.iter().zip(shared) {
+            assert_eq!(score(&[option]), [value]);
+        }
     }
 }
 

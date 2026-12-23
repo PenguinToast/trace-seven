@@ -56,7 +56,7 @@ impl Seat<'_> {
         let grip = cards + draws.min(self.view.runner.draw_limit.unwrap_or(usize::MAX));
         list.keys().any(|id| {
             if id.card().kind != Kind::Operation
-                || self.memory.knowledge.possible(Some(list), id.name()) == 0
+                || self.memory.knowledge.copies(Some(list), *id) == 0
                 || i64::from(id.card().cost.unwrap_or_default()) > self.view.corp.credits + 2
             {
                 return false;
@@ -106,7 +106,7 @@ impl Seat<'_> {
     fn central_trap(&self) -> i64 {
         let Some(list) = self.opponent else { return 0 };
         list.keys()
-            .filter(|p| self.memory.knowledge.possible(Some(list), p.name()) > 0)
+            .filter(|p| self.memory.knowledge.copies(Some(list), **p) > 0)
             .filter_map(|p| definition(*p))
             .flat_map(|d| d.ai)
             .filter_map(|hint| match *hint {
