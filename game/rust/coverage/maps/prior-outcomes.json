@@ -1,0 +1,161 @@
+[
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: starter-corp",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::starter_flatline"
+    ],
+    "assertions": [
+      56
+    ],
+    "matrix": {
+      "count": 79,
+      "digest": "7f36f198af1a753e787f6de9"
+    }
+  },
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: starter-corp",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::starter_flatline"
+    ],
+    "assertions": [
+      180,
+      181
+    ],
+    "params": [
+      {
+        "prior": {
+          "seed": "oracle-5",
+          "corp": "starter-corp",
+          "runner": "starter-runner",
+          "moves": 79,
+          "winner": "corp",
+          "condition": "flatline",
+          "digest": "da545b0d03ed5201c07ca675de73f0124c5d1d193127e38bc4752d049d54f259"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: mirror",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::mirror_flatline"
+    ],
+    "assertions": [
+      56
+    ],
+    "matrix": {
+      "count": 90,
+      "digest": "d3739ce464acf92caa5a73f9"
+    }
+  },
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: mirror",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::mirror_flatline"
+    ],
+    "assertions": [
+      180,
+      181
+    ],
+    "params": [
+      {
+        "prior": {
+          "seed": "oracle-2",
+          "corp": "mirror",
+          "runner": "docklands",
+          "moves": 90,
+          "winner": "corp",
+          "condition": "flatline",
+          "digest": "cf7985ac23c16ff004c0190e29d0f1a0e64bdb3c9b93c756d36ff429fb719747"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: built",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::built_to_last_score"
+    ],
+    "assertions": [
+      56
+    ],
+    "matrix": {
+      "count": 104,
+      "digest": "ff166c39a1bf6bf90979ec4a"
+    }
+  },
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: built",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::built_to_last_score"
+    ],
+    "assertions": [
+      180,
+      181
+    ],
+    "params": [
+      {
+        "prior": {
+          "seed": "oracle-1",
+          "corp": "built",
+          "runner": "conduit",
+          "moves": 104,
+          "winner": "runner",
+          "condition": "points",
+          "digest": "883eb8878fa2b8f5e594a8a9e93b92ec86f0181761710a7281a766936ca7e681"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: warehouse",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::warehouse_bonus"
+    ],
+    "assertions": [
+      56
+    ],
+    "matrix": {
+      "count": 167,
+      "digest": "0d009821e183d591d4ad488e"
+    }
+  },
+  {
+    "ts": "tests/server/priorOutcomes.test.ts:30",
+    "title": "prior outcomes after cold recovery: warehouse",
+    "digest": "9e3971304792b2d94313886f",
+    "rust": [
+      "live/tests/recovery/prior.rs::warehouse_bonus"
+    ],
+    "assertions": [
+      180,
+      181
+    ],
+    "params": [
+      {
+        "prior": {
+          "seed": "oracle-4",
+          "job": "warehouse",
+          "moves": 167,
+          "winner": "runner",
+          "condition": "bonusSecured",
+          "digest": "2afbf58525cd80e6f277f0d485cb65d86c027b551ca86c18d2506f1369f7187a"
+        }
+      }
+    ]
+  }
+]

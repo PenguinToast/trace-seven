@@ -155,7 +155,7 @@ impl Seat<'_> {
         layer: Option<&Seen>,
         prospective: Option<Class>,
     ) -> Option<f64> {
-        self.uncovered_after(budget, layer, prospective, None, i64::MAX)
+        self.uncovered_after(budget, layer, prospective, None)
     }
 
     pub(super) fn uncovered_after(
@@ -164,7 +164,6 @@ impl Seat<'_> {
         layer: Option<&Seen>,
         prospective: Option<Class>,
         installed: Option<&Seen>,
-        cash: i64,
     ) -> Option<f64> {
         let list = self.opponent?;
         let mut possible = Seen::default();
@@ -194,11 +193,12 @@ impl Seat<'_> {
             if prospective.is_some_and(|class| !matches_class(&possible, class)) {
                 continue;
             }
-            if self
-                .route_price(&possible)
-                .into_iter()
-                .chain(installed.and_then(|p| self.breaker_price(p, &possible)))
-                .all(|price| price > cash)
+            // This is the reference's class coverage term. Affordability
+            // is checked separately when pricing a concrete route.
+            if self.route_price(&possible).is_none()
+                && installed
+                    .and_then(|p| self.breaker_price(p, &possible))
+                    .is_none()
             {
                 uncovered += remaining;
             }

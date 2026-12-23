@@ -15,6 +15,7 @@ pub(super) struct Board {
     seed: String,
     pub hold_encounter: bool,
     pub accesses: Vec<String>,
+    pub installs: Vec<crate::Uid>,
 }
 
 impl Board {
@@ -33,6 +34,7 @@ impl Board {
             seed,
             hold_encounter: false,
             accesses: Vec::new(),
+            installs: Vec::new(),
         };
         board.present();
         board
@@ -53,7 +55,7 @@ impl Board {
                 Decision::Pass(i) => {
                     let mut revealed = std::mem::take(&mut self.game.revealed);
                     let mut looks = std::mem::take(&mut self.game.looks);
-                    self.game.apply(actions[i].clone()).unwrap();
+                    self.game.apply_automatic(actions[i].clone()).unwrap();
                     revealed.append(&mut self.game.revealed);
                     self.game.revealed = revealed;
                     for (prior, next) in looks.iter_mut().zip(&mut self.game.looks) {
@@ -75,6 +77,7 @@ impl Board {
             seed: self.seed.clone(),
             hold_encounter: self.hold_encounter,
             accesses: self.accesses.clone(),
+            installs: self.installs.clone(),
         };
         self.compare(&other);
         other
@@ -135,8 +138,10 @@ impl Board {
         .unwrap();
         self.present();
         for event in &self.game.activity().events {
-            if let crate::Occurrence::Accessed { from, .. } = &event.fact {
-                self.accesses.push(from.clone());
+            match &event.fact {
+                crate::Occurrence::Accessed { from, .. } => self.accesses.push(from.clone()),
+                crate::Occurrence::Installed { card, .. } => self.installs.push(card.uid),
+                _ => {}
             }
         }
         result

@@ -330,7 +330,10 @@ fn credit_message(n: u16) -> Value {
 
 fn credits(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
     let payment = t.is_payment();
-    if w.activation_debit(entry)
+    // A completed rez was matched to its public flip by purchase(). If
+    // another decision intervenes, the debit remains a pending payment.
+    if matches!(t.purpose, Some(PaymentReason::Rez(_)))
+        || w.activation_debit(entry)
         || w.pending_play_charge(entry)
         || Writer::unnamed_gain(entry)
         || t.purpose.is_some_and(PaymentReason::included)
@@ -649,12 +652,13 @@ fn fact(w: &mut Writer<'_>, viewer: Side, game: &trace7_live::manual::Game, entr
             (line, event)
         }
         Fact::Credits(t) => return credits(w, entry, *t),
-        Fact::Tags { by, delta } => {
+        Fact::Tags { by, delta, purpose } => {
             let basic = match entry.origin.cause {
                 Cause::Rule(trace7_live::manual::Rule::RemoveTag { price }) => Some(price),
                 _ => None,
             };
-            let line = captions::tags(*by, *delta, origin, basic);
+            let via = origin.filter(|_| *purpose != Some(trace7_live::manual::TagPurpose::Rez));
+            let line = captions::tags(*by, *delta, via, basic, *purpose);
             w.record(entry, line, json!({"kind":"effect","type":"tags"}));
             if basic.is_some() {
                 w.detail(json!({"kind":"clicks","side":Side::Runner,"amount":-1}));
@@ -1516,6 +1520,7 @@ fn purchase<'a>(
                 Fact::Tags {
                     by: Side::Runner,
                     delta: -1,
+                    purpose: None,
                 },
             ) => t.side == Side::Runner,
             (_, Fact::Installed { card, .. }) => card.print.card().side == t.side,

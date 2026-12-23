@@ -20,7 +20,7 @@ struct Registry {
     by_print: Box<[Option<&'static Definition>]>,
     before_approach: Vec<PrintId>,
     after_discard: Vec<(PrintId, i16)>,
-    strength_bluffs: Vec<PrintId>,
+    encounter_defenses: Vec<(PrintId, crate::eligibility::EncounterRez)>,
     purge_defenses: Vec<PrintId>,
     before_steal: Vec<PrintId>,
     preventable_damage: Vec<PrintId>,
@@ -87,8 +87,8 @@ static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
         after_discard: trace7_catalog::prints()
             .filter_map(|id| Some((id, by_print[id.index()]?.timing.after_discard_move?)))
             .collect(),
-        strength_bluffs: trace7_catalog::prints()
-            .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.strength_bluff))
+        encounter_defenses: trace7_catalog::prints()
+            .filter_map(|id| Some((id, by_print[id.index()]?.timing.encounter_rez?)))
             .collect(),
         purge_defenses: trace7_catalog::prints()
             .filter(|id| by_print[id.index()].is_some_and(|rule| rule.timing.purge_bluff))
@@ -190,8 +190,8 @@ pub fn purge_defenses() -> &'static [PrintId] {
     &REGISTRY.purge_defenses
 }
 
-pub fn strength_bluffs() -> &'static [PrintId] {
-    &REGISTRY.strength_bluffs
+pub fn encounter_defenses() -> &'static [(PrintId, crate::eligibility::EncounterRez)] {
+    &REGISTRY.encounter_defenses
 }
 
 pub fn before_approach_defenses() -> &'static [PrintId] {

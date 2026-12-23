@@ -160,6 +160,13 @@ opens saved decisions between steps, checks private controls and compares
 history separately from board fields. The field coverage report counts
 positive examples separately from empty or absent values.
 
+With `TRACE7_FIELD_COVERAGE=1`, the 182 scripted games reached populated
+examples of 61 of the 62 board fields, all 10 control fields and all 11
+history fields. The separate 384 Heist openings exercised the remaining
+`heist` field on 1,728 seat views. This records field presence in the
+reference. A populated example does not cover every nested variant,
+redaction or authorization rule.
+
 ## Adding a card
 
 Use the [same organization as TypeScript](../engine/cards/README.md#modern-cycles).
@@ -235,6 +242,13 @@ An early selection passes priority and records a private intent. Both
 players must pass before that selection can resolve. The game checks the
 source, event, instruction and legal options again. A paid intervention
 cancels the intent. No credits or target changes take effect on the preview.
+
+An automatic pass during initiation or inward movement leaves the following
+approach open. A player who actually passed, including via an authorized
+plan, can skip an unchanged offer at the same rezzed ice. The [public
+defense test](rules/src/priority.rs) uses the pinned pool, visible funding,
+slot location and the card's `EncounterRez` condition. A hidden upgrade and
+an equally placed bluff give the Corp the same opportunity to act.
 
 A [kept pass](rules/src/turn_pass.rs) applies to a particular player and
 turn owner. It records which opportunities the player agreed to skip.

@@ -1064,6 +1064,76 @@
     "digest": "7101d027789fcb2b79ce7f72"
   },
   {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["291:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7a272f6df94230d63bc44147"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["300:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"219f07cb48b5bbf63b4d561e"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["301:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2b847028eb089cddffb8d2c6"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["305:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"310881bdf640bbdf8e217600"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["306:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb92be3544c7f23e0e390145"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["307:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9afa436750e8127107bd3d33"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":8,"digest":"a17ed9eebdc56c35621507ce"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":8,"digest":"b1f909f1938c1190b3f481b0"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":8,"digest":"4a1bcfe353fc86523df8cc3b"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
+    "ts": "tests/matches/agendaScore.test.ts:289",
+    "assertions": ["294:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f23aa002abacd16d576374ad"},
+    "rust": ["rules/src/test_support/board/agenda.rs::reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards"],
+    "digest": "0a64f7301470a5bb4690aebb"
+  },
+  {
     "ts": "tests/matches/agendaScore.test.ts:310",
     "assertions": ["323:3"],
     "matrix": {"registrations":true,"count":1,"digest":"4f08b4d76d297a8b1ff0f4f7"},

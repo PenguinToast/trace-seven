@@ -126,3 +126,50 @@ fn collection_controls_opposition_route_and_frozen_legacy_unlocks() {
     p["attempt"] = json!(7);
     assert_eq!(entry(&p, None, "secret").unwrap_err(), COLLECTION);
 }
+
+#[test]
+fn a_pre_draft_edition_cannot_open_a_new_trial() {
+    let mut request = first();
+    request["attempt"] = json!(5);
+    request["job"] = json!("evidence");
+    request["edition"] = json!(22);
+    assert_eq!(
+        entry(&request, None, "secret").unwrap_err(),
+        "Reload Trace Seven to use the updated heist decks."
+    );
+    // The edition is the gate, not a locked kit or an unreachable job.
+    request["edition"] = json!(EDITION);
+    let mut current = entry(&request, None, "secret").unwrap();
+    current.offer_trial("no trial");
+    assert!(current.route.current().unwrap().trial.is_some());
+}
+
+#[test]
+fn debrief_accepts_three_raid_credits_and_a_mastery_clear_but_no_trial_as_a_starter() {
+    // Browser-owned collection after the three successful raids and HQ at
+    // security 2. A first win over one Corp does not itself unlock mastery.
+    for runner in Runner::ALL {
+        let id = name(runner);
+        let faction = ["criminal", "anarch", "shaper"][runner.faction()];
+        let personal = roster::mastery(id).unwrap();
+        for signature in SIGNATURES.into_iter().chain([personal]) {
+            let mut after = json!({
+                "edition":3,"attempts":10,"unlocked":SIGNATURES,"perfect":[],
+                "clears":{(signature):2},"records":{(format!("{id}/jinteki")):2},
+                "opposition":{"jinteki":2},"raids":{(faction):3}
+            });
+            let collection = Collection::checked(&after).unwrap();
+            assert_eq!(collection.stock(), 8);
+            assert!(!collection.signature(runner, personal));
+            assert!(SIGNATURES.iter().all(|s| collection.signature(runner, s)));
+            after["unlocked"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(personal));
+            assert_eq!(
+                Collection::checked(&after).err().as_deref(),
+                Some(COLLECTION)
+            );
+        }
+    }
+}

@@ -216,7 +216,7 @@ impl Seat<'_> {
 
     fn kits<'a>(&self, index: usize, tools: &'a [Tool], pool: &List, staged: bool) -> Vec<Kit<'a>> {
         let site = &self.view.servers[index];
-        let worlds = assignments(site, pool);
+        let worlds = assignments(site, pool, 6);
         if worlds.is_empty() {
             return vec![];
         }
@@ -294,7 +294,7 @@ impl Seat<'_> {
                     let p = match layer.print() {
                         None => hidden.next().unwrap(),
                         Some(id) if !layer.rezzed && layer.subs.is_empty() => {
-                            remembered = possible_layer(layer, id);
+                            remembered = possible_layer(layer, id, &site.id);
                             &remembered
                         }
                         Some(_) => layer,
@@ -417,7 +417,11 @@ impl Seat<'_> {
 
 /// Use a common sample for every proposed set of tools. Remove copies as
 /// they are assigned so one unseen guard cannot occupy two layers.
-fn assignments(site: &Server, pool: &List) -> Vec<(Vec<Seen>, f64)> {
+pub(in crate::runner) fn assignments(
+    site: &Server,
+    pool: &List,
+    limit: usize,
+) -> Vec<(Vec<Seen>, f64)> {
     let hidden = site
         .ice
         .iter()
@@ -436,20 +440,25 @@ fn assignments(site: &Server, pool: &List) -> Vec<(Vec<Seen>, f64)> {
     if hidden.len() > 5 || count < hidden.len() {
         return vec![];
     }
-    if hidden.len() == 1 && ids.len() <= 6 {
+    if hidden.len() == 1 && ids.len() <= limit {
         return ids
             .into_iter()
-            .map(|(id, n)| (vec![possible_layer(hidden[0], id)], n as f64 / count as f64))
+            .map(|(id, n)| {
+                (
+                    vec![possible_layer(hidden[0], id, &site.id)],
+                    n as f64 / count as f64,
+                )
+            })
             .collect();
     }
     let stride = [
-        1. / 6.,
+        1. / limit as f64,
         2_f64.sqrt(),
         3_f64.sqrt(),
         5_f64.sqrt(),
         7_f64.sqrt(),
     ];
-    (0..6)
+    (0..limit)
         .map(|i| {
             let mut left = ids.clone();
             let mut picks = Vec::with_capacity(hidden.len());
@@ -458,14 +467,14 @@ fn assignments(site: &Server, pool: &List) -> Vec<(Vec<Seen>, f64)> {
                 let mut draw = (quantile * (count - j) as f64) as usize;
                 for (id, n) in &mut left {
                     if draw < *n {
-                        picks.push(possible_layer(layer, *id));
+                        picks.push(possible_layer(layer, *id, &site.id));
                         *n -= 1;
                         break;
                     }
                     draw -= *n;
                 }
             }
-            (picks, 1. / 6.)
+            (picks, 1. / limit as f64)
         })
         .collect()
 }
@@ -477,9 +486,42 @@ mod tests {
     use trace7_rules::{Side::Runner, id};
 
     fn active(name: &str) -> Seen {
-        let mut p = possible_layer(&Seen::default(), id(name).unwrap());
+        let mut p = possible_layer(&Seen::default(), id(name).unwrap(), "hq");
         p.rezzed = true;
         p
+    }
+
+    #[test]
+    fn candidate_strength_uses_the_protected_server_and_respects_blanking() {
+        for (name, site, gain) in [
+            ("palisade", "remote1", 2),
+            ("turing", "remote2", 3),
+            ("gutenberg", "rd", 3),
+            ("crick", "archives", 3),
+            ("meru_mati", "hq", 3),
+            ("bathynomus", "archives", 3),
+        ] {
+            let print = id(name).unwrap();
+            let base = i64::from(print.card().strength.unwrap());
+            let mut hidden = Seen::default();
+            let other = if site == "hq" { "rd" } else { "hq" };
+            assert_eq!(
+                possible_layer(&hidden, print, site).strength,
+                Some(base + gain),
+                "{name}"
+            );
+            assert_eq!(
+                possible_layer(&hidden, print, other).strength,
+                Some(base),
+                "{name}"
+            );
+            hidden.suppressed = true;
+            assert_eq!(
+                possible_layer(&hidden, print, site).strength,
+                Some(base),
+                "{name}"
+            );
+        }
     }
 
     #[test]

@@ -229,6 +229,8 @@ impl Prompt {
             Effect::RunnerPile(
                 cards::selection::RunnerPile::TrashToInstall
                     | cards::selection::RunnerPile::ForfeitForPoints(_)
+                    | cards::selection::RunnerPile::AdvanceProject(_)
+                    | cards::selection::RunnerPile::InstallProgramFree(_)
                     | cards::selection::RunnerPile::CorpDerez
             )
         ) {
@@ -655,6 +657,15 @@ impl Game {
     }
     /// One removal is one reaction, irrespective of the number of tags.
     pub(crate) fn remove_tags_by(&mut self, owner: Side, n: u8) -> Result<()> {
+        self.remove_tags_for(owner, n, None)
+    }
+
+    pub(crate) fn remove_tags_for(
+        &mut self,
+        owner: Side,
+        n: u8,
+        purpose: Option<crate::TagPurpose>,
+    ) -> Result<()> {
         let removed = n.min(self.runner.tags);
         self.runner.tags -= removed;
         if removed == 0 {
@@ -663,6 +674,7 @@ impl Game {
         let receipt = self.record_occurrence(Occurrence::Tags {
             by: owner,
             delta: -i16::from(removed),
+            purpose,
         });
         self.during_event(receipt, |g| {
             if !std::mem::replace(&mut g.removed_tag, true) {
@@ -769,6 +781,7 @@ impl Game {
             self.record_occurrence(Occurrence::Tags {
                 by: Runner,
                 delta: i16::from(n),
+                purpose: None,
             });
             let events = [
                 Some(Event::RunnerTagged),

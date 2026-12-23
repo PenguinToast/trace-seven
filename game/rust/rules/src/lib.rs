@@ -7,7 +7,7 @@ mod activity;
 pub use activity::{
     Activity, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId, EventRef,
     ForcedPrompt, JournalEntry, Location, ModifierChange, Occurrence, Origin, PaymentReason, Pool,
-    Receipt, Rule, ScoreExit, ShuffleBatch, Source, Transaction, WagerGuess,
+    Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction, WagerGuess,
 };
 mod behavior;
 mod bonus;

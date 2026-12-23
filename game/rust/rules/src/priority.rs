@@ -127,37 +127,61 @@ fn after_discard_bluff(g: &Game) -> bool {
         })
 }
 
-// Only inspect public facts. A pause for a potential rez must look the same
-// for a concealed agenda and an asset, even if the Corp has no credits.
-fn possible_strength_rez(g: &Game, ice: &Piece) -> bool {
-    if !g
+fn could_fund_rez(g: &Game, id: trace7_catalog::PrintId) -> bool {
+    g.corp.credits >= id.card().cost.unwrap_or(0)
+        || g.corp_sources().any(|p| {
+            definition(p.id).is_some_and(|d| {
+                (p.credits > 0 && (d.hosted_credits.is_some() || d.recurring_credits().is_some()))
+                    || d.modifiers.iter().any(|m| {
+                        matches!(
+                            m,
+                            trace7_cards::Modifier::IceRezDiscountHere(_)
+                                | trace7_cards::Modifier::RezDiscountAfterAgenda(_)
+                                | trace7_cards::Modifier::IceRezDiscountPerAgendaCounter(_)
+                        )
+                    })
+            })
+        })
+}
+
+/// Check public slots, never the hidden print or the actual deck. A legal
+/// defense and a bluff must result in the same opportunity to respond.
+fn possible_encounter_rez(g: &Game, ice: &Piece) -> bool {
+    use trace7_cards::eligibility::{Approach, EncounterRez};
+    let Some(run) = &g.run else { return false };
+    let root = g.server(&run.server).is_some_and(|s| hidden_root(&s.root));
+    let remote = g
         .servers
         .iter()
-        .any(|s| s.ice.iter().any(|p| p.uid == ice.uid) && hidden_root(&s.ice))
-    {
+        .any(|s| !crate::run::central(&s.id) && hidden_root(&s.root));
+    let protecting = g
+        .servers
+        .iter()
+        .any(|s| s.ice.iter().any(|p| p.uid == ice.uid) && hidden_root(&s.ice));
+    if !root && !remote && !protecting {
         return false;
     }
     let Ok(pool) = g.pool_scope() else {
         return false;
     };
-    trace7_cards::strength_bluffs().iter().any(|&id| {
-        pool.defense(id, g.corp.identity.id)
-            && (g.corp.credits >= id.card().cost.unwrap_or(0)
-                || g.corp_sources().any(|p| {
-                    definition(p.id).is_some_and(|d| {
-                        (p.credits > 0
-                            && (d.hosted_credits.is_some() || d.recurring_credits().is_some()))
-                            || d.modifiers.iter().any(|m| {
-                                matches!(
-                                    m,
-                                    trace7_cards::Modifier::IceRezDiscountHere(_)
-                                        | trace7_cards::Modifier::RezDiscountAfterAgenda(_)
-                                        | trace7_cards::Modifier::IceRezDiscountPerAgendaCounter(_)
-                                )
-                            })
-                    })
-                }))
-    }) && g.strength_matters(ice)
+    let facts = Approach {
+        rezzed: ice.rezzed,
+        innermost: run.position == 1,
+        advanced: ice.advancement > 0,
+        has_subtype: &|kind| g.ice_has_type(ice, kind),
+        strength_matters: &|| g.strength_matters(ice),
+        runner: g,
+    };
+    trace7_cards::encounter_defenses()
+        .iter()
+        .any(|&(id, defense)| {
+            let (slot, useful) = match defense {
+                EncounterRez::Root(check) => (root, check),
+                EncounterRez::Remote(check) => (remote, check),
+                EncounterRez::Ice(check) => (protecting, check),
+            };
+            slot && pool.defense(id, g.corp.identity.id) && could_fund_rez(g, id) && useful(&facts)
+        })
 }
 
 fn board_stop(g: &Game, side: Side, window: &str) -> bool {
@@ -228,7 +252,7 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
             .as_ref()
             .and_then(|r| r.ice)
             .and_then(|uid| g.piece(uid))
-            .is_some_and(|p| !p.rezzed || possible_strength_rez(g, p)),
+            .is_some_and(|p| !p.rezzed || possible_encounter_rez(g, p)),
         (Side::Corp, "approach-server") => g.run.as_ref().is_some_and(|r| {
             g.servers
                 .iter()
@@ -1373,6 +1397,83 @@ mod tests {
         ));
         g.corp.deck.clear();
         assert_eq!(policy(&g, &g.actions(), Mode::Smart, false), Decision::Stop);
+    }
+
+    #[test]
+    fn an_approach_bluff_depends_on_the_public_slot_and_pool_only() {
+        let mut g = table();
+        g.corp.credits = 12;
+        g.corp.identity.id = crate::id("jinteki_restoring_humanity").unwrap();
+        g.formats = ["unlimited".into(), "unlimited".into()];
+        let ice = install(&mut g, "karuna");
+        let hidden = install(&mut g, "experiential_data");
+        g.piece_mut(hidden).unwrap().rezzed = false;
+        g.piece_mut(ice).unwrap().rezzed = false;
+        g.apply(Action::Run("hq".into())).unwrap();
+        for _ in 0..8 {
+            if g.window() == Some("approach-ice") && g.side == Side::Corp {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        let rez = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Rez {uid, ..} if *uid == ice))
+            .unwrap();
+        g.apply(rez).unwrap();
+        assert_eq!(g.window(), Some("approach-ice"));
+        assert_eq!(g.side, Side::Corp);
+        for print in ["experiential_data", "crisium_grid"] {
+            g.piece_mut(hidden).unwrap().id = crate::id(print).unwrap();
+            let g = crate::test_support::restore(&g);
+            let legal = g.actions();
+            assert!(matches!(
+                smart_reason(&g, Side::Corp, "approach-ice", &legal),
+                Some(Pause::Board)
+            ));
+            assert_eq!(g.actions(), legal);
+        }
+        // No hidden root or alternative source left on the board.
+        g.piece_mut(hidden).unwrap().rezzed = true;
+        assert!(!board_stop(&g, Side::Corp, "approach-ice"));
+    }
+
+    #[test]
+    fn skipping_initiation_never_declines_an_unseen_approach_offer() {
+        let mut g = table();
+        g.corp.identity.id = crate::id("jinteki_restoring_humanity").unwrap();
+        g.formats = ["unlimited".into(), "unlimited".into()];
+        install(&mut g, "karuna");
+        let root = install(&mut g, "experiential_data");
+        g.piece_mut(root).unwrap().rezzed = false;
+        g.apply(Action::Run("hq".into())).unwrap();
+        g.apply(Action::Continue).unwrap();
+        assert_eq!(g.window(), Some("initiation"));
+        assert_eq!(g.side, Side::Corp);
+        let mut consent = g.clone();
+        consent.apply(Action::Continue).unwrap();
+        g.apply_automatic(Action::Continue).unwrap();
+        for state in [&mut g, &mut consent] {
+            if state.side == Side::Runner {
+                state.apply(Action::Continue).unwrap();
+            }
+            assert_eq!(state.window(), Some("approach-ice"));
+            assert_eq!(state.side, Side::Corp);
+        }
+        let auto = crate::test_support::restore(&g);
+        let explicit = crate::test_support::restore(&consent);
+        assert_eq!(auto.legal_actions(), explicit.legal_actions());
+        assert_eq!(auto.activity(), explicit.activity());
+        assert_eq!(auto.random_index, explicit.random_index);
+        assert_eq!(
+            policy(&auto, &auto.actions(), Mode::Smart, true),
+            Decision::Stop
+        );
+        assert!(matches!(
+            policy(&explicit, &explicit.actions(), Mode::Smart, true),
+            Decision::Pass(_)
+        ));
     }
 
     #[test]

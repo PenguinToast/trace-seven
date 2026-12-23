@@ -1,5 +1,5 @@
 use crate::behavior::{Branch, Choice, Count, Damage, Decision, Label as Answer, Prompt, when};
-use crate::eligibility::Timing;
+use crate::eligibility::{EncounterRez, Timing};
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
 
@@ -33,6 +33,7 @@ pub(crate) const fn self_destruct<const N: u8>() -> Definition {
 }
 
 const PASS_ALL: Timing = Timing {
+    encounter_rez: Some(EncounterRez::Root(|ice| ice.innermost)),
     smart_rez: Some(|w| {
         w.at_server
             && ((w.name == "initiation" && !w.has_ice_ahead)
@@ -42,8 +43,14 @@ const PASS_ALL: Timing = Timing {
 };
 
 const AT_ICE: Timing = Timing {
+    encounter_rez: Some(EncounterRez::Root(|_| true)),
     smart_rez: Some(|w| w.at_server && w.name == "approach-ice"),
     ..Timing::DEFAULT
+};
+
+const AT_ICE_OR_SERVER: Timing = Timing {
+    smart_rez: Some(|w| w.at_server && matches!(w.name, "approach-ice" | "approach-server")),
+    ..AT_ICE
 };
 
 pub(crate) const EXPERIENTIAL_DATA: Definition = Definition {
@@ -53,10 +60,7 @@ pub(crate) const EXPERIENTIAL_DATA: Definition = Definition {
 };
 
 pub(crate) const RUTHERFORD_GRID: Definition = Definition {
-    timing: Timing {
-        smart_rez: Some(|w| w.at_server && matches!(w.name, "approach-ice" | "approach-server")),
-        ..Timing::DEFAULT
-    },
+    timing: AT_ICE_OR_SERVER,
     modifiers: &[Modifier::TraceStrengthHere(2)],
     ..Definition::EMPTY
 };
@@ -217,7 +221,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 smart_rez: Some(|w| {
                     w.at_server && matches!(w.name, "encounter-ice" | "approach-server")
                 }),
-                ..Timing::DEFAULT
+                ..AT_ICE
             },
             abilities: &[
                 action(Cost::TrashAndPay(0), &[Effect::Psi(None)], |_| Offer {
@@ -269,7 +273,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 before_encounter: true,
                 smart_rez: Some(|w| w.at_server && w.name == "encounter-ice"),
                 smart_stop: Some(|w| w.at_server && w.name == "encounter-ice"),
-                ..Timing::DEFAULT
+                ..AT_ICE
             },
             abilities: &[action(
                 Cost::TrashAfterSelection,
@@ -467,12 +471,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "navi_mumbai_city_grid",
         &Definition {
             modifiers: &[Modifier::LockNonBreakerAbilities],
-            timing: Timing {
-                smart_rez: Some(|w| {
-                    w.at_server && matches!(w.name, "approach-ice" | "approach-server")
-                }),
-                ..Timing::DEFAULT
-            },
+            timing: AT_ICE_OR_SERVER,
             ..Definition::EMPTY
         },
     ),
@@ -750,7 +749,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "chilo_city_grid",
         &Definition {
-            timing: RUTHERFORD_GRID.timing,
+            timing: AT_ICE_OR_SERVER,
             triggers: &[on(Event::SuccessfulTraceHere, Effect::Tag(1))],
             ..Definition::EMPTY
         },
@@ -1071,6 +1070,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "akitaro_watanabe",
         &Definition {
             timing: Timing {
+                encounter_rez: Some(EncounterRez::Root(|ice| !ice.rezzed)),
                 smart_rez: Some(|w| {
                     w.at_server && w.name == "approach-ice" && w.approached.is_none()
                 }),

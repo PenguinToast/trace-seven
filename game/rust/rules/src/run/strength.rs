@@ -1,6 +1,6 @@
 //! Use the same contributions for legal breaks and for seat projections.
 //! Quoting a break needs only the total, so the observer can compile away.
-use super::{Game, Piece, Uid, breakers, central, definition};
+use super::{Game, Piece, Uid, breakers, definition};
 use trace7_cards::{Modifier, Pump, ice::Strength};
 
 pub(crate) struct Context<'a> {
@@ -72,9 +72,6 @@ impl Strength for Context<'_> {
             .iter()
             .filter(|p| p.id.card().has_subtype(subtype))
             .count() as i16
-    }
-    fn protects_remote(&self) -> bool {
-        self.server().is_some_and(|s| !central(&s.id))
     }
     fn server_name(&self) -> Option<&str> {
         self.server().map(|s| s.id.as_str())
@@ -214,6 +211,15 @@ pub fn with_sources(
     // The board lists the card's own contribution before external
     // modifiers, including the HQ finale's grid shift.
     let blank = rule.ice.is_some() && g.silenced_by_host(card.uid);
+    if let Some(bonus) = rule.protection.filter(|_| !blank)
+        && let Some(site) = (Context { game: g, card }).server()
+    {
+        let gain = bonus.bonus(&site.id);
+        total += gain;
+        if gain != 0 {
+            observe(Source::Printed, gain);
+        }
+    }
     if let Some(bonus) = rule.strength.filter(|_| !blank) {
         let ctx = Context { game: g, card };
         let own = bonus(&ctx);

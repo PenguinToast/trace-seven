@@ -157,6 +157,8 @@ pub(crate) struct History {
     pub(crate) corp_shuffles: u64,
     #[serde(default)]
     pub(crate) corp_draws: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) stolen_from: Vec<String>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(super) hq: HqChanges,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -188,6 +190,13 @@ impl History {
         use crate::Side::Runner;
         use Occurrence::*;
         match event {
+            Scored {
+                side: Runner,
+                from: Location::Installed(Some(server)),
+                ..
+            } if server.starts_with("remote") && !self.stolen_from.contains(server) => {
+                self.stolen_from.push(server.clone());
+            }
             Reveal {
                 ids,
                 from: Some(Location::Hand),
@@ -377,6 +386,31 @@ mod tests {
         Action, Side, id,
         test_support::{install, restore, table},
     };
+
+    #[test]
+    fn a_remote_theft_is_public_and_survives_restore_only_on_that_branch() {
+        let mut g = table();
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 3;
+        let hq = install(&mut g, "superconducting_hub");
+        g.steal(hq).unwrap();
+        let uid = install(&mut g, "superconducting_hub");
+        let agenda = g.server_mut("hq").unwrap().root.pop().unwrap();
+        g.servers.push(crate::Server {
+            id: "remote2".into(),
+            ice: Vec::new(),
+            root: vec![agenda],
+        });
+        let prior = restore(&g);
+        assert!(prior.observed.stolen_from.is_empty());
+        g.steal(uid).unwrap();
+        let resumed = restore(&g);
+        let seen = resumed.observe(Side::Corp, &resumed.actions()).unwrap();
+        assert_eq!(seen.runner.stolen_from, ["remote2"]);
+        assert!(prior.observed.stolen_from.is_empty());
+    }
 
     #[test]
     fn a_public_search_survives_the_wait_for_a_corp_decision_and_a_save() {

@@ -2,6 +2,7 @@
 use super::*;
 mod breach;
 mod choices;
+mod contest;
 mod decoy;
 mod defense;
 mod horizon;
@@ -774,6 +775,14 @@ impl Seat<'_> {
         let funds = (self.credits - now + if now > 0 { refund } else { 0 }).max(0);
         let guard = self.coverage_with(site, funds, change);
         let hard = self.level == ARCHITECT;
+        if hard
+            && self.opponent.is_some()
+            && self.view.phase == "action"
+            && let Some(id) = id
+            && self.exposes_score(id, site, guard)
+        {
+            return 0;
+        }
         let tax = if hard && guard.stop { 9. } else { guard.tax };
         if tax < 1.3 {
             return 0;

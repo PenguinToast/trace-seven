@@ -13,7 +13,8 @@ pub use trace7_rules::{
 pub use trace7_rules::{
     Activity, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId, Finish,
     JournalEntry, Location, ModifierChange, Occurrence, Origin, Outcome, PaymentReason, Pool,
-    Receipt, Rule, ScoreExit, ShuffleBatch, Source, Transaction, WagerGuess, mission::MissionView,
+    Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction, WagerGuess,
+    mission::MissionView,
 };
 use trace7_rules::{Deck, definition};
 pub use trace7_view::view::{self, ability_terms};
@@ -188,12 +189,33 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
+        self.follow_up(seat, generation, index, Game::apply_automatic)
+    }
+
+    /// A prepared answer already has the player's consent, including a
+    /// previously confirmed pass that can cover the next approach.
+    pub fn apply_planned(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+    ) -> Result<(), &'static str> {
+        self.follow_up(seat, generation, index, Game::apply_and_offer)
+    }
+
+    fn follow_up(
+        &mut self,
+        seat: Side,
+        generation: u64,
+        index: usize,
+        execute: impl FnOnce(&mut Game, Action) -> Result<Vec<Action>, &'static str>,
+    ) -> Result<(), &'static str> {
         if self.game.revealed.is_empty() && self.game.looks.iter().all(Vec::is_empty) {
-            return self.apply(seat, generation, index);
+            return self.apply_selected(seat, generation, index, execute);
         }
         let mut revealed = std::mem::take(&mut self.game.revealed);
         let mut private = std::mem::take(&mut self.game.looks);
-        let result = self.apply(seat, generation, index);
+        let result = self.apply_selected(seat, generation, index, execute);
         revealed.append(&mut self.game.revealed);
         self.game.revealed = revealed;
         for (prior, next) in private.iter_mut().zip(&mut self.game.looks) {

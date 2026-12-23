@@ -244,7 +244,9 @@ impl Game {
             (Cost::BadPublicityOrTag, Action::Answer(true)) => {
                 self.effects(Corp, source, &[Effect::BadPublicity(1)])
             }
-            (Cost::BadPublicityOrTag, Action::Answer(false)) => self.remove_tags_by(Corp, 1),
+            (Cost::BadPublicityOrTag, Action::Answer(false)) => {
+                self.remove_tags_for(Corp, 1, Some(crate::TagPurpose::Rez))
+            }
             _ => Err("Invalid additional rez cost"),
         }
     }

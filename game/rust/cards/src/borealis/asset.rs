@@ -75,6 +75,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::PreventBreakMarked],
             timing: Timing {
+                encounter_rez: Some(crate::eligibility::EncounterRez::Remote(|ice| {
+                    ice.rezzed && (ice.has_subtype)("bioroid")
+                })),
                 smart_rez: Some(|w| {
                     w.name == "approach-ice"
                         && w.approached

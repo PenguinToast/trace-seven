@@ -220,13 +220,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "bathynomus",
         &Definition {
-            strength: Some(|p| {
-                if p.server_name() == Some("archives") {
-                    3
-                } else {
-                    0
-                }
-            }),
+            protection: Some(crate::ice::Protection::Server("archives", 3)),
             ice: Some(ice(&[Subroutine::Damage(Hit::net(3))])),
             ..Definition::EMPTY
         },

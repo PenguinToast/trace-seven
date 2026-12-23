@@ -1336,3 +1336,124 @@ fn a_funded_inner_stop_is_kept_when_an_outer_tag_would_exhaust_the_budget() {
     assert_eq!(both.paid, 11);
     assert!(both.tax > funded.tax);
 }
+
+#[test]
+fn a_cash_out_can_open_one_conditional_stop_but_cannot_pay_two_losses() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.credits = 2;
+    v.rig.push(card("fermenter", "cash"));
+    let wall = |uid| Seen {
+        rezzed: true,
+        ..card("whitespace", uid)
+    };
+    v.servers.push(Server {
+        id: "hq".into(),
+        ice: vec![wall("inner")],
+        ..Default::default()
+    });
+    let memory = Memory::default();
+    let guard = |v: &Observation| seat(v, &memory).guard(&v.servers[0], 0);
+    v.rig[0].counters.virus = 1;
+    assert!(guard(&v).stop);
+    v.rig[0].counters.virus = 2;
+    assert!(!guard(&v).stop);
+    assert_eq!(guard(&v).tax, 3.);
+    v.servers[0].ice.push(wall("outer"));
+    assert!(guard(&v).stop);
+    v.corp.bad_pub = 4;
+    assert!(guard(&v).stop);
+    v.runner.credits += 3;
+    assert!(!guard(&v).stop);
+}
+
+#[test]
+fn plain_damage_no_longer_defends_a_winning_steal_when_the_runner_can_draw_enough() {
+    let mut v = position(Side::Corp, "action");
+    v.runner.points = 6;
+    v.runner.credits = 0;
+    v.runner.hand_size = 3;
+    v.corp.deck = 12;
+    v.servers.push(Server {
+        id: "remote1".into(),
+        ice: vec![Seen {
+            rezzed: true,
+            ..card("karuna", "wall")
+        }],
+        ..Default::default()
+    });
+    let memory = Memory::default();
+    let exposed = |v: &Observation| {
+        let x = seat(v, &memory);
+        let site = &v.servers[0];
+        x.exposes_score(id("offworld_office").unwrap(), site, x.guard(site, 0))
+    };
+    assert!(!exposed(&v));
+    v.runner.deck = 1;
+    assert!(exposed(&v));
+    v.runner.points = 2;
+    assert!(!exposed(&v));
+}
+
+#[test]
+fn a_previous_theft_discourages_reusing_only_that_remote_while_time_allows() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.points = 5;
+    v.corp.deck = 9;
+    v.runner.credits = 4;
+    v.runner.points = 1;
+    v.hand.push(card("project_ingatan", "agenda"));
+    let wall = Seen {
+        rezzed: true,
+        ..card("bran_1_0", "wall")
+    };
+    v.servers.push(Server {
+        id: "remote2".into(),
+        ice: vec![wall],
+        ..Default::default()
+    });
+    let memory = Memory::default();
+    let avoid = |v: &Observation| {
+        let x = seat(v, &memory);
+        let site = &v.servers[0];
+        x.exposes_score(v.hand[0].id.unwrap(), site, x.guard(site, 0))
+    };
+    assert!(!avoid(&v));
+    v.runner.stolen_from.push("remote1".to_owned());
+    assert!(!avoid(&v));
+    v.runner.stolen_from.push("remote2".to_owned());
+    assert!(avoid(&v));
+    v.turn += 1;
+    assert!(avoid(&v));
+    v.corp.deck = 4;
+    assert!(!avoid(&v));
+}
+
+#[test]
+fn the_contest_budget_tracks_active_funding_for_each_destination() {
+    let mut v = position(Side::Corp, "action");
+    v.corp.bad_pub = 1;
+    for print in [
+        "penumbral_toolkit",
+        "mantle",
+        "trickster_taka",
+        "cezve",
+        "paladin_poemu",
+    ] {
+        let mut p = card(print, print);
+        p.counters.credit = 2;
+        v.rig.push(p);
+    }
+    let memory = Memory::default();
+    let funds = |v: &Observation, id: &str| {
+        seat(v, &memory).run_funding(&Server {
+            id: id.into(),
+            ..Default::default()
+        })
+    };
+    assert_eq!(funds(&v, "hq"), 9);
+    assert_eq!(funds(&v, "archives"), 9);
+    assert_eq!(funds(&v, "remote1"), 7);
+    v.rig[0].suppressed = true;
+    v.rig[1].counters.credit = 0;
+    assert_eq!(funds(&v, "remote1"), 3);
+}

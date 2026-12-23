@@ -2,7 +2,7 @@
 //! held tool on the same clock. Only the first click is committed. An
 //! unknown guard is a distribution over remaining prints, never a slot.
 use super::*;
-mod layers;
+pub(super) mod layers;
 #[cfg(test)]
 mod tests;
 use trace7_rules::cards::{ai::Setup, ice, selection::ToGrip};
@@ -142,8 +142,9 @@ fn impact(p: &Seen) -> f64 {
     risk
 }
 
-fn possible_layer(layer: &Seen, id: PrintId) -> Seen {
+pub(super) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
     let mut p = Seen {
+        strength: projected_strength(id, server, layer.suppressed),
         uid: layer.uid.clone(),
         id: Some(id),
         suppressed: layer.suppressed,
@@ -174,7 +175,7 @@ fn possible_layer(layer: &Seen, id: PrintId) -> Seen {
 }
 
 impl Seat<'_> {
-    fn available_guards(&self) -> List {
+    pub(super) fn available_guards(&self) -> List {
         let known = &self.memory.knowledge;
         let mut guards: List = self
             .opponent
@@ -317,10 +318,13 @@ impl Seat<'_> {
                 if layer.id.is_some() && !layer.subs.is_empty() {
                     consider(layer, 1.);
                 } else if let Some(id) = layer.print() {
-                    consider(&possible_layer(layer, id), 1.);
+                    consider(&possible_layer(layer, id, &site.id), 1.);
                 } else {
                     for (&id, &count) in pool {
-                        consider(&possible_layer(layer, id), f64::from(count) / total);
+                        consider(
+                            &possible_layer(layer, id, &site.id),
+                            f64::from(count) / total,
+                        );
                     }
                 }
             }

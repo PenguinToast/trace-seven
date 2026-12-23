@@ -238,6 +238,11 @@ fn the_run_toll_belongs_to_the_charging_copy() {
         .position(|a| matches!(a,Action::Ability{uid,..} if *uid==card.uid))
         .unwrap();
     let start = act(&mut game, index, "ability");
+    let spectator = perspective::project(&start, "public").unwrap();
+    assert_eq!(
+        spectator["clickChanges"],
+        start[Corp as usize]["clickChanges"]
+    );
     assert_eq!(
         start[Corp as usize]["clickChanges"],
         json!([{"side":"runner","before":4,"amount":-2,"source":first}])
@@ -245,11 +250,24 @@ fn the_run_toll_belongs_to_the_charging_copy() {
     let paid = act(&mut game, 0, "choice");
     for seat in ["corp", "runner", "public", "omni"] {
         let view = perspective::project(&paid, seat).unwrap();
+        assert_eq!(view["runner"]["clicks"], 0);
+        assert_eq!(view["runSource"]["uid"], first["uid"]);
         assert_eq!(
             view["clickChanges"],
             json!([{"side":"runner","before":2,"amount":-2,"source":second}])
         );
     }
+    // A still-running instruction can outlive its source. The new slot
+    // must stay hidden, even if both players knew the previous print.
+    let mut g = game.trusted_game().clone();
+    let mut source = g.rig.remove(0);
+    assert_eq!(g.run.as_ref().unwrap().source, Some(source.uid));
+    g.rotate(&mut source);
+    g.runner.hand.push(source);
+    let after = SIDES.map(|seat| trace7_live::manual::view::recorded(&g, seat));
+    assert!(after.iter().all(|v| v.get("runSource").is_none()));
+    let shared = perspective::project(&after, "public").unwrap();
+    assert!(shared.get("runSource").is_none());
 }
 
 #[test]

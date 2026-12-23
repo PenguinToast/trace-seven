@@ -244,7 +244,7 @@ impl Board<'_> {
         } else if let Some(runner::Pending::Route { source, spec }) = g.runner_pending.as_ref()
             && g.has_run_target(spec.target)
             && let Some(p) = g.route_focus(*source)
-            && p.faceup
+            && g.public_piece(p.uid).is_some()
         {
             out["runSource"] = json!({"id":p.id.name(),"uid":g.handle(p)});
         }

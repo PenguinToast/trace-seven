@@ -12,7 +12,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: crate::eligibility::Timing {
                 local_rez: true,
-                strength_bluff: true,
+                encounter_rez: Some(crate::eligibility::EncounterRez::Ice(|ice| {
+                    (ice.strength_matters)()
+                })),
                 ..crate::eligibility::Timing::DEFAULT
             },
             modifiers: &[Modifier::IceStrengthHere(1)],

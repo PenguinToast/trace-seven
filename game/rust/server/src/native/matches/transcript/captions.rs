@@ -56,7 +56,14 @@ pub(super) fn install(
     ))
 }
 
-pub(super) fn tags(side: Side, delta: i16, via: Option<Source>, basic: Option<i16>) -> Value {
+pub(super) fn tags(
+    side: Side,
+    delta: i16,
+    via: Option<Source>,
+    basic: Option<i16>,
+    purpose: Option<trace7_live::manual::TagPurpose>,
+) -> Value {
+    use trace7_live::manual::TagPurpose;
     let n = delta.unsigned_abs();
     let noun = if n == 1 { "{n} tag" } else { "{n} tags" };
     let tags = json!({"key":noun, "args":{"n":n}});
@@ -66,12 +73,23 @@ pub(super) fn tags(side: Side, delta: i16, via: Option<Source>, basic: Option<i1
             via,
         )
     } else if let Some(source) = via {
+        let key = match purpose {
+            Some(TagPurpose::Rez) => "removes {tags} to rez ice",
+            Some(TagPurpose::EndRun) => "removes {tags} to end the run",
+            None => "removes {tags}",
+        };
         pair(
             json!({"key":format!("{} uses {{card}}",seat(side)),"args":{"card":title(source)}}),
-            json!({"key":"removes {tags}","args":{"tags":tags}}),
+            json!({"key":key,"args":{"tags":tags}}),
         )
     } else {
-        json!({"key":format!("{} removes {{tags}}",seat(side)),"args":{"tags":tags}})
+        let key = match purpose {
+            Some(TagPurpose::Rez) => "Corp removes {tags} to rez ice",
+            Some(TagPurpose::EndRun) => "Corp removes {tags} to end the run",
+            None if side == Side::Corp => "Corp removes {tags}",
+            None => "Runner removes {tags}",
+        };
+        json!({"key":key,"args":{"tags":tags}})
     };
     let msg = if let Some(price) = basic {
         pair(

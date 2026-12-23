@@ -448,8 +448,12 @@ impl Timing {
                         }
                     }
                     budget = budget.checked_sub(1).ok_or("Unable to resolve priority")?;
-                    game.apply_automatic(side, game.revision(), i)
-                        .map_err(|_| INVALID)?;
+                    if prepared.is_some() || approach.is_some() {
+                        game.apply_planned(side, game.revision(), i)
+                    } else {
+                        game.apply_automatic(side, game.revision(), i)
+                    }
+                    .map_err(|_| INVALID)?;
                 }
             }
         }

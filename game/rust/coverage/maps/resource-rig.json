@@ -1,0 +1,491 @@
+[
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:6",
+    "title": "Playing hardware from grip enables Bazaar to install a second copy at full price",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [12,13,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::installing_the_second_copy_from_grip_still_costs_the_full_price"],
+    "digest": "c49ac618e1c9262065eeed9e"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:6",
+    "title": "Playing hardware from grip enables Bazaar to install a second copy at full price",
+    "params": [{"@tests/matches/resourcesRig.test.ts:7:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:7:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:7:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:7:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:7:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:7:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:7:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:7:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:7:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:7:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::installing_the_second_copy_from_grip_still_costs_the_full_price"],
+    "digest": "c49ac618e1c9262065eeed9e"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:17",
+    "title": "A stack search by Paige can trash copies without trashing the installed copy",
+    "params": [{"answer":"#zero"},{"answer":"#positive"},{"answer":"#negative"}],
+    "assertions": [23,25,26,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::declining_the_search_keeps_the_stack_order_but_searching_for_zero_shuffles"],
+    "digest": "16d4aaa3b8aceed9e4ac420b"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:17",
+    "title": "A stack search by Paige can trash copies without trashing the installed copy",
+    "params": [{"@tests/matches/resourcesRig.test.ts:18:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:18:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:18:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:18:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:18:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:18:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:18:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:18:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:18:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:18:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:18:3":2,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:18:3":2,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:18:3":2,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:18:3":2,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:18:3":2,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::declining_the_search_keeps_the_stack_order_but_searching_for_zero_shuffles"],
+    "digest": "16d4aaa3b8aceed9e4ac420b"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:30",
+    "title": "Cookbook can seed a freshly installed virus",
+    "params": [{"answer":"yes"},{"answer":"no"}],
+    "assertions": [35,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_installed_virus_can_decline_the_extra_counter"],
+    "digest": "a5426d5f9e781c428bb3c348"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:30",
+    "title": "Cookbook can seed a freshly installed virus",
+    "params": [{"@tests/matches/resourcesRig.test.ts:31:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:31:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:31:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:31:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:31:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:31:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:31:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:31:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:31:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:31:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_installed_virus_can_decline_the_extra_counter"],
+    "digest": "a5426d5f9e781c428bb3c348"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:40",
+    "variants": [
+      {"title":"the_artist installs a discounted program","params":[{"id":"the_artist"}]},
+      {"title":"chatterjee_university installs a discounted program","params":[{"id":"chatterjee_university"}]}
+    ],
+    "assertions": [45,46,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::both_activation_discounts_apply_to_the_selected_program_only"],
+    "digest": "699c9605266f9faccfbc9dc1"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:40",
+    "variants": [
+      {"title":"the_artist installs a discounted program","params":[{"id":"the_artist","@tests/matches/resourceBoard.ts:43:3":0},{"id":"the_artist","@tests/matches/resourceBoard.ts:43:3":1},{"id":"the_artist","@tests/matches/resourceBoard.ts:43:3":2},{"id":"the_artist","@tests/matches/resourceBoard.ts:43:3":3},{"id":"the_artist","@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"chatterjee_university installs a discounted program","params":[{"id":"chatterjee_university","@tests/matches/resourceBoard.ts:43:3":0},{"id":"chatterjee_university","@tests/matches/resourceBoard.ts:43:3":1},{"id":"chatterjee_university","@tests/matches/resourceBoard.ts:43:3":2},{"id":"chatterjee_university","@tests/matches/resourceBoard.ts:43:3":3},{"id":"chatterjee_university","@tests/matches/resourceBoard.ts:43:3":4}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::both_activation_discounts_apply_to_the_selected_program_only"],
+    "digest": "699c9605266f9faccfbc9dc1"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:49",
+    "title": "The Back shuffles chosen trash abilities from the heap into the stack",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [55,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/driver.ts:34"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_powered_heap_shuffle_only_recycles_a_selected_card"],
+    "digest": "3c7cd3ae8ed77f341a154217"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:49",
+    "title": "The Back shuffles chosen trash abilities from the heap into the stack",
+    "params": [{"@tests/matches/resourcesRig.test.ts:50:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:50:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:50:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:50:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:50:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:50:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:50:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:50:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:50:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:50:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_powered_heap_shuffle_only_recycles_a_selected_card"],
+    "digest": "3c7cd3ae8ed77f341a154217"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:62",
+    "title": "Reclaim can install the same program it trashes as payment",
+    "assertions": [68,69,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_program_trashed_as_payment_can_be_reinstalled_by_the_same_ability"],
+    "digest": "56bb3b244bf88b905bb517c5"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:62",
+    "title": "Reclaim can install the same program it trashes as payment",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_program_trashed_as_payment_can_be_reinstalled_by_the_same_ability"],
+    "digest": "56bb3b244bf88b905bb517c5"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:72",
+    "title": "Same Old Thing plays Sure Gamble out of the heap",
+    "assertions": [77,78,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::playing_the_selected_event_from_the_heap_pays_two_clicks"],
+    "digest": "57bdb510372b407e7c008c72"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:72",
+    "title": "Same Old Thing plays Sure Gamble out of the heap",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::playing_the_selected_event_from_the_heap_pays_two_clicks"],
+    "digest": "57bdb510372b407e7c008c72"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:81",
+    "title": "Rosetta pays with a program even when the search finds nothing",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [88,89,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/driver.ts:34"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::even_an_unsuccessful_search_removes_the_selected_payment"],
+    "digest": "ba0300267c456c0fac6e395f"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:81",
+    "title": "Rosetta pays with a program even when the search finds nothing",
+    "params": [{"@tests/matches/resourcesRig.test.ts:82:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:82:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:82:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:82:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:82:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:82:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:82:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:82:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:82:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:82:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::even_an_unsuccessful_search_removes_the_selected_payment"],
+    "digest": "ba0300267c456c0fac6e395f"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:93",
+    "title": "Tyson can add hardware to the grip or fail the search",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [99,100,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::hardware_search_costs_two_clicks_even_if_no_card_is_taken"],
+    "digest": "43e36413d62ad576ad03bf40"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:93",
+    "title": "Tyson can add hardware to the grip or fail the search",
+    "params": [{"@tests/matches/resourcesRig.test.ts:94:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:94:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:94:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:94:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:94:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:94:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:94:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:94:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:94:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:94:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::hardware_search_costs_two_clicks_even_if_no_card_is_taken"],
+    "digest": "43e36413d62ad576ad03bf40"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:104",
+    "title": "Asmund can fail the search, hold the virus, or release it on the next turn",
+    "params": [{"answer":"skip"},{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [110,114,115,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_virus_can_be_skipped_held_or_returned_on_the_next_turn"],
+    "digest": "1049ac13de7a3356f4b1f52c"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:104",
+    "title": "Asmund can fail the search, hold the virus, or release it on the next turn",
+    "params": [{"@tests/matches/resourcesRig.test.ts:105:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:105:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:105:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:105:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:105:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:105:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:105:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:105:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:105:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:105:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:105:3":1,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesRig.test.ts:105:3":2,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:105:3":2,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:105:3":2,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:105:3":2,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:105:3":2,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:105:3":2,"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_virus_can_be_skipped_held_or_returned_on_the_next_turn"],
+    "digest": "1049ac13de7a3356f4b1f52c"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:119",
+    "title": "The Supplier keeps a hosted card pending or installs it free on the next turn",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [127,128,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_supplier_holds_the_hardware_until_the_optional_discounted_install"],
+    "digest": "1d1c17c0071f1edef539cd20"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:119",
+    "title": "The Supplier keeps a hosted card pending or installs it free on the next turn",
+    "params": [{"@tests/matches/resourcesRig.test.ts:120:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:120:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:120:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:120:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:120:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:120:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:120:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:120:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:120:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:120:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_supplier_holds_the_hardware_until_the_optional_discounted_install"],
+    "digest": "1d1c17c0071f1edef539cd20"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:133",
+    "title": "paules_cafe can host a program and act on the same copy",
+    "params": [{"id":"paules_cafe"}],
+    "assertions": [144,154,155,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::operating_a_host_keeps_the_first_and_second_programs_distinct"],
+    "digest": "f6667a60960d7d20932311c6"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:133",
+    "variants": [
+      {"title":"paules_cafe can host a program and act on the same copy","params":[{"id":"paules_cafe","@tests/matches/resourceBoard.ts:43:3":0},{"id":"paules_cafe","@tests/matches/resourceBoard.ts:43:3":1},{"id":"paules_cafe","@tests/matches/resourceBoard.ts:43:3":2},{"id":"paules_cafe","@tests/matches/resourceBoard.ts:43:3":3},{"id":"paules_cafe","@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"personal_workshop can host a program and act on the same copy","params":[{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":0},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":1},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":2},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":3},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":4},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":5},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":6},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":7},{"id":"personal_workshop","@tests/matches/resourceBoard.ts:43:3":8}]},
+      {"title":"london_library can host a program and act on the same copy","params":[{"id":"london_library","@tests/matches/resourceBoard.ts:43:3":0},{"id":"london_library","@tests/matches/resourceBoard.ts:43:3":1},{"id":"london_library","@tests/matches/resourceBoard.ts:43:3":2},{"id":"london_library","@tests/matches/resourceBoard.ts:43:3":3},{"id":"london_library","@tests/matches/resourceBoard.ts:43:3":4}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::operating_a_host_keeps_the_first_and_second_programs_distinct"],
+    "digest": "f6667a60960d7d20932311c6"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:133",
+    "title": "personal_workshop can host a program and act on the same copy",
+    "params": [{"id":"personal_workshop"}],
+    "assertions": [144,154,155,162,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::operating_a_host_keeps_the_first_and_second_programs_distinct"],
+    "digest": "f6667a60960d7d20932311c6"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:133",
+    "title": "london_library can host a program and act on the same copy",
+    "params": [{"id":"london_library"}],
+    "assertions": [144,154,155,161,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::operating_a_host_keeps_the_first_and_second_programs_distinct"],
+    "digest": "f6667a60960d7d20932311c6"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:166",
+    "title": "Levy Lab lets the Runner pass on the reveal before ordering the rest",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [175,176,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::ordering_the_remaining_programs_also_happens_when_levy_is_declined"],
+    "digest": "beac909353dac48e961c9352"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:166",
+    "title": "Levy Lab lets the Runner pass on the reveal before ordering the rest",
+    "params": [{"@tests/matches/resourcesRig.test.ts:167:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:167:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:167:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:167:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:167:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:167:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:167:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:167:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:167:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:167:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::ordering_the_remaining_programs_also_happens_when_levy_is_declined"],
+    "digest": "beac909353dac48e961c9352"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:180",
+    "title": "Rolodex can reverse the top five cards of the stack",
+    "assertions": [187,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::reversing_the_top_five_preserves_their_exact_physical_identities"],
+    "digest": "38bfb9ab8c2ef43fe8524777"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:180",
+    "title": "Rolodex can reverse the top five cards of the stack",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::reversing_the_top_five_preserves_their_exact_physical_identities"],
+    "digest": "38bfb9ab8c2ef43fe8524777"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:195",
+    "variants": [
+      {"title":"mr_li returns one card to the stack","params":[{"id":"mr_li","q":"bottom-of-stack","count":6}]},
+      {"title":"blockade_runner returns one card to the stack","params":[{"id":"blockade_runner","q":"return","count":7}]},
+      {"title":"the_class_act returns one card to the stack","params":[{"id":"the_class_act","q":"card-to-bottom-of-stack","count":6}]}
+    ],
+    "assertions": [202,203,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::returning_one_card_to_the_stack_preserves_the_total_after_drawing"],
+    "digest": "92d10cf9bd85d7998df77182"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:195",
+    "variants": [
+      {"title":"mr_li returns one card to the stack","params":[{"id":"mr_li","q":"bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"mr_li","q":"bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"mr_li","q":"bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"mr_li","q":"bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"mr_li","q":"bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"blockade_runner returns one card to the stack","params":[{"id":"blockade_runner","q":"return","count":7,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"blockade_runner","q":"return","count":7,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"blockade_runner","q":"return","count":7,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"blockade_runner","q":"return","count":7,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"blockade_runner","q":"return","count":7,"@tests/matches/resourceBoard.ts:43:3":4}]},
+      {"title":"the_class_act returns one card to the stack","params":[{"id":"the_class_act","q":"card-to-bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"the_class_act","q":"card-to-bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"the_class_act","q":"card-to-bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"the_class_act","q":"card-to-bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"the_class_act","q":"card-to-bottom-of-stack","count":6,"@tests/matches/resourceBoard.ts:43:3":4}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::returning_one_card_to_the_stack_preserves_the_total_after_drawing"],
+    "digest": "92d10cf9bd85d7998df77182"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:206",
+    "title": "Angel Arena spends a counter even if the revealed stack card stays in place",
+    "params": [{"answer":"yes"},{"answer":"no"}],
+    "assertions": [215,216,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_peek_spends_one_counter_even_when_the_top_card_stays"],
+    "digest": "c48650e721deff88b3c9e651"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:206",
+    "title": "Angel Arena spends a counter even if the revealed stack card stays in place",
+    "params": [{"@tests/matches/resourcesRig.test.ts:207:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:207:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:207:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:207:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:207:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:207:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:207:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:207:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:207:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:207:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_peek_spends_one_counter_even_when_the_top_card_stays"],
+    "digest": "c48650e721deff88b3c9e651"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:220",
+    "title": "Urban Art offers the installed non-virus Trojan when the next turn begins",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [226,227,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_non_virus_trojan_may_return_to_grip_to_fund_the_resource"],
+    "digest": "86c30af733dbae6862ddb820"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:220",
+    "title": "Urban Art offers the installed non-virus Trojan when the next turn begins",
+    "params": [{"@tests/matches/resourcesRig.test.ts:221:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:221:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:221:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:221:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:221:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:221:3":0,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesRig.test.ts:221:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:221:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:221:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:221:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:221:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:221:3":1,"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_non_virus_trojan_may_return_to_grip_to_fund_the_resource"],
+    "digest": "86c30af733dbae6862ddb820"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:231",
+    "title": "Dr Lovegood blanks a link resource for the turn",
+    "assertions": [235,237,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::blanking_a_link_only_affects_the_current_turn"],
+    "digest": "10da64959ad58da01afb79f5"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:231",
+    "title": "Dr Lovegood blanks a link resource for the turn",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::blanking_a_link_only_affects_the_current_turn"],
+    "digest": "10da64959ad58da01afb79f5"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:240",
+    "title": "Fenris hosts the selected identity",
+    "assertions": [244,245,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::hosting_the_chosen_identity_increases_memory"],
+    "digest": "027aa8caa75608ac2fe3afd2"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:240",
+    "title": "Fenris hosts the selected identity",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::hosting_the_chosen_identity_increases_memory"],
+    "digest": "027aa8caa75608ac2fe3afd2"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:248",
+    "title": "District 99 spends power to recover the selected neutral card",
+    "assertions": [253,254,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::recovery_consumes_all_three_power_and_returns_the_selected_neutral_card"],
+    "digest": "fcd0d4cec0e9412cb8e563a2"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:248",
+    "title": "District 99 spends power to recover the selected neutral card",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::recovery_consumes_all_three_power_and_returns_the_selected_neutral_card"],
+    "digest": "fcd0d4cec0e9412cb8e563a2"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:257",
+    "title": "Breeding Ground moves a counter only onto the selected virus",
+    "assertions": [263,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_counter_moves_to_only_the_selected_program_of_two_identical_viruses"],
+    "digest": "6af8843a0f64b278668ba294"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:257",
+    "title": "Breeding Ground moves a counter only onto the selected virus",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_counter_moves_to_only_the_selected_program_of_two_identical_viruses"],
+    "digest": "6af8843a0f64b278668ba294"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:269",
+    "title": "The Nihilist offers the Corp a veto only when the Runner spends two counters",
+    "params": [{"answer":"skip"},{"answer":"yes"},{"answer":"no"}],
+    "assertions": [276,280,281,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_corp_only_gets_a_veto_after_the_runner_spends_both_counters"],
+    "digest": "ee5692a8eeb7c780668924bc"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:269",
+    "title": "The Nihilist offers the Corp a veto only when the Runner spends two counters",
+    "params": [{"@tests/matches/resourcesRig.test.ts:270:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:270:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:270:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:270:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:270:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:270:3":0,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesRig.test.ts:270:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:270:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:270:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:270:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:270:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:270:3":1,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesRig.test.ts:270:3":2,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:270:3":2,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:270:3":2,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:270:3":2,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:270:3":2,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:270:3":2,"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_corp_only_gets_a_veto_after_the_runner_spends_both_counters"],
+    "digest": "ee5692a8eeb7c780668924bc"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:285",
+    "title": "Assimilator can turn up a facedown program but must trash an event",
+    "params": [{"event":true},{"event":false}],
+    "assertions": [292,293,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::turning_up_a_program_installs_it_but_turning_up_an_event_trashes_it"],
+    "digest": "e11c75e4899c965fedd8b939"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:285",
+    "title": "Assimilator can turn up a facedown program but must trash an event",
+    "params": [{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesRig.test.ts:286:3":0,"@tests/matches/resourceBoard.ts:43:3":7},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourcesRig.test.ts:286:3":1,"@tests/matches/resourceBoard.ts:43:3":7}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::turning_up_a_program_installs_it_but_turning_up_an_event_trashes_it"],
+    "digest": "e11c75e4899c965fedd8b939"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:297",
+    "title": "The Nihilist can split its payment across two different virus sources",
+    "assertions": [305,306,307,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::two_virus_copies_can_split_the_payment_before_the_corp_declines"],
+    "digest": "5caaa82e8dd6972124348e1a"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:297",
+    "title": "The Nihilist can split its payment across two different virus sources",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::two_virus_copies_can_split_the_payment_before_the_corp_declines"],
+    "digest": "5caaa82e8dd6972124348e1a"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:310",
+    "title": "Street Peddler installs the chosen copy and trashes the others",
+    "assertions": [318,319,320,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_second_hosted_program_installs_and_the_rest_are_trashed"],
+    "digest": "9be018d8abce467de0a16c3b"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:310",
+    "title": "Street Peddler installs the chosen copy and trashes the others",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_second_hosted_program_installs_and_the_rest_are_trashed"],
+    "digest": "9be018d8abce467de0a16c3b"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:323",
+    "title": "The Class Act draws at the end of the installation turn",
+    "assertions": [329,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_installation_turn_draw_resolves_at_the_end_of_the_turn"],
+    "digest": "193028fb321d07c4c9563618"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:323",
+    "title": "The Class Act draws at the end of the installation turn",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_installation_turn_draw_resolves_at_the_end_of_the_turn"],
+    "digest": "193028fb321d07c4c9563618"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:332",
+    "title": "Install rewards can pay out independently of a charge from Stoneship",
+    "assertions": [340,341,345,346,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_charged_resource_and_the_writer_cash_out_independently_after_the_breaker_bonus"],
+    "digest": "374f58e88fd3eb547f3806e6"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:332",
+    "title": "Install rewards can pay out independently of a charge from Stoneship",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::a_charged_resource_and_the_writer_cash_out_independently_after_the_breaker_bonus"],
+    "digest": "374f58e88fd3eb547f3806e6"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:349",
+    "title": "A virus install causes sabotage and makes the next purge costly",
+    "assertions": [358,359,362,363,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::installing_a_virus_sabotages_the_top_card_and_taxes_the_next_purge"],
+    "digest": "edc66ea0b3aafd033f5415b7"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:349",
+    "title": "A virus install causes sabotage and makes the next purge costly",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::installing_a_virus_sabotages_the_top_card_and_taxes_the_next_purge"],
+    "digest": "edc66ea0b3aafd033f5415b7"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:366",
+    "title": "A Connection paid for from Open Market draws on Off-Campus Apartment",
+    "params": [{"spendLast":true}],
+    "assertions": [375,376,377,382,383,384,390,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_market_can_fund_two_hosted_connections_or_expire_before_the_second"],
+    "digest": "eb5b40d805634ee9244c275d"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:366",
+    "title": "A Connection paid for from Open Market draws on Off-Campus Apartment",
+    "params": [{"spendLast":false}],
+    "assertions": [375,376,377,388,390,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_market_can_fund_two_hosted_connections_or_expire_before_the_second"],
+    "digest": "eb5b40d805634ee9244c275d"
+  },
+  {
+    "ts": "tests/matches/resourcesRig.test.ts:366",
+    "title": "A Connection paid for from Open Market draws on Off-Campus Apartment",
+    "params": [{"@tests/matches/resourcesRig.test.ts:367:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:367:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:367:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:367:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:367:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesRig.test.ts:367:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesRig.test.ts:367:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesRig.test.ts:367:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesRig.test.ts:367:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesRig.test.ts:367:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_rig.rs::the_market_can_fund_two_hosted_connections_or_expire_before_the_second"],
+    "digest": "eb5b40d805634ee9244c275d"
+  }
+]

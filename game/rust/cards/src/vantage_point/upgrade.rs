@@ -22,6 +22,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     }),
     ("shackleton_grid",&Definition {
         timing:Timing {
+            encounter_rez: Some(crate::eligibility::EncounterRez::Root(|ice| ice.rezzed && ice.runner.can_spend_outside_pool())),
             before_encounter:true,
             smart_rez:Some(|w|w.at_server && w.name=="encounter-ice" && w.runner.can_spend_outside_pool()),
             ..Timing::DEFAULT

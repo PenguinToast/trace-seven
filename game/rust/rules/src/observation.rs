@@ -62,6 +62,8 @@ pub struct Player {
     pub link: i64,
     pub scored_this_turn: i64,
     pub stolen_last_turn: i64,
+    /// Remote names announced on successful steals, without card or slot data.
+    pub stolen_from: Vec<String>,
     /// The public, active identity. Blanked text grants no printed benefits.
     pub active_identity: Option<PrintId>,
     pub credits: i64,

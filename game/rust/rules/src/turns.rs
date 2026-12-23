@@ -3,6 +3,7 @@ use Side::{Corp, Runner};
 
 pub(crate) enum Batch {
     Single,
+    ImplicitPass,
     ReverseGroups,
     Picks(Vec<Uid>),
     DeclineArchives(Vec<Action>),
@@ -217,6 +218,16 @@ impl Game {
         self.perform(action, Batch::Single)
     }
 
+    /// A skipped priority window did not offer the player a choice. Advance
+    /// the same legal pass without recording consent for a later prompt.
+    pub fn apply_automatic(&mut self, action: Action) -> Result<Vec<Action>> {
+        if action == Action::Continue {
+            self.perform(action, Batch::ImplicitPass)
+        } else {
+            self.apply_and_offer(action)
+        }
+    }
+
     /// Swap the two group labels on a legal partition, retaining the same
     /// signed action as the ordinary presentation of that partition.
     pub fn apply_reverse_groups(&mut self, action: Action) -> Result<Vec<Action>> {
@@ -243,7 +254,16 @@ impl Game {
         next.looks.iter_mut().for_each(Vec::clear);
         let action = run::prepare_offer(&mut next, action)?;
         match batch {
-            Batch::Single => next.advance(action)?,
+            Batch::Single | Batch::ImplicitPass => {
+                if matches!(batch, Batch::Single)
+                    && action == Action::Continue
+                    && next.phase == Phase::Run
+                    && next.window().is_some()
+                {
+                    priority::record_pass(&mut next);
+                }
+                next.advance(action)?;
+            }
             Batch::DeclineArchives(offers) => next.decline_archives(&offers)?,
             Batch::ReverseGroups => {
                 use crate::corp_extra::orders::Choice::Partition;

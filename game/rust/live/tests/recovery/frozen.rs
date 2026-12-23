@@ -6,6 +6,8 @@
 mod forks;
 #[path = "isolated.rs"]
 mod isolated;
+#[path = "prior.rs"]
+mod prior;
 
 use super::{Checkpoint, FIXTURES, Value, history, metadata};
 use serde_json::json;
@@ -58,32 +60,40 @@ fn warehouse_game(seed: &str) -> Game {
     Game::from_heist(seed, attempt, deal).unwrap()
 }
 
-fn opening(sample: &Value, first: &Position) -> ManualMatch {
+fn opening_game(sample: &Value, board: &Value) -> Game {
     let (seed, lists) = metadata(sample);
-    let board = first.trusted_omni().unwrap();
     let decks = [("corp", &lists[0]), ("runner", &lists[1])].map(|(side, counts)| Deck {
         identity: id(board[side]["identity"]["id"].as_str().unwrap()).unwrap(),
-        format: "starter".into(),
+        format: board[side]["format"].as_str().unwrap_or("starter").into(),
         copies: counts
             .iter()
             .flat_map(|(name, &n)| std::iter::repeat_n(id(name).unwrap(), n as usize))
             .collect(),
     });
-    let checkpoint = Checkpoint::load(first).unwrap();
-    let mut g = match sample["match"]["job"].as_str() {
+    match sample["match"]["job"].as_str() {
         Some("warehouse") => warehouse_game(seed),
         None => Game::recorded_deal(seed, decks, None).unwrap(),
         Some(job) => panic!("Unknown legacy setup {job}"),
-    };
+    }
+}
+
+fn opening(sample: &Value, first: &Position) -> ManualMatch {
+    let checkpoint = Checkpoint::load(first).unwrap();
+    let mut g = opening_game(sample, &first.trusted_omni().unwrap());
     g.bad_pub = checkpoint.corp.bad_publicity.try_into().unwrap();
     let payments = checkpoint.root.get("manualFunding").unwrap();
+    let mut game = smart_opening(g);
+    game.set_manual_funding(
+        ["corp", "runner"].map(|seat| payments.get(seat).unwrap().as_bool().unwrap()),
+    );
+    game
+}
+
+fn smart_opening(g: Game) -> ManualMatch {
     let mut game = ManualMatch::opened(g);
     game.set_priority([false; 2], false, false);
     game.set_start_smart([true; 2]);
     game.set_smart(true, [true; 2]);
-    game.set_manual_funding(
-        ["corp", "runner"].map(|seat| payments.get(seat).unwrap().as_bool().unwrap()),
-    );
     game
 }
 
@@ -111,11 +121,7 @@ fn reload(
         key: &[97; 32],
         id: line,
         seed,
-        formats: [if game.trusted_game().heist.is_some() {
-            "open"
-        } else {
-            "starter"
-        }; 2],
+        formats: game.trusted_game().formats.each_ref().map(String::as_str),
         step,
     };
     let (bytes, _) = at.save_step(game, &(), parent).unwrap();

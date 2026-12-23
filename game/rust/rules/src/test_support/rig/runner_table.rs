@@ -13,6 +13,8 @@ pub(super) struct Table {
 #[derive(Clone, Copy)]
 pub(super) enum Pick<'a> {
     Kind(&'a str),
+    Print(&'a str),
+    Position(usize),
     Use(&'a str),
     Granted(Uid),
     Mode(&'a str),
@@ -20,6 +22,8 @@ pub(super) enum Pick<'a> {
     AccessSource(&'a str),
     Select(Uid),
     Answer(bool),
+    Branch(bool),
+    BreakWith(Uid),
     Number(i16),
     Site(&'a str),
     Sub(usize),
@@ -35,14 +39,23 @@ impl Pick<'_> {
                 matches!(b.game.actions()[index],crate::Action::Encounter(run::Choice::Granted{from,uid,..}) if from==grantor && row["kind"]=="ability" && row["card"]==b.game.uid(uid))
             }
             Self::Kind(k) => row["kind"] == k,
+            Self::Print(id) => row["id"] == id,
+            Self::Position(n) => row["deckPosition"] == n,
             Self::Use(id) => row["kind"] == "ability" && row["id"] == id,
             Self::Mode(m) => row["mode"] == m,
             Self::Access(k) => row["access"] == k,
             Self::AccessSource(k) => row["accessSource"] == k,
             Self::Select(uid) => row["kind"] == "select" && row["card"] == b.game.uid(uid),
             Self::Answer(yes) => row["answer"] == yes,
+            Self::Branch(yes) => b.game.actions()[index] == crate::Action::Answer(yes),
+            Self::BreakWith(source) => {
+                matches!(b.game.actions()[index], crate::Action::Encounter(run::Choice::Break { uid, .. }) if uid == source)
+            }
             Self::Number(n) => {
-                row["mode"] == n || row["amountOffer"]["value"] == n || row["bid"] == n
+                row["mode"] == n
+                    || row["amountOffer"]["value"] == n
+                    || row["bid"] == n
+                    || matches!(b.game.actions()[index], crate::Action::Runner(crate::runner::Choice::Amount(value)) if value == n)
             }
             Self::Site(server) => row["mode"] == server || row["server"] == server,
             Self::Sub(index) => row["subIndex"] == index,

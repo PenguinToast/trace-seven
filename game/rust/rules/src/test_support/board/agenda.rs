@@ -834,3 +834,65 @@ fn patent_reopens_the_install_then_the_ice_flips_back_into_score() {
     b.choose(|a| a["card"] == uid && a["kind"] == "ability");
     assert_eq!(b.game.corp.scored[1].id.name(), "reboot_patent_acquisition");
 }
+
+#[test]
+fn reboot_scoring_tracks_the_named_card_runner_group_and_specific_archived_cards() {
+    let mut tax = score("reboot_oddly_specific_horoscope");
+    pick(&mut tax, "sure_gamble");
+    assert_eq!(crate::runner::cost(&tax.game, &tax.game.runner.hand[0]), 8);
+    for (hardware, expected) in [(true, "akamatsu_mem_chip"), (false, "dreamnet")] {
+        let mut position = setup("reboot_power_grid_reroute");
+        position["rig"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("dreamnet"));
+        let mut board = score_position(position);
+        answer(&mut board, hardware);
+        assert_eq!(board.game.runner.discard[0].id.name(), expected);
+    }
+    let mut position = setup("reboot_psychomagnetic_pulse");
+    position["rig"].as_array_mut().unwrap().push(json!("mimic"));
+    let mut pulse = score_position(position);
+    pulse.choose_index(0, None);
+    pulse.choose_index(0, None);
+    pick(&mut pulse, "mimic");
+    assert_eq!(pulse.game.runner.discard[0].id.name(), "mimic");
+    assert_eq!(pulse.game.runner.hand.len(), 5);
+    let mut draw = score("reboot_uncanny_compulsion");
+    for _ in 0..4 {
+        draw.choose_index(0, None);
+    }
+    for card in ["ice_wall", "pad_campaign", "hostile_takeover"] {
+        pick(&mut draw, card);
+    }
+    assert_eq!(draw.game.corp.deck[0].id.name(), "hostile_takeover");
+    assert_eq!(draw.game.corp.deck.last().unwrap().id.name(), "hedge_fund");
+    assert!(draw.game.corp.discard.is_empty());
+}
+
+fn table(servers: Value) -> Value {
+    let mut position = setup("hostile_takeover");
+    position["servers"] = servers;
+    position
+}
+
+fn finish_turn(b: &mut Board) {
+    let active = b.game.active;
+    for _ in 0..24 {
+        if b.game.active != active {
+            b.until_action();
+            return;
+        }
+        let rows = b.offers();
+        let index = ["credit", "end-turn", "continue"]
+            .into_iter()
+            .find_map(|kind| rows.iter().position(|r| r["kind"] == kind))
+            .expect("unexpected turn decision");
+        b.choose_index(index, None);
+    }
+    panic!("turn did not change");
+}
+
+mod activated;
+mod operations;
+mod threats;

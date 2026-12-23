@@ -143,6 +143,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "isaac_liberdade",
         &Definition {
             timing: crate::eligibility::Timing {
+                encounter_rez: Some(crate::eligibility::EncounterRez::Root(|ice| ice.advanced)),
                 smart_rez: Some(|w| before_turn_end(w) || (w.at_server && w.advanced_ice_ahead)),
                 ..crate::eligibility::Timing::DEFAULT
             },

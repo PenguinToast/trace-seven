@@ -35,7 +35,7 @@ pub use run::{
 mod shared;
 pub use registry::{
     after_discard_defenses, before_approach_defenses, before_steal_defenses, definition,
-    preventable_damage, purge_defenses, strength_bluffs,
+    encounter_defenses, preventable_damage, purge_defenses,
 };
 pub mod selection;
 pub use orders::{Orders, Origin};
@@ -138,6 +138,7 @@ pub struct Definition {
     pub hosted_credits: Option<fn(bonuses::Spend) -> bool>,
     pub prevention: Option<prevention::Rule>,
     pub heap_install: Option<&'static ability::HeapInstall>,
+    pub protection: Option<ice::Protection>,
     pub strength: Option<fn(&dyn ice::Strength) -> i16>,
     pub modify_strength: Option<fn(ice::StrengthTarget) -> i16>,
     pub scoring: Option<&'static behavior::Scoring>,
@@ -240,6 +241,7 @@ impl Definition {
         hosted_credits: None,
         prevention: None,
         heap_install: None,
+        protection: None,
         strength: None,
         modify_strength: None,
         scoring: None,

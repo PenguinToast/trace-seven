@@ -21,6 +21,16 @@ pub(super) fn fee(p: &Seen) -> i64 {
     }
 }
 
+fn pass_loss(ice: &Seen) -> Option<(i64, i64)> {
+    if ice.suppressed {
+        return None;
+    }
+    rules(ice)?.ai.iter().find_map(|hint| match *hint {
+        Hint::PassWithLoss { loss, reserve } => Some((loss.into(), reserve.into())),
+        _ => None,
+    })
+}
+
 pub(super) fn stop(p: &Seen) -> bool {
     !p.suppressed
         && if p.subs.is_empty() {
@@ -72,6 +82,14 @@ pub(super) struct Guard {
     pub paid: i64,
     pub tax: f64,
     pub stop: bool,
+    // An install deterrent need not be a mandatory payment. Track the
+    // part a Runner could instead pay in cards or in bioroid clicks.
+    pub toll: i64,
+    pub damage: i64,
+    pub damage_tax: f64,
+    pub bioroid: i64,
+    pub bioroid_tax: f64,
+    pub gate: Option<(i64, i64)>,
 }
 
 /// Hypothetical route changes share the same encounter order and rez
@@ -123,13 +141,9 @@ impl Seat<'_> {
     }
 
     fn install_break(&self, tool: &Seen, ice: &Seen, site: &Server) -> Option<i64> {
-        let face = printed(ice)?;
         let rows = rules(ice)?.ice?.subs.len();
-        let strength = if face.id == "palisade" && remote(site) {
-            4
-        } else {
-            i64::from(face.strength.unwrap_or_default())
-        };
+        let strength = crate::runner::projected_strength(ice.print()?, &site.id, ice.suppressed)
+            .unwrap_or_default();
         self.breaker_price_at(tool, ice, strength, rows)
     }
 
@@ -165,7 +179,7 @@ impl Seat<'_> {
 
     fn layer_threat(&self, p: &Seen, price: Option<i64>) -> f64 {
         use Subroutine::*;
-        use trace7_rules::cards::ice::{AfterDamage, Risk};
+        use trace7_rules::cards::ice::AfterDamage;
         let Some(ice) = rules(p).and_then(|d| d.ice) else {
             return 0.;
         };
@@ -180,16 +194,14 @@ impl Seat<'_> {
         if rows.iter().any(|s| matches!(s, EndRun | PreventStealTrash)) {
             return price;
         }
-        if rows.iter().any(|s| matches!(s, EndIf(_)))
-            && rows.iter().any(|s| matches!(s, OnFire(Risk::Credits)))
-        {
+        if let Some((loss, reserve)) = pass_loss(p) {
             let spare = if self.view.active.is_corp() && self.view.run.is_none() {
                 3
             } else {
                 0
             };
-            return if self.view.runner.credits + spare > 9 {
-                price.min(3.)
+            return if self.view.runner.credits + spare >= loss + reserve {
+                price.min(loss as f64)
             } else {
                 price
             };
@@ -271,6 +283,17 @@ impl Seat<'_> {
         let hard = self.level == ARCHITECT;
         let easy = self.level == APPRENTICE;
         if self.opponent.is_some() && !payable {
+            return 0.;
+        }
+        // Never finance a new central layer with the credits reserved
+        // for the scoring server's next defense.
+        if hard
+            && self.opponent.is_some()
+            && self.view.phase == "action"
+            && matches!(name, "hq" | "rd")
+            && let Some(room) = self.view.servers.iter().find(|s| s.root.iter().any(agenda))
+            && self.guard(room, i64::MAX / 2).paid + price + count > bank
+        {
             return 0.;
         }
         // Reinforcement refers to an additional layer. On an open
@@ -673,6 +696,10 @@ impl Seat<'_> {
             let mut next = self.price_defense(site, budget, change, Some(&tool));
             next.tax += (cost + 1) as f64;
             if !next.stop && (guard.stop || next.tax < guard.tax) {
+                // The cheaper route already spends an install and uses a
+                // different set of breakers. It has no quoted damage swap.
+                next.damage_tax = 0.;
+                next.damage = 0;
                 guard = next;
             }
         }
@@ -687,6 +714,7 @@ impl Seat<'_> {
         extra: Option<&Seen>,
     ) -> Guard {
         let mut guard = Guard::default();
+        let mut losses = 0;
         let mut forfeits = 0;
         let mut bypass = true;
         let mut recurring = None;
@@ -767,13 +795,68 @@ impl Seat<'_> {
                     .chain(extra.and_then(|tool| self.breaker_price(tool, ice)))
                     .min()
             };
-            let threat = self.layer_threat(ice, route);
             if ice.suppressed && !stop(ice) {
                 continue;
             }
             if self.level == ARCHITECT && bypass && self.can_bypass(ice) {
                 bypass = false;
                 continue;
+            }
+            let threat = if self.level == ARCHITECT
+                && let Some((loss, reserve)) = pass_loss(ice)
+            {
+                // Drain the pool only once per passed layer. Run credits
+                // cover activations, but never a loss or the reserve test.
+                let bank = if self.view.active.is_corp() && self.view.run.is_none() {
+                    self.contest_bank(3)
+                } else {
+                    self.view.runner.credits
+                };
+                let spent = (guard.toll - self.run_funding(site)).max(0);
+                if bank - spent - losses >= loss + reserve && route.is_none_or(|n| loss < n) {
+                    losses += loss;
+                    guard.tax += loss as f64;
+                    continue;
+                }
+                route.unwrap_or(9).min(9) as f64
+            } else {
+                self.layer_threat(ice, route)
+            };
+            if self.level == ARCHITECT
+                && threat > 0.
+                && let Some(text) = rules(ice).and_then(|d| d.ice)
+            {
+                use trace7_rules::cards::ice::AfterDamage;
+                if text.break_clicks != 0 {
+                    let stops = text
+                        .subs
+                        .iter()
+                        .filter(|row| {
+                            matches!(row, Subroutine::EndRun | Subroutine::PreventStealTrash)
+                        })
+                        .count();
+                    guard.bioroid += i64::from(text.break_clicks) * stops as i64;
+                    guard.bioroid_tax += threat;
+                } else if let Some(price) = route
+                    && (stop(ice) || pass_loss(ice).is_some())
+                {
+                    guard.toll += price.min(threat as i64);
+                } else if let Some(hits) = text.subs.iter().try_fold(0, |n, row| match row {
+                    Subroutine::Damage(hit)
+                        if hit.minimum_tags == 0
+                            && matches!(
+                                hit.after,
+                                AfterDamage::Continue | AfterDamage::OfferJackOut
+                            ) =>
+                    {
+                        Some(n + i64::from(hit.amount))
+                    }
+                    _ => None,
+                }) && hits > 0
+                {
+                    guard.damage += hits;
+                    guard.damage_tax += threat;
+                }
             }
             // Price deterrence separately from a guaranteed stop. Damage,
             // tags and bioroid clicks can make a route costly even without
@@ -791,6 +874,7 @@ impl Seat<'_> {
             && fee(p) <= budget - guard.paid
         {
             guard.paid += fee(p);
+            guard.gate = Some((credits, clicks));
             guard.tax += (credits as f64).min(clicks as f64 * 1.5);
         }
         guard

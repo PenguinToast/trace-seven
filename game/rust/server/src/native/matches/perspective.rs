@@ -306,6 +306,14 @@ pub(super) fn with_history(
     if out["archivesRevealed"].is_array() && views.iter().all(super::receipts::archives::occurred) {
         super::receipts::archives::append(&mut out);
     }
+    // Both recorded seats use Game::public_piece, never private HQ or
+    // grip visibility, to expose a run's originating card.
+    if let Some(value) = runner.get("runSource")
+        && corp.get("runSource") == Some(value)
+        && let Ok(source) = GripCard::deserialize(value)
+    {
+        out["runSource"] = json!(source);
+    }
     // Access may outlive Runner priority, e.g. a Corp reaction on R&D.
     if let Some(value) = runner.get("accessing")
         && (full || corp.get("accessing") == Some(value))

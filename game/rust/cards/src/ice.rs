@@ -92,6 +92,24 @@ pub enum BypassPrompt {
     AmountAndIce(&'static str),
 }
 
+/// A printed bonus determined entirely by the destination. Both live
+/// encounters and hypothetical installs can evaluate it without a board.
+#[derive(Clone, Copy, Debug)]
+pub enum Protection {
+    Remote(i16),
+    Server(&'static str, i16),
+}
+
+impl Protection {
+    pub fn bonus(self, server: &str) -> i16 {
+        match self {
+            Self::Remote(n) if !matches!(server, "hq" | "rd" | "archives") => n,
+            Self::Server(id, n) if id == server => n,
+            _ => 0,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Ice {
     pub alternatives: &'static [Alternative],
@@ -150,7 +168,6 @@ pub trait Strength {
     fn virtual_resources(&self) -> usize;
     fn unused_memory(&self) -> i16;
     fn heap_subtype(&self, subtype: &str) -> i16;
-    fn protects_remote(&self) -> bool;
     fn only_ice(&self) -> bool;
     fn server_name(&self) -> Option<&str>;
     fn protecting_count(&self) -> usize;

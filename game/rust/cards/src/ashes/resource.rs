@@ -177,7 +177,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             triggers: &[
                 on(Event::FirstVirusInstalled, Effect::AddVirus(2)),
-                when(Event::TurnStarted, |_| {
+                when(Event::TurnStarted, |g| {
+                    if !g.available {
+                        return Decision::Done;
+                    }
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key(

@@ -123,7 +123,8 @@ fn settle_to_click(g: &mut Game, smart: bool, committed: &mut u64) -> usize {
             return auto_passes;
         }
         let menu = g.actions();
-        let action = if smart && let Decision::Pass(i) = policy(g, &menu, Mode::Smart, false) {
+        let automatic = smart.then(|| policy(g, &menu, Mode::Smart, false));
+        let action = if let Some(Decision::Pass(i)) = automatic {
             auto_passes += 1;
             menu[i].clone()
         } else if menu.contains(&Action::Continue) {
@@ -136,7 +137,11 @@ fn settle_to_click(g: &mut Game, smart: bool, committed: &mut u64) -> usize {
             assert!(smart);
             *committed += 1;
         }
-        g.apply(action).unwrap();
+        if matches!(automatic, Some(Decision::Pass(_))) {
+            g.apply_automatic(action).unwrap();
+        } else {
+            g.apply(action).unwrap();
+        }
     }
     panic!("window did not close");
 }

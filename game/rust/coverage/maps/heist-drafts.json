@@ -1,0 +1,398 @@
+[
+  {
+    "ts": "tests/heist/drafts.test.ts:10",
+    "title": "Trials open after two debriefs, expand in stages and do not repeat a passed offer",
+    "params": [
+      {
+        "@tests/heist/drafts.test.ts:12:3": 0
+      }
+    ],
+    "assertions": [
+      13
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::a_second_debrief_is_required_before_drafting"
+    ],
+    "digest": "3f44084285457f5d7831be82"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:10",
+    "title": "Trials open after two debriefs, expand in stages and do not repeat a passed offer",
+    "matrix": {
+      "count": 480,
+      "digest": "5b35cb3c97594526b2e38208"
+    },
+    "assertions": [
+      20
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::trial_pools_expand_without_redealing_saved_or_passed_offers"
+    ],
+    "digest": "3f44084285457f5d7831be82"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:10",
+    "title": "Trials open after two debriefs, expand in stages and do not repeat a passed offer",
+    "matrix": {
+      "count": 480,
+      "digest": "5b35cb3c97594526b2e38208"
+    },
+    "assertions": [
+      22
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::trial_pools_expand_without_redealing_saved_or_passed_offers"
+    ],
+    "digest": "3f44084285457f5d7831be82"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:10",
+    "title": "Trials open after two debriefs, expand in stages and do not repeat a passed offer",
+    "matrix": {
+      "count": 480,
+      "digest": "5b35cb3c97594526b2e38208"
+    },
+    "assertions": [
+      23
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::trial_pools_expand_without_redealing_saved_or_passed_offers"
+    ],
+    "digest": "3f44084285457f5d7831be82"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:10",
+    "title": "Trials open after two debriefs, expand in stages and do not repeat a passed offer",
+    "matrix": {
+      "count": 480,
+      "digest": "5b35cb3c97594526b2e38208"
+    },
+    "assertions": [
+      26
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::trial_pools_expand_without_redealing_saved_or_passed_offers"
+    ],
+    "digest": "3f44084285457f5d7831be82"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:10",
+    "title": "Trials open after two debriefs, expand in stages and do not repeat a passed offer",
+    "matrix": {
+      "count": 3,
+      "digest": "a7c506d697790765f0011741"
+    },
+    "assertions": [
+      28
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::trial_pools_expand_without_redealing_saved_or_passed_offers"
+    ],
+    "digest": "3f44084285457f5d7831be82"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      40
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 133,
+      "digest": "315798fc801df0701e7f18fc"
+    },
+    "assertions": [
+      42
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      45
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      46
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      47
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      48
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      50
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      51
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      52
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      53
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      54
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      55
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 324,
+      "digest": "4d4643d5f7414f7c99f8a756"
+    },
+    "assertions": [
+      56
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 108,
+      "digest": "dfc1b0f558487b5e584e20ad"
+    },
+    "assertions": [
+      58
+    ],
+    "rust": [
+      "heist/src/loadout/drafts.rs::three_trials_refit_the_opening_grip_and_keep_thirty_cards_without_a_second_console"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 108,
+      "digest": "dfc1b0f558487b5e584e20ad"
+    },
+    "assertions": [
+      59
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "ui/heist.tsx uses souvenirs to show the local Keep a card choices. Trial rewards yield no choice. The retained drafts.test.ts checks every starting kit."
+    },
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 108,
+      "digest": "dfc1b0f558487b5e584e20ad"
+    },
+    "assertions": [
+      61
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client-side bank in heist/model.ts refuses a trial as a souvenir before saving. The retained drafts.test.ts verifies the original collection reference is returned."
+    },
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 108,
+      "digest": "dfc1b0f558487b5e584e20ad"
+    },
+    "assertions": [
+      63
+    ],
+    "rust": [
+      "server/src/native/account/heist/tests.rs::debrief_accepts_three_raid_credits_and_a_mastery_clear_but_no_trial_as_a_starter"
+    ],
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 108,
+      "digest": "dfc1b0f558487b5e584e20ad"
+    },
+    "assertions": [
+      64
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "ui/heist.tsx calls bank to compute the new security clear from a completed HQ match. The retained drafts.test.ts checks the exact signature and security. Rust validates the submitted clear at line 63."
+    },
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 108,
+      "digest": "dfc1b0f558487b5e584e20ad"
+    },
+    "assertions": [
+      65
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's bank computes unlocked starter membership. The retained drafts.test.ts checks the exact unchanged list. Rust independently rejects a trial added as a starter at the profile boundary."
+    },
+    "digest": "326a51421ae307990dc6b722"
+  },
+  {
+    "ts": "tests/heist/drafts.test.ts:32",
+    "title": "Three trials replace cards, support lead changes and earn raid credit without unlocking a starter",
+    "matrix": {
+      "count": 108,
+      "digest": "dfc1b0f558487b5e584e20ad"
+    },
+    "assertions": [
+      66
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes the faction's raid tally in bank before saving. The retained drafts.test.ts checks the single three-raid award. The server receives and validates the resulting collection."
+    },
+    "digest": "326a51421ae307990dc6b722"
+  }
+]

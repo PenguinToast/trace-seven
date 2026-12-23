@@ -1,6 +1,7 @@
 //! Plan one route at a time. A quote for a visible ice is an estimate for
 //! planning only: encounter decisions use the engine's actual legal offers.
 mod closing;
+mod contest;
 mod economy;
 mod horizon;
 mod planning;
@@ -13,6 +14,8 @@ use trace7_rules::cards::{Access, Pump, ice::BreakPayment};
 
 struct Approach {
     risk: i64,
+    anonymous: i64,
+    clicks: i64,
     credits: i64,
     drained: i64,
     grip: i64,
@@ -40,6 +43,17 @@ fn matches_class(ice: &Seen, class: Class) -> bool {
             printed(ice).is_some_and(|p| p.has_subtype(name))
         }
     })
+}
+
+/// The printed contribution available to either planner before installing
+/// or revealing a candidate. Never consult the actual hidden card.
+pub(super) fn projected_strength(id: PrintId, server: &str, suppressed: bool) -> Option<i64> {
+    let base = id.card().strength?;
+    let bonus = definition(id)
+        .and_then(|d| d.protection)
+        .filter(|_| !suppressed)
+        .map_or(0, |p| p.bonus(server));
+    Some(i64::from(base + bonus))
 }
 
 impl Seat<'_> {
@@ -187,7 +201,13 @@ impl Seat<'_> {
         self.rig().filter_map(|p| self.breaker_price(p, ice)).min()
     }
 
-    fn reward(&self, site: &Server, access: Access) -> i64 {
+    fn reward(
+        &self,
+        site: &Server,
+        access: Access,
+        via: Option<PrintId>,
+        mut estimate: Option<f64>,
+    ) -> i64 {
         let name = site.id.as_str();
         let memory = &self.memory.runs;
         let visits = memory.visits(name);
@@ -201,7 +221,7 @@ impl Seat<'_> {
         let corp = &self.view.corp;
         let threat = near_win(corp, 2) || near_win(&self.view.runner, 2);
         let remote = !matches!(name, "hq" | "rd" | "archives");
-        let mut estimate = None;
+
         let root = site
             .root
             .iter()
@@ -284,6 +304,12 @@ impl Seat<'_> {
             "rd" if corp.deck > 0 => {
                 let count = match access {
                     Access::Extra(n) => 1 + usize::from(n),
+                    Access::Virus => {
+                        1 + self
+                            .rig()
+                            .find(|p| p.id == via)
+                            .map_or(0, |p| p.counters.virus.max(0) as usize)
+                    }
                     Access::UnusedMemory(max) => {
                         1 + (self.view.runner.max_memory - self.view.runner.memory)
                             .clamp(0, i64::from(max)) as usize
@@ -294,7 +320,7 @@ impl Seat<'_> {
                 let prefix = || self.memory.knowledge.prefix().take(count);
                 if listed && prefix().any(|id| id.card().kind == Kind::Agenda) {
                     if threat { 210 } else { 139 }
-                } else if listed && access != Access::Virus && prefix().count() >= count {
+                } else if listed && prefix().count() >= count {
                     0
                 } else if !repeat || self.view.mission || access != Access::None {
                     rd
@@ -400,14 +426,14 @@ impl Seat<'_> {
     /// flatline the Runner even though no single subroutine would do so.
     pub(super) fn passage(&self, layers: &[Seen], budget: i64, grip: i64) -> Option<i64> {
         let site = self.view.run.as_ref().map_or("", |r| r.server.as_str());
-        self.approach_cost(site, layers, budget, grip, 0, None)
+        self.approach_cost(site, layers.iter(), budget, grip, 0, None)
             .map(|a| a.risk)
     }
 
-    fn approach_cost(
+    fn approach_cost<'p>(
         &self,
         site: &str,
-        layers: &[Seen],
+        layers: impl DoubleEndedIterator<Item = &'p Seen>,
         mut budget: i64,
         mut grip: i64,
         rez_tax: i64,
@@ -417,7 +443,8 @@ impl Seat<'_> {
         let mut penalty = 0;
         let mut drained = 0;
         let tool = approach.as_ref().and_then(|e| e.setup.install);
-        for ice in layers.iter().rev() {
+        let mut anonymous = 0;
+        for ice in layers.rev() {
             if !ice.rezzed {
                 let bank = self.view.corp.credits - rez_tax;
                 if bank <= 0
@@ -438,7 +465,7 @@ impl Seat<'_> {
                             1.0
                         }
                     } else {
-                        self.uncovered_after(bank, Some(ice), None, tool, budget)
+                        self.uncovered_after(bank, Some(ice), None, tool)
                             .unwrap_or_else(|| (3usize.saturating_sub(coverage) as f64) / 3.0)
                     };
                     let reserve = if remote { 27.0 } else { 10.8 };
@@ -449,7 +476,9 @@ impl Seat<'_> {
                     } else {
                         7
                     };
-                    penalty += (2.5 + share * reserve).round() as i64 + short;
+                    let layer = (2.5 + share * reserve).round() as i64 + short;
+                    anonymous += layer - 3;
+                    penalty += layer;
                 } else {
                     penalty += if coverage >= 2 { 4 } else { 9 };
                 }
@@ -508,6 +537,8 @@ impl Seat<'_> {
         }
         Some(Approach {
             risk: penalty,
+            anonymous,
+            clicks: approach.map_or(0, |a| a.clicks),
             credits: budget,
             drained,
             grip,
@@ -587,7 +618,12 @@ impl Seat<'_> {
         {
             return 0;
         }
-        let mut value = self.reward(target, access);
+        let forecast = if self.opponent.is_some() && !matches!(name, "hq" | "rd" | "archives") {
+            self.remote_forecast(target)
+        } else {
+            None
+        };
+        let mut value = self.reward(target, access, via, forecast.as_ref().map(|f| f.agenda));
         if value <= 0 {
             return 0;
         }
@@ -604,15 +640,37 @@ impl Seat<'_> {
             cash,
             setup,
         });
-        let Some(after) = self.approach_cost(name, &target.ice, budget, grip, tax, entry) else {
+        let Some(after) = self.approach_cost(name, target.ice.iter(), budget, grip, tax, entry)
+        else {
             return 0;
         };
         if self.practice {
+            if let (Some(entry), Some(forecast)) = (entry, forecast) {
+                value += self.contest_bid(
+                    target,
+                    contest::Attack {
+                        value,
+                        budget,
+                        grip,
+                        tax,
+                        entry,
+                    },
+                    &after,
+                    &forecast,
+                );
+            }
             // Temporary funds can pay for breaks, not for playing the
             // event that supplied them. Charge permanent credits once.
             let hard = self.level == ARCHITECT;
             value -= if hard { 58 } else { 36 } * after.drained.max(cash - after.credits);
             value = self.route_access_value(target, plan, via, value);
+            if hard && self.opponent.is_some() && !self.view.heist && !self.view.mission {
+                let pool = (cash - after.drained).min(after.credits).max(0);
+                let Some(cost) = self.asset_investment(target, via, pool, after.credits) else {
+                    return 0;
+                };
+                value -= cost;
+            }
             if hard && self.opponent.is_some() && matches!(name, "hq" | "rd") {
                 value += (100.
                     * self.closing_pressure(target, access, via, &after, self.clicks - clicks))
@@ -655,8 +713,28 @@ impl Seat<'_> {
             0
         };
         let tax = if self.level == ARCHITECT { 58 } else { 36 };
-        value + 10 * (fresh + payout - after.risk) - if later { 300 } else { 0 } - tax * fee
-            + 65 * denied
+        let spent = if self.practice {
+            after.drained.max(cash - after.credits)
+        } else {
+            0
+        };
+        let net =
+            value + 10 * (fresh + payout - after.risk) - if later { 300 } else { 0 } + 65 * denied;
+        let mut risk = 0;
+        if self.opponent.is_some()
+            && event
+            && let Some(entry) = entry
+            && plan
+                .is_some_and(|p| p.rez_tax == 0 && !p.add_printed_rez && p.ice_rez_limit != Some(0))
+            && via
+                .and_then(definition)
+                .is_some_and(|d| d.run_notes.bypasses.is_empty())
+        {
+            let remaining = (after.credits - (cash - spent)).max(0);
+            let chance = self.event_stop_risk(target, entry, cash + remaining);
+            risk = ((net + tax * spent).max(0) as f64 * chance * chance).round() as i64;
+        }
+        net - risk - tax * fee
     }
 
     // Limit elective actions to their own printed mode and a real click

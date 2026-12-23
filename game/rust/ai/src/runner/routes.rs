@@ -6,6 +6,7 @@ use trace7_rules::cards::Run;
 
 /// Public resources still available after initiating the run. Discarding
 /// the event changes both grip size and possible damage results.
+#[derive(Clone, Copy)]
 pub(super) struct Entry<'a> {
     pub event: Option<PrintId>,
     pub clicks: i64,
@@ -204,6 +205,50 @@ impl Seat<'_> {
                 self.route_cents(site, a.id, cost(a), a.click_cost, Some(plan), Launch::Now)
             })
             .max()
+    }
+
+    /// A known, isolated asset only pays for a basic run if the Runner
+    /// can afford to trash it. Value the purchase with the same reserve
+    /// as the actual access decision, after all approach payments.
+    pub(super) fn asset_investment(
+        &self,
+        site: &Server,
+        via: Option<PrintId>,
+        cash: i64,
+        remaining: i64,
+    ) -> Option<i64> {
+        let [asset] = site.root.as_slice() else {
+            return Some(0);
+        };
+        if matches!(site.id.as_str(), "hq" | "rd" | "archives")
+            || !printed(asset).is_some_and(|p| p.kind == Kind::Asset)
+            || self
+                .rig()
+                .filter_map(rules)
+                .flat_map(|d| d.modifiers)
+                .any(|m| {
+                    matches!(
+                        m,
+                        Modifier::AccessTrashWithGrip(_) | Modifier::TrashToAccessTrashDraw(_)
+                    )
+                })
+        {
+            return Some(0);
+        }
+        let value = self.trash_value(asset, true);
+        if value == 0 {
+            return Some(0);
+        }
+        let price = i64::from(printed(asset)?.trash.unwrap_or_default());
+        let fee = (price - (remaining - cash).max(0)).max(0);
+        if fee > cash && via.is_none() {
+            return None;
+        }
+        let mut penalty = (87 * fee + 5) / 10;
+        if fee > 0 && self.trash_score(value, fee, cash) < 75 {
+            penalty += value * if self.trash_payoff() { 95 } else { 75 } / 20;
+        }
+        Some(penalty)
     }
 
     pub(super) fn route_access_value(

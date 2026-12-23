@@ -211,6 +211,8 @@ mod tests {
                 drained: 5,
                 grip: 3,
                 risk: 0,
+                anonymous: 0,
+                clicks: 1,
             };
             Seat::new(v, &memory, ctx).closing_pressure(&rd, access, via, &after, 1)
         };

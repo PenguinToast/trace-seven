@@ -447,3 +447,6 @@ impl Choices {
         })
     }
 }
+
+#[cfg(test)]
+mod drafts;

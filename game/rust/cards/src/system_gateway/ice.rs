@@ -88,7 +88,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "palisade",
         &Definition {
-            strength: Some(|p| if p.protects_remote() { 2 } else { 0 }),
+            protection: Some(crate::ice::Protection::Remote(2)),
             ice: Some(ice(&[Subroutine::EndRun])),
             ..Definition::EMPTY
         },

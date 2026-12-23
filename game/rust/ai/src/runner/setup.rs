@@ -170,10 +170,17 @@ impl Seat<'_> {
         } else {
             let multi = has_hint(|h|matches!(h,Hint::ExtraAccess)) ||
                 d.play.iter().any(|e|matches!(e,Effect::StartRun(plan) if matches!(plan.extra_access,Access::Extra(_))));
-            let draws = has_hint(|h| matches!(h, Hint::ExtraDraw | Hint::Refill { draw: 1.., .. }))
-                || d.play
-                    .iter()
-                    .any(|e| matches!(e,Effect::StartRun(plan) if plan.draw_on_success>0));
+            let draws = has_hint(|h| {
+                matches!(
+                    h,
+                    Hint::ExtraDraw
+                        | Hint::Refill { draw: 1.., .. }
+                        | Hint::Setup(Setup::CreditsOrCards)
+                )
+            }) || d
+                .play
+                .iter()
+                .any(|e| matches!(e,Effect::StartRun(plan) if plan.draw_on_success>0));
             let base = if card.has_subtype("console") {
                 600
             } else {
@@ -185,7 +192,10 @@ impl Seat<'_> {
                 + 85 * i64::from(virus_reduction(d))
                 + 130
                     * i64::from(
-                        income(d) || has_hint(|h| matches!(h, Hint::Setup(Setup::LoadIncome))),
+                        income(d)
+                            || has_hint(|h| {
+                                matches!(h, Hint::Setup(Setup::LoadIncome | Setup::CreditsOrCards))
+                            }),
                     )
                 - 14 * i64::from(card.cost.unwrap_or(0));
             (value + 5) / 10

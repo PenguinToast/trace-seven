@@ -932,7 +932,8 @@ fn taking_credits_requotes_the_pool_and_restores_mode_and_amount_choices() {
             event.fact,
             crate::Occurrence::Tags {
                 by: Corp,
-                delta: -2
+                delta: -2,
+                purpose: None,
             }
         )
     }));

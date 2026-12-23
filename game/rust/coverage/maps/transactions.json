@@ -1,0 +1,767 @@
+[
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:94",
+    "title": "Manegarm charges only the selected cost and names the outcome before the breach for every viewer",
+    "digest": "2c2b00c0a5ba4ea9b7180e44",
+    "params": [
+      {
+        "choice": "click",
+        "clicks": 2,
+        "credits": 0,
+        "receipt": "runner spends 2 clicks · Manegarm Skunkworks"
+      },
+      {
+        "choice": "pay",
+        "clicks": 0,
+        "credits": 5,
+        "receipt": "runner pays 5 credits · Manegarm Skunkworks"
+      },
+      {
+        "choice": "end",
+        "clicks": 0,
+        "credits": 0,
+        "receipt": "Manegarm Skunkworks ends the run"
+      }
+    ],
+    "assertions": [
+      109,
+      110,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::the_server_toll_reports_only_the_selected_cost_before_success"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:94",
+    "title": "Manegarm charges only the selected cost and names the outcome before the breach for every viewer",
+    "digest": "2c2b00c0a5ba4ea9b7180e44",
+    "params": [
+      {
+        "choice": "click",
+        "clicks": 2,
+        "credits": 0,
+        "receipt": "runner spends 2 clicks · Manegarm Skunkworks",
+        "seat": "corp"
+      },
+      {
+        "choice": "click",
+        "clicks": 2,
+        "credits": 0,
+        "receipt": "runner spends 2 clicks · Manegarm Skunkworks",
+        "seat": "runner"
+      },
+      {
+        "choice": "click",
+        "clicks": 2,
+        "credits": 0,
+        "receipt": "runner spends 2 clicks · Manegarm Skunkworks",
+        "seat": "spectator"
+      },
+      {
+        "choice": "click",
+        "clicks": 2,
+        "credits": 0,
+        "receipt": "runner spends 2 clicks · Manegarm Skunkworks",
+        "seat": "omni"
+      },
+      {
+        "choice": "pay",
+        "clicks": 0,
+        "credits": 5,
+        "receipt": "runner pays 5 credits · Manegarm Skunkworks",
+        "seat": "corp"
+      },
+      {
+        "choice": "pay",
+        "clicks": 0,
+        "credits": 5,
+        "receipt": "runner pays 5 credits · Manegarm Skunkworks",
+        "seat": "runner"
+      },
+      {
+        "choice": "pay",
+        "clicks": 0,
+        "credits": 5,
+        "receipt": "runner pays 5 credits · Manegarm Skunkworks",
+        "seat": "spectator"
+      },
+      {
+        "choice": "pay",
+        "clicks": 0,
+        "credits": 5,
+        "receipt": "runner pays 5 credits · Manegarm Skunkworks",
+        "seat": "omni"
+      },
+      {
+        "choice": "end",
+        "clicks": 0,
+        "credits": 0,
+        "receipt": "Manegarm Skunkworks ends the run",
+        "seat": "corp"
+      },
+      {
+        "choice": "end",
+        "clicks": 0,
+        "credits": 0,
+        "receipt": "Manegarm Skunkworks ends the run",
+        "seat": "runner"
+      },
+      {
+        "choice": "end",
+        "clicks": 0,
+        "credits": 0,
+        "receipt": "Manegarm Skunkworks ends the run",
+        "seat": "spectator"
+      },
+      {
+        "choice": "end",
+        "clicks": 0,
+        "credits": 0,
+        "receipt": "Manegarm Skunkworks ends the run",
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      115,
+      116,
+      117
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::the_server_toll_reports_only_the_selected_cost_before_success"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:140",
+    "title": "M.I.C. distinguishes an accepted demand from losing the last available click",
+    "digest": "e516a1642b5f29d0ccb74474",
+    "params": [
+      {
+        "demand": true
+      },
+      {
+        "demand": false
+      }
+    ],
+    "assertions": [
+      151,
+      153,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::a_demand_spends_the_last_click_while_a_subroutine_causes_a_loss"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:187",
+    "title": "Run taxes belong to the charging copy even when a different card started the run",
+    "digest": "674aaf838b751e25d847b870",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      198,
+      206,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::the_run_toll_belongs_to_the_charging_copy"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:187",
+    "title": "Run taxes belong to the charging copy even when a different card started the run",
+    "digest": "674aaf838b751e25d847b870",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      202,
+      203,
+      204
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::the_run_toll_belongs_to_the_charging_copy"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:209",
+    "title": "Hidden cards cannot disclose a handle through a multi-click cost",
+    "digest": "80156f4fdba8c2a85c94514c",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      213,
+      216,
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::hidden_multi_click_source_is_not_reconstructed_from_the_next_public_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:447",
+    "title": "A Synapse interrupt before rez hides the ice paying the tag and credit costs from the Runner",
+    "digest": "1db7e4f203d31f2f5bd37d39",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      460,
+      462,
+      465,
+      469,
+      478,
+      30,
+      32,
+      22,
+      443
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:447",
+    "title": "A Synapse interrupt before rez hides the ice paying the tag and credit costs from the Runner",
+    "digest": "1db7e4f203d31f2f5bd37d39",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "spectator"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      473,
+      474,
+      30,
+      32
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:447",
+    "title": "A Synapse interrupt before rez hides the ice paying the tag and credit costs from the Runner",
+    "digest": "1db7e4f203d31f2f5bd37d39",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "spectator"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      480
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:447",
+    "title": "A Synapse interrupt before rez hides the ice paying the tag and credit costs from the Runner",
+    "digest": "1db7e4f203d31f2f5bd37d39",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      443,
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:606",
+    "title": "clearing virus counters on unrezzed ice identifies the operation without disclosing the ice",
+    "digest": "9e2dbc463c5a92646d569073",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "spectator"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      619,
+      623,
+      624
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::clearing_counters_preserves_the_public_play_but_not_the_ice_name"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:606",
+    "title": "clearing virus counters on unrezzed ice identifies the operation without disclosing the ice",
+    "digest": "9e2dbc463c5a92646d569073",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::clearing_counters_preserves_the_public_play_but_not_the_ice_name"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:606",
+    "title": "clearing virus counters on unrezzed ice identifies the operation without disclosing the ice",
+    "digest": "9e2dbc463c5a92646d569073",
+    "params": [
+      {
+        "@tests/engine/resourceChanges.test.ts:615:3": 0
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:615:3": 1
+      }
+    ],
+    "assertions": [
+      443
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::clearing_counters_preserves_the_public_play_but_not_the_ice_name"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:629",
+    "title": "The Nihilist charges the chosen copy at each selection even across a cold restore",
+    "digest": "96711035b7a3331216c2a7bb",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      653
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::both_donors_pay_their_own_virus_under_the_same_invocation"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:629",
+    "title": "The Nihilist charges the chosen copy at each selection even across a cold restore",
+    "digest": "96711035b7a3331216c2a7bb",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      443
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::both_donors_pay_their_own_virus_under_the_same_invocation"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:629",
+    "title": "The Nihilist charges the chosen copy at each selection even across a cold restore",
+    "digest": "96711035b7a3331216c2a7bb",
+    "params": [
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 0,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 0,
+          "key": "leech"
+        }
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 1,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 0,
+          "key": "leech"
+        }
+      }
+    ],
+    "assertions": [
+      644
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::both_donors_pay_their_own_virus_under_the_same_invocation"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:629",
+    "title": "The Nihilist charges the chosen copy at each selection even across a cold restore",
+    "digest": "96711035b7a3331216c2a7bb",
+    "params": [
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 0,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 0,
+          "key": "leech"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 0
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 0,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 0,
+          "key": "leech"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 1
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 0,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 1,
+          "key": "pelangi"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 0
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 0,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 1,
+          "key": "pelangi"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 1
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 1,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 0,
+          "key": "leech"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 0
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 1,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 0,
+          "key": "leech"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 1
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 1,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 1,
+          "key": "pelangi"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 0
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 1,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 1,
+          "key": "pelangi"
+        },
+        "@tests/engine/resourceChanges.test.ts:645:7": 1
+      }
+    ],
+    "assertions": [
+      647,
+      650
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::both_donors_pay_their_own_virus_under_the_same_invocation"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:629",
+    "title": "The Nihilist charges the chosen copy at each selection even across a cold restore",
+    "digest": "96711035b7a3331216c2a7bb",
+    "params": [
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 0,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 1,
+          "key": "pelangi"
+        }
+      },
+      {
+        "@tests/engine/resourceChanges.test.ts:641:3": 1,
+        "@tests/engine/resourceChanges.test.ts:642:5": {
+          "index": 1,
+          "key": "pelangi"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      644
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::both_donors_pay_their_own_virus_under_the_same_invocation"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:657",
+    "title": "Botulus pays once before the subroutine picker and does not pay again when it resumes",
+    "digest": "d7331dec77f8fc575dcce74f",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      668,
+      673,
+      674,
+      675,
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::the_hosted_virus_pays_once_before_pausing_to_select_a_subroutine"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:657",
+    "title": "Botulus pays once before the subroutine picker and does not pay again when it resumes",
+    "digest": "d7331dec77f8fc575dcce74f",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      443,
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::the_hosted_virus_pays_once_before_pausing_to_select_a_subroutine"
+    ]
+  },
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:679",
+    "title": "Propeller links each strength boost to exactly one spent power counter",
+    "digest": "8acafe372c3200aab1461dc1",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      690,
+      691,
+      693,
+      443,
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::each_automatic_strength_increase_owns_one_distinct_power_payment"
+    ]
+  },
+  {
+    "ts": "tests/engine/tagSources.test.ts:8",
+    "title": "Ping into B-1001 explains how the run ended and does not pay Valentina",
+    "digest": "ad918b21461da4e2ecbe6c50",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      20,
+      21,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::only_the_runner_removing_the_tag_collects_the_reward"
+    ]
+  },
+  {
+    "ts": "tests/engine/tagSources.test.ts:8",
+    "title": "Ping into B-1001 explains how the run ended and does not pay Valentina",
+    "digest": "ad918b21461da4e2ecbe6c50",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      23
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::only_the_runner_removing_the_tag_collects_the_reward"
+    ]
+  },
+  {
+    "ts": "tests/engine/tagSources.test.ts:31",
+    "title": "Valentina pays the Runner for No Free Lunch during the Corp turn",
+    "digest": "a598fd32f0b5beeefdaa74af",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      40,
+      43,
+      44,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::the_runner_can_remove_a_tag_on_the_corp_turn_and_get_paid"
+    ]
+  },
+  {
+    "ts": "tests/engine/tagSources.test.ts:47",
+    "title": "untagged liability ice pays its automatic bad publicity before Editorial Division can interrupt",
+    "digest": "0e7469ad514f46df9d13517d",
+    "params": [
+      {
+        "id": "piranhas"
+      },
+      {
+        "id": "valentao"
+      }
+    ],
+    "assertions": [
+      54,
+      55,
+      56,
+      58,
+      59,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed"
+    ]
+  },
+  {
+    "ts": "tests/engine/tagSources.test.ts:64",
+    "title": "Synapse reacts after paying for liability ice while its identity is still hidden",
+    "digest": "521cafe812c2feb979e21409",
+    "params": [
+      {
+        "id": "piranhas"
+      },
+      {
+        "id": "valentao"
+      }
+    ],
+    "assertions": [
+      75,
+      76,
+      77,
+      78,
+      80,
+      81,
+      85,
+      86,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::liability_is_paid_before_the_identity_reacts_or_the_ice_is_revealed"
+    ]
+  },
+  {
+    "ts": "tests/engine/tagSources.test.ts:90",
+    "title": "Oracle Thinktank’s recovery belongs to the Corp even in the Runner score area",
+    "digest": "0bed255fad3c63ef709ca646",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      97,
+      98,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions.rs::the_corp_recovers_a_stolen_agenda_using_a_tag"
+    ]
+  }
+]

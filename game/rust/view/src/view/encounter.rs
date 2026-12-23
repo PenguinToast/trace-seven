@@ -289,7 +289,7 @@ impl Board<'_> {
                 state["temporaryIce"] = self.face(ice, Zone::Installed);
             }
         }
-        if let Some(p) = r.source.and_then(|uid| g.piece(uid)) {
+        if let Some(p) = r.source.and_then(|uid| g.public_piece(uid)) {
             run.source = json!({"id":p.id.name(),"uid":g.handle(p)});
         }
         if (r.replaced

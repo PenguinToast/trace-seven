@@ -3,7 +3,7 @@
 use super::*;
 
 impl Seat<'_> {
-    fn trash_payoff(&self) -> bool {
+    pub(super) fn trash_payoff(&self) -> bool {
         let payoff = |id| {
             definition(id).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::TrashPayoff)))
         };
@@ -28,8 +28,15 @@ impl Seat<'_> {
                 .iter()
                 .any(|s| s.root.iter().any(|p| p.uid == focus.uid))
         });
+        let fee = a
+            .trash_pool_cost
+            .unwrap_or_else(|| (cost(a) - self.view.run.as_ref().map_or(0, |r| r.credits)).max(0));
+        self.trash_score(self.trash_value(accessed, site), fee, self.credits)
+    }
+
+    pub(super) fn trash_value(&self, accessed: &Seen, site: bool) -> i64 {
         let hints = rules(accessed).map_or(&[][..], |d| d.ai);
-        let value = if site && hints.iter().any(|h| matches!(h, Hint::AccessOnly)) {
+        if site && hints.iter().any(|h| matches!(h, Hint::AccessOnly)) {
             0
         } else if hints.iter().any(|h| matches!(h, Hint::TrashPriority)) {
             if printed(accessed).is_some_and(|c| c.kind == Kind::Upgrade) {
@@ -43,18 +50,18 @@ impl Seat<'_> {
             114
         } else {
             60
-        };
-        let fee = a
-            .trash_pool_cost
-            .unwrap_or_else(|| (cost(a) - self.view.run.as_ref().map_or(0, |r| r.credits)).max(0));
+        }
+    }
+
+    pub(super) fn trash_score(&self, value: i64, fee: i64, cash: i64) -> i64 {
         let reserve = if self.opponent.is_some() {
-            (fee - (self.credits - 6).max(0)).max(0)
+            (fee - (cash - 6).max(0)).max(0)
         } else {
             0
         };
         let payoff = self.trash_payoff();
         61 + value + 60 * i64::from(payoff) + 60 * i64::from(fee == 0)
-            - 20 * i64::from(self.credits < fee + 3)
+            - 20 * i64::from(cash < fee + 3)
             - fee * if payoff { 15 } else { 21 }
             - 25 * reserve
     }

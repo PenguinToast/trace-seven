@@ -12,6 +12,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "prana_condenser",
         &Definition {
             timing: Timing {
+                encounter_rez: Some(crate::eligibility::EncounterRez::Remote(|ice| {
+                    ice.rezzed && ice.runner.faces_net_damage()
+                })),
                 before_encounter: true,
                 smart_rez: Some(|w| w.name == "encounter-ice" && w.runner.faces_net_damage()),
                 ..Timing::DEFAULT

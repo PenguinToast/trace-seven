@@ -30,58 +30,50 @@ pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses:
 
 impl Game {
     pub fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
-        std::iter::once(&self.runner.identity)
-            .filter(|p| !self.suppressed(p.uid))
-            .chain(
-                self.rig
-                    .iter()
-                    .filter(|p| p.faceup && !self.suppressed(p.uid)),
-            )
-            .filter_map(move |p| {
-                let d = definition(p.id)?;
-                if d.system.is_some() && self.heist.is_none() {
-                    return None;
-                }
-                let mut changes = d.bonuses.changes.map_or_else(Changes::default, |f| {
-                    f(Facts {
-                        grip: grip as i16,
-                        power: p.power,
-                        credits: self.runner.credits,
-                    })
-                });
-                if let Some((types, amount)) = d.program_host.and_then(|r| r.hand_bonus)
-                    && types.iter().all(|kind| {
-                        self.rig.iter().any(|q| {
-                            q.faceup && q.host == Some(p.uid) && q.id.card().has_subtype(kind)
-                        })
-                    })
-                {
-                    changes.hand += amount;
-                }
-                for m in d.modifiers {
-                    match *m {
-                        Modifier::FirstActionRunTrashDiscount(n)
-                            if self.runner_state.first_action_open
-                                && self.run.as_ref().is_some_and(|run| !run.off_run()) =>
-                        {
-                            changes.trash_cost -= n
-                        }
-                        Modifier::Memory(n) => changes.memory += n,
-                        Modifier::MaxHand(n) => changes.hand += n,
-                        Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
-                        Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
-                        Modifier::HandPerTag => changes.hand += i16::from(self.effective_tags()),
-                        Modifier::HandPerCopy(n) => {
-                            let copies =
-                                self.rig.iter().filter(|q| q.faceup && q.id == p.id).count();
-                            changes.hand += n * copies as i16;
-                        }
-                        Modifier::Link(n) => changes.link += n,
-                        _ => (),
+        crate::runner::active(self).filter_map(move |p| {
+            let d = definition(p.id)?;
+            if d.system.is_some() && self.heist.is_none() {
+                return None;
+            }
+            let mut changes = d.bonuses.changes.map_or_else(Changes::default, |f| {
+                f(Facts {
+                    grip: grip as i16,
+                    power: p.power,
+                    credits: self.runner.credits,
+                })
+            });
+            if let Some((types, amount)) = d.program_host.and_then(|r| r.hand_bonus)
+                && types.iter().all(|kind| {
+                    self.rig
+                        .iter()
+                        .any(|q| q.faceup && q.host == Some(p.uid) && q.id.card().has_subtype(kind))
+                })
+            {
+                changes.hand += amount;
+            }
+            for m in d.modifiers {
+                match *m {
+                    Modifier::FirstActionRunTrashDiscount(n)
+                        if self.runner_state.first_action_open
+                            && self.run.as_ref().is_some_and(|run| !run.off_run()) =>
+                    {
+                        changes.trash_cost -= n
                     }
+                    Modifier::Memory(n) => changes.memory += n,
+                    Modifier::MaxHand(n) => changes.hand += n,
+                    Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
+                    Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
+                    Modifier::HandPerTag => changes.hand += i16::from(self.effective_tags()),
+                    Modifier::HandPerCopy(n) => {
+                        let copies = self.rig.iter().filter(|q| q.faceup && q.id == p.id).count();
+                        changes.hand += n * copies as i16;
+                    }
+                    Modifier::Link(n) => changes.link += n,
+                    _ => (),
                 }
-                Some((p, changes))
-            })
+            }
+            Some((p, changes))
+        })
     }
 
     pub fn heap_locked(&self) -> bool {

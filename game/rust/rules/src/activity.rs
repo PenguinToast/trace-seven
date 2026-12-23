@@ -239,6 +239,12 @@ impl JournalEntry {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TagPurpose {
+    EndRun,
+    Rez,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CounterPurpose {
     /// An initial balance and a later placement can share a parent.
     Load,
@@ -348,6 +354,8 @@ pub enum Occurrence {
     Tags {
         by: Side,
         delta: i16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        purpose: Option<TagPurpose>,
     },
     BadPublicity(i16),
     DamagePrevented(crate::prevention::Receipt),
@@ -1614,14 +1622,16 @@ mod tests {
             events[0].fact,
             Occurrence::Tags {
                 by: Runner,
-                delta: 2
+                delta: 2,
+                purpose: None,
             }
         ));
         assert!(matches!(
             events[1].fact,
             Occurrence::Tags {
                 by: Corp,
-                delta: -2
+                delta: -2,
+                purpose: None,
             }
         ));
         let Occurrence::Damage {

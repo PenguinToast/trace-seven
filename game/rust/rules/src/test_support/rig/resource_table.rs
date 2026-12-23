@@ -164,3 +164,28 @@ pub(super) fn reward(b: &mut Board, choice: i16) {
         crate::Action::Runner(crate::runner::Choice::Amount(choice)),
     );
 }
+
+#[track_caller]
+pub(super) fn answer(b: &mut Board, yes: bool) {
+    until(b, |b| b.offers().iter().any(|a| a["answer"] == yes));
+    b.answer(yes);
+}
+
+#[track_caller]
+pub(super) fn target(b: &mut Board, uid: Uid) {
+    let key = b.game.uid(uid);
+    until(b, |b| b.offers().iter().any(|a| a["card"] == key));
+    b.choose(|a| a["card"] == key);
+}
+
+#[track_caller]
+pub(super) fn act(b: &mut Board, name: &str) {
+    ready(b, Side::Runner);
+    ability(b, name);
+}
+
+pub(super) fn mode(b: &mut Board, print: &str, choice: &str) {
+    ready(b, Side::Runner);
+    let key = b.game.uid(installed(b, print).unwrap().uid);
+    b.choose(|a| a["card"] == key && a["abilityMode"] == choice);
+}

@@ -1,7 +1,9 @@
 // Offline TS oracle for tests/server/frozenPositions.test.ts. From game/rust
 // run node --experimental-strip-types live/tests/recovery/isolated.mjs.
-// These fixtures begin mid-resolution. Only use samples where replaying the
-// current instruction reopens the exact question on an unchanged board.
+// For interrupted questions, replaying the current instruction must
+// reopen the exact question on an unchanged board. The inline cases in
+// synchronous.mjs instead resume after the already committed effects.
+// They must settle without a new question and change a checked game fact.
 // Triggers and paid abilities use the saved physical subject. Cold runs
 // cover their interrupted encounter and all branches to the next action or
 // victory. Nested decisions requiring other earlier effects remain separate.
@@ -11,6 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { applyUninterrupted, decision, inputId, openBoundary, position } from '../../../../tests/recovery/continuation.mjs'
 import { answerQuestion } from '../../../../engine/effects.ts'
+import { continuations as inline, synchronous } from './synchronous.mjs'
 
 const isolated = [
   438, 444, 464, 466, 470, 588, 593, 602, 609, 615, 618, 623,
@@ -242,7 +245,10 @@ for (const [name, records] of [
   ['encounters', encounters.map(encounter)],
   ['isolated', isolated.map(capture)],
   ['plays', cold.map(branch)],
-  ['additional', interruptions.map(interruption)]
+  ['additional', interruptions.map(interruption)],
+  ['synchronous', inline.map(([index, resume]) =>
+    synchronous(fixtures[index], index, cases[index].expected, material, hash, resume)
+  )]
 ]) {
   const rows = records.map(r => '  ' + JSON.stringify(r))
   writeFileSync(new URL(name + '.json', import.meta.url), '[\n' + rows.join(',\n') + '\n]\n')

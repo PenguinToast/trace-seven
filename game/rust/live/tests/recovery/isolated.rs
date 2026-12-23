@@ -23,6 +23,8 @@ mod knowledge;
 mod snapshot;
 #[path = "standalone.rs"]
 mod standalone;
+#[path = "synchronous.rs"]
+mod synchronous;
 
 fn material(g: &Game) -> Value {
     let pile = |zone: &[Piece]| {

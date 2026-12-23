@@ -165,6 +165,7 @@ impl Board<'_> {
                 stats.tags = p.tags.into();
                 stats.link = runner::link(g).into();
                 stats.stolen_last_turn = g.last_stolen_points.into();
+                stats.stolen_from.clone_from(&g.observed.stolen_from);
                 stats.memory = runner::memory(g).into();
                 stats.max_memory = runner::max_memory(g).into();
             }

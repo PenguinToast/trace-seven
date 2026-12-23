@@ -4,6 +4,7 @@ mod outcome;
 mod payments;
 mod removal;
 mod selective;
+mod transactions;
 mod wagers;
 
 use super::super::{SIDES, board, events::Slots, fixed_game, perspective};

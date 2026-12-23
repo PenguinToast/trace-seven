@@ -107,6 +107,27 @@ pub enum AccessBenefit {
     Purge,
 }
 
+/// Public facts about the approached ice. A possible defense cannot
+/// inspect hidden cards, including the card occupying the candidate slot.
+pub struct Approach<'a> {
+    pub rezzed: bool,
+    pub innermost: bool,
+    pub advanced: bool,
+    pub has_subtype: &'a dyn Fn(&str) -> bool,
+    pub strength_matters: &'a dyn Fn() -> bool,
+    pub runner: &'a dyn RunnerTiming,
+}
+
+type Useful = fn(&Approach<'_>) -> bool;
+
+/// A defense at the attacked root, in any remote, or protecting this ice's server.
+#[derive(Clone, Copy, Debug)]
+pub enum EncounterRez {
+    Root(Useful),
+    Remote(Useful),
+    Ice(Useful),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
     pub access_benefit: Option<AccessBenefit>,
@@ -121,7 +142,7 @@ pub struct Timing {
     pub after_discard_move: Option<i16>,
     /// Ice that can also rez like a root card while its server is attacked.
     pub local_rez: bool,
-    pub strength_bluff: bool,
+    pub encounter_rez: Option<EncounterRez>,
     pub uses_advancement_at_start: bool,
     /// A concealed global defense can matter before an agenda is stolen.
     pub before_steal: bool,
@@ -191,7 +212,7 @@ impl Timing {
         before_approach: false,
         after_discard_move: None,
         local_rez: false,
-        strength_bluff: false,
+        encounter_rez: None,
         uses_advancement_at_start: false,
         before_steal: false,
         click_threat: None,

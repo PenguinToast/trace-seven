@@ -64,6 +64,12 @@ paths. Review browser-only scenarios individually as frontend work. A source
 assertion that is unreachable in every observed case stays visible for
 review, including failure sentinels that are expected to stay silent.
 
+The [browser controls map](maps/browser-controls.json) retains 23 TypeScript
+tests of shortcuts, movement gestures, links and table controls. The
+[Heist draft map](maps/heist-drafts.json) distinguishes client collection
+updates from native account validation. A browser test that exercises
+backend rules still needs corresponding native assertions.
+
 ## Recording a review
 
 For match-driver examples, see `rules/src/test_support/board.rs` and
@@ -78,17 +84,29 @@ It loads the physical copies and context for supported scenarios, opens a
 native frame, answers the restored question and checks the resulting state
 and follow-up offers against the reference. Run it with
 `cargo test --locked -p trace7-live --features checkpoint --test recovery frozen::`
-from `game/rust`. Seven complete histories and 403 partial snapshots have
-native continuations. The other 1,429 partial snapshots still need coverage.
+from `game/rust`. Seven complete histories and 455 partial snapshots have
+native continuations. The other 1,377 partial snapshots still need coverage.
 One batch of 167 positions includes 121 isolated decisions, five cold
 trigger prompts and 41 encounter forks. They exercise 585 moves, including
 private choices and the exact copies selected after a restore. Another 53
 positions cover 33 ICE instructions, 15 scoring branches and five damage
 prevention cases across 123 answers. Another 35 isolated decisions and 21
 cold match forks cover 158 actions, including interruptions on access and
-triggered choices at the start of a turn.
+triggered choices at the start of a turn. A further 52 [synchronous
+settlements](../live/tests/recovery/synchronous.rs) check the result after
+resuming an interrupted effect or a committed payment.
 Decoding an old frame alone does not qualify as a continuation test. The
 test fixtures grant no additional permissions to import live games.
+
+The independent [prior outcomes](../live/tests/recovery/prior.rs) suite
+reopens native frames at all 440 decisions in four release 183 games. Its
+[reference generator](../live/tests/recovery/prior.mjs) selects the original
+TypeScript move once. The Rust test finds a unique semantic match on each
+restored board, checks both players' totals and the actor, and requires the
+original winner and win condition. The mapping claims the no-early-win and
+final outcome checks only. Release-specific caption and digest assertions
+remain separate. Run `node --experimental-strip-types rust/live/tests/recovery/prior.mjs`
+from `game/` to reproduce the fixture from the reference.
 
 Each `maps/*.json` contains an array. Use one record per group of assertions
 that have exactly the same reviewed Rust tests. Here is a single assertion

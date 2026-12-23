@@ -1,0 +1,332 @@
+[
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:22",
+    "title": "Cacophony spends two steal counters to sabotage three after the final action",
+    "params": [{"answer":"yes"},{"answer":"no"}],
+    "assertions": [30,32,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::spending_the_stolen_point_bonus_at_turn_end_sabotages_three_from_rd"],
+    "digest": "7571b64da59cc69c72494447"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:22",
+    "title": "Cacophony spends two steal counters to sabotage three after the final action",
+    "params": [{"@tests/matches/resourcesScore.test.ts:23:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:23:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesScore.test.ts:23:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesScore.test.ts:23:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesScore.test.ts:23:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesScore.test.ts:23:3":0,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesScore.test.ts:23:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:23:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesScore.test.ts:23:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesScore.test.ts:23:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesScore.test.ts:23:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesScore.test.ts:23:3":1,"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::spending_the_stolen_point_bonus_at_turn_end_sabotages_three_from_rd"],
+    "digest": "7571b64da59cc69c72494447"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:37",
+    "variants": [
+      {"title":"data_dealer forfeits the chosen stolen agenda to fund its ability","params":[{"id":"data_dealer","@tests/matches/resourcesScore.test.ts:39:5":0}]},
+      {"title":"the_shadow_net forfeits the chosen stolen agenda to fund its ability","params":[{"id":"the_shadow_net","@tests/matches/resourcesScore.test.ts:39:5":0}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",71,72,73,74],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::forfeits_leave_the_other_stolen_agenda_in_place_and_fund_the_selected_reward"],
+    "digest": "606de868fd18e2aa85f0b4e1"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:37",
+    "variants": [
+      {"title":"data_dealer forfeits the chosen stolen agenda to fund its ability","params":[{"id":"data_dealer","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"data_dealer","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"data_dealer","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"data_dealer","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"data_dealer","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"data_dealer","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":5}]},
+      {"title":"artist_colony forfeits the chosen stolen agenda to fund its ability","params":[{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":5},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":5}]},
+      {"title":"the_shadow_net forfeits the chosen stolen agenda to fund its ability","params":[{"id":"the_shadow_net","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"the_shadow_net","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"the_shadow_net","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"the_shadow_net","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"the_shadow_net","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"the_shadow_net","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":5}]},
+      {"title":"liberated_chela forfeits the chosen stolen agenda to fund its ability","params":[{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":0,"@tests/matches/resourceBoard.ts:43:3":5},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":1},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":2},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":3},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":4},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":1,"@tests/matches/resourceBoard.ts:43:3":5}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::forfeits_leave_the_other_stolen_agenda_in_place_and_fund_the_selected_reward"],
+    "digest": "606de868fd18e2aa85f0b4e1"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:37",
+    "title": "artist_colony forfeits the chosen stolen agenda to fund its ability",
+    "params": [{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":0},{"id":"artist_colony","@tests/matches/resourcesScore.test.ts:39:5":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",68,72,73,74],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::forfeits_leave_the_other_stolen_agenda_in_place_and_fund_the_selected_reward"],
+    "digest": "606de868fd18e2aa85f0b4e1"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:37",
+    "title": "liberated_chela forfeits the chosen stolen agenda to fund its ability",
+    "params": [{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":0},{"id":"liberated_chela","@tests/matches/resourcesScore.test.ts:39:5":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",63,64,72,73,74],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::forfeits_leave_the_other_stolen_agenda_in_place_and_fund_the_selected_reward"],
+    "digest": "606de868fd18e2aa85f0b4e1"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:83",
+    "title": "lago_paranoa_shelter responds to a Corp click during their turn",
+    "params": [{"id":"lago_paranoa_shelter","op":"pad_campaign","question":"trash-top-of-stack-to-draw","answer":"yes"},{"id":"lago_paranoa_shelter","op":"pad_campaign","question":"trash-top-of-stack-to-draw","answer":"no"}],
+    "assertions": [97,98,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::resources_can_accept_or_decline_the_exact_corp_play_response"],
+    "digest": "156859d320da114b70ad394d"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:83",
+    "title": "pad_tap responds to a Corp click during their turn",
+    "params": [{"id":"pad_tap","op":"hedge_fund","question":"optional-reward","answer":"yes"},{"id":"pad_tap","op":"hedge_fund","question":"optional-reward","answer":"no"}],
+    "assertions": [91,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::resources_can_accept_or_decline_the_exact_corp_play_response"],
+    "digest": "156859d320da114b70ad394d"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:83",
+    "title": "tallie_perrault responds to a Corp click during their turn",
+    "params": [{"id":"tallie_perrault","op":"subliminal_messaging","question":"report","answer":"yes"},{"id":"tallie_perrault","op":"subliminal_messaging","question":"report","answer":"no"}],
+    "assertions": [93,94,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::resources_can_accept_or_decline_the_exact_corp_play_response"],
+    "digest": "156859d320da114b70ad394d"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:83",
+    "title": "tallie_perrault responds to a Corp click during their turn",
+    "params": [{"id":"tallie_perrault","op":"subliminal_messaging","question":"report","@tests/matches/resourcesScore.test.ts:84:5":0,"@tests/matches/resourceBoard.ts:43:3":0},{"id":"tallie_perrault","op":"subliminal_messaging","question":"report","@tests/matches/resourcesScore.test.ts:84:5":1,"@tests/matches/resourceBoard.ts:43:3":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::resources_can_accept_or_decline_the_exact_corp_play_response"],
+    "digest": "156859d320da114b70ad394d"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:103",
+    "title": "Vipaka can return from the heap as the Corp scores Project Atlas",
+    "params": [{"answer":"yes"},{"answer":"no"}],
+    "assertions": [113,114,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::a_scored_agenda_can_return_the_original_resource_from_the_heap"],
+    "digest": "56c5a7ed57f95ba4e4972ffd"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:103",
+    "title": "Vipaka can return from the heap as the Corp scores Project Atlas",
+    "params": [{"@tests/matches/resourcesScore.test.ts:104:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:104:3":1,"@tests/matches/resourceBoard.ts:43:3":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::a_scored_agenda_can_return_the_original_resource_from_the_heap"],
+    "digest": "56c5a7ed57f95ba4e4972ffd"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:118",
+    "title": "Councilman can pay the rez cost to lock a PAD Campaign for the turn",
+    "params": [{"answer":"yes"},{"answer":"no"}],
+    "assertions": [125,126,127,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::optional_derez_charges_the_rez_price_and_locks_the_asset"],
+    "digest": "a58c21a796c315ebf6b15639"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:118",
+    "title": "Councilman can pay the rez cost to lock a PAD Campaign for the turn",
+    "params": [{"@tests/matches/resourcesScore.test.ts:119:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:119:3":1,"@tests/matches/resourceBoard.ts:43:3":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::optional_derez_charges_the_rez_price_and_locks_the_asset"],
+    "digest": "a58c21a796c315ebf6b15639"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:131",
+    "title": "Raymond Flint exposes exactly the selected facedown root",
+    "assertions": [136,137,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::exposure_only_reveals_the_selected_copy_of_the_same_asset"],
+    "digest": "686d48c01787bae4faeeca66"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:131",
+    "title": "Raymond Flint exposes exactly the selected facedown root",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourceBoard.ts:43:3":7},{"@tests/matches/resourceBoard.ts:43:3":8}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::exposure_only_reveals_the_selected_copy_of_the_same_asset"],
+    "digest": "686d48c01787bae4faeeca66"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:140",
+    "title": "Political Operative trashes only the selected PAD for its printed cost",
+    "assertions": [147,148,149,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::paying_the_printed_trash_cost_only_removes_the_selected_pad"],
+    "digest": "7ba53c355b31295cc5d79227"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:140",
+    "title": "Political Operative trashes only the selected PAD for its printed cost",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:144:3":{"index":0,"key":"pad_campaign"}},{"@tests/matches/resourcesScore.test.ts:144:3":{"index":1,"key":"pad_campaign"}},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourceBoard.ts:43:3":7}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::paying_the_printed_trash_cost_only_removes_the_selected_pad"],
+    "digest": "7ba53c355b31295cc5d79227"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:152",
+    "title": "Muertos forces a derez and offers a free rez if it trashes to draw",
+    "params": [{"answer":"#target"},{"answer":"decline"}],
+    "assertions": [161,166,167,168,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::installing_requires_a_derez_but_trashing_for_draw_allows_a_free_rez"],
+    "digest": "7ed8eab41f0fc648ee648422"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:152",
+    "title": "Muertos forces a derez and offers a free rez if it trashes to draw",
+    "params": [{"@tests/matches/resourcesScore.test.ts:153:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:153:3":0,"@tests/matches/resourcesScore.test.ts:158:5":{"index":0,"key":"pad_campaign"}},{"@tests/matches/resourcesScore.test.ts:153:3":0,"@tests/matches/resourcesScore.test.ts:158:5":{"index":1,"key":"pad_campaign"}},{"@tests/matches/resourcesScore.test.ts:153:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesScore.test.ts:153:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesScore.test.ts:153:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesScore.test.ts:153:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesScore.test.ts:153:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:153:3":1,"@tests/matches/resourcesScore.test.ts:158:5":{"index":0,"key":"pad_campaign"}},{"@tests/matches/resourcesScore.test.ts:153:3":1,"@tests/matches/resourcesScore.test.ts:158:5":{"index":1,"key":"pad_campaign"}},{"@tests/matches/resourcesScore.test.ts:153:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesScore.test.ts:153:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesScore.test.ts:153:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesScore.test.ts:153:3":1,"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::installing_requires_a_derez_but_trashing_for_draw_allows_a_free_rez"],
+    "digest": "7ed8eab41f0fc648ee648422"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:172",
+    "title": "Film Critic can host an agenda and then add it to the score area without stealing",
+    "params": [{"answer":"yes"},{"answer":"no"}],
+    "assertions": [178,180,181,182,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::an_agenda_added_from_the_host_scores_without_setting_the_steal_flag"],
+    "digest": "c0aa5096ab0a521cf6a75f51"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:172",
+    "title": "Film Critic can host an agenda and then add it to the score area without stealing",
+    "params": [{"@tests/matches/resourcesScore.test.ts:173:3":0,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:173:3":0,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesScore.test.ts:173:3":0,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesScore.test.ts:173:3":0,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesScore.test.ts:173:3":0,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesScore.test.ts:173:3":0,"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourcesScore.test.ts:173:3":1,"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourcesScore.test.ts:173:3":1,"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourcesScore.test.ts:173:3":1,"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourcesScore.test.ts:173:3":1,"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourcesScore.test.ts:173:3":1,"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourcesScore.test.ts:173:3":1,"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::an_agenda_added_from_the_host_scores_without_setting_the_steal_flag"],
+    "digest": "c0aa5096ab0a521cf6a75f51"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:186",
+    "title": "Daeg can charge a power resource after both scoring and stealing",
+    "assertions": [200,204,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::charging_the_same_arena_on_both_scoring_and_stealing"],
+    "digest": "ee360c3f5334b4761ee0afbc"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:186",
+    "title": "Daeg can charge a power resource after both scoring and stealing",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::charging_the_same_arena_on_both_scoring_and_stealing"],
+    "digest": "ee360c3f5334b4761ee0afbc"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:207",
+    "title": "Kasi String converts into an agenda when charged externally",
+    "assertions": [213,214,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/driver.ts:34"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::a_charge_converts_the_resource_and_enables_an_immediate_claim"],
+    "digest": "6bfac5479ea4cda94e626449"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:207",
+    "title": "Kasi String converts into an agenda when charged externally",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::a_charge_converts_the_resource_and_enables_an_immediate_claim"],
+    "digest": "6bfac5479ea4cda94e626449"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:217",
+    "title": "An older scored agenda trips The Source, Word on the Street and Fan Site",
+    "assertions": [226,227,228,229,230,231,232,233,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::an_older_agenda_resolves_all_six_score_observers"],
+    "digest": "93788cb01c5dee28a4e52d97"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:217",
+    "title": "An older scored agenda trips The Source, Word on the Street and Fan Site",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::an_older_agenda_resolves_all_six_score_observers"],
+    "digest": "93788cb01c5dee28a4e52d97"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:217",
+    "title": "An older scored agenda trips The Source, Word on the Street and Fan Site",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourceBoard.ts:43:3":7},{"@tests/matches/resourceBoard.ts:43:3":8},{"@tests/matches/resourceBoard.ts:43:3":9}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:34","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::an_older_agenda_resolves_all_six_score_observers"],
+    "digest": "93788cb01c5dee28a4e52d97"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:236",
+    "title": "Scoring a new agenda must also score Word on the Street for minus one",
+    "assertions": [243,244,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::installing_and_scoring_this_turn_gives_the_corp_a_negative_point"],
+    "digest": "b8e1771111a35b9fcd52593c"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:236",
+    "title": "Scoring a new agenda must also score Word on the Street for minus one",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:34","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::installing_and_scoring_this_turn_gives_the_corp_a_negative_point"],
+    "digest": "b8e1771111a35b9fcd52593c"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:247",
+    "title": "The Archivist traces a scored initiative and Power Tap pays even on failure",
+    "assertions": [255,256,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::the_defensive_trace_gives_bad_publicity_and_pays_the_tap"],
+    "digest": "1ad998ed8e8cd0ea5f64b78d"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:247",
+    "title": "The Archivist traces a scored initiative and Power Tap pays even on failure",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::the_defensive_trace_gives_bad_publicity_and_pays_the_tap"],
+    "digest": "1ad998ed8e8cd0ea5f64b78d"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:259",
+    "title": "A Gang Sign steal clears City Hall and funds Aaron",
+    "assertions": [273,274,277,278,279,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::stealing_from_hq_on_the_corp_turn_removes_city_hall_and_powers_the_tag_ability"],
+    "digest": "34abfdda932587adfcea3261"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:259",
+    "title": "A Gang Sign steal clears City Hall and funds Aaron",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourceBoard.ts:43:3":6}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::stealing_from_hq_on_the_corp_turn_removes_city_hall_and_powers_the_tag_ability"],
+    "digest": "34abfdda932587adfcea3261"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:282",
+    "title": "Paying the steal surcharge trashes The Source",
+    "assertions": [288,289,290,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::paying_the_agenda_surcharge_consumes_its_source"],
+    "digest": "962e952d6c0dd2c9d36a85f2"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:282",
+    "title": "Paying the steal surcharge trashes The Source",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::paying_the_agenda_surcharge_consumes_its_source"],
+    "digest": "962e952d6c0dd2c9d36a85f2"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:304",
+    "title": "The Corp can spend a click and 3 credits to trash PAD Tap",
+    "assertions": [308,309,310,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::trashing_the_runner_resource_consumes_a_corp_click_and_three_credits"],
+    "digest": "fc2981ccc39b1b5f5d4f3fde"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:313",
+    "title": "Hatchet Job uninstalls a Gang Member without trashing it",
+    "assertions": [321,322,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::a_return_to_grip_opens_the_free_rez_even_without_a_trash"],
+    "digest": "6ac243592458430701850667"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:313",
+    "title": "Hatchet Job uninstalls a Gang Member without trashing it",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::a_return_to_grip_opens_the_free_rez_even_without_a_trash"],
+    "digest": "6ac243592458430701850667"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:325",
+    "title": "Journalism gives Raymond a breach and Tallie a draw",
+    "assertions": [335,336,337,339,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::journalism_triggers_an_hq_access_steal_and_a_draw"],
+    "digest": "d08703dc34e630e14f89f5b6"
+  },
+  {
+    "ts": "tests/matches/resourcesScore.test.ts:325",
+    "title": "Journalism gives Raymond a breach and Tallie a draw",
+    "params": [{"@tests/matches/resourceBoard.ts:43:3":0},{"@tests/matches/resourceBoard.ts:43:3":1},{"@tests/matches/resourceBoard.ts:43:3":2},{"@tests/matches/resourceBoard.ts:43:3":3},{"@tests/matches/resourceBoard.ts:43:3":4},{"@tests/matches/resourceBoard.ts:43:3":5},{"@tests/matches/resourceBoard.ts:43:3":6},{"@tests/matches/resourceBoard.ts:43:3":7}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/resource_score.rs::journalism_triggers_an_hq_access_steal_and_a_draw"],
+    "digest": "d08703dc34e630e14f89f5b6"
+  }
+]

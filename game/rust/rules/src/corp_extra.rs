@@ -239,7 +239,9 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         }
         Cost::RemoveTag => {
             g.effects(Corp, uid, ability.effects())?;
-            return g.remove_tags_by(Corp, 1);
+            let purpose = matches!(ability.effects(), [Effect::Corp(EndRun)])
+                .then_some(crate::TagPurpose::EndRun);
+            return g.remove_tags_for(Corp, 1, purpose);
         }
         _ => return Err("Unavailable paid ability"),
     }

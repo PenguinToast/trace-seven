@@ -1706,7 +1706,6 @@ pub fn apply(g: &mut Game, a: Action) -> Result<()> {
     let phase = active(g)?.phase;
     if phase.paid().is_some() {
         if a == Action::Continue {
-            crate::priority::record_pass(g);
             if g.passed {
                 // A Corp pass exposing the Runner's private choice cannot
                 // be undone independently after learning that choice.

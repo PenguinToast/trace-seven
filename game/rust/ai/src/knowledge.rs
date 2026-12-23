@@ -506,6 +506,10 @@ impl Knowledge {
         defended + 1 + usize::from(boost)
     }
 
+    pub(super) fn first_seen(&self, uid: &str) -> Option<u32> {
+        self.first_seen.get(uid).copied()
+    }
+
     pub(super) fn remote(&self, v: &Observation, s: &Server, list: Option<&List>) -> Remote {
         let mut result = Remote::default();
         let root = |p: &Seen| self.root_print(p, list.is_some());

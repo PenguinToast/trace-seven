@@ -1661,7 +1661,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gutenberg",
         &Definition {
-            strength: Some(|p| if p.server_name() == Some("rd") { 3 } else { 0 }),
+            protection: Some(crate::ice::Protection::Server("rd", 3)),
             ..printed(&[trace_tag::<7>()])
         },
     ),
@@ -1773,13 +1773,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "crick",
         &Definition {
-            strength: Some(|p| {
-                if p.server_name() == Some("archives") {
-                    3
-                } else {
-                    0
-                }
-            }),
+            protection: Some(crate::ice::Protection::Server("archives", 3)),
             ..printed(&[Install(InstallFrom::Archives)])
         },
     ),
@@ -1790,7 +1784,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "turing",
         &Definition {
-            strength: Some(|p| if p.protects_remote() { 3 } else { 0 }),
+            protection: Some(crate::ice::Protection::Remote(3)),
             modifiers: &[Modifier::NoAiBreak(0)],
             ..printed(&[Dynamic(Risk::EndUnless, |_| {
                 Some(Effect::SpendOr {
@@ -2196,7 +2190,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "meru_mati",
         &Definition {
-            strength: Some(|p| if p.server_name() == Some("hq") { 3 } else { 0 }),
+            protection: Some(crate::ice::Protection::Server("hq", 3)),
             ..printed(&[EndRun])
         },
     ),

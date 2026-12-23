@@ -22,6 +22,23 @@ fn card_cause(origin: trace7_live::manual::Origin, card: Source, uid: &str) -> V
     cause
 }
 
+// A payment or tag cost resolved before this copy was announced. Its
+// name is private to the Corp and is never a public ability activation.
+// Completed charges use the Rezzed entry instead of the debit.
+fn unannounced_rez(entry: &JournalEntry) -> Option<Source> {
+    match entry.fact {
+        Occurrence::Credits(t) => match t.purpose {
+            Some(PaymentReason::Rez(card)) => Some(card),
+            _ => None,
+        },
+        Occurrence::Tags {
+            purpose: Some(trace7_live::manual::TagPurpose::Rez),
+            ..
+        } => entry.origin.cause.source(),
+        _ => None,
+    }
+}
+
 fn pile(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
@@ -133,6 +150,14 @@ impl Report {
                 }
             }
         }
+        // Without the full stat interval, click changes only explain an
+        // identified multi-click source. A private cost alone has no such
+        // explanation, even when the acting seat can still see the card.
+        if !self.clicks.is_empty()
+            && (self.stats.is_some() || self.clicks.iter().any(|row| row.get("source").is_some()))
+        {
+            view["clickChanges"] = Value::Array(self.clicks);
+        }
         if let Some(stats) = self.stats {
             view["statChanges"] = stats;
         }
@@ -146,7 +171,6 @@ impl Report {
             ("boardReceipts", self.board),
             ("resources", self.resources),
             ("advancements", self.advances),
-            ("clickChanges", self.clicks),
         ] {
             if !rows.is_empty() {
                 view[field] = Value::Array(rows);
@@ -477,6 +501,13 @@ impl<'a> Writer<'a> {
             }
             let invocation = entry.origin.invocation;
             let cause = match entry.origin.cause {
+                Cause::Card(card) if unannounced_rez(entry).is_some() => {
+                    if self.discloses(Side::Corp) {
+                        json!({"kind":"card","id":card.print.name()})
+                    } else {
+                        json!({"kind":"hidden"})
+                    }
+                }
                 Cause::PrintOnly(_) => self.origin(entry).map_or_else(
                     || json!({"kind":"hidden"}),
                     |card| json!({"kind":"card","id":card.print.name()}),
@@ -895,7 +926,9 @@ impl<'a> Writer<'a> {
         payment: bool,
     ) {
         let mut row = json!({"side":side,"kind":kind,"amount":amount});
+        let rez = unannounced_rez(entry);
         let source = match entry.fact {
+            _ if rez.is_some() => rez.filter(|_| self.discloses(Side::Corp)),
             // The rez announces its own print, even when a nested effect
             // derezzes it before the next frame. Keep the grantor as action.
             Occurrence::Rezzed { card, .. } if payment => Some(card),
@@ -916,7 +949,13 @@ impl<'a> Writer<'a> {
         if payment {
             row["reason"] = "paid".into();
         }
-        if self.pending_play_charge(entry) {
+        if payment && rez.is_some() {
+            row["owner"] = "payment".into();
+            row["cause"] = source.map_or_else(
+                || json!({"kind":"hidden"}),
+                |card| json!({"kind":"card","id":card.print.name()}),
+            );
+        } else if self.pending_play_charge(entry) {
             // The extra cost ended the game or interrupted the play.
             // The payer knows the print that left their hand, but neither
             // seat has an announced action or a public handle yet.
@@ -987,7 +1026,9 @@ impl<'a> Writer<'a> {
                 row["sourceUid"] = self.uid(card).into();
             }
         } else {
-            let label = if matches!(entry.origin.cause, Cause::Rule(Rule::RemoveTag { .. })) {
+            let label = if rez.is_some() {
+                "Rez"
+            } else if matches!(entry.origin.cause, Cause::Rule(Rule::RemoveTag { .. })) {
                 "Remove tag"
             } else if payment && matches!(entry.fact, Occurrence::Installed { .. }) {
                 "Install"
