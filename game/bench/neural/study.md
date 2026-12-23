@@ -63792,3 +63792,53 @@ scenarios before selecting the winner.
 * Ordered batch digest `abbdd0465a9df550bb2f34eea5286315c4a65f09974e228a6673f7777dc3dd18`
 * Sorted score JSON `8ac7a296c4640cd69417a7e66d46ae57e60d5b7dea07f825f74e4c2f71e76f79`
 * Sorted E1520 JSON `36538e339250e5d6969e4736ad3900af023a98c1971a7d0b1b730c6588d0b29b`
+
+### E1525. Which part of a plan survives a change of scenario?
+
+Run `plan_scenarios.py` against the E1524 panel digest. Read
+forecast values only. Keep missing openings at zero. This
+exploratory diagnostic uses all 16 programs before selecting a
+winner. It cannot measure actual win rate.
+
+For an opening, average the eight continuation values per
+opening and world. For a follow-up, hold the opening fixed,
+compare all eight alternatives, then weight both openings equally.
+For each menu subtract its own mean in each world. This removes
+changes that affect every option alike. Multiply by 50 to put
+signed scores on a win-point scale. Report the root mean square
+of those differences. Estimate their shared component by averaging
+products of corresponding centered scores across all 12 ordered
+pairs of distinct worlds and dividing by the mean square. Pool
+before division and keep negative estimates. The 95% intervals
+resample both deck family axes 10,000 times.
+
+| Field | Forecast rounds | Opening RMS | Shared % [95%] | Follow-up RMS | Shared % [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Medium and Guarded | 1 | 3.13 | 18.73 [5.62, 32.87] | 4.72 | 7.24 [3.53, 11.77] |
+| Medium and Guarded | 2 | 3.57 | 10.17 [−1.51, 22.10] | 6.61 | 0.89 [−2.25, 4.06] |
+| Hard | 1 | 3.05 | 11.14 [−3.03, 30.93] | 4.61 | 4.83 [−2.41, 12.22] |
+| Hard | 2 | 3.40 | 8.23 [−2.83, 20.57] | 6.34 | 1.11 [−3.16, 5.68] |
+
+Check selection on every subset of one, two or three worlds.
+Score the selected option against option zero on the remaining
+worlds. Integrate all splits inside their original registration.
+For transfer, opening selection on the one-round forecast scored
++0.32, +0.38 and +0.46 points out of sample. The three-world
+interval was [+0.05, +1.01]. The corresponding follow-up scores
+were −0.01, +0.03 and +0.12. With a two-round forecast the
+follow-up scored −0.19, −0.24 and −0.20. All follow-up intervals
+included zero. The two-round effect split into a component common
+to both openings (0.60% shared) and the remaining interaction
+(1.24% shared). Neither component was reliable.
+
+The extra round increased the spread of later choices within
+a scenario while reducing the share that carried over to other
+scenarios. This can reflect changed menus, different Corp
+responses, hidden cards or a noisy value function. The design
+does not identify which. Test whether the policy can condition
+its later choices on new observable evidence before spending
+more compute enumerating programs. Preserve the unchanged
+baseline and the E1518 comparison.
+
+Sorted JSON SHA-256
+`db2178c7351eae56893480695e6ba337a2586fd43c7255690c6172a9aa9ffe50`.
