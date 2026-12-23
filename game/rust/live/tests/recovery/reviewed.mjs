@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { decision as open } from '../../../../tests/recovery/continuation.mjs'
-import { interruptedSettlements, synchronous } from './synchronous.mjs'
+import { interruptedReplies, paidQuestions, protectionQuestions, routedChoices, runQuestions, simultaneous } from './replies.mjs'
+import { interruptedSettlements, pendingMenus, runEffects, synchronous } from './synchronous.mjs'
 
 // A recorded prompt or inline rule can start after an earlier installment,
 // draw or cost. A route supplies a print-scoped ability ID, event or Play
@@ -291,13 +292,13 @@ function turn(row, active) {
   }
   if (row.index === 139) {
     assert.equal(nested.state.action, 'give-tag')
-    row.stage.remainder = { source: nested.state.p.uid, trigger: 'TurnEnded', completed: 1 }
+    row.stage.remaining = [{ source: nested.state.p.uid, trigger: 'TurnEnded', completed: 1 }]
   }
   if (row.index === 208) {
     const { list } = trigger.state.remaining
     assert.equal(list.length, 1)
     assert.equal(list[0].trigger, 'turnStart')
-    row.stage.remainder = { source: list[0].card.uid, trigger: 'TurnStarted', completed: 0 }
+    row.stage.remaining = [{ source: list[0].card.uid, trigger: 'TurnStarted', completed: 0 }]
   }
   return row
 }
@@ -417,7 +418,7 @@ const scored = [
   ['AddedToRunnerScore', 0, [1554]],
 ]
 export const refreshed = new Set([
-  592, 935, 950, 975, 1174, 1184, 1191, 1803,
+  592, 935, 950, 975, 1174, 1184, 1191, 1358, 1367, 1443, 1449, 1456, 1803,
   ...scored.flatMap(([, , cases]) => cases),
 ])
 
@@ -431,6 +432,19 @@ export function reviewed({ visibility, continuation, instruction: standalone, fi
     return row
   }
   return [
+    ['activations', [829, 830, 833, 1139, 1268].map(i => {
+      // Prey stops at each movement pass. The other samples use the
+      // combined movement menu and do not close the play at first yield.
+      if (i === 1139) return pending(decision(i), 'Play', 0, fixtures[i], cases[i].ids)
+      visibility.add(i)
+      return { ...continuation(i), completed: i === 1268 ? 1 : 0 }
+    })],
+    ['routed', routedChoices(decision, fixtures)],
+    ['run-questions', runQuestions(decision, fixtures)],
+    ['simultaneous', simultaneous(decision, fixtures)],
+    ['protection', protectionQuestions(decision, fixtures)],
+    ['charges', paidQuestions(decision, fixtures)],
+    ['replies', interruptedReplies(decision, fixtures)],
     ['unwinding', [
       ...routes(unwinding, (i, instruction, completed) => {
         const row = pending(decision(i), instruction, completed, fixtures[i], cases[i].ids)
@@ -526,6 +540,10 @@ export function reviewed({ visibility, continuation, instruction: standalone, fi
       row.stage.parent = 'Run'
       return row
     })],
+    ['menus', pendingMenus.map(([index, resume]) =>
+      synchronous(fixtures[index], index, cases[index].expected, material, hash, resume, menu))],
+    ['runfacts', runEffects.map(([index, resume]) =>
+      synchronous(fixtures[index], index, cases[index].expected, material, hash, resume, menu))],
     ['effects', interruptedSettlements.map(([index, resume]) =>
       synchronous(fixtures[index], index, cases[index].expected, material, hash, resume, menu))],
     ['suffixes', [

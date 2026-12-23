@@ -19,10 +19,23 @@ pub(super) enum Body {
     Play,
     Ability(usize),
     Trigger(Event),
+    Protection,
+    Run(super::replace::Question),
     AfterVariableDraw,
+    Purchase(i16),
+    AfterGuess,
+    PaidSearch,
     AfterDividend,
     AfterPayment(i16),
     RevealedFace(u8),
+    CashOut {
+        counter: String,
+        amount: i16,
+    },
+    InstallQuota {
+        left: u16,
+        draw: bool,
+    },
     AfterReveal,
     LastMode(cards::orders::modes::ModeId),
     Trace {
@@ -55,6 +68,9 @@ pub(super) struct Remainder {
     source: String,
     trigger: Event,
     completed: usize,
+    subject: Option<String>,
+    #[serde(default)]
+    detached: bool,
 }
 
 #[derive(Deserialize, Debug)]
@@ -75,12 +91,14 @@ pub(super) struct Stage {
     pub parent: Option<Parent>,
     /// A parent trigger interrupted by this question, or the remaining
     /// simultaneous trigger which was already selected for resolution.
-    pub remainder: Option<Remainder>,
+    #[serde(default)]
+    pub remaining: Vec<Remainder>,
     /// Earlier answers inside this instruction that only routed the player
     /// to this question. The complete material must still equal the archive.
     #[serde(default)]
     pub prior: Vec<Action>,
     pub selected: Option<String>,
+    pub previous_pick: Option<String>,
 }
 
 impl Body {
@@ -89,6 +107,28 @@ impl Body {
         let def = definition(id).expect("printed rule");
         match self {
             Self::Play => def.play.to_vec(),
+            Self::Purchase(n) => {
+                use cards::selection::{GripMatch, Inspection::*};
+                assert!(matches!(
+                    def.play,
+                    [Effect::Inspect(Name(GripMatch::BuyAdvancements))]
+                ));
+                vec![Effect::Inspect(PlacePaid(*n))]
+            }
+            Self::AfterGuess => {
+                use cards::selection::RunInstruction::*;
+                assert!(matches!(def.play, [Effect::RunInstruction(SecretBid)]));
+                vec![Effect::RunInstruction(ChooseBypass)]
+            }
+            Self::PaidSearch => {
+                use cards::{CorpEffect, Orders};
+                assert!(matches!(
+                    def.play,
+                    [Effect::Corp(CorpEffect::Orders(Orders::PriceSearch))]
+                ));
+                vec![Effect::Corp(CorpEffect::ToHq(cards::orders::Search::Deck))]
+            }
+            Self::Protection | Self::Run(_) => unreachable!(),
             Self::Psi { corp, runner } => {
                 let stakes = def.psi.expect("printed psi stakes");
                 if corp == runner {
@@ -148,6 +188,19 @@ impl Body {
                     _ => panic!("unsupported pending benefit"),
                 }
             }
+            Self::CashOut { counter, amount } => vec![cash_out(g, uid, counter, *amount)],
+            Self::InstallQuota { left, draw } => {
+                use cards::{CorpEffect::Orders as Order, Orders, Origin};
+                let mut effects = Vec::new();
+                if *draw {
+                    effects.push(Effect::Corp(Order(Orders::DrawUpTo(*left))));
+                }
+                effects.push(Effect::Corp(Order(Orders::InstallSeveral {
+                    origin: Origin::HandTogether(None),
+                    left: *left,
+                })));
+                effects
+            }
             Self::AfterDividend => {
                 use cards::CorpEffect::{ResolveDividend, SpendDividend};
                 let printed = cards::effects(id, Event::DiscardEnded).collect::<Vec<_>>();
@@ -196,6 +249,34 @@ impl Body {
     }
 }
 
+/// Recover the pre-trash count from the interrupted instruction only.
+/// The actual discarded source must already have lost its counters.
+pub(super) fn cash_out(g: &Game, uid: Uid, counter: &str, amount: i16) -> Effect {
+    let print = g.piece(uid).unwrap().id;
+    let piece = g
+        .player(print.card().side)
+        .discard
+        .iter()
+        .find(|p| p.uid == uid)
+        .expect("already trashed");
+    assert_eq!(
+        (piece.credits, piece.virus, piece.power, piece.advancement),
+        (0, 0, 0, 0)
+    );
+    let mut counters = g.ability_counters(piece);
+    match counter {
+        "virus" => counters.physical_viruses = amount,
+        "credits" => counters.credits = amount,
+        "power" => counters.power = amount,
+        "advancement" => counters.advancement = amount,
+        _ => panic!("unknown captured counter"),
+    }
+    let [ability] = definition(print).unwrap().abilities else {
+        panic!("ambiguous cash-out")
+    };
+    ability.cash_out_effect(counters).expect("cash-out effect")
+}
+
 /// Use the native serialized queue schema to supply the pending stack.
 /// This path is deliberately confined to the fixture reader. It cannot
 /// register commands or bypass any move validation on a running server.
@@ -223,7 +304,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     let subject = stage.subject.as_deref().map(lookup);
     let id = g.piece(source).expect("missing task source").id;
     let owner = id.card().side;
-    if let Body::AfterPayment(amount) = stage.instruction {
+    if let Body::AfterPayment(amount) | Body::Purchase(amount) = stage.instruction {
         assert_eq!(
             archive
                 .runtime
@@ -279,7 +360,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
                 let [print, number] = sub.get("instruction").unwrap().as_array().unwrap() else {
                     panic!("expected a printed row")
                 };
-                (print.as_str().unwrap(), number.as_i64().unwrap())
+                Address::Printed(print.as_str().unwrap(), number.as_i64().unwrap())
             })
             .collect::<Vec<_>>();
         restore_run(&mut g, seed, route, &printed, lookup);
@@ -299,6 +380,39 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             super::continuations::physical_copy(&archive, outer.progress.get("p").unwrap());
         let zone = outer.progress.get("zone").unwrap().as_str().unwrap();
         direct_access(&mut g, accessed, zone);
+    }
+    if matches!(stage.instruction, Body::Protection) {
+        return super::standalone::protection(g, &archive, stage, seed);
+    }
+    if matches!(stage.instruction, Body::Trigger(Event::FirstCorpDraw)) {
+        // The legacy batch marks its members individually. Native rules
+        // rotate the cards together and recognize the fresh handle range.
+        let pieces = &archive.runtime.pieces;
+        let mut handles = pieces
+            .iter()
+            .filter(|p| {
+                pieces
+                    .marks(p)
+                    .and_then(|marks| marks.get("extraDraw"))
+                    .and_then(trace7_archive::Node::as_i64)
+                    == Some(i64::from(g.serial))
+            })
+            .filter_map(|p| {
+                g.corp
+                    .hand
+                    .iter()
+                    .find(|c| c.uid == lookup(p.uid))
+                    .map(|c| c.handle)
+            })
+            .collect::<Vec<_>>();
+        handles.sort_unstable();
+        let first = handles[0];
+        assert!(handles.windows(2).all(|p| p[1] == p[0] + 1));
+        let mut image = json!(g);
+        image["draw_batch"] = json!(first..(first + handles.len() as u64));
+        let mut loaded: Game = serde_json::from_value(image).unwrap();
+        loaded.bind(seed, [&g.formats[0], &g.formats[1]]).unwrap();
+        g = loaded;
     }
     let mut stack = Vec::new();
     match stage.parent {
@@ -334,12 +448,25 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             stack.push(Task::AfterPlay(source));
         }
     }
-    if let Some(tail) = stage.remainder {
+    let mut ordering = Vec::new();
+    for tail in stage.remaining.iter().rev() {
         let uid = lookup(&tail.source);
-        let pending = Body::Trigger(tail.trigger).effects(&g, uid, None);
+        let subject = tail.subject.as_deref().map(lookup);
+        let pending = Body::Trigger(tail.trigger).effects(&g, uid, subject);
         assert!(tail.completed < pending.len());
         let card = g.piece(uid).unwrap();
-        assert!(card.rezzed);
+        assert!(
+            card.rezzed
+                || (card.faceup && g.rig.iter().any(|p| p.uid == uid))
+                || g.corp.scored.iter().any(|p| p.uid == uid)
+                || (tail.detached && g.corp.discard.iter().any(|p| p.uid == uid))
+        );
+        if stage.remaining.len() > 1 {
+            assert_eq!(tail.completed, 0);
+            assert!(g.rig.iter().any(|p| p.uid == uid && p.faceup));
+            ordering.push(serde_json::from_value(json!({"binding":{"id":0,"split":false},"source":uid,"event":tail.trigger,"target":subject})).unwrap());
+            continue;
+        }
         stack.extend(
             pending[tail.completed..]
                 .iter()
@@ -347,58 +474,85 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
                 .map(|&effect| Task::Apply {
                     owner: card.id.card().side,
                     source: uid,
-                    subject: None,
+                    subject,
                     event: Some(tail.trigger),
                     sibling: None,
                     effect,
                 }),
         );
     }
-    let mut effects = stage.instruction.effects(&g, source, subject);
-    if let Body::Trigger(event) = stage.instruction
-        && let Some(site) = archive
-            .runtime
-            .pieces
-            .iter()
-            .find(|piece| piece.uid == stage.source)
-            .and_then(|piece| piece.server)
-            .and_then(cards::selection::Site::from_id)
-    {
-        // A trashed copy keeps its previous site even when the remote
-        // no longer exists. Never substitute the current run server.
-        for trigger in def.triggers.iter().filter(|t| t.on == event) {
-            if let Some(effect) = trigger.at_site(site) {
-                assert!(effects.is_empty(), "ambiguous site trigger");
-                effects.push(effect);
+    if !ordering.is_empty() {
+        ordering.reverse();
+        stack.push(Task::RunnerTriggers(ordering));
+    }
+    let mut staged = if let Body::Run(question) = &stage.instruction {
+        question.resume(g, seed, stack, source, &archive)
+    } else {
+        let mut effects = stage.instruction.effects(&g, source, subject);
+        if let Body::Trigger(event) = stage.instruction
+            && let Some(site) = archive
+                .runtime
+                .pieces
+                .iter()
+                .find(|piece| piece.uid == stage.source)
+                .and_then(|piece| piece.server)
+                .and_then(cards::selection::Site::from_id)
+        {
+            // A trashed copy keeps its previous site even when the remote
+            // no longer exists. Never substitute the current run server.
+            for trigger in def.triggers.iter().filter(|t| t.on == event) {
+                if let Some(effect) = trigger.at_site(site) {
+                    assert!(effects.is_empty(), "ambiguous site trigger");
+                    effects.push(effect);
+                }
             }
         }
-    }
-    assert!(stage.completed < effects.len(), "no pending instruction");
-    let event = match stage.instruction {
-        Body::Trigger(e) => Some(e),
-        _ => None,
+        assert!(stage.completed < effects.len(), "no pending instruction");
+        let event = match stage.instruction {
+            Body::Trigger(e) => Some(e),
+            _ => None,
+        };
+        stack.extend(
+            effects[stage.completed..]
+                .iter()
+                .rev()
+                .map(|&effect| Task::Apply {
+                    owner,
+                    source,
+                    subject,
+                    event,
+                    sibling: None,
+                    effect,
+                }),
+        );
+        g.manual_windows = [true; 2];
+        g.phase = Phase::Response;
+        // An already open paid response expires on a second consecutive
+        // pass. A synthetic advance must not close the window it restores.
+        let responding = archive
+            .root
+            .get("flags")
+            .and_then(|f| f.get("hqWindow"))
+            .and_then(trace7_archive::Node::as_i64)
+            == Some(1);
+        g.passed = !responding;
+        if responding {
+            g.side = g.active.other();
+        }
+        let mut staged = pending(g, seed, stack);
+        staged.apply(Action::Continue).unwrap();
+        staged
     };
-    stack.extend(
-        effects[stage.completed..]
-            .iter()
-            .rev()
-            .map(|&effect| Task::Apply {
-                owner,
-                source,
-                subject,
-                event,
-                sibling: None,
-                effect,
-            }),
-    );
-    g.manual_windows = [true; 2];
-    g.phase = Phase::Response;
-    g.passed = true;
-    let mut staged = pending(g, seed, stack);
-    staged.apply(Action::Continue).unwrap();
     for prior in stage.prior {
         assert!(staged.actions().contains(&prior), "invalid earlier choice");
         staged.apply(prior).unwrap();
+    }
+    if let Some(copy) = stage.previous_pick {
+        staged
+            .apply(Action::Runner(trace7_rules::runner::Choice::Pick(lookup(
+                &copy,
+            ))))
+            .unwrap();
     }
     if let Some(copy) = stage.selected {
         staged.apply(Action::Select(lookup(&copy))).unwrap();
@@ -428,6 +582,12 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     staged.generation = 0;
     let mut game = ManualMatch::opened(staged);
     game.set_priority([false; 2], false, false);
+    if matches!(stage.instruction, Body::Run(_)) {
+        let funding = archive.root.get("manualFunding").unwrap();
+        game.set_manual_funding(
+            ["corp", "runner"].map(|seat| funding.get(seat).unwrap().as_bool().unwrap()),
+        );
+    }
     game.set_smart(false, [true; 2]);
     game
 }
@@ -480,13 +640,19 @@ fn direct_access(g: &mut Game, uid: Uid, zone: &str) {
     g.run = Some(serde_json::from_value(image).unwrap());
 }
 
+#[derive(Debug, PartialEq)]
+pub(super) enum Address<'a> {
+    Printed(&'a str, i64),
+    Granted(trace7_rules::PrintId),
+}
+
 /// Materialize just the recorded run context, without performing a click,
 /// resolving a start reaction or charging a toll a second time.
 pub(super) fn restore_run(
     g: &mut Game,
     seed: &str,
     route: &Value,
-    printed: &[(&str, i64)],
+    printed: &[Address<'_>],
     lookup: impl Fn(&str) -> Uid,
 ) {
     let site = route["run"][0].as_str().unwrap();
@@ -544,7 +710,17 @@ pub(super) fn restore_run(
                 .ice
                 .insert(r.position - 1, card);
         }
+        // A granted row retains its caller even if the grant was made
+        // at an earlier ice. Keep the run encounter counter with its rows.
+        let mut state = json!(r);
+        state["encounter_index"] = json!(1);
+        state["encounters"] = json!(1);
+        if let Some(grants) = route.get("grants") {
+            state["grants"] = grants.clone();
+        }
+        r = serde_json::from_value(state).unwrap();
         let mut approach = r.clone();
+        approach.encounters = 0;
         approach.phase = Window::ApproachIce;
         sandbox.run = Some(approach);
         sandbox.phase = Phase::Run;
@@ -552,11 +728,10 @@ pub(super) fn restore_run(
         run::apply(&mut sandbox, Action::Continue).unwrap();
         let ice = sandbox.piece(r.ice.unwrap()).unwrap();
         let layout = run::live_subroutines(&sandbox, ice)
-            .map(|row| {
-                let cards::ice::RowLabel::Printed(n) = row.label else {
-                    panic!("expected a printed row")
-                };
-                (ice.id.name(), n as i64 + 1)
+            .map(|row| match row.label {
+                cards::ice::RowLabel::Printed(n) => Address::Printed(ice.id.name(), n as i64 + 1),
+                cards::ice::RowLabel::GrantedBy(by, _) => Address::Granted(by),
+                other => panic!("unsupported row {other:?}"),
             })
             .collect::<Vec<_>>();
         assert_eq!(layout, printed, "printed instruction identity");

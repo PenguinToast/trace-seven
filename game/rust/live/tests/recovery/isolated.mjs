@@ -67,6 +67,14 @@ function menu(d) {
     ({ kind, id, server, mode, answer, card, access, amount: amountOffer?.value ?? amount }))
   // Different internal choices can intentionally have the same wire fields.
   // Preserve the decision value in those cases, independently of its label.
+  // Pump and break on the same physical copy need the quoted mode
+  // and price. Do not use their relative positions to disambiguate.
+  const activations = options.filter(o => o.kind === 'ability')
+  if (new Set(activations.map(o => o.card)).size < activations.length) {
+    for (const [i, { dynamic, creditCost }] of d.options.entries()) {
+      Object.assign(options[i], { dynamic, creditCost })
+    }
+  }
   const seen = new Map()
   for (const [i, option] of options.entries()) {
     if (option.kind !== 'choice') continue
@@ -96,7 +104,12 @@ function material(g) {
     const p = g[seat]
     state[seat] = [p.identity.id, p.credits, p.clicks, p.points]
     for (const k of ['deck', 'hand', 'discard', 'scored', 'other']) {
-      const cards = pile(p[k])
+      // The native position keeps removed cards and resolving plays in
+      // separate piles. Keep their original order within each pile.
+      const cards = pile(k === 'other' ? [
+        ...p.other.filter(q => q.marks.removed),
+        ...p.other.filter(q => !q.marks.removed),
+      ] : p[k])
       state[seat + '.' + k] = k === 'deck' ? hash(cards) : cards
     }
   }
@@ -280,10 +293,23 @@ const stops = [670, 671, 672, 694, 698, 701, 710, 961, 1008, 1013, 1017, 1019, 1
 // Some paid and optional instructions change only a once-per-turn flag,
 // a particular copy's position, or the remaining encounter's instructions.
 function checkpointFact(index, g, original, priorTarget) {
-  if (![654, 901, 1165, 1172, 1196, 1219, 1243, 1253, 1390, 1397, 1419, 1434].includes(index)) return
+  if (![654, 804, 1256, 901, 1165, 1172, 1196, 1219, 1243, 1253, 1390, 1397, 1419, 1434].includes(index)) return
   const { p } = original.decisionState().selection
   const r = g.run
   switch (index) {
+    case 804: {
+      const painted = Object.keys(priorTarget.marks)
+        .filter(key => key.startsWith('paint:') && priorTarget.marks[key] === g.serial)
+      assert.equal(painted.length, 1)
+      return { painted: [[priorTarget.uid, painted[0].slice(6)]] }
+    }
+    case 1256: {
+      const strengths = Object.entries(r.flags)
+        .filter(([key]) => key.startsWith('strength:'))
+        .map(([key, bonus]) => [key.slice(9), bonus])
+      assert.ok(strengths.length > 0)
+      return { strengths }
+    }
     case 654: return { prohibited: Object.keys(g.flags).filter(key => key.startsWith('blockSubtype:')).map(key => key.slice(13)) }
     case 901: return { defenders: g.servers.map(s => [s.id, s.ice.map(q => q.uid)]) }
     case 1165: return { run_targets: g.servers.filter(s => g.rig.find(q => q.uid === p.uid).marks['target:' + s.id] === g.serial).map(s => s.id) }

@@ -23,6 +23,8 @@ mod instructions;
 mod interruptions;
 #[path = "knowledge.rs"]
 mod knowledge;
+#[path = "replace.rs"]
+mod replace;
 #[path = "semantic.rs"]
 mod semantic;
 #[path = "snapshot.rs"]
@@ -120,7 +122,43 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
                 let fields = row.as_object_mut().unwrap();
                 fields.remove("answer");
                 fields.remove("mode");
-                row["value"] = semantic::value(g, a);
+                if let Action::Select(uid) = a {
+                    // Historical private grip pickers used a copy key for
+                    // duplicate prints only. Resolve the key locally.
+                    let duplicate = expected
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|o| o["id"] == row["id"] && o.get("value").is_some());
+                    if duplicate {
+                        row["value"] = json!(aliases[&g.uid(*uid)]);
+                    }
+                } else {
+                    row["value"] = semantic::value(g, a);
+                }
+            }
+            if let Action::Select(uid) = a
+                && matches!(
+                    g.prompt.as_ref().map(|prompt| prompt.effect),
+                    Some(trace7_rules::Effect::ReplaceBreach(
+                        trace7_rules::cards::selection::Instead::TrashTopRd(_)
+                    ))
+                )
+                && row["kind"] == "select"
+                && row.get("card").is_none()
+                && let Some(piece) = g.corp.deck.iter().find(|p| p.uid == *uid)
+                && expected
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|o| o.get("card").is_some() && o.get("id").is_none())
+            {
+                // The old R&D selector used the unknown physical handle.
+                // Look up the print for the actor, but match each duplicate
+                // by the original handle rather than the rendered title.
+                assert_eq!(row["id"], piece.id.name());
+                row.as_object_mut().unwrap().remove("id");
+                row["card"] = json!(g.uid(*uid));
             }
             if let Some(card) = row["card"].as_str().and_then(|name| aliases.get(name)) {
                 row["card"] = card.clone().into();
@@ -236,7 +274,7 @@ fn check(record: &Value) {
     } else if case["ids"][1] == "@damage" {
         standalone::prevent(g, history.head().unwrap())
     } else if case["ids"] == json!([record["owner"], "@play"]) {
-        reopen(g, record)
+        reopen(g, record, history.head().unwrap())
     } else {
         interruptions::resume(g, history.head().unwrap())
     };
@@ -332,14 +370,24 @@ fn check(record: &Value) {
 // The fixture was captured after paying for the play. Undo exactly that
 // payment, then let the ordinary play command populate the native task stack.
 // This is only valid for a source whose first question leaves the same state.
-fn reopen(mut g: Game, record: &Value) -> ManualMatch {
+fn reopen(mut g: Game, record: &Value, pos: &trace7_archive::Position) -> ManualMatch {
     let source = id(record["owner"].as_str().unwrap().split('/').next().unwrap()).unwrap();
     let side = source.card().side;
-    let pos = g
-        .player(side)
+    let cp = trace7_live::Checkpoint::load(pos).unwrap();
+    let played = cp.runtime.resolution.active.first().unwrap();
+    let uid = continuations::physical_copy(&cp, played.progress.get("p").unwrap());
+    assert_eq!(g.piece(uid).unwrap().id, source);
+    // A play cost can remove the physical source before its first prompt.
+    // Put that copy alone back through ordinary play to regenerate the cost.
+    let p = g.player_mut(side);
+    if let Some(i) = p.removed.iter().position(|card| card.uid == uid) {
+        assert!(record.get("completed").is_none());
+        p.resolving.push(p.removed.remove(i));
+    }
+    let pos = p
         .resolving
         .iter()
-        .position(|p| p.id == source)
+        .position(|p| p.uid == uid)
         .expect("missing source");
     // An isolated answer can complete its printed instruction while the
     // enclosing play is still resolving. Stage the remaining instructions
@@ -414,6 +462,22 @@ fn checkpoint_fact(g: &Game, names: &[String], source: u32, fact: &Value) {
     for (key, expected) in fact.as_object().unwrap() {
         let actual = match key.as_str() {
             "used" => json!(source.used == Some(g.serial)),
+            "painted" => {
+                let state=json!(&g.runner_state);
+                json!(state["painted"].as_array().unwrap().iter().map(|row|{
+                    let name=&names[row[0].as_u64().unwrap() as usize];
+                    let subtype=match row[1].as_str().unwrap(){
+                        "Barrier"=>"barrier","Sentry"=>"sentry","CodeGate"=>"code gate",_=>panic!("unexpected paint subtype")
+                    };
+                    json!([name,subtype])
+                }).collect::<Vec<_>>())
+            }
+            "strengths" => {
+                let state=json!(run());
+                json!(state["breaks"]["bonuses"].as_array().unwrap().iter().map(|row|{
+                    json!([names[row[0].as_u64().unwrap() as usize],row[1]])
+                }).collect::<Vec<_>>())
+            }
             "prohibited" => {
                 let saved=json!(g);
                 json!(saved["blocked_breaks"].as_array().expect("restricted class").iter().map(|class| match class.as_str().unwrap(){
@@ -712,4 +776,39 @@ fn score_area_swaps_forfeits_and_triggered_choices() {
 #[test]
 fn finish_the_active_play_after_a_nested_ability_or_destination() {
     verify_group(include_str!("unwinding.json"), 23);
+}
+
+#[test]
+fn resume_access_reactions_and_parent_windows() {
+    verify_group(include_str!("replies.json"), 25);
+}
+
+#[test]
+fn distinguish_paid_break_and_pump() {
+    verify_group(include_str!("activations.json"), 5);
+}
+
+#[test]
+fn recover_prepaid_quotas_and_ice_destinations() {
+    verify_group(include_str!("charges.json"), 10);
+}
+
+#[test]
+fn resume_prevention_during_damage_access_and_tag_attempts() {
+    verify_group(include_str!("protection.json"), 11);
+}
+
+#[test]
+fn continue_saved_simultaneous_reactions() {
+    verify_group(include_str!("simultaneous.json"), 20);
+}
+
+#[test]
+fn resume_paid_runs_at_redirection_replacement_and_follow_up() {
+    verify_group(include_str!("run-questions.json"), 19);
+}
+
+#[test]
+fn continue_after_the_saved_target_bid_or_purchase() {
+    verify_group(include_str!("routed.json"), 22);
 }

@@ -1,0 +1,199 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 13–24",
+    "params": [
+      {
+        "index": 497
+      },
+      {
+        "index": 505
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 25–36",
+    "params": [
+      {
+        "index": 506
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 61–72",
+    "params": [
+      {
+        "index": 548
+      },
+      {
+        "index": 550
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 109–120",
+    "params": [
+      {
+        "index": 733
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 133–144",
+    "params": [
+      {
+        "index": 758
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 193–204",
+    "params": [
+      {
+        "index": 1066
+      },
+      {
+        "index": 1068
+      },
+      {
+        "index": 1070
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 217–228",
+    "params": [
+      {
+        "index": 1091
+      },
+      {
+        "index": 1098
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 229–240",
+    "params": [
+      {
+        "index": 1101
+      },
+      {
+        "index": 1103
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 337–348",
+    "params": [
+      {
+        "index": 1669
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 373–384",
+    "params": [
+      {
+        "index": 1697
+      },
+      {
+        "index": 1704
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "synchronous settlement probes 409–420",
+    "params": [
+      {
+        "index": 1827
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/synchronous.rs::restore_paid_encounter_and_access_effects"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

@@ -1,0 +1,299 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 229–240",
+    "params": [
+      {
+        "index": 238
+      },
+      {
+        "index": 239
+      },
+      {
+        "index": 243
+      },
+      {
+        "index": 246
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 253–264",
+    "params": [
+      {
+        "index": 265
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 289–300",
+    "params": [
+      {
+        "index": 303
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 313–324",
+    "params": [
+      {
+        "index": 328
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "change": "Off the Books formerly allowed a shuffle without a selection. Both recorded paths remain valid. Check that the current search includes every card and requires a selection.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 313–324",
+    "params": [
+      {
+        "index": 329
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 349–360",
+    "params": [
+      {
+        "index": 769
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 97–108",
+    "params": [
+      {
+        "index": 460
+      },
+      {
+        "index": 462
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 145–156",
+    "params": [
+      {
+        "index": 617
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 313–324",
+    "params": [
+      {
+        "index": 846
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 337–348",
+    "params": [
+      {
+        "index": 861
+      },
+      {
+        "index": 866
+      },
+      {
+        "index": 872
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 349–360",
+    "params": [
+      {
+        "index": 880
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 373–384",
+    "params": [
+      {
+        "index": 905
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 385–396",
+    "params": [
+      {
+        "index": 917
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 397–408",
+    "params": [
+      {
+        "index": 922
+      },
+      {
+        "index": 926
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 589–600",
+    "params": [
+      {
+        "index": 1244
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 613–624",
+    "params": [
+      {
+        "index": 1264
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 817–828",
+    "params": [
+      {
+        "index": 1471
+      },
+      {
+        "index": 1472
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_access_reactions_and_parent_windows"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

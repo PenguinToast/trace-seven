@@ -93,8 +93,28 @@ pub(super) fn read(index: usize, sample: &Value, pos: &Position) -> (Game, Alias
         player.deck = cards(&p.piles.deck);
         player.discard = cards(&p.discard);
         player.scored = cards(&p.scored);
-        player.resolving = cards(&p.other);
+        // The archived "other" pile mixes cards currently resolving and
+        // cards already removed. A later removal appends to the latter.
+        (player.removed, player.resolving) =
+            p.other.iter().map(|node| from(node)).partition(|card| {
+                pieces
+                    .iter()
+                    .nth(card.uid as usize)
+                    .and_then(|p| pieces.marks(p))
+                    .and_then(|marks| marks.get("removed"))
+                    .and_then(Node::as_i64)
+                    == Some(1)
+            });
     }
+    // Legacy "other" also carries hosted conditions. These are active
+    // on a face-up host and must not be treated as resolving plays.
+    g.hosted.extend(g.runner.resolving.extract_if(.., |p| {
+        p.host.is_some()
+            && trace7_rules::definition(p.id).is_some_and(|card| {
+                card.modifiers
+                    .contains(&trace7_rules::cards::Modifier::HostedCondition)
+            })
+    }));
     g.servers = root
         .get("servers")
         .unwrap()
@@ -145,6 +165,25 @@ fn context(g: &mut Game, root: &Node) {
     g.stolen_this_turn = flag("steal");
     g.installed_hq = flag("installedHQ");
     g.installed_ice = flag("install:ice");
+    if flag("hqWindow") {
+        use trace7_rules::{cards::selection::BoardTiming, definition};
+        // The old recording has one open-window flag. Bind it to the
+        // active copies present at this response, before any new install.
+        let responders = g
+            .rig
+            .iter()
+            .filter(|p| {
+                p.faceup
+                    && definition(p.id)
+                        .and_then(|d| d.board_target)
+                        .is_some_and(|r| matches!(r.timing, BoardTiming::Response("hq")))
+            })
+            .map(|p| p.uid)
+            .collect::<Vec<_>>();
+        let mut state = json!(g.runner_state);
+        state["run_responses"] = json!(responders);
+        g.runner_state = serde_json::from_value(state).unwrap();
+    }
     for s in &g.servers {
         let name = &s.id;
         if flag(&format!("ran:{name}")) {

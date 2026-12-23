@@ -53,6 +53,36 @@ export const cashouts = [
 const pending = (...Pending) => ({ committed: { Pending } })
 const corp = Corp => ({ Corp })
 const order = Orders => corp({ Orders })
+// These paid interruptions can change the encounter without changing a pile.
+// Restore the outstanding instruction and compare the observed run effect.
+export const runEffects = [
+  ...[497, 506, 548, 550, 758, 1066, 1068, 1070, 1103].map(i =>
+    [i, { ...pending('BypassEncounter'), run: true }]),
+  ...[505, 1827].map(i => [i, pending({ Runner: { ExtraAccess: 1 } })]),
+  ...[733, 1091].map(i => [i, { committed: 'PaidBreak', run: true }]),
+  [1098, { committed: 'PaidInterface', run: true }],
+  [1101, { ...pending({ Runner: { Boost: 2 } }), run: true }],
+  [1669, { ...pending({ Runner: { Boost: 1 } }), run: true }],
+  [1697, { ...pending({ Runner: { AddEncounterSubtype: 'Barrier' } }), run: true }],
+  [1704, { ...pending({ Runner: { AddEncounterSubtype: 'CodeGate' } }), run: true }],
+].sort(([a], [b]) => a - b)
+// A new run is still owed after the last cost or draw has resolved.
+// Cross the explicit native priority windows before checking the first
+// recorded choice, with the reviewed pass on Red Herrings in #1818.
+export const pendingMenus = [
+  [491, { ability: 0, completed: 1, launch: true }],
+  [496, { ability: 1, completed: 0 }],
+  [507, { committed: 'RunCost', launch: true }],
+  [516, { ability: 0, completed: 0 }],
+  [519, pending('TrashSourceAsCost', { Runner: 'InstallProgramFromHeap' })],
+  [724, { ability: 1, completed: 0 }],
+  [732, { committed: 'BottomDrawn' }],
+  [1069, pending('TrashSelf', corp({ SelectCards: 'SearchMatching' }))],
+  [1084, { committed: 'MillCost' }],
+  [1589, { committed: 'RunAtSite', launch: true }],
+  [1818, { play: true, completed: 1, launch: true, declineRez: { id: 'red_herrings', cost: 1 } }],
+  [1821, { committed: 'RunAtSite', launch: true }],
+]
 export const interruptedSettlements = [
   [485, pending(order('ShuffleOneFromHq'))],
   [490, pending({ Tag: 1 })],
@@ -120,6 +150,14 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
   validateProgress(owner, state)
   const before = material(game)
   const activeRun = game.run && !game.run.ended
+  const observeRun = runEffects.some(([i]) => i === index)
+  const priorRun = observeRun && {
+    extra: game.run.extra ?? 0,
+    bypassed: game.run.flags.bypass,
+    statuses: game.run.subs.map(sub => sub.status),
+    boosts: { ...game.run.boosts },
+    flags: { ...game.run.flags },
+  }
   let turn
   try {
     turn = settleActivity({ owner, state }).next()
@@ -142,7 +180,38 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
     stop = outcomes[0].outcome
     assert.equal(stop.server, game.run.server)
   }
-  assert.ok(Object.keys(delta).length || next || stop)
+  let runFact
+  if (observeRun) {
+    const { ice, flags, boosts, extra, subs } = game.run
+    const source = state.p?.uid
+    const changed = subs.flatMap((s, i) => s.status !== priorRun.statuses[i] ? [i] : [])
+    if (!priorRun.bypassed && flags.bypass) {
+      runFact = { Bypassed: { ice: ice.uid, print: ice.id } }
+    } else if (extra > priorRun.extra) {
+      runFact = { ExtraAccess: extra - priorRun.extra }
+    } else if (changed.length) {
+      assert.equal(changed.length, 1)
+      const row = changed[0]
+      assert.equal(subs[row].status, 'broken')
+      assert.equal(subs[row].by.uid, source)
+      runFact = { Break: { source, ice: ice.uid, row } }
+    } else if (state.type) {
+      const key = 'type:' + state.type + ':' + ice.uid
+      assert.equal(boosts[key] - (priorRun.boosts[key] ?? 0), 1)
+      const seen = Object.keys(priorRun.boosts).filter(k => k.startsWith('type:'))
+      assert.ok(seen.length <= 1)
+      const previous = seen[0]?.split(':')[1]
+      runFact = { Subtype: { source, ice: ice.uid, name: state.type, previous } }
+    } else {
+      const key = 'strength:' + source
+      const amount = state.retained
+        ? flags[key] - (priorRun.flags[key] ?? 0)
+        : boosts[source] - (priorRun.boosts[source] ?? 0)
+      assert.ok(amount > 0)
+      runFact = { Boost: { source, amount } }
+    }
+  }
+  assert.ok(Object.keys(delta).length || next || stop || runFact)
   const initial = hash(Object.entries(before).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
   const actions = next && menu(next)
   if (index === 1048) {
@@ -163,7 +232,7 @@ export function synchronous(item, index, expected, material, hash, resume, menu)
     assert.deepEqual(before.servers.slice(3), [['remote1', [], []]])
     delta.servers = before.servers.slice(0, 3)
   }
-  return { index, owner: owner.card ?? '@' + owner.mechanic, resume, receipt, initial, delta, stop,
+  return { index, owner: owner.card ?? '@' + owner.mechanic, resume, receipt, initial, delta, stop, runFact,
     next: next ? [next.side, next.phase, actions] : undefined,
   }
 }

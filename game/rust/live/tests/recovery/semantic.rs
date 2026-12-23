@@ -24,6 +24,11 @@ pub(super) fn value(_g: &Game, action: &Action) -> Value {
             })
         }
         Action::Runner(Runner::Assign(None)) => json!("skip"),
+        Action::Encounter(trace7_rules::run::Choice::Redirect(target)) => json!(match target {
+            trace7_rules::cards::Target::Hq => "hq",
+            trace7_rules::cards::Target::Rd => "rd",
+            _ => panic!("unexpected redirection"),
+        }),
         Action::Name(id) => json!(id),
         Action::Answer(first) => json!(first),
         Action::CorpChoice(Corp::RevealGrip(grip)) => json!(if *grip { "grip" } else { "stack" }),
@@ -43,6 +48,7 @@ pub(super) fn value(_g: &Game, action: &Action) -> Value {
         Action::CorpChoice(Corp::Partition(mask) | Corp::ChooseGroup(mask)) => {
             json!(mask.to_string())
         }
+        Action::CorpChoice(Corp::IceSlot { server, position }) => json!([server, position]),
         Action::CorpChoice(Corp::Mode(mode)) => json!(mode.name()),
         Action::CorpChoice(Corp::Amount(n)) => json!(n),
         Action::Runner(Runner::Amount(n)) => json!(n),

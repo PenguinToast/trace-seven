@@ -20,6 +20,12 @@ pub(super) enum Commitment {
     /// The original frame was between two primitive instructions.
     /// Only the remaining, already authorized queue is restored here.
     Pending(Vec<Effect>),
+    PaidBreak,
+    RunAtSite,
+    RunCost,
+    BottomDrawn,
+    MillCost,
+    PaidInterface,
     InstallBenefit,
     AdvanceLocal,
     CashOut,
@@ -170,6 +176,83 @@ impl Commitment {
                 let (rule, budget) =
                     trace7_rules::corp_extra::orders::amount(game, source).unwrap();
                 (rule.quote)(budget, n.unwrap()).then.to_vec()
+            }
+            Self::RunAtSite => {
+                use trace7_rules::cards::selection::Site;
+                let key = progress["p"]["$piece"].as_str().unwrap();
+                let marks = &settlement["image"]["pieces"][key]["marks"];
+                let (target, spec) = if let Some(name) = progress["server"].as_str() {
+                    let effects =
+                        Body::Trigger(trace7_rules::Event::TurnStarted).effects(game, source, None);
+                    let [Effect::Runner(Runner::RunAtZeroPower(spec))] = effects.as_slice() else {
+                        panic!("expected run")
+                    };
+                    (Site::from_id(name).unwrap(), *spec)
+                } else {
+                    let mut sites = marks.as_object().unwrap().iter().filter_map(|(key, n)| {
+                        key.strip_prefix("target:")
+                            .filter(|_| *n == game.serial)
+                            .and_then(Site::from_id)
+                    });
+                    let site = sites.next().unwrap();
+                    assert!(sites.next().is_none());
+                    let effects = Body::Ability(0).effects(game, source, None);
+                    let [Effect::Runner(Runner::RunSelected(spec))] = effects.as_slice() else {
+                        panic!("expected run")
+                    };
+                    (site, *spec)
+                };
+                vec![Effect::Runner(Runner::RunAt { target, spec })]
+            }
+            Self::RunCost => {
+                let ability = trace7_rules::definition(id).unwrap().ability(0).unwrap();
+                assert_eq!(progress["cost"], "trash");
+                let [run @ Effect::StartRun(_)] = ability.effects() else {
+                    panic!("expected run")
+                };
+                let mut pending = ability.extra.expect("remaining cost").effects.to_vec();
+                pending.push(*run);
+                pending
+            }
+            Self::BottomDrawn => {
+                let cards = progress["drawn"].as_array().unwrap();
+                let count = cards.len().try_into().unwrap();
+                let first = game.piece(copy(&cards[0])).unwrap().handle;
+                for (offset, card) in cards.iter().enumerate() {
+                    let piece = game
+                        .runner
+                        .hand
+                        .iter()
+                        .find(|p| p.uid == copy(card))
+                        .expect("drawn to grip");
+                    assert_eq!(piece.handle, first + offset as u64);
+                }
+                vec![Effect::RunnerPile(RunnerPile::BottomDrawn { first, count })]
+            }
+            Self::MillCost => {
+                let amount = progress["cost"].as_i64().unwrap().try_into().unwrap();
+                let (rule, budget) =
+                    trace7_rules::corp_extra::orders::amount(game, source).unwrap();
+                let quote = (rule.quote)(budget, amount);
+                let [Effect::TrashFromRd(n), next] = quote.then.as_slice() else {
+                    panic!("expected mill cost")
+                };
+                assert_eq!(i16::try_from(*n).unwrap(), amount);
+                vec![*next]
+            }
+            Self::PaidInterface => {
+                let terms = game.manual_interface(source, false).unwrap();
+                let paid=serde_json::from_value(serde_json::json!({
+                    "source":source, "terms":terms,"picked":[], "pump":false, "ice":game.run.as_ref().unwrap().ice, "batch":null
+                })).unwrap();
+                return vec![Task::ResolveInterface(Box::new(paid))];
+            }
+            Self::PaidBreak => {
+                let paid = serde_json::from_value(serde_json::json!({
+                    "source":source, "effect":{"Break":{"count":1,"alternate":true}},"plan":null
+                }))
+                .unwrap();
+                return vec![Task::PaidActivation(Box::new(paid))];
             }
             Self::Pending(effects) => {
                 assert!(!effects.is_empty());

@@ -41,7 +41,7 @@ fn load(
         .map(|(n, k)| (k.as_str(), n as u32))
         .collect::<BTreeMap<_, _>>();
     let mut filler = g.runner.identity.clone();
-    let cards = archive
+    let mut cards = archive
         .iter()
         .map(|(key, p)| {
             g.rotate(&mut filler);
@@ -64,6 +64,14 @@ fn load(
             (key.as_str(), piece)
         })
         .collect::<BTreeMap<_, _>>();
+    // A draw batch reserves a contiguous block of handles. Restore
+    // that block in draw order so the picker cannot include an older copy.
+    if let Some(drawn) = s["progress"]["drawn"].as_array() {
+        for card in drawn {
+            let key = card["$piece"].as_str().unwrap();
+            g.rotate(cards.get_mut(key).unwrap());
+        }
+    }
     let piece = |v: &Value| cards[omni(v).as_str().unwrap()].clone();
     let pile = |v: &Value| v.as_array().unwrap().iter().map(piece).collect::<Vec<_>>();
     for (side, p) in [("runner", &mut g.runner), ("corp", &mut g.corp)] {
@@ -88,7 +96,10 @@ fn load(
         p.discard = zone("discard");
         let (hosted, resolving): (Vec<_>, Vec<_>) =
             zone("other").into_iter().partition(|p| p.host.is_some());
-        p.resolving = resolving;
+        (p.removed, p.resolving) = resolving.into_iter().partition(|piece| {
+            let (_, saved) = archive.iter().nth(piece.uid as usize).unwrap();
+            saved["marks"]["removed"] == 1
+        });
         g.hosted.extend(hosted);
         p.credits = seat["credits"].as_i64().unwrap().try_into().unwrap();
         p.clicks = seat["clicks"].as_i64().unwrap().try_into().unwrap();
@@ -179,19 +190,60 @@ fn load(
             .as_array()
             .unwrap()
             .iter()
-            .map(|sub| (sub["broken"] == true, sub["fired"] == true))
+            .map(|sub| (sub["status"] == "broken", sub["status"] == "fired"))
             .collect::<Vec<_>>();
-        let route = json!({"run":[run["server"],run["position"],run["credits"]], "phase":run["phase"], "source":run["source"],
+        let mut route = json!({"run":[run["server"],run["position"],run["credits"]], "phase":run["phase"], "source":run["source"],
             "ice":run["ice"],"rows":rows,"successful":run["successful"],"stolen":run["stolen"]});
+        let mut grants = vec![];
         let printed = run["subs"]
             .as_array()
             .unwrap()
             .iter()
             .map(|sub| {
+                use super::instructions::Address;
                 let addr = &sub["instruction"];
-                (addr[0].as_str().unwrap(), addr[1].as_i64().unwrap())
+                let print = addr[0].as_str().unwrap();
+                if let Some(n) = addr[1].as_i64() {
+                    return Address::Printed(print, n);
+                }
+                let by = if print == "granted" {
+                    assert_eq!(addr[1], "end-run");
+                    let [source] = run["persistent"].as_array().unwrap().as_slice() else {
+                        panic!("ambiguous row source")
+                    };
+                    let key = source.as_str().unwrap();
+                    let live = archive[key]["uid"].as_str().unwrap();
+                    let copy = g.piece(ids[live]).expect("persistent source");
+                    assert_eq!(copy.id, cards[key].id);
+                    assert!(matches!(
+                        trace7_rules::definition(copy.id)
+                            .unwrap()
+                            .granted
+                            .unwrap()
+                            .instruction,
+                        trace7_rules::cards::ice::Subroutine::EndRun
+                    ));
+                    grants.push(json!({"Other":[copy.uid,copy.id]}));
+                    copy.id
+                } else {
+                    assert_eq!(addr[1], "granted");
+                    let by = trace7_rules::id(print).unwrap();
+                    assert!(
+                        run["beforeSubs"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|sub| sub["$subroutine"] == *addr)
+                    );
+                    grants.push(json!({"Prefix":[ids[run["ice"].as_str().unwrap()],1,by]}));
+                    by
+                };
+                Address::Granted(by)
             })
             .collect::<Vec<_>>();
+        if !grants.is_empty() {
+            route["grants"] = json!(grants);
+        }
         super::instructions::restore_run(
             &mut g,
             sample["match"]["seed"].as_str().unwrap(),
@@ -199,6 +251,37 @@ fn load(
             &printed,
             |name| ids[name],
         );
+        for (row, saved) in g
+            .run
+            .as_mut()
+            .unwrap()
+            .subs
+            .iter_mut()
+            .zip(run["subs"].as_array().unwrap())
+        {
+            if let Some(by) = saved["by"].as_str() {
+                row.by = Some(ids[by])
+            }
+        }
+        for (key, count) in run["boosts"].as_object().into_iter().flatten() {
+            if let Some((name, ice)) = key
+                .strip_prefix("type:")
+                .and_then(|tail| tail.split_once(':'))
+            {
+                assert_eq!(count, 1);
+                let mut origins = g.rig.iter().filter(|p| {
+                    let (source, _) = ids.iter().find(|(_, uid)| **uid == p.uid).unwrap();
+                    archive[*source]["marks"]["painted"] == 1
+                });
+                let origin = trace7_rules::Source::from(origins.next().unwrap());
+                assert!(origins.next().is_none());
+                g.run.as_mut().unwrap().added_types.push((
+                    origin,
+                    ids[ice],
+                    name.to_owned().into(),
+                ));
+            }
+        }
     }
     let aliases = cards
         .iter()
@@ -237,6 +320,178 @@ fn selected(g: &mut Game, record: &Value, aliases: &super::Aliases) -> Action {
     action
 }
 
+#[derive(serde::Deserialize)]
+enum RunFact {
+    Bypassed {
+        ice: String,
+        print: String,
+    },
+    ExtraAccess(usize),
+    Subtype {
+        source: String,
+        ice: String,
+        name: String,
+        previous: Option<String>,
+    },
+    Boost {
+        source: String,
+        amount: i16,
+    },
+    Break {
+        source: String,
+        ice: String,
+        row: usize,
+    },
+}
+
+// An interrupted instruction can change a run without changing any pile
+// or balance. Check its ordered activity before dropping the frame and
+// the corresponding authoritative state after reading it back.
+fn verify_run_fact(
+    fact: &Value,
+    before_access: usize,
+    prior: &[(bool, bool, Option<trace7_rules::Uid>)],
+    live: &Game,
+    after: &Game,
+    aliases: &super::Aliases,
+) {
+    use trace7_rules::{
+        Occurrence,
+        run::{self, Window},
+    };
+    let current = after.run.as_ref().expect("ongoing run");
+    let journal = &live.activity().events;
+    match serde_json::from_value::<RunFact>(fact.clone()).unwrap() {
+        RunFact::Bypassed { ice, print } => {
+            let hits = journal
+                .iter()
+                .filter_map(|e| {
+                    if let Occurrence::Bypassed { ice, public, .. } = &e.fact {
+                        assert!(*public);
+                        Some(ice)
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            let [target] = hits.as_slice() else {
+                panic!("expected one bypass")
+            };
+            assert_eq!(target.print.name(), print);
+            assert_eq!(current.bypassed, Some(target.uid));
+            let piece = after.piece(target.uid).unwrap();
+            assert_eq!(aliases[&after.handle(piece)], ice);
+            assert_eq!(current.phase, Window::Displaced);
+        }
+        RunFact::Subtype {
+            source,
+            ice,
+            name,
+            previous,
+        } => {
+            let target = current.ice.unwrap();
+            let card = after.piece(target).unwrap();
+            assert_eq!(aliases[&after.handle(card)], ice);
+            assert!(after.ice_has_type(card, &name));
+            let grants = journal
+                .iter()
+                .filter_map(|e| {
+                    if let Occurrence::EncounterSubtype { ice, subtype } = &e.fact {
+                        Some((ice.uid, subtype))
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(grants, [(target, &name)]);
+            assert!(current.added_types.iter().any(|(declaration, uid, value)| {
+                *uid == target
+                    && *value == name
+                    && aliases[&after.handle(after.piece(declaration.uid).unwrap())] == source
+            }));
+            if let Some(existing) = previous {
+                assert!(after.ice_has_type(card, &existing))
+            }
+        }
+        RunFact::Boost { source, amount } => {
+            let hits = journal
+                .iter()
+                .filter_map(|e| {
+                    if let Occurrence::Boost {
+                        source,
+                        ice,
+                        from,
+                        to,
+                        ..
+                    } = &e.fact
+                    {
+                        Some((source, ice, from, to))
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            let [(boosted, ice, from, to)] = hits.as_slice() else {
+                panic!("expected one boost")
+            };
+            assert_eq!(current.ice, Some(ice.uid));
+            assert_eq!(
+                aliases[&after.handle(after.piece(boosted.uid).unwrap())],
+                source
+            );
+            assert_eq!(**to - **from, amount);
+            assert_eq!(run::strength(after, boosted.uid), Some(**to));
+        }
+        RunFact::Break { source, ice, row } => {
+            let hits = journal
+                .iter()
+                .filter_map(|e| {
+                    if let Occurrence::Broken {
+                        source,
+                        ice,
+                        indices,
+                        ..
+                    } = &e.fact
+                    {
+                        Some((source.uid, ice.uid, indices))
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            let [(tool, target, indices)] = hits.as_slice() else {
+                panic!("expected one break")
+            };
+            assert_eq!(indices.as_slice(), [row]);
+            assert_eq!(current.ice, Some(*target));
+            assert_eq!(aliases[&after.handle(after.piece(*tool).unwrap())], source);
+            assert_eq!(aliases[&after.handle(after.piece(*target).unwrap())], ice);
+            let status = &current.subs[row];
+            assert!(status.broken);
+            assert_eq!(status.by, Some(*tool));
+            for (i, (prev, next)) in prior.iter().zip(&current.subs).enumerate() {
+                if i != row {
+                    assert_eq!(*prev, (next.broken, next.fired, next.by))
+                }
+            }
+        }
+        RunFact::ExtraAccess(n) => {
+            let extra = journal
+                .iter()
+                .filter_map(|e| {
+                    if let Occurrence::ExtraAccess(n) = e.fact {
+                        Some(n)
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(extra, [n]);
+            assert_eq!(run::remaining(after), before_access + n);
+        }
+    }
+}
+
 fn settle(mut g: Game, record: &Value, seed: &str, aliases: &super::Aliases) -> ManualMatch {
     if record["resume"]["run"] == true {
         assert!(g.run.is_some());
@@ -253,6 +508,13 @@ fn settle(mut g: Game, record: &Value, seed: &str, aliases: &super::Aliases) -> 
     let (mut game, parent) = reload(&game, seed, &key, 0, None);
     let side = game.trusted_game().side;
     let advance = game.menu(side).iter().position(|a| *a == answer).unwrap();
+    let before_access = trace7_rules::run::remaining(game.trusted_game());
+    let prior = game
+        .trusted_game()
+        .run
+        .iter()
+        .flat_map(|run| run.subs.iter().map(|s| (s.broken, s.fired, s.by)))
+        .collect::<Vec<_>>();
     let mut expected = material(game.trusted_game());
     let already_trashed = [&game.trusted_game().corp, &game.trusted_game().runner]
         .into_iter()
@@ -267,6 +529,43 @@ fn settle(mut g: Game, record: &Value, seed: &str, aliases: &super::Aliases) -> 
                 "duplicate trash after committed cost"
             );
         }
+    }
+    if record["resume"]["launch"] == true {
+        use trace7_rules::run::Window;
+        // Reach the recorded movement decision through the native paid
+        // windows. A sole target is unambiguous. One fixture crosses an
+        // additional optional rez, for which the reviewed line passes.
+        let mut decline = record["resume"].get("declineRez");
+        for _ in 0..6 {
+            let g = game.trusted_game();
+            let seat = g.side;
+            let options = game.menu(seat);
+            match options {
+                [Action::Runner(trace7_rules::runner::Choice::Run(_))] => {}
+                [Action::Continue]
+                    if g.run.as_ref().is_some_and(|r| {
+                        matches!(
+                            r.phase,
+                            Window::Initiation | Window::ApproachIce | Window::Movement
+                        )
+                    }) => {}
+                [Action::Rez { uid, cost }, Action::Continue]
+                    if seat == trace7_rules::Side::Corp
+                        && g.run
+                            .as_ref()
+                            .is_some_and(|r| r.phase == Window::Initiation) =>
+                {
+                    let quote = decline.take().expect("unexpected optional rez");
+                    assert_eq!(quote["id"], g.piece(*uid).unwrap().id.name());
+                    assert_eq!(quote["cost"], *cost);
+                    game.apply(seat, game.revision(), 1).unwrap();
+                    continue;
+                }
+                _ => break,
+            }
+            game.apply(seat, game.revision(), 0).unwrap();
+        }
+        assert!(decline.is_none());
     }
     if let Some(stop) = record.get("stop") {
         use trace7_rules::{Occurrence, run::RunStop};
@@ -310,10 +609,22 @@ fn settle(mut g: Game, record: &Value, seed: &str, aliases: &super::Aliases) -> 
     }
     let (restored, _) = reload(&game, seed, &key, 1, Some(&parent));
     let after = restored.trusted_game();
+    if let Some(fact) = record.get("runFact") {
+        verify_run_fact(
+            fact,
+            before_access,
+            &prior,
+            game.trusted_game(),
+            after,
+            aliases,
+        );
+    }
     if let Some(next) = record["next"].as_array() {
         assert_eq!(json!([after.side, after.phase_name()]), json!(&next[..2]));
         assert!(!next[2].as_array().unwrap().is_empty());
         super::orders(&restored, aliases, &next[2]);
+    } else if record["resume"]["run"] == true && record.get("runFact").is_some() {
+        assert_eq!(after.phase, Phase::Run);
     } else {
         assert!(matches!(
             after.phase,
@@ -360,6 +671,7 @@ fn check_source(record: &Value, candidate: Option<(usize, usize)>) {
         !record["delta"].as_object().unwrap().is_empty()
             || record.get("next").is_some()
             || record.get("stop").is_some()
+            || record.get("runFact").is_some()
     );
     let before = material(&g);
     let mut rows = before.as_object().unwrap().iter().collect::<Vec<_>>();
@@ -417,26 +729,7 @@ fn check_source(record: &Value, candidate: Option<(usize, usize)>) {
             .or_else(|| progress.get("count"))
             .unwrap();
         let amount: i16 = amount.as_i64().unwrap().try_into().unwrap();
-        let owner = print.card().side;
-        let piece = g
-            .player(owner)
-            .discard
-            .iter()
-            .find(|p| p.uid == uid)
-            .expect("already trashed");
-        assert_eq!((piece.credits, piece.power, piece.advancement), (0, 0, 0));
-        let mut counters = g.ability_counters(piece);
-        match counter {
-            "virus" => counters.physical_viruses = amount,
-            "credits" => counters.credits = amount,
-            "power" => counters.power = amount,
-            "advancement" => counters.advancement = amount,
-            _ => panic!("unknown captured counter"),
-        }
-        let [ability] = def.abilities else {
-            panic!("ambiguous cash-out")
-        };
-        captured = [ability.cash_out_effect(counters).expect("cash-out effect")];
+        captured = [super::instructions::cash_out(&g, uid, counter, amount)];
         &captured
     } else if let Some(id) = route["ability"].as_u64() {
         def.ability(id as usize).unwrap().effects()
@@ -659,4 +952,14 @@ fn outstanding_instructions() {
 #[test]
 fn settle_after_payments_reactions_and_run_stops() {
     verify_settlements(include_str!("effects.json"), 55);
+}
+
+#[test]
+fn restore_paid_encounter_and_access_effects() {
+    verify_settlements(include_str!("runfacts.json"), 18);
+}
+
+#[test]
+fn reach_the_pending_menu_without_repaying_the_opening_cost() {
+    verify_settlements(include_str!("menus.json"), 12);
 }
