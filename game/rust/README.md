@@ -391,20 +391,35 @@ Missing room information never establishes solo play without an explicit AI
 opponent. Heist requires its own route authorization. The public game
 summary describes these rights and cannot confer them.
 
-A recorded approach-server answer can survive the transfer when the
-private pending intent identifies the same installation, server, payer
-and complete price menu. The importer applies the native conditional
-answer, so an intervening play still cancels it. A pass alone never
-authorizes payment. Other queued shortcuts are not inferred from a pass.
+The public history can record a queued answer as a pass. For an
+approach-server toll or a start- or end-of-turn upgrade move, the importer
+checks the private intent against the physical installation, event, window,
+acting seat and complete menu. A changed destination invalidates even a
+queued decline. The native priority flow holds the answer until both seats
+pass and cancels it on interruption. A pass alone cannot authorize a move
+or payment.
 
-An interrupted payment may show the Runner's click and hand card as
-reserved until the last funding answer. The converter verifies the old
-partial debit and the selected accounts against that reservation. It never
-charges the initial amount twice. If a response omitted its activation,
+When the Runner commits a direct play or install from the grip, both
+seats see the reserved copy outside the grip and the remaining clicks.
+Only the payer sees the funding choices. [Visibility](rules/src/visibility.rs)
+applies that reservation to the board, replay, observation and migration
+checks. Private picks and facedown installs keep their usual visibility.
+The rules settle the action once the split is complete. The converter
+checks the original partial debit and selected accounts against the
+reservation to avoid a second charge. If a response omitted its activation,
 the converter tries the legal responses to that exact window. Distinct
 private outcomes that fit the same old description block the transfer.
 Keep the original recording for investigation. Do not repair a failed
 conversion by editing a frame or skipping the affected step.
+
+For [simultaneous reactions](live/src/manual/import/priority/order.rs), compare
+the full pending list with the legal instructions and the offered subset
+with the player's menu. Smart timing can hide an unfunded reaction that
+another effect could enable. Each offered reaction must refer to its own
+pending occurrence, even if two share a source. If the ready subset splits
+indistinguishable occurrences on one copy, stop the transfer until their
+identities can be established. A payment confirmation
+identifies the copy asking for payment. Its funding can come from other cards.
 
 For a payment, compare the ordered [debits](live/src/manual/import/funding/ledger.rs)
 in the recorded receipts with the native journal, including payer, account,
@@ -535,6 +550,123 @@ calculates strength, hand limits, modifiers and captions from those facts.
 A corrected calculation can change a displayed value without changing a
 recorded break, winner or disclosure. The one-time TypeScript converter and
 the puzzle solution validator do execute inputs.
+
+### Auditing retained games
+
+Run the [archive comparison](archive/README.md#checking-a-typescript-replay-snapshot)
+on a private read-only export. It checks every retained fork, including
+off-head revisions. Expired games without frames count separately. Check
+that the number of entries, retained revisions and expired records agree
+with the export. A copied historical omission should remain visible in
+playback. See [known event differences](MANUAL.md) for
+the distinction between playing back an old log and making a new move.
+
+An additional offline check follows each head back to its opening and
+attempts to execute that line with the current rules. Use the expanded
+headers only for this check. From `game/rust` with a read-only PostgreSQL
+client configured for the source database, choose a fresh private directory
+outside the checkout and run
+
+```sh
+python3 -B ../maintenance/export-replays.py --audit --psql "$PSQL" "$REPLAY_AUDIT_DIR"
+export REPLAY_AUDIT_DIR
+cargo test --release --locked --offline -p trace7-server --features replay-audit \
+  audit_recordings -- --ignored --nocapture < "$REPLAY_AUDIT_DIR/manifest"
+```
+
+The exporter reads each batch together. Use a stationary copy for a single
+point in time. Both exports contain private game information. The expanded
+version also needs the original match ID for checking the scope of saved
+commands. Keep exports and diagnostics out of source control and remove
+them after review.
+
+* A checkpoint line exercises the live converter's game-state checks,
+  including the original deck, entropy stream, payments, pending decisions
+  and physical copies. The separate cutover rehearsal must still verify
+  seat ownership, room data, bot memory, puzzle progress, rewards, timing
+  preferences and writing and reopening the native records.
+* For playback-only lines, retry recorded choices against legal offers on
+  the current branch. A surviving seed determines the shuffle. If it was
+  erased, the audit can use a recorded permutation after checking the exact
+  inventory. Random HQ access and damage can use recorded, eligible copies
+  from the previous position. A printed name cannot replace an existing
+  handle. The next answer can identify an explicit stop for funding, program
+  review, ordering, a single remaining target or a paid break. The stop
+  never authorizes payment or supplies the choice. For a break the identity
+  includes the active ice and its live row, even if just one row is left.
+  A movement pass and a separate destination require two decisions.
+  Both movement and the next inward window use the same old phase name.
+  A queued approach, cleared ice and one fewer position on the same
+  server distinguish the inward stop. A paid play on a click menu can
+  likewise identify a combined response window. Rebuild the menu and
+  validate the actual play on its own step. If an order names an already
+  bound copy, stop at the group containing that copy. Successful-run
+  reactions can finish before the player orders breach effects.
+  A disabled start preview may correspond to an ordinary paid window
+  when the exact source has no effect to resolve.
+* A pair of passes may omit the first seat’s queued answer. If the plain
+  passes disagree with the recording, replay the legal early answers and
+  require an unambiguous match to both positions. `witnessPreviews` counts
+  these reconstructions. This diagnostic cannot grant live consent.
+* A compacted deck search sometimes names only a print. When several
+  previously indistinguishable copies could have reached the same destination
+  through a shuffle, `witnessSearches` counts the steps where the audit
+  followed one concrete legal path. Every later step still has to match.
+  `witnessDraws` counts equivalent ways to return adjacent, indistinguishable
+  copies from a draw. Where a later answer distinguishes two different
+  pending instructions, `verifiedContinuations` counts choices verified
+  against the immediate continuation. The replay checks those moves again
+  in order. Other ambiguities or mismatches stop at the first failing revision.
+* Some TypeScript install commands retained the full price before ice
+  replacement. Some paid breaks recorded a zero price. The audit flags
+  these separately as `tsPreRemovalInstallPrice` and `tsCallbackBreakPrice`.
+  Check the selected copies, affected rows and corresponding debit before
+  attributing a difference to the recording. Neither path changes a live
+  offer or edits the original history.
+* A recorded rules error can also prevent reproduction. For example, the
+  TypeScript implementation of Climactic Showdown attributed the Corp's
+  trash to the Runner, which could give Epiphany Analytica a power counter.
+  [The current rule](rules/src/test_support/board/rig_audit/targets.rs)
+  keeps the Corp as the actor. An older TypeScript advancement check also
+  read the printed permission directly, even when Hush disabled it. The
+  TypeScript fix in `454b6bca3` uses `canAdvance`. Playback preserves the
+  recorded counters in both cases. Some early MirrorMorph games forced
+  the credit on a third distinct action that ended the turn. Today's
+  rules allow the Corp to decline. The audit cannot invent that answer.
+* If a saved deck order contains two identical prints and the command names
+  just the print, two different assignments can yield identical decks and
+  hands. A fresh grip handle on a later draw does not prove which copy was
+  returned. Count those histories as ambiguous unless the retained facts
+  distinguish the copies or the audit can prove the limited equivalence
+  described above.
+* A successful reconstruction after compaction cannot prove the original
+  random stream, a hidden choice or an unrecorded interruption. Inspect
+  the first mismatch before attributing a fault to either engine. Never
+  use a reconstructed position to resume a player's game. Production
+  builds exclude the [offline chance inputs](rules/src/replay_audit.rs).
+  Compare [archived playback](archive/README.md) separately. That check
+  covers retained branches without executing the moves under today's rules.
+
+#### Rollout replay results
+
+After the [catalog backfill](../maintenance/release281/README.md#finished-recordings-without-a-catalog-pin),
+the offline check reached the recorded head in 10,379 of 10,512 retained games.
+The [archive checks](archive/README.md#rollout-verification) passed for all
+10,512, including the 133 that the current rules could not reproduce.
+
+| Saved information | Retained games | Reached the head |
+| --- | ---: | ---: |
+| Game checkpoints | 942 | 942 |
+| Playback only, with a seed | 2,888 | 2,884 |
+| Playback only, recorded outcomes without a seed | 6,682 | 6,553 |
+
+Of the 133 stops, 94 had ambiguous choices. Another 29 differed at an offer,
+phase or acting seat. Ten differed in credits, counters, cards or turn.
+These categories identify the first failed check. They include historical
+TypeScript behavior changes and unresolved cases. The separate price checks
+flagged 46 recordings with the pre-removal install price and three with a
+zero break quote. All of those reached the head after verifying the actual
+payments. The check never updates a recording.
 
 ### Native checkpoint format
 

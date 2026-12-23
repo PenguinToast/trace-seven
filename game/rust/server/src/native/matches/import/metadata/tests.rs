@@ -19,6 +19,30 @@ fn solo(row: &Value) -> Match {
 }
 
 #[test]
+fn a_bad_catalog_pin_cannot_fall_back_to_the_first_deal() {
+    let mut row = table();
+    assert_eq!(published_pool(row.get("cardPoolVersion")), Ok(None));
+    for pin in [1, CURRENT_CARD_POOL] {
+        row["cardPoolVersion"] = pin.into();
+        let m = solo(&row);
+        assert_eq!(
+            published_pool(m.settings.get("cardPoolVersion")),
+            Ok(Some(pin))
+        );
+    }
+    for pin in [
+        Value::Null,
+        json!("1"),
+        json!(0),
+        json!(CURRENT_CARD_POOL + 1),
+        json!(257),
+    ] {
+        row["cardPoolVersion"] = pin;
+        assert!(decode(&row, "transfer", ["AI", "player"], 20).is_err());
+    }
+}
+
+#[test]
 fn frozen_deal_keeps_entropy_and_pins_but_drops_stale_intents() {
     let mut row = table();
     row["memory"] = json!({"private":"bot observation"});

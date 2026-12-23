@@ -333,3 +333,9 @@ pub(crate) fn recovery(state: &Node, viewer: Viewer) -> Result<Recovery, Error> 
         phase: text("phase")?,
     })
 }
+
+#[cfg(any(test, feature = "replay-audit"))]
+mod parity;
+
+#[cfg(feature = "replay-audit")]
+pub use parity::verify_replay_expansion;

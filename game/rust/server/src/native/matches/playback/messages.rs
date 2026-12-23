@@ -369,3 +369,10 @@ pub(in crate::native::matches) fn expand(view: &mut Value) -> Result<()> {
     captions(view)?;
     links(view, Links::Expand)
 }
+
+#[cfg(all(test, feature = "replay-audit"))]
+#[test]
+#[ignore = "requires a private offline snapshot and verifyFacts.mjs --expanded proofs on stdin"]
+fn expanded_archive_disclosures() {
+    trace7_archive::verify_replay_expansion(expand);
+}

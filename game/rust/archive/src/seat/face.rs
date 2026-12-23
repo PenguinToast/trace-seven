@@ -132,12 +132,44 @@ pub fn filter_run(run: &mut Value) -> Result<Option<&mut Value>, Error> {
             });
     }
     if let Some(value) = run.get_mut("replacement") {
-        replacement(value)?;
+        replacement(value, CopyRef::Explicit)?;
     }
     Ok(run.get_mut("temporaryIce"))
 }
 
-pub(super) fn replacement(value: &mut Value) -> Result<(), Error> {
+/// A compact event can refer to its own disclosed cause. Neither an active
+/// run nor a target has that context. The playback reader resolves links
+/// later, against this audience's event or retained legacy caption.
+pub(super) enum CopyRef {
+    Explicit,
+    EventSource,
+}
+
+impl CopyRef {
+    pub(super) fn filter(self, source: &mut Value) -> Result<(), Error> {
+        let fields = source.as_object_mut().ok_or(Error::Invalid)?;
+        if let Some(via) = fields.get("via") {
+            if !matches!(self, Self::EventSource)
+                || via != "copy"
+                || fields.contains_key("id")
+                || fields.contains_key("uid")
+            {
+                return Err(Error::Invalid);
+            }
+            fields.retain(|key, _| key == "via");
+        } else {
+            fields.retain(|key, v| {
+                matches!(key.as_str(), "uid" | "id") && v.as_str().is_some_and(|s| !s.is_empty())
+            });
+            if fields.len() != 2 {
+                return Err(Error::Invalid);
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn replacement(value: &mut Value, source: CopyRef) -> Result<(), Error> {
     let fields = value.as_object_mut().ok_or(Error::Invalid)?;
     fields.retain(|k, v| match k.as_str() {
         "server" | "target" => v.is_string(),
@@ -145,11 +177,5 @@ pub(super) fn replacement(value: &mut Value) -> Result<(), Error> {
         "source" => true,
         _ => false,
     });
-    if let Some(source) = fields.get_mut("source") {
-        source
-            .as_object_mut()
-            .ok_or(Error::Invalid)?
-            .retain(|k, v| matches!(k.as_str(), "uid" | "id") && v.is_string());
-    }
-    Ok(())
+    source.filter(fields.get_mut("source").ok_or(Error::Invalid)?)
 }

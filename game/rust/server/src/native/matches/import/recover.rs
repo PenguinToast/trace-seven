@@ -253,11 +253,7 @@ fn advance(
 pub(super) fn branch(m: &Match, history: &MatchHistory) -> Check<Vec<Step>> {
     // A backup without an envelope pin can establish its catalog only
     // from the opening. Every subsequent frame must agree with that pin.
-    let published = m
-        .settings
-        .get("cardPoolVersion")
-        .map(|v| v.as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("pool"))
-        .transpose()?;
+    let published = metadata::published_pool(m.settings.get("cardPoolVersion"))?;
     let mut positions = history.positions();
     let first = positions.next().ok_or("opening")?;
     let opening = Checkpoint::load(first).map_err(|_| "checkpoint")?;
@@ -320,3 +316,6 @@ impl Step {
         }
     }
 }
+
+#[cfg(all(test, feature = "replay-audit"))]
+mod audit;

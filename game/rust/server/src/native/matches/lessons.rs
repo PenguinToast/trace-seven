@@ -485,3 +485,16 @@ impl Match {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, feature = "replay-audit"))]
+pub(super) fn restore_placement(m: &mut Match) {
+    if let Some(layout) = m
+        .option("lesson")
+        .as_str()
+        .and_then(find)
+        .filter(|script| script.seed == m.seed)
+        .and_then(|script| script.setup.as_ref())
+    {
+        m.settings.insert("setup".into(), layout.clone());
+    }
+}

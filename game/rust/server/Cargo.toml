@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
+replay-audit = ["trace7-archive/replay-audit", "trace7-live/replay-audit", "trace7-rules/replay-audit"]
 default = ["native-push"]
 native-push = ["dep:p256"]
 native-metrics = ["dep:trace7-catalog", "dep:opentelemetry-proto", "dep:prost"]

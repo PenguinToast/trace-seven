@@ -113,3 +113,17 @@ pub(super) fn open(m: &Match, pool: u8) -> Result<ManualMatch> {
     }
     ManualMatch::from_heist_at(&m.seed, attempt, deal, pool).map_err(|_| UNSUPPORTED.into())
 }
+
+#[cfg(all(test, feature = "replay-audit"))]
+pub(super) fn restore_placement(m: &mut Match) -> Result<()> {
+    let private = m.option("heistSeed").as_str().ok_or(UNSUPPORTED)?;
+    let deal = restore(m.option("heist"))?
+        .briefing()
+        .deal(private)
+        .map_err(|_| UNSUPPORTED)?;
+    m.settings.insert(
+        "setup".into(),
+        serde_json::to_value(deal.setup).map_err(|_| UNSUPPORTED)?,
+    );
+    Ok(())
+}

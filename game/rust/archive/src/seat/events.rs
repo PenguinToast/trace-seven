@@ -1,7 +1,7 @@
 //! Legacy event fields after selecting the recorded $v alternative.
 //! A public board slot, a revealed print, and the private handle a card
 //! had in a hand are distinct disclosures, even within the same event.
-use super::{Audience, Error, Value, fields, message};
+use super::{Audience, Error, Value, face::CopyRef, fields, message};
 
 const ACCESS: &[&str] = &["id", "from", "index", "total"];
 const CARD: &[&str] = &["id", "uid"];
@@ -184,12 +184,8 @@ fn event_fields(kind: &str) -> Result<&'static [&'static str], Error> {
 
 fn instruction(row: &mut Value) -> Result<(), Error> {
     fields(row, &["source", "ice", "indices", "live", "full"])?;
-    if let Some(source) = row.get_mut("source") {
-        scalars(source, &["id", "uid", "via"])?;
-    }
-    if let Some(ice) = row.get_mut("ice") {
-        scalars(ice, CARD)?;
-    }
+    CopyRef::EventSource.filter(row.get_mut("source").ok_or(Error::Invalid)?)?;
+    CopyRef::Explicit.filter(row.get_mut("ice").ok_or(Error::Invalid)?)?;
     if !rows(row.get_mut("indices"))?.iter().all(Value::is_u64)
         || !row["live"].is_u64()
         || !row["full"].is_boolean()
@@ -275,9 +271,7 @@ fn event(row: &mut Value, audience: Audience) -> Result<(), Error> {
                 &["source", "ice", "from", "to", "matched", "paymentAt"],
             )?,
             "break" => instruction(value)?,
-            "replacement" => {
-                super::face::replacement(value)?;
-            }
+            "replacement" => super::face::replacement(value, CopyRef::EventSource)?,
             _ if value.is_array() || value.is_object() => return Err(Error::Invalid),
             _ => (),
         }
@@ -418,6 +412,39 @@ mod tests {
     use super::*;
     use crate::{Viewer, pieces::Side};
     use serde_json::json;
+
+    #[test]
+    fn only_event_sources_can_borrow_their_disclosed_copy() {
+        let mut route = json!({"server":"hq","source":{"via":"copy","private":"secret"}});
+        let mut active = json!({"server":"hq","replacement":route});
+        assert_eq!(super::super::filter_run(&mut active), Err(Error::Invalid));
+        let mut view = json!({"events":[
+            {"kind":"run","replacement":route},
+            {"kind":"run","break":{"source":route["source"],"ice":{"id":"ice","uid":"installed"},
+                "indices":[0],"live":1,"full":true}}
+        ]});
+        project(&mut view, Audience::Limited(Viewer::Runner)).unwrap();
+        let events = &view["events"];
+        for source in [
+            &events[0]["replacement"]["source"],
+            &events[1]["break"]["source"],
+        ] {
+            assert_eq!(source, &json!({"via":"copy"}));
+        }
+        let mut broken = events[1].clone();
+        broken["break"]["ice"] = json!({"via":"copy"});
+        assert_eq!(
+            event(&mut broken, Audience::Limited(Viewer::Runner)),
+            Err(Error::Invalid)
+        );
+        for source in [json!({"via":"bank"}), json!({"via":"copy","uid":"private"})] {
+            route["source"] = source;
+            assert_eq!(
+                super::super::face::replacement(&mut route, CopyRef::EventSource),
+                Err(Error::Invalid)
+            );
+        }
+    }
 
     #[test]
     fn permissions_follow_the_owner_of_each_hand_not_the_replay_orientation() {

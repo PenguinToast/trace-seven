@@ -5,8 +5,8 @@ use super::super::Reference;
 use super::{Action, CardRef, RunChoice as Encounter};
 use serde::Serialize;
 use trace7_live::manual::{
-    CorpChoice as Corp, FundingSource as Source, Game, Phase, RunWindow as Window,
-    RunnerChoice as Runner, Side, cards::Effect, view::visit_slots,
+    CorpChoice as Corp, FundingSource as Source, Game, RunWindow as Window, RunnerChoice as Runner,
+    Side, cards::Effect, view::visit_slots,
 };
 
 struct Audience<'a> {
@@ -223,9 +223,8 @@ impl Intent {
         let access = || Some(card(g.accessed_card()?));
         Some(match action {
             Action::Continue => {
-                if g.phase == Phase::Run
+                if g.continue_approaches()
                     && let Some(run) = &g.run
-                    && (run.phase == Window::JackOut || trace7_live::manual::combined_movement(g))
                 {
                     let ice = run
                         .ice_ahead(g)

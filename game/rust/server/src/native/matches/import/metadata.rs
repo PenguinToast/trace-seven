@@ -13,6 +13,18 @@ pub(super) fn is_room(m: &Match) -> bool {
     m.option("room").is_string()
 }
 
+/// An omitted pin has a historical meaning. An invalid pin must never
+/// wrap to a different card pool or select the unversioned fallback.
+pub(super) fn published_pool(pin: Option<&Value>) -> std::result::Result<Option<u8>, &'static str> {
+    pin.map(|v| {
+        v.as_u64()
+            .and_then(|p| u8::try_from(p).ok())
+            .filter(|p| (1..=trace7_live::manual::CURRENT_CARD_POOL).contains(p))
+            .ok_or("pool")
+    })
+    .transpose()
+}
+
 pub(super) fn decode(saved: &Value, id: &str, owners: [&str; 2], at: u64) -> Result<Match> {
     let mut row = saved.as_object().ok_or(UNSUPPORTED)?.clone();
     let ai = owners.iter().filter(|&&owner| owner == "AI").count();
@@ -29,7 +41,7 @@ pub(super) fn decode(saved: &Value, id: &str, owners: [&str; 2], at: u64) -> Res
         || !saved["lessonScript"].is_null()
         || !saved["lessonSteps"].is_null()
         || !saved["importedDeal"].is_null()
-        || row.get("cardPoolVersion").is_some_and(|v| !v.is_u64())
+        || published_pool(row.get("cardPoolVersion")).is_err()
     {
         return Err(UNSUPPORTED.into());
     }
@@ -323,3 +335,8 @@ mod puzzle;
 mod raid;
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, feature = "replay-audit"))]
+pub(super) fn restore_placement(m: &mut Match) -> Result<()> {
+    raid::restore_placement(m)
+}
