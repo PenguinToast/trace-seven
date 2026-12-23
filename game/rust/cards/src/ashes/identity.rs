@@ -168,15 +168,17 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::DiscardEnded,
                 crate::TurnQuestion::EqualHandsDraw(1),
                 |ctx| {
-                    if ctx.stats.grip == ctx.stats.hq {
+                    if ctx.available {
                         crate::behavior::Decision::Apply(|g| g.queue(&[Effect::OptionalDraw(1)]))
                     } else {
                         crate::behavior::Decision::Done
                     }
                 },
             )],
-            reactions: &[Reaction::new(Event::DiscardEnded, |_| None)
-                .only_if(|g| g.grip_size() == g.hq_size())],
+            // An earlier turn-end effect can make the hand sizes match.
+            reactions: &[Reaction::optional(Event::DiscardEnded, |g| {
+                g.grip_size() == g.hq_size()
+            })],
             ..Definition::EMPTY
         },
     ),

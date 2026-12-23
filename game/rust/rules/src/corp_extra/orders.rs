@@ -269,7 +269,8 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
         && let Some(card) = g.piece(source).filter(|p| p.id.card().kind == Kind::Event)
     {
         if let Some(cost) = quote.pay {
-            crate::pay::event_pay(g, card.id, cost)?;
+            let played = crate::Source::from(card);
+            crate::pay::play(g, played, cost)?;
         }
         let waived = budget.waive_additional;
         let from = if waived {
@@ -286,7 +287,12 @@ fn commit_amount(g: &mut Game, source: Uid, n: i16) -> Result<()> {
         return Err("Missing tag");
     }
     if let Some(price) = quote.pay {
-        g.pay(Corp, price)?;
+        if printed.play_cost {
+            let played = crate::Source::from(g.piece(source).ok_or("Missing play source")?);
+            crate::pay::play(g, played, price)?;
+        } else {
+            g.pay(Corp, price)?;
+        }
     }
     if quote.remove_tags > 0 {
         if printed.play_cost {
@@ -330,7 +336,7 @@ fn swap_pool(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
         .filter(move |p| p.uid != source)
 }
 
-fn compatible(g: &Game, a: &Piece, b: &Piece) -> bool {
+pub(super) fn compatible(g: &Game, a: &Piece, b: &Piece) -> bool {
     if a.uid == b.uid {
         return false;
     }
@@ -351,7 +357,9 @@ fn compatible(g: &Game, a: &Piece, b: &Piece) -> bool {
     fits(a, b) && fits(b, a)
 }
 
-fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
+/// Both installed cards keep their slots and swap atomically. One fact
+/// binds both moves to the same invocation, regardless of who offered it.
+pub(super) fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
     let slot = |uid| {
         g.servers
             .iter()
@@ -361,6 +369,14 @@ fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
     };
     let (s, i) = slot(a)?;
     let (t, j) = slot(b)?;
+    if g.activity.is_some() {
+        let at = |s: usize, i: usize| {
+            let site = &g.servers[s];
+            (crate::Source::from(&site.root[i]), site.id.clone())
+        };
+        let from = Box::new([at(s, i), at(t, j)]);
+        g.record_occurrence(crate::Occurrence::RootSwap { from });
+    }
     if s == t {
         g.servers[s].root.swap(i, j);
     } else {
@@ -1233,8 +1249,9 @@ pub(super) fn apply(
             },
             Some(Answer(true)),
         ) => {
-            g.pay(Corp, credits)?;
-            return g.effects(Corp, source, &[reward.effect()]);
+            return g.after_corp_payment(credits, crate::PaymentReason::ThreatBonus(reward), |g| {
+                g.effects(Corp, source, &[reward.effect()])
+            });
         }
         (RevealToStack { count, shuffle }, None) => {
             let mut cards = Vec::new();
@@ -1250,7 +1267,6 @@ pub(super) fn apply(
                     Some(crate::Location::Hand),
                     false,
                 );
-                g.first_corp_reveal();
             }
             // Reveal the sample in pick order, then randomize placement separately.
             for i in (1..cards.len()).rev() {
@@ -1309,20 +1325,23 @@ pub(super) fn apply(
             let Some(Rule::AdvanceLocal { cost, counters, .. }) = printed(g, source) else {
                 return Err("Missing advancement terms");
             };
-            g.pay(Corp, *cost)?;
-            match counters {
-                LocalAdvancement::TrashThenPlace(n) => {
-                    g.queue
-                        .push(crate::effects::Task::AdvanceInstalled { uid, counters: *n });
-                    g.trash_by(Corp, source)?;
-                }
-                LocalAdvancement::Transfer(n) => {
-                    g.move_advancement(source, uid, i16::from(*n))?;
-                }
-                LocalAdvancement::Place(amount) => {
-                    g.place_advancement(uid, amount(g.installed_hq))?;
-                }
-            }
+            // The click opens the target choice. An activation price is
+            // only paid after the Corp commits to the physical target.
+            g.after_corp_payment(
+                *cost,
+                crate::PaymentReason::Activation,
+                |g| match counters {
+                    LocalAdvancement::TrashThenPlace(n) => {
+                        g.queue
+                            .push(crate::effects::Task::AdvanceInstalled { uid, counters: *n });
+                        g.trash_by(Corp, source)
+                    }
+                    LocalAdvancement::Transfer(n) => g.move_advancement(source, uid, i16::from(*n)),
+                    LocalAdvancement::Place(amount) => {
+                        g.place_advancement(uid, amount(g.installed_hq))
+                    }
+                },
+            )?;
         }
         (MoveAllAdvancements, Some(Select(uid))) => {
             // Check the total before touching any donor. Each physical move
@@ -1436,12 +1455,14 @@ pub(super) fn apply(
             }
         }
         (Move { .. } | MoveUpgrade, Some(CorpChoice(Choice::MoveTo(destination)))) => {
+            let public = g.activity.is_some() && g.public_piece(source).is_some();
             let p = g.take(source)?;
             let card = crate::Source::from(&p);
             g.server_mut(&destination).ok_or(missing)?.root.push(p);
             g.record_occurrence(crate::Occurrence::RootMoved {
                 card,
                 server: destination,
+                public: Some(public),
             });
             g.trigger(source, crate::Event::UpgradeMoved)?;
         }
@@ -1638,10 +1659,7 @@ pub(super) fn apply(
                 g.piece_mut(source).ok_or("Missing asset")?.empty.credits = true;
             }
             match op {
-                Transfer::Deposit => {
-                    g.pay(Corp, n)?;
-                    g.add_hosted_credits(source, n)?;
-                }
+                Transfer::Deposit => g.deposit_from_pool(Corp, source, n)?,
                 Transfer::Withdraw { trash: false, .. } => {
                     g.collect_credits(Corp, source, n)?;
                 }

@@ -72,14 +72,7 @@ impl Game {
         id: PrintId,
         from: Option<Location>,
     ) -> Option<EventRef> {
-        self.revealed.push(id);
-        self.activity.as_ref()?;
-        self.record_occurrence(Occurrence::Reveal {
-            side,
-            ids: vec![id],
-            from,
-            by_source: false,
-        })
+        self.publish_reveal(side, [id], from, false)
     }
 
     pub(crate) fn reveal_group(
@@ -89,16 +82,38 @@ impl Game {
         from: Option<Location>,
         by_source: bool,
     ) -> Option<EventRef> {
-        if ids.is_empty() {
+        self.publish_reveal(side, ids, from, by_source)
+    }
+
+    /// A reveal is one instruction regardless of its size or which player's
+    /// deck supplied the cards. The acting side earns the first-reveal bonus
+    /// even when the decision is simulated without recording a journal.
+    fn publish_reveal(
+        &mut self,
+        side: Side,
+        ids: impl AsRef<[PrintId]> + Into<Vec<PrintId>>,
+        from: Option<Location>,
+        by_source: bool,
+    ) -> Option<EventRef> {
+        if ids.as_ref().is_empty() {
             return None;
         }
-        self.revealed.extend_from_slice(&ids);
-        self.record_occurrence(Occurrence::Reveal {
-            side,
-            ids,
-            from,
-            by_source,
-        })
+        self.revealed.extend_from_slice(ids.as_ref());
+        // Seat observations retain known hand cards in headless games too.
+        let receipt = if self.activity.is_some() || from == Some(Location::Hand) {
+            self.record_occurrence(Occurrence::Reveal {
+                side,
+                ids: ids.into(),
+                from,
+                by_source,
+            })
+        } else {
+            None
+        };
+        if side == Side::Corp {
+            self.during_event(receipt, Self::first_corp_reveal);
+        }
+        receipt
     }
 
     pub(crate) fn reveal_top(&mut self, side: Side, deck: Side, n: usize) {

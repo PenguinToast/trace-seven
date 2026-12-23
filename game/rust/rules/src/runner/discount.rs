@@ -299,9 +299,23 @@ impl Payment {
     }
 }
 
-/// Preserve the active copies at payment, before the event can alter play.
+/// Preserve the active copies at payment, before additional costs can
+/// change the rig. The play announcement may come several decisions later.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EventDiscount {
+    base: i16,
+    paid: i16,
+    parts: Vec<(crate::Source, i16)>,
+}
+
+impl EventDiscount {
+    pub(crate) fn record(self, g: &mut Game, owner: Option<crate::EventRef>) {
+        g.record_discount(owner, self.base, self.paid, 0, &self.parts);
+    }
+}
+
 /// A combined quote is valid only if all of its parts explain the charge.
-fn event_reductions(g: &Game, p: &Piece, paid: i16) -> Option<(i16, Vec<(crate::Source, i16)>)> {
+fn event_reductions(g: &Game, p: &Piece, paid: i16) -> Option<EventDiscount> {
     let base = p.id.card().cost?;
     if paid >= base {
         return None;
@@ -311,11 +325,11 @@ fn event_reductions(g: &Game, p: &Piece, paid: i16) -> Option<(i16, Vec<(crate::
     for (active, n) in install::event_discounts(g) {
         if left > 0 && n > 0 {
             let amount = left.min(n);
-            parts.push((crate::Source::from(active), -amount));
+            parts.push((crate::Source::from(active), amount));
             left -= amount;
         }
     }
-    (left == paid).then_some((base, parts))
+    (left == paid).then_some(EventDiscount { base, paid, parts })
 }
 
 fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: i16) -> Result<()> {
@@ -342,40 +356,16 @@ fn complete(g: &mut Game, incoming: Incoming, destination: Destination, amount: 
                 // resolved. The same continuation survives an interrupted pick.
                 g.queue.push(Task::CostObservers(Vec::new()));
             }
-            pay::event_pay(g, piece.id, cost)?;
+            pay::play(g, (&piece).into(), cost)?;
             let payment_reactions = depth..g.queue.len();
             let Destination::Event { from, .. } = destination else {
                 return Err(INVALID);
             };
-            let played = piece.uid;
-            g.play_with_costs(piece, None, false, from)?;
+            g.play_with_discount(piece, None, false, from, quote)?;
             // The event is now in the resolving zone. Its payment
             // reactions (including any further choices) must finish
             // before quoting a run toll or executing its printed text.
             g.queue.before_play(payment_reactions);
-            if let Some((base, parts)) = quote
-                && let Some(activity) = &mut g.activity
-                && let Some(receipt) = activity
-                    .events
-                    .iter()
-                    .rev()
-                    .find(
-                        |e| matches!(e.fact,crate::Occurrence::Played{card,..} if card.uid==played),
-                    )
-                    .map(|e| e.id)
-            {
-                activity
-                    .modifiers
-                    .extend(parts.into_iter().map(|(source, amount)| {
-                        crate::ModifierChange::Price {
-                            receipt,
-                            base,
-                            paid: cost,
-                            source: Some(source),
-                            amount,
-                        }
-                    }));
-            }
             return if basic { g.after_action() } else { Ok(()) };
         }
     }

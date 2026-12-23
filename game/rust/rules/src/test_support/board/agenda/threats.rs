@@ -89,6 +89,19 @@ fn named_type_grip_effects_count_duplicates_and_keep_unrelated_cards_out_of_the_
                     }
                     if spend > 0 {
                         pick(&mut b, "offworld_office");
+                        let events = &b.game.activity().events;
+                        let payment = events.iter().find(|e| {
+                            matches!(e.fact, crate::Occurrence::Credits(t)
+                                if t.purpose == Some(crate::PaymentReason::Cost) && t.delta == -spend)
+                        }).unwrap();
+                        assert!(events.iter().any(|e| {
+                            e.parent == Some(payment.id)
+                                && e.origin == payment.origin
+                                && matches!(e.fact, crate::Occurrence::Counter {
+                                    kind: crate::CounterKind::Advancement, delta,
+                                    purpose: Some(crate::CounterPurpose::Placement { public: true }), ..
+                                } if delta == spend)
+                        }));
                     }
                     assert_eq!(installed(&b, "offworld_office").unwrap().advancement, spend);
                     assert_eq!(b.game.corp.credits, 27 - spend);
@@ -354,6 +367,40 @@ fn effect_and_payment_consequences_survive_every_branch_of_the_runner_and_corp_r
         }
         for &(counter, expected) in expected {
             assert_eq!(counter.value(&b.game), expected, "{print}: {sequence:?}");
+        }
+        // These cards buy a second copy of a just-resolved effect. Bind
+        // only that copy to the optional debit across the saved answer.
+        use crate::{Occurrence, PaymentReason};
+        let (reason, price) = match print {
+            "active_policing" => (
+                PaymentReason::ThreatBonus(trace7_cards::orders::Bonus::LoseClick),
+                2,
+            ),
+            "oppo_research" => (PaymentReason::GiveTags(2), 5),
+            _ => continue,
+        };
+        let events = &b.game.activity().events;
+        let paid = events
+            .iter()
+            .find(|e| matches!(e.fact, Occurrence::Credits(t) if t.purpose == Some(reason)));
+        assert_eq!(paid.is_some(), sequence.last() == Some(&"yes"));
+        if let Some(paid) = paid {
+            assert!(matches!(paid.fact, Occurrence::Credits(t) if t.delta == -price));
+            assert_eq!(paid.origin.cause.source().unwrap().print.name(), print);
+            assert!(events.iter().any(|e| {
+                e.parent == Some(paid.id)
+                    && e.origin == paid.origin
+                    && matches!(
+                        (&e.fact, reason),
+                        (
+                            Occurrence::NextClicks { amount: -1, .. },
+                            PaymentReason::ThreatBonus(_)
+                        ) | (
+                            Occurrence::Tags { delta: 2, .. },
+                            PaymentReason::GiveTags(_)
+                        )
+                    )
+            }));
         }
     }
 }

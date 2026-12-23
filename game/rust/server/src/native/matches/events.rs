@@ -48,6 +48,7 @@ struct Reference {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Slot {
     print: Option<PrintId>,
+    hand: bool,
     installed: bool,
     rezzed: bool,
 }
@@ -60,6 +61,7 @@ fn visit(game: &ManualMatch, mut f: impl FnMut(usize, u64, Slot)) {
                 handle,
                 Slot {
                     print,
+                    hand: zone == "hand",
                     installed: zone == "installed",
                     rezzed,
                 },
@@ -92,10 +94,27 @@ impl<'a> Events<'a> {
         [reference.before[i], reference.after[i]]
     }
 
+    /// A resolved play can leave the table within one decision. Its
+    /// resolution authorizes that precise announcement, never a private
+    /// play still in hand or a different activation of the same print.
+    pub(super) fn knows_entry(&self, viewer: Side, entry: &JournalEntry) -> bool {
+        self.knows_origin(viewer, entry.origin)
+            || matches!((&entry.fact,entry.origin.cause),
+            (Occurrence::Played {card,..}, trace7_live::manual::Cause::Play(source))
+            if *card == source && self.journal.iter().any(|end| {
+                end.parent == Some(entry.id)
+                    && end.origin == entry.origin
+                    && matches!(end.fact, Occurrence::Resolved {card: resolved,..} if resolved == source)
+            }))
+    }
+
     /// The Runner sees the exact access as it happens. An unrezzed root
     /// card can still be anonymous on both sides of a lethal ambush.
     pub(super) fn knows_origin(&self, viewer: Side, origin: trace7_live::manual::Origin) -> bool {
         use trace7_live::manual::Cause;
+        if let Cause::Access { public, .. } = origin.cause {
+            return public || viewer == Side::Runner;
+        }
         // A private activation cannot acquire a public source when the
         // card flips during that invocation. New, public activations on
         // the same copy have their own visibility at resolution.
@@ -115,7 +134,6 @@ impl<'a> Events<'a> {
         // subsequent installation of the same physical copy.
         origin.public_slot
             || matches!(origin.cause, Cause::Expend(_))
-            || matches!(origin.cause, Cause::Access(_) if viewer == Side::Runner)
             || origin
                 .cause
                 .source()
@@ -129,6 +147,14 @@ impl<'a> Events<'a> {
                 .into_iter()
                 .flatten()
                 .any(|slot| slot.print == Some(card.print))
+    }
+
+    /// An exact hand handle may be known to its owner, or even revealed.
+    /// Neither fact turns that slot into a public action source. A card
+    /// installed on the same handle is now attributed to the board.
+    pub(super) fn hand_slot(&self, card: Source) -> bool {
+        let [before, after] = self.slots(card.print.card().side, card);
+        after.or(before).is_some_and(|slot| slot.hand)
     }
 
     pub(super) fn installed(&self, viewer: Side, card: Source) -> bool {
@@ -196,7 +222,14 @@ impl<'a> Events<'a> {
                 remember(source);
             }
             match e.fact {
-                Occurrence::Broken { source, ice, .. } | Occurrence::Boost { source, ice, .. } => {
+                Occurrence::Broken { source, ice, .. }
+                | Occurrence::Boost { source, ice, .. }
+                | Occurrence::IceMarked {
+                    source,
+                    target: ice,
+                    ..
+                }
+                | Occurrence::EncounterAbilityPrevented { card: source, ice } => {
                     remember(source);
                     remember(ice);
                 }
@@ -207,6 +240,14 @@ impl<'a> Events<'a> {
                             remember(host);
                         }
                     }
+                }
+                Occurrence::RootSwap { ref from } => {
+                    for &(card, _) in from.iter() {
+                        remember(card);
+                    }
+                }
+                Occurrence::StealFees { ref sources, .. } => {
+                    sources.iter().copied().for_each(&mut remember);
                 }
                 Occurrence::Rehosted { card, host, .. }
                 | Occurrence::HostedFaceup { card, host } => {
@@ -234,7 +275,14 @@ impl<'a> Events<'a> {
                 Occurrence::Credits(t) => {
                     use trace7_live::manual::{PaymentReason, Pool};
                     if let Some(
-                        PaymentReason::Steal { card, .. } | PaymentReason::Trash { card, .. },
+                        PaymentReason::Steal { card, .. }
+                        | PaymentReason::Trash { card, .. }
+                        | PaymentReason::ApproachToll(card)
+                        | PaymentReason::Rez(card)
+                        | PaymentReason::Play(card)
+                        | PaymentReason::Advance(card)
+                        | PaymentReason::Save(card)
+                        | PaymentReason::PreventSubroutineEnd { ice: Some(card) },
                     ) = t.purpose
                     {
                         remember(card);
@@ -272,8 +320,22 @@ impl<'a> Events<'a> {
                         remember(card);
                     }
                 }
+                Occurrence::Derezzed { card, lock, .. } => {
+                    remember(card);
+                    if let Some(lock) = lock {
+                        remember(lock);
+                    }
+                }
                 Occurrence::HandToDeck(card)
                 | Occurrence::ToHand { card, .. }
+                | Occurrence::Bypassed { ice: card, .. }
+                | Occurrence::RunEndPrevented { card, .. }
+                | Occurrence::BreaksPrevented { target: card, .. }
+                | Occurrence::IceStrengthThisRun { ice: card, .. }
+                | Occurrence::Fired {
+                    replaced_by: Some(card),
+                    ..
+                }
                 | Occurrence::Encountered { ice: card, .. }
                 | Occurrence::EncounterSubtype { ice: card, .. }
                 | Occurrence::RunEnded {
@@ -284,7 +346,6 @@ impl<'a> Events<'a> {
                 | Occurrence::Resolved { card, .. }
                 | Occurrence::Accessed { card, .. }
                 | Occurrence::Rezzed { card, .. }
-                | Occurrence::Derezzed { card, .. }
                 | Occurrence::Played { card, .. }
                 | Occurrence::IdentityChanged(card)
                 | Occurrence::Flipped(card)
@@ -383,7 +444,6 @@ impl<'a> Events<'a> {
     ) -> super::receipts::Projection {
         let mut report = transcript::render(game, viewer, actor, kind, self);
         report.project_result(self, game.trusted_game(), viewer, view);
-        report.bind_result_line(game.trusted_game(), view);
         report.write(game.trusted_game(), view)
     }
 }

@@ -8,6 +8,7 @@ use trace7_archive::{Node, Position};
 use trace7_rules::Phase;
 
 mod allocation;
+mod anonymous;
 mod bundles;
 mod funding;
 mod intent;
@@ -15,7 +16,8 @@ mod priority;
 mod refs;
 mod single;
 mod verify;
-pub use priority::{recorded_order, retained_run_question};
+pub use anonymous::hidden_order;
+pub use priority::{recorded_order, release_boundary, retain_boundary, retained_run_question};
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -50,6 +52,17 @@ pub fn candidates(
     if playback["actor"] != game.trusted_game().side.name() {
         return Err(Error::Invalid);
     }
+    funding::recover(game, playback, cp, |start| {
+        decode(start, parent, playback, cp)
+    })
+}
+
+fn decode(
+    game: &ManualMatch,
+    parent: &Position,
+    playback: &Value,
+    cp: &Checkpoint<'_>,
+) -> Result<Vec<ManualMatch>> {
     if let Some(batch) = bundles::candidates(game, playback, cp)? {
         return Ok(batch);
     }
@@ -64,18 +77,6 @@ pub fn candidates(
         .into_iter()
         .filter_map(|i| {
             let mut next = game.clone();
-            // A newer shortcut must not resolve a simultaneous group that was
-            // still awaiting an explicit order in the recorded position. Keep
-            // the offered action itself, and restore the saved policy before
-            // validating the resulting menu.
-            if cp.runtime.resolution.choice.choose == "trigger-order" {
-                let side = match cp.decision.as_deref() {
-                    Some("corp") => super::Side::Corp,
-                    Some("runner") => super::Side::Runner,
-                    _ => return None,
-                };
-                next.game.manual_windows[side as usize] = true;
-            }
             allocation::apply(&mut next, i, parent, cp).ok()?;
             Some(next)
         })
@@ -129,6 +130,7 @@ pub fn matches_checkpoint(
             return Err("score");
         }
     }
+    funding::verify(g, position, cp)?;
     verify::compare(game, position, cp)
 }
 

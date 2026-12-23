@@ -234,15 +234,12 @@ impl Game {
                 )?
             }
             (Phase::End, _) => {
-                // Keep an unavailable public draw as a decline-only shortcut
-                // if a separate paid play has already opened this window.
+                // Count occurrences exactly as the turn-end queue does.
+                // An optional benefit can be unavailable while its trigger
+                // is eligible. That distinction belongs to the reaction.
                 single(
                     crate::runner::active(self)
-                        .filter(|p| {
-                            self.matches_trigger(p, Event::DiscardEnded)
-                                || (self.can_trigger_from(p.uid, Event::DiscardEnded)
-                                    && Question::for_card(self, p, Event::DiscardEnded).is_some())
-                        })
+                        .filter(|p| self.matches_trigger(p, Event::DiscardEnded))
                         .map(|p| (p, Event::DiscardEnded)),
                 )?
             }

@@ -172,7 +172,8 @@ pub fn access_visible(g: &Game, side: Side) -> bool {
 #[derive(Default)]
 pub struct Taxes {
     pub credits: i16,
-    credit_sources: Vec<crate::PrintId>,
+    printed: i16,
+    credit_sources: Vec<crate::Source>,
     pub clicks: u8,
     pub net: u8,
     pub grip: u8,
@@ -181,6 +182,18 @@ pub struct Taxes {
 }
 
 impl Taxes {
+    pub(super) fn fee(&self) -> i16 {
+        self.printed.saturating_add(self.credits)
+    }
+
+    pub(crate) fn charging_cards(self, agenda: &Piece) -> Vec<crate::Source> {
+        let mut cards = self.credit_sources;
+        if self.printed > 0 {
+            cards.insert(0, agenda.into());
+        }
+        cards
+    }
+
     pub fn grip_prints(&self) -> Vec<crate::PrintId> {
         self.grip_sources.iter().map(|card| card.print).collect()
     }
@@ -191,7 +204,7 @@ impl Taxes {
             match *m {
                 Modifier::StealCreditsHere(n) => {
                     self.credits = self.credits.saturating_add(n);
-                    self.credit_sources.push(id);
+                    self.credit_sources.push(source);
                 }
                 Modifier::StealClicksHere(n) => self.clicks = self.clicks.saturating_add(n),
                 Modifier::StealNetHere(n) => self.net = self.net.saturating_add(n),
@@ -332,23 +345,29 @@ impl Game {
     /// during a single access redirected to a different central server.
     pub fn steal_taxes(&self, p: &Piece) -> Taxes {
         let mut taxes = Taxes::default();
+        if !self.suppressed(p.uid) {
+            taxes.printed = trace7_cards::steal_fee(p.id);
+        }
         // A public set-aside card retains its origin even without a run.
         // Only lingering effects require an active run.
         let location = self.location_before_move(p.uid);
-        let Some(site) = location.origin(Side::Corp).and_then(|id| self.server(id)) else {
-            return taxes;
-        };
-        for source in &site.root {
-            if source.rezzed && !self.suppressed(source.uid) {
-                taxes.add(source.into());
-            }
-        }
-        if let Some(run) = &self.run {
-            for (server, source) in &run.lingering {
-                if server == &site.id {
-                    taxes.add(*source);
+        if let Some(site) = location.origin(Side::Corp).and_then(|id| self.server(id)) {
+            for source in &site.root {
+                if source.rezzed && !self.suppressed(source.uid) {
+                    taxes.add(source.into());
                 }
             }
+            if let Some(run) = &self.run {
+                for (server, source) in &run.lingering {
+                    if server == &site.id {
+                        taxes.add(*source);
+                    }
+                }
+            }
+        }
+        for (source, amount) in self.steal_modifiers(p.advancement) {
+            taxes.credits = taxes.credits.saturating_add(amount);
+            taxes.credit_sources.push(source.into());
         }
         taxes
     }
@@ -388,7 +407,7 @@ impl Game {
         let trash = self.steal_trash(p);
         let shuffle = self.steal_shuffle(p);
         StealQuote {
-            fee: self.steal_fee_with(p, taxes.credits),
+            fee: taxes.fee(),
             available: available(self),
             clicks: self.steal_clicks(p).saturating_add(taxes.clicks),
             net: self.steal_net(p).saturating_add(taxes.net),
@@ -1476,9 +1495,7 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
             target: uid,
             credits: cost,
         });
-        return g.pay_for(crate::PaymentReason::PowerAndStealth(source), |g| {
-            crate::pay::stealth_pay(g, source, cost)
-        });
+        return crate::pay::stealth_and_power(g, source, cost);
     }
     if let Choice::TrashWithVirus(source) = choice {
         use crate::runner::virus::{Then, spend};
@@ -1528,7 +1545,7 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         if g.cannot_steal(p, &taxes) {
             return Err("Cannot steal this agenda");
         }
-        let fee = g.steal_fee_with(p, taxes.credits);
+        let fee = taxes.fee();
         let purpose = crate::PaymentReason::Steal {
             card: p.into(),
             public: access_visible(g, Side::Corp),
@@ -1539,11 +1556,14 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
         // Spending non-pool credits may interrupt the steal. Keep the
         // accessed agenda in its original zone until those reactions end.
-        if taxes.net == 0 && fee > 0 {
+        let suspended = taxes.net == 0 && fee > 0;
+        if suspended {
             g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
-            return crate::pay::pay_receipt(g, fee, purpose);
         }
-        crate::pay::pay_receipt(g, fee, purpose)?;
+        crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)?;
+        if suspended {
+            return Ok(());
+        }
         if taxes.net > 0 {
             // This is a separate damage event from a printed cost. Its
             // reactions resolve before paying any cost on the agenda.

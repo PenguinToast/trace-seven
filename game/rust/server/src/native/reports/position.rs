@@ -9,7 +9,7 @@ const UNAVAILABLE: &str = "This position is unavailable. Remove the match refere
 
 enum Record {
     Native(Box<matches::Match>),
-    Archive(Value),
+    Archive(trace7_database::Recording),
 }
 
 async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
@@ -37,7 +37,7 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
         )
         .await?
         .ok_or(UNAVAILABLE)?;
-    let (brief, _) = trace7_database::profile_brief(
+    let recording = trace7_database::recording(
         row.try_get(2)?,
         id,
         row.try_get(0)?,
@@ -46,7 +46,10 @@ async fn seat(tx: &Transaction<'_>, id: &str, owner: &str) -> Result<Record> {
         at,
     )
     .ok_or(UNAVAILABLE)?;
-    Ok(Record::Archive(brief))
+    if recording.brief["replayExpired"] == true || recording.brief["openExpired"] == true {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(Record::Archive(recording))
 }
 
 struct Step {
@@ -156,7 +159,7 @@ pub(super) async fn reference(
         context["formatVersion"] = version.into();
     }
 
-    let brief = match seat(tx, id, owner).await? {
+    let recording = match seat(tx, id, owner).await? {
         Record::Native(game) => {
             let side = game
                 .report_seat(tx, owner, &pos["perspective"], page == "replay")
@@ -180,14 +183,13 @@ pub(super) async fn reference(
             context["revision"] = revision.into();
             return Ok(context);
         }
-        Record::Archive(brief) => brief,
+        Record::Archive(recording) => recording,
     };
 
-    let side = brief["side"].as_str().ok_or(UNAVAILABLE)?;
-    let granted = page == "replay"
-        && !brief["winner"].is_null()
-        && (brief["shared"] == true
-            || (perspective != "omni" && brief["grantedView"] == perspective));
+    let side = recording.consent.actor().name();
+    let granted =
+        page == "replay" && matches::archive_report_allowed(&recording, &pos["perspective"]);
+    let brief = &recording.brief;
     if captured > brief["branch"].as_i64().ok_or(UNAVAILABLE)?
         || step > brief["revision"].as_i64().ok_or(UNAVAILABLE)?
         || (perspective != side && !granted)

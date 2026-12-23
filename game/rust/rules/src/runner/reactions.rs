@@ -151,22 +151,54 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn pending_trigger_receipts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
-        let pending = self.runner_pending.as_ref();
-        let reveal = match pending {
-            Some(Pending::Searched { reveal, .. }) => *reveal,
-            _ => None,
-        };
-        let triggers = match pending {
+    fn pending_runner_triggers(&self) -> &[Trigger] {
+        match self.runner_pending.as_ref() {
             Some(Pending::Order { remaining } | Pending::CounterRewards { remaining, .. }) => {
                 remaining.as_slice()
             }
             _ => &[],
+        }
+    }
+
+    /// A sibling can interrupt the order question. Its remaining instructions
+    /// move back to the resolution stack until that sibling has finished.
+    pub(crate) fn runner_modifier_active(
+        &self,
+        source: &Piece,
+        modifier: trace7_cards::Modifier,
+    ) -> bool {
+        let Some(card) = crate::definition(source.id) else {
+            return false;
+        };
+        card.modifiers.contains(&modifier)
+            && !card.triggers.iter().any(|activation| {
+                if !activation.activates_modifiers() {
+                    return false;
+                }
+                let pending = |t: &Trigger| t.source == source.uid && t.event == activation.on;
+                self.pending_runner_triggers().iter().any(pending)
+                    || self.queue.iter().any(|task| match task {
+                        Task::RunnerTriggers(group) | Task::CostObservers(group) => {
+                            group.iter().any(pending)
+                        }
+                        _ => false,
+                    })
+            })
+    }
+
+    pub(crate) fn pending_trigger_receipts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
+        let reveal = match self.runner_pending.as_ref() {
+            Some(Pending::Searched { reveal, .. }) => *reveal,
+            _ => None,
         };
         reveal
             .into_iter()
             .flat_map(EventRef::receipts)
-            .chain(triggers.iter().flat_map(Trigger::receipts))
+            .chain(
+                self.pending_runner_triggers()
+                    .iter()
+                    .flat_map(Trigger::receipts),
+            )
             .chain(
                 self.runner_state
                     .delayed

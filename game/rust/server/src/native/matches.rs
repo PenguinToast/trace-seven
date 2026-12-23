@@ -5,6 +5,7 @@ mod bot;
 mod delivery;
 mod events;
 mod grants;
+pub(super) use grants::archive_report_allowed;
 pub(super) mod heist;
 mod hints;
 pub(in crate::native) mod import;
@@ -197,10 +198,6 @@ impl Match {
         }
         Ok(side)
     }
-    fn granted(&self) -> Option<Side> {
-        let side = self.granted_view?;
-        (self.winner.is_some() && self.shares.has(side) && !self.shares.both()).then_some(side)
-    }
     pub(super) fn owner(&self, side: Side) -> &str {
         &self.seats[side].owner
     }
@@ -291,10 +288,10 @@ impl Match {
             "replayExpired":expired.then_some(true),"totals":self.scorecard(),
             "replayExpiresAt":self.guest_expires_at.filter(|_|self.winner.is_some())
                 .or(self.replay_expires_at),
-            "shared":access.shared,
+            "shared":access.shared(),
             "replayRevealed":(!expired && self.winner.is_some() && self.replay_revealed).then_some(true),
             "share":!expired && self.shares.has(side),"rematch":!expired && self.votes.has(side),"rematched":self.votes.both(),
-            "swapSides":self.swap_sides,"grantedView":access.granted
+            "swapSides":self.swap_sides,"grantedView":access.granted()
         });
         for side in SIDES {
             if let Some(id) = &self.deck(side).identity

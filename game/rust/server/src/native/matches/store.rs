@@ -430,11 +430,11 @@ async fn resuming_an_early_room_does_not_grant_replay_consent() {
         assert_eq!(m.player("first",true).unwrap(), Side::Corp);
         m.snapshot_sharing(&tx).await.unwrap();
         assert!(!m.shares.has(Side::Corp));
-        assert_eq!(m.granted(), Some(Side::Runner));
+        assert_eq!(m.granted(Side::Corp), Some(Side::Runner));
         let mut m: Match = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
         m.branch += 1;
         m.snapshot_sharing(&tx).await.unwrap();
-        assert_eq!(m.granted(), Some(Side::Runner));
+        assert_eq!(m.granted(Side::Corp), Some(Side::Runner));
         assert!(m.brief(Side::Runner).get("legacyExplicitReplay").is_none());
         m.settings.insert("legacyExplicitReplay".into(),json!(["runner","runner"]));
         assert!(m.snapshot_sharing(&tx).await.is_err());

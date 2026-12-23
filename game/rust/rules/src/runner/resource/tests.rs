@@ -418,6 +418,36 @@ fn unaffordable_install_consumes_only_the_reward_and_clears_its_discount() {
 }
 
 #[test]
+fn a_single_reward_install_skips_only_a_free_pick_with_smart_timing() {
+    for (name, free) in [("leech", true), ("hyperbaric", false)] {
+        let mut manual = table();
+        manual.runner.hand[1].id = crate::id(name).unwrap();
+        let target = manual.runner.hand[1].uid;
+        start_rewards(&mut manual);
+        let credits = manual.runner.credits;
+        let mut smart = restore(&manual);
+        smart.manual_windows[Runner as usize] = false;
+
+        let reward = Action::Runner(Pick::Mode(Mode::Install));
+        manual.apply(reward.clone()).unwrap();
+        let pick = Action::Runner(Pick::Resource(Choice::Card(target)));
+        assert_eq!(manual.actions(), [pick.clone()]);
+        smart.apply(reward).unwrap();
+        if free {
+            manual = restore(&manual);
+            manual.apply(pick).unwrap();
+            assert_eq!(smart.actions(), manual.actions());
+            assert!(smart.rig.iter().any(|card| card.uid == target));
+            assert_eq!(smart.runner_state.install_discount, 0);
+        } else {
+            assert_eq!(smart.actions(), [pick]);
+            assert!(!smart.rig.iter().any(|card| card.uid == target));
+        }
+        assert_eq!(smart.runner.credits, credits);
+    }
+}
+
+#[test]
 fn reward_install_finishes_before_the_next_mode_after_restore() {
     let mut g = table();
     g.runner.hand[1].id = crate::id("hyperbaric").unwrap();

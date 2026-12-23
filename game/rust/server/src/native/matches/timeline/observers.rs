@@ -52,6 +52,15 @@ fn context(seat: &Value) -> Value {
         fields.remove("at");
         fields.remove("event");
     }
+    if let Some(fields) = view.get_mut("flatline").and_then(Value::as_object_mut) {
+        fields.remove("source");
+    }
+    if let Some(rows) = view.get_mut("cascades").and_then(Value::as_array_mut) {
+        for row in rows.iter_mut().filter_map(Value::as_object_mut) {
+            row.remove("owner");
+            row.remove("event");
+        }
+    }
     view
 }
 
@@ -65,12 +74,18 @@ pub(super) fn project(
 ) -> Box<Tracks> {
     // Apply the same audience filter to both streams before joining
     // knowledge. Only a permitted full replay may see private results.
+    let mut initial = std::mem::take(&mut facts.anchors);
     Box::new([false, true].map(|full| {
         if let Some(cursors) = &previous {
             let cursor = &cursors[usize::from(full)];
             facts.log = [cursor.log; 2];
             facts.counts = [cursor.events; 2];
             facts.anchors.clone_from(&cursor.anchors);
+        } else if full {
+            facts.anchors = std::mem::take(&mut initial);
+        } else {
+            let shared = initial[0].common(&initial[1]);
+            facts.anchors = [shared.clone(), shared];
         }
         facts.audience = if full {
             Audience::Omniscient

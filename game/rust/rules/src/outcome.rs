@@ -88,25 +88,57 @@ impl Game {
     }
 
     pub fn win(&mut self, side: Side, reason: &str) {
-        let result = match reason {
-            "points" => self.crossings[side as usize].take(),
-            // A concession can interrupt an ability or pending subroutine.
-            // It never inherits that source or its private action anchor.
-            "concession" | "turnEnded" => Some(Box::new(Outcome {
+        let rule = || {
+            Box::new(Outcome {
                 origin: None,
                 receipt: None,
                 detail: Finish::Other,
-            })),
-            _ => None,
-        }
-        .unwrap_or_else(|| self.result_of(Finish::Other, None));
+            })
+        };
+        let result = match reason {
+            // Removing a restriction can make a long-standing score win
+            // at a checkpoint. Only a scoring receipt owns an actual award.
+            "points" => self.crossings[side as usize].take().unwrap_or_else(rule),
+            // A concession can interrupt an ability or pending subroutine.
+            // It never inherits that source or its private action anchor.
+            "concession" | "turnEnded" => rule(),
+            _ => self.result_of(Finish::Other, None),
+        };
         self.finish(side, reason, result);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{DamageType, Occurrence, Rule, Side, test_support::table};
+    use crate::{
+        DamageType, Event, Finish, Occurrence, Rule, Side,
+        test_support::{install, table},
+    };
+
+    #[test]
+    fn an_existing_score_wins_by_rule_when_a_restriction_expires() {
+        let mut g = table();
+        let blocker = install(&mut g, "the_black_file");
+        g.piece_mut(blocker).unwrap().power = 2;
+        g.corp.points = g.goal_for(Side::Corp);
+        assert!(!g.has_winning_score(Side::Corp));
+        g.begin_recording();
+        g.trigger(blocker, Event::TurnStarted).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.winner, Some(Side::Corp));
+        assert_eq!(g.reason.as_deref(), Some("points"));
+        assert!(g.activity().events.iter().any(|entry| {
+            entry
+                .origin
+                .cause
+                .source()
+                .is_some_and(|card| card.uid == blocker)
+        }));
+        let outcome = g.outcome.as_ref().unwrap();
+        assert_eq!(outcome.detail, Finish::Other);
+        assert_eq!(outcome.receipt, None);
+        assert_eq!(outcome.origin, None);
+    }
 
     #[test]
     fn an_intervening_receipt_cannot_take_credit_for_an_earlier_fatal_hit() {

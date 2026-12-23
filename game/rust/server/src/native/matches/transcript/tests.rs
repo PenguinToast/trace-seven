@@ -513,11 +513,24 @@ fn a_rez_and_derez_in_one_decision_have_separate_receipts_even_if_the_board_is_u
     }
 }
 
+// An installed facedown card has a physical slot even when only its
+// controller can name the activation. A hand slot is never an account.
+fn private_installation() -> ManualMatch {
+    ManualMatch::from_puzzle(&json!({
+        "id":"concealed-origin","target":{"kind":"points"},"side":"corp","clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"hand":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"remote1","root":[{"id":"nico_campaign","rezzed":false}]}]
+    }))
+    .unwrap()
+}
+
 #[test]
 fn repeated_effects_share_only_their_own_disclosure_and_local_links() {
     use trace7_live::manual::{Activity, Cause, Origin};
-    let game = fixed_game("concealed-origin", "starter");
-    let piece = &game.trusted_game().corp.hand[0];
+    let game = private_installation();
+    let piece = &game.trusted_game().server("remote1").unwrap().root[0];
+    let drawn = Source::from(&game.trusted_game().corp.hand[0]);
     let card = Source {
         uid: piece.uid,
         print: piece.id,
@@ -555,7 +568,7 @@ fn repeated_effects_share_only_their_own_disclosure_and_local_links() {
             origin,
             fact: Fact::Draw {
                 side: Side::Corp,
-                cards: vec![card],
+                cards: vec![drawn],
             },
         });
     }
@@ -656,46 +669,58 @@ fn adjacent_unrelated_bank_loss_and_income_have_distinct_owners() {
 #[test]
 fn hosted_payment_has_one_debit_and_no_private_bank_identity() {
     use trace7_live::manual::{Activity, Cause, Origin, Rule};
-    let game = fixed_game("private-bank", "starter");
-    let card = Source::from(&game.trusted_game().corp.hand[0]);
-    let mut boards = SIDES.map(|side| board::view(&game, side));
-    let origin = Origin {
-        public_slot: false,
-        face: 0,
-        invocation: 1,
-        cause: Cause::Rule(Rule::Action),
-    };
-    let activity = Activity {
-        clicks: vec![],
-        modifiers: vec![],
-        events: vec![JournalEntry {
-            id: trace7_rules::EventId::from_raw(2),
-            parent: None,
-            origin,
-            fact: Fact::Credits(Transaction {
-                side: Side::Corp,
-                pool: Pool::Hosted { card, remaining: 1 },
-                delta: -2,
-                loss: false,
-                purpose: None,
-            }),
-        }],
-    };
-    let events = Events::derive(&game, &activity);
-    for viewer in SIDES {
-        let view = &mut boards[viewer as usize];
-        events.project(&game, viewer, Side::Corp, "play", view);
-        let rows = view["resources"].as_array().unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0]["kind"], "storedCredits");
-        assert_eq!(rows[0]["amount"], -2);
-        assert_eq!(rows[0]["reason"], "paid");
-        assert_eq!(rows[0]["owner"], 1);
-        assert_eq!(rows[0].get("bankUid").is_some(), viewer == Side::Corp);
+    let game = private_installation();
+    let g = game.trusted_game();
+    for (piece, installed) in [
+        (&g.server("remote1").unwrap().root[0], true),
+        (&g.corp.hand[0], false),
+    ] {
+        let card = Source::from(piece);
+        let mut boards = SIDES.map(|side| board::view(&game, side));
+        let origin = Origin {
+            public_slot: false,
+            face: 0,
+            invocation: 1,
+            cause: Cause::Rule(Rule::Action),
+        };
+        let activity = Activity {
+            clicks: vec![],
+            modifiers: vec![],
+            events: vec![JournalEntry {
+                id: trace7_rules::EventId::from_raw(2),
+                parent: None,
+                origin,
+                fact: Fact::Credits(Transaction {
+                    side: Side::Corp,
+                    pool: Pool::Hosted { card, remaining: 1 },
+                    delta: -2,
+                    loss: false,
+                    purpose: None,
+                }),
+            }],
+        };
+        let events = Events::derive(&game, &activity);
+        for viewer in SIDES {
+            let view = &mut boards[viewer as usize];
+            events.project(&game, viewer, Side::Corp, "play", view);
+            let rows = view["resources"].as_array().unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["kind"], "storedCredits");
+            assert_eq!(rows[0]["amount"], -2);
+            assert_eq!(rows[0]["reason"], "paid");
+            assert_eq!(rows[0]["owner"], 1);
+            assert_eq!(
+                rows[0].get("bankUid").is_some(),
+                installed && viewer == Side::Corp
+            );
+            if installed && viewer == Side::Corp {
+                assert_eq!(rows[0]["bankUid"], g.journal_handle(card));
+            }
+        }
+        let public = perspective::project(&boards, "public").unwrap();
+        assert_eq!(public["resources"][0]["amount"], -2);
+        assert!(public["resources"][0].get("bankUid").is_none());
     }
-    let public = perspective::project(&boards, "public").unwrap();
-    assert_eq!(public["resources"][0]["amount"], -2);
-    assert!(public["resources"][0].get("bankUid").is_none());
 }
 
 #[test]
@@ -829,6 +854,7 @@ fn damage_identifies_lost_prints_but_only_the_runner_can_link_a_grip_handle() {
 
 #[test]
 fn lethal_extra_cost_keeps_the_payment_without_claiming_a_play() {
+    use crate::native::matches::events::Audience;
     use trace7_live::manual::{Action, Side::Runner};
     for (print, price) in [("finality", 2), ("running_hot", 1)] {
         let mut game = ManualMatch::from_puzzle(&json!({
@@ -855,24 +881,42 @@ fn lethal_extra_cost_keeps_the_payment_without_claiming_a_play() {
         game.apply(Runner, game.revision(), play).unwrap();
         let mut events = Events::capture(&game);
         events.bind_slots(&slots);
-        for viewer in SIDES {
+        for (viewer, audience, knows_payment) in [
+            (Side::Corp, Audience::Player, false),
+            (Runner, Audience::Player, true),
+            (Runner, Audience::Public, false),
+            (Side::Corp, Audience::Omniscient, true),
+        ] {
+            events.audience = audience;
             let mut view = board::view(&game, viewer);
-            events.project(&game, viewer, Runner, "play", &mut view);
+            let mut report = render(&game, viewer, Runner, "play", &events);
+            // A trailing annotation must not take over the terminal line.
+            report.caption(json!({"kind":"other","raw":"annotation"}));
+            report.project_result(&events, game.trusted_game(), viewer, &mut view);
+            report.write(game.trusted_game(), &mut view);
             assert_eq!(view["events"][0]["kind"], "damage");
             assert_eq!(
                 view["resultCause"],
                 json!({"kind":"event","event":view["events"][0]["eventId"]})
             );
+            assert_eq!(view["flatline"]["source"], view["events"][0]["source"]);
+            assert!(view.get("resultAction").is_none());
+            let rows = view["logMessages"].as_array().unwrap();
+            let result = rows.iter().find(|r| r["kind"] == "result").unwrap();
+            assert_eq!(result["cause"], view["resultCause"]);
+            assert!(rows.last().unwrap().get("cause").is_none());
             let debit = &view["resources"][0];
             assert_eq!(debit["amount"], -price);
             assert_eq!(debit["owner"], "payment");
-            let cause = if viewer == Runner {
+            let cause = if knows_payment {
+                assert_eq!(debit["sourceId"], print);
                 json!({"kind":"card","id": print})
             } else {
+                assert!(debit.get("sourceId").is_none());
+                assert!(!debit.to_string().contains(print));
                 json!({"kind":"hidden"})
             };
             assert_eq!(debit["cause"], cause);
-            assert_eq!(debit["sourceId"], print);
             assert!(debit.get("sourceUid").is_none() && debit.get("action").is_none());
         }
     }

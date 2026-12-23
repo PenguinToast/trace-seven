@@ -3,11 +3,44 @@
 //! action or the opposing seat's knowledge of a particular card.
 use super::super::playback;
 use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
 
 fn pair<'a>(views: &'a [Value; 2], key: &str) -> Option<(&'a [Value], &'a [Value])> {
     let [a, b] = views.each_ref().map(|v| v[key].as_array());
     let (a, b) = (a?, b?);
     (a.len() == b.len()).then_some((a, b))
+}
+
+// Declarations and stat changes have no unique row ID. For a public view
+// the two seats must each disclose every occurrence. For full information
+// keep each occurrence once, including any extras from either seat.
+pub(super) fn disclosures(first: &[Value], second: &[Value], full: bool) -> Vec<Value> {
+    if first == second {
+        return first.to_vec();
+    }
+    let (proof, candidates) = if full {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    let mut counts = HashMap::with_capacity(proof.len());
+    for row in proof {
+        *counts.entry(row).or_insert(0usize) += 1;
+    }
+    let mut result = if full { first.to_vec() } else { Vec::new() };
+    for row in candidates {
+        let shared = match counts.get_mut(row) {
+            Some(n) if *n > 0 => {
+                *n -= 1;
+                true
+            }
+            _ => false,
+        };
+        if shared != full {
+            result.push(row.clone());
+        }
+    }
+    result
 }
 
 // Local line numbers are emitted with the delivery, never recovered from
@@ -142,38 +175,145 @@ fn receipt(a: &Value, b: &Value, full: bool) -> Value {
 }
 
 fn resource(a: &Value, b: &Value, full: bool) -> Value {
+    const BANK: [&str; 3] = ["bankUid", "bankMessage", "bank"];
+    let mut row = receipt(a, b, full);
     if full {
         // The action and the account are separate disclosures. Retiring a
         // facedown bank deliberately omits its handle even for its owner.
-        let (source, other) = if a["sourceId"].is_string()
-            || !b["sourceId"].is_string() && a["bankUid"].is_string()
-        {
-            (a, b)
-        } else {
-            (b, a)
-        };
-        let mut row = source.clone();
-        if !source["bank"].is_string() && other["bank"].is_string() {
-            for field in ["bank", "bankMessage", "bankUid"] {
-                if let Some(value) = other.get(field) {
+        // Prefer a copy over a print over a caption. Take each group
+        // intact, even if the less specific seat has more display fields.
+        let source = [
+            "sourceUid",
+            "identity",
+            "sourceId",
+            "sourceMessage",
+            "source",
+        ];
+        for fields in [&source[..], &BANK[..]] {
+            let disclosed = fields
+                .iter()
+                .find_map(|&field| [a, b].into_iter().find(|v| !v[field].is_null()))
+                .unwrap_or(a);
+            for &field in fields {
+                if let Some(value) = disclosed.get(field) {
                     row[field] = value.clone();
+                } else {
+                    row.as_object_mut().unwrap().remove(field);
                 }
             }
         }
         return row;
     }
-    let mut row = receipt(a, b, false);
+    if a["bankUid"] != b["bankUid"] || a["bankMessage"] != b["bankMessage"] {
+        for field in BANK {
+            row.as_object_mut().unwrap().remove(field);
+        }
+    }
     if a["sourceId"] != b["sourceId"]
         || a["sourceUid"] != b["sourceUid"]
-        || a["source"] != b["source"]
+        || a["sourceMessage"] != b["sourceMessage"]
+        || a.get("sourceMessage").is_none() && a["source"] != b["source"]
     {
         for key in ["sourceId", "sourceUid", "identity", "action"] {
             row.as_object_mut().unwrap().remove(key);
         }
         row["source"] = "Card ability".into();
         row["sourceMessage"] = json!({"key":"Card ability"});
+    } else if let Some(label) = a.get("source") {
+        row["source"] = label.clone();
     }
     row
+}
+
+// A pool payment and a card payment can have the same owner, amount and
+// side. Match the journal legs themselves before combining disclosures.
+// Only tapes that predate transaction IDs use the legacy comparison.
+fn resources(views: &[Value; 2], full: bool) -> Option<Value> {
+    let (a, b) = pair(views, "resources")?;
+    let mut by_id = HashMap::new();
+    let identified = a.iter().chain(b).any(|r| r.get("transactionId").is_some());
+    if identified {
+        for row in b {
+            let id = row["transactionId"].as_str()?;
+            if id.is_empty() || by_id.insert(id, row).is_some() {
+                return None;
+            }
+        }
+    }
+    let mut rows = Vec::with_capacity(a.len());
+    for (i, x) in a.iter().enumerate() {
+        let y = if identified {
+            by_id.remove(x["transactionId"].as_str()?)?
+        } else {
+            &b[i]
+        };
+        if [
+            "at",
+            "owner",
+            "amount",
+            "side",
+            "uid",
+            "kind",
+            "event",
+            "fundingEvent",
+            "fundingAt",
+            "reason",
+        ]
+        .iter()
+        .any(|f| x[*f] != y[*f])
+        {
+            return None;
+        }
+        rows.push(resource(x, y, full));
+    }
+    Some(Value::Array(rows))
+}
+
+// Multiple board changes can belong to one event (a counter transfer
+// records both ends). Match its public detail, never just the event ID.
+// Older placements have only a target and amount. Pair identical rows
+// first so a masked copy can't consume a later, fully disclosed one.
+fn details(views: &[Value; 2], key: &str, full: bool) -> Option<Value> {
+    let (a, b) = pair(views, key)?;
+    let identified = a.iter().chain(b).any(|r| r["event"].is_string());
+    if a.iter().chain(b).any(|row| {
+        !row.is_object()
+            || match row.get("event") {
+                Some(Value::String(id)) => id.is_empty(),
+                Some(value) => identified || value.as_u64().is_none_or(|n| n == 0),
+                None => identified,
+            }
+    }) {
+        return None;
+    }
+    if a == b {
+        return Some(Value::Array(a.to_vec()));
+    }
+    let mut remaining: Vec<_> = b.iter().collect();
+    let matched = a
+        .iter()
+        .map(|x| {
+            let i = remaining.iter().position(|&y| y == x)?;
+            Some(remaining.remove(i))
+        })
+        .collect::<Vec<_>>();
+    let mut rows = Vec::with_capacity(a.len());
+    for (x, exact) in a.iter().zip(matched) {
+        if exact.is_some() {
+            rows.push(x.clone());
+            continue;
+        }
+        let i = remaining.iter().position(|y| {
+            [
+                "event", "at", "owner", "kind", "uid", "side", "amount", "counter", "initial",
+                "host", "server", "base", "paid", "eventAt", "offset",
+            ]
+            .iter()
+            .all(|field| x.get(*field) == y.get(*field))
+        })?;
+        rows.push(receipt(x, remaining.remove(i), full));
+    }
+    Some(Value::Array(rows))
 }
 
 // The engine emits one private inspection at one journal event. Its
@@ -242,13 +382,22 @@ pub(super) fn project(out: &mut Value, views: &[Value; 2], full: bool) {
     let Some((a, b)) = pair(views, "events") else {
         return;
     };
+    // Event order is authoritative, unlike the ordering of receipt details.
+    // Reject a mixed stream instead of letting an ID-less slot in the
+    // middle fall back to an ordinal join.
+    let identified = a.first().is_some_and(|r| r.get("eventId").is_some());
+    let mut seen = HashSet::new();
     if !corp["eventCount"].is_number()
         || corp["eventCount"] != runner["eventCount"]
         || corp["logCount"] != runner["logCount"]
         || a.iter().zip(b).any(|(x, y)| {
-            x.get("eventId") != y.get("eventId")
-                || x.get("eventId")
-                    .is_some_and(|id| id.as_str().is_none_or(str::is_empty))
+            !x["kind"].is_string()
+                || x.get("eventId") != y.get("eventId")
+                || match x.get("eventId") {
+                    Some(Value::String(id)) => !identified || id.is_empty() || !seen.insert(id),
+                    Some(_) => true,
+                    None => identified,
+                }
                 || x["at"] != y["at"]
                 || x["offset"] != y["offset"]
                 || x["kind"] != y["kind"] && look_pair(x, y).is_none()
@@ -269,18 +418,9 @@ pub(super) fn project(out: &mut Value, views: &[Value; 2], full: bool) {
     if let Some(stats) = corp.get("statChanges").and_then(Value::as_array)
         && let Some(other) = runner.get("statChanges").and_then(Value::as_array)
     {
-        out["statChanges"] = Value::Array(
-            stats
-                .iter()
-                .filter(|v| v["stat"] != "faceup" && (full || other.contains(*v)))
-                .chain(
-                    other
-                        .iter()
-                        .filter(|v| full && v["stat"] != "faceup" && !stats.contains(*v)),
-                )
-                .cloned()
-                .collect(),
-        );
+        let mut changes = disclosures(stats, other, full);
+        changes.retain(|v| v["stat"] != "faceup");
+        out["statChanges"] = Value::Array(changes);
     }
     // The engine captured these instructions while their ice was public.
     // Never combine a private handle with another seat's log anchor.
@@ -316,37 +456,22 @@ pub(super) fn project(out: &mut Value, views: &[Value; 2], full: bool) {
         }
     }
     let mut complete = corp["receipts"] == true && runner["receipts"] == true;
-    for key in ["resources", "boardReceipts", "advancements"] {
-        if corp[key] == runner[key] {
-            if let Some(rows) = corp.get(key) {
-                out[key] = rows.clone();
-            }
+    if corp.get("resources").is_some() || runner.get("resources").is_some() {
+        if let Some(rows) = resources(views, full) {
+            out["resources"] = rows;
+        } else {
+            complete = false;
+        }
+    }
+    for key in ["boardReceipts", "advancements"] {
+        if corp.get(key).is_none() && runner.get(key).is_none() {
             continue;
         }
-        let Some((a, b)) = pair(views, key) else {
+        if let Some(rows) = details(views, key, full) {
+            out[key] = rows;
+        } else {
             complete = false;
-            continue;
-        };
-        if a.iter().zip(b).any(|(x, y)| {
-            ["at", "owner", "amount", "side", "uid", "kind", "event"]
-                .iter()
-                .any(|field| x[*field] != y[*field])
-        }) {
-            complete = false;
-            continue;
         }
-        out[key] = Value::Array(
-            a.iter()
-                .zip(b)
-                .map(|(x, y)| {
-                    if key == "resources" {
-                        resource(x, y, full)
-                    } else {
-                        receipt(x, y, full)
-                    }
-                })
-                .collect(),
-        );
     }
     if complete {
         out["receipts"] = true.into();
@@ -427,6 +552,144 @@ mod tests {
         let mut unpaired = json!({});
         project(&mut unpaired, &views, false);
         assert!(unpaired.get("events").is_none());
+    }
+
+    #[test]
+    fn an_event_id_is_consumed_once_even_when_the_seats_agree() {
+        let event = json!({"kind":"effect","type":"board","at":1,"eventId":"one"});
+        let old = json!({"kind":"effect","type":"board","at":1});
+        let view = |events: Value| {
+            json!({
+                "logCount":1,"eventCount":2,"events":events,"receipts":true
+            })
+        };
+        for full in [false, true] {
+            let legacy = view(json!([old, old]));
+            let mut out = json!({});
+            project(&mut out, &[legacy.clone(), legacy.clone()], full);
+            assert_eq!(out["events"], legacy["events"]);
+            for mixed in [
+                json!([event, event]),
+                json!([event, old]),
+                json!([old, event]),
+            ] {
+                let mut out = json!({});
+                let broken = view(mixed);
+                project(&mut out, &[broken.clone(), broken], full);
+                assert!(out.get("events").is_none() && out.get("receipts").is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn a_visible_change_does_not_authorize_repeated_private_occurrences() {
+        let change = json!({"stat":"strength","uid":"ice","side":"corp","from":2,"to":3,
+            "cause":{"kind":"rule","rule":"run"}});
+        let mut other = change.clone();
+        other["uid"] = "other".into();
+        let view = |changes: Value| {
+            json!({
+                "logCount":1,"eventCount":0,"events":[],"statChanges":changes
+            })
+        };
+        let seats = [
+            view(json!([change, other, change])),
+            view(json!([change, other, other])),
+        ];
+        let mut out = json!({});
+        project(&mut out, &seats, false);
+        assert_eq!(out["statChanges"], json!([change, other]));
+        project(&mut out, &seats, true);
+        assert_eq!(out["statChanges"], json!([change, other, change, other]));
+    }
+
+    #[test]
+    fn one_event_can_own_many_details_but_each_requires_a_counterpart() {
+        let detail = |counter: &str| {
+            json!({
+                "kind":"counter","at":1,"event":"grant","uid":"card","amount":1,"counter":counter
+            })
+        };
+        let power = detail("power");
+        let virus = detail("virus");
+        let mut attributed = virus.clone();
+        attributed["action"] = json!({"key":"private"});
+        let placement = json!({"amount":1,"uid":"target"});
+        let mut named = placement.clone();
+        named["source"] = json!({"id":"visible","uid":"copy"});
+        let view = |details: Value, placements: Value| {
+            json!({
+                "logCount":1,"eventCount":1,
+                "events":[{"kind":"effect","type":"board","at":1,"eventId":"grant"}],
+                "receipts":true,"boardReceipts":details,"advancements":placements
+            })
+        };
+        let mut seats = [
+            view(json!([power, virus, virus]), json!([placement, named])),
+            view(json!([attributed, power, virus]), json!([named, placement])),
+        ];
+        for full in [false, true] {
+            let mut out = json!({});
+            project(&mut out, &seats, full);
+            assert_eq!(out["receipts"], true);
+            assert_eq!(out["advancements"], seats[0]["advancements"]);
+            assert_eq!(out["boardReceipts"][0], power);
+            assert_eq!(out["boardReceipts"][1], virus);
+            assert_eq!(
+                &out["boardReceipts"][2],
+                if full { &attributed } else { &virus }
+            );
+        }
+        // A repeated power change cannot stand in for the second virus.
+        // A placement on a different physical copy cannot fill a missing one.
+        seats[1]["boardReceipts"][0] = power;
+        seats[1]["advancements"][1]["uid"] = "other".into();
+        let mut out = json!({});
+        project(&mut out, &seats, false);
+        for key in ["receipts", "boardReceipts", "advancements"] {
+            assert!(out.get(key).is_none());
+        }
+    }
+
+    #[test]
+    fn observer_pairs_equal_debits_by_journal_identity_and_keeps_private_banks_separate() {
+        let debit = |id: &str| {
+            json!({"transactionId": id, "kind":"storedCredits",
+            "side":"runner", "amount":-1, "owner":8, "fundingEvent":"boost",
+            "sourceMessage":{"key":"Ability"}, "source":"Ability"})
+        };
+        let mut a = debit("first");
+        a["sourceId"] = "first-action".into();
+        let b = debit("second");
+        let bank = |id: &str, uid: &str| {
+            let mut row = debit(id);
+            row["bankUid"] = uid.into();
+            row["bankMessage"] = json!({"key":"Same title"});
+            row["source"] = "Capacité".into();
+            row
+        };
+        let mut views = [
+            json!({"resources":[a,b]}),
+            json!({"resources":[bank("second","copy-b"), bank("first","copy-a")]}),
+        ];
+        let full = resources(&views, true).unwrap();
+        assert_eq!(full[0]["bankUid"], "copy-a");
+        assert_eq!(full[0]["sourceId"], "first-action");
+        assert_eq!(full[1]["bankUid"], "copy-b");
+        let public = resources(&views, false).unwrap();
+        assert_eq!(public[1]["sourceMessage"]["key"], "Ability");
+        for row in public.as_array().unwrap() {
+            assert!(row.get("bankUid").is_none() && row.get("bankMessage").is_none());
+            assert!(row.get("sourceId").is_none());
+        }
+        for field in ["transactionId", "fundingEvent"] {
+            let mut broken = views.clone();
+            broken[1]["resources"][0][field] = "other".into();
+            assert!(resources(&broken, false).is_none());
+            assert!(resources(&broken, true).is_none());
+        }
+        views[1]["resources"][0]["transactionId"] = "first".into();
+        assert!(resources(&views, true).is_none());
     }
 
     #[test]

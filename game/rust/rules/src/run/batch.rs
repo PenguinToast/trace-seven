@@ -98,7 +98,7 @@ impl ResumeBreak {
             return Ok(());
         }
         batch.base = g.queue.len();
-        apply(g, batch.activation.clone())?;
+        g.advance(batch.activation.clone())?;
         batch.finish(g)
     }
 }
@@ -265,7 +265,9 @@ pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
         base: g.queue.len(),
         declined: has_reactions(g).then(Vec::new),
     };
-    apply(g, q.activation)?;
+    // Counter tools are printed abilities. Enter through the same action
+    // boundary as a manual activation so each use owns its costs and rows.
+    g.advance(q.activation)?;
     batch.finish(g)
 }
 
@@ -410,6 +412,17 @@ impl Batch {
         Ok(())
     }
 
+    /// The base price is already spent. Requoting the whole purchase
+    /// here would require the same credits to be available a second time.
+    pub(super) fn accepts_balance(&self, g: &Game, action: &Action, count: BreakLimit) -> bool {
+        self.activation == *action
+            && matches!(action, Action::Encounter(Choice::Granted { uid, .. }) if *uid == self.source)
+            && self.pumps.is_none()
+            && self.base == g.queue.len()
+            && self.rows.len() <= count.capacity(self.rows.len())
+            && self.available(g)
+    }
+
     pub(super) fn pending_grip_break(&self, g: &Game, ice: Uid) -> bool {
         self.activation == Action::Encounter(Choice::GripBreak)
             && self.ice == ice
@@ -543,7 +556,7 @@ impl Batch {
             } else if !self.available(g) || !g.actions().contains(&self.activation) {
                 return Err(INVALID);
             }
-            apply(g, self.activation.clone())?;
+            g.advance(self.activation.clone())?;
         }
     }
 }
@@ -999,15 +1012,45 @@ mod tests {
         poorer.apply_break(manual, &ice, vec![0, 2]).unwrap();
         assert_eq!(poorer.piece(uid).unwrap().power, 1);
         assert!(!active(&poorer).unwrap().subs[1].broken);
-        g.apply(full).unwrap();
-        assert_eq!(g.piece(uid).unwrap().power, 0);
-        assert!(
-            active(&g)
-                .unwrap()
-                .subs
-                .iter()
-                .all(|s| s.broken && s.by == Some(uid))
-        );
+        for selected in [false, true] {
+            let mut g = restore(&g);
+            g.begin_recording();
+            if selected {
+                g.apply_break(Action::Ability { uid, index: 0 }, &ice, vec![0, 1, 2])
+                    .unwrap();
+            } else {
+                g.apply(full.clone()).unwrap();
+            }
+            assert_eq!(g.piece(uid).unwrap().power, 0);
+            assert!(
+                active(&g)
+                    .unwrap()
+                    .subs
+                    .iter()
+                    .all(|s| s.broken && s.by == Some(uid))
+            );
+            let source = crate::Source::from(g.piece(uid).unwrap());
+            let mut debits = Vec::new();
+            let mut breaks = Vec::new();
+            for e in &g.activity().events {
+                match e.fact {
+                    crate::Occurrence::Counter {
+                        card,
+                        kind: crate::CounterKind::Power,
+                        delta: -2,
+                        ..
+                    } if card == source => debits.push(e.origin),
+                    crate::Occurrence::Broken { source: card, .. } if card == source => {
+                        breaks.push(e.origin)
+                    }
+                    _ => continue,
+                }
+                assert_eq!(e.origin.cause, crate::Cause::Card(source));
+            }
+            assert_eq!(debits.len(), 2);
+            assert_ne!(debits[0].invocation, debits[1].invocation);
+            assert_eq!(breaks, debits);
+        }
     }
 
     #[test]

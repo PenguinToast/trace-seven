@@ -2,6 +2,7 @@ import { rival, type LogPage } from '../../protocol.ts'
 import type { StructuredLog } from '../../engine/logMessages.ts'
 import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import { restoreView } from '../../engine/recordedMessages.ts'
+import { eventByRef } from '../../engine/eventWindow.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { breakCaptions, groupBreakLog } from './breakLog.ts'
@@ -34,6 +35,14 @@ export function projectStep(previous: View | undefined, view: View, step: number
     // At join or after a gap, fetch history before dating the older lines.
     ...((!step || previous && consecutive) && recordedAt !== undefined && { recordedAt }),
     prices: view.boardReceipts?.filter(r => r.kind === 'price'),
+    activationClicks: view.boardReceipts?.flatMap(r => {
+      if (r.kind !== 'clicks' || r.amount >= 0 || r.action?.kind !== 'ability') return []
+      const e = eventByRef(view, r.event)
+      // A combined activation already owns a payment event. Only keep a
+      // standalone click if its own public invocation survived projection.
+      return e?.kind === 'effect' && e.type === 'board' && e.at === r.at &&
+        e.action?.key === r.action.key ? [r] : []
+    }),
     cascades: view.cascades?.filter(c => c.complete),
     breaks: previous && consecutive ? groupBreakLog(previous, view, lines, rows) : [],
   }

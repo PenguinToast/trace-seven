@@ -81,6 +81,20 @@ pub(crate) fn owned(state: &Node, bit: u8) -> Result<Json, Error> {
     materialize(root, audience, bit)?.ok_or(Error::Invalid)
 }
 
+impl crate::Position {
+    /// The TS engine recorded per-account changes only in the corresponding
+    /// audience's resource ledger. Read just that decision's entries during
+    /// trusted recovery, without rebuilding the board or a transcript.
+    pub fn recorded_resources(&self, viewer: crate::Viewer) -> Result<Option<Json>, Error> {
+        let bit = viewer as u8;
+        let (root, audience) = board(&self.state, bit)?;
+        match root.get("resources") {
+            Some(rows) => materialize(rows, audience, bit),
+            None => Ok(None),
+        }
+    }
+}
+
 fn materialize(node: &Node, audience: u8, bit: u8) -> Result<Option<Json>, Error> {
     if let Some(items) = node.as_array() {
         let mut values = Vec::with_capacity(items.len());
@@ -146,6 +160,27 @@ mod tests {
             owned(&board, 1).unwrap()["hand"],
             serde_json::json!(["secret", null, -1])
         );
+    }
+
+    #[test]
+    fn recovery_reads_only_the_payers_recorded_account_handles() {
+        use crate::{Position, Viewer};
+        let account = obj("$v", Node::array(vec![2i64.into(), "bank".into()]));
+        let rows = Node::array(vec![obj("bankUid", account)]);
+        let position = Position {
+            rev: 1,
+            parent: 0,
+            state: state(obj("resources", rows), 3),
+            playback: Node::null(),
+            offer: None,
+        };
+        let read = |seat| position.recorded_resources(seat);
+        assert_eq!(
+            read(Viewer::Runner),
+            Ok(Some(serde_json::json!([{"bankUid":"bank"}])))
+        );
+        assert_eq!(read(Viewer::Corp), Ok(Some(serde_json::json!([{}]))));
+        assert_eq!(read(Viewer::Spectator), Err(Error::MissingPerspective));
     }
 
     #[test]

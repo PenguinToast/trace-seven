@@ -349,7 +349,8 @@ pub(super) fn apply(
                     return crate::corp_extra::orders::choose_amount(g, uid);
                 }
                 let card = g.take(uid)?;
-                crate::pay::event_pay(g, id, install::printed_cost(g, id))?;
+                let cost = install::printed_cost(g, id);
+                crate::pay::play(g, (&card).into(), cost)?;
                 return g.play_with_costs(card, None, true, crate::Location::Other);
             }
             let mut card = g.take(uid)?;

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use trace7_cards::behavior::{Damage, DamageReport};
 
 mod legacy;
+pub use legacy::RecoveryStop;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TrashCause {
@@ -672,6 +673,7 @@ impl Game {
             disclosure: 0,
             known_pick: None,
             staged_allocation: None,
+            recovery_stop: None,
             generation: 0,
             chance: Some(Chance::new(seed)),
             handles: Arc::new(Handles::new(seed.as_bytes())),
@@ -1638,10 +1640,9 @@ impl Game {
     /// is resolving. Give its reward its own journal entry under that event.
     pub(crate) fn income_from(&mut self, source: Uid, amount: i16) -> Result<()> {
         let p = self.piece(source).ok_or("Missing income source")?;
-        let before = self.corp.credits;
-        self.modifier_income(crate::Source::from(p), amount);
-        if self.corp.credits > before {
-            self.after_card_income(source)?;
+        let (paid, payout) = self.modifier_income(crate::Source::from(p), amount);
+        if paid > 0 {
+            self.during_event(payout, |g| g.after_card_income(source))?;
         }
         Ok(())
     }
@@ -1700,9 +1701,36 @@ impl Game {
     }
 
     pub(crate) fn lose_to_corp(&mut self, amount: i16) -> i16 {
-        let lost = self.lose_credits(Side::Runner, amount);
-        self.corp_demand(lost);
+        let (lost, loss) = self.credit_loss(Side::Runner, amount);
+        self.during_event(loss, |g| g.corp_demand(lost));
         lost
+    }
+
+    /// A transfer pays the Runner for the Corp's actual loss. Only the
+    /// dependent gain inherits that receipt. An intervening instruction
+    /// still resolves when nothing was lost, under the original activation.
+    pub(crate) fn credit_transfer(
+        &mut self,
+        source: Uid,
+        event: Option<Event>,
+        terms: cards::economy::Transfer,
+    ) -> Result<()> {
+        let (lost, loss) = self.credit_loss(Side::Corp, terms.maximum);
+        let (_, gain) = terms.payout(i64::from(lost));
+        let gain = i16::try_from(gain).map_err(|_| "Transfer exceeds the credit limit")?;
+        if let Some(before) = terms.before_gain() {
+            // The stack resolves in reverse order. Bind the payout before
+            // opening a window that can suspend or prevent the first effect.
+            if gain > 0 {
+                self.during_event(loss, |g| {
+                    g.enqueue(Side::Runner, source, event, &[Effect::Gain(gain)])
+                });
+            }
+            self.enqueue(Side::Runner, source, event, &[before]);
+        } else if gain > 0 {
+            self.during_event(loss, |g| g.card_gain(source, Side::Runner, gain))?;
+        }
+        Ok(())
     }
 
     pub(crate) fn reveal_by_corp(&mut self, print: PrintId) {
@@ -1735,9 +1763,7 @@ impl Game {
         print: PrintId,
         from: Option<Location>,
     ) -> Option<EventRef> {
-        let reveal = self.reveal_one(Side::Corp, print, from);
-        self.first_corp_reveal();
-        reveal
+        self.reveal_one(Side::Corp, print, from)
     }
 
     pub(crate) fn reveal_grip_by_corp(&mut self) {
@@ -1750,9 +1776,6 @@ impl Game {
         if !self.runner.hand.is_empty() {
             let ids = self.runner.hand.iter().map(|p| p.id).collect();
             self.reveal_group(actor, ids, Some(crate::Location::Hand), by_source);
-            if actor == Side::Corp {
-                self.first_corp_reveal();
-            }
         }
     }
 
@@ -1760,14 +1783,12 @@ impl Game {
         if !self.corp.hand.is_empty() {
             let ids = self.corp.hand.iter().map(|p| p.id).collect();
             self.reveal_group(Side::Corp, ids, Some(crate::Location::Hand), true);
-            self.first_corp_reveal();
         }
     }
 
     pub(crate) fn reveal_rd(&mut self, count: usize) {
         if count > 0 && !self.corp.deck.is_empty() {
             self.reveal_top(Side::Corp, Side::Corp, count);
-            self.first_corp_reveal();
         }
     }
 
@@ -1792,8 +1813,14 @@ impl Game {
     }
 
     pub(crate) fn lose_credits(&mut self, side: Side, amount: i16) -> i16 {
+        self.credit_loss(side, amount).0
+    }
+
+    /// The loss can trigger several siblings, each caused by the same
+    /// actual pool change, even if an intervening reaction paid out.
+    fn credit_loss(&mut self, side: Side, amount: i16) -> (i16, Option<EventRef>) {
         if side == Side::Runner && self.locked_pool_event().is_some() {
-            return 0;
+            return (0, None);
         }
         let credits = &mut self.player_mut(side).credits;
         let lost = amount.clamp(0, *credits);
@@ -1812,14 +1839,20 @@ impl Game {
                 });
             });
         }
-        lost
+        (lost, loss)
     }
 
     pub fn pay(&mut self, side: Side, cost: i16) -> Result<()> {
-        self.pay_pool(side, cost).map(|_| ())
+        self.pay_pool(side, cost, crate::PaymentReason::Cost)
+            .map(|_| ())
     }
 
-    pub(crate) fn pay_pool(&mut self, side: Side, cost: i16) -> Result<Option<crate::EventRef>> {
+    pub(crate) fn pay_pool(
+        &mut self,
+        side: Side,
+        cost: i16,
+        purpose: crate::PaymentReason,
+    ) -> Result<Option<crate::EventRef>> {
         if cost > 0 && side == Side::Runner && self.locked_pool_event().is_some() {
             return Err("The Runner credit pool is locked");
         }
@@ -1828,7 +1861,7 @@ impl Game {
             return Err("Insufficient credits");
         }
         p.credits -= cost;
-        let payment = self.record_payment(side, Pool::Credits, cost);
+        let payment = self.record_payment(side, Pool::Credits, cost, purpose);
         if side == Side::Runner && cost > 0 && self.runner.credits == 0 {
             self.during_event(payment, runner::emptied_pool);
         }
@@ -1885,7 +1918,7 @@ impl Game {
             _ => None,
         };
         self.record_clicks(side, old, source);
-        if self.activity.is_some()
+        let debit = if self.activity.is_some()
             && clicks > 0
             && (!matches!(cost, ClickPayment::Action) || self.queue.activation_paid(side, clicks))
         {
@@ -1905,13 +1938,16 @@ impl Game {
                 }
                 ClickPayment::Encounter => {}
             }
-        }
+            payment
+        } else {
+            None
+        };
         if side == Side::Runner && clicks > 0 {
-            self.after_run_click_loss(clicks)?;
+            self.during_event(debit, |g| g.after_run_click_loss(clicks))?;
             if self.runner_state.first_click_spent.replace(self.serial) != Some(self.serial) {
                 let income: Vec<_> = self.first_runner_click_sources().collect();
                 for (uid, amount) in income {
-                    self.income_from(uid, amount)?;
+                    self.during_event(debit, |g| g.income_from(uid, amount))?;
                     if self.phase == Phase::Action {
                         self.runner_state.action_income.push(uid);
                     }
@@ -1932,25 +1968,27 @@ impl Game {
         let old = self.player(side).clicks;
         self.player_mut(side).clicks = old.saturating_sub(n);
         self.record_clicks(side, old, None);
-        if old.min(n) > 0 {
-            self.record_occurrence(crate::Occurrence::Clicks {
-                side,
-                amount: -i16::from(old.min(n)),
-                spent: false,
-            });
+        let lost = old.min(n);
+        if lost == 0 {
+            return Ok(());
         }
-        if side == Side::Runner && old > 0 && n > 0 {
-            self.after_run_click_loss(old.min(n))?;
+        let loss = self.record_occurrence(crate::Occurrence::Clicks {
+            side,
+            amount: -i16::from(lost),
+            spent: false,
+        });
+        if side == Side::Runner {
+            self.during_event(loss, |g| g.after_run_click_loss(lost))?;
             self.runner_state.click_losses = self.runner_state.click_losses.saturating_add(1);
             if runner::genetics(self, self.runner_state.click_losses) {
-                let refunds: Vec<_> = runner::bonuses(self)
-                    .filter_map(|m| match m {
-                        cards::Modifier::RefundLostClicks(n) => Some(n),
-                        _ => None,
-                    })
-                    .collect();
-                for refund in refunds {
-                    self.gain_clicks(side, refund)?;
+                let refunds = runner::modifier_rewards(self, |m| match m {
+                    cards::Modifier::RefundLostClicks(n) => Some(n),
+                    _ => None,
+                });
+                for (source, refund) in refunds {
+                    self.during_event(loss, |g| {
+                        g.with_source(Cause::Card(source), |g| g.gain_clicks(side, refund))
+                    })?;
                 }
             }
         }
@@ -2395,7 +2433,11 @@ impl Game {
         // Capture the active host before the move clears its counters and
         // severs its location. A release bypasses the prevention window but
         // uses the same gain, attribution and listeners as other publicity.
-        if let Some(p) = self.piece(uid)
+        let departing = self.piece(uid);
+        let bank = departing
+            .filter(|p| p.credits > 0 && self.activity.is_some())
+            .map(|p| (Source::from(p), p.credits, p.faceup || p.rezzed));
+        if let Some(p) = departing
             && p.hosts_bad_publicity()
             && p.rezzed
             && !self.suppressed(uid)
@@ -2407,6 +2449,11 @@ impl Game {
                 false,
                 std::iter::once(effects::Task::GainBadPublicity(n)),
             );
+        }
+        // The same copy can return to hand, enter a score area, be removed,
+        // or be trashed. All paths sever its reserve before rotating handles.
+        if let Some((card, amount, public)) = bank {
+            self.retire_credits(card, amount, public);
         }
         let mut p = self.take(uid)?;
         p.runner_seen = false;
@@ -2821,7 +2868,6 @@ impl Game {
             .map(|&uid| self.piece(uid).map(|p| p.id).ok_or("Missing card in HQ"))
             .collect::<Result<_>>()?;
         self.reveal_group(Side::Corp, ids, Some(crate::Location::Hand), false);
-        self.first_corp_reveal();
         self.trash_hq_group(chosen, HqTrash::Revealed)
     }
 
@@ -2862,9 +2908,12 @@ impl Game {
         group.queue(self, Event::CorpCardTrashedByRunner)
     }
 
-    pub(crate) fn prevent_draw_by_trashing_rd(&mut self) -> Result<()> {
+    pub(crate) fn prevent_draw_by_trashing_rd(&mut self, source: Uid) -> Result<()> {
         let uid = self.corp.deck.first().ok_or("R&D is empty")?.uid;
-        self.trash_card(Some(Side::Corp), uid, false, TrashCause::PreventDraw)
+        let actor = self
+            .recorded_trash_actor(source, uid)?
+            .unwrap_or(Side::Corp);
+        self.trash_card(Some(actor), uid, false, TrashCause::PreventDraw)
     }
 
     /// An inspected card in HQ or R&D moves to Archives without revealing
@@ -3320,9 +3369,6 @@ impl Game {
             .chain(&self.runner.deck)
             .any(|p| p.uid == uid);
         let installed = self.installed().find(|p| p.uid == uid);
-        let bank = installed
-            .filter(|p| p.credits > 0 && self.activity.is_some())
-            .map(|p| (Source::from(p), p.credits, p.faceup || p.rezzed));
         let own = installed.is_some_and(|p| p.id.card().side == Side::Runner);
         let corp_installed = installed.is_some_and(|p| p.id.card().side == Side::Corp);
         let rezzed = installed.is_some_and(|p| p.rezzed);
@@ -3432,9 +3478,6 @@ impl Game {
             target
         });
         let mut p = self.during_event(movement, |g| g.detach_copy(uid))?;
-        if let Some((card, amount, public)) = bank {
-            self.retire_credits(movement, card, amount, public);
-        }
         self.resolved_by(movement);
         // A facedown Corp card gets a new handle when it moves to
         // Archives, even if trashing during access reveals it immediately.

@@ -345,6 +345,13 @@ are discarded. Old action credentials expire. Clients must reconnect to
 receive fresh offers. Missing proofs of replay consent cannot enable
 automatic sharing.
 
+Check [replay consent](command/src/replay.rs) before reading a perspective.
+Native recordings, archived games and attached reports use the authenticated
+seat and the same saved votes. A one-way grant must name the sole donor.
+Missing room information never establishes solo play without an explicit AI
+opponent. Heist requires its own route authorization. The public game
+summary describes these rights and cannot confer them.
+
 A recorded approach-server answer can survive the transfer when the
 private pending intent identifies the same installation, server, payer
 and complete price menu. The importer applies the native conditional
@@ -359,6 +366,22 @@ the converter tries the legal responses to that exact window. Distinct
 private outcomes that fit the same old description block the transfer.
 Keep the original recording for investigation. Do not repair a failed
 conversion by editing a frame or skipping the affected step.
+
+For a payment, compare the ordered [debits](live/src/manual/import/funding/ledger.rs)
+in the recorded receipts with the native journal, including payer, account,
+amount and physical bank when disclosed. Two orders can leave identical
+balances. A missing private handle supplies no evidence about which copy
+paid. Check the original funding question and every committed share before
+restoring a partial payment. Reconcile a recorded decision boundary only
+for the exact pending instruction and discard the recovery hint immediately.
+An already resolved trash can retain its recorded actor when the old command,
+movement and triggered counter change prove it. Future answers use current rules.
+
+The [hidden-copy check](live/src/manual/import/anonymous.rs) permits equivalent
+deck selections only if the old handles retired, neither copy was distinguished
+on the branch and swapping the two private identifiers gives the same state,
+menu and journal. Different payment sources or earlier visible cards must
+never be resolved by choosing the first candidate.
 
 ### Which rules apply
 
@@ -464,6 +487,34 @@ triggers, payment receipts and outcomes. Siblings share their parent. The [task 
 keeps that context across interruptions and saved prompts. A source can
 trash itself and still cause a draw. The mandatory draw has a separate
 rule origin even if both draws happen during the same command.
+
+The [disclosure policy](server/src/native/matches/receipts/disclosure.rs)
+decides separately whether the viewer can know the cause, the purchased
+card and the bank. A title alone cannot authorize a physical handle or an
+activation key. A visible slot can also be anonymous. For example, capture
+the [source of a counter placement](rules/src/corp/upgrades.rs) when the
+counters move. A facedown installation may supply its slot without naming
+the card or exposing a private activation. Receipts, captions and terminal
+results use the same disclosure policy.
+
+When observer histories diverge, public links start from the
+references shared by both seats. A [read-only board](server/src/native/matches/perspective/read_only.rs)
+also limits the allowed fields on nested cards and player objects so a new
+control does not automatically reach followers or replay viewers.
+
+When adding a source or a new nested field, test two deals that differ only
+in the concealed fact. Compare the entire unauthorized projection including
+references, receipt counts and hints. Check the entitled seat separately.
+Keep the audience of an access on the suspended instruction through restore.
+Flipping a card or moving it into faceup Archives later cannot expand that
+audience.
+
+Use [settlement](rules/src/activity/settlement.rs) to connect each debit
+to the result it bought. Payment observers still receive the exact account
+event that triggered them. Announce a result only after it commits. For
+example, a secret bid can span two prompts and a lethal additional cost can
+prevent a play from being announced at all. A new viewer never needs to
+search for a matching price, caption or subsequent effect to find the owner.
 
 Normal deals record actual draws. Puzzle placement creates no draw events.
 Hosted payments and payouts identify their funding card and balance at

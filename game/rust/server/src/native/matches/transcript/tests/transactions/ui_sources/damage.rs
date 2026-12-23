@@ -161,6 +161,16 @@ fn the_lethal_hit_owns_the_result_and_redacts_its_hidden_source() {
         );
         assert_eq!(v["flatline"]["kind"], "damage");
         assert_eq!(v["flatline"]["source"], damage[1]["source"]);
+        // An effect from HQ never announces a physical ability. Even the
+        // Corp and omniscient replay receive only its title as the cause.
+        assert!(damage[1].get("action").is_none(), "{seat}");
+        assert!(v.get("resultAction").is_none(), "{seat}");
+        let cause = &damage[1]["cause"];
+        if matches!(seat, "corp" | "omni") {
+            assert_eq!(cause, &json!({"kind":"card","id":"neurospike"}), "{seat}");
+        } else {
+            assert_eq!(cause, &json!({"kind":"hidden"}), "{seat}");
+        }
     }
 }
 
@@ -195,4 +205,66 @@ fn losses_keep_distinct_original_grip_handles_even_after_a_redraw() {
     let damage = events(&single, "runner", "damage");
     assert_eq!(damage[0]["type"], "core");
     assert_eq!(damage[0]["lost"][0]["id"], "conduit");
+}
+
+/// Vary only which HQ card issued the instruction. The seats have identical
+/// positions and event histories except for the private origin. Table checks
+/// every event against the authenticated restore before returning a frame.
+#[test]
+fn changing_the_private_lethal_source_cannot_change_the_public_transcript_or_event_ids() {
+    let hit = |slot: usize| {
+        let mut t = table(
+            "corp",
+            json!({"hand":["neurospike","hedge_fund"]}),
+            json!({"hand":[]}),
+            json!([]),
+        );
+        edit(&mut t, |g| {
+            g.begin_recording();
+            g.effects(Corp, g.corp.hand[slot].uid, &[Effect::Damage(Net, 1)])
+                .unwrap();
+        });
+        t.apply(Action::Continue);
+        t
+    };
+    let first = hit(0);
+    let second = hit(1);
+    let a = first.frames.last().unwrap();
+    let b = second.frames.last().unwrap();
+    for viewer in AUDIENCES {
+        let one = a.view(viewer);
+        let two = b.view(viewer);
+        if matches!(viewer, "public" | "runner") {
+            assert_eq!(one, two, "A private slot changed the {viewer} view");
+        }
+        for (v, name) in [(&one, "neurospike"), (&two, "hedge_fund")] {
+            let hit = v["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|event| event["kind"] == "damage")
+                .unwrap();
+            assert_eq!(hit["lethal"], true);
+            assert!(hit.get("action").is_none());
+            assert!(hit.get("sourceUid").is_none());
+            assert!(v.get("resultAction").is_none());
+            assert_eq!(v["resultCause"]["kind"], "event");
+            assert!(v["resultCause"]["event"].as_str().is_some());
+            assert_eq!(v["resultCause"]["event"], hit["eventId"]);
+            assert!(
+                v["logMessages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["cause"] == v["resultCause"] && row.get("action").is_none())
+            );
+            if matches!(viewer, "corp" | "omni") {
+                assert_eq!(hit["cause"], json!({"kind":"card","id":name}));
+                assert_eq!(v["flatline"]["source"], name);
+            } else {
+                assert_eq!(hit["cause"], json!({"kind":"hidden"}));
+                assert!(v["flatline"].get("source").is_none());
+            }
+        }
+    }
 }

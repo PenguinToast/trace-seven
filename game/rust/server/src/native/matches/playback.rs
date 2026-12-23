@@ -479,35 +479,6 @@ pub(super) fn literal(text: &str) -> Value {
     json!({"key":"@legacy","args":{"0":text}})
 }
 
-fn face(value: &mut Value) {
-    let Some(fields) = value.as_object_mut() else {
-        return;
-    };
-    fields.remove("selected");
-    fields.remove("overadvanceBenefit");
-    if let Some(subs) = fields.get_mut("subs").and_then(Value::as_array_mut) {
-        for sub in subs {
-            if let Some(fields) = sub.as_object_mut() {
-                if let Some(label) = fields.get("label").and_then(Value::as_str)
-                    && !fields.contains_key("labelMessage")
-                {
-                    fields.insert("labelMessage".into(), literal(label));
-                }
-                fields.remove("label");
-            }
-        }
-    }
-    pile(fields.get_mut("hosted"));
-}
-
-fn pile(cards: Option<&mut Value>) {
-    if let Some(cards) = cards.and_then(Value::as_array_mut) {
-        for card in cards {
-            face(card);
-        }
-    }
-}
-
 pub(super) fn log_rows(view: &Value, expanded: bool) -> Result<Value, String> {
     if view.get("log").is_none() {
         // A native journal has its own audience and order. It does not
@@ -582,48 +553,6 @@ pub(super) fn compact(mut view: Value) -> Result<Value, String> {
         fields.remove("reason");
     }
 
-    fields.retain(|name, v| {
-        !v.is_null()
-            && matches!(
-                name.as_str(),
-                "side"
-                    | "turn"
-                    | "active"
-                    | "decision"
-                    | "phase"
-                    | "corp"
-                    | "runner"
-                    | "rig"
-                    | "servers"
-                    | "centralRuns"
-                    | "mission"
-                    | "focus"
-                    | "accessing"
-                    | "run"
-                    | "runSource"
-                    | "incomingDamage"
-                    | "winner"
-                    | "winCondition"
-                    | "reason"
-                    | "failedDraw"
-                    | "flatline"
-                    | "agendaWin"
-                    | "archivesRevealed"
-                    | "cascades"
-                    | "advancements"
-                    | "clickChanges"
-                    | "statChanges"
-                    | "eventCount"
-                    | "events"
-                    | "receipts"
-                    | "boardReceipts"
-                    | "resources"
-                    | "resultAction"
-                    | "resultCause"
-                    | "logCount"
-                    | "decklist"
-            )
-    });
     fields.insert("logMessages".into(), messages);
     if let Some(resources) = fields.get_mut("resources").and_then(Value::as_array_mut) {
         for resource in resources {
@@ -637,30 +566,9 @@ pub(super) fn compact(mut view: Value) -> Result<Value, String> {
             }
         }
     }
-    for side in ["corp", "runner"] {
-        let player = fields
-            .get_mut(side)
-            .and_then(Value::as_object_mut)
-            .ok_or(INCOMPLETE)?;
-        player.remove("identityAbility");
-        if let Some(id) = player.get_mut("identity") {
-            face(id);
-        }
-        for zone in ["hand", "discard", "scored", "other"] {
-            pile(player.get_mut(zone));
-        }
-    }
-    if let Some(focus) = fields.get_mut("focus") {
-        face(focus);
-    }
-    pile(fields.get_mut("rig"));
-    if let Some(sites) = fields.get_mut("servers").and_then(Value::as_array_mut) {
-        for site in sites {
-            for zone in ["ice", "root"] {
-                pile(site.get_mut(zone));
-            }
-        }
-    }
+    super::perspective::ReadOnly::Recording
+        .filter(&mut view)
+        .map_err(|_| INCOMPLETE)?;
     super::wire::history(&mut view);
     // The browser expands these markers only against this same seat's
     // visible event or exact cause, never a following view.
@@ -818,11 +726,10 @@ fn log(frame: &Value, steps: Vec<Position>, mut prints: RecordingPrints) -> Resu
         .skip(context)
         .take(PAGE_SIZE + start - context)
     {
-        let Position { rev, at, view, .. } = position;
-        prints.visit(&view);
-        let Value::Object(mut current) = view else {
-            return Err(INCOMPLETE.into());
-        };
+        let Position {
+            rev, at, mut view, ..
+        } = position;
+        let current = view.as_object_mut().ok_or(INCOMPLETE)?;
         current.remove("choices");
         current.remove("decklist");
         for seat in ["corp", "runner"] {
@@ -832,6 +739,12 @@ fn log(frame: &Value, steps: Vec<Position>, mut prints: RecordingPrints) -> Resu
                 .ok_or(INCOMPLETE)?
                 .remove("deckOrder");
         }
+        // An omni log page omits the decks. Its artwork must not identify
+        // undealt cards through pins collected from the untrimmed tape.
+        prints.visit(&view);
+        let Value::Object(current) = view else {
+            return Err(INCOMPLETE.into());
+        };
         if i < start {
             page["previous"] = json!({"step":rev,"board":current});
             previous = Some(current);
@@ -1110,8 +1023,10 @@ mod tests {
         steps[1].view["events"] = json!([initial]);
         steps[2].view["eventCount"] = 2.into();
         steps[2].view["events"] = json!([initial, result]);
-        steps[2].view["resources"] =
-            json!([{"fundingEvent":"result","cause":{"kind":"card","playEvent":"opening"}}]);
+        steps[2].view["resources"] = json!([{"transactionId":"debit-a","bankUid":"bank-a","fundingEvent":"result",
+                "cause":{"kind":"card","playEvent":"opening"}},
+                {"transactionId":"debit-b","bankUid":"bank-b","fundingEvent":"result",
+                "cause":{"kind":"card","playEvent":"opening"}}]);
         steps[2].view["boardReceipts"] = json!([{"event":"result","kind":"move"}]);
 
         let cursor = json!({"details":true,"branch":1,"revision":4,"after":1});
@@ -1123,12 +1038,47 @@ mod tests {
             assert_eq!(patch["events"], json!([result]));
             assert_eq!(patch["eventCount"], 2);
             assert_eq!(patch["resources"][0]["fundingEvent"], result["eventId"]);
+            for (i, (transaction, bank)) in [("debit-a", "bank-a"), ("debit-b", "bank-b")]
+                .iter()
+                .enumerate()
+            {
+                assert_eq!(patch["resources"][i]["transactionId"], *transaction);
+                assert_eq!(patch["resources"][i]["bankUid"], *bank);
+            }
             assert_eq!(
                 patch["resources"][0]["cause"]["playEvent"],
                 initial["eventId"]
             );
             assert_eq!(patch["boardReceipts"][0]["event"], result["eventId"]);
         }
+    }
+
+    #[test]
+    fn a_caption_cannot_supply_a_native_payment_source() {
+        let mut board = json!({
+            "logCount":1, "logMessages":[{"kind":"economy","message":{"key":"Gain credit"},
+                "cause":{"kind":"card","id":"daily_casts","uid":"other-copy"}}],
+            "resources":[{"owner":1,"sourceId":"daily_casts","transactionId":"debit"}]
+        });
+        messages::compact_links(&mut board).unwrap();
+        assert_eq!(board["resources"][0]["sourceId"], "daily_casts");
+        assert!(board["resources"][0].get("via").is_none());
+        let mut roundtrip = board.clone();
+        messages::expand(&mut roundtrip).unwrap();
+        assert_eq!(roundtrip["resources"], board["resources"]);
+        let mut forged = board.clone();
+        forged["resources"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("sourceId");
+        forged["resources"][0]["via"] = "copy".into();
+        assert!(messages::expand(&mut forged).is_err());
+        board["resources"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("transactionId");
+        messages::compact_links(&mut board).unwrap();
+        assert_eq!(board["resources"][0]["via"], "card");
     }
 
     #[test]
@@ -1207,34 +1157,78 @@ mod tests {
     #[test]
     fn spectator_logs_never_include_draw_order_even_with_full_visibility() {
         let (mut brief, mut steps) = recording("runner");
-        steps[0].view["corp"]["deckOrder"] = json!(["hidden"]);
+        steps[0].view["corp"]["deckOrder"] = json!(["hedge_fund"]);
+        steps[0].view["runner"]["hand"] = json!([{"id":"sure_gamble","uid":"card"}]);
         let frame = json!({"details":true,"branch":1,"revision":4,"spectatorPerspective":"omni"});
         assert!(reply("log", &frame, &brief, steps.clone()).is_err());
         brief["spectatorPerspective"] = "omni".into();
-        let page = reply("log", &frame, &brief, steps).unwrap();
+        let mut stream = Stream::new("log", &frame, &brief).unwrap();
+        let pins = json!({"hedge_fund":"01110","sure_gamble":"01050"});
+        stream.prints = RecordingPrints::new([Some(&pins), None]);
+        for step in steps {
+            stream.push(step).unwrap();
+        }
+        let page = stream.finish().unwrap();
         assert!(!page.to_string().contains("deckOrder"));
+        assert!(!page.to_string().contains("hedge_fund"));
+        assert_eq!(page["printings"], json!({"sure_gamble":"01050"}));
         assert!(page.get("spectatorPerspective").is_none());
     }
 
     #[test]
     fn sharing_grants_only_the_selected_perspective() {
+        use super::super::grants::Access;
+        use trace7_command::{
+            Side::{Corp, Runner},
+            replay::{Consent, Mode},
+        };
+        use trace7_database::Recording;
+
+        fn replay(
+            frame: &Value,
+            brief: &Value,
+            consent: Consent,
+            steps: Vec<Step>,
+        ) -> Result<Value, String> {
+            let recording = Recording {
+                brief: brief.clone(),
+                consent,
+            };
+            let selected = Access::archived(&recording).authorize(&frame["perspective"])?;
+            let mut stream = Stream::granted(
+                "replay",
+                frame,
+                brief,
+                consent.actor().name(),
+                selected.name(),
+            )?;
+            for step in steps {
+                stream.push(step)?;
+            }
+            stream.finish()
+        }
         let (mut brief, steps) = recording("corp");
         let mut frame = json!({"formatVersion":3,"perspective":"runner","stats":true});
         let (_, other) = recording("runner");
         assert!(reply("replay", &frame, &brief, other.clone()).is_err());
         brief["grantedView"] = "runner".into();
-        assert!(reply("replay", &frame, &brief, steps.clone()).is_err());
-        let tape = reply("replay", &frame, &brief, other).unwrap();
+        assert!(reply("replay", &frame, &brief, other.clone()).is_err());
+        let consent = |votes: &[trace7_command::Side]| {
+            Consent::for_seat(Corp, "opponent", true, Mode::Ordinary, votes, Some(Runner))
+        };
+        assert!(replay(&frame, &brief, consent(&[Corp]), other.clone()).is_err());
+        assert!(replay(&frame, &brief, consent(&[Runner]), steps.clone()).is_err());
+        let tape = replay(&frame, &brief, consent(&[Runner]), other).unwrap();
         assert_eq!(tape["steps"][1]["move"]["kind"], "draw");
         assert!(tape.get("opponentClicks").is_none());
         frame["perspective"] = "omni".into();
-        assert!(reply("replay", &frame, &brief, steps.clone()).is_err());
         brief["shared"] = true.into();
-        let tape = reply("replay", &frame, &brief, steps.clone()).unwrap();
+        assert!(replay(&frame, &brief, consent(&[Runner]), steps.clone()).is_err());
+        let tape = replay(&frame, &brief, consent(&[Corp, Runner]), steps.clone()).unwrap();
         assert_eq!(tape["steps"][2]["move"]["actor"], "runner");
         assert!(tape.to_string().contains("hidden choice"));
         brief["replayExpiresAt"] = 0.into();
-        assert!(reply("replay", &frame, &brief, steps).is_err());
+        assert!(replay(&frame, &brief, consent(&[Corp, Runner]), steps).is_err());
     }
 
     #[test]

@@ -777,7 +777,7 @@ fn stoke_can_place_advancement_on_the_rig_after_scoring_or_revealing() {
     pick(&mut installed, "stoke_the_embers");
     pick(&mut installed, "new");
     answer(&mut installed, true);
-    for (mut b, credits) in [(scored, 23), (installed, 22)] {
+    for (mut b, credits, public) in [(scored, 23, true), (installed, 22, false)] {
         let mut restored = b.reopen();
         for state in [&mut b, &mut restored] {
             assert_eq!(state.game.side, Side::Corp);
@@ -794,6 +794,22 @@ fn stoke_can_place_advancement_on_the_rig_after_scoring_or_revealing() {
             pick(state, "corroder");
             assert_eq!(state.game.piece(target).unwrap().advancement, 1);
             assert_eq!(state.game.corp.credits, credits);
+            let placement = state
+                .game
+                .activity()
+                .events
+                .iter()
+                .find(|e| {
+                    matches!(e.fact, crate::Occurrence::Counter {
+                    card, kind: crate::CounterKind::Advancement, ..
+                } if card.uid == target)
+                })
+                .unwrap();
+            let source = placement.origin.cause.source().unwrap();
+            assert_eq!(source.print.name(), "stoke_the_embers");
+            assert!(matches!(placement.fact, crate::Occurrence::Counter {
+                purpose: Some(crate::CounterPurpose::Placement { public: visible }), ..
+            } if visible == public));
         }
     }
 }

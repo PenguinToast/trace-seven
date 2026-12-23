@@ -462,10 +462,10 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
                 multiplier, tags, ..
             },
             Action::Runner(Amount(n)),
-        ) => {
-            g.card_gain(source, Corp, -n)?;
-            g.card_gain(source, Runner, i16::from(multiplier) * n)?;
-            g.tag(tags.into())
+        ) if (0..=maximum(g, rule)).contains(&n) => {
+            let terms = trace7_cards::economy::Transfer::immediate(n, multiplier.into());
+            g.credit_transfer(source, None, terms)?;
+            g.tag_from(source, tags.into())
         }
         (PayToDrain, Action::Runner(Amount(n))) => {
             if n > 0 {
@@ -631,7 +631,6 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             }
             if !ids.is_empty() {
                 g.reveal_group(Corp, ids, Some(crate::Location::Hand), true);
-                g.first_corp_reveal();
             }
             g.effects(Runner, source, &[Effect::Gain(reward * hits.len() as i16)])?;
             for uid in hits {

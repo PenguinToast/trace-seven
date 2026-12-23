@@ -114,7 +114,6 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Resu
             if !affected.is_empty() {
                 let ids = affected.iter().map(|p| p.id).collect();
                 g.reveal_group(Corp, ids, Some(crate::Location::Hand), false);
-                g.first_corp_reveal();
             }
         }
         Group::RevealFacedownAndShuffle(_) | Group::RecycleArchives(_) => {
@@ -124,7 +123,6 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Resu
                 }
                 let ids = affected.iter().map(|p| p.id).collect();
                 g.reveal_group(Corp, ids, Some(crate::Location::Discard), false);
-                g.first_corp_reveal();
             }
             for uid in group {
                 let card = g.take(uid)?;
@@ -157,7 +155,6 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Resu
                 };
                 let revealed = affected.iter().map(|p| p.id).collect();
                 g.reveal_group(Corp, revealed, from, true);
-                g.first_corp_reveal();
             }
             if let Some(credits) = plan(g, source, op).reveal_credits {
                 let gain = credits(Outcome {

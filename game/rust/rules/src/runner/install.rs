@@ -1277,9 +1277,7 @@ fn commit_install(g: &mut Game, incoming: Piece, fee: i16, power: i16) -> Result
     }
     let before = g.queue.len();
     if fee != 0 {
-        g.pay_for(crate::PaymentReason::Install(incoming.uid), |g| {
-            crate::pay::install_pay(g, incoming.id, fee)
-        })?;
+        crate::pay::install_pay(g, (&incoming).into(), fee)?;
     }
     g.runner_state.install_discount = 0;
     g.runner_state.virus_offer_resolved = None;

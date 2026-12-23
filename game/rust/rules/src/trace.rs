@@ -214,8 +214,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
         return pay::corp::Bill::Trace(source, bid).pay(g, n);
     }
     let depth = g.queue.len();
-    g.pay_for(crate::PaymentReason::Trace, |g| pay::pay_trace(g, n))?;
-    g.corp_demand(n);
+    let debit = pay::pay_trace(g, n)?;
     // The payment can increase the Corp's available bid in a reversed trace.
     let income: Vec<_> = g
         .corp
@@ -231,7 +230,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
         })
         .collect();
     for (uid, gain) in income {
-        g.income_from(uid, gain)?;
+        g.during_event(debit, |g| g.income_from(uid, gain))?;
     }
     let bid = Bid {
         runner: Some(n),
@@ -261,6 +260,7 @@ fn resolve(g: &mut Game, source: Uid, bid: Bid, corp: i16, runner: i16) -> Resul
     };
     let trace = result.rule().ok_or("Missing trace")?;
     let parent = g.record_occurrence(crate::Occurrence::Trace(result));
+    g.settle_payment(crate::PaymentReason::Trace, parent);
     g.observed.event(crate::observation::RunEvent::Bid);
     let strength = result.strength();
     let link = result.resistance();

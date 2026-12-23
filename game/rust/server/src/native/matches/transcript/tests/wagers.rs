@@ -85,7 +85,10 @@ fn an_access_psi_names_the_installed_copy_but_never_an_hq_slot() {
                 invocation: 1,
                 public_slot: false,
                 face: 0,
-                cause: Cause::Access(source),
+                cause: Cause::Access {
+                    card: source,
+                    public: true,
+                },
             },
             parent: None,
             fact: Fact::Psi(psi::Resolution {
@@ -133,7 +136,10 @@ fn a_private_access_reminder_names_the_print_without_an_installation_handle() {
             invocation: 1,
             face: 0,
             public_slot: false,
-            cause: Cause::Access(source),
+            cause: Cause::Access {
+                card: source,
+                public: true,
+            },
         },
         fact: Fact::ForcedChoice {
             side: Side::Corp,

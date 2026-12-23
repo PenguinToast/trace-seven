@@ -578,6 +578,34 @@ fn mycoweb_can_copy_its_own_sentry_row_three_times_then_choose_a_different_one()
 }
 
 #[test]
+fn a_recorded_damage_decision_keeps_only_legal_answers_on_the_exact_ice() {
+    let mut g = table();
+    let ice = rez(&mut g, "semak_samun", "hq");
+    let other = rez(&mut g, "semak_samun", "rd");
+    grip(&mut g, 2);
+    approach(&mut g, "hq");
+    for stop in [None, Some(other), Some(ice)] {
+        let mut branch = g.clone();
+        branch.set_recovery_stop(stop.map(crate::RecoveryStop::EncounterCost));
+        drive(
+            &mut branch,
+            |g| done(g) || at(g, Window::SufferDamage),
+            |_, _| None,
+        );
+        if stop == Some(ice) {
+            assert_eq!(branch.actions(), [Encounter(Choice::EndRun)]);
+            branch = super::super::ice_rows::restore(&branch);
+            assert!(branch.recovery_stop.is_none());
+            assert!(branch.apply(Encounter(Choice::TakeDamage(3))).is_err());
+            branch.apply(Encounter(Choice::EndRun)).unwrap();
+            drive(&mut branch, done, |_, _| None);
+        }
+        assert!(done(&branch) && branch.successful.is_empty());
+        assert_eq!(branch.runner.hand.len(), 2);
+    }
+}
+
+#[test]
 fn semak_samun_nested_damage_cost_is_unpreventable_and_not_dealt_by_the_corp() {
     let mut g = table();
     rez(&mut g, "semak_samun", "hq");

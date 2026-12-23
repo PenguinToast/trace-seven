@@ -123,6 +123,17 @@ fn psi_funding_collects_the_corp_bid_once_before_the_private_split() {
     );
     assert!(crate::view::view(&g, Corp, &[])["funding"].is_null());
     assert!(crate::view::view(&g, Runner, &g.actions())["funding"].is_object());
+    let corp_debit = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| {
+            matches!(
+                e.fact, Occurrence::Credits(tx) if tx.side == Corp
+            )
+        })
+        .unwrap()
+        .id;
     for amount in [0, 1] {
         let mut fork = restore(&g);
         fork.begin_recording();
@@ -139,15 +150,29 @@ fn psi_funding_collects_the_corp_bid_once_before_the_private_split() {
                 .iter()
                 .any(|e| matches!(e.fact,Occurrence::Credits(tx) if tx.side==Corp))
         );
-        assert_eq!(
-            fork.activity()
-                .events
-                .iter()
-                .filter(|e| matches!(e.fact,Occurrence::Psi(result)
-            if result.corp==1 && result.runner==2))
-                .count(),
-            1
-        );
+        let log = fork.activity();
+        let mut reveals = log.events.iter().filter(|e| {
+            matches!(e.fact, Occurrence::Psi(result)
+            if result.corp == 1 && result.runner == 2)
+        });
+        let reveal = reveals.next().unwrap().id;
+        assert!(reveals.next().is_none());
+        let charged = std::iter::once(corp_debit).chain(log.events.iter().filter_map(|e| {
+            matches!(e.fact, Occurrence::Credits(tx) if tx.side == Runner && tx.purpose == Some(PaymentReason::Psi))
+                .then_some(e.id)
+        })).collect::<Vec<_>>();
+        let linked = log
+            .modifiers
+            .iter()
+            .filter_map(|m| match *m {
+                crate::ModifierChange::Settlement { debit, result } if result == reveal => {
+                    Some(debit)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(charged.len(), 2 + amount as usize);
+        assert_eq!(linked, charged);
     }
 }
 
@@ -835,6 +860,7 @@ fn free_install_from_archives_preserves_the_discount_until_server_selection() {
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Fire);
     g.apply(Action::Answer(false)).unwrap();
+    g.manual_windows = [false; 2];
     g.apply(Action::Select(uid)).unwrap();
     let g = restore(&g);
     assert!(g.actions().contains(&Action::Install {
@@ -842,6 +868,44 @@ fn free_install_from_archives_preserves_the_discount_until_server_selection() {
         server: Some("hq".into()),
         cost: 0,
     }));
+}
+
+#[test]
+fn a_free_encounter_install_only_skips_an_uncontested_destination() {
+    // engine/installPlan.ts installDestination. The optional choice of a
+    // card is separate from the forced destination of an asset.
+    let mut g = table();
+    install(&mut g, "drafter");
+    let mut asset = g.corp.hand.pop().unwrap();
+    asset.id = id("pad_campaign").unwrap();
+    let uid = asset.uid;
+    g.corp.discard.push(asset);
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Fire);
+    g.manual_windows = [false; 2];
+    g.apply(Action::Select(uid)).unwrap();
+    assert!(g.actions().contains(&Encounter(Choice::Decline)));
+    let mut manual = restore(&g);
+    manual.manual_windows = [true; 2];
+    for state in [&mut g, &mut manual] {
+        state.apply(Action::Select(uid)).unwrap();
+    }
+    assert_eq!(active(&g).unwrap().phase, Window::Movement);
+    assert_eq!(g.side, Runner);
+    assert_eq!(active(&manual).unwrap().phase, Window::InstallAt);
+    let destination = Action::Install {
+        uid,
+        server: Some("new".into()),
+        cost: 0,
+    };
+    assert_eq!(manual.actions(), [destination.clone()]);
+    manual.apply(destination).unwrap();
+    for state in [&g, &manual] {
+        assert_eq!(state.server("remote1").unwrap().root[0].uid, uid);
+        assert_eq!(active(state).unwrap().phase, Window::Movement);
+        assert_eq!(state.side, Runner);
+    }
+    assert_eq!(g.corp.credits, manual.corp.credits);
 }
 
 #[test]

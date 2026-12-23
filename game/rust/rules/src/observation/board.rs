@@ -481,10 +481,7 @@ impl Board<'_> {
             no_access: r.breaks.no_access || r.access_limit == Some(0),
             no_steal: r.locked && !r.single_access,
             no_spend: r.no_spend,
-            credits: r
-                .credits
-                .saturating_add(r.funded_event(g).map_or(0, |p| p.credits))
-                .into(),
+            credits: r.displayed_credits(g).into(),
         })
     }
 

@@ -49,6 +49,20 @@ fn a_current_owns_its_run_only_reserve_and_refills_on_later_runner_turns() {
         }
         g.apply(Action::Run("hq".into())).unwrap();
         assert_eq!(ordinary(&g), pool + 1);
+        // A Current remains in the resolving zone but shares the normal
+        // installed-bank order. It must survive a manual quote with a
+        // preceding physical account.
+        let mut manual = g.clone();
+        manual.side = Runner;
+        manual.manual_funding[Runner as usize] = true;
+        let bank = loaded(&mut manual, "ghost_runner", 1);
+        mandatory(&mut manual, 1).unwrap();
+        let mut manual = restore(&manual);
+        resume(&mut manual, 0).unwrap();
+        resume(&mut manual, 1).unwrap();
+        assert_eq!(manual.current(Runner).unwrap().credits, 0);
+        assert_eq!(manual.piece(bank).unwrap().credits, 1);
+        assert_eq!(manual.runner.credits, pool);
         debit(&mut g, 1).unwrap();
         assert_eq!(g.current(Runner).unwrap().credits, 0);
         assert_eq!(g.runner.credits, pool);

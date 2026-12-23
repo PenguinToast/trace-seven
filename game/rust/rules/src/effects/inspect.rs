@@ -197,12 +197,13 @@ pub(super) fn resume(g: &mut Game, source: Uid, step: Inspection, action: Action
         }
         (PayForAdvancement(_), Action::CorpChoice(Amount(0))) => Ok(()),
         (PayForAdvancement(_), Action::CorpChoice(Amount(n))) => begin(g, source, PlacePaid(n)),
-        (PlacePaid(n), Action::Select(uid)) => {
-            g.pay(Corp, n)?;
-            g.place_advancement(uid, n)
-        }
-        (Save { price, .. }, Action::Select(uid)) => {
-            pay::demand(g, price)?;
+        (PlacePaid(n), Action::Select(uid)) => g.pay_for_placement(uid, n, n),
+        (Save { kind, price }, Action::Select(uid)) => {
+            let target = eligible(g, kind)
+                .find(|p| p.uid == uid && !g.selected.contains(&uid))
+                .map(crate::Source::from)
+                .ok_or(INVALID)?;
+            pay::demand_for(g, price, crate::PaymentReason::Save(target))?;
             g.selected.push(uid);
             begin(g, source, step)
         }

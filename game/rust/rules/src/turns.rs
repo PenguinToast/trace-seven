@@ -445,6 +445,9 @@ impl Game {
                 self.first_action_open = false;
             }
             let menu = self.actions();
+            if self.at_recovery_stop(&menu) {
+                return Ok(menu);
+            }
             if self.automation().smart(self.side)
                 && matches!(self.phase, Phase::Choice | Phase::Runner)
                 && priority::take_reaction(self, &menu)?
@@ -575,6 +578,9 @@ impl Game {
             && matches!(action,Action::Ability{uid,index} if runner::is_paid(self,uid,index));
         let paid_corp = seat == Corp
             && matches!(action,Action::Ability{uid,index} if corp_extra::is_paid(self,uid,index));
+        // A play inside an open response window resets the responder's
+        // prior pass. A combined click menu has not opened that window yet.
+        let split_response = self.phase == Phase::Response;
         if self.combined
             && (paid_runner
                 || paid_corp
@@ -603,7 +609,7 @@ impl Game {
             if seat == Corp || self.phase != Phase::Action {
                 self.corp_response_pass = None;
             }
-            if seat == Corp && self.active == Corp {
+            if seat == Corp && self.active == Corp && !split_response {
                 self.before_corp_play();
             } else {
                 self.response_pass = None;

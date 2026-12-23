@@ -11,6 +11,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..crate::eligibility::Timing::DEFAULT
             },
             modifiers: &[Modifier::HostIce, Modifier::SuppressHost],
+            triggers: &[crate::Trigger::activate_modifiers(Event::Installed)],
             host_move: Some(|_| true),
             abilities: &[click(&[Effect::Runner(RunnerEffect::MoveHost)], |_| Offer {
                 badge: Badge::Verb(Key("Move")),

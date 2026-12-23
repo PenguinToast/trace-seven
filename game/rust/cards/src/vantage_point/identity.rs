@@ -1,5 +1,13 @@
 use crate::shared::prelude::*;
 
+fn inspect_order(g: &dyn crate::reactions::Facts) -> Option<OrderHint> {
+    Some(if g.rd_size() == 0 {
+        OrderHint::NO_TARGETS
+    } else {
+        OrderHint::CHOICE
+    })
+}
+
 fn inspect_rd(_: &crate::behavior::Context) -> crate::behavior::Decision {
     crate::behavior::Decision::Apply(|g| {
         g.runner_look(Side::Corp);
@@ -42,6 +50,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hiram_0mission_svensson_shadow_of_the_past",
         &Definition {
+            reactions: &[
+                Reaction::new(Event::HardwareInstalled, inspect_order),
+                Reaction::new(Event::RunnerTrashedHardware, inspect_order),
+            ],
             triggers: &[
                 crate::behavior::when(Event::HardwareInstalled, inspect_rd),
                 crate::behavior::when(Event::RunnerTrashedHardware, inspect_rd),

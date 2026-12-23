@@ -8,6 +8,9 @@ pub use trace7_cards::behavior::Damage as DamageType;
 mod knowledge;
 mod location;
 pub use location::Location;
+#[cfg(test)]
+mod resources;
+mod settlement;
 mod stack;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,9 +84,13 @@ pub enum Cause {
     /// A public physical copy owns the instruction without activating
     /// another ability, as with a spent run source replacing a breach.
     CardOnly(Source),
-    /// Inherent text resolving from a card under access. Its name may be
-    /// disclosed, but it does not represent a chosen ability activation.
-    Access(Source),
+    /// Freeze the same audience as the access itself. A later reveal (or
+    /// return to R&D) cannot change who saw the instruction. Naming a print
+    /// does not announce an activation or a physical card.
+    Access {
+        card: Source,
+        public: bool,
+    },
     Play(Source),
     Subroutine(Source),
     /// Identify a printed instruction without exposing a copy or an
@@ -106,7 +113,7 @@ impl Cause {
             Self::Rule(_) => None,
             Self::Card(card)
             | Self::CardOnly(card)
-            | Self::Access(card)
+            | Self::Access { card, .. }
             | Self::Play(card)
             | Self::Subroutine(card)
             | Self::PrintOnly(card)
@@ -156,6 +163,21 @@ impl JournalEntry {
 
 impl Game {
     pub(crate) fn activation(&self, cause: Cause) -> Activation {
+        // A private effect can name a print to its owner without announcing
+        // an ability on a hand slot. Preserve explicit plays, expend costs
+        // and accesses, each of which has its own disclosure rules.
+        let cause = match cause {
+            Cause::Card(card)
+                if self
+                    .player(card.print.card().side)
+                    .hand
+                    .iter()
+                    .any(|p| p.uid == card.uid && p.handle == card.handle) =>
+            {
+                Cause::PrintOnly(card)
+            }
+            _ => cause,
+        };
         let public_slot = match cause {
             Cause::Card(card) | Cause::Subroutine(card) => self
                 .installed()
@@ -294,6 +316,12 @@ pub enum CounterPurpose {
     /// A reserve left play while its copy was still facedown. The movement
     /// itself can reveal the print without exposing the former bank handle.
     PrivateBalance,
+    /// A public reserve left play. This is a balance change, never a payment.
+    RetiredBalance,
+    /// An effect placed advancements from the exact slot identified by
+    /// the journal origin. Its slot is public. Only an installed source
+    /// can have a private title. This does not announce an ability.
+    Placement { public: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -452,6 +480,13 @@ pub enum Occurrence {
     RunToll {
         sources: Vec<(Source, u8)>,
     },
+    /// Public surcharges on the parent steal debit. The accessed agenda
+    /// and its visibility belong only to that debit, including when the
+    /// agenda itself also has a printed price.
+    StealFees {
+        printed: bool,
+        sources: Vec<Source>,
+    },
     /// A private refusal grants no public information about the selected server.
     RunRefused {
         server: String,
@@ -597,6 +632,7 @@ pub enum Occurrence {
     ExtraAccess(usize),
     StandaloneBreach(trace7_cards::Central),
     RunSuccessSuppressed(String),
+    /// Earlier journals referenced the most recent public batch in state.
     ArchivesRevealed,
     /// Both prints and the new attachment are public at this instant.
     HostedFaceup {
@@ -613,6 +649,9 @@ pub enum Occurrence {
     RootMoved {
         card: Source,
         server: String,
+        /// Older frames did not distinguish a public move from a swap.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        public: Option<bool>,
     },
     IceMoved {
         card: Source,
@@ -808,6 +847,12 @@ pub enum Occurrence {
         to: Source,
         amount: i16,
         remaining: i16,
+        /// Installed slots are known. Their prints can have different
+        /// audiences, even when a triggered rez follows this transfer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_public: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_public: Option<bool>,
     },
     /// Public only after the opponent commits to a guess. Unlike a Psi
     /// contest the opponent pays nothing and no Psi reactions are fired.
@@ -820,6 +865,14 @@ pub enum Occurrence {
         card: Source,
         ice: Source,
     },
+    /// One exchange with two public slots. It does not announce either
+    /// card, including when a previously hidden card is rezzed later.
+    RootSwap {
+        from: Box<[(Source, String); 2]>,
+    },
+    /// A second breach or turn change can replace the state's latest
+    /// batch before this decision's journal reaches a viewer.
+    ArchivesFlipped(Vec<(PrintId, u64)>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -894,9 +947,58 @@ pub enum PaymentReason {
     ApproachToll(Source),
     /// A payout after an activation. Do not net it against the debit.
     Refund,
+    /// An independent payment with the current instruction as its cause.
+    Cost,
+    /// The physical source whose ability was purchased. Stealth identifies
+    /// a restricted cost, irrespective of which banks the player selected.
+    Ability {
+        source: Uid,
+        stealth: bool,
+    },
+    /// Captured before moving the card. An extra cost may interrupt the
+    /// announcement, in which case this identity remains private.
+    Play(Source),
+    /// The installed target, even if it leaves play during a reaction.
+    Advance(Source),
+    RemoveTag,
+    /// The protected card was public when the Runner paid to save it.
+    Save(Source),
+    /// The purchased benefit remains tied to the central named when the
+    /// payment was made, even if a later replacement changes the breach.
+    ExtraAccess {
+        server: trace7_cards::Central,
+        count: u8,
+        stealth: bool,
+    },
+    ThreatBonus(trace7_cards::orders::Bonus),
+    GiveTags(u8),
 }
 
 impl PaymentReason {
+    /// A standalone price owns a single payment receipt. Further accounts
+    /// point to its first debit instead of each announcing the full cost.
+    pub fn standalone(self) -> bool {
+        use PaymentReason::*;
+        match self {
+            Cost
+            | Ability { .. }
+            | Steal { .. }
+            | Trash { .. }
+            | Save(_)
+            | ExtraAccess { .. }
+            | ThreatBonus(_)
+            | GiveTags(_)
+            | AvoidTag
+            | AvoidDamage { .. }
+            | RunToll
+            | Pump(_)
+            | PreventSubroutineEnd { .. }
+            | ApproachToll(_) => true,
+            Activation | Rez(_) | Trace | Psi | FundingShare(_) | Break | Bypass
+            | PowerAndStealth(_) | Install(_) | Refund | Play(_) | Advance(_) | RemoveTag => false,
+        }
+    }
+
     /// These choices pay before their result. A decision may intervene
     /// without creating a separate payment event or log line.
     pub fn included(self) -> bool {
@@ -947,6 +1049,8 @@ pub struct ClickChange {
 /// resolving it. Two copies of a program may both affect the same ice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ModifierChange {
+    /// Explicit financial ownership, separate from the result's causal parent.
+    Settlement { debit: EventId, result: EventId },
     /// Public contributions to the HQ requirement. Selected copies are
     /// private and recorded separately at the time they leave the hand.
     TrashFromHand {
@@ -1054,8 +1158,8 @@ impl Game {
         self.record_discount(owner, base, paid, 0, &[]);
     }
 
-    /// The installed card's own reduction applies before any discount
-    /// granted by another card. Both belong to the same install receipt.
+    /// The card's own reduction applies before any discount granted by
+    /// another card. Both belong to this install, rez or play receipt.
     pub(crate) fn record_discount(
         &mut self,
         owner: Option<EventRef>,
@@ -1078,7 +1182,9 @@ impl Game {
         };
         let entry = &activity.events[index];
         let target = match entry.fact {
-            Occurrence::Installed { card, .. } | Occurrence::Rezzed { card, .. } => card,
+            Occurrence::Installed { card, .. }
+            | Occurrence::Rezzed { card, .. }
+            | Occurrence::Played { card, .. } => card,
             _ => return,
         };
         let mut remaining = base - paid;
@@ -1128,6 +1234,14 @@ impl Game {
 
     pub fn journal_event(&self, id: EventId) -> String {
         self.journal_token(b"journal/event", id.0)
+    }
+
+    /// The debit identifies the change even if its caption belongs to
+    /// another event. One payout can both drain a bank and credit the pool.
+    /// Separate domains keep those legs distinct without disclosing the
+    /// journal cursor or linking a visible change to a private event.
+    pub fn journal_transaction(&self, id: EventId, kind: &str) -> String {
+        self.journal_token(format!("journal/transaction/{kind}").as_bytes(), id.0)
     }
 
     fn journal_token(&self, domain: &[u8], number: u64) -> String {
@@ -1203,6 +1317,7 @@ impl Game {
             grant,
             click_cost: self.queue.play_clicks(card),
         })?;
+        self.settle_payment(PaymentReason::Play(card), Some(played));
         self.queue.announced(played.id);
         Some(played)
     }
@@ -1236,7 +1351,7 @@ impl Game {
     ) {
         let by = self.queue.take_resolution(card);
         let resolved = self.record_occurrence(Occurrence::Resolved { card, removal, by });
-        self.retire_credits(resolved, card, expired, true);
+        self.during_event(resolved, |g| g.retire_credits(card, expired, true));
     }
 
     /// Take the label and selected print before the ordered effect can
@@ -1466,16 +1581,9 @@ impl Game {
 
     /// Record a modifier's own cause without changing the interrupted
     /// instruction or creating an activation for a passive allowance.
-    pub(crate) fn record_modifier(&mut self, cause: Cause, fact: Occurrence) {
-        if self.activity.is_none() {
-            return;
-        }
-        let activation = self.activation(cause);
-        if let Some(activity) = &mut self.activity {
-            activity
-                .events
-                .push(self.queue.record_modifier(activation, fact));
-        }
+    pub(crate) fn record_modifier(&mut self, cause: Cause, fact: Occurrence) -> Option<EventRef> {
+        self.activity.as_ref()?;
+        self.with_source(cause, |g| g.record_occurrence(fact))
     }
 
     pub(crate) fn record_type_grant(
@@ -1668,6 +1776,7 @@ impl Game {
     }
 
     pub fn begin_recording(&mut self) {
+        self.retire_cancelled_debits();
         self.activity = Some(Activity::EMPTY);
         self.queue.reset_resolutions();
         if let Some(log) = &mut self.queue.cascades {
@@ -1688,15 +1797,19 @@ impl Game {
 
     /// Static income is a pool change, not a gain instruction. In particular
     /// it must not trigger agenda and operation credit-gain reactions.
-    pub(crate) fn modifier_income(&mut self, source: Source, income: i16) {
+    pub(crate) fn modifier_income(
+        &mut self,
+        source: Source,
+        income: i16,
+    ) -> (i16, Option<EventRef>) {
         let side = source.print.card().side;
         let credits = &mut self.player_mut(side).credits;
         let delta = income.min(i16::MAX - *credits);
         if delta <= 0 {
-            return;
+            return (0, None);
         }
         *credits += delta;
-        self.record_modifier(
+        let receipt = self.record_modifier(
             Cause::Card(source),
             Occurrence::Credits(Transaction {
                 side,
@@ -1706,6 +1819,7 @@ impl Game {
                 purpose: None,
             }),
         );
+        (delta, receipt)
     }
 
     pub(crate) fn record_income(&mut self, side: Side, pool: Pool, delta: i16) -> Option<EventRef> {
@@ -1732,60 +1846,24 @@ impl Game {
         entry
     }
 
-    /// Apply the purpose to every account in this debit, including
-    /// split funding. Reactions and the rest of the play are outside it.
-    pub(crate) fn pay_for<T>(
-        &mut self,
-        purpose: PaymentReason,
-        debit: impl FnOnce(&mut Self) -> crate::Result<T>,
-    ) -> crate::Result<T> {
-        let start = self.activity().events.len();
-        let paid = debit(self)?;
-        if let Some(activity) = &mut self.activity {
-            for entry in &mut activity.events[start..] {
-                if let Occurrence::Credits(t) = &mut entry.fact
-                    && t.is_payment()
-                    && t.purpose.is_none()
-                {
-                    t.purpose = Some(purpose);
-                }
-            }
-        }
-        Ok(paid)
-    }
-
-    /// Apply the receipt to the precise debit returned by the account.
-    /// A hardware-use or empty-bank reaction is a separate transaction.
-    pub(crate) fn payment_receipt(
-        &mut self,
-        reason: Option<PaymentReason>,
-        first: Option<EventRef>,
-        debit: Option<EventRef>,
-    ) {
-        let (Some(reason), Some(debit)) = (reason, debit) else {
-            return;
-        };
-        if let Some(log) = &mut self.activity
-            && let Some(event) = log.events.iter_mut().rev().find(|e| e.id == debit.id)
-            && let Occurrence::Credits(t) = &mut event.fact
-        {
-            t.purpose = Some(first.map_or(reason, |r| PaymentReason::FundingShare(r.id)));
-        }
-    }
-
+    /// The account, purpose and active instruction are captured in the same
+    /// event as the debit. Reactions cannot retroactively acquire its purpose.
     pub(crate) fn record_payment(
         &mut self,
         side: Side,
         pool: Pool,
         amount: i16,
+        purpose: PaymentReason,
     ) -> Option<EventRef> {
-        self.record_credits(Transaction {
+        let debit = self.record_credits(Transaction {
             side,
             pool,
             delta: -amount,
             loss: false,
-            purpose: None,
-        })
+            purpose: Some(purpose),
+        })?;
+        self.open_debit(purpose, debit);
+        Some(debit)
     }
 
     fn record_credits(&mut self, entry: Transaction) -> Option<EventRef> {

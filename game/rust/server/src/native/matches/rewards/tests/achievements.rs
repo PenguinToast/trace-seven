@@ -144,6 +144,26 @@ fn a_last_card_gamble_earns_two_independent_goals_after_three_centrals() {
 }
 
 #[test]
+fn a_granted_play_with_a_click_left_does_not_spend_the_last_click() {
+    let mut g = deal(Runner);
+    g.draw(Runner, 1).unwrap();
+    g.runner.credits = 5;
+    g.runner.clicks = 1;
+    let before = cast(&mut g, "sure_gamble");
+    assert_eq!(goals(&g, &before), ["all_in"]);
+    let mut grant = g.activity().events.clone();
+    for entry in &mut grant {
+        if let Occurrence::Played { click_cost, .. } = &mut entry.fact {
+            assert_eq!(*click_cost, 1);
+            *click_cost = 0;
+        }
+    }
+    let mut progress = Progress::default();
+    progress.record_events(&grant, &before, 1, [true; 2], false);
+    assert!(progress.pending.is_empty());
+}
+
+#[test]
 fn hedge_funds_compare_the_current_turn_deficit_and_all_three_rezzed_defenses() {
     let mut g = deal(Runner);
     archive(&mut g, "send_a_message");

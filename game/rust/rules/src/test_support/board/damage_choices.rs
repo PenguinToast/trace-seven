@@ -159,6 +159,11 @@ fn game_over_protects_the_breaker_and_the_paid_choice_then_trashes_the_rest_toge
     assert_eq!(b.game.rig.len(), 4);
     let pick = choose_preferred(&b, &[Card(saved)]).unwrap();
     b.choose_index(pick, None);
+    assert!(b.game.activity().transactions().any(|t| {
+        matches!(t.purpose, Some(crate::PaymentReason::Save(card)) if card.uid == saved)
+            && t.side == crate::Side::Runner
+            && t.delta == -3
+    }));
     let origins: Vec<_> = b
         .game
         .activity()

@@ -490,8 +490,9 @@ fn first_spend_from_an_installed_card_earns_a_single_optional_access() {
     let companion = install(&mut g, "mystic_maemi");
     g.piece_mut(companion).unwrap().credits = 2;
     g.runner.credits = 0;
-    for _ in 0..2 {
-        pay::event_pay(&mut g, id("sure_gamble").unwrap(), 1).unwrap();
+    for index in 0..2 {
+        let event = crate::Source::from(&g.runner.hand[index]);
+        pay::play(&mut g, event, 1).unwrap();
         g.settle().unwrap();
         assert_eq!(g.piece(twinning).unwrap().power, 1);
     }

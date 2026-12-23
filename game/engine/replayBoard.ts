@@ -339,6 +339,7 @@ const viewShape = shape({
   receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)), statChanges: opt(list(statChange)),
   archivesRevealed: opt(list(shape({ uid: token, id: card }))),
   resources: opt(list(shape({
+    transactionId: opt(validOpaqueId),
     owner: opt(v => ordinal(v) || (typeof v === 'string' && Object.hasOwn(resourceReasons, v))),
     cause: opt(validEffectCause), action: opt(validCardAction),
     activation: opt(oneOf('boost', 'break', 'refund', 'credit', 'system')), fundingAt: opt(ordinal), fundingEvent: opt(validEventRef),
@@ -369,6 +370,13 @@ function validCauses(v: View, stream?: Stream) {
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
   const size = events?.length ?? 0
+  if (resources?.some(r => r.transactionId !== undefined)) {
+    const legs = new Set<string>()
+    for (const { transactionId } of resources) {
+      if (!transactionId || legs.has(transactionId)) return false
+      legs.add(transactionId)
+    }
+  }
   if (eventCount !== undefined && eventCount < size) return false
   const first = events?.[0]
   const expired = (at: number) => {

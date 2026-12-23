@@ -786,5 +786,33 @@
     ],
     "change": "Native queued intents recover identity, destinations and price from an authenticated typed plan. Labels are rendered only for the current seat. A reordered menu still resolves, a changed price expires.",
     "digest": "c0edb4ecb1755856ac08fb5a"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:392",
+    "title": "Native debits require distinct identities and cannot acquire a private copy from a nearby caption",
+    "assertions": [
+      "401:3",
+      "402:3",
+      "403:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "engine/replayBoard.ts validates imported resource rows before opening a local replay. It accepts distinct transaction IDs and rejects duplicates or a mixture of identified and unidentified debits. The browser owns validation of these user-supplied boards."
+    },
+    "digest": "a2de22009881dced4de5b840"
+  },
+  {
+    "ts": "tests/engine/recordedMessages.test.ts:392",
+    "title": "Native debits require distinct identities and cannot acquire a private copy from a nearby caption",
+    "assertions": [
+      "405:3",
+      "406:3",
+      "409:3"
+    ],
+    "rust": [
+      "server/src/native/matches/playback.rs::a_caption_cannot_supply_a_native_payment_source",
+      "server/src/native/matches/playback.rs::event_links_survive_a_rewind_and_a_replay_page_boundary"
+    ],
+    "digest": "a2de22009881dced4de5b840"
   }
 ]

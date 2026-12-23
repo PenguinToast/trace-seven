@@ -1,18 +1,25 @@
 //! A toll can be charged by several copies but paid from a single account.
 //! Project the copies independently, then coalesce only the displayed names.
 use super::*;
+use trace7_live::manual::PrintId;
 
 pub(in super::super) struct Toll {
     pub(in super::super) cause: Value,
     pub(in super::super) names: Vec<Value>,
-    single: Option<Source>,
-    hidden: bool,
+    single: Option<(PrintId, bool)>,
+    hidden_at: Option<usize>,
 }
 
 impl Writer<'_> {
     pub(in super::super) fn run_toll(&self, entry: &JournalEntry) -> Option<Toll> {
         let sources = match &entry.fact {
             Occurrence::RunRefused { sources, .. } => sources.as_slice(),
+            Occurrence::Credits(trace7_live::manual::Transaction {
+                purpose: Some(PaymentReason::Steal { .. }),
+                ..
+            }) => {
+                return Some(self.charges(self.steal_fees(entry)?));
+            }
             Occurrence::Credits(trace7_live::manual::Transaction {
                 purpose: Some(PaymentReason::ApproachToll(source)),
                 ..
@@ -38,57 +45,61 @@ impl Writer<'_> {
         &self,
         sources: impl ExactSizeIterator<Item = (Source, u8)>,
     ) -> Toll {
-        let count = sources.len();
+        self.charges(sources.map(|(card, face)| (self.charging_card(card, face), face)))
+    }
+
+    fn charges<'a>(&self, sources: impl Iterator<Item = (Disclosure<'a>, u8)>) -> Toll {
         let mut ids = Vec::new();
         let mut causes = Vec::new();
         let mut names = Vec::new();
-        let mut hidden = count == 0;
+        let mut hidden_at = None;
         let mut single = None;
-        for (card, face) in sources {
-            let Some(handle) = self.named(card) else {
-                hidden = true;
+        for (source, face) in sources {
+            let Some(print) = source.print() else {
+                hidden_at.get_or_insert(names.len());
                 continue;
             };
-            let mut cause = json!({"kind":"card", "id":card.print.name(),"uid":handle});
-            if face != 0 {
-                cause["face"] = face.into();
-            }
-            causes.push(cause);
-            if count == 1 {
-                single = Some(card);
-            }
-            if !ids.contains(&(card.print, face)) {
-                ids.push((card.print, face));
-                names.push(super::super::transcript::identity_title(card.print, face));
+            causes.push(source.cause());
+            let identity = source
+                .copy()
+                .is_some_and(|card| self.g.player(print.card().side).identity.uid == card.uid);
+            single = Some((print, identity));
+            if !ids.contains(&(print, face)) {
+                ids.push((print, face));
+                names.push(source.title().expect("disclosed print has title"));
             }
         }
-        if hidden {
+        if causes.is_empty() {
+            hidden_at = Some(0);
+        }
+        if hidden_at.is_some() {
             causes.push(json!({"kind":"hidden"}));
         }
         let cause = if causes.len() == 1 {
             causes.remove(0)
         } else {
+            single = None;
             json!({"kind":"sources","sources":causes})
         };
         Toll {
             cause,
             names,
             single,
-            hidden,
+            hidden_at,
         }
     }
 }
 
 impl Toll {
-    pub(super) fn label(mut self, g: &Game, row: &mut Value) {
-        if let Some(card) = self.single {
-            row["sourceId"] = card.print.name().into();
-            if g.player(card.print.card().side).identity.uid == card.uid {
-                row["identity"] = card.print.name().into();
+    pub(super) fn label(mut self, row: &mut Value) {
+        if let Some((print, identity)) = self.single {
+            row["sourceId"] = print.name().into();
+            if identity {
+                row["identity"] = print.name().into();
             }
         }
-        if self.hidden {
-            self.names.push(json!({"key":"Access"}));
+        if let Some(index) = self.hidden_at {
+            self.names.insert(index, json!({"key":"Access"}));
         }
         let message = if self.names.len() == 1 {
             self.names.remove(0)

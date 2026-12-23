@@ -86,7 +86,7 @@ pub(super) fn collect_corp(g: &mut Game, bid: i16) -> Result<()> {
         return Err("Invalid sealed bid");
     }
     g.disclose();
-    g.pay_for(crate::PaymentReason::Psi, |g| g.pay(Corp, bid))
+    g.pay_pool(Corp, bid, crate::PaymentReason::Psi).map(|_| ())
 }
 
 pub(super) fn commit(
@@ -122,7 +122,7 @@ pub(super) fn commit(
         None => collect_corp(g, corp)?,
     }
     let depth = g.queue.len();
-    g.pay_for(crate::PaymentReason::Psi, |g| pay::demand(g, n))?;
+    pay::demand_for(g, n, crate::PaymentReason::Psi)?;
     let p = g.piece(source).ok_or("Missing psi source")?;
     let reveal = Resolution {
         source: crate::Source::from(p),
@@ -151,6 +151,7 @@ pub(super) fn reveal(g: &mut Game, reveal: Resolution, event: Option<Event>) -> 
         .and_then(|d| d.psi)
         .ok_or("Missing psi terms")?;
     let parent = g.record_occurrence(crate::Occurrence::Psi(reveal));
+    g.settle_payment(crate::PaymentReason::Psi, parent);
     let first = g
         .observed
         .reveal_psi(reveal.source.print, [reveal.corp, reveal.runner]);

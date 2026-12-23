@@ -16,9 +16,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 "Power gain",
                 crate::limits::Usage::StealOrTrash,
             )],
-            reactions: &[Reaction::when(Event::RunnerActionPhaseEnded, |g| {
-                g.power() >= 2
-            })],
+            reactions: &[
+                Reaction::fixed(Event::FirstInterference),
+                Reaction::when(Event::RunnerActionPhaseEnded, |g| g.power() >= 2),
+            ],
             triggers: &[
                 on(
                     Event::FirstInterference,

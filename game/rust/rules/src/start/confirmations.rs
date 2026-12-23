@@ -55,6 +55,25 @@ fn a_start_draw_survives_repeated_restore_but_a_changed_key_reopens_it() {
     assert_eq!(stale.corp.hand.len(), g.corp.hand.len());
 }
 
+#[test]
+fn an_earlier_turn_end_draw_can_enable_the_equal_hand_offer() {
+    let mut g = table();
+    g.phase = Phase::End;
+    g.runner.identity.id = id("lat_ethical_freelancer").unwrap();
+    g.runner.hand.truncate(2);
+    g.corp.hand.truncate(3);
+    let first = install(&mut g, "safety_first");
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    g.apply(Action::Runner(crate::runner::Choice::Order(first)))
+        .unwrap();
+    assert_eq!(g.runner.hand.len(), g.corp.hand.len());
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, g.runner.identity.uid);
+    g.apply(Answer(true)).unwrap();
+    assert_eq!(g.runner.hand.len(), 4);
+}
+
 // turnWindowChoices:94
 #[test]
 fn declining_an_inactive_draw_leaves_no_consent_on_a_delayed_derez() {

@@ -88,9 +88,9 @@ impl<'a> Stream<'a> {
             "log" if brief["spectatorPerspective"] == "omni" => "omni",
             "log" => side,
             "adminReplay" => "omni",
-            "replay" => super::super::grants::Access::archived(brief)?
-                .authorize(&frame["perspective"])?
-                .name(),
+            // Solver demonstrations only supply the solver's own seat.
+            // Cross-seat streams require an explicit, verified grant.
+            "replay" if !brief["winner"].is_null() && frame["perspective"] == side => side,
             _ => return Err(INVALID.into()),
         };
         Self::granted(op, frame, brief, side, selected)

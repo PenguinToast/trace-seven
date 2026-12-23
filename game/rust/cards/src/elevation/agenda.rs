@@ -130,6 +130,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "greenmail",
         &Definition {
             scoring: Some(&crate::behavior::Scoring::CORP_EFFECT),
+            reactions: &[Reaction::score_credits::<2>()],
             triggers: &[
                 on(Event::Scored, Effect::Gain(2)),
                 on(Event::Forfeited, Effect::Gain(4)),

@@ -126,7 +126,7 @@ impl Position {
         seat::redact(
             project::owned(&self.state, viewer as u8)?,
             viewer,
-            self.engine(),
+            &self.state,
         )
     }
 

@@ -3,6 +3,7 @@
 //! scoped to the exact result and the shape of the other seat's offer.
 use serde::{Deserialize, Serialize};
 pub mod board_move;
+pub mod replay;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Ord, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]

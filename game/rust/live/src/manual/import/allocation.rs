@@ -18,6 +18,9 @@ pub(super) fn apply(
     {
         game.apply_selected(seat, revision, index, Game::apply_staged_allocation)
     } else {
+        if let Some(stop) = super::priority::recorded_trash(game, index, parent, next) {
+            game.game.set_recovery_stop(Some(stop));
+        }
         game.apply(seat, revision, index)
     }
 }

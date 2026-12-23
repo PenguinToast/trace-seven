@@ -143,15 +143,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             triggers: &[
                 on(Event::Installed, Effect::CyberneticDamage(Damage::Meat, 1)),
-                crate::behavior::when(Event::FirstHqSuccess, |_| {
-                    crate::behavior::Decision::Apply(|g| {
-                        let amount = g.lose_credits(Side::Corp, 1);
-                        if amount > 0 {
-                            g.gain(Side::Runner, amount)?;
-                        }
-                        Ok(())
-                    })
-                }),
+                crate::economy::Income::Transfer(crate::economy::Transfer::immediate(1, 1))
+                    .on(Event::FirstHqSuccess),
             ],
             ..Definition::EMPTY
         },

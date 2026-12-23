@@ -322,15 +322,7 @@ impl Board<'_> {
                     | Window::SelectAccess
                     | Window::RootFee { .. }
             );
-        let credits = r
-            .credits
-            .saturating_add(if r.phase == Window::RunEnd || r.off_run() {
-                0
-            } else {
-                r.funded_event(g)
-                    .or_else(|| g.locked_pool_event().filter(|p| Some(p.uid) == r.source))
-                    .map_or(0, |event| event.credits)
-            });
+        let credits = r.displayed_credits(g);
         let mut state = json!({"server":r.server,"position":r.position,"phase":live.displayed_phase().name(),"credits":credits,
             "traversal":{"iceAhead":ahead,"reached":reached}});
         if r.prevented_stop {

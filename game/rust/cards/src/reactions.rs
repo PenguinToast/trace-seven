@@ -64,6 +64,7 @@ pub trait Facts {
     fn has_resource(&self) -> bool;
     fn other_scored_copy(&self) -> bool;
     fn has_target(&self) -> bool;
+    fn has_board_target(&self) -> bool;
     fn scored_this_turn(&self) -> bool;
     fn stolen(&self) -> bool;
     fn tagged(&self) -> bool;
@@ -160,6 +161,8 @@ pub enum Group {
     MoveRoot,
     /// Resolution cannot change the board, even after another reaction.
     Inert,
+    /// A different reaction could create a legal target before resolution.
+    NoTargets,
     /// One optional decision may follow independent mandatory instructions.
     SingleChoice,
 }
@@ -178,6 +181,11 @@ impl Hint {
 
     pub const CHOICE: Self = Self {
         group: Some(Group::SingleChoice),
+        corp_draws: 0,
+    };
+
+    pub const NO_TARGETS: Self = Self {
+        group: Some(Group::NoTargets),
         corp_draws: 0,
     };
 
@@ -430,6 +438,13 @@ impl Reaction {
 
     pub(crate) const fn optional(event: Event, available: fn(&dyn Facts) -> bool) -> Self {
         Self::new(event, |_| None).available_if(available)
+    }
+
+    /// A mandatory pick with no target still belongs to this timing window.
+    pub(crate) const fn board_target(event: Event) -> Self {
+        Self::new(event, |g| {
+            (!g.has_board_target()).then_some(Hint::NO_TARGETS)
+        })
     }
 
     pub(crate) const fn available_if(mut self, available: fn(&dyn Facts) -> bool) -> Self {

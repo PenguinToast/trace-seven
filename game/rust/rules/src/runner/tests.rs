@@ -384,6 +384,59 @@ fn play(g: &mut Game, name: &str) -> Uid {
     uid
 }
 
+#[test]
+fn cataloguer_and_hiram_keep_the_inspection_in_both_install_orders() {
+    for manual in [false, true] {
+        let mut g = table();
+        g.manual_windows[Runner as usize] = manual;
+        g.runner.identity.id = id("hiram_0mission_svensson_shadow_of_the_past").unwrap();
+        let top = g.corp.deck[0].id;
+        g.begin_recording();
+        let installed = play(&mut g, "cataloguer");
+        let check = |g: &Game| {
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.piece(installed).unwrap().power, 2);
+            assert_eq!(
+                g.activity()
+                    .events
+                    .iter()
+                    .filter(|e| matches!(&e.fact, crate::Occurrence::Look {
+                        side: Runner, deck: Side::Corp, ids, ..
+                    } if ids.as_slice() == [top]))
+                    .count(),
+                1
+            );
+        };
+        if manual {
+            assert_eq!(g.actions().len(), 2);
+            for first in [installed, g.runner.identity.uid] {
+                let mut resumed = restore(&g);
+                resumed.begin_recording();
+                resumed.apply(Action::Runner(Choice::Order(first))).unwrap();
+                check(&resumed);
+            }
+        } else {
+            check(&g);
+        }
+    }
+}
+
+#[test]
+fn smart_install_resolves_both_virus_placements_but_only_rewards_the_first_program() {
+    let mut g = table();
+    g.manual_windows[Runner as usize] = false;
+    let owner = install(&mut g, "the_nihilist");
+    for i in 0..2 {
+        if i == 1 {
+            advance(&mut g);
+        }
+        let program = play(&mut g, "fermenter");
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.piece(program).unwrap().virus, 1);
+        assert_eq!(g.piece(owner).unwrap().virus, 2);
+    }
+}
+
 fn advance(g: &mut Game) {
     g.apply(Action::Continue).unwrap();
     g.apply(Action::Continue).unwrap();

@@ -9,7 +9,10 @@ use serde_json::Value;
 use trace7_archive::{Node, Position};
 use trace7_live::{
     Checkpoint,
-    manual::import::{candidates, matches_checkpoint, recorded_order, retained_run_question},
+    manual::import::{
+        candidates, hidden_order, matches_checkpoint, recorded_order, release_boundary,
+        retain_boundary, retained_run_question,
+    },
 };
 
 type Check<T> = std::result::Result<T, &'static str>;
@@ -183,17 +186,19 @@ fn identical(a: &ManualMatch, b: &ManualMatch) -> bool {
 
 fn advance(
     m: &Match,
-    parent: &Step,
+    prefix: &[Step],
     from: &Position,
     pos: &Position,
     after: &Timing,
     cp: &Checkpoint<'_>,
 ) -> Check<(ManualMatch, Decision)> {
+    let parent = prefix.last().ok_or("parent")?;
     let (by, played) = actor_move(pos)?;
     let name = played["kind"].as_str().ok_or("kind")?.to_owned();
     let kind = name.as_str();
     let mut initial = parent.game.clone();
     initial.begin_revision(pos.revision() as u32);
+    retain_boundary(&mut initial, cp);
     let before = parent.game.trusted_game();
     let paths = match kind {
         "preference" => {
@@ -219,6 +224,7 @@ fn advance(
             error = "automatic";
             continue;
         }
+        release_boundary(&mut next);
         after.configure(&mut next);
         match matches_checkpoint(&mut next, pos, cp) {
             Ok(()) => {
@@ -226,7 +232,11 @@ fn advance(
                     if identical(previous, &next) {
                         continue;
                     }
-                    return Err("ambiguous");
+                    match hidden_order(prefix.iter().map(|s| &s.game), from, pos, previous, &next) {
+                        Some(std::cmp::Ordering::Less) => continue,
+                        Some(std::cmp::Ordering::Greater) => (),
+                        _ => return Err("ambiguous"),
+                    }
                 }
                 matched = Some(next);
             }
@@ -284,7 +294,7 @@ pub(super) fn branch(m: &Match, history: &MatchHistory) -> Check<Vec<Step>> {
         let cp = Checkpoint::load(pos).map_err(|_| "checkpoint")?;
         trace7_live::manual::import::catalog(cp.root, Some(pool)).map_err(|_| "pool change")?;
         let timing = timing::read(pos).map_err(|_| "timing")?;
-        let (game, decision) = advance(m, parent, previous, pos, &timing, &cp)?;
+        let (game, decision) = advance(m, &steps, previous, pos, &timing, &cp)?;
         check_frame(&cp, steps.len(), &game)?;
         steps.push(Step::recovered(pos, game, Some(decision), timing));
         previous = pos;

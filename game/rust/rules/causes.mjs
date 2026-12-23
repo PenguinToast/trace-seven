@@ -7,6 +7,7 @@ import { firingStream } from './cascades.mjs'
 
 export function eventStream(native = false) {
   const positions = new Map()
+  const transactions = new Set()
   const captions = new Map()
   const eventAt = new Map()
   const firings = firingStream()
@@ -93,7 +94,16 @@ export function eventStream(native = false) {
       return row.cause ? { ...row, cause: cause(row.cause, owner?.cause) } : row
     })
     if (view.statChanges) out.statChanges = view.statChanges.map(attributed)
-    if (view.resources) out.resources = view.resources.map(row => resolve(attributed(row), 'fundingEvent'))
+    if (view.resources) out.resources = view.resources.map(({ transactionId, ...row }) => {
+      // TS has no per-leg IDs. Validate Rust's IDs independently, then
+      // compare the full ordered debits including bank, action and parent.
+      if (native) {
+        assert.ok(validOpaqueId(transactionId), 'Invalid resource transactionId')
+        assert.ok(!transactions.has(transactionId), 'Reused resource transactionId')
+        transactions.add(transactionId)
+      }
+      return resolve(attributed(row), 'fundingEvent')
+    })
     for (const field of ['boardReceipts', 'cascades']) {
       if (view[field]) out[field] = view[field].map(row => resolve(row, 'event'))
     }
@@ -138,11 +148,23 @@ if (import.meta.main) {
       ...later,
       events: [{ kind: 'transfer', at: 2, eventId: 'TRANSFER_EVENT', revealEvent: first, cause: { kind: 'event', event: second } }],
       logMessages: [{ message: later.logMessages[0].message, cause: { kind: 'event', event: captionParent } }],
-      resources: [{ cause: { kind: 'event', event: parent } }],
+      resources: [{ transactionId: 'CREDIT_CHANGE_A', cause: { kind: 'event', event: parent } }],
       cascades: [{ seq: 7, event: second, owner: 1, rows: [] }],
     })
   }
   const matching = resolve(first)
+  const debit = { amount: -1, kind: 'storedCredits', side: 'runner', bank: 'Bank', owner: 1 }
+  const banks = ['bank-copy-a', 'bank-copy-b'].map((bankUid, i) => ({ ...debit, bankUid, fundingEvent: i + 1 }))
+  const paid = { ...prior, resources: banks }
+  const observed = banks.map((row, i) => ({
+    ...row, transactionId: 'PAYMENT_DEBIT_' + i, fundingEvent: [first, second][i],
+  }))
+  const compare = resources => historyComparison(eventStream()(paid), eventStream(true)({ ...before, resources }))
+  assert.deepEqual(compare(observed), [])
+  assert.deepEqual(compare(observed.toReversed()), ['resources'])
+  assert.deepEqual(compare([{ ...observed[0], bankUid: banks[1].bankUid }, observed[1]]), ['resources'])
+  assert.deepEqual(compare([{ ...observed[0], fundingEvent: second }, observed[1]]), ['resources'])
+  assert.throws(() => compare([observed[0], observed[0]]), /Reused resource transactionId/)
   assert.deepEqual(historyComparison(reference, matching, prior, before), [])
   assert.deepEqual(historyComparison(reference, resolve(second), prior, before), ['resources'])
   assert.deepEqual(historyComparison(reference, resolve(first, first), prior, before), ['logMessages'])

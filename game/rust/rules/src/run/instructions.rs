@@ -112,7 +112,6 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
             let print = g.piece(target).ok_or("Missing accessed card")?.id;
             if g.corp.deck.iter().any(|p| p.uid == target) {
                 g.reveal_group(Corp, vec![print], None, true);
-                g.first_corp_reveal();
             }
             let cost = print.card().cost.unwrap_or_default().max(0);
             if g.corp.credits >= cost {

@@ -11,3 +11,4 @@ serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
 tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
 tokio-postgres = { version = "0.7", features = ["with-serde_json-1"] }
+trace7-command = { path = "../command" }

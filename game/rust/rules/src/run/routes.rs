@@ -64,6 +64,16 @@ pub fn stealth_cost(g: &Game, action: &Action) -> Option<(Uid, i16)> {
 }
 
 impl Run {
+    /// Successful-run bonuses name the attacked central. At breach time
+    /// a replacement may instead be accessing the other central.
+    pub(crate) fn access_central(site: &str) -> Result<trace7_cards::Central> {
+        match site {
+            "hq" => Ok(trace7_cards::Central::Hq),
+            "rd" => Ok(trace7_cards::Central::Rd),
+            _ => Err("Missing central breach"),
+        }
+    }
+
     pub(crate) fn increase_access(&mut self, n: usize) -> Result<()> {
         self.remaining = self.remaining.checked_add(n).ok_or("Access limit")?;
         Ok(())
@@ -657,7 +667,11 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
         if !g.archives_revealed.is_empty() {
             g.start_rule(crate::Rule::Access);
             g.disclose();
-            g.record_occurrence(crate::Occurrence::ArchivesRevealed);
+            if g.activity.is_some() {
+                g.record_occurrence(crate::Occurrence::ArchivesFlipped(
+                    g.archives_revealed.clone(),
+                ));
+            }
             crate::runner::notify(g, Event::ArchivesFlipped)?;
         }
     }
@@ -665,7 +679,7 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
 }
 
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
-    if active(g)?.phase != Window::Bypass
+    if !matches!(active(g)?.phase, Window::Bypass | Window::AccessCost)
         && let Some((uid, n)) = stealth_cost(g, &a)
     {
         crate::pay::stealth_pay(g, uid, n)?;
@@ -777,9 +791,11 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
         (Window::AccessCost, Action::Answer(yes)) => {
             if yes {
-                // Payment earns an extra card from the successful central,
-                // even if another replacement later changes the breach.
-                let central = usize::from(r.server == "rd");
+                let (source, cost) =
+                    stealth_cost(g, &Action::Answer(true)).ok_or("Missing access source")?;
+                let server = Run::access_central(&r.server)?;
+                crate::pay::extra_access(g, source, cost, server, 1, true)?;
+                let central = usize::from(server == trace7_cards::Central::Rd);
                 let n = &mut current(g)?.central_access[central];
                 *n = n.checked_add(1).ok_or("Access limit")?;
             }

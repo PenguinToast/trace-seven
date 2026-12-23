@@ -234,6 +234,7 @@ fn ice_operations_track_the_selected_tithe_among_two_copies() {
 
 #[test]
 fn local_advancement_commits_the_limit_and_price_only_after_a_target() {
+    use crate::{Occurrence, PaymentReason};
     for (print, price, counters) in [("the_holo_man", 4, 0), ("vladisibirsk_city_grid", 0, 2)] {
         let mut b = table();
         let root = live(&mut b, print, "new");
@@ -256,8 +257,46 @@ fn local_advancement_commits_the_limit_and_price_only_after_a_target() {
         check(&b, false);
         assert_eq!(piece(&b, root).advancement, 4);
         assert_eq!(b.game.corp.credits, 10);
+        let opening = (price > 0).then(|| {
+            let entry = b
+                .game
+                .activity()
+                .events
+                .iter()
+                .find(|e| {
+                    matches!(
+                        e.fact,
+                        Occurrence::Clicks {
+                            side: Corp,
+                            amount: -1,
+                            spent: true
+                        }
+                    )
+                })
+                .unwrap();
+            assert_eq!(entry.origin.cause.source().unwrap().uid, root);
+            (entry.id, entry.origin)
+        });
         // Board::choose_index answers each prompt on a reopened game as well.
         select(&mut b, root, agenda);
+        let events = &b.game.activity().events;
+        let mut debits = events.iter().filter(
+            |e| matches!(e.fact, Occurrence::Credits(t) if t.is_payment() && t.side == Corp),
+        );
+        if let Some((click, origin)) = opening {
+            let debit = debits.next().unwrap();
+            assert_eq!((debit.parent, debit.origin), (Some(click), origin));
+            assert!(matches!(debit.fact, Occurrence::Credits(t)
+                if t.delta == -price && t.purpose == Some(PaymentReason::Activation)));
+            assert!(events.iter().any(|e| {
+                e.parent == Some(debit.id)
+                    && e.origin == origin
+                    && matches!(e.fact, Occurrence::Counter {
+                        card, kind: crate::CounterKind::Advancement, delta: 1.., ..
+                    } if card.uid == agenda)
+            }));
+        }
+        assert!(debits.next().is_none());
         finish(&mut b);
         check(&b, true);
         assert_eq!(piece(&b, root).advancement, 4 - counters);

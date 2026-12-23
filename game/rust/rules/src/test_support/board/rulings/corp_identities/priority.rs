@@ -29,28 +29,35 @@ fn baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice() {
 
 #[test]
 fn both_baz_windows_precede_the_program_lock_target() {
-    for early in [true, false] {
+    // Smart resolves a sole mandatory target. A second installed card
+    // also exercises the explicit choice from the reference ruling.
+    for (early, multiple) in [(true, false), (false, false), (true, true), (false, true)] {
         let mut b = setup(Runner);
         identity(&mut b, OB);
         identity(&mut b, BAZ);
         let fuel = live(&mut b, "bass_ch1r180g4", "new");
         let ice = install(&mut b, "stavka", "rd");
         let lock = top(&mut b, "hafrun");
+        let other = multiple.then(|| install(&mut b, "mayfly", ""));
         let boom = hand(&mut b, "boomerang");
         start_run(&mut b, "rd");
         b.game.rez(ice, 0).unwrap();
         settle(&mut b);
-        let mut targeted = false;
+        let mut chose_target = false;
+        let mut opportunities = Vec::new();
         for _ in 0..24 {
             let a = b.offers();
             let pick = if b.game.side == Runner && card(&b, &a, boom).is_some() {
-                if early || piece(&b, lock).rezzed {
+                let second = piece(&b, lock).rezzed;
+                opportunities.push(second);
+                if early || second {
                     card(&b, &a, boom)
                 } else {
                     pass(&a)
                 }
             } else if b.game.side == Corp && card(&b, &a, boom).is_some() {
-                targeted = true;
+                chose_target = true;
+                assert!(card(&b, &a, other.expect("additional target")).is_some());
                 card(&b, &a, boom)
             } else if b.game.phase == Phase::Replace {
                 pass(&a)
@@ -67,16 +74,27 @@ fn both_baz_windows_precede_the_program_lock_target() {
                     .or_else(|| accept(&b))
                     .or_else(|| pass(&a))
             };
-            b.choose_index(pick.expect("Baz or rez trigger"), None);
-            if targeted {
+            b.choose_index(
+                pick.unwrap_or_else(|| panic!("unexpected offers: {a:?}")),
+                None,
+            );
+            if b.game.run.as_ref().unwrap().break_lock(boom).is_some() {
                 break;
             }
         }
-        assert!(targeted && installed(&b, boom));
         assert_eq!(
-            b.game.run.as_ref().unwrap().break_lock(boom).unwrap().uid,
-            lock
+            opportunities,
+            if early {
+                vec![false]
+            } else {
+                vec![false, true]
+            }
         );
+        assert_eq!(chose_target, multiple);
+        assert!(installed(&b, boom));
+        let run = b.game.run.as_ref().unwrap();
+        assert_eq!(run.break_locks.len(), 1);
+        assert_eq!(run.break_lock(boom).unwrap().uid, lock);
     }
 }
 

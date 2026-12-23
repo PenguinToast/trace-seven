@@ -2,7 +2,7 @@
 //! the card and its source are independent of the choice that led here.
 use super::{Fact, JournalEntry, Side, Source, attributed, language, row, rule, seat, site, title};
 use serde_json::{Value, json};
-use trace7_live::manual::Kind;
+use trace7_live::manual::{Kind, PrintId, view::printed_title};
 
 fn pair(first: Value, second: Value) -> Value {
     json!({"key":"@join","args":{"0":first,"1":second,"separator":" · "}})
@@ -26,7 +26,7 @@ pub(super) fn install(
     swap: bool,
     server: Option<&str>,
     public: bool,
-    via: Option<Source>,
+    via: Option<PrintId>,
 ) -> Option<Value> {
     let side = card.print.card().side;
     let ice = !swap && card.print.card().kind == Kind::Ice;
@@ -59,7 +59,7 @@ pub(super) fn install(
 pub(super) fn tags(
     side: Side,
     delta: i32,
-    via: Option<Source>,
+    via: Option<PrintId>,
     basic: Option<i16>,
     purpose: Option<trace7_live::manual::TagPurpose>,
 ) -> Value {
@@ -79,7 +79,7 @@ pub(super) fn tags(
             None => "removes {tags}",
         };
         pair(
-            json!({"key":format!("{} uses {{card}}",seat(side)),"args":{"card":title(source)}}),
+            json!({"key":format!("{} uses {{card}}",seat(side)),"args":{"card":printed_title(source)}}),
             json!({"key":key,"args":{"tags":tags}}),
         )
     } else {
@@ -107,7 +107,7 @@ pub(super) fn tags(
     line
 }
 
-pub(super) fn trash(card: Option<Source>, via: Option<Source>, hand: Option<Side>) -> Value {
+pub(super) fn trash(card: Option<Source>, via: Option<PrintId>, hand: Option<Side>) -> Value {
     let msg = match card {
         Some(card) => json!({"key":"Trashed {card}","args":{"card":title(card)}}),
         None => language::msg("Trashed a facedown card"),
@@ -121,7 +121,7 @@ pub(super) fn trash(card: Option<Source>, via: Option<Source>, hand: Option<Side
     };
     let joined = match via {
         Some(source) => {
-            json!({"key":"@join","args":{"0":msg,"1":from,"2":title(source),"separator":" · "}})
+            json!({"key":"@join","args":{"0":msg,"1":from,"2":printed_title(source),"separator":" · "}})
         }
         None => pair(msg, from),
     };
@@ -160,7 +160,7 @@ pub(super) fn score(
     side: Side,
     points: i16,
     kind: &str,
-    via: Option<Source>,
+    via: Option<PrintId>,
 ) -> Value {
     let verb = match kind {
         "forfeit" => "forfeits {card}",
@@ -180,9 +180,9 @@ pub(super) fn score(
             json!({"key":"{points}","args":{"points":{"key":key,"args":{"n":points}}}}),
         );
         if kind != "steal"
-            && let Some(source) = via.filter(|c| c.uid != card.uid)
+            && let Some(source) = via
         {
-            msg["args"]["2"] = title(source);
+            msg["args"]["2"] = printed_title(source);
         }
     }
     row("score", Some(side), msg)
@@ -232,7 +232,13 @@ pub(super) fn counter(
         } => (to, CounterKind::Advancement, amount, remaining),
         _ => unreachable!(),
     };
-    let public = w.public_uid(card).is_some();
+    let public = match entry.fact {
+        Fact::AdvancementMoved {
+            to_public: Some(public),
+            ..
+        } => public,
+        _ => w.public_uid(card).is_some(),
+    };
     let draw = match entry.fact {
         Fact::Counter {
             purpose:
@@ -271,7 +277,7 @@ pub(super) fn counter(
         return row(
             "other",
             Some(Side::Runner),
-            attributed(spend, public.then_some(card)),
+            attributed(spend, public.then_some(card.print)),
         );
     }
     if let Fact::Counter {
@@ -289,7 +295,7 @@ pub(super) fn counter(
         return row(
             "run",
             Some(Side::Runner),
-            attributed(spend, public.then_some(card)),
+            attributed(spend, public.then_some(card.print)),
         );
     }
     if let Some((requested, _)) = draw {
@@ -302,7 +308,10 @@ pub(super) fn counter(
         return row(
             "other",
             Some(Side::Runner),
-            attributed(spend, w.origin(entry).or(public.then_some(card))),
+            attributed(
+                spend,
+                w.disclosure(entry).print().or(public.then_some(card.print)),
+            ),
         );
     }
     if kind == CounterKind::Advancement && delta > 0 {
@@ -321,7 +330,8 @@ pub(super) fn counter(
         } else {
             json!({"key":"Corp places {counter} on a facedown card","args":{"counter":units}})
         };
-        let source = w.origin(entry).filter(|s| s.uid != card.uid);
+        let disclosure = w.disclosure(entry);
+        let source = disclosure.print().filter(|_| !disclosure.same(card));
         return row("other", Some(Side::Corp), attributed(message, source));
     }
     let named = if public {
@@ -336,7 +346,7 @@ pub(super) fn counter(
             kind,
             CounterKind::Virus | CounterKind::Power | CounterKind::Agenda
         )
-        && let Some(source) = w.origin(entry)
+        && let Some(source) = w.disclosure(entry).copy()
         && source.uid != card.uid
         && (entry.origin.public_slot || w.public_uid(source).is_some())
     {

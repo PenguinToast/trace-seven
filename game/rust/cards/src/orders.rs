@@ -319,7 +319,8 @@ pub enum AmountHint {
 
 #[derive(Debug)]
 pub enum Rule {
-    /// Quote original positions until the entire private order is committed.
+    /// Quote original positions, then return the complete prefix to R&D
+    /// face down, from the last card to the first.
     DeferredOrder,
     PlayFromDeck {
         subtype: Option<&'static str>,

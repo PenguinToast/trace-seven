@@ -37,6 +37,22 @@ fn a_deposit_uses_only_the_click_receipt_of_its_own_activation() {
     assert!(!deposit.initializes_balance_on(deposit));
 }
 
+fn hand_card(g: &mut Game, index: usize, id: crate::PrintId) -> crate::Source {
+    g.runner.hand[index].id = id;
+    (&g.runner.hand[index]).into()
+}
+
+fn payments(g: &Game) -> Vec<(&crate::JournalEntry, crate::Transaction)> {
+    g.activity()
+        .events
+        .iter()
+        .filter_map(|entry| match entry.fact {
+            crate::Occurrence::Credits(t) if t.is_payment() => Some((entry, t)),
+            _ => None,
+        })
+        .collect()
+}
+
 fn loaded(g: &mut Game, card: &str, n: i16) -> Uid {
     let uid = put(g, card);
     g.piece_mut(uid).unwrap().credits = n;
@@ -59,7 +75,7 @@ fn a_resource_starting_a_run_keeps_its_credits_until_after_recurring_credits() {
         [Source::Card(source), Source::Card(recurring)]
     );
     assert_eq!(suggest(&g, cost, &sources, &[], 2), (vec![0, 2], false));
-    charge(&mut g, cost, 2).unwrap();
+    ability_pay(&mut g, breaker, 2).unwrap();
     assert_eq!(g.piece(source).unwrap().credits, 3);
     assert_eq!(g.piece(recurring).unwrap().credits, 0);
 }
@@ -140,7 +156,25 @@ fn suggested_runner_event_and_corp_advancement_pay_the_same_after_a_timing_chang
     g.runner.credits = 4;
     let bank = loaded(&mut g, "mystic_maemi", 2);
     let uid = g.runner.hand[0].uid;
+    let played = crate::Source::from(&g.runner.hand[0]);
+    let payer = crate::Source::from(g.piece(bank).unwrap());
     let result = compare_payment(g, Action::Play { uid, cost: 5 }, &[2, 3]);
+    let entries = payments(&result);
+    assert_eq!(entries.len(), 2);
+    for (entry, t) in &entries {
+        assert_eq!(t.purpose, Some(PaymentReason::Play(played)));
+        assert_eq!(entry.origin.cause, crate::Cause::Play(played));
+        assert_eq!(entry.origin, entries[0].0.origin);
+        assert_eq!(entry.parent, entries[0].0.parent);
+    }
+    assert_eq!(
+        entries[0].1.pool,
+        crate::Pool::Hosted {
+            card: payer,
+            remaining: 0
+        }
+    );
+    assert_eq!(entries[1].1.pool, crate::Pool::Credits);
     assert_eq!(result.piece(bank).unwrap().credits, 0);
     assert_eq!(result.runner.credits, 10);
 
@@ -153,6 +187,43 @@ fn suggested_runner_event_and_corp_advancement_pay_the_same_after_a_timing_chang
     let result = compare_payment(g, Action::Advance(ice), &[1, 0]);
     assert_eq!(result.piece(bank).unwrap().credits, 1);
     assert_eq!(result.piece(ice).unwrap().advancement, 1);
+}
+
+#[test]
+fn advancing_with_identity_credits_links_the_placement_to_the_actual_account() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.credits = 0;
+    g.corp.identity.id = crate::id("weyland_consortium_because_we_built_it").unwrap();
+    g.corp.identity.credits = 1;
+    let identity = crate::Source::from(&g.corp.identity);
+    let ice = put(&mut g, "pharos");
+    let target = crate::Source::from(g.piece(ice).unwrap());
+    g.begin_recording();
+    g.apply(Action::Advance(ice)).unwrap();
+    let debits = payments(&g);
+    assert_eq!(debits.len(), 1);
+    let (debit, t) = debits[0];
+    assert_eq!(
+        t.pool,
+        crate::Pool::Hosted {
+            card: identity,
+            remaining: 0
+        }
+    );
+    assert_eq!(t.purpose, Some(PaymentReason::Advance(target)));
+    assert_eq!(g.corp.identity.credits, 0);
+    assert!(
+        g.activity()
+            .events
+            .iter()
+            .any(|e| e.parent == Some(debit.id)
+                && matches!(e.fact, crate::Occurrence::Counter {
+            kind:crate::CounterKind::Advancement, card, delta:1, ..
+        } if card==target))
+    );
 }
 
 #[test]
@@ -200,7 +271,8 @@ fn run_only_and_unrestricted_event_credits_can_fund_the_same_run() {
     assert_eq!(event(&g, crate::id("sure_gamble").unwrap()), 1);
     assert_eq!(event(&g, run), 2);
     g.begin_recording();
-    event_pay(&mut g, run, 2).unwrap();
+    let card = hand_card(&mut g, 0, run);
+    super::play(&mut g, card, 2).unwrap();
     assert_eq!(g.piece(terminal).unwrap().credits, 0);
     assert_eq!(g.piece(other).unwrap().credits, 0);
 
@@ -278,7 +350,42 @@ fn run_event_and_publicity_remain_distinct_through_a_saved_payment() {
         ]
     );
     let mut g = restore(&g);
+    let source = crate::Source::from(g.piece(event).unwrap());
+    // Moving an expiring balance behind an installed bank or the pool
+    // changes the authorized split even when all four amounts still fit.
+    let mut quoted = g.clone();
+    quoted.side = Runner;
+    quoted.manual_funding[Runner as usize] = true;
+    loaded(&mut quoted, "ghost_runner", 3);
+    mandatory(&mut quoted, 4).unwrap();
+    let quoted = restore(&quoted);
+    assert_eq!(quoted.funding.as_ref().unwrap().sources.len(), 4);
+    for i in 0..3 {
+        let mut invalid = quoted.clone();
+        invalid.funding.as_mut().unwrap().sources.swap(i, i + 1);
+        assert!(validate_commitment(&invalid).is_err());
+        assert!(resume(&mut invalid, 1).is_err());
+        assert_eq!(invalid.run.as_ref().unwrap().credits, 2);
+        assert_eq!(invalid.piece(event).unwrap().credits, 5);
+        assert_eq!(invalid.runner.credits, 11);
+    }
+    g.begin_recording();
     debit(&mut g, 4).unwrap();
+    let spent = payments(&g);
+    assert_eq!(spent.len(), 2);
+    assert_eq!(spent[0].1.pool, crate::Pool::Run);
+    assert_eq!(spent[0].1.purpose, Some(PaymentReason::Cost));
+    assert_eq!(
+        spent[1].1.pool,
+        crate::Pool::Hosted {
+            card: source,
+            remaining: 3
+        }
+    );
+    assert_eq!(
+        spent[1].1.purpose,
+        Some(PaymentReason::FundingShare(spent[0].0.id))
+    );
     assert_eq!(g.runner.credits, 11);
     assert_eq!(g.run.as_ref().unwrap().credits, 0);
     assert_eq!(g.piece(event).unwrap().credits, 3);
@@ -729,6 +836,8 @@ fn trash_as_cost_is_reserved_until_the_selected_credits_are_paid() {
         index: 0,
     })
     .unwrap();
+    let activated = crate::Source::from(g.piece(crew).unwrap());
+    g.begin_recording();
     g.apply(Action::Ability {
         uid: crew,
         index: 1,
@@ -736,8 +845,30 @@ fn trash_as_cost_is_reserved_until_the_selected_credits_are_paid() {
     .unwrap();
     assert!(g.rig.iter().any(|p| p.uid == crew));
     assert_eq!(g.runner.credits, 12);
+    assert!(payments(&g).is_empty());
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(Action::Funding(1)).unwrap();
+    let spent = payments(&g);
+    assert_eq!(spent.len(), 2);
+    assert_eq!(
+        spent[0].1.purpose,
+        Some(PaymentReason::Ability {
+            source: crew,
+            stealth: false
+        })
+    );
+    assert_eq!(spent[0].1.pool, crate::Pool::Run);
+    assert_eq!(spent[1].1.pool, crate::Pool::Credits);
+    assert_eq!(
+        spent[1].1.purpose,
+        Some(PaymentReason::FundingShare(spent[0].0.id))
+    );
+    assert_eq!(spent[0].0.origin.cause, crate::Cause::Card(activated));
+    assert!(spent[0].0.origin.public_slot);
+    assert_eq!(spent[0].0.origin, spent[1].0.origin);
+    assert!(g.activity().events.iter().any(|e| e.id > spent[1].0.id
+        && matches!(e.fact,crate::Occurrence::Trash {card,..} if card==activated)));
     assert!(g.runner.discard.iter().any(|p| p.uid == crew));
     assert!(g.corp.discard.iter().any(|p| p.uid == ice));
     assert_eq!(g.runner.credits, 11);
@@ -819,12 +950,14 @@ fn standalone_access_and_run_end_keep_payment_effects_but_skip_run_only_reaction
         assert_eq!(quote.advice(&g).warning, None);
         g.runner.credits = 0;
         let before = g.queue.len();
+        let program = hand_card(&mut g, 0, program);
         install_pay(&mut g, program, 1).unwrap();
         assert_eq!(g.piece(hardware).unwrap().credits, 0);
         assert_eq!(g.queue.len(), before);
         assert_ne!(g.runner_state.hardware_during_run, Some(g.serial));
         assert_eq!(g.piece(back).unwrap().power, 0);
-        install_pay(&mut g, crate::id("decoy").unwrap(), 1).unwrap();
+        let contact = hand_card(&mut g, 1, crate::id("decoy").unwrap());
+        install_pay(&mut g, contact, 1).unwrap();
         g.settle().unwrap();
         assert!(g.runner.discard.iter().any(|p| p.uid == market));
         assert_ne!(g.piece(grid).unwrap().used, Some(g.serial));
@@ -886,7 +1019,8 @@ fn companion_accounts_observe_the_payment_purpose_and_forced_end_of_turn_cost() 
     assert_eq!(install(&g, crate::id("professional_contacts").unwrap()), 0);
     let event_card = crate::id("sure_gamble").unwrap();
     assert_eq!(event(&g, event_card), 2);
-    event_pay(&mut g, event_card, 1).unwrap();
+    let card = hand_card(&mut g, 0, event_card);
+    super::play(&mut g, card, 1).unwrap();
     assert_eq!(g.piece(maemi).unwrap().credits, 1);
 
     runner::turn_end(&mut g).unwrap();
@@ -970,6 +1104,8 @@ fn hosted_accounts_follow_the_install_target_and_the_printed_empty_rule() {
     assert_eq!(install(&g, program), 1);
     assert_eq!(install(&g, contact), 1);
     assert_eq!(install(&g, hardware), 0);
+    let program = hand_card(&mut g, 0, program);
+    let contact = hand_card(&mut g, 1, contact);
     install_pay(&mut g, program, 1).unwrap();
     assert!(g.rig.iter().any(|p| p.uid == analyzer && p.credits == 0));
     install_pay(&mut g, contact, 1).unwrap();
@@ -991,6 +1127,20 @@ fn only_positive_demand_in_an_active_run_pays_the_identity_once_per_cost() {
     assert_eq!(g.corp.credits, start);
     g.run.as_mut().unwrap().credits = 1;
     demand(&mut g, 2).unwrap();
+    let spent = payments(&g);
+    assert_eq!(spent.len(), 3);
+    assert_eq!(spent[1].1.pool, crate::Pool::Run);
+    assert_eq!(
+        spent[2].1.purpose,
+        Some(PaymentReason::FundingShare(spent[1].0.id))
+    );
+    let reward = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| e.origin.cause == crate::Cause::Card(identity))
+        .unwrap();
+    assert_eq!(reward.parent, Some(spent[1].0.id));
     assert_eq!(g.corp.credits, start + 1);
     g.lose_to_corp(1);
     assert_eq!(g.corp.credits, start + 2);

@@ -223,6 +223,25 @@ fn matching_voter_intimidation_bids_leave_the_resource_installed() {
 }
 
 #[test]
+fn a_sole_virus_target_can_resolve_with_the_chosen_mode() {
+    let mut manual = corp();
+    let virus = install(&mut manual, "consume");
+    manual.piece_mut(virus).unwrap().virus = 3;
+    play(&mut manual, "business_as_usual");
+    let mut smart = restore(&manual);
+    smart.manual_windows[Corp as usize] = false;
+    manual.apply(mode(ModeId::RemoveVirus)).unwrap();
+    assert_eq!(manual.actions(), [Action::Select(virus)]);
+    assert_eq!(manual.piece(virus).unwrap().virus, 3);
+    smart.apply(mode(ModeId::RemoveVirus)).unwrap();
+    assert_eq!(smart.piece(virus).unwrap().virus, 0);
+    assert!(smart.prompt.is_none());
+    manual.apply(Action::Select(virus)).unwrap();
+    assert_eq!(smart.corp.credits, manual.corp.credits);
+    assert_eq!(smart.corp.clicks, manual.corp.clicks);
+}
+
+#[test]
 fn business_as_usual_keeps_removal_and_advancement_targets_separate() {
     let mut g = corp();
     let a = install(&mut g, "ice_wall");

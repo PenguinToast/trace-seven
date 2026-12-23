@@ -142,7 +142,6 @@ pub(super) fn select(g: &mut Game, source: Uid, progress: Progress, id: ModeId) 
                 }
                 RevealSource::TopOfDeck(owner) => {
                     g.reveal_top_cards(Corp, owner, 1, false);
-                    g.first_corp_reveal();
                 }
             }
             Ok(())

@@ -3,9 +3,11 @@
 //! must never identify a copy when the card later changes zones.
 use crate::{Error, Node, Viewer};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+mod face;
+pub use face::{filter_face, filter_run};
 
-const BOARD_FIELDS: &[&str] = &[
+pub const BOARD_FIELDS: &[&str] = &[
     "side",
     "turn",
     "active",
@@ -50,7 +52,7 @@ const BOARD_FIELDS: &[&str] = &[
     "resultCause",
 ];
 
-const PLAYER_FIELDS: &[&str] = &[
+pub const PLAYER_FIELDS: &[&str] = &[
     "identity",
     "hand",
     "discard",
@@ -74,33 +76,7 @@ const PLAYER_FIELDS: &[&str] = &[
     "trashableAccess",
 ];
 
-const FACE_FIELDS: &[&str] = &[
-    "uid",
-    "id",
-    "seenId",
-    "otherZone",
-    "rezzed",
-    "facedown",
-    "installedThisTurn",
-    "counters",
-    "recurringCredit",
-    "hosted",
-    "hostedSide",
-    "strength",
-    "iceTypes",
-    "advancement",
-    "strengthSources",
-    "hostedState",
-    "suppressesHost",
-    "scoreEffect",
-    "turnLimits",
-    "runLimits",
-    "blockedServers",
-    "suppressed",
-    "subs",
-    "face",
-    "title",
-];
+pub const SERVER_FIELDS: &[&str] = &["id", "marked", "label", "ice", "root", "persistentUpgrades"];
 
 fn fields(value: &mut Value, allowed: &[&str]) -> Result<(), Error> {
     value
@@ -167,11 +143,22 @@ fn read_message(value: &mut Value, depth: usize, remaining: &mut usize) -> Resul
 }
 
 fn face(value: &mut Value, viewer: Viewer) -> Result<(), Error> {
-    fields(value, FACE_FIELDS)?;
-    if value["uid"].as_str().is_none()
-        || value.get("seenId").is_some() && (viewer != Viewer::Runner || value.get("id").is_some())
+    if value["uid"].as_str().is_none_or(str::is_empty)
+        || value.get("seenId").is_some_and(|seen| {
+            viewer != Viewer::Runner
+                || seen.as_str().is_none_or(str::is_empty)
+                || value.get("id").is_some()
+                || value["rezzed"] == true
+        })
     {
         return Err(Error::Invalid);
+    }
+    filter_face(value)?;
+    if viewer == Viewer::Spectator {
+        value
+            .as_object_mut()
+            .ok_or(Error::Invalid)?
+            .remove("installedThisTurn");
     }
     if let Some(hosted) = value.get_mut("hosted") {
         pile(hosted, viewer)?;
@@ -295,8 +282,43 @@ pub fn mask_central_access(view: &mut Value, runner_card: impl FnOnce(&str, &str
     }
 }
 
-pub(crate) fn redact(board: Value, viewer: Viewer, engine: Option<&Node>) -> Result<Value, Error> {
-    sanitize(board, viewer, engine, false)
+/// An open grip is one disclosure. Check all physical copies, in order,
+/// without joining any of their private annotations into the public cards.
+pub fn public_grip(shown: &[Value], owned: &[Value]) -> Option<Value> {
+    if shown.len() != owned.len() {
+        return None;
+    }
+    let mut handles = HashSet::with_capacity(shown.len());
+    let mut cards = Vec::with_capacity(shown.len());
+    for (shown, owned) in shown.iter().zip(owned) {
+        let uid = shown["uid"].as_str()?;
+        let id = shown["id"].as_str()?;
+        if uid.is_empty()
+            || id.is_empty()
+            || !handles.insert(uid)
+            || owned["uid"] != uid
+            || owned["id"] != id
+        {
+            return None;
+        }
+        cards.push(json!({"uid":uid,"id":id}));
+    }
+    Some(Value::Array(cards))
+}
+
+pub(crate) fn redact(mut board: Value, viewer: Viewer, state: &Node) -> Result<Value, Error> {
+    // Only an open grip can expose Runner hand cards to another viewer.
+    // Verify the whole disclosure against this revision's owner annotation.
+    // Never use today's grip or fill a missing id from another perspective.
+    if viewer != Viewer::Runner
+        && let Some(shown) = board["runner"]["hand"].as_array()
+        && shown.iter().any(|card| card.get("id").is_some())
+    {
+        let owner = crate::project::recovery(state, Viewer::Runner as u8, "runner")?;
+        let owned = owner["runner"]["hand"].as_array().ok_or(Error::Invalid)?;
+        board["runner"]["hand"] = public_grip(shown, owned).ok_or(Error::Invalid)?;
+    }
+    sanitize(board, viewer, state.get("engine"), false)
 }
 
 pub(crate) fn full_replay(mut board: Value, orientation: Viewer) -> Result<Value, Error> {
@@ -382,10 +404,7 @@ fn sanitize(
         .and_then(Value::as_array_mut)
         .ok_or(Error::Invalid)?
     {
-        fields(
-            site,
-            &["id", "marked", "label", "ice", "root", "persistentUpgrades"],
-        )?;
+        fields(site, SERVER_FIELDS)?;
         for key in ["ice", "root"] {
             pile(site.get_mut(key).ok_or(Error::Invalid)?, viewer)?;
         }
@@ -393,6 +412,11 @@ fn sanitize(
     pile(board.get_mut("rig").ok_or(Error::Invalid)?, viewer)?;
     if let Some(card) = board.get_mut("focus") {
         face(card, viewer)?;
+    }
+    if let Some(run) = board.get_mut("run")
+        && let Some(ice) = filter_run(run)?
+    {
+        face(ice, viewer)?;
     }
     if let Some(events) = board.get("events") {
         for event in events.as_array().ok_or(Error::Invalid)? {
@@ -460,7 +484,7 @@ mod tests {
             {"uid":"first","id":"ice"}, {"uid":"second"}, {"uid":"third","id":"ice"}
         ]);
         input["focus"] = json!({"uid":"third","id":"ice"});
-        let view = redact(input, Viewer::Runner, None).unwrap();
+        let view = redact(input, Viewer::Runner, &Node::Null).unwrap();
         assert_eq!(
             view["corp"]["hand"],
             json!([
@@ -474,7 +498,7 @@ mod tests {
         let mut input = board();
         input["focus"] = json!({"uid":"deck-copy","id":"ice"});
         assert_eq!(
-            redact(input, Viewer::Runner, None).unwrap()["focus"]["uid"],
+            redact(input, Viewer::Runner, &Node::Null).unwrap()["focus"]["uid"],
             "access"
         );
     }
@@ -510,22 +534,155 @@ mod tests {
     fn spectator_and_seats_reject_wrong_audience_information() {
         let input = board();
         assert_eq!(
-            redact(input.clone(), Viewer::Corp, None),
+            redact(input.clone(), Viewer::Corp, &Node::Null),
             Err(Error::Invalid)
         );
-        let view = redact(input.clone(), Viewer::Spectator, None).unwrap();
+        let view = redact(input.clone(), Viewer::Spectator, &Node::Null).unwrap();
         assert!(!view.to_string().contains("private"));
         let mut wrong = input.clone();
         wrong["corp"]["deckOrder"] = json!(["secret"]);
-        assert_eq!(redact(wrong, Viewer::Runner, None), Err(Error::Invalid));
+        assert_eq!(
+            redact(wrong, Viewer::Runner, &Node::Null),
+            Err(Error::Invalid)
+        );
         let mut wrong = input.clone();
         wrong["events"] = json!([{"kind":"look","side":"corp"}]);
-        assert_eq!(redact(wrong, Viewer::Runner, None), Err(Error::Invalid));
+        assert_eq!(
+            redact(wrong, Viewer::Runner, &Node::Null),
+            Err(Error::Invalid)
+        );
         let mut wrong = input.clone();
         wrong["focus"] = json!({"uid":"secret"});
-        assert_eq!(redact(wrong, Viewer::Spectator, None), Err(Error::Invalid));
+        assert_eq!(
+            redact(wrong, Viewer::Spectator, &Node::Null),
+            Err(Error::Invalid)
+        );
         let mut wrong = input;
         wrong["corp"]["hand"][0]["id"] = json!("ice");
-        assert_eq!(redact(wrong, Viewer::Spectator, None), Err(Error::Invalid));
+        assert_eq!(
+            redact(wrong, Viewer::Spectator, &Node::Null),
+            Err(Error::Invalid)
+        );
+    }
+
+    #[test]
+    fn remembered_installation_only_discloses_its_print_to_the_runner() {
+        let mut input = board();
+        let ice = json!({
+            "uid":"held","seenId":"ice_wall","title":"Ice Wall","face":2,
+            "strength":2,"iceTypes":["barrier"],"subs":[{"label":"End the run."}],
+            "counters":{"advancement":1},"turnLimits":[{"label":"private","used":true}]
+        });
+        input["servers"] = json!([{"id":"hq","ice":[ice],"root":[]}]);
+        let view = redact(input.clone(), Viewer::Runner, &Node::Null).unwrap();
+        assert_eq!(
+            view["servers"][0]["ice"][0],
+            json!({
+                "uid":"held","seenId":"ice_wall","counters":{"advancement":1}
+            })
+        );
+        assert_eq!(
+            redact(input.clone(), Viewer::Spectator, &Node::Null),
+            Err(Error::Invalid)
+        );
+        input["servers"][0]["ice"][0]["rezzed"] = true.into();
+        assert_eq!(
+            redact(input, Viewer::Runner, &Node::Null),
+            Err(Error::Invalid)
+        );
+    }
+
+    #[test]
+    fn open_grip_requires_a_complete_match_with_the_recorded_owner_hand() {
+        use crate::Position;
+        let owned = json!([{"id":"diesel","uid":"a"},{"id":"diesel","uid":"b"}]);
+        let position = |shown: Value| {
+            let mut input = board();
+            input["side"] = json!({"$v":[1,"corp",10,"runner"]});
+            input["runner"]["hand"] = json!({"$v":[2,owned,9,shown]});
+            Position {
+                rev: 0,
+                parent: -1,
+                state: serde_json::from_value(json!({"facts":{"audience":11,"board":input}}))
+                    .unwrap(),
+                playback: Node::Null,
+                offer: None,
+            }
+        };
+        let mut open = owned.clone();
+        open[0]["selected"] = true.into();
+        open[1]["title"] = "private".into();
+        let open = position(open);
+        let hidden = position(json!([{"uid":"a"},{"uid":"b"}]));
+        for viewer in [Viewer::Spectator, Viewer::Corp] {
+            assert_eq!(open.project(viewer).unwrap()["runner"]["hand"], owned);
+            let closed = hidden.project(viewer).unwrap();
+            assert!(
+                closed["runner"]["hand"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|card| card.get("id").is_none()
+                        && card["uid"].as_str().unwrap().starts_with("hidden-"))
+            );
+            for bad in [
+                json!([owned[0],{"uid":"b"}]),
+                json!([owned[0]]),
+                json!([owned[1], owned[0]]),
+                json!([owned[0], owned[0]]),
+                json!([owned[0],{"uid":"b","id":"sure_gamble"}]),
+            ] {
+                let mismatch = position(bad);
+                assert_eq!(mismatch.project(viewer), Err(Error::Invalid));
+                assert_eq!(
+                    mismatch.project(Viewer::Runner).unwrap()["runner"]["hand"],
+                    owned
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn temporary_ice_and_attachments_apply_the_same_historical_face_policy() {
+        let mut input = board();
+        input["run"] = json!({"server":"rd","phase":"encounter-ice",
+            "traversal":{"iceAhead":0,"reached":false,"selected":"private"},
+            "replacement":{"server":"rd","source":{"uid":"public","id":"example","copy":"private"}},
+            "temporaryIce":{
+            "uid":"ice","id":"ice_wall","strength":1,"selected":true,
+            "subs":[{"rowId":"row","broken":true,"fired":false,
+                "labelMessage":{"key":"End the run.","secret":"private"},
+                "subEffect":{"end":"run","target":"private"},"selected":true}],
+            "hosted":[{"uid":"held","hostedState":"held","hostedSide":"corp",
+                "counters":{"power":2,"private":3},"title":"private","face":1,"strength":7,
+                "subs":[{"label":"private"}],"turnLimits":[{"label":"private","used":true}]}]
+        }});
+        let expected = json!({
+            "uid":"ice","id":"ice_wall","strength":1,
+            "subs":[{"rowId":"row","broken":true,"fired":false,
+                "labelMessage":{"key":"End the run."},"subEffect":{"end":"run"}}],
+            "hosted":[{"uid":"held","hostedState":"held","hostedSide":"corp","counters":{"power":2}}]
+        });
+        for v in [
+            redact(input.clone(), Viewer::Spectator, &Node::Null).unwrap(),
+            redact(input.clone(), Viewer::Runner, &Node::Null).unwrap(),
+            full_replay(input.clone(), Viewer::Corp).unwrap(),
+        ] {
+            assert_eq!(v["run"]["temporaryIce"], expected);
+            assert_eq!(v["run"]["traversal"], json!({"iceAhead":0,"reached":false}));
+            assert_eq!(
+                v["run"]["replacement"],
+                json!({"server":"rd","source":{"uid":"public","id":"example"}})
+            );
+        }
+        let mut missing = input;
+        missing["run"]["temporaryIce"]["hosted"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("uid");
+        assert_eq!(
+            redact(missing, Viewer::Spectator, &Node::Null),
+            Err(Error::Invalid)
+        );
     }
 }

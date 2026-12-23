@@ -24,7 +24,9 @@ impl Game {
             .iter()
             .position(|site| site.ice.iter().chain(&site.root).any(|p| p.uid == uid));
         include(card, Rezzed);
-        if let (Some(index), Some(run)) = (location, &self.run)
+        // The run record survives through cleanup, including effects
+        // that rez ice after the attack has already ended.
+        if let (Some(index), Some(run)) = (location, self.active_run())
             && run.server == self.servers[index].id
         {
             include(card, RezzedAgainstThisServer);

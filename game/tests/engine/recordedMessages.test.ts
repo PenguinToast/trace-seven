@@ -388,3 +388,23 @@ test('queued choices keep their identity and price while regenerating display te
   assert.deepEqual(restoreAction(saved), action)
   assert.throws(() => compactAction({ ...action, label: 'Different action' }))
 })
+
+test('Native debits require distinct identities and cannot acquire a private copy from a nearby caption', () => {
+  const caption = { ...event(msg('Draw a card')), cause: { kind: 'card', id: 'sure_gamble', uid: 'private-slot' } as const }
+  const change = { side: 'runner', kind: 'credits', amount: -1, reason: 'paid',
+    sourceId: 'sure_gamble', source: 'Sure Gamble', sourceMessage: cardAlias('Sure Gamble'), owner: 1 } as const
+  const first = { ...change, transactionId: 'PAYMENT_DEBIT_A' }
+  const next = { ...change, transactionId: 'PAYMENT_DEBIT_B' }
+  const board = { ...fixture().frame().runner, logCount: 1, log: [caption.raw], logMessages: [caption],
+    eventCount: 0, events: [], resources: [first, next] }
+  const valid = (resources: unknown[]) => view({ ...board, resources }, positionBudget())
+  assert.ok(valid([first, next]))
+  assert.ok(!valid([first, first]))
+  assert.ok(!valid([change, next]))
+  const compact = JSON.parse(JSON.stringify(compactView(board)))
+  assert.equal(compact.resources[0].sourceId, change.sourceId)
+  assert.deepEqual(restoreView(structuredClone(compact)).resources, board.resources)
+  delete compact.resources[0].sourceId
+  compact.resources[0].via = 'copy'
+  assert.throws(() => restoreView(compact), /Invalid recorded source link/)
+})

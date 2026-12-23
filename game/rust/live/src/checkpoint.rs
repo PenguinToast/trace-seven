@@ -30,6 +30,8 @@ pub struct Checkpoint<'a> {
     pub next_uid: u64,
     pub root: &'a Node,
     pub runtime: Runtime<'a>,
+    #[cfg(feature = "manual")]
+    pub(crate) position: &'a Position,
     deal: &'a str,
     random_index: u64,
 }
@@ -144,6 +146,8 @@ impl<'a> Checkpoint<'a> {
                 .ok_or(Error::Invalid)?,
             root,
             runtime,
+            #[cfg(feature = "manual")]
+            position,
         })
     }
 

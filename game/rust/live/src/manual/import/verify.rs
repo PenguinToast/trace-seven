@@ -13,7 +13,7 @@ use trace7_rules::{
     visibility::{Board, OffBoard},
 };
 
-mod choice;
+pub(super) mod choice;
 
 type Check = Result<(), &'static str>;
 
@@ -640,6 +640,44 @@ mod tests {
             assert_eq!(check(role, &snapshot), Err("selection-copy"));
             assert_eq!(check("other", &first), Err("selection-role"));
         }
+    }
+
+    #[test]
+    fn a_faceup_decision_tracks_the_installed_copy_across_handle_rotation() {
+        use trace7_archive::resolution::Resolution;
+        use trace7_rules::{Action, Phase};
+        let mut g = game();
+        g.side = Side::Corp;
+        g.active = Side::Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 3;
+        g.corp.identity.id = id("bangun_when_disaster_strikes").unwrap();
+        let agenda = id("offworld_office").unwrap();
+        g.corp.hand[0].id = agenda;
+        g.corp.hand[1].id = agenda;
+        let incoming = g.corp.hand[0].uid;
+        let old = g.uid(incoming);
+        let another = g.handle(&g.corp.hand[1]);
+        g.apply(Action::Install {
+            uid: incoming,
+            server: Some("new".into()),
+            cost: 0,
+        })
+        .unwrap();
+        let new = g.uid(incoming);
+        assert_ne!(new, old);
+        let check = |owner: &str, key: &str| {
+            let image: Node = serde_json::from_value(json!({
+                "schema":2,"root":{},"pieces":{(key):{}},
+                "resolution":{"choice":{"choose":"install-faceup","card":owner},"selection":{"affected":{"$piece":key}}}
+            })).unwrap();
+            choice::compare(&g, &Resolution::load(&image).unwrap())
+        };
+        let owner = g.corp.identity.id.name();
+        assert_eq!(check(owner, &new), Ok(()));
+        assert_eq!(check(owner, &old), Err("selection-copy"));
+        assert_eq!(check(owner, &another), Err("selection-copy"));
+        assert_eq!(check("other", &new), Err("selection-state"));
     }
 
     #[test]

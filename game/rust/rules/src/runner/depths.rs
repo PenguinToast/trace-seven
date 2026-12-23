@@ -310,11 +310,8 @@ fn spend_for_access(g: &mut Game, source: Uid, power: u8, count: u8) -> Result<(
     if power == 0 {
         return run::extra_access(g, usize::from(count));
     }
-    let server = match g.run.as_ref().ok_or("Missing run")?.breach_server() {
-        "hq" => trace7_cards::Central::Hq,
-        "rd" => trace7_cards::Central::Rd,
-        _ => return Err("Missing central breach"),
-    };
+    let server = g.run.as_ref().ok_or("Missing run")?.breach_server();
+    let server = run::Run::access_central(server)?;
     let purpose = crate::CounterPurpose::Access { count, server };
     g.spend_power_for(source, power, Some(purpose))?;
     g.run

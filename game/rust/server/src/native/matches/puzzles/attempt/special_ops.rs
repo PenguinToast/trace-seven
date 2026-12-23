@@ -23,7 +23,6 @@ fn side_channel_only_wins_on_the_named_upgrade_and_links_the_exact_trash() {
             let events = Events::capture(&g.game);
             let mut report = transcript::render(&g.game, Runner, Runner, "select", &events);
             report.project_result(&events, &g, Runner, &mut end);
-            report.bind_result_line(&g, &end);
             report.write(&g, &mut end);
             let trash = end["events"]
                 .as_array()

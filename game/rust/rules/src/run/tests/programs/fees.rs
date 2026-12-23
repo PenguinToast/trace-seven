@@ -46,6 +46,92 @@ fn breaks(g: &Game) -> Vec<Vec<usize>> {
         .collect()
 }
 
+#[test]
+fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
+    use crate::{Cause, PaymentReason, Source};
+    let mut g = table();
+    g.manual_funding[Runner as usize] = true;
+    g.runner.credits = 2;
+    let ice = install(&mut g, "enigma");
+    install(&mut g, "midway_station_grid");
+    let host = install(&mut g, "baba_yaga");
+    let from = install(&mut g, "gordian_blade");
+    g.piece_mut(from).unwrap().host = Some(host);
+    let account = bank(&mut g);
+    encounter(&mut g, "hq");
+    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    let activation = Encounter(Choice::Granted {
+        uid: host,
+        from,
+        grant: Grant::Break {
+            cost: 2,
+            count: BreakLimit::Fixed(1),
+        },
+    });
+    let target = g.uid(ice);
+    let recipient = Source::from(g.piece(host).unwrap());
+    let mut exact = restore(&g);
+    exact.runner.credits = 1;
+    exact.begin_recording();
+    exact
+        .apply_break(activation.clone(), &target, vec![1])
+        .unwrap();
+    g.begin_recording();
+    g.apply_break(activation, &target, vec![1]).unwrap();
+    assert_eq!(g.funding.as_ref().unwrap().cost, 1);
+
+    // A saved allocation that already quotes the complete two credits
+    // settles as a single purchase, without reopening a second charge.
+    let mut combined = g.clone();
+    combined.funding.as_mut().unwrap().cost = 2;
+    let mut combined = restore(&combined);
+    combined.begin_recording();
+    combined.apply(Action::Funding(0)).unwrap();
+    assert_eq!(combined.runner.credits, 0);
+    assert_eq!(combined.piece(account).unwrap().credits, 1);
+    assert_eq!(breaks(&combined), [vec![1]]);
+
+    // With exact funds there is still a choice of which bank to spend
+    // first. Emptying the installed bank resolves before the fee.
+    exact.apply(Action::Funding(1)).unwrap();
+    assert!(exact.runner.discard.iter().any(|p| p.uid == account));
+    assert_eq!(exact.runner.credits, 0);
+    assert_eq!(breaks(&exact), [vec![1]]);
+
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Funding(0)).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    assert!(breaks(&g).is_empty());
+    assert_eq!(g.funding.as_ref().unwrap().cost, 1);
+    let origin = g
+        .activity()
+        .events
+        .iter()
+        .find_map(|e| {
+            matches!(e.fact, Occurrence::Credits(t) if t.delta == -1
+            && t.purpose == Some(PaymentReason::Ability {source: host, stealth:false}))
+            .then_some(e.origin)
+        })
+        .unwrap();
+    assert_eq!(origin.cause, Cause::Card(recipient));
+    let mut changed = g.clone();
+    changed.piece_mut(from).unwrap().host = None;
+    assert!(changed.apply(Action::Funding(1)).is_err());
+    assert_eq!(changed.piece(account).unwrap().credits, 1);
+
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    assert!(g.runner.discard.iter().any(|p| p.uid == account));
+    assert_eq!(breaks(&g), [vec![1]]);
+    assert!(g.activity().events.iter().any(|e| e.origin == origin &&
+        matches!(e.fact, Occurrence::Credits(t) if t.delta == -1 && t.purpose == Some(PaymentReason::Break))));
+    assert!(g.activity().events.iter().any(|e| e.origin == origin
+        && matches!(e.fact, Occurrence::Broken{source,paid:1,..} if source == recipient)));
+}
+
 /// Midway quotes one credit per Revolver activation and preserves each payment through reopening.
 #[test]
 fn counter_payment_reopens_for_each_selected_or_automatic_break() {

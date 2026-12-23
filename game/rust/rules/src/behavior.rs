@@ -665,9 +665,6 @@ impl Actions for Resolution<'_> {
         let (uid, id) = (card.uid, card.id);
         self.game
             .reveal_top_cards(side, side, 1, by == RevealBy::Card);
-        if side == Side::Corp {
-            self.game.first_corp_reveal();
-        }
         Some((uid, id))
     }
 
@@ -1123,6 +1120,11 @@ impl Actions for Resolution<'_> {
         } else {
             self.game.lose_credits(side, amount)
         }
+    }
+
+    fn credit_transfer(&mut self, terms: trace7_cards::economy::Transfer) -> Result<()> {
+        self.game
+            .credit_transfer(self.source, Some(self.event), terms)
     }
 
     fn claim_first_advance(&mut self) -> bool {

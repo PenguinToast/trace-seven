@@ -1,5 +1,5 @@
 import { cardAlias, joinMessages, labeled, msg } from '../../engine/messages.ts'
-import { clicks, line, type StructuredLog } from '../../engine/logMessages.ts'
+import { clicks, credits, line, text, type StructuredLog } from '../../engine/logMessages.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { logPrice } from './logPrice.ts'
 import { reportsGain, type ChangeRow, type ChangeStep } from './changeSummary.ts'
@@ -36,6 +36,40 @@ export function clickCaptions(history: ChangeStep[]) {
     const clickCost = costs.get(at)
     return clickCost && clickCost > 0 ? { ...entry, clickCost } : entry
   }
+}
+
+// An ability may spend its click, stop for a target, then collect the
+// credits. Keep both original captions and their receipt addresses. Fold
+// only a fully disclosed direct payment of that exact activation. A gap,
+// additional receipt or intervening caption must retain its own position.
+export function activationCaptions(lines: StructuredLog[], logCount: number | undefined,
+  history: ChangeStep[], receipts: Map<number, Receipt[]>) {
+  const combined = new Map<number, StructuredLog>()
+  if (logCount === undefined) return combined
+  const start = logCount - lines.length + 1
+  for (const batch of history) for (const { at, amount, action, side } of batch.activationClicks ?? []) {
+    const index = at - start
+    if (!action?.key || action.kind !== 'ability' || !action.uid || index < 0 || index + 1 >= lines.length ||
+        receipts.has(index + 1)) continue
+    const click = lines[index], paid = lines[index + 1]
+    if (![click, paid].every(l => l.kind === 'economy' && l.side === side &&
+        sameJSON(l.action, action) && l.cause?.kind === 'card' && l.cause.id === action.id && l.cause.uid === action.uid)) continue
+    const parts = receipts.get(index + 2)
+    if (parts?.length !== 1) continue
+    const [receipt] = parts
+    if (receipt.standalone || receipt.movements || receipt.cascades || !receipt.rows.length) continue
+    const shares = receipt.rows.flatMap(row => row.deltas)
+    const source = shares[0]?.sourceMessage
+    if (!source || !receipt.rows.every(row => row.logAt === at + 1 && row.deltas.length && !row.inferred) ||
+        !shares.every(d => d.reason === 'paid' && d.amount < 0 && d.side === side && d.owner === at + 1 &&
+          d.cause?.kind === 'event' && sameJSON(d.action, action) && d.sourceId === action.id &&
+          (!d.sourceUid || d.sourceUid === action.uid) && !d.activation && sameJSON(d.sourceMessage, source))) continue
+    const total = -shares.reduce((n, share) => n + share.amount, 0)
+    const cost = text(side === 'corp' ? 'Corp spends {clicks} and {credits}' : 'Runner spends {clicks} and {credits}',
+      { clicks: clicks(-amount), credits: credits(total) })
+    combined.set(index, { ...click, ...line(side, 'economy', cost, source) })
+  }
+  return combined
 }
 
 // Keep both ordinals in the recording. Fold a later note only while its

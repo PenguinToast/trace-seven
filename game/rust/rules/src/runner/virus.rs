@@ -95,9 +95,11 @@ pub(super) fn resolve(g: &mut Game, source: Uid, kind: VirusGrant, choice: &Choi
         Choice::Pass if matches!(kind, VirusGrant::Program | VirusGrant::Transfer) => (),
         Choice::Pick(target) if targets(g, source, kind).any(|p| p.uid == target) => {
             if matches!(kind, VirusGrant::Bearing | VirusGrant::Transfer) {
-                g.change_virus(source, -1)?;
+                let debit = g.change_virus_for(source, -1, None)?;
+                g.during_event(debit, |g| place(g, target, 1))?;
+            } else {
+                place(g, target, 1)?;
             }
-            place(g, target, 1)?;
         }
         _ => return Err(INVALID),
     }

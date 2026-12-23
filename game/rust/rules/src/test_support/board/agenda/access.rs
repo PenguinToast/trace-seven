@@ -177,6 +177,30 @@ fn optional_archives_recovery_returns_priority_after_a_steal() {
 }
 
 #[test]
+fn basalt_smart_recovery_waits_for_consent_then_returns_runner_priority() {
+    let mut position = rd("the_basalt_spire");
+    position["corp"]["discard"] = json!(["hedge_fund"]);
+    let mut b = run(position, "rd");
+    steal(&mut b);
+    let mut manual = b.reopen();
+    manual.game.manual_windows[Side::Corp as usize] = true;
+    assert_eq!(b.game.actions(), manual.game.actions());
+    let recovered = b.game.corp.discard[0].uid;
+    let mut declined = b.reopen();
+    answer(&mut declined, false);
+    assert_eq!(declined.game.corp.discard[0].uid, recovered);
+    answer(&mut b, true);
+    answer(&mut manual, true);
+    assert_eq!(manual.game.actions(), [Action::Select(recovered)]);
+    manual.card("hedge_fund");
+    assert_eq!(b.game.side, Side::Runner);
+    assert!(b.game.run.is_none());
+    assert!(b.game.corp.discard.is_empty());
+    assert!(b.game.corp.hand.iter().any(|p| p.uid == recovered));
+    assert_eq!(b.game.actions(), manual.game.actions());
+}
+
+#[test]
 fn divested_trust_can_forfeit_decline_or_skip_both_copies() {
     for (copies, forfeit) in [(1, true), (1, false), (2, false)] {
         let mut b = legacy::opening();

@@ -3,6 +3,72 @@
 //! the card has moved or been left in R&D. Later knowledge cannot amend it.
 use super::*;
 
+// engine/cards/historical/{reverieCorp,iceKitara}.ts. Only an exchange
+// between two installed roots must fit both ways. The public move is a
+// single operation even when neither root's print has been revealed.
+#[test]
+fn a_root_exchange_checks_both_destinations_and_keeps_one_public_receipt_after_restore() {
+    let mut t = Table::position(json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+            "hand":["spin_doctor"],"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":["diesel"]},
+        "servers":[
+            {"id":"hq","root":[{"id":"red_herrings","rezzed":false}]},
+            {"id":"remote1","root":[{"id":"daruma","rezzed":true},
+                {"id":"offworld_office","rezzed":false},{"id":"crisium_grid","rezzed":false}]},
+            {"id":"remote2","root":[{"id":"pad_campaign","rezzed":false}]}
+        ]
+    }));
+    let g = t.game.trusted_game();
+    let first = g
+        .server("remote1")
+        .unwrap()
+        .root
+        .iter()
+        .find(|p| p.id.name() == "offworld_office")
+        .unwrap();
+    let second = &g.server("remote2").unwrap().root[0];
+    let (a, b) = (first.uid, second.uid);
+    let handles = [g.handle(first), g.handle(second)];
+    let invalid = g.server("hq").unwrap().root[0].uid;
+    let from_hand = g.corp.hand[0].uid;
+    t.step(Action::Run("remote1".into()));
+    t.step(Action::Answer(true));
+    t.step(Action::Select(a));
+    let menu = t.game.menu(Corp);
+    assert!(!menu.contains(&Action::Select(invalid)));
+    assert!(menu.contains(&Action::Select(from_hand)));
+    t.apply(Action::Select(b));
+    let g = t.game.trusted_game();
+    assert!(g.server("remote1").unwrap().root.iter().any(|p| p.uid == b));
+    assert_eq!(g.server("remote2").unwrap().root[0].uid, a);
+    for seat in ["corp", "runner", "public", "omni"] {
+        let v = t.frames.last().unwrap().view(seat);
+        let moves = v["boardReceipts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["kind"] == "move")
+            .collect::<Vec<_>>();
+        assert_eq!(moves.len(), 2, "{seat}");
+        assert_eq!(moves[0]["uid"], handles[0]);
+        assert_eq!(moves[1]["uid"], handles[1]);
+        assert_eq!(moves[0]["event"], moves[1]["event"]);
+        assert!(moves[0]["event"].is_string());
+        let logs = v["logMessages"].as_array().unwrap();
+        assert_eq!(logs.len(), 1);
+        for hidden in [
+            "offworld_office",
+            "pad_campaign",
+            "Offworld Office",
+            "PAD Campaign",
+        ] {
+            assert!(!v["logMessages"].to_string().contains(hidden));
+        }
+    }
+}
+
 fn access(print: &str, franchise: bool) -> Table {
     access_with_rig(print, franchise, json!([]))
 }

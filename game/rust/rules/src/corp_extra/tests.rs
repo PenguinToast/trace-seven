@@ -264,6 +264,97 @@ fn search_excludes_agendas_and_reveals_only_the_selected_print() {
     assert!(g.revealed.is_empty());
 }
 
+#[test]
+fn greenmail_pays_once_before_smart_search_and_keeps_manual_ordering() {
+    for manual in [false, true] {
+        let mut g = corp();
+        g.manual_windows = [manual; 2];
+        let search = install(&mut g, "malapert_data_vault");
+        let scored = agenda(&mut g, "greenmail");
+        let before = g.corp.credits;
+        g.phase = Phase::Response;
+        g.apply(Action::Score(scored)).unwrap();
+        if manual {
+            assert_eq!(g.corp.credits, before);
+            assert_eq!(g.trigger_order(), [scored, search]);
+            g.apply(Action::Select(scored)).unwrap();
+        }
+        assert_eq!(g.corp.credits, before + 2);
+        assert_eq!(g.prompt.unwrap().source, search);
+        let mut g = restore(&g);
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(g.corp.credits, before + 2);
+        assert_eq!(g.phase, Phase::Response);
+    }
+}
+
+fn steal_after_restore(g: &mut Game, print: &str, manual: bool) {
+    g.corp.deck[0].id = id(print).unwrap();
+    g.apply(Action::Run("rd".into())).unwrap();
+    let steal = Action::Encounter(crate::run::Choice::Steal);
+    for _ in 0..24 {
+        if g.actions().contains(&steal) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    g.manual_windows = [manual; 2];
+    *g = restore(g);
+    g.apply(steal).unwrap();
+}
+
+#[test]
+fn a_steal_orders_hermes_and_paladin_when_a_card_can_return_to_hq() {
+    use crate::runner::Choice::{Order, Pick};
+    for (print, points, manual, target) in [
+        ("azef_protocol", 2, false, false),
+        ("azef_protocol", 2, true, false),
+        ("azef_protocol", 2, false, true),
+        ("send_a_message", 3, false, false),
+    ] {
+        let mut g = table();
+        let hermes = install(&mut g, "hermes");
+        let paladin = install(&mut g, "paladin_poemu");
+        let card = install(&mut g, "pad_campaign");
+        g.piece_mut(card).unwrap().rezzed = !target;
+        steal_after_restore(&mut g, print, manual);
+        if manual || target {
+            assert!(g.actions().contains(&Action::Runner(Order(hermes))));
+            assert!(g.actions().contains(&Action::Runner(Order(paladin))));
+            g = restore(&g);
+            g.apply(Action::Runner(Order(hermes))).unwrap();
+            if target && g.actions().contains(&Action::Runner(Pick(card))) {
+                g.apply(Action::Runner(Pick(card))).unwrap();
+            }
+        }
+        assert_eq!(g.corp.hand.iter().any(|p| p.uid == card), target);
+        assert_eq!(g.piece(paladin).unwrap().credits, 1);
+        assert_eq!(g.runner.points, points);
+        assert!(g.run.is_none());
+    }
+}
+
+#[test]
+fn a_steal_grants_both_fixed_rewards_before_returning_to_the_runner() {
+    use crate::runner::Choice::Order;
+    for manual in [false, true] {
+        let mut g = table();
+        let power = install(&mut g, "cacophony");
+        let credit = install(&mut g, "mystic_maemi");
+        steal_after_restore(&mut g, "let_them_dream", manual);
+        if manual {
+            assert!(g.actions().contains(&Action::Runner(Order(power))));
+            assert!(g.actions().contains(&Action::Runner(Order(credit))));
+            g = restore(&g);
+            g.apply(Action::Runner(Order(credit))).unwrap();
+        }
+        assert_eq!(g.piece(power).unwrap().power, 1);
+        assert_eq!(g.piece(credit).unwrap().credits, 1);
+        assert_eq!(g.runner.points, 1);
+        assert!(g.run.is_none());
+    }
+}
+
 fn grid_server(name: &str) -> (Game, Uid, Uid) {
     let mut g = corp();
     let grid = install(&mut g, "djupstad_grid");

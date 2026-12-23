@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, sync::LazyLock};
+use trace7_command::{
+    Side,
+    replay::{Consent, Mode},
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,9 +151,9 @@ struct Save {
     seed: Option<String>,
     older_lesson_deal: Option<bool>,
     level: Option<i32>,
-    shares: Vec<String>,
+    shares: Vec<Side>,
     votes: Vec<String>,
-    granted_view: Option<String>,
+    granted_view: Option<Side>,
     replay_revealed: Option<bool>,
     swap_sides: Option<bool>,
 }
@@ -269,7 +273,7 @@ pub(super) fn project(
         View::Open => Scope::Open,
         View::History { .. } => Scope::History,
     };
-    seat_brief(data, keys, owner, now, rules, scope)
+    seat_brief(data, keys, owner, now, rules, scope).map(|r| r.brief)
 }
 
 /// A recording may only use a completed match belonging to the requester.
@@ -288,27 +292,35 @@ pub fn finished_brief(
         runner,
         profile: None,
     };
-    seat_brief(data, keys, owner, now, &LEGACY, Scope::Finished)
+    seat_brief(data, keys, owner, now, &LEGACY, Scope::Finished).map(|r| r.brief)
+}
+
+/// Keep the verified owner and sharing decision beside the public response.
+/// The browser receives only the brief.
+pub struct Recording {
+    pub brief: Value,
+    pub consent: Consent,
 }
 
 /// A retained TypeScript game may still be in progress. Expose only the
 /// requesting seat's history metadata, including expiry, even when that
 /// game has no native continuation. This is never a playable Match.
-pub fn recording_brief(
+pub fn recording(
     data: &str,
     id: &str,
     corp: &str,
     runner: &str,
     owner: &str,
     now: i64,
-) -> Option<Value> {
+) -> Option<Recording> {
     let keys = Keys {
         id,
         corp,
         runner,
         profile: None,
     };
-    let mut game = seat_brief(data, keys, owner, now, &LEGACY, Scope::History)?;
+    let mut row = seat_brief(data, keys, owner, now, &LEGACY, Scope::History)?;
+    let game = &mut row.brief;
     if game["winner"].is_null() {
         // Solo replays become shareable at completion. No private replay
         // grants or room votes are actionable on an unfinished recording.
@@ -321,7 +333,7 @@ pub fn recording_brief(
             other["rematch"] = false.into();
         }
     }
-    Some(game)
+    Some(row)
 }
 
 /// Project the player's own legacy record. Never serialize the second
@@ -340,7 +352,7 @@ pub fn profile_brief(
         runner,
         profile: None,
     };
-    let game = seat_brief(data, keys, owner, now, &LEGACY, Scope::Profile)?;
+    let game = seat_brief(data, keys, owner, now, &LEGACY, Scope::Profile)?.brief;
     let opponent = if owner == corp { runner } else { corp };
     Some((game, opponent.to_owned()))
 }
@@ -352,24 +364,30 @@ fn seat_brief(
     now: i64,
     rules: &Rules,
     scope: Scope,
-) -> Option<Value> {
+) -> Option<Recording> {
     if owner == "AI" || owner.is_empty() {
         return None;
     }
     let mut m: Save = serde_json::from_str(data).ok()?;
     let Pair { corp, runner } = &m.seats;
-    if m.id != keys.id || corp.owner != keys.corp || runner.owner != keys.runner {
+    if m.id != keys.id
+        || corp.owner != keys.corp
+        || runner.owner != keys.runner
+        || corp.owner == runner.owner
+    {
         return None;
     }
-    let (side, rival, opponent) = if corp.owner == owner {
-        ("corp", "runner", runner)
+    let (actor, opponent) = if corp.owner == owner {
+        (Side::Corp, runner)
     } else if runner.owner == owner {
-        ("runner", "corp", corp)
+        (Side::Runner, corp)
     } else {
         return None;
     };
 
-    let solo = m.room.is_none() && (keys.corp == "AI" || keys.runner == "AI");
+    let side = actor.name();
+    let rival = actor.other().name();
+    let solo = m.room.is_none() && opponent.owner == "AI";
     let winner = m.winner.is_some();
     let open_expired = !winner && m.open_expires_at.is_some_and(|at| at <= now);
     let pruned = m.replay_expired == Some(true);
@@ -421,8 +439,21 @@ fn seat_brief(
             .is_some_and(|lesson| rules.lessons.get(lesson) != m.seed.as_ref())
             .then_some(true)
     };
-    let shared =
-        !expired && (solo || both(&m.shares)) && m.heist.as_ref().is_none_or(|h| h["job"] == "hq");
+    let mode = match &m.heist {
+        Some(h) if h["job"] == "hq" => Mode::FinalRaid,
+        Some(_) => Mode::Heist,
+        None if m.heist_seed.is_some() || m.heist_abandoned == Some(true) => Mode::Heist,
+        None => Mode::Ordinary,
+    };
+    let consent = Consent::for_seat(
+        actor,
+        &opponent.owner,
+        m.room.is_some(),
+        mode,
+        &m.shares,
+        m.granted_view,
+    );
+    let shared = !expired && consent.shared();
 
     // Explicit whitelist. The opponent's link is resolved from today's
     // public player card, and only on a history page, never on an open table.
@@ -435,13 +466,13 @@ fn seat_brief(
         "puzzle": m.puzzle, "solved": m.solved, "puzzleSolvedAt": m.puzzle_solved_at,
         "chapter": m.chapter, "campaign": m.campaign, "runId": m.run_id, "storyFlags": story_flags(&m, rules),
         "mission": m.mission, "fullGame": m.full_game, "lesson": m.lesson, "olderLessonDeal": older,
-        "level": m.level, "side": side, "shared": shared, "share": !expired && owns(&m.shares, side),
+        "level": m.level, "side": side, "shared": shared, "share": !expired && m.shares.contains(&actor),
         "rematch": !expired && owns(&m.votes, side), "rematched": both(&m.votes), "swapSides": m.swap_sides,
     });
     if m.room.is_some() {
         let mut other = json!({
             "name": opponent.name,
-            "share": !expired && owns(&m.shares, rival),
+            "share": !expired && m.shares.contains(&actor.other()),
             "rematch": !expired && owns(&m.votes, rival),
         });
         if let Some(account) = opponent.account {
@@ -476,21 +507,56 @@ fn seat_brief(
             game["replayExpired"] = json!(true);
         } else {
             game["replayRevealed"] = json!(m.replay_revealed);
-            if m.shares.len() == 1 {
-                game["grantedView"] = json!(m.granted_view);
-            }
+            game["grantedView"] = json!(consent.granted());
         }
     } else if open_expired && scope == Scope::History {
         game["openExpired"] = json!(true);
     }
     game.as_object_mut()?.retain(|_, v| !v.is_null());
-    Some(game)
+    Some(Recording {
+        brief: game,
+        consent,
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{finished_brief, profile_brief};
+    use super::{finished_brief, profile_brief, recording};
     use serde_json::json;
+
+    #[test]
+    fn recorded_consent_requires_the_exact_donor_and_protects_prep_raids() {
+        let mut saved = json!({
+            "id":"room", "room":"table", "at":1, "title":"Past game", "winner":"runner",
+            "seats":{"corp":{"name":"C","owner":"alice"},"runner":{"name":"R","owner":"bob"}},
+            "revision":3,"branch":0,"votes":[],"shares":["runner"],"grantedView":"corp"
+        });
+        let read = |data: &str, corp| recording(data, "room", corp, "bob", "bob", 10).unwrap();
+        for shares in [json!(["runner"]), json!([]), json!(["corp", "corp"])] {
+            saved["shares"] = shares;
+            let row = read(&saved.to_string(), "alice");
+            assert!(row.brief.get("grantedView").is_none());
+            assert!(!row.consent.shared() && row.consent.granted().is_none());
+        }
+        saved["shares"] = json!(["corp"]);
+        let row = read(&saved.to_string(), "alice");
+        assert_eq!(row.brief["grantedView"], "corp");
+        assert_eq!(row.consent.granted(), Some(trace7_command::Side::Corp));
+        assert!(!row.consent.shared());
+        saved["room"] = json!(null);
+        let row = read(&saved.to_string(), "alice");
+        assert!(!row.consent.shared() && row.consent.granted().is_none());
+        saved["seats"]["corp"]["owner"] = "AI".into();
+        assert!(read(&saved.to_string(), "AI").consent.solo());
+        saved["heist"] = json!({"job":"archives"});
+        let row = read(&saved.to_string(), "AI");
+        assert!(row.brief.get("grantedView").is_none());
+        assert!(!row.consent.shared() && row.consent.granted().is_none());
+        saved["heist"] = json!({"job":"hq"});
+        let row = read(&saved.to_string(), "AI");
+        assert!(row.consent.solo());
+        assert!(row.brief.get("grantedView").is_none());
+    }
 
     #[test]
     fn legacy_seats_require_consistent_ownership_and_current_scorecards() {

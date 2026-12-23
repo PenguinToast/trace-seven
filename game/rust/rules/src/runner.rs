@@ -1123,16 +1123,21 @@ pub fn first_draw_bonus(g: &Game) -> u8 {
         .sum()
 }
 
-/// Each active copy earns a distinct reward under the payment or loss that
-/// caused it. Snapshot the payees before changing the pool.
-pub(crate) fn reward_modifiers(g: &mut Game, income: impl Fn(Modifier) -> Option<i16>) {
-    let rewards: Vec<_> = active(g)
+/// Snapshot each active copy before changing the pool or refunding clicks.
+pub(crate) fn modifier_rewards<T>(
+    g: &Game,
+    reward: impl Fn(Modifier) -> Option<T>,
+) -> Vec<(crate::Source, T)> {
+    active(g)
         .filter_map(|p| {
-            let amount = modifiers(p).iter().copied().find_map(&income)?;
+            let amount = modifiers(p).iter().copied().find_map(&reward)?;
             Some((crate::Source::from(p), amount))
         })
-        .collect();
-    for (source, amount) in rewards {
+        .collect()
+}
+
+pub(crate) fn reward_modifiers(g: &mut Game, income: impl Fn(Modifier) -> Option<i16>) {
+    for (source, amount) in modifier_rewards(g, income) {
         g.modifier_income(source, amount);
     }
 }
@@ -1520,15 +1525,21 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
-/// Called only for a single legal mandatory selection. Keep review on
-/// actual installation costs and automatic replacement of another copy.
 fn boost_choices<'a>(g: &'a Game, selected: &'a [Uid]) -> impl Iterator<Item = &'a Piece> {
     g.boost_targets(true).filter(move |p| {
         selected.is_empty() || (p.id.card().has_subtype("cloud") && !selected.contains(&p.uid))
     })
 }
 
-pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
+/// A sole legal target can still require review of the actual price or
+/// the loss of a conflicting installation, regardless of the prompt's source.
+pub(crate) fn forced(g: &Game, action: &Action) -> bool {
+    let free_install = || {
+        install_pick(g, action).is_some_and(|pick| {
+            let p = pick.original;
+            cost(g, p) == 0 && conflicts(g, p).next().is_none()
+        })
+    };
     match g.runner_pending.as_ref() {
         // The player reviews a loss even when only one copy can pay it.
         Some(Pending::TradeProgram { .. } | Pending::TrashInstalled { .. }) => false,
@@ -1564,15 +1575,18 @@ pub(crate) fn forced(g: &Game, uid: Uid) -> bool {
                 ..
             },
         ) => true,
+        Some(Pending::Resource(p)) => match &p.question {
+            resource::Question::Recover { top: true } => true,
+            resource::Question::Install => free_install(),
+            _ => false,
+        },
         Some(
             Pending::Discount {
                 review_target: false,
                 ..
             }
             | Pending::HeapProgram { .. },
-        ) => g
-            .piece(uid)
-            .is_some_and(|p| cost(g, p) == 0 && conflicts(g, p).next().is_none()),
+        ) => free_install(),
         _ => false,
     }
 }
@@ -1667,11 +1681,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     }
     match ability.cost {
         Cost::ClickThenPay(n) => crate::pay::ability_pay(g, uid, n)?,
-        Cost::ClickAndPay(n) => {
-            g.pay_for(crate::PaymentReason::Activation, |g| {
-                crate::pay::debit(g, n)
-            })?;
-        }
+        Cost::ClickAndPay(n) => crate::pay::activation(g, n)?,
         Cost::ClickAndTrash(_) => g.trash_as_cost(uid)?,
         Cost::ClickVirus(n) => {
             g.after_action()?;
@@ -2110,7 +2120,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             g.spend(Runner, 1)?;
             let price = g.remove_tag_price();
             crate::pay::pay_remove_tag(g, price)?;
-            g.remove_tags_by(Runner, 1)?;
+            g.remove_paid_tag()?;
             g.after_action()
         }
         _ => Err(INVALID),

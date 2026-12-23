@@ -106,14 +106,21 @@ const tags = setup('tags', {
   servers: [{ id: 'rd', ice: ['doomscroll'] }, { id: 'remote1', root: [{ id: 'b_1001', rezzed: true }] }],
 })
 
-function command(game, frame, position, moves, { exit, interrupt, server = 'rd' }) {
+function command(game, frame, position, moves, { exit, interrupt, responseRez, server = 'rd' }) {
   const { by, views } = frame
   const view = views[sides.indexOf(by)]
   const actions = view.actions
   const option = kind => actions.find(a => a.kind === kind)
   const select = (a, kind = a.kind) => [a, { kind, by, id: a.id, server: a.server }]
   if (!position || position.turns) {
-    if (game.turn > (position ? 5 : 1)) return
+    if (responseRez && moves.at(-1)?.kind === 'rez') {
+      assert.equal(by, 'runner')
+      assert.equal(view.phase, 'response')
+      assert.ok(actions.some(a => a.id === responseRez))
+      return
+    }
+    if (responseRez && view.phase === 'response' && by === 'corp') return select(option('rez'))
+    if (!responseRez && game.turn > (position ? 5 : 1)) return
     if (option('keep')) return select(option('keep'))
     if (option('continue')) return select(option('continue'))
     if (option('credit')) return select(option('credit'))
@@ -192,6 +199,19 @@ for (const exit of [true, false]) {
     { server: 'remote1', exit, interrupt: true, restore: true })
 }
 record(tags, {}, 'smart', { restore: true })
+// A public payout can renew an earlier pass. Rezzing during the split
+// window must not revive stale consent to skip the Runner's paid play.
+for (const [responseRez, tags] of [['stoneship_chart_room', 0], ['self_modifying_code', 1]]) {
+  record(setup('renew-' + responseRez, {
+    turns: 4, clicks: 1, rig: [responseRez],
+    runner: { tags, hand: ['sure_gamble', 'sure_gamble'] },
+    corp: { credits: 2, deck: ['offworld_office', 'hedge_fund'] },
+    servers: [
+      { id: 'remote1', root: [hidden('pad_campaign')] },
+      { id: 'remote2', root: [{ id: 'nico_campaign', rezzed: true, counters: { credit: 6 } }] },
+    ],
+  }), {}, 'smart', { responseRez, restore: true })
+}
 record(setup('forger', {
   runner: { tags: 1 }, rig: ['forger'], servers: [{ id: 'rd', ice: [hidden('palisade'), hidden('ice_wall')] }],
 }), {}, 'smart')

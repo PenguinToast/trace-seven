@@ -53,6 +53,18 @@ impl Account {
         matches!(self.source, Source::Card(uid) if g.rig.iter().any(|p| p.uid == uid))
     }
 
+    // A credit on a resolving event has its card's subtypes, just like
+    // one on an installed card. Temporary run credits have no such source.
+    fn hosted(p: &Piece, purpose: Purpose) -> Option<Self> {
+        if p.credits <= 0 {
+            return None;
+        }
+        let mut a = Self::new(Source::Card(p.uid), p.credits);
+        a.stealth = p.id.card().has_subtype("stealth");
+        a.companion = p.id.card().has_subtype("companion");
+        (a.stealth || !matches!(purpose, Purpose::Stealth(_))).then_some(a)
+    }
+
     pub fn name(self, g: &Game) -> String {
         match self.source {
             Source::Run => "run".into(),
@@ -67,13 +79,8 @@ impl Account {
         target: Option<PrintId>,
         access_price: Option<PrintId>,
     ) -> Option<Self> {
-        if !p.faceup || p.credits <= 0 || g.suppressed(p.uid) {
-            return None;
-        }
-        let mut a = Self::new(Source::Card(p.uid), p.credits);
-        a.stealth = p.id.card().has_subtype("stealth");
-        a.companion = p.id.card().has_subtype("companion");
-        if matches!(purpose, Purpose::Stealth(_)) && !a.stealth {
+        let mut a = Self::hosted(p, purpose)?;
+        if !p.faceup || g.suppressed(p.uid) {
             return None;
         }
         let server = g.active_run().map(|r| r.server.as_str());
@@ -232,7 +239,6 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
     let event = g
         .run
         .as_ref()
-        .filter(|_| !stealth)
         .and_then(|r| {
             r.funded_event(g).or_else(|| {
                 if purpose != Purpose::Trash && access_price.is_none() {
@@ -246,8 +252,8 @@ pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Accou
                 })
             })
         })
-        .or_else(|| lock.filter(|p| !stealth && p.credits > 0))
-        .map(|p| Account::new(Source::Card(p.uid), p.credits));
+        .or(lock)
+        .and_then(|p| Account::hosted(p, purpose));
     (!stealth && run > 0)
         .then(|| Account::new(Source::Run, run))
         .into_iter()

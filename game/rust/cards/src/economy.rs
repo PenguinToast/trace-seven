@@ -56,7 +56,7 @@ impl Income {
         match self {
             Self::Variable(rule) => rule.apply(g),
             Self::TurnStart(rule) => rule.apply(g),
-            Self::Transfer(rule) => rule.apply(g),
+            Self::Transfer(rule) => g.credit_transfer(rule),
             Self::Accumulate(rule) => rule.apply(g),
             Self::Advancement(amount) => {
                 let payout = amount(g.context().advancement);

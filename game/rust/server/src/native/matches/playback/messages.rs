@@ -283,7 +283,10 @@ fn links(view: &mut Value, mode: Links) -> Result<()> {
                 event(&view["events"], count, &row["cause"]["event"]).map(|e| &e["cause"])
             } else if let Some(cause) = row.get("cause") {
                 Some(cause)
-            } else if row["fundingEvent"].is_null() {
+            } else if row.get("transactionId").is_none() && row["fundingEvent"].is_null() {
+                // Only pre-journal tapes used the caption number as evidence
+                // of a source. A native payment with no visible cause must
+                // carry its authorized source independently.
                 ordinal(&view["logMessages"], log_count, &row["owner"]).map(|e| &e["cause"])
             } else {
                 None

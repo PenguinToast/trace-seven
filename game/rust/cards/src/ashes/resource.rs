@@ -211,9 +211,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 purge_rig_at_start: Some(2),
                 ..crate::eligibility::Timing::DEFAULT
             },
-            reactions: &[Reaction::optional(Event::TurnStarted, |g| {
-                g.installed_viruses() >= 2
-            })],
+            reactions: &[
+                Reaction::fixed(Event::FirstVirusInstalled),
+                Reaction::optional(Event::TurnStarted, |g| g.installed_viruses() >= 2),
+            ],
             triggers: &[
                 on(Event::FirstVirusInstalled, Effect::AddVirus(2)),
                 crate::Trigger::preview_if(

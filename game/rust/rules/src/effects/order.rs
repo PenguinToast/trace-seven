@@ -1,5 +1,5 @@
-//! Reorder a private prefix in place. Each answer fixes another position.
-//! Do not remove cards from R&D or rerun the private look when restoring.
+//! Reorder a private prefix. In-place selections fix one position at a time.
+//! A deferred order returns the whole prefix only when every position is fixed.
 use super::*;
 
 pub(super) fn begin(
@@ -19,7 +19,33 @@ pub(crate) fn look(g: &mut Game, side: Side, count: u8) {
 }
 
 pub(crate) fn next(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<()> {
-    if g.selected.len() + 1 < usize::from(count) {
+    let n = usize::from(count);
+    let complete = g.selected.len() + 1 >= n;
+    let deferred = matches!(
+        g.piece(source)
+            .and_then(|p| definition(p.id))
+            .and_then(|d| d.order_rule),
+        Some(trace7_cards::orders::Rule::DeferredOrder)
+    );
+    if !deferred || complete {
+        // A grouped answer supplies its earlier selections in g.selected.
+        // Prefixes already fixed by individual choices have zero displacement.
+        let cards = g.corp.deck.get_mut(..n).ok_or("Missing cards in R&D")?;
+        arrange(cards, &g.selected)?;
+    }
+    if complete {
+        if deferred {
+            // Returning cards to the deck issues new private handles, even
+            // for an unchanged order or a single remaining card. Putting
+            // the last card back first preserves the selected orientation.
+            let ordered: Vec<_> = g.corp.deck.drain(..n).collect();
+            for card in ordered.into_iter().rev() {
+                g.place_in_deck(card, false);
+            }
+        }
+        g.selected.clear();
+        Ok(())
+    } else {
         let owner = g
             .piece(source)
             .ok_or("Missing ordering source")?
@@ -27,9 +53,6 @@ pub(crate) fn next(g: &mut Game, source: Uid, side: Side, count: u8) -> Result<(
             .card()
             .side;
         g.ask(side, owner, source, Effect::OrderRd { side, count })
-    } else {
-        g.selected.clear();
-        Ok(())
     }
 }
 
@@ -52,26 +75,13 @@ pub(crate) fn options(g: &Game, count: u8, out: &mut Vec<Action>) {
 
 pub(super) fn select(g: &mut Game, source: Uid, side: Side, count: u8, uid: Uid) -> Result<()> {
     g.selected.push(uid);
-    // A grouped answer supplies its earlier selections in g.selected.
-    // Prefixes already fixed by individual choices have zero displacement.
-    let deferred = matches!(
-        g.piece(source)
-            .and_then(|p| definition(p.id))
-            .and_then(|d| d.order_rule),
-        Some(trace7_cards::orders::Rule::DeferredOrder)
-    );
-    if !deferred || g.selected.len() + 1 >= usize::from(count) {
-        let cards = g
-            .corp
-            .deck
-            .get_mut(..usize::from(count))
-            .ok_or("Missing cards in R&D")?;
-        arrange(cards, &g.selected)?;
-    }
     next(g, source, side, count)
 }
 
 pub(crate) fn arrange(cards: &mut [Piece], selected: &[Uid]) -> Result<()> {
+    if selected.len() > cards.len() {
+        return Err("Too many cards in order");
+    }
     for (i, uid) in selected.iter().enumerate() {
         let rest = &mut cards[i..];
         let n = rest
@@ -253,6 +263,55 @@ pub(super) fn sift_select(
             arrange(&mut g.corp.deck[..usize::from(count)], &g.selected)?;
             g.selected.clear();
             Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{install, restore, table};
+
+    #[test]
+    fn returning_an_order_renews_only_the_committed_prefix_in_reverse() {
+        for (print, side, returns) in [
+            ("cataloguer", Runner, true),
+            ("knowledge_seeker", Corp, true),
+            ("shiro", Corp, false),
+        ] {
+            let mut g = table();
+            let source = install(&mut g, print);
+            let top = g.corp.deck[..4].to_vec();
+            let handles = g.next_handle();
+            let order = [top[2].uid, top[0].uid, top[1].uid];
+            begin(&mut g, source, side, 3, true).unwrap();
+            let mut batch = g.clone();
+            batch.apply_picks(order.to_vec()).unwrap();
+            g.apply(Action::Select(order[0])).unwrap();
+            assert_eq!(
+                g.corp.deck[0].uid,
+                if returns { top[0].uid } else { order[0] }
+            );
+            assert_eq!(g.next_handle(), handles);
+            let mut resumed = restore(&g);
+            resumed.apply(Action::Select(order[1])).unwrap();
+            for final_game in [batch, resumed] {
+                assert_eq!(
+                    final_game.next_handle(),
+                    handles + if returns { 3 } else { 0 }
+                );
+                for (i, uid) in order.into_iter().enumerate() {
+                    let p = &final_game.corp.deck[i];
+                    assert_eq!(p.uid, uid);
+                    let expected = if returns {
+                        handles + 2 - i as u64
+                    } else {
+                        top.iter().find(|old| old.uid == uid).unwrap().handle
+                    };
+                    assert_eq!(p.handle, expected);
+                }
+                assert_eq!(final_game.corp.deck[3].handle, top[3].handle);
+            }
         }
     }
 }

@@ -166,7 +166,8 @@ export function recordedLinks(view: View, mode: 'compact' | 'expand') {
     // Only older, caption-owned receipts can borrow a caption's source.
     // A clipped event leaves its payment's explicit disclosure intact.
     const cause = r.cause?.kind === 'event' ? eventByRef(view, r.cause.event)?.cause
-      : r.cause ?? (typeof r.owner === 'number' && !r.fundingEvent ? captionCause(view, r.owner) : undefined)
+      : r.cause ?? (r.transactionId === undefined && typeof r.owner === 'number' && !r.fundingEvent
+        ? captionCause(view, r.owner) : undefined)
     sourceLink(r, 'sourceId', cause, write)
   }
 }

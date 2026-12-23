@@ -150,52 +150,25 @@ fn replacement(site: &Server, outgoing: &Piece, next: &Piece) -> bool {
 }
 
 fn root_replacements(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
-    let outgoing = placement(g, uid);
-    g.corp
-        .hand
-        .iter()
-        .chain(g.servers.iter().flat_map(|s| &s.root))
-        .filter(move |q| {
-            let Some(old) = &outgoing else { return false };
-            if !matches!(q.id.card().kind, Kind::Upgrade | Kind::Agenda | Kind::Asset)
-                || !replacement(old.site, old.piece, q)
-            {
-                return false;
-            }
-            // Trading two installed roots doesn't uninstall either card.
-            // Replacing a root from HQ does.
-            match placement(g, q.uid) {
-                Some(other) => {
-                    other.site.id != old.site.id && replacement(other.site, q, old.piece)
-                }
-                None => !old.piece.fixed_installation(),
-            }
+    let outgoing = placement(g, uid)
+        .filter(|old| !old.ice && old.piece.host.is_none())
+        .map(|old| (old.site, old.piece));
+    // An HQ replacement uninstalls the outgoing root. An exchange keeps
+    // both cards installed and must be legal in *both* destinations.
+    let hand = g.corp.hand.iter().filter(move |q| {
+        outgoing.is_some_and(|(site, old)| {
+            !old.fixed_installation()
+                && matches!(q.id.card().kind, Kind::Upgrade | Kind::Agenda | Kind::Asset)
+                && replacement(site, old, q)
         })
-}
-
-fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
-    let slot = |uid| {
-        g.servers
-            .iter()
-            .enumerate()
-            .find_map(|(site, s)| s.root.iter().position(|p| p.uid == uid).map(|i| (site, i)))
-            .ok_or("Missing installed root")
-    };
-    let (one, i) = slot(a)?;
-    let (two, j) = slot(b)?;
-    if one == two {
-        return Err("Cannot exchange roots in the same server");
-    }
-    let first = g.servers[one].root.remove(i);
-    let second = g.servers[two].root.remove(j);
-    for (site, index, p) in [(one, i, second), (two, j, first)] {
-        g.record_occurrence(crate::Occurrence::RootMoved {
-            card: crate::Source::from(&p),
-            server: g.servers[site].id.clone(),
-        });
-        g.servers[site].root.insert(index, p);
-    }
-    Ok(())
+    });
+    let installed = g
+        .servers
+        .iter()
+        .filter(move |site| outgoing.is_some_and(|(old, _)| site.id != old.id))
+        .flat_map(Server::root_cards)
+        .filter(move |q| outgoing.is_some_and(|(_, old)| super::orders::compatible(g, old, q)));
+    hand.chain(installed)
 }
 
 pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
@@ -1450,8 +1423,7 @@ pub(crate) fn apply(
             g.add_to_score_area(p, Runner, archived)
         }
         (ShuffleExcept { spend, per_card }, None) => {
-            crate::pay::debit(g, spend)?;
-            g.corp_demand(spend);
+            crate::pay::demand(g, spend)?;
             g.shuffle_except(Corp, (spend / per_card) as usize);
             Ok(())
         }
@@ -1481,11 +1453,14 @@ pub(crate) fn apply(
         }
         (SwapRoot(None), Some(Select(uid))) => apply(g, source, None, SwapRoot(Some(uid))),
         (SwapRoot(Some(old)), Some(Select(next))) => {
+            if !root_replacements(g, old).any(|p| p.uid == next) {
+                return Err("Invalid root replacement");
+            }
             g.effects(Corp, source, &[rule(OfferExit { purpose: false })])?;
             if g.corp.hand.iter().any(|p| p.uid == next) {
                 swap(g, source, old, next)
             } else {
-                exchange_roots(g, old, next)
+                super::orders::exchange_roots(g, old, next)
             }
         }
         (ReplaceOnApproach, Some(Select(next))) => {
@@ -1802,10 +1777,7 @@ pub(crate) fn apply(
         (ReturnInstalled | ReturnForInstall, Some(Select(uid))) => {
             g.return_to_hand(uid).map(|_| ())
         }
-        (OfferPaidRootAdvancement(cost), Some(Select(uid))) => {
-            g.pay(Corp, cost)?;
-            g.place_advancement(uid, 1)
-        }
+        (OfferPaidRootAdvancement(cost), Some(Select(uid))) => g.pay_for_placement(uid, cost, 1),
         (InstallDrawn(uid), Some(Answer(true))) => {
             super::orders::install::choose(g, source, uid, trace7_cards::Origin::Hand)
         }
@@ -1822,7 +1794,6 @@ pub(crate) fn apply(
             let mut drawn = g.take(uid)?;
             let mut replacement = g.take(other)?;
             g.reveal_group(Corp, vec![drawn.id, replacement.id], None, false);
-            g.first_corp_reveal();
             if let Some(slot) = g.draw_replacements.iter_mut().find(|v| **v == uid) {
                 *slot = other;
             } else if g
@@ -2276,8 +2247,7 @@ pub(crate) fn apply(
                     g.card_gain(source, Corp, income)?;
                 }
                 Destination::PayToAdvance(cost) => {
-                    g.pay(Corp, i16::from(cost))?;
-                    g.place_advancement(uid, 1)?;
+                    g.pay_for_placement(uid, i16::from(cost), 1)?;
                 }
                 Destination::TrashForStrength(amount) => {
                     // A reaction to the trash may ask another question

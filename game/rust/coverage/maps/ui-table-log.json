@@ -4446,5 +4446,77 @@
     "rust": [
       "server/src/native/matches/transcript/tests/transactions/ledger.rs::only_the_selected_resource_is_the_result_when_its_child_is_trashed"
     ]
+  },
+  {
+    "ts": "tests/ui/activationLog.test.ts:36",
+    "title": "A paid ability across a target choice renders once, retaining both payments and the separate effect",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "41:5",
+      "42:5",
+      "44:5",
+      "45:5",
+      "48:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "ui/table/logHistory.ts joins consecutive compact frames. The browser waits for payment before combining the two cost captions, keeps the advancement separate and leaves the original lines unchanged."
+    },
+    "digest": "7cd353a91e54f664d67552b8"
+  },
+  {
+    "ts": "tests/ui/activationLog.test.ts:36",
+    "title": "A paid ability across a target choice renders once, retaining both payments and the separate effect",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "46:5",
+      "47:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/payments.rs::a_deferred_activation_keeps_one_public_action_across_target_selection_and_restore"
+    ],
+    "digest": "7cd353a91e54f664d67552b8"
+  },
+  {
+    "ts": "tests/ui/activationLog.test.ts:52",
+    "title": "The public activation, not the caption, binds the debit across replay steps",
+    "assertions": [
+      "56:3",
+      "60:3",
+      "62:3",
+      "66:3",
+      "69:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser edits projected replay lines and receipts locally. activationCaptions ignores rewording and refuses to join a different activation, another physical copy, an unlinked debit or a concealed cause."
+    },
+    "digest": "f906b59acec2d7a67f01c4b2"
   }
 ]

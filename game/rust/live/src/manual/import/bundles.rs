@@ -59,7 +59,7 @@ pub(super) fn candidates(
     } else {
         Review::default()
     };
-    super::funding::recover(game, played, cp, |start| decode(start, played, review))
+    decode(game, played, review)
 }
 
 /// The old command omitted both optional program review and its suggested
@@ -624,7 +624,7 @@ fn archives(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
     Some(next)
 }
 
-fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
+pub(super) fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
     let g = game.trusted_game();
     let pending = g.funding.as_ref()?;
     let accounts = pending.sources.get(pending.assigned.len()..)?;
@@ -633,8 +633,11 @@ fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
         Some(list) => list.as_array()?.as_slice(),
         None => &[],
     };
+    if !rest.is_empty() && rest.len() + 1 != accounts.len() {
+        return None;
+    }
     let mut parts = Vec::new();
-    for part in std::iter::once(played).chain(rest) {
+    for (index, part) in std::iter::once(played).chain(rest).enumerate() {
         let kind = part["account"].as_str()?;
         let account =
             unique(
@@ -646,25 +649,31 @@ fn payment(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
                         _ => false,
                     }),
             )?;
+        // TS orderedFundingPlan normalized the user's arbitrary presentation
+        // order into the bill's sequence before writing PlaybackMove. Never
+        // move the recorded first answer to a different active account.
+        if account.source != accounts.get(index)?.source {
+            return None;
+        }
         parts.push((account.name(g), amount(part)?));
     }
-    // A partial payment must answer the current account. For a complete
-    // split the archive binds every contribution by identity, so the native
-    // planner can consume them in its own order.
-    let active = accounts.first()?.name(g);
-    let first = parts.iter().find(|(id, _)| *id == active)?.1;
+    let first = parts.first()?.1;
     let choices = if rest.is_empty() {
         vec![first]
     } else {
         pending.plan(g, first, &parts).ok()?.decisions
     };
     let mut next = game.clone();
-    for amount in choices {
+    for (ordinal, amount) in choices.into_iter().enumerate() {
         let index = next
             .menu(g.side)
             .iter()
             .position(|a| *a == Action::Funding(amount))?;
-        next.apply(g.side, next.revision(), index).ok()?;
+        if ordinal == 0 {
+            next.apply(g.side, next.revision(), index).ok()?;
+        } else {
+            next.apply_automatic(g.side, next.revision(), index).ok()?;
+        }
     }
     Some(next)
 }

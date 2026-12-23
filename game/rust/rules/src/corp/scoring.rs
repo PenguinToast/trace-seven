@@ -377,6 +377,12 @@ impl Game {
         reason: ScoreExit,
     ) -> Result<(Piece, Option<EventRef>)> {
         let (mut p, movement) = self.leave_score_area(side, uid, reason)?;
+        if p.credits > 0 {
+            let balance = std::mem::take(&mut p.credits);
+            self.during_event(movement, |g| {
+                g.retire_credits(Source::from(&p), balance, true)
+            });
+        }
         self.chosen_servers.retain(|(source, _)| *source != uid);
         self.named_cards.retain(|(source, _)| *source != uid);
         self.trash_hosted(uid)?;
@@ -386,7 +392,6 @@ impl Game {
         p.scored_excess = 0;
         p.scored_turn = None;
         p.agenda = 0;
-        p.credits = 0;
         p.power = 0;
         p.empty = Default::default();
         p.credit_spent = 0;

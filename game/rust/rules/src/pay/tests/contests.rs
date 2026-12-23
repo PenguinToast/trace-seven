@@ -163,6 +163,20 @@ fn split_bids_preserve_both_debits_and_wait_for_spend_reactions() {
             .find(|e| matches!(e.fact,Occurrence::Credits(t) if t.pool==Pool::Run && t.delta==-1))
             .unwrap();
         assert_eq!(g.queue.current_parent(), Some(debit.id));
+        let spent = payments(&g);
+        assert_eq!(spent.len(), 2);
+        assert_eq!(spent[0].0.id, debit.id);
+        assert_eq!(spent[1].0.origin, debit.origin);
+        assert_eq!(spent[1].0.parent, debit.parent);
+        let purpose = if kind == "psi" {
+            PaymentReason::Psi
+        } else {
+            PaymentReason::Trace
+        };
+        assert!(spent.iter().all(|(_, t)| t.purpose == Some(purpose)));
+        assert!(g.activity().events.iter().any(|e| e.parent==Some(debit.id)
+              && e.origin.cause == crate::Cause::Card((&g.corp.identity).into())
+              && matches!(e.fact,Occurrence::Credits(t) if t.delta==1 && t.purpose.is_none())));
         assert_eq!(balances(&g), (7, 4, 0));
         rejected(&g, |g| {
             for task in g.queue.iter_mut() {

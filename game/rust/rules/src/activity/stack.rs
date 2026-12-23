@@ -41,6 +41,8 @@ struct Pending {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Stack {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) debits: Vec<super::settlement::OpenDebit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) cascades: Option<Box<crate::run::cascade::Log>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -68,17 +70,45 @@ pub(crate) struct Stack {
 }
 
 impl crate::Game {
+    /// Start a distinct invocation under the currently designated event.
+    /// A prompt may separate the authorization from the first child fact.
+    pub(crate) fn start_nested_source(
+        &mut self,
+        uid: crate::Uid,
+        cause: fn(Source) -> Cause,
+    ) -> Option<Origin> {
+        self.activity.as_ref()?;
+        let card = self.piece(uid).map(Source::from)?;
+        let activation = self.activation(cause(card));
+        let child = self.queue.scope(activation, self.queue.current_parent());
+        self.queue.current = Some(child);
+        Some(child.origin)
+    }
+
     /// Capture the granting action before starting the child's separate
     /// activation. Ordinary click plays never call this path.
     pub(crate) fn start_granted_play(&mut self, uid: crate::Uid) {
         let grant = self.queue.origin();
-        self.start_source(uid, Cause::Play);
-        if self.activity.is_some()
-            && let (Some(grant), Some(play)) = (grant, self.queue.origin())
-            && matches!(play.cause, Cause::Play(card) if card.uid == uid)
+        let Some(play) = self.start_nested_source(uid, Cause::Play) else {
+            return;
+        };
+        if let Some(grant) = grant
             && matches!(grant.cause, Cause::Play(card) | Cause::Subroutine(card) | Cause::Card(card) if card.uid != uid)
         {
             self.queue.grants.push((play.invocation, grant));
+            if let Some(log) = &mut self.queue.cascades {
+                log.grant_play(grant.invocation, play.invocation);
+            }
+        }
+    }
+
+    /// Paid plays open the invocation before the first debit. A free grant
+    /// may reach the resolving zone without having paid anything at all.
+    pub(crate) fn enter_resolving_play(&mut self, card: Source) {
+        if self.activity.is_some()
+            && !matches!(self.queue.origin().map(|o| o.cause), Some(Cause::Play(p)) if p == card)
+        {
+            self.start_granted_play(card.uid);
         }
     }
 
@@ -154,6 +184,16 @@ impl crate::Game {
         card: Source,
         effect: impl FnOnce(&mut Self) -> T,
     ) -> T {
+        // A variable play can charge a non-credit cost synchronously,
+        // before its copy even enters the resolving zone.
+        if let Some(play) = self.queue.current
+            && play.origin.cause == Cause::Play(card)
+        {
+            self.queue.current = Some(play.print_only());
+            let result = effect(self);
+            self.queue.current = Some(play);
+            return result;
+        }
         self.with_source(Cause::PrintOnly(card), effect)
     }
 
@@ -177,6 +217,16 @@ impl crate::Game {
 }
 
 impl Scope {
+    /// An attempted play can pay extra costs before its announcement or
+    /// perform cleanup after leaving play. Neither grants a public slot.
+    fn print_only(mut self) -> Self {
+        if let Cause::Play(card) = self.origin.cause {
+            self.origin.cause = Cause::PrintOnly(card);
+            self.origin.public_slot = false;
+        }
+        self
+    }
+
     pub(crate) fn receipts(&self) -> impl Iterator<Item = Receipt> {
         std::iter::once(Receipt::Invocation(self.origin.invocation))
             .chain(self.parent.map(Receipt::Event))
@@ -338,7 +388,9 @@ impl Stack {
     /// receipt. A toll or click loss cannot take over that ownership.
     pub(crate) fn anchor_activation(&mut self, click: EventRef) {
         if let Some(current) = &mut self.current
-            && current.origin == click.origin
+            // The click captures the public identity face at resolution.
+            // The same activation can flip that face before its next fact.
+            && current.origin.invocation == click.origin.invocation
         {
             current.parent = Some(click.id);
         }
@@ -355,7 +407,7 @@ impl Stack {
             Cause::Rule(Rule::Action | Rule::Install) if scope.click_target.is_some() => {
                 scope.play_clicks = amount
             }
-            Cause::Card(card)
+            Cause::Card(card) | Cause::Expend(card)
                 if scope.click_target == Some(card.uid) && card.print.card().side == side =>
             {
                 scope.click_target = None;
@@ -468,6 +520,16 @@ impl Stack {
                     .filter_map(|t| t.target?.movement)
                     .flat_map(EventRef::receipts),
             )
+            .chain(
+                self.pending
+                    .iter()
+                    .filter_map(|p| match &p.task {
+                        Task::PaidActivation(paid) => paid.payment_receipt(),
+                        Task::DamageLosses { hit, .. } => *hit,
+                        _ => None,
+                    })
+                    .flat_map(EventRef::receipts),
+            )
     }
 
     pub(super) fn start_rule(&mut self, rule: Rule) {
@@ -481,30 +543,7 @@ impl Stack {
     }
 
     pub(super) fn start_child(&mut self, activation: Activation, parent: Option<EventRef>) {
-        let scope = self.scope(activation, parent.map(|event| event.id));
-        if matches!(scope.origin.cause, Cause::Play(_))
-            && let Some(parent) = self.current
-            && let Some(log) = &mut self.cascades
-        {
-            log.grant_play(parent.origin.invocation, scope.origin.invocation);
-        }
-        self.current = Some(scope);
-    }
-
-    /// A passive reward is its own invocation. It cannot own the
-    /// subsequent instructions of the interrupted action.
-    pub(super) fn record_modifier(
-        &mut self,
-        activation: Activation,
-        fact: Occurrence,
-    ) -> JournalEntry {
-        let scope = self.scope(activation, self.current_parent());
-        JournalEntry {
-            id: EventId(self.next()),
-            parent: scope.parent,
-            origin: scope.origin,
-            fact,
-        }
+        self.current = Some(self.scope(activation, parent.map(|event| event.id)));
     }
 
     /// Most facts use the active instruction's invocation. A completed
@@ -588,14 +627,17 @@ impl Stack {
     /// original play, even though it no longer acts on the resolving copy.
     /// Preserve the invocation and parent without identifying a new slot.
     pub(crate) fn push_after_play(&mut self, task: Task) {
-        let mut scope = self.current;
-        if let Some(current) = &mut scope
-            && let Cause::Play(card) = current.origin.cause
-        {
-            current.origin.cause = Cause::PrintOnly(card);
-            current.origin.public_slot = false;
-        }
-        self.pending.push(Pending { task, scope });
+        self.pending.push(Pending {
+            task,
+            scope: self.current.map(Scope::print_only),
+        });
+    }
+
+    /// Keep the original activation on AnnouncePlay while extra costs
+    /// and any nested choices use only the print of the attempted play.
+    pub(crate) fn before_announcement(&mut self, announcement: Task) {
+        self.push(announcement);
+        self.current = self.current.map(Scope::print_only);
     }
 
     pub(crate) fn push(&mut self, task: Task) {
@@ -687,3 +729,6 @@ impl Stack {
         self.pending.remove(i);
     }
 }
+
+#[cfg(test)]
+mod tests;

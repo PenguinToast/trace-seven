@@ -69,6 +69,14 @@ impl Game {
         self.place_from(uid, amount, Placement::Effect)
     }
 
+    /// Paying a card to place counters does not perform the basic advance
+    /// action. Preserve both the price and the amount actually placed.
+    pub(crate) fn pay_for_placement(&mut self, uid: Uid, price: i16, amount: i16) -> Result<()> {
+        self.after_corp_payment(price, crate::PaymentReason::Cost, |g| {
+            g.place_advancement(uid, amount)
+        })
+    }
+
     pub(crate) fn move_advancement(&mut self, from: Uid, to: Uid, amount: i16) -> Result<()> {
         if amount == 0 {
             return Ok(());
@@ -86,6 +94,31 @@ impl Game {
         self.place_from(to, amount, Placement::Moved(card))
     }
 
+    /// Freeze the physical placement separately from the invocation.
+    /// Even a facedown installed source has a public slot. A hand, deck,
+    /// rotated handle or missing copy must never acquire one later.
+    fn placement_purpose(&self) -> Option<crate::CounterPurpose> {
+        self.activity.as_ref()?;
+        let origin = self.queue.origin()?;
+        let source = origin.cause.source()?;
+        let same = |piece: &crate::Piece| crate::Source::from(piece) == source;
+        let public = self.public_piece(source.uid).is_some_and(same)
+            || matches!(origin.cause, crate::Cause::Play(_))
+                && self
+                    .player(source.print.card().side)
+                    .resolving
+                    .iter()
+                    .any(same);
+        if public {
+            return Some(crate::CounterPurpose::Placement { public: true });
+        }
+        self.installed()
+            .any(same)
+            .then_some(crate::CounterPurpose::Placement {
+                public: matches!(origin.cause, crate::Cause::Access { public: true, .. }),
+            })
+    }
+
     pub(super) fn place_from(&mut self, uid: Uid, amount: i16, source: Placement) -> Result<()> {
         let p = self.piece_mut(uid).ok_or("Missing advancement target")?;
         p.advancement = p
@@ -96,11 +129,14 @@ impl Game {
         let card = crate::Source::from(&*p);
         let remaining = p.advancement;
         let entry = match source {
+            Placement::Moved(_) if self.activity.is_none() => None,
             Placement::Moved(from) => self.record_occurrence(crate::Occurrence::AdvancementMoved {
                 from,
                 to: card,
                 amount,
                 remaining,
+                from_public: Some(self.public_piece(from.uid).is_some()),
+                to_public: Some(self.public_piece(card.uid).is_some()),
             }),
             Placement::Paid(payment) => self.record_child(
                 Some(payment),
@@ -112,10 +148,17 @@ impl Game {
                     purpose: Some(crate::CounterPurpose::Advance),
                 },
             ),
-            Placement::Effect => {
-                self.record_counter(card, crate::CounterKind::Advancement, amount, remaining)
-            }
+            Placement::Effect => self.record_counter_for(
+                card,
+                crate::CounterKind::Advancement,
+                amount,
+                remaining,
+                self.placement_purpose(),
+            ),
         };
+        if matches!(source, Placement::Paid(_)) {
+            self.settle_payment(crate::PaymentReason::Advance(card), entry);
+        }
         if !matches!(source, Placement::Effect) {
             self.resolved_by(entry);
         }
@@ -147,7 +190,7 @@ impl Game {
             .collect();
         self.advanced_roots.push(site.id.clone());
         for (source, amount) in rewards {
-            self.income_from(source, amount)?;
+            self.during_event(entry, |g| g.income_from(source, amount))?;
         }
         Ok(())
     }

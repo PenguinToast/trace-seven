@@ -620,6 +620,9 @@ type LegacyBoardDetail =
 export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number; event?: EventRef; action?: CardAction }>
 
 export type ResourceChange = {
+  // Opaque identity of this change, independent of its caption or funding
+  // event. Earlier tapes only carry the ordered receipt rows.
+  transactionId?: string
   action?: CardAction
   cause?: EffectCause
   // Numeric owners are visible transcript ordinals. Earlier tapes have no owner.

@@ -623,6 +623,23 @@ fn twinning_can_spend_the_power_earned_by_funding_cupellation_in_this_breach() {
     assert_eq!(piece(&g, credits).credits, 0);
     assert_eq!(piece(&g, twin).power, 0);
     let activity = g.activity();
+    let reason = crate::PaymentReason::ExtraAccess {
+        server: trace7_cards::Central::Hq,
+        count: 2,
+        stealth: false,
+    };
+    let paid = activity
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Credits(t) if t.purpose == Some(reason)))
+        .unwrap();
+    assert_eq!(paid.origin.cause.source().unwrap().uid, cup);
+    assert!(
+        activity
+            .events
+            .iter()
+            .any(|e| { e.parent == Some(paid.id) && matches!(e.fact, Occurrence::ExtraAccess(2)) })
+    );
     assert_eq!(
         activity
             .events

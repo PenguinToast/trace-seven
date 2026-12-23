@@ -63,7 +63,7 @@ fn decision(saved: &Match, actor: Side, op: &str, p: &Value, reconnect: bool) ->
         shares: saved.shares.list(),
         votes: saved.votes.list(),
         swap: saved.swap_sides == Some(true),
-        granted: saved.granted_view.map(room_side),
+        granted: saved.granted(live_side(actor)).map(room_side),
     };
     Command {
         op,
@@ -303,6 +303,26 @@ pub(super) async fn respond(
     .await
     .map_err(database)?;
     saved.refreshed(tx).await
+}
+
+#[test]
+fn offering_a_mutual_replay_cannot_revive_an_unmatched_private_grant() {
+    let saved: Match = serde_json::from_value(json!({
+        "id":"match", "seed":"seed", "title":"table", "at":1,
+        "room":"table", "winner":"runner", "branch":3, "revision":7, "head":7, "score":{},
+        "shares":[], "grantedView":"corp",
+        "seats":{"corp":{"name":"C","owner":"host","account":true},
+                 "runner":{"name":"R","owner":"guest","account":true}}
+    }))
+    .unwrap();
+    let request = json!({"branch":3,"revision":7,"accept":false});
+    assert_eq!(
+        decision(&saved, Side::Corp, "share", &request, false).unwrap(),
+        Effect::Share {
+            shares: vec![Side::Corp],
+            granted: None
+        }
+    );
 }
 
 #[test]

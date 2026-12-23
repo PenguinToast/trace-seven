@@ -1,7 +1,10 @@
 use super::*;
 
 impl Writer<'_> {
-    pub(super) fn parent_of(&self, entry: &JournalEntry) -> Option<&JournalEntry> {
+    pub(in crate::native::matches) fn parent_of(
+        &self,
+        entry: &JournalEntry,
+    ) -> Option<&JournalEntry> {
         let journal = &self.events.journal;
         let i = journal
             .binary_search_by_key(&entry.parent?, |e| e.id)
@@ -49,30 +52,17 @@ impl Writer<'_> {
                 .active
                 .insert(Receipt::Event(entry.id), link);
         }
-        self.action = self
-            .origin(entry)
-            .and_then(|source| outcome::action(self.g, entry.origin, self.uid(source)));
+        self.action = self.disclosure(entry).action(self.g);
     }
 
-    pub(in crate::native::matches) fn expire_run_credits(
-        &mut self,
-        entry: &JournalEntry,
-        amount: i16,
-    ) {
+    pub(in crate::native::matches) fn expire_run_credits(&mut self, entry: &JournalEntry) {
         self.use_owner(entry, entry.parent);
-        self.resource(
-            entry,
-            Side::Runner,
-            "runCredits",
-            -i32::from(amount),
-            None,
-            false,
-        );
+        self.resource(entry, entry);
     }
 
-    /// A card leaving play takes its remaining balance with it. A run
-    /// event can also top up its own reserve without a board announcement.
-    /// Link by physical movement or the run which resolved the play.
+    /// Only an exact trash or run resolution claims the debit. Moving a
+    /// bank into hand, the score area, or out of play also clears it, but
+    /// its enclosing action need not include a separate board receipt.
     pub(in crate::native::matches) fn silent_balance(
         &mut self,
         entry: &JournalEntry,
@@ -92,23 +82,23 @@ impl Writer<'_> {
                 let end = by.filter(|id| matches!(fact(*id), Some(Occurrence::RunEnded { .. })));
                 (end, true)
             }
+            _ if matches!(
+                entry.fact,
+                Occurrence::Counter {
+                    purpose: Some(CounterPurpose::RetiredBalance | CounterPurpose::PrivateBalance),
+                    ..
+                }
+            ) =>
+            {
+                (None, false)
+            }
             // Deposits without an explicit matching load receipt belong
             // to the bank. No extra board event is announced.
             _ if delta > 0 => (None, false),
             _ => return false,
         };
         self.use_owner(entry, anchor);
-        self.resource(
-            entry,
-            card.print.card().side,
-            "storedCredits",
-            delta.into(),
-            Some(card),
-            false,
-        );
-        if expired && let Some(row) = self.report.resources.last_mut() {
-            row["reason"] = "expired".into();
-        }
+        self.balance(entry, expired);
         true
     }
 }

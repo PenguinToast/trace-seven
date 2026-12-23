@@ -144,6 +144,7 @@ fn a_run_cost_can_only_trash_a_program_used_during_that_run() {
 
 #[test]
 fn equal_cost_grants_preserve_duration_payment_and_recipient_on_reopen() {
+    use crate::{Cause, Occurrence, PaymentReason, Source};
     let mut g = table();
     install(&mut g, "enigma");
     let host = install(&mut g, "baba_yaga");
@@ -168,9 +169,34 @@ fn equal_cost_grants_preserve_duration_payment_and_recipient_on_reopen() {
         assert_eq!(g.runner.credits - 1, after.runner.credits);
     }
     pass(&mut g, Window::EncounterIce);
-    g.apply(grant(retained, boost)).unwrap();
-    g.apply(grant(retained, boost)).unwrap();
+    let recipient = Source::from(g.piece(host).unwrap());
+    let mut previous = None;
+    for from in 0..2 {
+        g.begin_recording();
+        g.apply(grant(retained, boost)).unwrap();
+        let debit = g
+            .activity()
+            .events
+            .iter()
+            .find(|e| {
+                matches!(e.fact, Occurrence::Credits(t)
+                if t.delta == -1 && t.purpose == Some(PaymentReason::Ability {
+                    source: host, stealth: false,
+                }))
+            })
+            .unwrap();
+        assert_eq!(debit.origin.cause, Cause::Card(recipient));
+        assert_ne!(previous, Some(debit.origin.invocation));
+        previous = Some(debit.origin.invocation);
+        assert!(g.activity().events.iter().any(|e| {
+            e.parent == Some(debit.id)
+                && e.origin == debit.origin
+                && matches!(e.fact, Occurrence::Boost { source, from: old, to, .. }
+                    if source == recipient && old == from && to == from + 1)
+        }));
+    }
     let mut g = restore(&g);
+    g.begin_recording();
     g.apply(grant(
         retained,
         Grant::Break {
@@ -181,6 +207,21 @@ fn equal_cost_grants_preserve_duration_payment_and_recipient_on_reopen() {
     .unwrap();
     g.apply(Encounter(Choice::Sub(0))).unwrap();
     assert_eq!(active(&g).unwrap().subs[0].by, Some(host));
+    let debit = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| {
+            matches!(e.fact, Occurrence::Credits(t)
+            if t.delta == -1 && t.purpose == Some(PaymentReason::Ability {
+                source: host, stealth: false,
+            }))
+        })
+        .unwrap();
+    assert_eq!(debit.origin.cause, Cause::Card(recipient));
+    assert_ne!(previous, Some(debit.origin.invocation));
+    assert!(g.activity().events.iter().any(|e| e.origin == debit.origin
+        && matches!(e.fact, Occurrence::Broken { source, paid: 0, .. } if source == recipient)));
 }
 
 #[test]
@@ -666,23 +707,52 @@ fn a_mixed_boost_pays_one_stealth_credit_then_allocates_the_balance() {
         };
         assert!(!g.actions().contains(&action));
         g.piece_mut(battery).unwrap().credits = 3;
+        g.begin_recording();
         g.apply(action).unwrap();
         if print == "fawkes" {
             let mut variable = restore(&g);
+            variable.begin_recording();
             variable
                 .apply(Action::Runner(runner::Choice::Amount(price)))
                 .unwrap();
             g = variable;
         }
+        let first = g
+            .activity()
+            .events
+            .iter()
+            .find(|entry| {
+                matches!(entry.fact, crate::Occurrence::Credits(t)
+                if t.delta == -1 && t.purpose == Some(crate::PaymentReason::Ability {
+                    source, stealth: true,
+                }))
+            })
+            .unwrap();
+        let (payment, origin) = (first.id, first.origin);
         let mut g = restore(&g);
         assert_eq!(g.piece(battery).unwrap().credits, 2);
         assert_eq!(strength(&g, source), Some(start));
         assert!(g.funding.is_some());
+        g.begin_recording();
         g.apply(Action::Funding(0)).unwrap();
         assert_eq!(g.runner.credits, pool - (price - 1));
         assert_eq!(g.piece(battery).unwrap().credits, 2);
         assert_eq!(strength(&g, source), Some(start + boost));
         assert_eq!(g.run.as_ref().unwrap().ice, Some(ice));
+        let funded = g
+            .activity()
+            .events
+            .iter()
+            .filter(|e| e.parent == Some(payment) && e.origin == origin)
+            .map(|e| &e.fact)
+            .collect::<Vec<_>>();
+        assert!(
+            matches!(funded.as_slice(),
+                [crate::Occurrence::Credits(t), crate::Occurrence::Boost { source: card, .. }]
+                    if t.delta == 1 - price && card.uid == source
+            ),
+            "{print}: {funded:?}"
+        );
     }
 }
 

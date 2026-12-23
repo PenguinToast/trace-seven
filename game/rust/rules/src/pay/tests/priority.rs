@@ -269,6 +269,78 @@ fn companion_upkeep_stays_optional_and_preserves_applicable_stealth() {
     }
 }
 
+#[test]
+fn only_a_stealth_run_event_can_fund_a_stealth_pump_after_restore() {
+    for name in ["aircheck", "overclock"] {
+        let mut g = table();
+        g.bad_pub = 1;
+        let ice = put(&mut g, "enigma");
+        let breaker = put(&mut g, "penrose");
+        let event = crate::id(name).unwrap();
+        g.runner.hand[0].id = event;
+        let source = g.runner.hand[0].uid;
+        g.apply(Action::Play {
+            uid: source,
+            cost: event.card().cost.unwrap(),
+        })
+        .unwrap();
+        g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+            .unwrap();
+        for _ in 0..12 {
+            if g.run.as_ref().unwrap().phase == run::Window::EncounterIce {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        let encounter = g.run.as_ref().unwrap();
+        assert_eq!(encounter.phase, run::Window::EncounterIce);
+        assert_eq!(encounter.ice, Some(ice));
+        assert_eq!(encounter.credits, 1);
+        let pump = Action::Encounter(Choice::Pump {
+            uid: breaker,
+            cost: 1,
+            amount: 3,
+        });
+        let budget = if name == "overclock" { 6 } else { 5 };
+        let menu = g.actions();
+        assert_eq!(
+            g.observe(Runner, &menu).unwrap().run.unwrap().credits,
+            budget
+        );
+        assert_eq!(view::view(&g, Runner, &menu)["run"]["credits"], budget);
+        if name == "overclock" {
+            assert!(ordinary(&g) >= 6);
+            assert_eq!(stealth(&g, breaker), 0);
+            assert!(!g.actions().contains(&pump));
+            continue;
+        }
+        assert_eq!(stealth(&g, breaker), 4);
+        assert!(g.actions().contains(&pump));
+        let mantle = loaded(&mut g, "mantle", 1);
+        let pool = g.runner.credits;
+        let strength = run::strength(&g, breaker).unwrap();
+        g.manual_funding[Runner as usize] = true;
+        g.apply(pump).unwrap();
+        let bill = g.funding.as_ref().unwrap();
+        assert_eq!(bill.kind(), FundingKind::Stealth);
+        assert_eq!(bill.sources.len(), 2);
+        assert_eq!(bill.sources[0].source, Source::Card(source));
+        assert_eq!(bill.sources[1].source, Source::Card(mantle));
+        assert!(bill.sources.iter().all(|a| a.stealth));
+        for from_event in [0, 1] {
+            let mut next = restore(&g);
+            next.apply(Action::Funding(from_event)).unwrap();
+            assert_eq!(credit(&next, source), 4 - from_event);
+            assert_eq!(credit(&next, mantle), from_event);
+            assert_eq!(next.runner.credits, pool);
+            assert_eq!(next.run.as_ref().unwrap().credits, 1);
+            assert!(next.run.as_ref().unwrap().spent_stealth);
+            assert_eq!(next.runner_state.installed_spend, from_event == 0);
+            assert_eq!(run::strength(&next, breaker), Some(strength + 3));
+        }
+    }
+}
+
 // paymentPriority:57
 #[test]
 fn expiring_event_credits_pay_trash_first_but_do_not_explain_a_stealth_shortfall() {

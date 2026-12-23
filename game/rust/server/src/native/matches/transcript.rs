@@ -13,7 +13,7 @@ pub(super) use trace7_live::manual::view::identity_title;
 use trace7_live::manual::view::printed_title;
 use trace7_live::manual::{
     BypassCharge, Cause, CounterKind, DamageType, JournalEntry, Occurrence as Fact, PaymentReason,
-    Pool, Source, Transaction,
+    Pool, PrintId, Source, Transaction,
 };
 
 mod captions;
@@ -58,17 +58,12 @@ fn lower(mut row: Value) -> Value {
     row
 }
 
-fn attributed(msg: Value, source: Option<Source>) -> Value {
-    attributed_on_face(msg, source, 0)
+fn attributed(msg: Value, source: Option<PrintId>) -> Value {
+    with_title(msg, source.map(printed_title))
 }
 
-fn attributed_on_face(msg: Value, source: Option<Source>, face: u8) -> Value {
-    if let Some(c) = source {
-        let name = if face == 0 {
-            title(c)
-        } else {
-            identity_title(c.print, face)
-        };
+fn with_title(msg: Value, title: Option<Value>) -> Value {
+    if let Some(name) = title {
         json!({"key":"@join","args":{"0":msg,"1":name,"separator":" · "}})
     } else {
         msg
@@ -80,14 +75,7 @@ fn click_message(n: u16) -> Value {
     json!({"key":key,"args":{"n":n}})
 }
 
-fn click_change(
-    side: Side,
-    amount: i16,
-    spent: bool,
-    next: bool,
-    origin: Option<Source>,
-    face: u8,
-) -> Value {
+fn click_change(side: Side, amount: i16, spent: bool, next: bool, title: Option<Value>) -> Value {
     let verb = if spent {
         "spends"
     } else if amount > 0 {
@@ -99,11 +87,7 @@ fn click_change(
     let suffix = if next { " next turn" } else { "" };
     let key = format!("{} {verb} {{clicks}}{suffix}", seat(side));
     let msg = json!({"key":key,"args":{"clicks":click_message(n)}});
-    lower(row(
-        "economy",
-        Some(side),
-        attributed_on_face(msg, origin, face),
-    ))
+    lower(row("economy", Some(side), with_title(msg, title)))
 }
 
 fn damage(kind: DamageType, amount: usize) -> (&'static str, Value) {
@@ -118,11 +102,38 @@ fn damage(kind: DamageType, amount: usize) -> (&'static str, Value) {
     )
 }
 
+/// The preventing card and the inherited cause can be different. A
+/// prevention receipt requires both a public title and a physical slot.
+fn prevention(
+    w: &Writer<'_>,
+    entry: &JournalEntry,
+    side: Side,
+    effect: Value,
+    detail: (&str, Value),
+) -> (Value, Value) {
+    let subject = w.prevention_subject(entry);
+    let event = if let (Some(print), Some(uid)) = (subject.print(), subject.uid()) {
+        let mut event = json!({
+            "kind":"prevent","side":side,"id":print.name(),"uid":uid,"effectMessage":effect,
+        });
+        event[detail.0] = detail.1;
+        event
+    } else {
+        json!({"kind":"effect","type":"board"})
+    };
+    let message = if let Some(name) = subject.title() {
+        json!({"key":"@join","args":{"0":name,"1":effect,"separator":" · "}})
+    } else {
+        effect
+    };
+    (row("other", Some(side), message), event)
+}
+
 // Select caption metadata only from the origin already disclosed to this
 // viewer. An unseen source must not be identifiable from the punctuation.
-fn style(visible: Option<Source>) -> &'static TranscriptStyle {
+pub(super) fn style(visible: Option<PrintId>) -> &'static TranscriptStyle {
     visible
-        .and_then(|source| definition(source.print))
+        .and_then(definition)
         .map_or(&TranscriptStyle::STANDARD, |def| def.transcript)
 }
 
@@ -141,7 +152,7 @@ fn joined_cards(ids: &[trace7_live::manual::PrintId], separator: &str) -> Value 
     json!({"key":"@join","args":args})
 }
 
-fn draw(side: Side, n: u64, source: Option<Source>) -> Value {
+fn draw(side: Side, n: u64, source: Option<PrintId>) -> Value {
     let noun = if n == 1 { "card" } else { "cards" };
     let msg = json!({"key":format!("{} draws {{n}} {noun}",seat(side)),"args":{"n":n}});
     lower(row("other", Some(side), attributed(msg, source)))
@@ -233,44 +244,34 @@ pub(super) fn render(
                         w.detail(json!({"kind":"price","base":price,"paid":price,"parts":[],"extra":extra}));
                     }
                 }
-                if let Fact::Credits(t) = entry.fact {
-                    credit_resources(&mut w, entry, t);
+                if let Fact::Credits(_) = entry.fact {
+                    w.resource(entry, entry);
                 }
                 continue;
-            }
-        }
-        if let Fact::Credits(t) = entry.fact {
-            match t.purpose {
-                Some(PaymentReason::FundingShare(_))
-                    if bypass_result(entry, t, &events.journal[i + 1..]).is_none() =>
-                {
-                    continue;
-                }
-                Some(
-                    PaymentReason::AvoidTag
-                    | PaymentReason::Pump(_)
-                    | PaymentReason::RunToll
-                    | PaymentReason::ApproachToll(_)
-                    | PaymentReason::PreventSubroutineEnd { .. }
-                    | PaymentReason::AvoidDamage { .. }
-                    | PaymentReason::Steal { .. }
-                    | PaymentReason::Trash { .. },
-                ) => {
-                    receipt(&mut w, entry, t, &events.journal[i + 1..]);
-                    continue;
-                }
-                _ => {}
             }
         }
         if let Fact::Credits(t) = entry.fact
             && t.is_payment()
         {
-            let play = purchase(entry, t, &events.journal[i + 1..]);
+            // A later account belongs to the same quote, even when a
+            // reaction has produced another receipt in the meantime.
+            if let Some(PaymentReason::FundingShare(first)) = t.purpose
+                && let Some(owner) = events.journal[..i].iter().rev().find(|e| e.id == first)
+                && matches!(owner.fact, Fact::Credits(parent) if parent.purpose.is_some_and(PaymentReason::standalone))
+            {
+                w.resource(owner, entry);
+                continue;
+            }
+            if t.purpose.is_some_and(PaymentReason::standalone) {
+                receipt(&mut w, entry, t, &events.journal[i + 1..]);
+                continue;
+            }
+            let play = purchase(entry, t, events.modifiers, &events.journal[i + 1..]);
             let mut funding = None;
             if let Pool::Hosted { card, .. } = t.pool
                 && (t.purpose == Some(PaymentReason::Break)
                     || play.is_some_and(|p| matches!(p.fact, Fact::Bypassed { .. })))
-                && w.named(card).is_some()
+                && w.bank_handle(entry, card).is_some()
             {
                 let msg = json!({"key":"Spent {credits} from {card}",
                     "args":{"credits":credit_message(t.delta.unsigned_abs()),"card":title(card)}});
@@ -279,17 +280,16 @@ pub(super) fn render(
                     row("economy", None, msg),
                     json!({"kind":"effect","type":"funding"}),
                 );
-                funding = w.funding_receipt();
+                funding = w.funding_receipt(entry.id);
             }
             if let Some(play) = play {
-                charges.push((play.id, t, w.resource_count() + charges.len(), funding));
+                charges.push((play.id, entry, w.resource_count() + charges.len(), funding));
                 continue;
             }
             // Even when the target prompt interrupts the break, the
             // public bank spend is complete and owns its own receipt.
             if let Some(funding) = funding {
-                credit_resources(&mut w, entry, t);
-                w.funding_without_target(funding);
+                w.payment(entry, entry, None, Some(funding));
                 continue;
             }
         }
@@ -319,13 +319,9 @@ pub(super) fn render(
         }
         if !charges.is_empty() {
             let mut pending = 0;
-            charges.retain(|&(owner, t, position, funding)| {
+            charges.retain(|&(owner, debit, position, funding)| {
                 if owner == entry.id {
-                    credit_resources(&mut w, entry, t);
-                    if let Some(funding) = funding {
-                        w.link_funding(funding);
-                    }
-                    w.place_payment(position - pending);
+                    w.payment(entry, debit, Some(position - pending), funding);
                     false
                 } else {
                     pending += 1;
@@ -337,7 +333,7 @@ pub(super) fn render(
     if let (Some(result), Some(reason)) = (state.result(), state.reason.as_deref())
         && let Some(line) = captions::result(result, reason)
     {
-        w.report.caption(line);
+        w.report.caption_result(line);
     }
     // Deferred placements are silent and follow every caption, including
     // the result when a later instruction ended the game in this step.
@@ -432,49 +428,109 @@ pub(super) fn join(mut parts: Vec<Value>) -> Value {
 }
 
 fn credit_message(n: u16) -> Value {
-    let key = if n == 1 { "{n} credit" } else { "{n} credits" };
+    credited(n, false)
+}
+
+fn credited(n: u16, stealth: bool) -> Value {
+    let key = match (n, stealth) {
+        (1, false) => "{n} credit",
+        (_, false) => "{n} credits",
+        (1, true) => "{n} stealth credit",
+        (_, true) => "{n} stealth credits",
+    };
     json!({"key":key,"args":{"n":n}})
 }
 
 /// One price has one event even when several accounts funded it. The
 /// engine links each debit to that payment, independent of other effects.
 fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[JournalEntry]) {
+    use trace7_live::manual::cards::{Central, orders::Bonus};
     let accounts = || {
-        std::iter::once(t).chain(tail.iter().filter_map(|e| match e.fact {
+        std::iter::once((entry, t)).chain(tail.iter().filter_map(|e| match e.fact {
             Fact::Credits(part) if part.purpose == Some(PaymentReason::FundingShare(entry.id)) => {
-                Some(part)
+                Some((e, part))
             }
             _ => None,
         }))
     };
-    let total: u16 = accounts().map(|p| p.delta.unsigned_abs()).sum();
+    let total: u16 = accounts().map(|(_, p)| p.delta.unsigned_abs()).sum();
     let toll = w.run_toll(entry);
     let access = matches!(
         t.purpose,
         Some(PaymentReason::Steal { .. } | PaymentReason::Trash { .. })
     );
-    let source = if toll.is_some() {
-        None
-    } else if access {
+    // A public surcharge does not authorize disclosure of the agenda
+    // under access. Choose the template using the access audience, then
+    // independently name only the cards that imposed this price.
+    let source = if access {
         w.access_cost(entry)
+    } else if toll.is_some() {
+        None
     } else {
-        w.origin(entry)
+        w.disclosure(entry).print()
     };
     let key = match t.purpose {
+        Some(PaymentReason::Ability { .. } | PaymentReason::Cost) => match t.side {
+            Side::Runner => "Runner pays {credits}",
+            Side::Corp => "Corp pays {credits}",
+        },
         Some(PaymentReason::PreventSubroutineEnd { .. }) => "Runner spends {credits}",
         Some(PaymentReason::Pump(_)) => "Runner pays {credits} for +{n} strength",
         Some(PaymentReason::RunToll) => "Runner pays {credits} to run",
         Some(PaymentReason::ApproachToll(_)) => "Runner pays {credits}",
+        Some(PaymentReason::ThreatBonus(bonus)) => match bonus {
+            Bonus::GainClick => "Corp pays {credits} to gain a click",
+            Bonus::LoseClick => "Corp pays {credits} to remove another click",
+            Bonus::ShuffleGrip => "Corp pays {credits} to shuffle another card away",
+        },
+        Some(PaymentReason::GiveTags(_)) => "Corp pays {credits} to give {n} more tags",
+        Some(PaymentReason::Save(_)) => "Runner saved {card} for {credits}",
+        Some(PaymentReason::ExtraAccess { count: 1, .. }) => {
+            "Runner pays {credits} for {n} extra {server} access"
+        }
+        Some(PaymentReason::ExtraAccess { .. }) => {
+            "Runner pays {credits} for {n} extra {server} accesses"
+        }
         Some(PaymentReason::AvoidTag) => "Runner pays {credits} to avoid {tags}",
         Some(PaymentReason::AvoidDamage { .. }) => {
             "Runner spends {clicks} and {credits} to avoid {damage}"
         }
-        _ if source.is_none() => "Runner pays {credits} on access",
+        Some(PaymentReason::Steal { .. } | PaymentReason::Trash { .. }) if source.is_none() => {
+            "Runner pays {credits} on access"
+        }
         Some(PaymentReason::Steal { .. }) => "Runner pays {credits} to steal",
-        _ => "Runner pays {credits} to trash",
+        Some(PaymentReason::Trash { .. }) => "Runner pays {credits} to trash",
+        _ => unreachable!("included payment requires its owning receipt"),
     };
-    let mut message = json!({"key":key,"args":{"credits":credit_message(total)}});
+    let stealth = matches!(
+        t.purpose,
+        Some(
+            PaymentReason::Ability { stealth: true, .. }
+                | PaymentReason::ExtraAccess { stealth: true, .. }
+        )
+    );
+    let mut message = json!({"key":key,"args":{"credits":credited(total, stealth)}});
     match t.purpose {
+        Some(PaymentReason::Save(saved)) => {
+            message["args"]["card"] = title(saved);
+            if let (Some(card), Some(uid)) = (source, w.disclosure(entry).uid()) {
+                let event = json!({"kind":"prevent","side":t.side,"id":card.name(),
+                    "uid":uid,"effectMessage":message});
+                let msg = join(vec![printed_title(card), message]);
+                w.record(entry, row("other", Some(t.side), msg), event);
+                w.resource(entry, entry);
+                return;
+            }
+        }
+        Some(PaymentReason::GiveTags(n)) => message["args"]["n"] = n.into(),
+        Some(PaymentReason::ExtraAccess { server, count, .. }) => {
+            message["args"]["n"] = count.into();
+            message["args"]["server"] = site(match server {
+                Central::Hq => "hq",
+                Central::Rd => "rd",
+                Central::Archives => "archives",
+            });
+        }
         Some(PaymentReason::Pump(boost)) => message["args"]["n"] = boost.into(),
         Some(PaymentReason::AvoidTag) => {
             message["args"]["tags"] = json!({"key":"{n} tag","args":{"n":1}});
@@ -492,9 +548,8 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
     let mut parts = vec![message];
     if let Some(toll) = &toll {
         parts.extend(toll.names.iter().cloned());
-    }
-    if let Some(card) = source {
-        parts.push(title(card));
+    } else if let Some(card) = source {
+        parts.push(printed_title(card));
     }
     if let Some(PaymentReason::PreventSubroutineEnd { ice }) = t.purpose {
         parts.push(match ice {
@@ -503,14 +558,14 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
             None => language::msg("This ice’s subroutines can’t end the run this encounter"),
         });
     }
-    for debit in accounts() {
+    for (account, debit) in accounts() {
         let n = debit.delta.unsigned_abs();
         match debit.pool {
             Pool::Run => parts.push(json!({"key":"{n} from run credits","args":{"n":n}})),
-            Pool::Hosted { card, .. } if w.named(card).is_some() => {
+            Pool::Hosted { card, .. } if w.bank_handle(account, card).is_some() => {
                 parts.push(json!({"key":"{n} from {card}","args":{"n":n,"card":title(card)}}));
             }
-            Pool::Credits if debit != t => {
+            Pool::Credits if account.id != entry.id => {
                 parts.push(json!({"key":"{n} from pool","args":{"n":n}}))
             }
             _ => {}
@@ -526,13 +581,11 @@ fn receipt(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction, tail: &[Jou
     } else if access {
         line["cause"] = source.map_or_else(
             || json!({"kind":"hidden"}),
-            |s| json!({"kind":"card","id":s.print.name()}),
+            |s| json!({"kind":"card","id":s.name()}),
         );
     }
     w.record(entry, line, json!({"kind":"effect","type":"payment"}));
-    for debit in accounts() {
-        credit_resources(w, entry, debit);
-    }
+    w.resource(entry, entry);
 }
 
 fn credits(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
@@ -547,7 +600,7 @@ fn credits(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
         // Preserve the pending receipt without inventing a second caption.
         || t.purpose.is_some_and(PaymentReason::included)
     {
-        return credit_resources(w, entry, t);
+        return w.resource(entry, entry);
     }
     let n = t.delta.unsigned_abs();
     let verb = if payment {
@@ -563,57 +616,21 @@ fn credits(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
         if t.pool == Pool::Run {
             message["key"] = "{credits} for this run".into();
         }
-        let line = json!({"key":"@join","args":{"0":title(system),"1":message,"separator":" · "}});
+        let line =
+            json!({"key":"@join","args":{"0":printed_title(system),"1":message,"separator":" · "}});
         (row("other", Some(t.side), line), "system")
     } else {
         (
             lower(row(
                 "economy",
                 Some(t.side),
-                attributed(message, w.origin(entry)),
+                attributed(message, w.disclosure(entry).print()),
             )),
             if payment { "payment" } else { "gain" },
         )
     };
     w.record(entry, r, json!({"kind":"effect","type":kind}));
-    credit_resources(w, entry, t);
-}
-
-fn credit_resources(w: &mut Writer<'_>, entry: &JournalEntry, t: Transaction) {
-    let pool = match t.pool {
-        Pool::Credits => "credits",
-        Pool::Run => "runCredits",
-        Pool::Hosted { card, .. } => {
-            w.resource(
-                entry,
-                t.side,
-                "storedCredits",
-                t.delta.into(),
-                Some(card),
-                true,
-            );
-            return;
-        }
-        Pool::Payout { card, .. } => {
-            let pool_first = style(w.named(card).map(|_| card)).pool_first;
-            if pool_first {
-                w.resource(entry, t.side, "credits", t.delta.into(), None, false);
-            }
-            w.resource(
-                entry,
-                card.print.card().side,
-                "storedCredits",
-                -i32::from(t.delta),
-                Some(card),
-                false,
-            );
-            if pool_first {
-                return;
-            }
-            "credits"
-        }
-    };
-    w.resource(entry, t.side, pool, t.delta.into(), None, t.is_payment());
+    w.resource(entry, entry);
 }
 
 fn fact(
@@ -623,7 +640,9 @@ fn fact(
     entry: &JournalEntry,
     joined_charge: bool,
 ) {
-    let origin = w.origin(entry);
+    let disclosure = w.disclosure(entry);
+    let origin = disclosure.print();
+    let other = |card: Source| origin.filter(|_| !disclosure.same(card));
     let (r, event) = match &entry.fact {
         Fact::Mulligan(side) => {
             let mut r = lower(row(
@@ -721,7 +740,7 @@ fn fact(
                 let Some(source) = origin else {
                     return w.partial();
                 };
-                json!({"key":"@join","args":{"0":title(source),"1":site(server),"separator":" · "}})
+                json!({"key":"@join","args":{"0":printed_title(source),"1":site(server),"separator":" · "}})
             } else {
                 json!({"key":"Corp selects {server}","args":{"server":site(server)}})
             };
@@ -729,7 +748,7 @@ fn fact(
         }
         Fact::AssignedServer(server) => {
             if let Some(source) = origin {
-                let msg = json!({"key":"@join","args":{"0":title(source),"1":{
+                let msg = json!({"key":"@join","args":{"0":printed_title(source),"1":{
                     "key":"{server}","args":{"server":site(server)}},"separator":" · "}});
                 w.reminder(entry, row("other", Some(Side::Runner), msg));
             } else {
@@ -756,8 +775,13 @@ fn fact(
             }
             if *spent && let Some(credits) = w.activation_price(entry) {
                 let n = amount.unsigned_abs();
+                let key = match entry.origin.cause {
+                    Cause::Expend(_) => "Corp spends {clicks} and {credits} to expend",
+                    _ if *side == Side::Corp => "Corp spends {clicks} and {credits}",
+                    _ => "Runner spends {clicks} and {credits}",
+                };
                 let message = json!({
-                    "key": format!("{} spends {{clicks}} and {{credits}}",seat(*side)),
+                    "key": key,
                     "args":{"clicks":click_message(n),"credits":credit_message(credits)}
                 });
                 w.record(
@@ -768,15 +792,15 @@ fn fact(
                 w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
                 return;
             }
-            let via = origin.filter(|_| !matches!(entry.origin.cause, Cause::PrintOnly(_)));
-            let mut line = click_change(*side, *amount, *spent, false, via, entry.origin.face);
-            // A post-play click change belongs to the expired instruction,
-            // not to a publicly active copy of the former play.
-            if let Cause::PrintOnly(source) = entry.origin.cause
-                && !w.discloses(source.print.card().side)
-            {
-                line["cause"] = json!({"kind":"hidden"});
-            }
+            let via = if let Cause::PrintOnly(source) = entry.origin.cause {
+                // Keep the expired instruction's caption generic. The
+                // disclosure carries its per-audience attribution.
+                w.discloses(source.print.card().side);
+                None
+            } else {
+                disclosure.title()
+            };
+            let line = click_change(*side, *amount, *spent, false, via);
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
             w.detail(json!({"kind":"clicks","side":side,"amount":amount}));
             return;
@@ -792,8 +816,8 @@ fn fact(
         Fact::NamedType(kind) => {
             let Some(owner) = origin else { return };
             let name = trace7_live::manual::view::kind_label(*kind);
-            let message = json!({"key":"@join","args":{"0":title(owner),"1":language::msg(name),"separator":" · "}});
-            return w.reminder(entry, row("other", Some(owner.print.card().side), message));
+            let message = json!({"key":"@join","args":{"0":printed_title(owner),"1":language::msg(name),"separator":" · "}});
+            return w.reminder(entry, row("other", Some(owner.card().side), message));
         }
         Fact::PredictedType(kind) => {
             let name = trace7_live::manual::view::kind_label(*kind);
@@ -804,13 +828,13 @@ fn fact(
             let key = if *n == 1 { "{0} repeat" } else { "{0} repeats" };
             let note = json!({"key":key,"args":{"0":n}});
             let message =
-                json!({"key":"@join","args":{"0":title(owner),"1":note,"separator":" · "}});
-            return w.reminder(entry, row("other", Some(owner.print.card().side), message));
+                json!({"key":"@join","args":{"0":printed_title(owner),"1":note,"separator":" · "}});
+            return w.reminder(entry, row("other", Some(owner.card().side), message));
         }
         Fact::NextClicks { side, amount } => {
             w.reminder(
                 entry,
-                click_change(*side, *amount, false, true, origin, entry.origin.face),
+                click_change(*side, *amount, false, true, disclosure.title()),
             );
             return;
         }
@@ -843,11 +867,11 @@ fn fact(
         Fact::Draw { side, cards } => {
             let count = cards.len() as u64;
             let mut event = json!({"kind":"draw","side":side,"count":count});
-            if viewer == *side {
+            if w.has_view(*side) {
                 event["uids"] = cards.iter().map(|card| Value::from(w.uid(*card))).collect();
             }
             if let Some(source) = origin {
-                event["source"] = source.print.name().into();
+                event["source"] = source.name().into();
             }
             let caption = if Writer::reward_draw(entry) {
                 None
@@ -888,7 +912,7 @@ fn fact(
             }
             let cards = joined_cards(ids, " · ");
             let message = if let Some(owner) = origin {
-                json!({"key":"@join","args":{"0":title(owner),"1":cards,"separator":" · "}})
+                json!({"key":"@join","args":{"0":printed_title(owner),"1":cards,"separator":" · "}})
             } else {
                 cards
             };
@@ -918,15 +942,14 @@ fn fact(
                 language::msg("A facedown card")
             };
             let restriction = language::msg("Can’t break subroutines this run");
-            let message = json!({"key":"@join","args":{"0":title(source),"1":target,"2":restriction,"separator":" · "}});
+            let message = json!({"key":"@join","args":{"0":printed_title(source),"1":target,"2":restriction,"separator":" · "}});
             w.reminder(entry, row("ice", Some(Side::Corp), message));
             return;
         }
         Fact::PrintedBreakLimit { count } => {
             let Some(source) = origin else { return };
             let restriction = json!({"key":"Runner can break only {n} printed subroutine per encounter this run","args":{"n":count}});
-            let message =
-                json!({"key":"@join","args":{"0":title(source),"1":restriction,"separator":" · "}});
+            let message = json!({"key":"@join","args":{"0":printed_title(source),"1":restriction,"separator":" · "}});
             w.reminder(entry, row("ice", Some(Side::Corp), message));
             return;
         }
@@ -934,8 +957,7 @@ fn fact(
             let Some(source) = origin else { return };
             let restriction =
                 language::msg("Runner can’t break printed subroutines this encounter");
-            let message =
-                json!({"key":"@join","args":{"0":title(source),"1":restriction,"separator":" · "}});
+            let message = json!({"key":"@join","args":{"0":printed_title(source),"1":restriction,"separator":" · "}});
             w.reminder(entry, row("ice", Some(Side::Corp), message));
             return;
         }
@@ -947,7 +969,7 @@ fn fact(
             let Some(source) = origin else { return };
             let message = if *extra_row {
                 let boost = json!({"key":"+{0} strength","args":{"0":amount}});
-                json!({"key":"@join","args":{"0":title(source),"1":title(*ice),"2":boost,"3":language::msg("Extra subroutine"),"separator":" · "}})
+                json!({"key":"@join","args":{"0":printed_title(source),"1":title(*ice),"2":boost,"3":language::msg("Extra subroutine"),"separator":" · "}})
             } else {
                 let boost = json!({"key":"{card} gains {n} strength this run","args":{"card":title(*ice),"n":amount}});
                 attributed(boost, Some(source))
@@ -985,7 +1007,7 @@ fn fact(
             if !entry.origin.cause.print_only()
                 && let Some(source) = origin
             {
-                event["source"] = source.print.name().into();
+                event["source"] = source.name().into();
             }
             if let Some(from) = from {
                 event["from"] = from.zone().into();
@@ -994,7 +1016,7 @@ fn fact(
                 row(
                     "other",
                     Some(*side),
-                    json!({"key":"{card} reveals {card2}","args":{"card":title(source),"card2":list}}),
+                    json!({"key":"{card} reveals {card2}","args":{"card":printed_title(source),"card2":list}}),
                 )
             } else {
                 let msg =
@@ -1002,7 +1024,7 @@ fn fact(
                 let line = row(
                     "other",
                     Some(*side),
-                    attributed(msg, origin.filter(|s| !ids.contains(&s.print))),
+                    attributed(msg, origin.filter(|s| !ids.contains(s))),
                 );
                 if source_reveal { line } else { lower(line) }
             };
@@ -1059,7 +1081,7 @@ fn fact(
             }
             return;
         }
-        Fact::RunToll { .. } => return,
+        Fact::RunToll { .. } | Fact::StealFees { .. } => return,
         Fact::Tags { by, delta, purpose } => {
             let basic = match entry.origin.cause {
                 Cause::Rule(trace7_live::manual::Rule::RemoveTag { price }) => Some(price),
@@ -1071,7 +1093,7 @@ fn fact(
             if basic.is_some() {
                 w.detail(json!({"kind":"clicks","side":Side::Runner,"amount":-1}));
             }
-            return w.resource(entry, Side::Runner, "tags", *delta, None, false);
+            return w.resource(entry, entry);
         }
         Fact::BadPublicity(delta) => {
             let key = if *delta > 0 {
@@ -1082,7 +1104,7 @@ fn fact(
             let message = json!({"key":key,"args":{"counter":{"key":"{n} bad publicity","args":{"n":delta.unsigned_abs()}}}});
             let line = row("other", Some(Side::Corp), attributed(message, origin));
             w.record(entry, line, json!({"kind":"effect","type":"badPub"}));
-            return w.resource(entry, Side::Corp, "badPub", i32::from(*delta), None, false);
+            return w.resource(entry, entry);
         }
         Fact::RunEndPrevented { card, .. } | Fact::EncounterAbilityPrevented { card, .. } => {
             let (intercept, effect) = match &entry.fact {
@@ -1098,31 +1120,23 @@ fn fact(
                 ),
                 _ => ("endRun", language::msg("Prevented the run from ending")),
             };
-            let side = card.print.card().side;
-            let event = json!({
-                "kind":"prevent","side":side,"id":card.print.name(),"uid":w.uid(*card),
-                "intercept":intercept,"effectMessage":effect,
-            });
-            let message =
-                json!({"key":"@join","args":{"0":title(*card),"1":effect,"separator":" · "}});
-            (row("other", Some(side), message), event)
+            prevention(
+                w,
+                entry,
+                card.print.card().side,
+                effect,
+                ("intercept", intercept.into()),
+            )
         }
-        Fact::DamagePrevented(prevention) => {
-            let card = prevention.card;
-            let side = prevention.buyout.unwrap_or(card.print.card().side);
-            let (ty, amount) = damage(prevention.kind, prevention.prevented);
+        Fact::DamagePrevented(hit) => {
+            let side = hit.buyout.unwrap_or(hit.card.print.card().side);
+            let (ty, amount) = damage(hit.kind, hit.prevented);
             let mut effect = json!({"key":"Prevented {damage}","args":{"damage":amount}});
-            if prevention.buyout.is_none() && prevention.remaining == 0 {
+            if hit.buyout.is_none() && hit.remaining == 0 {
                 effect = json!({"key":"@join","args":{"0":{"key":"No hit"},"1":effect,"separator":" · "}});
             }
-            let event = json!({
-                "kind":"prevent","side":side,"id":card.print.name(),"uid":w.uid(card),
-                "effectMessage":effect,
-                "damage":{"type":ty,"prevented":prevention.prevented,"remaining":prevention.remaining}
-            });
-            let message =
-                json!({"key":"@join","args":{"0":title(card),"1":effect,"separator":" · "}});
-            (row("other", Some(side), message), event)
+            let result = json!({"type":ty,"prevented":hit.prevented,"remaining":hit.remaining});
+            prevention(w, entry, side, effect, ("damage", result))
         }
         Fact::Damage {
             kind,
@@ -1137,7 +1151,7 @@ fn fact(
             let line = row(
                 "damage",
                 Some(Side::Runner),
-                attributed_on_face(message, origin, entry.origin.face),
+                with_title(message, disclosure.title()),
             );
             let event = if *amount == 0 {
                 json!({"kind":"effect","type":"damage"})
@@ -1146,7 +1160,7 @@ fn fact(
                     .iter()
                     .map(|&card| {
                         let mut loss = json!({"id":card.print.name()});
-                        if viewer == Side::Runner {
+                        if w.has_view(Side::Runner) {
                             loss["uid"] = w.uid(card).into();
                         }
                         loss
@@ -1154,12 +1168,14 @@ fn fact(
                     .collect();
                 let mut event = json!({"kind":"damage","type":ty,"amount":amount,"lethal":lethal,"lost":losses});
                 if let Some(card) = origin {
-                    event["source"] = card.print.name().into();
+                    event["source"] = card.name().into();
                     if let Some(formula) = formula {
                         event["formula"] = json!(formula);
                     }
-                    if *installed_source && w.visible_slot(card) {
-                        event["sourceUid"] = w.uid(card).into();
+                    // The source was installed at impact. A reaction can
+                    // remove it before either adjacent board shows it.
+                    if *installed_source && let Some(uid) = disclosure.uid() {
+                        event["sourceUid"] = uid.into();
                     }
                 }
                 event
@@ -1180,7 +1196,7 @@ fn fact(
         } => {
             let owner = card.print.card().side;
             let mut event = json!({"kind":"remove","side":owner,"zone":from.zone()});
-            if *public || w.named(*card).is_some() {
+            if *public || w.has_view(owner) {
                 event["id"] = card.print.name().into();
                 event["uid"] = w.uid(*card).into();
             }
@@ -1201,7 +1217,10 @@ fn fact(
             return w.silent(entry, event);
         }
         Fact::Resolved { card, removal, .. } => {
-            let Some(source) = origin.filter(|source| source == card) else {
+            let Some(uid) = disclosure
+                .uid()
+                .filter(|_| disclosure.copy() == Some(*card))
+            else {
                 // A private play or a legacy suspended instruction may not
                 // have an authorized physical announcement for this viewer.
                 w.partial();
@@ -1212,9 +1231,9 @@ fn fact(
             } else {
                 "discard"
             };
-            let event = json!({"kind":"resolve","side":source.print.card().side,
-                "id":source.print.name(), "uid":w.uid(source), "destination":destination});
-            if let Some(line) = removal.and_then(|reason| removal_line(source, reason)) {
+            let event = json!({"kind":"resolve","side":card.print.card().side,
+                "id":card.print.name(), "uid":uid, "destination":destination});
+            if let Some(line) = removal.and_then(|reason| removal_line(*card, reason)) {
                 return w.record(entry, line, event);
             }
             return w.silent(entry, event);
@@ -1237,7 +1256,7 @@ fn fact(
         Fact::Sabotage { source, hq, cards } => {
             let rd = cards.len().saturating_sub(*hq);
             let mut event = json!({"kind":"sabotage","side":"corp","hq":hq,"rd":rd});
-            if viewer == Side::Corp {
+            if w.has_view(Side::Corp) {
                 event["ids"] = json!(cards.iter().map(|id| id.name()).collect::<Vec<_>>());
             }
             let mut args = json!({"0":{"key":"Sabotage {n}", "args":{"n":cards.len()}}});
@@ -1264,11 +1283,9 @@ fn fact(
             bad_publicity,
         } => {
             let mut event = json!({"kind":"run","side":"runner","start":{"server":server}});
-            if let Some(source) =
-                origin.filter(|_| !matches!(entry.origin.cause, Cause::PrintOnly(_)))
-            {
-                event["start"]["sourceId"] = source.print.name().into();
-                event["start"]["sourceUid"] = w.uid(source).into();
+            if let (Some(source), Some(uid)) = (origin, disclosure.uid()) {
+                event["start"]["sourceId"] = source.name().into();
+                event["start"]["sourceUid"] = uid.into();
             }
             let line = row(
                 "run",
@@ -1280,14 +1297,7 @@ fn fact(
             );
             w.record(entry, line, event);
             if *bad_publicity > 0 {
-                w.resource(
-                    entry,
-                    Side::Runner,
-                    "runCredits",
-                    i32::from(*bad_publicity),
-                    None,
-                    false,
-                );
+                w.resource(entry, entry);
             }
             return;
         }
@@ -1333,18 +1343,8 @@ fn fact(
                         json!({"key":key,"args":{"n":n}})
                     }
                     BypassCharge::Credits {
-                        amount,
-                        stealth: true,
-                        ..
-                    } => {
-                        let key = if amount == 1 {
-                            "{n} stealth credit"
-                        } else {
-                            "{n} stealth credits"
-                        };
-                        json!({"key":key,"args":{"n":amount}})
-                    }
-                    BypassCharge::Credits { amount, .. } => credit_message(amount),
+                        amount, stealth, ..
+                    } => credited(amount, stealth),
                 };
                 join(vec![message, cost])
             } else {
@@ -1360,11 +1360,11 @@ fn fact(
             target,
             power,
         } => {
-            let Some(card) = origin else {
+            let (Some(card), Some(uid)) = (origin, disclosure.uid()) else {
                 return w.partial();
             };
             let mut replacement = json!({"server":server,
-                "source":{"id":card.print.name(),"uid":w.uid(card)}});
+                "source":{"id":card.name(),"uid":uid}});
             let operation = if let Some(target) = target {
                 replacement["target"] = target.id().into();
                 json!({"key":"Breach {server} instead of {server2}",
@@ -1372,7 +1372,7 @@ fn fact(
             } else {
                 json!({"key":"Replaces the breach of {server}","args":{"server":site(server)}})
             };
-            let mut args = json!({"0":title(card),"1":operation,"separator":" · "});
+            let mut args = json!({"0":printed_title(card),"1":operation,"separator":" · "});
             if *power > 0 {
                 let key = if *power == 1 {
                     "{n} power counter"
@@ -1411,7 +1411,7 @@ fn fact(
             json!({"kind":"successfulRun","remote":server.starts_with("remote"),
                 "outcome":{"kind":"success", "server":server, "iceAhead":0}}),
         ),
-        Fact::RunCreditsExpired(amount) => return w.expire_run_credits(entry, *amount),
+        Fact::RunCreditsExpired(_) => return w.expire_run_credits(entry),
         Fact::RunEnded {
             stopped,
             ice_ahead,
@@ -1477,6 +1477,16 @@ fn fact(
             return;
         }
         Fact::ExtraAccess(n) => {
+            if let Some(parent) = w.parent_of(entry)
+                && parent.origin == entry.origin
+                && matches!(parent.fact, Fact::Credits(Transaction {
+                    purpose: Some(PaymentReason::ExtraAccess { count, .. }), ..
+                }) if usize::from(count) == *n)
+            {
+                // The payment already announced this same bonus. A
+                // later, separately triggered bonus has its own reminder.
+                return;
+            }
             let key = if *n == 1 {
                 "Runner gains {n} extra access"
             } else {
@@ -1524,12 +1534,16 @@ fn fact(
             return;
         }
         Fact::AccessEnded => return,
-        Fact::ArchivesRevealed => {
-            let Some(r) = archives::entry(game.archives_revealed()) else {
+        Fact::ArchivesRevealed | Fact::ArchivesFlipped(_) => {
+            let batch = match &entry.fact {
+                Fact::ArchivesFlipped(cards) => cards.as_slice(),
+                _ => game.archives_revealed(), // Older journals stored only the latest batch.
+            };
+            let Some(r) = archives::entry(batch) else {
                 return;
             };
             let r = playback::messages::line(r).expect("public archives reveal");
-            w.flipped();
+            w.flipped(batch);
             w.report.caption(r);
             return;
         }
@@ -1579,9 +1593,27 @@ fn fact(
             }
             return;
         }
-        Fact::RootMoved { card, server } => {
+        Fact::RootSwap { from } => {
+            let [(a, first), (b, second)] = from.as_ref();
+            let msg = join(vec![language::msg("Swap"), site(first), site(second)]);
+            w.record(
+                entry,
+                row("ice", Some(Side::Corp), msg),
+                json!({"kind":"effect","type":"board"}),
+            );
+            for card in [a, b] {
+                w.detail(json!({"kind":"move","uid":w.uid(*card)}));
+            }
+            return;
+        }
+        Fact::RootMoved {
+            card,
+            server,
+            public,
+        } => {
             let uid = w.uid(*card);
-            let public = w.named(*card).is_some() && w.stayed_rezzed(*card);
+            let public =
+                public.unwrap_or_else(|| w.named(*card).is_some() && w.stayed_rezzed(*card));
             let r = if public {
                 row(
                     "other",
@@ -1605,11 +1637,9 @@ fn fact(
             from, to, amount, ..
         } => {
             counter(w, game, entry, *to, CounterKind::Advancement, *amount);
-            if w.visible_slot(*from) {
-                w.detail(json!({
-                    "kind":"counter","counter":"advancement","uid":w.uid(*from),"amount":-amount
-                }));
-            }
+            w.detail(json!({
+                "kind":"counter","counter":"advancement","uid":w.uid(*from),"amount":-amount
+            }));
             return;
         }
         Fact::ScoreLeft {
@@ -1632,21 +1662,22 @@ fn fact(
                 _ => "score",
             };
             let mut event = json!({"kind":kind,"side":side,"points":points});
-            if let Some(uid) = w.named(*card) {
-                event["id"] = card.print.name().into();
-                event["uid"] = uid.into();
-                if let Fact::Scored { from, .. }
-                | Fact::AddedToScore {
-                    from: Some(from), ..
-                } = &entry.fact
-                    && let Some(server) = from.origin(card.print.card().side)
-                {
-                    event["from"] = server.into();
-                }
-                (captions::score(*card, *side, *points, kind, origin), event)
-            } else {
-                (masked(w), event)
+            // Scoring and forfeiting both announce the precise copy. A
+            // subsequent score swap or removal cannot retract that fact.
+            event["id"] = card.print.name().into();
+            event["uid"] = w.uid(*card).into();
+            if let Fact::Scored { from, .. }
+            | Fact::AddedToScore {
+                from: Some(from), ..
+            } = &entry.fact
+                && let Some(server) = from.origin(card.print.card().side)
+            {
+                event["from"] = server.into();
             }
+            (
+                captions::score(*card, *side, *points, kind, other(*card)),
+                event,
+            )
         }
         Fact::Trash {
             card,
@@ -1664,15 +1695,15 @@ fn fact(
             if let Some(server) = from.origin(side) {
                 event["from"] = server.into();
             }
-            // A later Archives breach can expose a copy trashed from R&D
-            // within this decision. Its original orientation belongs to
-            // the trash event, even if the final slot is now public.
+            // A later Archives breach can expose a card trashed facedown
+            // from HQ, R&D or play. Use its orientation at the move
+            // (engine/transcript.ts, Transcript.trash), never a later slot.
             let from_rd = side == Side::Corp && matches!(from, trace7_live::manual::Location::Deck);
-            let known = *faceup || (!from_rd && w.named(*card).is_some());
+            let known = *faceup || w.has_view(side);
             if matches!(
                 from,
                 trace7_live::manual::Location::Installed(_) | trace7_live::manual::Location::Hosted
-            ) || (matches!(from, trace7_live::manual::Location::Hand) && viewer == side)
+            ) || (matches!(from, trace7_live::manual::Location::Hand) && w.has_view(side))
             {
                 event["uid"] = uid.into();
             }
@@ -1680,32 +1711,28 @@ fn fact(
                 event["id"] = card.print.name().into();
             }
             if from_rd && w.has_view(side) {
-                // The owner sees this print in Archives, even though
-                // trashing it directly from R&D never exposed a handle.
-                event["id"] = card.print.name().into();
                 event["facedown"] = (!faceup).into();
             }
             if *prevented_draw && let Some(source) = origin {
                 let reason = language::msg("Corp trashes the top card of R&D to stop the draw ·");
-                let message =
-                    json!({"key":"@join","args":{"0":reason,"1":title(source),"separator":" "}});
+                let message = json!({"key":"@join","args":{"0":reason,"1":printed_title(source),"separator":" "}});
                 w.record(entry, row("other", Some(Side::Corp), message), event);
                 return;
             }
             let mut line = captions::trash(
                 faceup.then_some(*card),
-                origin.filter(|s| s.uid != card.uid),
+                other(*card),
                 (matches!(from, trace7_live::manual::Location::Hand) && *by == Some(side))
                     .then_some(side),
             );
-            if matches!(entry.origin.cause, Cause::Access(source) if source.uid == card.uid) {
+            if matches!(entry.origin.cause, Cause::Access { card: source, .. } if source.uid == card.uid)
+            {
                 line["cause"] = rule("access-trash");
             }
             (line, event)
         }
         Fact::Rezzed { card, .. } | Fact::Derezzed { card, .. } => {
-            // The flip itself discloses the print. Only a handle actually
-            // present in this viewer's historical position may animate it.
+            // The flip itself discloses the installed slot and print.
             let (verb, side, message) = match &entry.fact {
                 Fact::Rezzed { paid, .. } => (
                     "rez",
@@ -1725,9 +1752,7 @@ fn fact(
                 ),
                 _ => unreachable!(),
             };
-            let via = w
-                .caption_origin(entry)
-                .filter(|source| source.uid != card.uid);
+            let via = disclosure.caption().filter(|_| !disclosure.same(*card));
             let kind = if verb == "rez" && card.print.card().kind == trace7_live::manual::Kind::Ice
             {
                 "ice"
@@ -1749,9 +1774,7 @@ fn fact(
             }
             w.record(entry, line, json!({"kind":"effect","type":"board"}));
             let uid = w.uid(*card);
-            if w.visible_slot(*card) {
-                w.detail(json!({"kind":verb, "uid":uid}));
-            }
+            w.detail(json!({"kind":verb, "uid":uid}));
             return;
         }
         Fact::DeckOrder {
@@ -1817,7 +1840,7 @@ fn fact(
             // A grant identifies the previously announced installation. Once it
             // returns to HQ the new handle must look the same as any other pick.
             // Comparing physical UIDs here would disclose the selected card.
-            let grant = origin.filter(|s| s.handle != card.handle);
+            let grant = origin.filter(|_| !disclosure.same_handle(*card));
             let mut event = if let Fact::Installed {
                 hand,
                 host,
@@ -1832,7 +1855,7 @@ fn fact(
                 let private = if swap.is_some() {
                     w.discloses(side)
                 } else {
-                    viewer == side
+                    w.has_view(side)
                 };
                 if private
                     || swap.is_none() && matches!(zone, "hand" | "deck" | "discard" | "hosted")
@@ -1842,31 +1865,29 @@ fn fact(
                 if private && let Some(previous) = hand {
                     event["handUid"] = w.uid(*previous).into();
                 }
-                if let Some(host) = host
-                    && w.visible_slot(*host)
-                {
+                if let Some(host) = host {
                     event["host"] = w.uid(*host).into();
                 }
                 if (*public || side == Side::Corp)
                     && let Some(grant) = grant
                 {
-                    event["source"] = grant.print.name().into();
+                    event["source"] = grant.name().into();
                 }
                 event
             } else {
                 json!({"kind":"play","side":side,"zone":zone})
             };
-            let uid = w.uid(*card);
-            if w.visible_slot(*card) {
-                event["uid"] = uid.into();
-            }
+            // Installation announces a board slot, even if a reaction
+            // immediately removes it. Only the owner sees the hand link.
             let visible = match &entry.fact {
-                Fact::Installed { public, .. } => *public || viewer == side,
-                _ => w.named(*card).is_some(),
+                Fact::Installed { public, .. } => *public || w.has_view(side),
+                _ => disclosure.copy() == Some(*card),
             };
+            if visible || matches!(entry.fact, Fact::Installed { .. }) {
+                event["uid"] = w.uid(*card).into();
+            }
             if visible {
                 event["id"] = card.print.name().into();
-                event["uid"] = uid.into();
             }
             let line = match &entry.fact {
                 Fact::Installed {
@@ -1878,13 +1899,13 @@ fn fact(
                     .unwrap_or_else(|| masked(w)),
                 Fact::Played {
                     click_cost, grant, ..
-                } if w.named(*card).is_some() => {
+                } if visible => {
                     let grant = grant.and_then(|origin| w.play_grant(origin));
                     let message = json!({"key":format!("{} plays {{card}}",seat(side)),"args":{"card":title(*card)}});
                     let mut line = lower(row(
                         "other",
                         Some(side),
-                        attributed(message, grant.as_ref().map(|(card, _, _)| *card)),
+                        attributed(message, grant.as_ref().map(|(card, _, _)| card.print)),
                     ));
                     if *click_cost > 0 {
                         event["clickCost"] = (*click_cost).into();
@@ -1944,7 +1965,7 @@ fn fact(
                     } else {
                         args["credits"] = credit_message(paid);
                     }
-                    let text = attributed(json!({"key":key,"args":args}), Some(*ice));
+                    let text = attributed(json!({"key":key,"args":args}), Some(ice.print));
                     w.record(entry, row("ice", Some(Side::Runner), text), event);
                     if *clicks > 0 {
                         w.detail(
@@ -1981,7 +2002,7 @@ fn fact(
                 w.report.caption(line);
                 return;
             };
-            let mut args = json!({"separator":" · ","0":title(source)});
+            let mut args = json!({"separator":" · ","0":printed_title(source)});
             match guess {
                 WagerGuess::Parity { odd } => {
                     args["1"] = language::msg(if *odd { "Odd" } else { "Even" });
@@ -2045,14 +2066,13 @@ fn fact(
             let text = trace7_live::manual::view::fired_message(game, entry.id)
                 .unwrap_or_else(|| playback::literal(&format!("Subroutine {} fires", index + 1)));
             let message = if let Some(ice) = origin {
-                json!({"key":"@join","args":{"0":title(ice),"1":text,"separator":" · "}})
+                json!({"key":"@join","args":{"0":printed_title(ice),"1":text,"separator":" · "}})
             } else {
                 text
             };
             let mut event = json!({"kind":"run","side":"corp"});
             if let Some(card) = replaced_by {
-                event["replacedBy"] =
-                    json!({"id":card.print.name(),"uid":game.journal_handle(*card)});
+                event["replacedBy"] = json!({"id":card.print.name(),"uid":w.uid(*card)});
             }
             (row("ice", Some(Side::Corp), message), event)
         }
@@ -2081,65 +2101,33 @@ fn bypass_result<'a>(
     })
 }
 
+/// A purchased result can be interrupted or cancelled. Only an explicit
+/// engine link may fold a payment into another caption. An earlier decision
+/// keeps its original receipt when the result comes in a later step.
 fn purchase<'a>(
     entry: &JournalEntry,
     t: Transaction,
+    modifiers: &[trace7_live::manual::ModifierChange],
     later: &'a [JournalEntry],
 ) -> Option<&'a JournalEntry> {
-    use trace7_live::manual::Rule;
+    use trace7_live::manual::ModifierChange::Settlement;
     if matches!(
         t.purpose,
         Some(PaymentReason::Bypass | PaymentReason::FundingShare(_))
     ) {
         return bypass_result(entry, t, later);
     }
-    later.iter().find(|result| {
-        if entry.origin != result.origin {
-            return false;
-        }
-        if let Some(purpose) = t.purpose {
-            if let PaymentReason::PowerAndStealth(uid) = purpose {
-                return matches!(result.fact, Fact::Counter { card, purpose:Some(trace7_live::manual::CounterPurpose::PayWithStealth { .. }),.. } if card.uid==uid);
-            }
-            if let PaymentReason::Install(uid) = purpose {
-                return matches!(result.fact, Fact::Installed { card, .. } if card.uid == uid);
-            }
-            if let PaymentReason::Rez(target) = purpose {
-                return matches!(result.fact, Fact::Rezzed { card, paid:1.. } if card==target);
-            }
-            return matches!(
-                (purpose, &result.fact),
-                (PaymentReason::Trace, Fact::Trace(_))
-                    | (PaymentReason::Psi, Fact::Psi(_))
-                    | (PaymentReason::Break, Fact::Broken { paid: 1.., .. })
-            );
-        }
-        match (entry.origin.cause, &result.fact) {
-            (Cause::Play(source), Fact::Played { card, .. }) => {
-                *card == source && source.print.card().side == t.side
-            }
-            (Cause::Card(source), Fact::Rezzed { card, paid }) => {
-                source.uid == card.uid && t.side == Side::Corp && *paid > 0
-            }
-            (
-                Cause::Rule(Rule::RemoveTag { .. }),
-                Fact::Tags {
-                    by: Side::Runner,
-                    delta: -1,
-                    purpose: None,
-                },
-            ) => t.side == Side::Runner,
-            (
-                Cause::Rule(Rule::Action),
-                Fact::Counter {
-                    kind: CounterKind::Advancement,
-                    delta: 1,
-                    ..
-                },
-            ) => t.side == Side::Corp,
-            _ => false,
-        }
-    })
+    let mut claims = modifiers.iter().filter_map(|change| match *change {
+        Settlement { debit, result } if debit == entry.id => Some(result),
+        _ => None,
+    });
+    let result = claims.next()?;
+    if claims.next().is_some() {
+        return None;
+    }
+    later
+        .iter()
+        .find(|e| e.id == result && e.origin.invocation == entry.origin.invocation)
 }
 
 fn counter(
@@ -2163,8 +2151,13 @@ fn counter(
     if !initial && kind == CounterKind::Credits && w.silent_balance(entry, card, delta) {
         return;
     }
+    // A transfer identifies both installed slots even when they leave
+    // play before the next decision. Captions separately authorize names.
+    let slot = matches!(entry.fact, Fact::AdvancementMoved { .. })
+        || w.named(card).is_some()
+        || w.visible_slot(card);
     if !initial {
-        let line = if w.named(card).is_some() || w.visible_slot(card) {
+        let line = if slot {
             captions::counter(w, game, entry, label)
         } else {
             masked(w)
@@ -2172,15 +2165,8 @@ fn counter(
         w.record(entry, line, json!({"kind":"effect","type":"board"}));
     }
     if matches!(kind, CounterKind::Credits) {
-        w.resource(
-            entry,
-            card.print.card().side,
-            "storedCredits",
-            delta.into(),
-            Some(card),
-            false,
-        );
-    } else if w.named(card).is_some() || w.visible_slot(card) {
+        w.resource(entry, entry);
+    } else if slot {
         let mut detail = json!({"kind":"counter","counter":label,"uid":uid,"amount":delta});
         if initial {
             detail["initial"] = true.into();

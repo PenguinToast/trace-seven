@@ -56,16 +56,21 @@ pub struct Transfer {
 }
 
 impl Transfer {
+    pub const fn immediate(maximum: i16, multiplier: i16) -> Self {
+        Self {
+            maximum,
+            multiplier,
+            tags: 0,
+        }
+    }
+
     pub fn payout(self, balance: i64) -> (i64, i64) {
         let lost = balance.clamp(0, i64::from(self.maximum));
         (lost, i64::from(self.multiplier) * lost)
     }
 
-    pub(super) fn apply(self, g: &mut dyn Actions) -> Result {
-        let lost = g.lose_credits(Side::Corp, self.maximum);
-        let (_, gain) = self.payout(i64::from(lost));
-        let gain = i16::try_from(gain).map_err(|_| "Transfer exceeds the credit limit")?;
-        g.queue(&[Effect::Tag(self.tags), Effect::Gain(gain)])
+    pub fn before_gain(self) -> Option<Effect> {
+        (self.tags > 0).then_some(Effect::Tag(self.tags))
     }
 }
 

@@ -777,6 +777,7 @@ enum Body {
 
 #[derive(Clone, Copy, Debug)]
 enum TriggerCallback {
+    ActivateModifiers,
     Dynamic(behavior::Callback),
     Ice(ice::Instruction),
     IfTagged(behavior::Handler),
@@ -825,6 +826,19 @@ pub enum TurnQuestion {
 }
 
 impl Trigger {
+    /// Continuous text can start as an orderable instruction. Consuming the
+    /// instruction enables the modifiers without copying them onto a target.
+    pub(crate) const fn activate_modifiers(on: Event) -> Self {
+        Self::bound(on, TriggerCallback::ActivateModifiers)
+    }
+
+    pub fn activates_modifiers(&self) -> bool {
+        matches!(
+            self.body.callback(),
+            Some(TriggerCallback::ActivateModifiers)
+        )
+    }
+
     pub(crate) const fn preview(on: Event, key: TurnQuestion, resolve: behavior::Callback) -> Self {
         Self {
             on,
@@ -924,6 +938,7 @@ impl Definition {
     ) -> Option<impl Fn(&behavior::Context) -> behavior::Decision + use<>> {
         let callback = self.binding(event)?;
         Some(move |ctx: &behavior::Context| match callback {
+            TriggerCallback::ActivateModifiers => behavior::Decision::Done,
             TriggerCallback::Dynamic(f) => f(ctx),
             TriggerCallback::IfTagged(f) if ctx.stats.tagged => behavior::Decision::Apply(f),
             TriggerCallback::IfTagged(_) => behavior::Decision::Done,

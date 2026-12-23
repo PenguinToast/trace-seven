@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio_postgres::Transaction;
 use trace7_live::manual::{
-    Cause, Finish, Game, JournalEntry, Location, Occurrence, Phase,
+    Cause, Finish, Game, JournalEntry, Location, Occurrence,
     Side::{Corp, Runner},
 };
 
@@ -110,7 +110,7 @@ impl Progress {
 
     fn capture(g: &Game) -> Before {
         let centrals = ["hq", "rd", "archives"];
-        let last_click = g.active == Runner && g.phase == Phase::Action && g.runner.clicks == 1;
+        let last_click = g.active == Runner && g.runner.clicks == 1;
         let palette = last_click
             && g.rig.iter().filter(|p| p.faceup).fold(0u8, |mask, p| {
                 mask | match p.id.card().faction.as_str() {
@@ -167,20 +167,40 @@ impl Progress {
     }
 
     fn record(&mut self, g: &Game, before: &Before, rev: i32, human: [bool; 2]) {
-        let mut paid = 0;
-        for entry in &g.activity().events {
+        self.record_events(&g.activity().events, before, rev, human, g.is_finished());
+        if let Some(winner) = g.winner
+            && human[winner as usize]
+        {
+            self.finish(g, winner, rev);
+        }
+    }
+
+    fn record_events(
+        &mut self,
+        events: &[JournalEntry],
+        before: &Before,
+        rev: i32,
+        human: [bool; 2],
+        finished: bool,
+    ) {
+        for entry in events {
             match &entry.fact {
-                Occurrence::Played { card, from, .. } if human[card.print.card().side as usize] => {
+                Occurrence::Played {
+                    card,
+                    from,
+                    click_cost,
+                    ..
+                } if human[card.print.card().side as usize] => {
                     let from_grip = matches!(from, Location::Hand) && before.grip == 1;
+                    // A free play granted by another effect can leave the
+                    // same one-click balance as a paid play starts with.
+                    let last_click = before.last_click && *click_cost == 1;
                     match card.print.name() {
                         "sure_gamble" => {
                             if before.all_centrals {
                                 self.qualify(Runner, "full_house", rev);
                             }
-                            if before.last_click
-                                && from_grip
-                                && before.credits[Runner as usize] == 5
-                            {
+                            if last_click && from_grip && before.credits[Runner as usize] == 5 {
                                 self.qualify(Runner, "all_in", rev);
                             }
                         }
@@ -205,7 +225,7 @@ impl Progress {
                         {
                             self.qualify(Corp, "junk_bonds", rev)
                         }
-                        "creative_commission" if before.palette => {
+                        "creative_commission" if last_click && before.palette => {
                             self.qualify(Runner, "full_palette", rev)
                         }
                         "wildcat_strike" if before.tagged && from_grip => {
@@ -224,37 +244,26 @@ impl Progress {
                 {
                     self.qualify(Runner, "burn_after_reading", rev)
                 }
-                Occurrence::Credits(t)
+                // The paid branch emits a buyout only after all its costs
+                // have settled. Split funding and unrelated debits cannot
+                // stand in for prevention.
+                Occurrence::DamagePrevented(prevented)
                     if human[Corp as usize]
                         && before.active == Corp
-                        && t.side == Runner
-                        && t.is_payment()
-                        && entry
-                            .origin
-                            .cause
-                            .source()
-                            .is_some_and(|s| s.print.name() == "measured_response") =>
+                        && prevented.buyout == Some(Runner)
+                        && prevented.card.print.name() == "measured_response"
+                        && self
+                            .prevention
+                            .last()
+                            .is_none_or(|&(turn, _)| turn != before.turn) =>
                 {
-                    paid -= i32::from(t.delta);
+                    self.prevention.push((before.turn, rev));
                 }
-                Occurrence::Scored { .. } if human[Runner as usize] && !g.is_finished() => {
+                Occurrence::Scored { .. } if human[Runner as usize] && !finished => {
                     self.record_dive(entry, rev);
                 }
                 _ => (),
             }
-        }
-        if paid == 8
-            && self
-                .prevention
-                .last()
-                .is_none_or(|&(turn, _)| turn != before.turn)
-        {
-            self.prevention.push((before.turn, rev));
-        }
-        if let Some(winner) = g.winner
-            && human[winner as usize]
-        {
-            self.finish(g, winner, rev);
         }
     }
 

@@ -70,14 +70,16 @@ impl Game {
         uid: Uid,
         archive: Option<trace7_cards::orders::ArchivePlay>,
     ) -> Result<()> {
-        let id = self
-            .piece(uid)
-            .filter(|p| self.can_grant_operation(p))
-            .ok_or("Cannot play this operation")?
-            .id;
+        let played = crate::Source::from(
+            self.piece(uid)
+                .filter(|p| self.can_grant_operation(p))
+                .ok_or("Cannot play this operation")?,
+        );
+        let id = played.print;
         self.start_granted_play(uid);
         self.spend(Corp, self.play_clicks(id).saturating_sub(1))?;
-        self.pay(Corp, self.operation_cost(id))?;
+        let cost = self.operation_cost(id);
+        crate::pay::play(self, played, cost)?;
         if definition(id).is_some_and(|d| d.variable_play_cost()) {
             return orders::choose_amount(self, uid);
         }
@@ -278,10 +280,18 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         ability.effects()
     };
     match ability.cost {
-        Cost::Pay(n) => g.pay(Corp, n)?,
-        Cost::TrashAndPay(n) => {
-            g.pay(Corp, n)?;
-            return g.trash_for_corp_ability(uid, effects);
+        Cost::Pay(n) | Cost::TrashAndPay(n) => {
+            g.pay_pool(
+                Corp,
+                n,
+                crate::PaymentReason::Ability {
+                    source: uid,
+                    stealth: false,
+                },
+            )?;
+            if matches!(ability.cost, Cost::TrashAndPay(_)) {
+                return g.trash_for_corp_ability(uid, effects);
+            }
         }
         Cost::Power(n) => g.spend_power(uid, n)?,
         Cost::TrashAfterSelection | Cost::SelectPayment => {}
@@ -1139,9 +1149,7 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: Vec<Piece>) {
     let receipt = if reveal {
         let by_source = matches!(effect, ToHq(Search::IceUnder { archives: true, .. }));
         let ids = found.iter().map(|p| p.id).collect();
-        let receipt = g.reveal_group(Corp, ids, Some(from.clone()), by_source);
-        g.first_corp_reveal();
-        receipt
+        g.reveal_group(Corp, ids, Some(from.clone()), by_source)
     } else {
         None
     };
@@ -2101,8 +2109,9 @@ pub(crate) fn apply(
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
             }
             if matches!(answer, Some(Action::Answer(true))) {
-                g.pay(Corp, credits)?;
-                g.tag(tags.into())?;
+                g.after_corp_payment(credits, crate::PaymentReason::GiveTags(tags), |g| {
+                    g.tag_from(source, tags.into())
+                })?;
             }
         }
         EndRun => crate::run::end_from_card(g, source)?,
@@ -2164,9 +2173,10 @@ pub(crate) fn apply(
             }
             if let Some(Action::Select(uid)) = answer {
                 if let OptionalPaidAdvance(price) = effect {
-                    g.pay(Corp, price)?;
+                    g.pay_for_placement(uid, price, count)?;
+                } else {
+                    g.place_advancement(uid, count)?;
                 }
-                g.place_advancement(uid, count)?;
             }
         }
         RepeatScore { .. } => {

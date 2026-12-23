@@ -5,7 +5,7 @@ use super::{Check, Game, Node, Piece, Side};
 use trace7_archive::resolution::Resolution;
 use trace7_rules::{
     Effect, Phase,
-    cards::{CorpEffect, Orders, Origin},
+    cards::{CorpEffect, Orders, Origin, Selection},
     corp_extra::orders::install,
     run::Window,
     runner::Pending,
@@ -13,6 +13,10 @@ use trace7_rules::{
 
 fn selected(g: &Game, saved: &Resolution<'_>, role: &str, card: &Piece) -> Check {
     let link = saved.selection.get(role).ok_or("selection-role")?;
+    selected_copy(g, saved, link, card)
+}
+
+fn selected_copy<'a>(g: &Game, saved: &Resolution<'a>, link: &'a Node, card: &Piece) -> Check {
     let key = saved
         .resolve(link)
         .ok()
@@ -26,9 +30,50 @@ fn selected(g: &Game, saved: &Resolution<'_>, role: &str, card: &Piece) -> Check
         .ok_or("selection-copy")
 }
 
-pub(super) fn compare(g: &Game, saved: &Resolution<'_>) -> Check {
+pub(in crate::manual::import) fn compare(g: &Game, saved: &Resolution<'_>) -> Check {
     let missing = "selection-state";
     match saved.choice.choose {
+        // Named host-ice questions can move an existing program. The
+        // anonymous install prompt always refers to the incoming copy.
+        "host-ice" if saved.choice.card.is_none() => {
+            use trace7_rules::{Action, runner::Choice};
+            let Some(Pending::Host { incoming }) = g.runner_pending.as_ref() else {
+                return Err(missing);
+            };
+            if g.side != Side::Runner
+                || saved.selection.get("hostIce").and_then(Node::as_bool) != Some(true)
+                || !g.legal_actions().iter().any(|a| {
+                    matches!(a, Action::Runner(Choice::Host(uid)) if
+                        g.piece(*uid).is_some_and(|p| p.id.card().side == Side::Corp))
+                })
+            {
+                return Err(missing);
+            }
+            selected(g, saved, "p", incoming)
+        }
+        "trash-for-memory" if saved.choice.card.is_none() => {
+            let Some(Pending::Memory {
+                incoming,
+                replacing,
+                ..
+            }) = g.runner_pending.as_ref()
+            else {
+                return Err(missing);
+            };
+            let rows = saved
+                .selection
+                .get("replacing")
+                .and_then(|n| saved.resolve(n).ok())
+                .and_then(Node::as_array)
+                .ok_or("install-replacing")?;
+            if g.side != Side::Runner || rows.len() != replacing.len() {
+                return Err("install-replacing");
+            }
+            for (link, &uid) in rows.iter().zip(replacing) {
+                selected_copy(g, saved, link, g.piece(uid).ok_or(missing)?)?;
+            }
+            selected(g, saved, "p", incoming)
+        }
         "install-destination" | "remote-destination" => {
             let remote = saved.choice.choose == "remote-destination";
             let uid = match g.phase {
@@ -59,6 +104,24 @@ pub(super) fn compare(g: &Game, saved: &Resolution<'_>) -> Check {
                 if remote { "q" } else { "p" },
                 g.piece(uid).ok_or(missing)?,
             )
+        }
+        "install-faceup" => {
+            // The installation already rotated its handle. The continuation
+            // is bound to the installed copy, never its previous hand slot.
+            let prompt = g
+                .prompt
+                .filter(|p| {
+                    g.phase == Phase::Choice
+                        && g.side == Side::Corp
+                        && saved.choice.card == Some(g.corp.identity.id.name())
+                        && p.effect == Effect::Corp(CorpEffect::SelectCards(Selection::OfferFaceup))
+                })
+                .ok_or(missing)?;
+            let installed = g
+                .corp_targets()
+                .find(|p| p.uid == prompt.source)
+                .ok_or(missing)?;
+            selected(g, saved, "t", installed)
         }
         "install-or-add-to-hq" => {
             let prompt = g

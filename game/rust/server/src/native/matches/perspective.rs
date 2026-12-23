@@ -211,7 +211,7 @@ fn incoming_damage<'a>(
 }
 
 #[derive(Deserialize, Serialize, PartialEq)]
-struct GripCard<'a> {
+struct RunSource<'a> {
     uid: &'a str,
     id: &'a str,
 }
@@ -224,18 +224,11 @@ fn public_hand(side: &str, views: &[Value; 2]) -> Result<Value, String> {
     }
     // Board::hand_visible grants the Corp the entire grip for openGrip.
     // Even if every card in HQ has been accessed, that grant is Runner-only.
-    if side == "runner" && corp.first().is_some_and(|face| face["id"].is_string()) {
-        let grip: Option<Vec<_>> = corp
-            .iter()
-            .zip(runner)
-            .map(|(seen, owned)| {
-                let card = GripCard::deserialize(seen).ok()?;
-                (card == GripCard::deserialize(owned).ok()?).then_some(card)
-            })
-            .collect();
-        if let Some(cards) = grip {
-            return Ok(json!(cards));
-        }
+    if side == "runner"
+        && corp.first().is_some_and(|face| face["id"].is_string())
+        && let Some(cards) = trace7_archive::board_fields::public_grip(corp, runner)
+    {
+        return Ok(cards);
     }
     Ok((0..corp.len())
         .map(|i| json!({"uid":format!("hidden-{side}-{i}")}))
@@ -293,6 +286,8 @@ fn common(a: &Value, b: &Value) -> Result<Option<Value>, String> {
     })
 }
 
+mod read_only;
+pub(super) use read_only::ReadOnly;
 mod transcript;
 
 pub(super) fn project(views: &[Value; 2], perspective: &str) -> Result<Value, String> {
@@ -405,16 +400,9 @@ pub(super) fn with_history(
         }
     };
     let (first, second) = (annotations(0)?, annotations(1)?);
-    let choices: Vec<_> = if full {
-        first
-            .iter()
-            .chain(second.iter().filter(|p| !first.contains(p)))
-            .collect()
-    } else {
-        first.iter().filter(|p| second.contains(p)).collect()
-    };
+    let choices = transcript::disclosures(first, second, full);
     if !choices.is_empty() {
-        out["choices"] = json!(choices);
+        out["choices"] = Value::Array(choices);
     }
     // The Corp annotation of a raid contains only public progress. Use
     // the Runner's learned reports exclusively for authorized full views.
@@ -459,9 +447,7 @@ pub(super) fn with_history(
     }
     // Do not pass through arbitrary private counter changes. Recreate only
     // the public flips independently recorded for both seats.
-    if out["archivesRevealed"].is_array() && views.iter().all(super::receipts::archives::occurred) {
-        super::receipts::archives::append(&mut out);
-    }
+    super::receipts::archives::append_shared(&mut out, corp, runner);
     if let Some(damage) = incoming_damage(views, full)? {
         out["incomingDamage"] = json!(damage);
     }
@@ -469,7 +455,7 @@ pub(super) fn with_history(
     // grip visibility, to expose a run's originating card.
     if let Some(value) = runner.get("runSource")
         && corp.get("runSource") == Some(value)
-        && let Ok(source) = GripCard::deserialize(value)
+        && let Ok(source) = RunSource::deserialize(value)
     {
         out["runSource"] = json!(source);
     }
@@ -519,7 +505,8 @@ mod tests {
     #[test]
     fn a_secret_server_never_appears_on_public_or_opponent_boards() {
         let mut seats = recording();
-        seats[0]["choices"] = json!([{"server":"archives"},{"card":"ice"}]);
+        // Each copy has made the same declaration. Only one is public.
+        seats[0]["choices"] = json!([{"server":"archives"},{"card":"ice"},{"card":"ice"}]);
         seats[1]["choices"] = json!([{"card":"ice"}]);
         for view in ["corp", "omni"] {
             assert_eq!(
@@ -702,6 +689,42 @@ mod tests {
             public["servers"][0]["root"][0]["hosted"][0],
             json!({"uid":"child","hostedState":"installed","hostedSide":"corp"})
         );
+    }
+
+    #[test]
+    fn a_public_slot_cannot_disclose_a_private_print_through_matching_metadata() {
+        let mut views = recording();
+        for view in &mut views {
+            let hosted = &mut view["rig"][0]["hosted"][0];
+            hosted["hostedState"] = "held".into();
+            hosted["title"] = "secret-hosted".into();
+            hosted["seenId"] = "secret-hosted".into();
+            hosted["unknown"] = json!({"id":"secret-hosted"});
+            hosted["counters"] = json!({"power":2,"private":1,"credit":{"id":"secret-hosted"}});
+            hosted["suppressed"] =
+                json!({"source":"public-source","until":"run","private":"secret-hosted"});
+            hosted["subs"] = json!([{"label":"secret-hosted"}]);
+        }
+        views[0]["rig"][0]["hosted"][0]["hostedSide"] = "runner".into();
+        let mut public = project(&views, "public").unwrap();
+        let recording = crate::native::matches::playback::compact(public.clone()).unwrap();
+        ReadOnly::Observer.filter(&mut public).unwrap();
+        for board in [&public, &recording] {
+            assert_eq!(
+                board["rig"][0]["hosted"][0],
+                json!({
+                    "uid":"rig.0.hosted.0","hostedState":"held","hostedSide":"runner",
+                    "counters":{"power":2},"suppressed":{"source":"public-source","until":"run"}
+                })
+            );
+            assert!(!board.to_string().contains("secret-hosted"));
+            assert_eq!(
+                board["servers"][0]["root"][0],
+                json!({
+                    "uid":"remote1.root.0","counters":{"advancement":2}
+                })
+            );
+        }
     }
 
     #[test]

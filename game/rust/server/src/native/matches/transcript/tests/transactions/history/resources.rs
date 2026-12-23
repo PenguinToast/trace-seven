@@ -216,6 +216,12 @@ fn revealing_during_an_ability_cannot_retroactively_identify_its_private_source(
     let mut history = gain_audit::journal([(cause, movement(Corp, 2)), (cause, movement(Corp, 1))]);
     history.events[0].origin.public_slot = false;
     history.events[1].origin = history.events[0].origin;
+    history
+        .modifiers
+        .push(trace7_live::manual::ModifierChange::Settlement {
+            debit: history.events[0].id,
+            result: history.events[1].id,
+        });
     card.faceup = true;
     g.corp.credits += 3;
     let frame = gain_audit::project(&t, g, &history);
@@ -282,6 +288,12 @@ fn a_second_ice_install_from_public_archives_keeps_the_fee_anonymous() {
         ),
     ]);
     history.events[1].origin = history.events[0].origin;
+    history
+        .modifiers
+        .push(trace7_live::manual::ModifierChange::Settlement {
+            debit: history.events[0].id,
+            result: history.events[1].id,
+        });
     g.corp.credits -= 1;
     g.servers
         .iter_mut()

@@ -654,7 +654,11 @@ pub(super) fn resolve_row(
     } else {
         g.assigned_sub(uid).map(crate::Source::from)
     };
-    g.start_source(uid, crate::Cause::Subroutine);
+    if copied {
+        g.start_nested_source(uid, crate::Cause::Subroutine);
+    } else {
+        g.start_source(uid, crate::Cause::Subroutine);
+    }
     if let Some(firing) = g.record_occurrence(crate::Occurrence::Fired {
         index,
         copied,
@@ -830,13 +834,16 @@ pub(super) fn resolve_row(
             }
         }
         EndUnlessNetDamage(n) => {
-            if !super::alternatives::can_pay_net(g, n) {
+            let can_pay = super::alternatives::can_pay_net(g, n);
+            // An earlier writer could stop here even with insufficient cards.
+            // Preserve the decision, offering only today's legal alternatives.
+            if !can_pay && g.recovery_stop != Some(crate::RecoveryStop::EncounterCost(uid)) {
                 return super::end_from_card(g, uid);
             }
             current(g)?.ask(
                 Window::SufferDamage,
                 uid,
-                [Choice::EndRun, Choice::TakeDamage(n)],
+                std::iter::once(Choice::EndRun).chain(can_pay.then_some(Choice::TakeDamage(n))),
             );
         }
         OptionalAdvance => g.effects(

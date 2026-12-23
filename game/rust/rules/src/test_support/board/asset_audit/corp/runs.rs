@@ -131,11 +131,20 @@ fn leaving_bellona_is_neither_a_trash_nor_a_use_of_loups_ability() {
     b.run("archives");
     finish(&mut b);
     assert!(has(&b.game.corp.discard, bellona));
+    assert_ne!(b.game.runner_state.access_trash, Some(b.game.serial));
     assert_eq!((b.game.runner.hand.len(), piece(&b, virus).virus), (5, 0));
     b.run(&site(&b, root));
     during(&mut b, |a| a["access"] == "trash");
-    if offered(&b, virus) {
-        identity::choose(&mut b, virus);
+    assert!(b.game.activity().events.iter().any(|e| matches!(
+        e.fact, Occurrence::Trash { card, by: Some(Runner), .. } if card.uid == root
+    )));
+    // Smart may already have resolved the reactions. Audrey's paid pump
+    // is also legal in the next window and references that same copy.
+    if let Some(order) = b.game.actions().into_iter().find(|a| {
+        matches!(a, Action::Runner(choice) if b.game.ordered_runner_trigger(choice)
+            .is_some_and(|t| t.source == virus && t.event == Event::AccessTrash))
+    }) {
+        choose_action(&mut b, order);
     }
     finish(&mut b);
     assert!(has(&b.game.corp.discard, root));

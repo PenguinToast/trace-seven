@@ -72,14 +72,11 @@ fn leave(g: &Game, r: &Run, p: &Piece) -> AccessResult {
             short: grip > g.runner.hand.len(),
         });
     }
-    let mut sources = q.taxes.credit_sources;
-    let mut amount = q.taxes.credits;
-    for (id, tax) in g.steal_modifiers(p.advancement) {
-        sources.push(id);
-        amount = amount.saturating_add(tax);
-    }
-    if !sources.is_empty() {
-        reasons.push(Restriction::Fee { sources, amount });
+    if !q.taxes.credit_sources.is_empty() {
+        reasons.push(Restriction::Fee {
+            sources: q.taxes.credit_sources.iter().map(|s| s.print).collect(),
+            amount: q.taxes.credits,
+        });
     }
     if q.fee > q.available {
         reasons.push(Restriction::Credits {

@@ -259,6 +259,41 @@ fn self_trash_draw_and_income_wait_for_a_draw_observer() {
 }
 
 #[test]
+fn a_host_modifier_activates_at_its_chosen_point_in_the_install_window() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let other = install(&mut g, "enigma");
+    let draw = install(&mut g, "lilypad");
+    let program = g.runner.hand[0].uid;
+    g.runner.hand[0].id = id("hush").unwrap();
+    let action = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Install { uid, .. } if *uid == program))
+        .unwrap();
+    g.apply(action).unwrap();
+    g.apply(Action::Runner(runner::Choice::Host(ice))).unwrap();
+    resume_smart(&mut g, &[program, draw]);
+    assert!(!g.silenced_by_host(ice));
+
+    for first in [draw, program] {
+        let mut branch = restore(&g);
+        branch
+            .apply(Action::Runner(runner::Choice::Order(first)))
+            .unwrap();
+        assert_eq!(branch.prompt.unwrap().effect, Effect::OptionalDraw(1));
+        assert_eq!(branch.silenced_by_host(ice), first == program);
+        let mut resumed = restore(&branch);
+        assert_eq!(resumed.silenced_by_host(ice), first == program);
+        resumed.apply(Action::Answer(false)).unwrap();
+        assert_eq!(resumed.host_suppressor(ice).unwrap().uid, program);
+        resumed.rehost_on_ice(program, other).unwrap();
+        assert!(!resumed.silenced_by_host(ice));
+        assert_eq!(resumed.host_suppressor(other).unwrap().uid, program);
+    }
+}
+
+#[test]
 fn access_trash_preserves_the_order_choice_before_a_filtered_draw() {
     for observed in [false, true] {
         let mut g = table();

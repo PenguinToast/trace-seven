@@ -37,7 +37,7 @@ pub use runner::resource;
 pub mod setup;
 mod state;
 mod tags;
-pub use state::printed_play_clicks;
+pub use state::{RecoveryStop, printed_play_clicks};
 mod triggers;
 pub use triggers::{InstructionId, OrderWindow, TriggerPlan};
 pub mod psi;
@@ -499,6 +499,9 @@ pub struct Game {
     /// before the rest of the searched pile gets its own handles.
     #[serde(skip)]
     staged_allocation: Option<Uid>,
+    /// A verified historical decision that automation must leave open.
+    #[serde(skip)]
+    recovery_stop: Option<RecoveryStop>,
     #[serde(skip)]
     handles: std::sync::Arc<Handles>,
     next_handle: u64,

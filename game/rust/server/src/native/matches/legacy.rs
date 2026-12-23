@@ -2,11 +2,18 @@
 //! Never deserialize an old save into the live interpreter or return its
 //! private document. Only a completed game can authorize a replay grant.
 //! The caller owns the authenticated, repeatable-read transaction.
-use super::{ARCHIVE, Result, UNAVAILABLE, now, playback, store::database};
+use super::{
+    ARCHIVE, Result, Side, UNAVAILABLE,
+    grants::{Access, View},
+    lifecycle::live_side,
+    now, playback,
+    store::database,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Row, Transaction};
 use trace7_archive::{MatchHistory, Position, Viewer};
+use trace7_database::Recording;
 
 #[derive(Deserialize)]
 struct Header {
@@ -16,24 +23,32 @@ struct Header {
 
 // A seat grant and a full recording grant are distinct. Authorize before
 // reading any steps, then use the same scope for the board and its move.
-enum Projection {
-    Seat(Viewer),
-    Full(Viewer),
+struct Projection {
+    actor: Side,
+    view: View,
 }
 
-fn seat(side: &str) -> Result<Viewer> {
+fn seat(side: &str) -> Result<Side> {
     match side {
-        "corp" => Ok(Viewer::Corp),
-        "runner" => Ok(Viewer::Runner),
+        "corp" => Ok(Side::Corp),
+        "runner" => Ok(Side::Runner),
         _ => Err(ARCHIVE.into()),
+    }
+}
+
+fn viewer(side: Side) -> Viewer {
+    match side {
+        Side::Corp => Viewer::Corp,
+        Side::Runner => Viewer::Runner,
     }
 }
 
 impl Projection {
     fn board(&self, step: &Position) -> Result<Value> {
-        match self {
-            Self::Seat(side) => step.project(*side),
-            Self::Full(side) => step.full_replay(*side),
+        match self.view {
+            View::Seat(side) => step.project(viewer(side)),
+            View::Full => step.full_replay(viewer(self.actor)),
+            View::Public => return Err(ARCHIVE.into()),
         }
         .map_err(|err| match err {
             trace7_archive::Error::MissingPerspective => {
@@ -44,9 +59,10 @@ impl Projection {
     }
 
     fn movement(&self, step: &Position, actor: Option<&str>) -> Result<Value> {
-        let viewer = match self {
-            Self::Seat(side) => *side,
-            Self::Full(side) => actor.map(seat).transpose()?.unwrap_or(*side),
+        let viewer = match self.view {
+            View::Seat(side) => viewer(side),
+            View::Full => viewer(actor.map(seat).transpose()?.unwrap_or(self.actor)),
+            View::Public => return Err(ARCHIVE.into()),
         };
         let movement = step.visible_move(viewer).map_err(|_| ARCHIVE)?;
         if movement["actor"].as_str() != actor {
@@ -86,7 +102,7 @@ fn check_history(brief: &Value) -> Result<()> {
     Ok(())
 }
 
-fn brief(row: &Row, owner: &str, at: i64) -> Result<Option<Value>> {
+fn recording(row: &Row, owner: &str, at: i64) -> Result<Option<Recording>> {
     let id: &str = row.try_get("id").map_err(database)?;
     let corp: &str = row.try_get("c").map_err(database)?;
     let runner: &str = row.try_get("r").map_err(database)?;
@@ -94,9 +110,10 @@ fn brief(row: &Row, owner: &str, at: i64) -> Result<Option<Value>> {
         return Ok(None);
     }
     let data: &str = row.try_get("data").map_err(database)?;
-    let Some(mut game) = trace7_database::recording_brief(data, id, corp, runner, owner, at) else {
+    let Some(mut recording) = trace7_database::recording(data, id, corp, runner, owner, at) else {
         return Ok(None);
     };
+    let game = &mut recording.brief;
     let finished: bool = row.try_get("finished").map_err(database)?;
     if finished != game["winner"].is_string() {
         return Ok(None);
@@ -108,7 +125,7 @@ fn brief(row: &Row, owner: &str, at: i64) -> Result<Option<Value>> {
             "openExpired"
         }] = true.into();
     }
-    Ok(Some(game))
+    Ok(Some(recording))
 }
 
 // Recheck expiry after a potentially long reconstruction. Expired guest
@@ -162,7 +179,7 @@ pub(super) async fn games(
         .map_err(database)?;
     let mut games = Vec::with_capacity(rows.len());
     for row in rows {
-        if let Some(b) = brief(&row, owner, at as i64)? {
+        if let Some(Recording { brief: b, .. }) = recording(&row, owner, at as i64)? {
             let seat = if b["side"] == "corp" { "r" } else { "c" };
             games.push(super::store::Entry {
                 brief: b,
@@ -188,34 +205,37 @@ pub(super) async fn read(tx: &Transaction<'_>, owner: &str, op: &str, p: &Value)
         .await
         .map_err(database)?
         .ok_or(UNAVAILABLE)?;
-    let brief = brief(&row, owner, at)?.ok_or(UNAVAILABLE)?;
+    let recording = recording(&row, owner, at)?.ok_or(UNAVAILABLE)?;
+    let brief = &recording.brief;
     if brief["winner"].is_null() && !matches!(op, "watch" | "log") {
         return Err(UNAVAILABLE.into());
     }
-    available(&brief)?;
-    let side = brief["side"].as_str().ok_or(UNAVAILABLE)?;
-    let projection = match op {
-        "replay" => match super::grants::Access::archived(&brief)?
-            .authorize(&p["perspective"])?
-            .name()
-        {
-            "omni" => Projection::Full(seat(side)?),
-            selected => Projection::Seat(seat(selected)?),
-        },
-        "watch" => Projection::Seat(seat(side)?),
+    available(brief)?;
+    let actor = live_side(recording.consent.actor());
+    let view = match op {
+        "replay" => Access::archived(&recording).authorize(&p["perspective"])?,
+        "watch" => View::Seat(actor),
         "history" => {
-            check_history(&brief)?;
-            Projection::Seat(seat(side)?)
+            check_history(brief)?;
+            View::Seat(actor)
         }
         "log" => {
-            playback::log_through(p, &brief)?;
-            Projection::Seat(seat(side)?)
+            playback::log_through(p, brief)?;
+            View::Seat(actor)
         }
         _ => return Err(UNAVAILABLE.into()),
     };
     let data: &str = row.try_get("data").map_err(database)?;
     let header: Header = serde_json::from_str(data).map_err(|_| ARCHIVE)?;
-    read_branch(tx, p, brief, header, op, projection).await
+    read_branch(
+        tx,
+        p,
+        recording.brief,
+        header,
+        op,
+        Projection { actor, view },
+    )
+    .await
 }
 
 // Only the privileged spectator path can request a full recording without
@@ -228,7 +248,10 @@ pub(super) async fn admin(
     op: &str,
     version: &str,
 ) -> Result<Value> {
-    let projection = Projection::Full(seat(brief["side"].as_str().ok_or(ARCHIVE)?)?);
+    let projection = Projection {
+        actor: seat(brief["side"].as_str().ok_or(ARCHIVE)?)?,
+        view: View::Full,
+    };
     read_branch(
         tx,
         p,
@@ -334,16 +357,31 @@ fn respond(
     } else {
         i64::from(header.head)
     };
-    let clicks = if op == "replay" && p["stats"] == true && p["perspective"] == brief["side"] {
-        history.basic_clicks(seat(brief["side"].as_str().ok_or(ARCHIVE)?)?)
+    let clicks = if op == "replay"
+        && p["stats"] == true
+        && projection.view == View::Seat(projection.actor)
+    {
+        history.basic_clicks(viewer(projection.actor))
     } else {
         None
     };
     brief["version"] = header.version.into();
     brief["head"] = header.head.into();
-    let mut stream = (op != "history")
-        .then(|| playback::Stream::new(op, p, &brief))
-        .transpose()?;
+    // Reuse the exact authorization that selected the board. Nothing
+    // written into a browser-facing brief can broaden the tape's scope.
+    let mut stream = if op == "replay" {
+        Some(playback::Stream::granted(
+            op,
+            p,
+            &brief,
+            projection.actor.name(),
+            projection.view.name(),
+        )?)
+    } else if op == "history" {
+        None
+    } else {
+        Some(playback::Stream::new(op, p, &brief)?)
+    };
     let mut previous = None;
     let mut points = Vec::new();
     for (position, actor) in history.positions().zip(actors) {
@@ -726,8 +764,15 @@ mod tests {
         assert!(point["eventMessage"].get("raw").is_none());
         assert!(!points.to_string().contains("private"));
         assert!(point.get("free").is_none());
-        m["shares"] = json!(["corp"]);
+        m["shares"] = json!(["runner"]);
         m["grantedView"] = "corp".into();
+        tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
+            .await
+            .unwrap();
+        assert!(read(&tx, "player", "replay", &other).await.is_err());
+        assert!(read(&tx, "player", "replay", &omni).await.is_err());
+        assert!(read(&tx, "player", "replay", &p).await.is_ok());
+        m["shares"] = json!(["corp"]);
         tx.execute("UPDATE matches SET data=$1", &[&m.to_string()])
             .await
             .unwrap();

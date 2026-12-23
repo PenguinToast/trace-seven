@@ -141,14 +141,7 @@ impl Match {
         viewer: Option<&str>,
     ) -> Result<Value> {
         let mut view = point.perspective(perspective)?;
-        // Even a spectator following an authorized seat should see only
-        // the current question. The player's queue and order are private.
-        if let Some(reaction) = view.get_mut("reaction").and_then(Value::as_object_mut) {
-            reaction.retain(|field, _| matches!(field.as_str(), "ordering" | "source" | "parent"));
-            if reaction.is_empty() {
-                view.as_object_mut().unwrap().remove("reaction");
-            }
-        }
+        perspective::ReadOnly::Observer.filter(&mut view)?;
         if perspective == "omni" {
             perspective::reveal_decks(game, &mut view);
         }
@@ -386,11 +379,8 @@ mod tests {
         assert!(m.authorize_viewer("viewer", &frame).is_err());
     }
 
-    #[test]
-    fn live_opening_is_read_only_and_has_no_keys_or_hidden_hands() {
-        let m = table();
-        let game = super::super::fixed_game("spectator", "starter");
-        let point = Point {
+    fn opening(m: &Match, game: &super::super::ManualMatch) -> Point {
+        Point {
             progress: None,
             review: None,
             memory: None,
@@ -406,15 +396,22 @@ mod tests {
                 formats: ["starter"; 2],
                 step: 0,
             }
-            .save_step(&game, &(), None)
+            .save_step(game, &(), None)
             .unwrap()
             .1,
             timing: super::super::Timing::manual(),
             parent: -1,
             at: Some(100),
             decision: None,
-            views: SIDES.map(|s| board::view(&game, s)),
-        };
+            views: SIDES.map(|s| board::view(game, s)),
+        }
+    }
+
+    #[test]
+    fn live_opening_is_read_only_and_has_no_keys_or_hidden_hands() {
+        let m = table();
+        let game = super::super::fixed_game("spectator", "starter");
+        let point = opening(&m, &game);
         use super::super::delivery::Audience;
         let admin = m.delivery(&game, &point, Audience::Admin);
         let viewer = m.delivery(&game, &point, Audience::Viewer);
@@ -468,6 +465,72 @@ mod tests {
                 player["deck"]
             );
         }
+    }
+
+    #[test]
+    fn following_a_seat_shows_the_question_but_never_controls_or_unfinished_orders() {
+        let m = table();
+        let game = super::super::fixed_game("spectator", "starter");
+        let mut point = opening(&m, &game);
+        for (view, side) in point.views.iter_mut().zip(SIDES) {
+            let player = &mut view[side.name()];
+            player["identityAbility"] = json!({"caption":"private action"});
+            player["hand"][0]["selected"] = true.into();
+            view["manualWindows"] = true.into();
+            view["manualFunding"] = true.into();
+            view["reviewPrograms"] = true.into();
+            view["reactLater"] = json!({"key":"future private control"});
+            view["funding"] = json!({"sources":[{"uid":"private account"}]});
+            view["programInstall"] = json!({"targets":["private target"]});
+            view["pickProgress"] = json!({"orderedPrints":["private order"]});
+            view["promptMessage"] = json!({"key":"Choose a card"});
+            view["reaction"] = json!({"ordering":true,"source":"cultivate",
+                "order":{"cards":["private order"]},"queued":[{"uid":"private trigger"}]});
+        }
+        let original = point.views.clone();
+        let out = m.observer(&game, &point, "public", Some("viewer")).unwrap();
+        let omni = m.observer(&game, &point, "omni", Some("viewer")).unwrap();
+        for side in ["corp", "runner"] {
+            let private = m.observer(&game, &point, side, Some("viewer")).unwrap();
+            assert_eq!(
+                private["view"]["promptMessage"],
+                json!({"key":"Choose a card"})
+            );
+            assert_eq!(
+                private["view"]["reaction"],
+                json!({"ordering":true,"source":"cultivate"})
+            );
+            for field in [
+                "manualWindows",
+                "manualFunding",
+                "holding",
+                "reviewPrograms",
+                "reactLater",
+                "funding",
+                "programInstall",
+                "pickProgress",
+            ] {
+                assert!(private["view"].get(field).is_none(), "{field}");
+            }
+            assert!(private["view"][side].get("identityAbility").is_none());
+            assert!(private["view"][side]["hand"][0].get("selected").is_none());
+        }
+        assert!(out["view"].get("promptMessage").is_none());
+        for observer in [&out, &omni] {
+            let payload = observer.to_string();
+            for hidden in [
+                "private action",
+                "private account",
+                "private target",
+                "private order",
+                "private trigger",
+                "future private control",
+                "selected",
+            ] {
+                assert!(!payload.contains(hidden), "{hidden}");
+            }
+        }
+        assert_eq!(point.views, original);
     }
 
     #[test]

@@ -56,6 +56,7 @@ export type ChangeStep = {
   rows: ChangeRow[]
   prices?: Extract<BoardReceipt, { kind: 'price' }>[]
   clickCosts?: [at: number, cost: number][]
+  activationClicks?: Extract<BoardReceipt, { kind: 'clicks' }>[]
   cascades?: View['cascades']
   breaks?: import('./breakLog.ts').BreakLog[]
   mode: 'live' | 'replay' | 'history'
@@ -88,7 +89,7 @@ export function hasDetails(batch: ChangeStep) {
 }
 
 export function hasLogMetadata(batch: ChangeStep) {
-  return hasDetails(batch) || batch.recordedAt !== undefined && (batch.newLines || !batch.step)
+  return hasDetails(batch) || batch.activationClicks?.length || batch.recordedAt !== undefined && (batch.newLines || !batch.step)
 }
 
 // Keep receipts and times from this perspective, including caption-only moves.

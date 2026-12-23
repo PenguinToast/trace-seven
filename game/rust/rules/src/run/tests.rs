@@ -578,7 +578,7 @@ fn mestnichestvo_spends_only_on_acceptance_and_caps_the_loss_at_the_pool() {
 
 #[test]
 fn smart_archives_and_explicit_access_have_identical_domain_facts() {
-    use crate::Occurrence::{Accessed, ArchivesRevealed, RemainingArchives};
+    use crate::Occurrence::{Accessed, ArchivesFlipped, RemainingArchives};
     let mut g = table();
     let pile = g.corp.hand.split_off(1);
     g.corp.discard = pile;
@@ -628,7 +628,7 @@ fn smart_archives_and_explicit_access_have_identical_domain_facts() {
     };
     let journal = facts(&g);
     assert_eq!(journal, facts(&ordered));
-    assert!(journal.contains(&ArchivesRevealed));
+    assert!(journal.contains(&ArchivesFlipped(g.archives_revealed.clone())));
     assert_eq!(
         journal
             .iter()

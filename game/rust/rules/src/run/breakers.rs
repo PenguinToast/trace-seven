@@ -1,6 +1,8 @@
 //! Paid actions retain priority. A break paid for once may prompt for
 //! several rows, whereas a full break buys exactly the necessary batches.
 mod amounts;
+mod fee;
+pub(crate) use fee::BreakFee;
 
 use super::encounter::ice;
 use super::*;
@@ -91,6 +93,14 @@ pub(super) struct Selection {
     optional: bool,
     #[serde(default)]
     end_only: bool,
+}
+
+impl Selection {
+    pub(super) fn receipts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
+        self.payment
+            .iter()
+            .flat_map(crate::activity::Scope::receipts)
+    }
 }
 
 pub(super) fn amount(g: &Game, pump: Pump) -> i16 {
@@ -1081,16 +1091,25 @@ impl Game {
         use crate::effects::Task;
         self.passed = false;
         record_program_use(self, source);
-        // Each payment can trigger new reactions. Keep the second quote
-        // separate so the pool cannot substitute for the stealth credit.
-        self.queue.push(Task::BoostAfterPayment { source, amount });
-        if cost > 1 {
-            self.queue.push(Task::AbilityBalance {
-                source,
-                cost: cost - 1,
-            });
-        }
-        crate::pay::stealth_pay(self, source, 1)
+        // The balance and result both continue the stealth payment. Keep
+        // them underneath any reactions to that first debit, including
+        // those that interrupt this activation with another decision.
+        let depth = self.queue.len();
+        let debit = crate::pay::ability_payment(self, source, 1, true)?;
+        self.during_event(debit, |g| {
+            g.queue
+                .insert(depth, Task::BoostAfterPayment { source, amount });
+            if cost > 1 {
+                g.queue.insert(
+                    depth + 1,
+                    Task::AbilityBalance {
+                        source,
+                        cost: cost - 1,
+                    },
+                );
+            }
+        });
+        Ok(())
     }
 }
 
@@ -1145,13 +1164,20 @@ impl Game {
         self.passed = false;
         record_program_use(self, source);
         let ice = self.run.as_ref().and_then(|r| r.ice);
-        self.queue.push(crate::effects::Task::BoostAndBreak {
-            source,
-            from,
-            ice,
-            amount,
+        let depth = self.queue.len();
+        let debit = crate::pay::ability_payment(self, source, cost, false)?;
+        self.during_event(debit, |g| {
+            g.queue.insert(
+                depth,
+                crate::effects::Task::BoostAndBreak {
+                    source,
+                    from,
+                    ice,
+                    amount,
+                },
+            );
         });
-        crate::pay::ability_pay(self, source, cost)
+        Ok(())
     }
 
     pub(crate) fn combined_boost(
@@ -1205,6 +1231,8 @@ enum PaidEffect {
     Break { count: BreakLimit, alternate: bool },
     GripBreak,
     Encounter(PaidInteraction),
+    RunPump(i16, Option<crate::EventRef>),
+    BreakFee(Box<BreakFee>),
 }
 
 impl Game {
@@ -1251,6 +1279,13 @@ impl Game {
 }
 
 impl PaidActivation {
+    pub(crate) fn payment_receipt(&self) -> Option<crate::EventRef> {
+        match &self.effect {
+            PaidEffect::Pump(_, receipt) | PaidEffect::RunPump(_, receipt) => *receipt,
+            _ => None,
+        }
+    }
+
     fn finish(g: &mut Game, depth: usize, source: Uid, effect: PaidEffect) -> Result<()> {
         let paid = Self {
             source,
@@ -1269,7 +1304,26 @@ impl PaidActivation {
     pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
         let uid = self.source;
         match self.effect {
-            PaidEffect::Pump(amount, receipt) => boost_with_payment(g, uid, amount, receipt),
+            PaidEffect::Pump(amount, receipt) => {
+                measure_boost(g, uid, amount, receipt, |g| increase(g, uid, amount));
+            }
+            PaidEffect::RunPump(amount, receipt) => {
+                measure_boost(g, uid, amount, receipt, |g| -> Result<()> {
+                    g.note_boost(uid);
+                    if let Some(r) = &mut g.run {
+                        r.breaks.strengthen(uid, amount)?;
+                    }
+                    Ok(())
+                })?;
+            }
+            PaidEffect::BreakFee(fee) => {
+                // A payment reaction can move the ice or end the run. The
+                // base cost stands even if the fee can no longer be paid.
+                if !fee.valid(g, self.plan.as_ref()) || crate::pay::ability(g, uid) < fee.cost {
+                    return Ok(());
+                }
+                crate::pay::break_fee(g, fee)?;
+            }
             PaidEffect::Encounter(paid) => {
                 if !paid.is_current(g) || self.plan.as_ref().is_some_and(|plan| !plan.available(g))
                 {
@@ -1320,6 +1374,25 @@ impl PaidActivation {
         }
         Ok(())
     }
+}
+
+/// An ordinary copied pump pays a standalone ability cost. The recipient
+/// gains strength, but the granted instruction can extend its duration.
+pub(super) fn granted_pump(
+    g: &mut Game,
+    uid: Uid,
+    cost: i16,
+    amount: i16,
+    retained: bool,
+) -> Result<()> {
+    let depth = g.queue.len();
+    let debit = crate::pay::ability_payment(g, uid, cost, false)?;
+    let effect = if retained {
+        PaidEffect::RunPump(amount, debit)
+    } else {
+        PaidEffect::Pump(amount, debit)
+    };
+    PaidActivation::finish(g, depth, uid, effect)
 }
 
 pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -> Result<()> {
@@ -1382,13 +1455,13 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
     )
     .is_some()
     {
-        crate::pay::stealth_pay(g, uid, cost)?;
+        let debit = crate::pay::ability_payment(g, uid, cost, true)?;
         if n < 0 {
             current(g)?.weakened -= n;
             g.passed = false;
             return Ok(());
         }
-        None
+        debit
     } else {
         crate::pay::pump(g, uid, cost, n)?
     };
@@ -1464,10 +1537,16 @@ impl Game {
 
 pub(crate) fn apply_boost(g: &mut Game, uid: Uid, n: i16) {
     // A card effect can increase strength without paying a printed pump.
-    boost_with_payment(g, uid, n, None);
+    measure_boost(g, uid, n, None, |g| increase(g, uid, n));
 }
 
-fn boost_with_payment(g: &mut Game, uid: Uid, n: i16, payment: Option<crate::EventRef>) {
+fn measure_boost<T>(
+    g: &mut Game,
+    uid: Uid,
+    n: i16,
+    payment: Option<crate::EventRef>,
+    change: impl FnOnce(&mut Game) -> T,
+) -> T {
     // Compute strength while both copies are public, before the encounter
     // expires. Background evaluations have no journal and need no snapshots.
     let before = if n > 0
@@ -1491,23 +1570,23 @@ fn boost_with_payment(g: &mut Game, uid: Uid, n: i16, payment: Option<crate::Eve
     } else {
         None
     };
-    increase(g, uid, n);
+    let result = change(g);
     if let Some((source, ice, from, can_break)) = before
         && let Some(to) = strength(g, uid).filter(|to| *to > from)
     {
         let matched =
             strength(g, ice.uid).filter(|&target| can_break && from < target && to >= target);
-        g.record_child(
-            payment,
-            crate::Occurrence::Boost {
+        g.during_event(payment, |g| {
+            g.record_occurrence(crate::Occurrence::Boost {
                 source,
                 ice,
                 from,
                 to,
                 matched,
-            },
-        );
+            });
+        });
     }
+    result
 }
 
 fn increase(g: &mut Game, uid: Uid, n: i16) {
@@ -1762,13 +1841,10 @@ pub(super) fn pay_interface(
 }
 
 fn pay_break(g: &mut Game, source: Uid, cost: i16) -> Result<()> {
-    if cost == 0 || g.activity.is_none() {
-        return crate::pay::ability_pay(g, source, cost);
+    crate::pay::ability_pay_for(g, source, cost, crate::PaymentReason::Break)?;
+    if cost > 0 && g.activity.is_some() {
+        g.queue.paid_break(source, cost.unsigned_abs());
     }
-    g.pay_for(crate::PaymentReason::Break, |g| {
-        crate::pay::ability_pay(g, source, cost)
-    })?;
-    g.queue.paid_break(source, cost.unsigned_abs());
     Ok(())
 }
 
@@ -1901,7 +1977,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
         (EncounterIce, Encounter(Choice::CreditBreak(cost))) => {
             let (uid, _) = ice(g)?;
-            g.pay_for(crate::PaymentReason::Break, |g| crate::pay::demand(g, cost))?;
+            crate::pay::demand_for(g, cost, crate::PaymentReason::Break)?;
             g.queue.paid_break(uid, cost.unsigned_abs());
             select(g, uid, BreakLimit::Fixed(1))?;
         }
@@ -1989,7 +2065,7 @@ fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: us
             let (paid, clicks) = g.queue.take_break_price(source);
             let r = active(g)?;
             let target = g.piece(ice).ok_or("Missing ice")?.into();
-            g.record_occurrence(crate::Occurrence::Broken {
+            let broken = g.record_occurrence(crate::Occurrence::Broken {
                 source,
                 ice: target,
                 indices,
@@ -1998,6 +2074,9 @@ fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: us
                 live: r.subs.iter().filter(|s| live(s)).count(),
                 full: r.subs.iter().all(|s| s.broken),
             });
+            if paid > 0 {
+                g.settle_payment(crate::PaymentReason::Break, broken);
+            }
         }
     }
     if broken > 0
@@ -2197,9 +2276,12 @@ pub(super) fn bound_ability(
         Cost::TakeTags(n) => g.unpreventable_tag(n)?,
         Cost::Pay(n) if matches!(interaction, Interaction::PreventEnd(_)) => {
             let ice = g.public_piece(target).map(Into::into);
-            g.pay_for(crate::PaymentReason::PreventSubroutineEnd { ice }, |g| {
-                crate::pay::ability_pay(g, uid, n)
-            })?;
+            crate::pay::ability_pay_for(
+                g,
+                uid,
+                n,
+                crate::PaymentReason::PreventSubroutineEnd { ice },
+            )?;
         }
         Cost::Pay(n) => crate::pay::ability_pay(g, uid, n)?,
         Cost::Stealth(n) => crate::pay::stealth_pay(g, uid, n)?,
@@ -2246,6 +2328,7 @@ enum Instruction {
     Derez { return_source: bool },
     Bypass { lose_clicks: bool },
     Weaken(i16),
+    BoundSelection { count: BreakLimit, exact: bool },
 }
 
 impl PaidInteraction {
@@ -2373,6 +2456,10 @@ impl PaidInteraction {
                 }
             }
             Instruction::Select(n) => select(g, uid, n)?,
+            Instruction::BoundSelection { count, exact } => {
+                let allowed = count.capacity(active(g)?.subs.len());
+                select_rows(g, uid, allowed, exact)?;
+            }
             Instruction::TrashIce => g.trash_encountered_ice()?,
             Instruction::DerezPower { grantor, index } => {
                 crate::runner::interrupt(

@@ -123,7 +123,7 @@ impl Match {
     pub(super) fn project_heist(&self, brief: &mut Value, attempt: &Attempt) {
         // The Corp's plan stays hidden throughout the prep raids.
         let access = self.replay_access(Side::Runner, Some(attempt.route.job), now());
-        brief["shared"] = access.shared.into();
+        brief["shared"] = access.shared().into();
         brief["heist"] = brief::project(attempt, self.winner.is_some());
         if let Some(profile) = brief::reveal(self, attempt) {
             brief["heistReveal"] = json!(profile);

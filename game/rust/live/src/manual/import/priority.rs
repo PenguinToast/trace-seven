@@ -2,12 +2,51 @@
 //! either seat's board. No menu generation, automatic passes or card effects.
 use super::ManualMatch;
 use crate::Checkpoint;
+mod trash;
 use trace7_archive::{Node, pieces::Pieces};
 use trace7_rules::{
     Game, Location, Occurrence, Phase, Side, Source, Uid,
     cards::ice::{RowLabel, Template},
     run::{Run, Window, combined_movement, displayed_subroutines},
 };
+pub(super) use trash::recorded_trash;
+
+/// Suppress automation only at the archived question. Other automatic
+/// transitions (including memory checks before ordering) keep their policy.
+pub fn retain_boundary(game: &mut ManualMatch, cp: &Checkpoint<'_>) {
+    use trace7_rules::RecoveryStop;
+    let saved = &cp.runtime.resolution;
+    let stop = match (cp.decision.as_deref(), saved.choice.choose) {
+        (Some("corp"), "trigger-order") => Some(RecoveryStop::Order(Side::Corp)),
+        (Some("runner"), "trigger-order") => Some(RecoveryStop::Order(Side::Runner)),
+        (Some("runner"), "host-ice") if saved.choice.card.is_none() => Some(RecoveryStop::Host),
+        (Some("runner"), "end-run-or-take-damage") => game
+            .game
+            .run
+            .as_ref()
+            .and_then(|r| r.ice)
+            .filter(|&uid| damage_source(&game.game, cp, uid))
+            .map(RecoveryStop::EncounterCost),
+        _ => None,
+    };
+    game.game.set_recovery_stop(stop);
+}
+
+fn damage_source(g: &Game, cp: &Checkpoint<'_>, uid: Uid) -> bool {
+    let saved = &cp.runtime.resolution;
+    let piece = saved
+        .selection
+        .get("subject")
+        .and_then(|s| saved.resolve(s).ok())
+        .and_then(|s| s.get("$piece"));
+    same_copy(g, &cp.runtime.pieces, piece, Some(uid))
+        && g.piece(uid)
+            .is_some_and(|p| Some(p.id.name()) == saved.choice.card)
+}
+
+pub fn release_boundary(game: &mut ManualMatch) {
+    game.game.set_recovery_stop(None);
+}
 
 /// Only stop at a matching decision. A question about a card's optional
 /// jack-out (e.g. during an encounter) is distinct from ordinary movement.
@@ -24,6 +63,7 @@ fn run_question(g: &Game, choose: &str, card: Option<&str>) -> Option<bool> {
         "access-order" => at(Window::SelectAccess),
         "other-root-card-to-access" => at(Window::OtherRoot),
         "access-card" => g.access_decision(),
+        "end-run-or-take-damage" => at(Window::SufferDamage),
         _ => return None,
     };
     Some(matched && g.side == Side::Runner && g.funding.is_none() && g.prevention.is_none())
@@ -71,6 +111,14 @@ pub(super) fn verify(game: &ManualMatch, cp: &Checkpoint<'_>) -> Result<(), &'st
         return Err("order-unresolved");
     }
     match decision.choice.choose {
+        "end-run-or-take-damage" => {
+            if !g.run.as_ref().is_some_and(|r| {
+                r.phase == Window::SufferDamage
+                    && r.focus.is_some_and(|uid| damage_source(g, cp, uid))
+            }) {
+                return Err("encounter-cost");
+            }
+        }
         "trigger-order" => {
             // A priority stop at another question is not the saved order.
             // Compare the actual occurrences, including repeated sources,

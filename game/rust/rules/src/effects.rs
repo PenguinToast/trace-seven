@@ -272,6 +272,8 @@ pub enum Task {
         /// Payment facts are owned by this invocation, even during a
         /// nested play or an interruption before announcement.
         payment: Option<Payment>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        discount: Option<Box<runner::discount::EventDiscount>>,
     },
     CorpInstallReactions(crate::corp::install::Placement),
     AfterProgramTrash {
@@ -311,6 +313,11 @@ pub enum Task {
     GripPayment {
         losses: Vec<Uid>,
         removed: Option<Uid>,
+    },
+    /// Tag prevention suspends the original effect. Only some sources
+    /// also ask to be notified if at least one tag sticks.
+    FinishTags {
+        notify: Option<Uid>,
     },
 }
 
@@ -469,8 +476,10 @@ impl Prompt {
                 | Effect::Corp(
                     CorpEffect::Orders(
                         Orders::Recover(_)
+                            | Orders::ClearViruses
                             | Orders::ReturnResource
                             | Orders::DisableProgram
+                            | Orders::PreventBreaking
                             | Orders::KeepHidden
                             | Orders::InstallFrom(_)
                             | Orders::InstallSeveral { .. }
@@ -485,8 +494,9 @@ impl Prompt {
                         Selection::AdvanceRoot
                             | Selection::AdvanceProtectingIce
                             | Selection::ReturnTop
-                    ) | CorpEffect::ToHq(cards::orders::Search::Recover)
-                        | CorpEffect::ReturnToGrip(_)
+                    ) | CorpEffect::ToHq(
+                        cards::orders::Search::Recover | cards::orders::Search::FromArchives
+                    ) | CorpEffect::ReturnToGrip(_)
                         | CorpEffect::ShuffleFromHand(_)
                         | CorpEffect::Batch(
                             cards::orders::Batch::RecycleArchives(_)
@@ -522,10 +532,21 @@ impl Game {
 
     pub(crate) fn play_with_costs(
         &mut self,
+        card: Piece,
+        archive: Option<cards::orders::ArchivePlay>,
+        waive_additional: bool,
+        from: Location,
+    ) -> Result<()> {
+        self.play_with_discount(card, archive, waive_additional, from, None)
+    }
+
+    pub(crate) fn play_with_discount(
+        &mut self,
         mut card: Piece,
         archive: Option<cards::orders::ArchivePlay>,
         waive_additional: bool,
         from: Location,
+        discount: Option<runner::discount::EventDiscount>,
     ) -> Result<()> {
         let owner = card.id.card().side;
         let rule = definition(card.id).ok_or("Missing play instructions")?;
@@ -533,21 +554,22 @@ impl Game {
         card.faceup = true;
         let played = Source::from(&card);
         self.player_mut(owner).resolving.push(card);
+        self.enter_resolving_play(played);
         if !waive_additional && !rule.pay_extra.is_empty() {
             // The copy has left hand. Keep its play invocation (and spent
             // clicks) on the continuation while the cost and its reactions
             // resolve. A lethal cost never reaches the announcement.
-            self.queue.push(Task::AnnouncePlay {
+            self.queue.before_announcement(Task::AnnouncePlay {
                 card: played,
                 from,
                 archive_refund,
                 payment: None,
+                discount: discount.map(Box::new),
             });
-            self.start_source(played.uid, Cause::PrintOnly);
             return self.effects(owner, played.uid, rule.pay_extra);
         }
         let payment = (waive_additional && rule.after_payment.is_some()).then_some(Payment::Waived);
-        self.announce_play(played, from, archive_refund, rule, payment)?;
+        self.announce_play(played, from, archive_refund, rule, payment, discount)?;
         if owner == Corp {
             runner::check_host_costs(self)?;
         }
@@ -561,6 +583,7 @@ impl Game {
         archive_refund: Option<u8>,
         rule: &cards::Definition,
         payment: Option<Payment>,
+        discount: Option<runner::discount::EventDiscount>,
     ) -> Result<()> {
         let first = match (rule.after_payment, payment) {
             (Some(bind), Some(paid)) => Some(bind.bind(paid)?),
@@ -578,7 +601,10 @@ impl Game {
         if card.has_subtype("current") {
             self.announce_current(owner, source, archive_refund.is_some())?;
         }
-        self.record_play(played, from);
+        let announcement = self.record_play(played, from);
+        if let Some(discount) = discount {
+            discount.record(self, announcement);
+        }
         if owner == Runner {
             runner::after_first_event(self, source);
         }
@@ -693,16 +719,16 @@ impl Game {
             .checked_add(amount)
             .ok_or("Power counter limit")?;
         let (source, remaining) = (Source::from(&*card), card.power);
-        self.record_counter(source, CounterKind::Power, amount, remaining);
+        let charge = self.record_counter(source, CounterKind::Power, amount, remaining);
         if amount > 0 && self.piece(uid).is_some_and(|p| self.outgrew_host(p)) {
-            return self.trash(uid);
+            return self.during_event(charge, |g| g.trash(uid));
         }
         if amount > 0
             && self
                 .piece(uid)
                 .is_some_and(|p| self.matches_trigger(p, Event::PowerAdded))
         {
-            self.trigger(uid, Event::PowerAdded)?;
+            self.during_event(charge, |g| g.trigger(uid, Event::PowerAdded))?;
         }
         Ok(())
     }
@@ -799,7 +825,11 @@ impl Game {
                     | Event::AccessedInstalled
                     | Event::AccessedUninstalled
                     | Event::AccessedOutsideArchives
-                    | Event::AccessedFromRd => crate::Cause::Access(source),
+                    | Event::AccessedFromRd => crate::Cause::Access {
+                        card: source,
+                        public: self.accessed_card() == Some(source.uid)
+                            && crate::run::access_visible(self, Side::Corp),
+                    },
                     // A run can outlive the card that started it. Its result
                     // links to the original activation, but a later trigger
                     // from the heap has no installed slot or new action.
@@ -832,6 +862,20 @@ impl Game {
         n: u16,
         purpose: Option<crate::TagPurpose>,
     ) -> Result<()> {
+        self.remove_tags_inner(owner, n, purpose, false)
+    }
+
+    pub(crate) fn remove_paid_tag(&mut self) -> Result<()> {
+        self.remove_tags_inner(Runner, 1, None, true)
+    }
+
+    fn remove_tags_inner(
+        &mut self,
+        owner: Side,
+        n: u16,
+        purpose: Option<crate::TagPurpose>,
+        paid: bool,
+    ) -> Result<()> {
         let removed = n.min(self.runner.tags);
         self.runner.tags -= removed;
         if removed == 0 {
@@ -842,6 +886,9 @@ impl Game {
             delta: -i32::from(removed),
             purpose,
         });
+        if paid {
+            self.settle_payment(crate::PaymentReason::RemoveTag, receipt);
+        }
         self.during_event(receipt, |g| {
             if !std::mem::replace(&mut g.removed_tag, true) {
                 g.trigger(g.corp.identity.uid, Event::FirstTagRemoved)?;
@@ -877,12 +924,16 @@ impl Game {
     }
 
     pub fn tag(&mut self, n: u16) -> Result<()> {
-        self.tag_from(self.runner.identity.uid, n)
+        self.offer_tags(None, n)
     }
 
     /// Bind delayed reactions to the announcing copy across a prevention
     /// decision. A wholly avoided tag never pays out the source's effect.
     pub(crate) fn tag_from(&mut self, source: Uid, n: u16) -> Result<()> {
+        self.offer_tags(Some(source), n)
+    }
+
+    fn offer_tags(&mut self, notify: Option<Uid>, n: u16) -> Result<()> {
         if n == 0 {
             return Ok(());
         }
@@ -909,12 +960,12 @@ impl Game {
                 first_in_run: first,
             });
             if runner::active(self).any(|p| self.matches_trigger(p, Event::BeforeTag)) {
-                self.effects(Runner, source, &[Effect::FinishTags])?;
+                self.queue.push(Task::FinishTags { notify });
                 return runner::notify(self, Event::BeforeTag);
             }
             self.runner_state.tag_windows.pop();
         }
-        self.finish_tags(source, n, remaining)
+        self.finish_tags(notify, n, remaining)
     }
 
     // Avoiding a batch of tags and voluntarily removing one or more tags
@@ -932,12 +983,18 @@ impl Game {
         Ok(())
     }
 
-    fn finish_tags(&mut self, source: Uid, n: u16, remaining: u16) -> Result<()> {
+    fn resume_tags(&mut self, notify: Option<Uid>) -> Result<()> {
+        let window = self
+            .runner_state
+            .tag_windows
+            .pop()
+            .ok_or("No pending tags")?;
+        self.finish_tags(notify, window.offered, window.remaining)
+    }
+
+    fn finish_tags(&mut self, notify: Option<Uid>, n: u16, remaining: u16) -> Result<()> {
         if remaining > 0 {
-            self.take_tags(
-                remaining,
-                (source != self.runner.identity.uid).then_some(source),
-            )?;
+            self.take_tags(remaining, notify)?;
         }
         if remaining < n {
             self.tag_escaped(Event::TagAvoided)?;
@@ -1078,9 +1135,17 @@ impl Game {
                         from,
                         archive_refund,
                         payment,
+                        discount,
                     } => {
                         let rule = definition(card.print).ok_or("Missing play instructions")?;
-                        self.announce_play(card, from, archive_refund, rule, payment)?;
+                        self.announce_play(
+                            card,
+                            from,
+                            archive_refund,
+                            rule,
+                            payment,
+                            discount.map(|quote| *quote),
+                        )?;
                     }
                     Task::RunnerPlayed(source) => runner::played(self, source)?,
                     Task::OpenRunEnd => run::open_run_end(self)?,
@@ -1412,11 +1477,12 @@ impl Game {
                         target,
                         credits,
                     } => {
-                        self.spend_power_for(
+                        let spent = self.spend_power_for(
                             source,
                             1,
                             Some(crate::CounterPurpose::PayWithStealth { credits }),
                         )?;
+                        self.settle_payment(crate::PaymentReason::PowerAndStealth(source), spent);
                         crate::run::trash_after_payment(self, target)?;
                     }
                     Task::BreakExcept {
@@ -1527,6 +1593,7 @@ impl Game {
                             run::finish_by(self, source)?;
                         }
                     }
+                    Task::FinishTags { notify } => self.resume_tags(notify)?,
                     Task::NetAfterTags { source, remaining } => {
                         self.net_after_tags(source, remaining)?
                     }
@@ -2170,7 +2237,7 @@ impl Game {
                     self.trash_installed(Some(owner), uid)?;
                 }
             }
-            Effect::PreventDrawByTrashingRd => self.prevent_draw_by_trashing_rd()?,
+            Effect::PreventDrawByTrashingRd => self.prevent_draw_by_trashing_rd(source)?,
             Effect::TrashTop | Effect::TrashTopRd => {
                 let side = if effect == Effect::TrashTopRd {
                     Corp
@@ -2207,7 +2274,6 @@ impl Game {
             Effect::RevealInHq(target) => {
                 if let Some(p) = self.corp.hand.iter().find(|p| p.uid == target) {
                     self.reveal_group(Corp, vec![p.id], Some(crate::Location::Hand), true);
-                    self.first_corp_reveal();
                 }
             }
             Effect::SetTraceBase(value) => crate::trace::set_base(self, value)?,
@@ -2416,7 +2482,6 @@ impl Game {
             Effect::RevealRd(count) => {
                 if count > 0 && !self.corp.deck.is_empty() {
                     self.reveal_top_cards(Corp, Corp, count.into(), true);
-                    self.first_corp_reveal();
                 }
             }
             Effect::PredictExposure(_) => self.ask(Runner, owner, source, effect)?,
@@ -2719,12 +2784,8 @@ impl Game {
                 window.remaining = window.remaining.saturating_sub(n);
             }
             Effect::FinishTags => {
-                let window = self
-                    .runner_state
-                    .tag_windows
-                    .pop()
-                    .ok_or("No pending tags")?;
-                self.finish_tags(source, window.offered, window.remaining)?;
+                // Older queued effects used the Runner identity for no callback.
+                self.resume_tags((source != self.runner.identity.uid).then_some(source))?;
             }
             Effect::TrashSourceAsCost => match owner {
                 Corp => self.trash_corp_cost(source)?,
@@ -3434,8 +3495,7 @@ impl Game {
             (Effect::Deposit(cap), Action::Deposit(n))
                 if owner == respondent && (0..=cap).contains(&n) =>
             {
-                self.pay(owner, n)?;
-                self.add_hosted_credits(source, n)?;
+                self.deposit_from_pool(owner, source, n)?;
             }
             (Effect::Order(event), action) if owner == respondent => {
                 self.select_trigger(event, action)?

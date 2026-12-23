@@ -148,6 +148,7 @@ impl Game {
             host,
             swap,
         });
+        self.settle_payment(super::PaymentReason::Install(card.uid), receipt);
         self.resolved_by(receipt);
         receipt
     }

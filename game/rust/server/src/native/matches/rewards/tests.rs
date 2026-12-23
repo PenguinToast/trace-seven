@@ -1,6 +1,6 @@
 use super::*;
 use crate::native::{matches::fixed_game, testdb};
-use trace7_live::manual::{Action, RunChoice, id};
+use trace7_live::manual::{Action, Phase, RunChoice, id};
 
 fn game(side: Side) -> Game {
     let mut g = fixed_game("rewards", "starter").trusted_game().clone();
@@ -159,9 +159,21 @@ fn no_refunds_checks_the_paid_branch_and_actual_flatline_source() {
     let mut p = Progress::default();
     play(&mut g, &mut p, 1, "measured_response");
     assert!(p.prevention.is_empty());
+    let before = Progress::capture(&g);
     step(&mut g, &mut p, 2, Action::Answer(true));
     assert_eq!(g.runner.credits, 0);
     assert_eq!(p.prevention, vec![(g.turn, 2)]);
+    // The financial receipt alone cannot establish what was prevented.
+    let mut partial = g.activity().events.clone();
+    partial.retain(|e| !matches!(e.fact, Occurrence::DamagePrevented(_)));
+    assert!(
+        partial.iter().any(
+            |e| matches!(&e.fact, Occurrence::Credits(t) if t.side == Runner && t.is_payment())
+        )
+    );
+    let mut unconfirmed = Progress::default();
+    unconfirmed.record_events(&partial, &before, 2, [true; 2], false);
+    assert!(unconfirmed.prevention.is_empty());
     let mut p: Progress = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
     step(&mut g, &mut p, 3, Action::Continue);
     step(&mut g, &mut p, 4, Action::Continue);

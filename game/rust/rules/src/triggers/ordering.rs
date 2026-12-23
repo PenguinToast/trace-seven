@@ -249,6 +249,10 @@ impl Facts for Context<'_> {
         crate::corp_extra::selection::has_target(self.game, self.source)
     }
 
+    fn has_board_target(&self) -> bool {
+        crate::runner::targets::available(self.game, self.source.uid)
+    }
+
     fn scored_this_turn(&self) -> bool {
         self.source.scored_turn == Some(self.game.serial)
     }
@@ -774,6 +778,7 @@ impl Game {
         let mut group = None;
         let mut draws = 0;
         let mut first_fixed = None;
+        let mut no_targets = false;
         let mut needs_choice = false;
         let mut movers = Vec::new();
         for (i, (uid, hint)) in hints.enumerate() {
@@ -784,6 +789,11 @@ impl Game {
             if let Some(next) = hint.group {
                 if next == Group::Inert {
                     return Some(i);
+                }
+                if next == Group::NoTargets {
+                    no_targets = true;
+                    first_fixed.get_or_insert(i);
+                    continue;
                 }
                 // Assignment prompts and movement prompts commute unless
                 // one movement can take a later destination off the board.
@@ -801,6 +811,11 @@ impl Game {
                 first_fixed.get_or_insert(i);
             }
             draws += usize::from(hint.corp_draws);
+        }
+        // A missing target is a fact about this instant. Keep ordering
+        // explicit if another effect could change the board or reveal a card.
+        if no_targets && !matches!(group, None | Some(Group::Mark | Group::Assignment)) {
+            return None;
         }
         if movers.len() > 1
             && self.servers.iter().any(|s| {

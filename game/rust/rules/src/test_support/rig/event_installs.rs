@@ -503,7 +503,7 @@ fn window_of_opportunity_keeps_the_optional_install_and_free_rez_independent() {
         for rez in [false, true] {
             let mut t = Table::new("window_of_opportunity");
             let p = t.add("cleaver");
-            let ice = t.rez("ice_wall");
+            let ice = t.rez("ping");
             t.rez("ice_wall");
             t.play_with(&[
                 if install { Card(p) } else { Mode("decline") },
@@ -516,6 +516,9 @@ fn window_of_opportunity_keeps_the_optional_install_and_free_rez_independent() {
                 t.balance - if install { 3 } else { 0 }
             );
             assert_eq!(t.b.game.piece(ice).unwrap().rezzed, rez);
+            // A run-end rez cannot retrigger a during-the-run penalty.
+            assert_eq!(t.b.game.runner.tags, 0);
+            assert!(t.b.game.run.is_none());
             assert_eq!(t.b.game.corp.credits, 30);
             assert_eq!(t.in_rig(p), install);
             assert_eq!(in_grip(&t, p), !install);

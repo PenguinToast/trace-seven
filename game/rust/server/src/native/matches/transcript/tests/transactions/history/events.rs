@@ -43,6 +43,222 @@ fn caption() -> Activity {
 }
 
 #[test]
+fn transferring_advancements_freezes_each_slots_audience_before_a_later_rez() {
+    let t = Table::position(json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":5,"deck":["diesel"]},
+        "servers":[{"id":"remote1","root":[{"id":"pad_campaign","rezzed":true}]},
+                   {"id":"hq","root":[{"id":"red_herrings","rezzed":true}]}]
+    }));
+    let g = t.game.trusted_game();
+    let from = Source::from(&g.server("remote1").unwrap().root[0]);
+    let to = Source::from(&g.server("hq").unwrap().root[0]);
+    let journal = gain_audit::journal([(
+        Cause::Card(Source::from(&g.corp.identity)),
+        Fact::AdvancementMoved {
+            from,
+            to,
+            amount: 2,
+            remaining: 2,
+            from_public: Some(false),
+            to_public: Some(false),
+        },
+    )]);
+    let frames = record(&t, [journal]);
+    for seat in ["corp", "runner", "public", "omni"] {
+        let view = frames[0].view(seat);
+        let transfer = &view["advancements"][0];
+        assert_eq!(transfer["uid"], g.journal_handle(to));
+        assert_eq!(transfer["source"]["uid"], g.journal_handle(from));
+        assert_eq!(
+            transfer["source"]["id"].is_string(),
+            matches!(seat, "corp" | "omni")
+        );
+        let changes = view["boardReceipts"].as_array().unwrap();
+        assert_eq!(changes[0]["amount"], 2);
+        assert_eq!(changes[1]["amount"], -2);
+        assert_eq!(changes[0]["event"], changes[1]["event"]);
+        assert!(!view["logMessages"].to_string().contains("Red Herrings"));
+    }
+}
+
+#[test]
+fn access_damage_keeps_the_original_audience_when_the_card_later_reaches_archives() {
+    let t = Table::position(json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"],
+            "hand":["psychic_field"],"discard":[{"id":"psychic_field","faceup":true}]},
+        "runner":{"identity":CATALYST,"credits":5,"deck":["diesel"]}
+    }));
+    let g = t.game.trusted_game();
+    let hit = |card, public| {
+        (
+            Cause::Access { card, public },
+            Fact::Damage {
+                kind: DamageType::Net,
+                amount: 1,
+                formula: None,
+                lethal: false,
+                installed_source: false,
+                lost: vec![],
+            },
+        )
+    };
+    // Same print, two accesses. The first was a private R&D hit before
+    // moving to a public zone. The second was publicly accessed from HQ.
+    let rd = Source::from(&g.corp.discard[0]);
+    let hq = Source::from(&g.corp.hand[0]);
+    let mut facts = gain_audit::journal([hit(rd, false), hit(hq, true)]);
+    for entry in &mut facts.events {
+        entry.origin.public_slot = false;
+    }
+    let frames = record(&t, [facts]);
+    for viewer in ["corp", "runner", "omni", "public"] {
+        let view = frames[0].view(viewer);
+        let rows = view["events"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for (i, row) in rows.iter().enumerate() {
+            let knows = i == 1 || matches!(viewer, "runner" | "omni");
+            assert_eq!(row["kind"], "damage");
+            assert_eq!(row["source"].as_str(), knows.then_some("psychic_field"));
+            assert_eq!(row["cause"]["kind"], if knows { "card" } else { "hidden" });
+            assert!(row.get("sourceUid").is_none() && row.get("action").is_none());
+            assert!(row["cause"].get("uid").is_none());
+            if !knows {
+                assert!(!view["logMessages"][i].to_string().contains("psychic_field"));
+            }
+        }
+        assert!(!view["events"].to_string().contains(&g.journal_handle(hq)));
+    }
+}
+
+#[test]
+fn a_prevention_announces_its_own_copy_without_disclosing_a_private_parent_of_the_same_print() {
+    let t = Table::position(json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":5,"deck":["diesel"],"hand":["lucky_charm"]},
+        "rig":["lucky_charm"]
+    }));
+    let g = t.game.trusted_game();
+    let hand = Source::from(&g.runner.hand[0]);
+    let installed = Source::from(&g.rig[0]);
+    let mut facts = gain_audit::journal([installed, hand].map(|card| {
+        (
+            Cause::PrintOnly(hand),
+            Fact::RunEndPrevented {
+                card,
+                against: None,
+            },
+        )
+    }));
+    // A title-only continuation and its own private receipt can never
+    // borrow the public handle of the installed interrupt.
+    for entry in &mut facts.events {
+        entry.origin.public_slot = false;
+    }
+    let frames = record(&t, [facts]);
+    for viewer in ["corp", "runner", "omni", "public"] {
+        let view = frames[0].view(viewer);
+        let rows = &view["events"];
+        assert_eq!(rows[0]["kind"], "prevent");
+        assert_eq!(rows[0]["uid"], g.journal_handle(installed));
+        assert_eq!(rows[1]["kind"], "effect");
+        assert_eq!(rows[1]["type"], "board");
+        for row in rows.as_array().unwrap() {
+            assert!(row.get("action").is_none());
+            assert!(row["cause"].get("uid").is_none());
+        }
+        for key in ["events", "logMessages", "boardReceipts"] {
+            assert!(!view[key].to_string().contains(&g.journal_handle(hand)));
+        }
+    }
+}
+
+#[test]
+fn a_later_archives_flip_does_not_identify_which_facedown_card_came_from_hq() {
+    let t = Table::position(json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"],
+            "discard":[{"id":"spin_doctor","faceup":true},{"id":"pad_campaign","faceup":true}]},
+        "runner":{"identity":CATALYST,"credits":5,"deck":["diesel"]}
+    }));
+    let g = t.game.trusted_game();
+    let hq = Source::from(&g.corp.discard[0]);
+    let install = Source::from(&g.corp.discard[1]);
+    let trash = |card, from| {
+        (
+            Cause::Rule(Rule::Action),
+            Fact::Trash {
+                card,
+                from,
+                by: Some(Corp),
+                faceup: false,
+                prevented_draw: false,
+            },
+        )
+    };
+    let frames = record(
+        &t,
+        [gain_audit::journal([
+            trash(hq, Location::Hand),
+            trash(install, Location::Installed(Some("remote1".into()))),
+            (
+                Cause::Rule(Rule::Access),
+                Fact::ArchivesFlipped(vec![(hq.print, hq.handle), (install.print, install.handle)]),
+            ),
+        ])],
+    );
+    for viewer in ["corp", "runner", "omni", "public"] {
+        let v = frames[0].view(viewer);
+        let owner = matches!(viewer, "corp" | "omni");
+        let rows = &v["events"];
+        assert_eq!(rows[0]["kind"], "trash");
+        assert_eq!(rows[1]["kind"], "trash");
+        assert_eq!(rows[0]["id"].as_str(), owner.then(|| hq.print.name()));
+        assert_eq!(rows[1]["id"].as_str(), owner.then(|| install.print.name()));
+        assert_eq!(rows[0]["uid"].is_string(), owner);
+        assert_eq!(rows[1]["uid"], g.journal_handle(install));
+    }
+}
+
+#[test]
+fn separate_archives_flips_keep_the_original_batch_even_after_the_turn_summary_was_cleared() {
+    let t = Table::position(json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"],
+            "discard":["ice_wall","hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":5,"deck":["diesel"]}
+    }));
+    let g = t.game.trusted_game();
+    assert!(g.archives_revealed().is_empty());
+    let mut journal = gain_audit::journal(g.corp.discard.iter().map(|p| {
+        (
+            Cause::Rule(Rule::Access),
+            Fact::ArchivesFlipped(vec![(p.id, p.handle)]),
+        )
+    }));
+    journal.events.reverse();
+    let frames = record(&t, [journal]);
+    for seat in ["corp", "runner", "public", "omni"] {
+        let view = frames[0].view(seat);
+        let lines = view["logMessages"].as_array().unwrap();
+        let stats = view["statChanges"].as_array().unwrap();
+        assert_eq!(lines.len(), 2, "{seat}");
+        assert_eq!(stats.len(), 2, "{seat}");
+        for (index, p) in g.corp.discard.iter().rev().enumerate() {
+            assert_eq!(
+                lines[index]["message"]["args"]["2"]["args"]["0"],
+                p.id.card().title
+            );
+            assert_eq!(stats[index]["uid"], g.handle(p));
+            assert_eq!(stats[index]["cause"]["rule"], "breach-archives");
+        }
+    }
+}
+
+#[test]
 fn seventy_caption_only_steps_cannot_create_or_retire_a_draw_event() {
     let t = ledger::table(SYNDICATE, json!(["ice_wall"]), json!([]), json!([]), 5, 0);
     let card = Source::from(&t.game.trusted_game().runner.deck[0]);

@@ -6,7 +6,7 @@ use trace7_live::manual::{
     Side::{Corp, Runner},
 };
 
-fn seats(views: &[Value; 2]) -> [Value; 4] {
+pub(super) fn seats(views: &[Value; 2]) -> [Value; 4] {
     ["corp", "runner", "public", "omni"].map(|seat| perspective::project(views, seat).unwrap())
 }
 

@@ -555,6 +555,45 @@ fn hafrun_facedown_targets_and_hq_costs_stay_private() {
 }
 
 #[test]
+fn hafrun_smart_target_waits_for_the_hq_payment_and_respects_multiple_choices() {
+    for second in [false, true] {
+        let mut g = table();
+        let ice = put(&mut g, "hafrun", "hq");
+        let target = put(&mut g, "cleaver", "");
+        if second {
+            put(&mut g, "unity", "");
+        }
+        let cost = add(&mut g, "hedge_fund");
+        approach(&mut g, "hq");
+        g.rez(ice, 0).unwrap();
+        g.settle().unwrap();
+        let mut smart = restore(&g);
+        smart.manual_windows[Corp as usize] = false;
+        let options = smart.resolve_forced().unwrap();
+        assert!(options.contains(&Action::Answer(false)));
+        assert!(options.contains(&Action::Select(cost)));
+        assert!(smart.corp.discard.is_empty());
+        let mut declined = restore(&smart);
+        declined.apply(Action::Answer(false)).unwrap();
+        assert!(declined.corp.discard.is_empty());
+        assert!(declined.run.as_ref().unwrap().break_lock(target).is_none());
+
+        let manual = g.apply_and_offer(Action::Select(cost)).unwrap();
+        let offered = smart.apply_and_offer(Action::Select(cost)).unwrap();
+        assert!(manual.contains(&Action::Select(target)));
+        if second {
+            assert_eq!(offered, manual);
+            assert!(smart.run.as_ref().unwrap().break_lock(target).is_none());
+        } else {
+            let after = g.apply_and_offer(Action::Select(target)).unwrap();
+            assert_eq!(offered, after);
+            assert!(smart.run.as_ref().unwrap().break_lock(target).is_some());
+        }
+        assert!(in_pile(&smart.corp.discard, cost));
+    }
+}
+
+#[test]
 fn colossus_keeps_both_targets_installed_through_protection_and_restore() {
     use crate::runner::Choice::{Pass, Pick};
     for protect in [true, false] {

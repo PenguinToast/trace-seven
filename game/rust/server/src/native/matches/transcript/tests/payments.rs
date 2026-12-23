@@ -2,6 +2,57 @@ use super::*;
 use trace7_live::manual::{Activity, Origin};
 use trace7_rules::EventId;
 
+mod journal;
+
+#[test]
+fn a_deferred_activation_keeps_one_public_action_across_target_selection_and_restore() {
+    use trace7_live::manual::{Action, Side::Corp};
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","target":{"kind":"points"},"side":"corp","clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":6,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"remote1","root":[{"id":"offworld_office"},{"id":"the_holo_man","rezzed":true}]}]
+    })).unwrap();
+    for _ in 0..2 {
+        submit_as(&mut game, Action::Continue, "continue");
+    }
+    assert_eq!(game.trusted_game().phase, trace7_rules::Phase::Action);
+    let action = game
+        .menu(Corp)
+        .iter()
+        .find(|a| matches!(a, Action::Ability { .. }))
+        .unwrap()
+        .clone();
+    let pending = submit_as(&mut game, action, "ability");
+    assert_eq!(game.trusted_game().corp.credits, 6);
+    let target = game
+        .menu(Corp)
+        .iter()
+        .find(|a| matches!(a, Action::Select(_)))
+        .unwrap()
+        .clone();
+    let paid = submit(&mut game, target);
+    assert_eq!(game.trusted_game().corp.credits, 2);
+    for (first, last) in super::journal::seats(&pending)
+        .iter()
+        .zip(super::journal::seats(&paid))
+    {
+        let click = &first["boardReceipts"][0];
+        let charge = &last["resources"][0];
+        assert_eq!(click["kind"], "clicks");
+        assert_eq!(click["amount"], -1);
+        assert_eq!(click["action"]["kind"], "ability");
+        assert_eq!(click["action"]["id"], "the_holo_man");
+        assert_eq!(first["logMessages"][0]["action"], click["action"]);
+        assert_eq!(charge["amount"], -4);
+        assert_eq!(charge["action"], click["action"]);
+        assert_eq!(last["logMessages"][0]["action"], click["action"]);
+        assert_eq!(last["events"][0]["eventId"], charge["cause"]["event"]);
+        assert_ne!(last["events"][0]["eventId"], click["event"]);
+        assert!(charge["transactionId"].is_string());
+    }
+}
+
 #[test]
 fn the_reverse_keeps_its_front_action_without_claiming_the_front_play() {
     use crate::native::matches::events::Audience;
@@ -277,7 +328,10 @@ fn a_granted_rez_pays_for_the_exact_ice_even_if_another_copy_costs_the_same() {
     };
     let log = Activity {
         clicks: vec![],
-        modifiers: vec![],
+        modifiers: vec![trace7_live::manual::ModifierChange::Settlement {
+            debit: EventId::from_raw(1),
+            result: EventId::from_raw(3),
+        }],
         events: vec![
             fact(
                 1,

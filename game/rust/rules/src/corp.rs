@@ -504,6 +504,9 @@ impl Game {
         let card = Source::from(&*p);
         self.disclose();
         let receipt = self.record_occurrence(Occurrence::Rezzed { card, paid });
+        if paid > 0 {
+            self.settle_payment(crate::PaymentReason::Rez(card), receipt);
+        }
         self.resolved_by(receipt);
         quote.record(self, receipt, print.card().cost.unwrap_or_default(), paid);
         if definition(print).is_some_and(|d| {
@@ -836,7 +839,8 @@ impl Game {
                 return crate::pay::corp::Bill::Advance(uid).pay(self, 1);
             }
             Action::Play { uid, cost } => {
-                let id = self.piece(uid).ok_or("Missing operation")?.id;
+                let played = crate::Source::from(self.piece(uid).ok_or("Missing operation")?);
+                let id = played.print;
                 let replay = self.corp.discard.iter().any(|p| p.uid == uid);
                 if replay {
                     self.spend_replay(Corp, self.play_clicks(id))?;
@@ -844,12 +848,12 @@ impl Game {
                     self.spend(Corp, self.play_clicks(id))?;
                 }
                 if definition(id).is_some_and(|d| d.variable_play_cost()) {
-                    self.pay(Corp, cost)?;
+                    crate::pay::play(self, played, cost)?;
                     self.after_action()?;
                     return corp_extra::orders::choose_amount(self, uid);
                 }
                 let card = self.take(uid)?;
-                self.pay(Corp, cost)?;
+                crate::pay::play(self, played, cost)?;
                 if replay {
                     let terms = definition(id)
                         .and_then(|d| d.archive_play)
@@ -911,7 +915,7 @@ impl Game {
                     Cost::ClickThenPay(_) => self.spend(Corp, 1)?,
                     Cost::ClickAndPay(n) => {
                         self.spend(Corp, 1)?;
-                        self.pay(Corp, n)?;
+                        self.pay_pool(Corp, n, crate::PaymentReason::Activation)?;
                     }
                     Cost::Click(count) if a.swaps_ice() => {
                         let order = trace7_cards::Orders::SwapIce(Some(count));
@@ -926,7 +930,7 @@ impl Game {
                     Cost::Click(count) => self.spend(Corp, count)?,
                     Cost::Expend { clicks, credits } => {
                         self.spend(Corp, clicks)?;
-                        self.pay(Corp, credits)?;
+                        self.pay_pool(Corp, credits, crate::PaymentReason::Activation)?;
                         self.trigger_on(
                             self.corp.identity.uid,
                             Event::OperationOrExpend,
@@ -962,7 +966,7 @@ impl Game {
                         spent: true,
                     })
                 } else {
-                    self.pay_pool(Corp, cost)?
+                    self.pay_pool(Corp, cost, crate::PaymentReason::Cost)?
                 };
                 if let (Some(cost), Some(payment), Some(activity)) =
                     (quote.hq_cost, payment, &mut self.activity)

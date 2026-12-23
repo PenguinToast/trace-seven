@@ -134,6 +134,9 @@ impl TryFrom<Vec<RoomSide>> for Votes {
 }
 
 impl Votes {
+    pub fn as_slice(&self) -> &[RoomSide] {
+        &self.0
+    }
     pub fn has(&self, side: Side) -> bool {
         self.0.contains(&room_side(side))
     }
@@ -254,10 +257,10 @@ mod tests {
         row["shares"] = json!(["corp"]);
         row["grantedView"] = json!("runner");
         let mut m: Match = serde_json::from_value(row).unwrap();
-        assert_eq!(m.granted(), None);
+        assert_eq!(m.granted(Runner), None);
         m.granted_view = Some(Corp);
         let loaded: Match = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
-        assert_eq!(loaded.granted(), Some(Corp));
+        assert_eq!(loaded.granted(Runner), Some(Corp));
         assert!(loaded.votes.has(Runner) && !loaded.votes.both());
         assert_eq!(loaded.score.runner, -1);
         assert_eq!(loaded.option("room"), "table");

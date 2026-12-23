@@ -19,6 +19,14 @@ pub use runtime::Runtime;
 pub use seat::mask_central_access;
 pub use state::Node;
 
+/// Browser board facts shared by authenticated recordings and live observers.
+/// These describe shape only. A viewer must already be authorized for each fact.
+pub mod board_fields {
+    pub use super::seat::{
+        BOARD_FIELDS, PLAYER_FIELDS, SERVER_FIELDS, filter_face, filter_run, public_grip,
+    };
+}
+
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 /// Portable recordings skip timing controls. A report only needs this bit

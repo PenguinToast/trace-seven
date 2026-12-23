@@ -511,7 +511,7 @@ fn boomerang_tracks_a_single_installation_but_can_shuffle_a_different_heap_copy(
 #[test]
 fn safecracker_consumes_just_one_of_two_stealth_credits_on_hq() {
     let mut g = table();
-    rig(&mut g, "mu_safecracker");
+    let source = rig(&mut g, "mu_safecracker");
     let bank = rig(&mut g, "mantle");
     g.piece_mut(bank).unwrap().credits = 2;
     for _ in 0..3 {
@@ -524,6 +524,17 @@ fn safecracker_consumes_just_one_of_two_stealth_credits_on_hq() {
     });
     assert_eq!(access_count(&g), 2);
     assert_eq!(piece(&g, bank).credits, 1);
+    let reason = crate::PaymentReason::ExtraAccess {
+        server: trace7_cards::Central::Hq,
+        count: 1,
+        stealth: true,
+    };
+    assert!(g.activity().events.iter().any(|e| {
+        e.origin.cause.source().is_some_and(|s| s.uid == source)
+            && matches!(e.fact, Occurrence::Credits(t)
+                if t.purpose == Some(reason) && t.delta == -1
+                && matches!(t.pool, crate::Pool::Hosted { card, remaining: 1 } if card.uid == bank))
+    }));
 }
 
 #[test]

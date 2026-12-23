@@ -3,14 +3,14 @@
 use super::*;
 use trace7_live::manual::{Kind, Location, ShuffleBatch};
 
-fn named(mut event: Value, source: Option<Source>) -> Value {
+fn named(mut event: Value, source: Option<PrintId>) -> Value {
     if let Some(card) = source {
-        event["source"] = card.print.name().into();
+        event["source"] = card.name().into();
     }
     event
 }
 
-fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
+fn shuffle(side: Side, source: Option<PrintId>, batch: ShuffleBatch) -> Value {
     let (hand, n) = match batch {
         ShuffleBatch::Hand(n) => (true, n),
         ShuffleBatch::Discard(n) => (false, n),
@@ -23,7 +23,7 @@ fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
             } else {
                 "{card} shuffled {n} hosted cards into the stack"
             };
-            return json!({"key": key, "args": {"card": title(host), "n": n}});
+            return json!({"key": key, "args": {"card": printed_title(host), "n": n}});
         }
     };
     let who = if source.is_some() {
@@ -33,7 +33,7 @@ fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
     };
     let mut args = json!({});
     if let Some(source) = source {
-        args["card"] = title(source);
+        args["card"] = printed_title(source);
     }
     let destination = if side.is_corp() {
         let key = if n == 0 { "server" } else { "server2" };
@@ -65,7 +65,7 @@ fn shuffle(side: Side, source: Option<Source>, batch: ShuffleBatch) -> Value {
 }
 
 pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
-    let source = w.origin(entry);
+    let source = w.disclosure(entry).print();
     match &entry.fact {
         Fact::IceSwap { side, from } => {
             let [a, b] = from.as_ref();
@@ -184,8 +184,7 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
                     json!({"key":"Returned {card} from the heap to the grip","args":{"card":name}})
                 };
                 if let Some(source) = source {
-                    msg =
-                        json!({"key":"@join","args":{"0":title(source),"1":msg,"separator":" · "}});
+                    msg = json!({"key":"@join","args":{"0":printed_title(source),"1":msg,"separator":" · "}});
                 }
                 w.record(entry, row("other", Some(side), msg), event);
             } else {
@@ -235,7 +234,7 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
             if !reported {
                 return w.silent(entry, event);
             }
-            let via = source.filter(|p| !known || p.print != card.print);
+            let via = source.filter(|p| !known || *p != card.print);
             let name = if known {
                 title(*card)
             } else {
@@ -248,19 +247,19 @@ pub(super) fn write(w: &mut Writer<'_>, entry: &JournalEntry) {
             };
             let msg = match (side, hand, via) {
                 (Side::Corp, _, Some(c)) => json!({"key":"{card} returned {card2} to {server}",
-                    "args":{"card":title(c),"card2":name,"server":site(if hand.is_some() { "hq" } else { "rd" })}}),
+                    "args":{"card":printed_title(c),"card2":name,"server":site(if hand.is_some() { "hq" } else { "rd" })}}),
                 (Side::Corp, _, None) => json!({"key":"{card} returned to {server}",
                     "args":{"card":name,"server":site(if hand.is_some() { "hq" } else { "rd" })}}),
                 (Side::Runner, None, Some(c)) => {
                     json!({"key":"{card} returned {card2} to the stack",
-                    "args":{"card":title(c),"card2":name}})
+                    "args":{"card":printed_title(c),"card2":name}})
                 }
                 (Side::Runner, None, None) => {
                     json!({"key":"{card} returned to the stack","args":{"card":name}})
                 }
                 (Side::Runner, Some(_), Some(c)) => {
                     json!({"key":"{card} returned {card2} to the grip",
-                    "args":{"card":title(c),"card2":name}})
+                    "args":{"card":printed_title(c),"card2":name}})
                 }
                 (Side::Runner, Some(_), None) => {
                     json!({"key":"{card} returned to the grip","args":{"card":name}})

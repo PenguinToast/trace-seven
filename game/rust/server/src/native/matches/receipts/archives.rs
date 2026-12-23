@@ -7,17 +7,28 @@ fn cause() -> Value {
     json!({"kind":"rule","rule":"breach-archives"})
 }
 
-pub(in crate::native::matches) fn occurred(view: &Value) -> bool {
+fn flips(view: &Value) -> impl Iterator<Item = &str> {
     pile(&view["statChanges"])
         .iter()
-        .any(|c| c["stat"] == "faceup" && c["cause"]["rule"] == "breach-archives")
+        .filter(|c| {
+            c["stat"] == "faceup" && c["side"] == "corp" && c["cause"]["rule"] == "breach-archives"
+        })
+        .filter_map(|c| c["uid"].as_str())
 }
 
-pub(in crate::native::matches) fn append(view: &mut Value) {
-    let changes = pile(&view["archivesRevealed"])
-        .iter()
-        .map(|card| {
-            json!({"stat":"faceup","side":"corp","uid":card["uid"],
+/// The last visible batch need not be the complete history of this
+/// decision. Only copy the ordered transitions both seats received.
+pub(in crate::native::matches) fn append_shared(view: &mut Value, corp: &Value, runner: &Value) {
+    if flips(corp).eq(flips(runner)) {
+        append_flips(view, flips(corp).map(str::to_owned).collect());
+    }
+}
+
+pub(super) fn append_flips(view: &mut Value, uids: Vec<String>) {
+    let changes = uids
+        .into_iter()
+        .map(|uid| {
+            json!({"stat":"faceup","side":"corp","uid":uid,
                "from":0,"to":1,"cause":cause()})
         })
         .collect::<Vec<_>>();
@@ -113,11 +124,12 @@ mod tests {
                 events.project(&restored, s, actor, kind, &mut view);
                 view
             });
-            if events
-                .journal
-                .iter()
-                .any(|row| matches!(row.fact, trace7_live::manual::Occurrence::ArchivesRevealed))
-            {
+            if events.journal.iter().any(|row| {
+                matches!(
+                    row.fact,
+                    trace7_live::manual::Occurrence::ArchivesFlipped(_)
+                )
+            }) {
                 assert!(!revealed);
                 assert!(restored.trusted_game().run.is_none());
                 revealed = true;

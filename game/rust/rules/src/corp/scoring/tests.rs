@@ -663,6 +663,49 @@ fn forfeits_remove_the_entire_group_before_paying_out() {
 }
 
 #[test]
+fn an_exchange_preserves_agenda_banks_and_a_forfeit_retires_only_the_departing_balance() {
+    use crate::{CounterKind, CounterPurpose, Occurrence, ScoreExit};
+    let mut g = board();
+    let ssl = stolen(&mut g, "ssl_endorsement");
+    let team = score(&mut g, "corporate_sales_team", 4);
+    g.begin_recording();
+    g.swap_scores(team, ssl).unwrap();
+    assert_eq!(g.piece(ssl).unwrap().credits, 9);
+    assert_eq!(g.piece(team).unwrap().credits, 10);
+    assert!(!g.activity().events.iter().any(|e| matches!(
+        e.fact,
+        Occurrence::Counter {
+            kind: CounterKind::Credits,
+            ..
+        }
+    )));
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.forfeit(ssl).unwrap();
+    let events = &g.activity().events;
+    let departure = events
+        .iter()
+        .find(|e| {
+            matches!(e.fact,
+                Occurrence::ScoreLeft { reason: ScoreExit::Forfeit, card, .. } if card.uid == ssl
+            )
+        })
+        .unwrap();
+    let retired = events.iter().find_map(|e| match e.fact {
+        Occurrence::Counter {
+            kind: CounterKind::Credits,
+            purpose: Some(CounterPurpose::RetiredBalance),
+            card,
+            delta,
+            remaining,
+        } => Some((e.parent, card.uid, delta, remaining)),
+        _ => None,
+    });
+    assert_eq!(retired, Some((Some(departure.id), ssl, -9, 0)));
+    assert_eq!(g.piece(team).unwrap().credits, 10);
+}
+
+#[test]
 fn stolen_endorsement_and_sales_team_are_both_corp_income() {
     let mut g = board();
     let ssl = stolen(&mut g, "ssl_endorsement");

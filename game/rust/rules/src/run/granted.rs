@@ -1,9 +1,7 @@
 //! A granted ability retains both physical identities. The recipient pays,
 //! activates and breaks. Only the grantor supplies the ability and price.
 //! Its identity also distinguishes identical offers after saving the game.
-use super::{
-    Action, Choice, Game, Piece, Result, Uid, Window, breakers, current, definition, interface,
-};
+use super::{Action, Choice, Game, Piece, Result, Uid, breakers, current, definition, interface};
 use crate::pay;
 use serde::{Deserialize, Serialize};
 use trace7_cards::{
@@ -255,20 +253,14 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
             {
                 return breakers::bound_pump(g, uid, from, cost, amount);
             }
-            pay::ability_pay(g, uid, cost)?;
-            g.note_boost(uid);
-            let retained = d.modifiers.contains(&Modifier::RunLongStrength) || g.pump_lasts(uid);
-            if let Some(r) = &mut g.run {
-                if retained {
-                    r.breaks.strengthen(uid, amount)?;
-                } else if r.phase == Window::EncounterIce {
-                    r.breaks.encounter_bonus(uid, amount)?;
-                }
-            }
-            Ok(())
+            let retained = d.modifiers.contains(&Modifier::RunLongStrength);
+            breakers::granted_pump(g, uid, cost, amount, retained)
         }
         Grant::Break { cost, count } => {
             let b = breakers::breaker(g, print).ok_or("Missing granted interface")?;
+            if b.payment == BreakPayment::Credits {
+                return breakers::BreakFee::activate(g, uid, from, cost, count, b.fixed_batch);
+            }
             pay::ability_pay(g, uid, cost)?;
             if let BreakPayment::Virus(n) = b.payment {
                 return crate::runner::virus::spend(

@@ -57,7 +57,7 @@ impl Writer<'_> {
         {
             cause["playEvent"] = link.reference(self.g);
             if row.get("action").is_none()
-                && let Some(action) = super::super::outcome::action(self.g, origin, &uid)
+                && let Some(action) = self.stat_activation(origin, &uid).action(self.g)
             {
                 row["action"] = action;
             }
@@ -78,8 +78,9 @@ impl Writer<'_> {
                 let Some(link) = self.report.links.active.get(&Receipt::Event(id)) else {
                     return;
                 };
-                if let Some(action) =
-                    super::super::outcome::action(self.g, origin, &self.g.journal_handle(card))
+                if let Some(action) = self
+                    .stat_activation(origin, &self.g.journal_handle(card))
+                    .action(self.g)
                 {
                     row["action"] = action;
                 }
@@ -90,10 +91,11 @@ impl Writer<'_> {
                     return;
                 };
                 let uid = self.g.journal_handle(card);
-                if let Some(action) = super::super::outcome::action(self.g, origin, &uid) {
+                let disclosed = self.stat_activation(origin, &uid);
+                if let Some(action) = disclosed.action(self.g) {
                     row["action"] = action;
                 }
-                self.stat_source(row, card)
+                disclosed.linked_cause(self.g)
             }
             Some(Attribution::Selection(card, receipt)) => receipt
                 .and_then(|id| self.report.links.active.get(&Receipt::Event(id)))

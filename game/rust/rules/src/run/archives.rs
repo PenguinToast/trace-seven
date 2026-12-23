@@ -115,9 +115,13 @@ impl Game {
         if !self.can_spend_host(source, cost) {
             return Err("Missing hosted card");
         }
-        pay::ability_pay(self, source, cost)?;
-        self.trash_as_cost(source)?;
-        super::extra_access(self, usize::from(count))
+        let run = self.run.as_ref().ok_or("Missing run")?;
+        let server = super::Run::access_central(run.breach_server())?;
+        let paid = pay::extra_access(self, source, cost, server, count, false)?;
+        self.during_event(paid, |g| {
+            g.trash_as_cost(source)?;
+            super::extra_access(g, usize::from(count))
+        })
     }
 
     pub(crate) fn declined_in_archives(&self, source: Uid, target: Uid) -> bool {

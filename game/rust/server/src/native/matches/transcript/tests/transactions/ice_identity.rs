@@ -82,19 +82,22 @@ fn printed_limits_explain_the_restriction_without_naming_facedown_ice() {
 
 #[test]
 fn hafrun_names_only_public_breakers_and_never_logs_the_hq_cost() {
-    for faceup in [true, false] {
-        let mut t = ice(
-            "hafrun",
-            false,
-            json!([{"id":"cleaver","faceup":faceup}]),
-            false,
-        );
+    for (faceup, explicit) in [(true, false), (false, false), (true, true), (false, true)] {
+        let mut rig = vec![json!({"id":"cleaver","faceup":faceup})];
+        if explicit {
+            rig.push(json!("unity"));
+        }
+        let mut t = ice("hafrun", false, Value::Array(rig), false);
         let g = t.game.trusted_game();
         let cost = g.corp.hand[0].uid;
         let tool = g.rig[0].uid;
         assert_eq!(g.rig[0].faceup, faceup);
         t.step(Action::Select(cost));
-        t.step(Action::Select(tool));
+        // Smart resolves the required singleton with the HQ cost. With
+        // another target the same restriction crosses a saved decision.
+        if explicit {
+            t.apply(Action::Select(tool));
+        }
         let target = if faceup { "Cleaver" } else { "A facedown card" };
         let expected = format!("Hafrún · {target} · Can’t break subroutines this run");
         for seat in ["corp", "runner", "public", "omni"] {

@@ -3,6 +3,67 @@
 //! the remaining pile. No issuer references survive this command.
 use crate::{Action, Game, Phase, Piece, Result, Side::Corp};
 
+/// One recorded decision boundary or attribution, independent of the user's
+/// timing policy. Recovery cannot make an illegal cost payable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecoveryStop {
+    Order(crate::Side),
+    Host,
+    EncounterCost(crate::Uid),
+    TrashActor {
+        source: crate::Uid,
+        target: crate::Uid,
+        actor: crate::Side,
+    },
+}
+
+impl Game {
+    pub fn set_recovery_stop(&mut self, stop: Option<RecoveryStop>) {
+        self.recovery_stop = stop;
+    }
+
+    /// Consume a proved historical attribution once, at the exact mutation.
+    /// An interrupted or retargeted instruction cannot inherit it.
+    pub(super) fn recorded_trash_actor(
+        &mut self,
+        source: crate::Uid,
+        target: crate::Uid,
+    ) -> Result<Option<crate::Side>> {
+        let Some(RecoveryStop::TrashActor {
+            source: from,
+            target: paid,
+            actor,
+        }) = self.recovery_stop
+        else {
+            return Ok(None);
+        };
+        if (from, paid) != (source, target) {
+            return Err("Unexpected trash attribution");
+        }
+        self.recovery_stop = None;
+        Ok(Some(actor))
+    }
+
+    pub(crate) fn at_recovery_stop(&self, actions: &[Action]) -> bool {
+        match self.recovery_stop {
+            Some(RecoveryStop::Order(side)) if self.side == side => {
+                actions.iter().any(|a| match a {
+                    Action::Runner(c) => self.ordered_runner_trigger(c).is_some(),
+                    Action::Encounter(c) => self
+                        .run
+                        .as_ref()
+                        .is_some_and(|r| r.order_source(c).is_some()),
+                    _ => self.ordered_source(a).is_some(),
+                })
+            }
+            Some(RecoveryStop::Host) => actions
+                .iter()
+                .any(|a| matches!(a, Action::Runner(crate::runner::Choice::Host(_)))),
+            _ => false,
+        }
+    }
+}
+
 pub(crate) struct Allocation {
     pub(super) handle: u64,
 }

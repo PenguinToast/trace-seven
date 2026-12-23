@@ -379,16 +379,30 @@ fn total(g: &Game, site: &crate::Server, basic: bool) -> Price {
     })
 }
 
-pub(crate) fn amount(g: &Game, action: &Action) -> Option<i16> {
-    let name = match action {
-        Action::Run(name) => name,
+fn destination<'a>(g: &'a Game, action: &Action) -> Option<(&'a crate::Server, bool)> {
+    let (name, basic) = match action {
+        Action::Run(name) => (name, true),
         Action::Runner(runner::Choice::Confirm(true)) => {
             let runner::Pending::RunToll { server, .. } = g.runner_pending.as_ref()? else {
                 return None;
             };
-            server
+            (server, false)
         }
         _ => return None,
     };
-    Some(quote(g, g.server(name)?).credits)
+    Some((g.server(name)?, basic))
+}
+
+pub(crate) fn amount(g: &Game, action: &Action) -> Option<i16> {
+    let (site, basic) = destination(g, action)?;
+    Some(total(g, site, basic).credits)
+}
+
+pub(crate) fn credit_sources(g: &Game, action: &Action) -> Option<Vec<crate::Source>> {
+    let (site, basic) = destination(g, action)?;
+    Some(
+        charges(g, site, basic)
+            .filter_map(|(p, price)| (price.credits > 0).then(|| p.into()))
+            .collect(),
+    )
 }

@@ -238,7 +238,6 @@ pub(in crate::corp_extra) fn choose(
         let id = g.piece(uid).ok_or("Missing revealed card")?.id;
         if matches!(origin, Hand | Origin::HandExceptRoot(_) | HandTogether(_)) {
             g.reveal_group(Corp, vec![id], Some(crate::Location::Hand), true);
-            g.first_corp_reveal();
         } else {
             g.reveal_by_corp(id);
         }

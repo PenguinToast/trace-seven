@@ -7,6 +7,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "cataloguer",
         &Definition {
             order_rule: Some(&crate::orders::Rule::DeferredOrder),
+            reactions: &[Reaction::fixed(Event::Installed)],
             triggers:&[
                             on(Event::Installed,Effect::Runner(RunnerEffect::Power(2))),
                             on(Event::Emptied,Effect::TrashSelf),
@@ -41,6 +42,10 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "hermes",
         &Definition {
+            reactions: &[
+                Reaction::board_target(Event::Scored),
+                Reaction::board_target(Event::Stolen),
+            ],
             board_target: Some(&crate::selection::BoardTarget {
                 side: Side::Corp,
                 filter: |p| !p.rezzed && !p.faceup,

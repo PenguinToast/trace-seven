@@ -308,6 +308,9 @@ pub trait Actions {
     /// Peek privately and leave the deck unchanged.
     fn runner_look(&mut self, owner: Side) -> Option<(u32, PrintId)>;
     fn lose_credits(&mut self, side: Side, amount: i16) -> i16;
+    /// Pay out only the amount actually lost, retaining its cause across
+    /// any intervening instructions and prevention windows.
+    fn credit_transfer(&mut self, terms: crate::economy::Transfer) -> Result;
     fn switch_identity(&mut self, id: PrintId) -> Result;
     fn remove_from_game(&mut self, reason: crate::Removal) -> Result;
     fn change_ice_strength(&mut self, delta: i16) -> Result;

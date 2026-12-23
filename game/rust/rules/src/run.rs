@@ -16,6 +16,7 @@ pub use movement::{Movement, MovementChoice};
 mod batch;
 pub use batch::ResumeBreak;
 pub(crate) use batch::{click_break_count, granted_break_terms};
+pub(crate) use breakers::BreakFee;
 pub use breakers::PaidActivation;
 mod delayed;
 mod forced;
@@ -861,6 +862,7 @@ impl Run {
                 .chain(r.trigger_parent)
                 .chain(r.forced.iter().filter_map(|outer| outer.trigger_parent))
                 .flat_map(crate::EventRef::receipts)
+                .chain(r.breaking.iter().flat_map(breakers::Selection::receipts))
                 .chain(
                     r.trash_on_end
                         .iter()
@@ -896,6 +898,18 @@ impl Run {
 
     pub(crate) fn jack_locked(&self) -> bool {
         self.no_jack_out || self.jack_until_encounter
+    }
+
+    /// Public run budget, including credits on the event making this run.
+    /// The account checks still determine which credits can pay each cost.
+    pub fn displayed_credits(&self, g: &Game) -> i16 {
+        if self.phase == Window::RunEnd || self.off_run() {
+            return self.credits;
+        }
+        let event = self
+            .funded_event(g)
+            .or_else(|| g.locked_pool_event().filter(|p| Some(p.uid) == self.source));
+        self.credits.saturating_add(event.map_or(0, |p| p.credits))
     }
 
     /// An event's credits are hosted on the public source. Bad publicity
@@ -1674,8 +1688,7 @@ impl Game {
         self.rig.iter().find(|p| {
             p.host == Some(uid)
                 && p.faceup
-                && definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&trace7_cards::Modifier::SuppressHost))
+                && self.runner_modifier_active(p, trace7_cards::Modifier::SuppressHost)
         })
     }
 
@@ -1770,16 +1783,7 @@ impl Game {
     }
 
     pub fn steal_fee(&self, p: &Piece) -> i16 {
-        self.steal_fee_with(p, self.steal_taxes(p).credits)
-    }
-
-    fn steal_fee_with(&self, p: &Piece, imposed: i16) -> i16 {
-        let printed = if self.suppressed(p.uid) {
-            0
-        } else {
-            trace7_cards::steal_fee(p.id)
-        };
-        self.steal_price(printed.saturating_add(imposed), p.advancement)
+        self.steal_taxes(p).fee()
     }
 
     fn steal_price(&self, base: i16, advancement: i16) -> i16 {
@@ -1789,7 +1793,7 @@ impl Game {
 
     /// One contributor per active card, even when both its flat and
     /// per-advancement modifiers apply to the accessed agenda.
-    fn steal_modifiers(&self, advancement: i16) -> impl Iterator<Item = (crate::PrintId, i16)> {
+    fn steal_modifiers(&self, advancement: i16) -> impl Iterator<Item = (&Piece, i16)> {
         self.servers
             .iter()
             .flat_map(|s| &s.root)
@@ -1809,7 +1813,7 @@ impl Game {
                         trace7_cards::Modifier::StealTax(n) => sum.saturating_add(*n),
                         _ => sum,
                     });
-                (tax != 0).then_some((p.id, tax))
+                (tax != 0).then_some((p, tax))
             })
     }
 

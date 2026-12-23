@@ -380,17 +380,21 @@ impl Parent<'_> {
         let Some(source) = self.playback.get("source") else {
             return true;
         };
-        // In a private look, TS focused the *subject* of the offer.
-        // Its owner is the source of the effect in the native engine.
-        // Confirm that the same copy is still on top without accepting
-        // any arbitrary card with a matching title elsewhere in the stack.
-        if let Some(cards::Effect::OfferTopToGrip(top)) = self.g.prompt.map(|q| q.effect) {
-            return self
-                .g
-                .runner
-                .deck
-                .first()
-                .is_some_and(|p| p.uid == top && refs::print(source, p.id));
+        // TS records the focused stack card, without a persistent handle,
+        // when a confirmation is about taking, installing or burying it.
+        // A reveal alone doesn't imply this: some questions name the owner.
+        use cards::Effect::{InstallRevealedTop, OfferBottomStack, OfferTopToGrip};
+        if matches!(action, Action::Answer(_)) {
+            let top = self.g.runner.deck.first();
+            match self.g.prompt.map(|q| q.effect) {
+                Some(OfferTopToGrip(uid) | InstallRevealedTop(uid)) => {
+                    return top.is_some_and(|p| p.uid == uid && refs::print(source, p.id));
+                }
+                Some(OfferBottomStack) => {
+                    return top.is_some_and(|p| refs::print(source, p.id));
+                }
+                _ => {}
+            }
         }
         if let Some((uid, _)) = skip_copies(action) {
             return refs::card(self.g, source, uid);
@@ -963,12 +967,24 @@ mod tests {
                 "source":{"id":print,"uid":g.handle(&card)}
             });
             g.rig.push(card);
+            // A sibling with an identical end-window affordance but not
+            // enough hosted credits has no upkeep occurrence to order.
+            let mut sibling = g.runner.hand.pop().unwrap();
+            sibling.id = id("mystic_maemi").unwrap();
+            sibling.faceup = true;
+            sibling.credits = 2;
+            let other = sibling.uid;
+            g.rig.push(sibling);
             g.manual_windows = [true; 2];
             game.menu = g.actions();
             assert!(candidates(&game, &saved).is_empty());
             game.game.manual_windows = [true, false];
             game.menu = game.game.actions();
             let choice = only(&game, &saved);
+            let mut simultaneous = game.clone();
+            simultaneous.game.piece_mut(other).unwrap().credits = 3;
+            simultaneous.menu = simultaneous.game.actions();
+            assert!(candidates(&simultaneous, &saved).is_empty());
             let g = &mut game.game;
             let credits = g.runner.credits;
             g.apply(choice).unwrap();
@@ -978,6 +994,7 @@ mod tests {
             g.apply(Action::Continue).unwrap();
             assert_eq!(g.runner.credits, credits - i16::from(keep));
             assert_eq!(g.rig.iter().any(|p| p.uid == uid), keep);
+            assert_eq!(g.piece(other).unwrap().credits, 2);
             assert_eq!(g.runner.tags, 0);
         }
     }
@@ -1277,6 +1294,67 @@ mod tests {
         game.game.runner.deck.swap(0, 1);
         game.game.apply(yes).unwrap();
         assert!(game.game.runner.hand.iter().any(|p| p.uid == top));
+    }
+
+    #[test]
+    fn a_revealed_install_answer_binds_the_original_top_copy_before_payment() {
+        let mut game = runner_turn();
+        let g = &mut game.game;
+        g.phase = Phase::Response;
+        let mut tool = g.runner.hand.pop().unwrap();
+        tool.id = id("prognostic_q_loop").unwrap();
+        tool.faceup = true;
+        let uid = tool.uid;
+        g.rig.push(tool);
+        g.runner.deck[0].id = id("corroder").unwrap();
+        g.runner.deck[1].id = g.runner.deck[0].id;
+        let top = g.runner.deck[0].uid;
+        game.menu = g
+            .apply_and_offer(Action::Ability { uid, index: 0 })
+            .unwrap();
+        let mut saved = json!({
+            "kind":"choice","actor":"runner","source":{"id":"corroder"},"answer":false
+        });
+        assert_eq!(only(&game, &saved), Action::Answer(false));
+        saved["answer"] = true.into();
+        let install = only(&game, &saved);
+        game.game.runner.deck.swap(0, 1);
+        assert!(candidates(&game, &saved).is_empty());
+        game.game.runner.deck.swap(0, 1);
+        saved["source"] = json!({"id":"prognostic_q_loop"});
+        assert!(candidates(&game, &saved).is_empty());
+        game.game.apply(install).unwrap();
+        assert_eq!(game.game.runner.credits, 2);
+        assert!(game.game.rig.iter().any(|p| p.uid == top));
+    }
+
+    #[test]
+    fn putting_a_card_on_the_bottom_can_focus_the_subject_or_the_ability_owner() {
+        use cards::Effect::{OfferBottomStack, RevealAndOfferBottom};
+        for (owner, effect, focus) in [
+            ("paragon", OfferBottomStack, "sure_gamble"),
+            ("angel_arena", RevealAndOfferBottom, "angel_arena"),
+        ] {
+            let mut game = runner_turn();
+            let g = &mut game.game;
+            let mut card = g.runner.hand.pop().unwrap();
+            card.id = id(owner).unwrap();
+            card.faceup = true;
+            let uid = card.uid;
+            g.rig.push(card);
+            g.runner.deck[0].id = id("sure_gamble").unwrap();
+            g.ask(Side::Runner, Side::Runner, uid, effect).unwrap();
+            game.menu = g.actions();
+            for source in ["sure_gamble", owner] {
+                let saved = json!({
+                    "kind":"choice","actor":"runner","source":{"id":source},"answer":true
+                });
+                assert_eq!(
+                    candidates(&game, &saved).len(),
+                    usize::from(source == focus)
+                );
+            }
+        }
     }
 
     #[test]

@@ -124,13 +124,13 @@ impl Automation<'_> {
             [Action::Runner(runner::Choice::Mode(_))] => {
                 matches!(g.runner_pending, Some(runner::Pending::Modes(ref progress)) if !progress.picked.is_empty())
             }
-            [Action::Runner(runner::Choice::Resource(runner::resource::Choice::Card(_)))] => {
-                matches!(g.runner_pending.as_ref(), Some(runner::Pending::Resource(p))
-                    if matches!(p.question, runner::resource::Question::Recover { top: true }))
-            }
-            [Action::Runner(runner::Choice::Pick(uid) | runner::Choice::Host(uid))] => {
-                runner::forced(g, *uid)
-            }
+            [
+                action @ Action::Runner(
+                    runner::Choice::Pick(_)
+                    | runner::Choice::Host(_)
+                    | runner::Choice::Resource(runner::resource::Choice::Card(_)),
+                ),
+            ] => runner::forced(g, action),
             [Action::Select(_)] if g.phase == Phase::Run => g.run.as_ref().is_some_and(|r| {
                 matches!(
                     r.phase,
@@ -145,13 +145,18 @@ impl Automation<'_> {
             [Action::Select(_)] => g
                 .prompt
                 .is_some_and(|p| crate::effects::Prompt::forced_target_for(g, p.source, p.effect)),
+            // A destination picker can belong to an encounter just as it
+            // can to another effect. Leave the initial install, expense
+            // and replacement decisions to the Corp.
             [
                 Action::Install {
                     uid,
                     server: Some(server),
                     cost: 0,
                 },
-            ] if g.phase == Phase::Choice => g.uncontested_destination(*uid, server),
+            ] if matches!(g.phase, Phase::Choice | Phase::Run) => {
+                g.uncontested_destination(*uid, server)
+            }
             _ => false,
         }
     }

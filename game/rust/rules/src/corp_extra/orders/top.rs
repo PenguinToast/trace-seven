@@ -111,8 +111,10 @@ pub(super) fn choose(g: &mut Game, source: Uid, count: u8, action: Action) -> Re
     if !legal(g, p) {
         return Err("Cannot play this operation");
     }
+    let played = crate::Source::from(p);
     g.start_granted_play(uid);
-    g.pay(Corp, g.operation_cost(print))?;
+    let cost = g.operation_cost(print);
+    crate::pay::play(g, played, cost)?;
     if definition(print).is_some_and(|d| d.variable_play_cost()) {
         choose_amount(g, uid)
     } else {
