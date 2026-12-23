@@ -7,6 +7,22 @@ function scenarios(file, line) {
   return inventory({ select: (path, ts) => path === file && (!ts || ts === file + ':' + line) }).scenarios
 }
 
+test('each practice edition has separate obligations for the default side and its swapped opponent', () => {
+  const rows = scenarios('tests/server/skirmishPresets.test.ts', 14)
+  const editions = Map.groupBy(rows, r => r.params.format)
+  for (const id of ['starter', 'boosted', 'own', 'standard', 'open', 'unlimited']) assert.ok(editions.has(id))
+  for (const [id, entries] of editions) {
+    const seats = entries.filter(r => r.params.side)
+    assert.equal(entries.length, 3, id)
+    assert.deepEqual(seats.map(r => r.params.side).sort(), ['corp', 'runner'], id)
+    for (const [a,b] of [[0,1],[1,0]]) {
+      assert.ok(seats[a].params.key)
+      assert.equal(seats[a].params.key, seats[b].params.against, id)
+      assert.ok(seats[a].assertions.some(check => check.at.endsWith(':46:7')), id)
+    }
+  }
+})
+
 test('an opponent opening covers the exact actions for each solver seat', () => {
   const rows = scenarios('tests/server/puzzles.test.ts', 248)
   for (const [side, actions] of [

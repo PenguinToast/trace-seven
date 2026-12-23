@@ -3,6 +3,40 @@
 // A traversal obligates its native counterpart to check every step in the
 // recorded operation. It never claims a fixed number of runtime hits.
 import ts from 'typescript'
+import { createRequire } from 'node:module'
+
+// Evaluate the same browser selectors as the original form submission.
+// The coverage tool can load local, read-only data without evaluating the
+// socket suite or starting its database. Retain both concrete requests.
+function practiceCases(code) {
+  for (const source of [
+    'Object.keys(formats).filter(fixedList)',
+    "for (const list of ['', ...pool.lists]) editions.add(formatId(pool, list))",
+    'for (const { request, deck, bot } of [first, swapped])',
+  ]) if (!code.includes(source)) throw Error('Review the Skirmish edition and seat selection')
+  const load = createRequire(import.meta.url)
+  const { fixedList, formats, formatId } = load('../../catalog.ts')
+  const { historyPools } = load('../../formatHistory.ts')
+  const { library } = load('../../lists.ts')
+  const { initialPracticePair, practiceRules, practicePair, practiceSeats } = load('../../ui/practiceRules.ts')
+  const initial = initialPracticePair(library, practiceRules(library, ''))
+  const editions = new Set(Object.keys(formats).filter(fixedList))
+  for (const pool of historyPools)
+    for (const list of ['', ...pool.lists]) editions.add(formatId(pool, list))
+  const selections = [...editions, undefined].map(format => {
+    const pair = practicePair(library, initial, format ? { exact: format } : null)
+    const first = practiceSeats(library, pair, format)
+    return { format: format ?? 'own', seats: [first, practiceSeats(library, first.swapped, format)] }
+  })
+  return (_, path) => selections.map(({ format, seats }) => {
+    if (!path.length) return { format }
+    const [[at, index]] = path
+    if (path.length !== 1 || at !== 'tests/server/skirmishPresets.test.ts:34:5' || !seats[index])
+      throw Error('Unexpected Skirmish seat traversal')
+    const { request, key, against } = seats[index]
+    return { format, side: request.side, key, against }
+  })
+}
 
 const traversals = new Map([
   ['tests/server/heist.test.ts:111:5', 'for (let i = 0; i < 300 && !lab.winner; i++)'],
@@ -22,6 +56,11 @@ export function serverCases(file, code, sites) {
       const { line, character } = tree.getLineAndCharacterOfPosition(start)
       const at = file + ':' + (line + 1) + ':' + (character + 1)
       const header = code.slice(start, n.statement.getStart()).trim()
+      if (open.has(at) && at === 'tests/server/skirmishPresets.test.ts:26:3' &&
+          header === 'for (const format of [...editions, undefined])') keys.set(at, practiceCases(code))
+      if (open.has(at) && at === 'tests/server/opponentSteps.test.ts:29:3' &&
+          header === 'for (const snap of await Promise.all([local, remote]))')
+        keys.set(at, [{ snap: 'local' }, { snap: 'remote' }])
       if (open.has(at) && at === 'tests/server/puzzles.test.ts:269:5' && header === 'for (const kind of sequence)') {
         const statement = n.parent.statements?.[n.parent.statements.indexOf(n) - 1]
         const sequence = ts.isVariableStatement(statement) && statement.declarationList.declarations[0]
@@ -37,6 +76,18 @@ export function serverCases(file, code, sites) {
           if (side !== 'corp' && side !== 'runner') throw Error('Unresolved solver seat')
           return choices[side === 'corp' ? 0 : 1]
         })
+      }
+      // Mitosis resolves the first install before asking about a second.
+      if (open.has(at) && at === 'tests/server/printedRules.test.ts:527:5' && header === 'for (const p of targets)') {
+        keys.set(at, ({ more }) => {
+          if (typeof more !== 'boolean') throw Error('Review Mitosis install branch')
+          return Array.from({ length: more ? 2 : 1 }, (_, target) => ({ target }))
+        })
+      }
+      if (open.has(at) && at === 'tests/server/printedRules.test.ts:554:3' && header === 'for (const drawn of top.slice(1))') {
+        if (!code.slice(0, start).includes('const top = restored.runner.deck.slice(0, 3)'))
+          throw Error('Review the Class Act draw in ' + file)
+        keys.set(at, [{ drawn: 1 }, { drawn: 2 }])
       }
       if (open.has(at) && traversals.get(at) === header)
         keys.set(at, [{ traversal: header }])
@@ -61,7 +112,7 @@ export function serverCases(file, code, sites) {
   for (const site of sites) for (const c of site.scenarios) {
     c.assertions = c.assertions.flatMap(a => {
       const values = keys.get(a.unresolved)
-      const params = typeof values === 'function' ? values(a.params) : values
+      const params = typeof values === 'function' ? values(a.params, a.path) : values
       if (!params) return [a]
       return params.map((values, index) => ({
         at: a.at, params: { ...a.params, ...values }, path: [...a.path, [a.unresolved, index]],
