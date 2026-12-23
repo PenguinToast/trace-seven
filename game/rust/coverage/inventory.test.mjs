@@ -35,13 +35,34 @@ test('an opponent opening covers the exact actions for each solver seat', () => 
   }
 })
 
+test('account scenarios retain idle sessions, each observer and asymmetric seat results', () => {
+  const renewal = scenarios('tests/server/auth.test.ts', 365)
+  const tabs = line => renewal.filter(r => r.assertions.some(a => a.at.includes(':' + line + ':'))).map(r => r.params.tab)
+  assert.deepEqual(tabs(387), ['left', 'right', 'inactive'])
+  assert.deepEqual(tabs(413), ['left', 'right'])
+  const failed = scenarios('tests/server/adminAccess.test.ts', 141)
+  for (const key of ['socket', 'feed'])
+    assert.deepEqual(failed.flatMap(r => r.params[key] ?? []), ['corp', 'runner', 'admin'])
+  const cards = scenarios('tests/server/playerCard.test.ts', 141)
+  assert.deepEqual(cards.filter(r => r.params.viewer).map(r => r.params),
+    [{ viewer: 'host', wins: 3 }, { viewer: 'opponent', wins: 1 }])
+})
+
 test('isolated database coverage requires the matching test lane', () => {
   const storage = 'server/src/native/receipts.rs::receipt_eviction_prunes_at_most_one_batch_and_respects_owner_boundaries'
   const ordinary = 'formats/tests/admission.rs::the_fifth_three_pointer_is_only_illegal_in_startup'
+  const database = 'database/src/native/schema_test.rs::writable_startup_discards_starting_and_standby_sessions'
+  assert(!rustTest(database))
+  assert(rustTest(database, 'postgres'))
   assert(!rustTest(storage))
   assert(rustTest(storage, 'postgres'))
   assert(rustTest(ordinary))
   assert(!rustTest(ordinary, 'postgres'))
+  const assets = 'assets/src/tests/release.rs::all_game_deep_links_reload_the_same_pinned_app_shell'
+  assert(rustTest(assets, 'browser'))
+  assert(!rustTest(assets))
+  assert(!rustTest(assets, 'postgres'))
+  assert(!rustTest(database, 'browser'))
 })
 
 test('dynamic matrices pin each title and every choice on its path', () => {
@@ -107,6 +128,31 @@ test('an older pool with changed live gameplay requires an explicit migration te
   assert.throws(() => review(rows, mapping, 'removed'), /resumed current rules/)
 })
 
+test('a never-entered condition needs its reviewed invariant and a native test on the exact deal', () => {
+  const file = 'tests/ai/mirrormorph.test.ts'
+  const row = {
+    ts: file + ':43', title: 'deal', params: { credits: 12 }, observed: true,
+    digest: '5adb26fc7d4ec7fa5dcbc8fa', unresolved: file + ':60:5',
+    assertions: [{ at: file + ':62:49', digest: 'c8de40f0ec46f510f85ed707', hits: 0 }]
+  }
+  const map = {
+    ts: row.ts, title: row.title, assertions: ['62:49'], params: [row.params],
+    change: 'Inspect every action for the forbidden install, even when the guard never ran.',
+    rust: ['ai/src/corp/tests/distinct.rs::a_trash_ability_and_an_operation_can_chain_but_two_operations_cannot']
+  }
+  for (const changed of [
+    { observed: false }, { digest: 'other' }, { unresolved: file + ':61:5' },
+    { assertions: [{ ...row.assertions[0], digest: 'other' }] },
+    { assertions: [{ ...row.assertions[0], hits: 1 }] }
+  ]) {
+    assert.throws(() => review([{ ...row, ...changed }], map, 'changed'), /needs observation/)
+  }
+  assert.throws(() => review([row], { ...map, change: undefined }, 'missing'), /needs observation/)
+  review([row], map, 'invariant')
+  assert.equal(row.assertions[0].hits, 0)
+  assert.equal(row.assertions[0].mapping, 'invariant')
+})
+
 test('each frozen sample has both an owner check and an independent continuation check', () => {
   const cases = inventory({ select: file => file === 'tests/server/frozenPositions.test.ts' }).scenarios
   const owners = cases.filter(s => s.ts.endsWith(':55'))
@@ -115,4 +161,27 @@ test('each frozen sample has both an owner check and an independent continuation
   assert.equal(new Set(owners.map(c => c.params.index)).size, owners.length)
   assert.deepEqual(continuations.map(c => c.params.index).sort((a, b) => a - b), owners.map(c => c.params.index))
   assert.ok(continuations.every(c => c.assertions[0].at.endsWith(':80:5')))
+})
+
+test('rewards keep both negative Deep Dive paths and the steal after a cold reload', () => {
+  const rows = scenarios('tests/server/rewards.test.ts', 236)
+  const steps = (call, branch) => rows.filter(r => r.params.call === call && r.params.branch === branch)
+    .sort((a, b) => a.params.step - b.params.step).map(r => r.params.action)
+  assert.deepEqual(steps(272, 0), ['offworld_office', 'steal', 'decline', 'rd', 'continue', 'steal'])
+  assert.deepEqual(steps(272, 1), ['palisade', 'leave', 'send_a_message', 'steal'])
+  assert.deepEqual(steps(294, 0), ['steal'])
+  const decks = scenarios('tests/server/historicalDecks.test.ts', 103)
+  assert.equal(decks.length, 23)
+  assert.equal(new Set(decks.map(r => JSON.stringify(r.params))).size, 23)
+})
+
+test('tail sampling keeps every command and the full multibyte failure burst', () => {
+  const names = scenarios('tests/server/tracing.test.ts', 19).filter(r => r.params.op)
+  const ops = new Set(names.map(r => r.params.op))
+  assert.equal(ops.size, 68)
+  for (const op of ['history', 'log', 'rewind', 'adminLog', 'move']) assert.ok(ops.has(op))
+  assert.ok(names.every(row => row.assertions.length === 3))
+  const burst = scenarios('tests/server/tracing.test.ts', 186).filter(r => r.params.span !== undefined)
+  assert.deepEqual(burst.map(r => r.params.span).sort((x, y) => x - y), Array.from({ length: 72 }, (_, i) => i))
+  assert.ok(burst.every(row => row.assertions.length === 3))
 })

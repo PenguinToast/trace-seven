@@ -52,9 +52,9 @@ for (const file of paths) {
       if (values['cargo-log']) for (const test of entry.rust ?? []) {
         const all = results.get(test.split('::').at(-1)) ?? []
         // A combined log contains both the workspace's ignored declaration
-        // and its explicit database run. Never discard a failure or allow a
+        // and its explicit database or asset run. Never discard a failure or allow a
         // different test with the same short name to supply the evidence.
-        const names = entry.lane === 'postgres' && new Set(all.map(r => r.name)).size === 1
+        const names = entry.lane && new Set(all.map(r => r.name)).size === 1
           ? all.filter(r => r.result !== 'ignored') : all
         if (names.length !== 1) throw Error(origin + ' no unambiguous result for ' + test)
         if (names[0].result !== 'ok') throw Error(origin + ' ' + names[0].result + ' ' + names[0].name)
@@ -80,7 +80,7 @@ for (const row of scenarios) {
   counts.assertions += row.assertions.length
   let open = false
   for (const target of row.assertions.length ? row.assertions : [row]) {
-    target.status = !row.title || row.unresolved ? 'unresolved'
+    target.status = !row.title || (row.unresolved && !target.mapping) ? 'unresolved'
       : target.change ? 'migration' : target.rust ? 'native' : target.reason?.kind ?? 'open'
     counts[target.status]++
     if (values['cargo-log'] && target.rust)

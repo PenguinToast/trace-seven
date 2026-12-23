@@ -33,14 +33,17 @@ export function rustTest(target, lane) {
     const tests = new Map()
     for (const match of code.matchAll(regex)) {
       const attrs = match[1]
-      const isolated = path.startsWith('server/src/') && attrs.includes('#[ignore = "requires checkout-local PostgreSQL"]')
-      if (attrs.includes('#[ignore') && !isolated) continue
-      const key = (isolated ? 'postgres:' : '') + match[2]
+      const isolated = (path.startsWith('server/src/') || path.startsWith('database/src/')) &&
+        attrs.includes('#[ignore = "requires checkout-local PostgreSQL"]')
+      const release = path.startsWith('assets/src/tests/') &&
+        attrs.includes('#[ignore = "requires built browser and checkout media"]')
+      if (attrs.includes('#[ignore') && !isolated && !release) continue
+      const key = (isolated ? 'postgres:' : release ? 'browser:' : '') + match[2]
       tests.set(key, (tests.get(key) ?? 0) + 1)
     }
     native.set(path, tests)
   }
-  return native.get(path).get((lane === 'postgres' ? 'postgres:' : '') + name) === 1
+  return native.get(path).get((lane ? lane + ':' : '') + name) === 1
 }
 
 function locate(row, assertion) {
@@ -102,8 +105,8 @@ function validate(rows, mapping, origin, resolve, claimed) {
   if (rust && reason) reject('choose Rust tests or a reviewed reason')
   if (change !== undefined && (!rust || typeof change !== 'string' || !change.trim()))
     reject('document the intended migration and supply its Rust regression test')
-  if (mapping.lane !== undefined && (mapping.lane !== 'postgres' || !rust))
-    reject('the postgres lane requires a native isolated database test')
+  if (mapping.lane !== undefined && (!['postgres', 'browser'].includes(mapping.lane) || !rust))
+    reject('separate execution lanes require matching native database or browser asset tests')
   if (Array.isArray(rust) && rust.length) {
     for (const target of rust) if (!resolve(target, mapping.lane)) reject('missing or ambiguous native #[test] ' + target)
   } else if (rust || !['incorrect', 'obsolete', 'frontend'].includes(reason?.kind) ||
@@ -114,7 +117,16 @@ function validate(rows, mapping, origin, resolve, claimed) {
     if (key.at && currentRules.get(key.at.slice(0, key.at.lastIndexOf(':')))?.(row.params) && !change)
       reject('include change and Rust regression for resumed current rules at ' + key.at)
     if (key.mapping || claimed.has(key)) reject('duplicate review of ' + (key.at || row.ts))
-    if (row.unresolved) reject('needs observation at ' + row.unresolved)
+    if (row.unresolved) {
+      // The conditional inside Mirrormorph's turn loop never ran, even
+      // in the negative deals. Preserve zero hits in the source record.
+      // Require the stronger, whole-turn invariant on each concrete deal.
+      const negative = row.unresolved === 'tests/ai/mirrormorph.test.ts:60:5' &&
+        key.at === 'tests/ai/mirrormorph.test.ts:62:49' &&
+        row.digest === '5adb26fc7d4ec7fa5dcbc8fa' && key.digest === 'c8de40f0ec46f510f85ed707' &&
+        row.observed && key.hits === 0 && change && rust && params && !matrix
+      if (!negative) reject('needs observation at ' + row.unresolved)
+    }
     claimed.add(key)
   }
   if (matrix) {

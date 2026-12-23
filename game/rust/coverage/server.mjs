@@ -4,6 +4,9 @@
 // recorded operation. It never claims a fixed number of runtime hits.
 import ts from 'typescript'
 import { createRequire } from 'node:module'
+import { accountCases } from './serverAccounts.mjs'
+import { batchCases } from './serverBatches.mjs'
+import { puzzleCases } from './serverPuzzles.mjs'
 
 // Evaluate the same browser selectors as the original form submission.
 // The coverage tool can load local, read-only data without evaluating the
@@ -39,10 +42,38 @@ function practiceCases(code) {
 }
 
 const traversals = new Map([
+  ['tests/server/position.test.ts:165:3', 'for (const board of Object.values(base.boards))'],
   ['tests/server/heist.test.ts:111:5', 'for (let i = 0; i < 300 && !lab.winner; i++)'],
   ['tests/server/heist.test.ts:357:3', 'for (const row of after)'],
+  ['tests/server/playback.test.ts:88:3', 'for (let i = 0; ; i++)'],
+  ['tests/server/playback.test.ts:183:5', 'for (const { move, board } of steps)'],
+  ['tests/server/playback.test.ts:191:5', 'for (const [i, view] of views.entries())'],
+  ['tests/server/playback.test.ts:399:3', 'for (const step of rows)'],
+  ['tests/server/playback.test.ts:615:5', 'for (const { step, board: patch } of page.steps)'],
+  ['tests/server/spectating.test.ts:228:3', 'for (const step of page.steps)'],
+  ['tests/server/spectatorProjection.test.ts:208:7', 'for (const view of views)'],
 ])
 const rewards = 'tests/server/heist.test.ts:160:5'
+
+// Keep the dynamic bundle names as test inputs. Verify the arrays used
+// as the reference oracle before expanding loops over parsed HTML.
+function releaseCases(at, header, code) {
+  if (!at.startsWith('tests/media/files.test.ts:')) return
+  const modules = ['ai', 'importReplay', 'pages']
+  if (header === "for (const path of ['/', '/index.html', ...targets.keys()])") {
+    const guides = [...code.matchAll(/\['(\/guides\/[^']+)', '[^']+'\]/g)].map(m => m[1])
+    if (guides.length !== 3) throw Error('Review the public guide links')
+    return ['/', '/index.html', ...guides].map(path => ({ path }))
+  }
+  if (header === 'for (const [, name, hash] of refs)' || at.endsWith(':267:5')) {
+    if (!code.includes("assert.deepEqual(refs.map(m => m[1]).sort(), ['ai', 'importReplay', 'pages'])"))
+      throw Error('Review the lazy modules in the app shell')
+    if (header === 'for (const [, name, hash] of refs)') return modules.map(name => ({ name }))
+    if (header !== "for (const stale of [path.replace(hash, '0'.repeat(64)) + '?retry=1', path + '?v=old'])")
+      throw Error('Review stale module requests')
+    return modules.flatMap(name => ['wrong digest with retry', 'unexpected query'].map(stale => ({ name, stale })))
+  }
+}
 
 export function serverCases(file, code, sites) {
   const open = new Set(sites.flatMap(s => s.scenarios.flatMap(c => c.assertions
@@ -56,6 +87,28 @@ export function serverCases(file, code, sites) {
       const { line, character } = tree.getLineAndCharacterOfPosition(start)
       const at = file + ':' + (line + 1) + ':' + (character + 1)
       const header = code.slice(start, n.statement.getStart()).trim()
+      if (open.has(at)) {
+        if (at === 'tests/server/position.test.ts:303:3' && header === 'for (const held of restored.turnChoices!)') {
+          if (!code.slice(0, start).includes("game.turnChoices = (['scoreLock', 'scoreRezLock'] as const).map(rule =>"))
+            throw Error('Review the two held installation declarations')
+          keys.set(at, [{ held: 'scoreLock' }, { held: 'scoreRezLock' }])
+        }
+        if (at === 'tests/server/continuations.test.ts:307:3' &&
+          header === "for (const [index, kind] of ['bid', 'bid', 'funding-source', 'funding-source', 'bid', 'bid'].entries())")
+          keys.set(at, ['bid', 'bid', 'funding-source', 'funding-source', 'bid', 'bid'].map((kind, index) => ({ index, kind })))
+        if (at === 'tests/server/continuations.test.ts:427:3' &&
+          header === "for (const [rev, side] of (['corp', 'runner', 'corp'] as const).entries())")
+          keys.set(at, ['corp', 'runner', 'corp'].map((side, rev) => ({ rev, side })))
+        const cases = releaseCases(at, header, code) ?? accountCases(at, header, code.slice(0, start)) ?? batchCases(at, header, n) ??
+          puzzleCases(at, header, code.slice(0, start))
+        if (cases) keys.set(at, cases)
+      }
+      if (open.has(at) && header === 'for (const game of games.slice(1))' &&
+          ['tests/server/decisionOrder.test.ts:39:3', 'tests/server/decisionOrder.test.ts:47:5'].includes(at)) {
+        if (!code.slice(0, start).includes('const games = [original, deal(reordered), restored]'))
+          throw Error('Review reordered deck inputs in ' + file)
+        keys.set(at, [{ game: 'reordered' }, { game: 'restored' }])
+      }
       if (open.has(at) && at === 'tests/server/skirmishPresets.test.ts:26:3' &&
           header === 'for (const format of [...editions, undefined])') keys.set(at, practiceCases(code))
       if (open.has(at) && at === 'tests/server/opponentSteps.test.ts:29:3' &&
@@ -99,9 +152,12 @@ export function serverCases(file, code, sites) {
       }
       // Preserve the exact expression of each explicit input, including
       // undefined, relative revisions and structured invalid payloads.
-      if (open.has(at) && ts.isForOfStatement(n) && ts.isArrayLiteralExpression(n.expression) &&
-          n.expression.elements.length && !n.expression.elements.some(e => ts.isSpreadElement(e))) {
-        const inputs = n.expression.elements.map(e => e.getText())
+      const expression = ts.isForOfStatement(n) && n.expression
+      const list = expression && ts.isAsExpression(expression) && expression.type.getText() === 'const'
+        ? expression.expression : expression
+      if (open.has(at) && !keys.has(at) && list && ts.isArrayLiteralExpression(list) &&
+          list.elements.length && !list.elements.some(e => ts.isSpreadElement(e))) {
+        const inputs = list.elements.map(e => e.getText())
         if (new Set(inputs).size === inputs.length)
           keys.set(at, inputs.map(expression => ({ ['@' + at]: { expression } })))
       }
@@ -112,7 +168,7 @@ export function serverCases(file, code, sites) {
   for (const site of sites) for (const c of site.scenarios) {
     c.assertions = c.assertions.flatMap(a => {
       const values = keys.get(a.unresolved)
-      const params = typeof values === 'function' ? values(a.params, a.path) : values
+      const params = typeof values === 'function' ? values(a.params, a.path, a.at) : values
       if (!params) return [a]
       return params.map((values, index) => ({
         at: a.at, params: { ...a.params, ...values }, path: [...a.path, [a.unresolved, index]],

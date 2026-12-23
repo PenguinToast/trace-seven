@@ -16,7 +16,8 @@ export const maps = root + 'rust/coverage/maps/'
 export const mapFiles = readdirSync(maps).filter(f => f.endsWith('.json')).sort()
 export const isolated = ['engine', 'rulings', 'matches', 'ai', 'heist', 'story', 'puzzles', 'ui']
 // Suite paths are explicit because server and media tests own local sockets.
-const standalone = new Set(['formatHistory', 'formats', 'historyLegality', 'rebootLegality', 'server/puzzleTurnHistory']
+const standalone = new Set(['formatHistory', 'formats', 'historyLegality', 'rebootLegality',
+  'server/puzzleTurnHistory', 'server/historicalPrints', 'server/obligations', 'server/legacyFlags']
   .map(name => 'tests/' + name + '.test.ts'))
 export const safeSuite = file => standalone.has(file) || isolated.some(dir => file.startsWith('tests/' + dir + '/'))
 export function mappedSuites() {
@@ -73,7 +74,8 @@ export function inventory({ prepare, select, observed }) {
     const code = readFileSync(root + file, 'utf8')
     const result = source(file, code, exports)
     if (file === recovery) registrations(code, result.sites, JSON.parse(readFileSync(root + 'tests/recovery/cases.json')))
-    else if (suite && file.startsWith('tests/server/') && !safeSuite(file)) serverCases(file, code, result.sites)
+    else if (suite && (file.startsWith('tests/server/') || file === 'tests/media/files.test.ts') && !safeSuite(file))
+      serverCases(file, code, result.sites)
     hashes.set(file, result.plan.hash)
     for (const at of result.dispatchers) dispatchers.add(at)
     exports.set(file, result.exports)
