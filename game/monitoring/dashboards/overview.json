@@ -1149,7 +1149,7 @@
       "id": 9,
       "type": "state-timeline",
       "title": "Telemetry checks",
-      "description": "Scrapes, workload API reads, fresh gameplay counters and PostgreSQL storage samples. Trace delivery turns amber at two minutes of lag and red on a failed or stale poll. Open Traces for budget waits and loss even when delivery is current. Gaps mean missing data.",
+      "description": "Scrapes, workload API reads, fresh gameplay counters and PostgreSQL storage samples. A missing native table estimate also fails the storage check. Trace delivery turns amber at two minutes of lag and red on a failed or stale poll. Open Traces for budget waits and loss even when delivery is current. Gaps mean missing data.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -1184,7 +1184,7 @@
         },
         {
           "refId": "D",
-          "expr": "trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "expr": "max by (job,instance,cluster) ((trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) or on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} * 0)) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
           "legendFormat": "Storage sample",
           "instant": false,
           "range": true
@@ -2491,6 +2491,349 @@
         "w": 24,
         "h": 1
       }
+    },
+    {
+      "id": 160,
+      "type": "row",
+      "title": "Database contention · Rust replicas",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 161,
+          "type": "stat",
+          "title": "Busiest resource",
+          "description": "Highest current share of game, account or archive capacity in use on any replica. Check for waiting requests before diagnosing a bottleneck.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 30,
+            "w": 8,
+            "h": 3
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max((trace7_pool_in_use{job=\"trace7-game\",cluster=\"trace7-production\"} and (time() - timestamp(trace7_pool_in_use{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90)) / (trace7_pool_capacity{job=\"trace7-game\",cluster=\"trace7-production\"} and (time() - timestamp(trace7_pool_capacity{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90)))",
+              "legendFormat": "",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "decimals": 0,
+              "noValue": "No samples",
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.8
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "last"
+              ],
+              "values": false,
+              "fields": ""
+            },
+            "textMode": "value",
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center"
+          }
+        },
+        {
+          "id": 162,
+          "type": "stat",
+          "title": "Waiting requests",
+          "description": "Amber indicates current waiters. Red requires at least six positive samples without a zero in the last two minutes on the same resource and replica. Open Commands for the breakdown.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 30,
+            "w": 8,
+            "h": 3
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max(((trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\"} > bool 0) + ((count_over_time(trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\"}[2m]) >= bool 6) * (min_over_time(trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\"}[2m]) > bool 0))) and (time() - timestamp(trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90))",
+              "legendFormat": "",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "decimals": 0,
+              "noValue": "No samples",
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 2
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {
+                      "text": "Clear",
+                      "color": "green"
+                    },
+                    "1": {
+                      "text": "Waiting",
+                      "color": "orange"
+                    },
+                    "2": {
+                      "text": "Sustained",
+                      "color": "red"
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "last"
+              ],
+              "values": false,
+              "fields": ""
+            },
+            "textMode": "value",
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center"
+          }
+        },
+        {
+          "id": 163,
+          "type": "stat",
+          "title": "Failed checkouts · 5m",
+          "description": "Failed attempts to acquire a database connection. Check database readiness and the db.connect trace before retrying writes.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 30,
+            "w": 8,
+            "h": 3
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(trace7_pool_acquire_errors_total{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored))",
+              "legendFormat": "",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "noValue": "No samples",
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "last"
+              ],
+              "values": false,
+              "fields": ""
+            },
+            "textMode": "value",
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "center"
+          }
+        },
+        {
+          "id": 164,
+          "type": "timeseries",
+          "title": "Waiters by resource",
+          "description": "Game and account wait for a database connection. Write and archive wait for admission. Expand Database contention in Commands to separate releases and replicas.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 33,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (component) (trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\"} and (time() - timestamp(trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90))",
+              "legendFormat": "{{component}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 165,
+          "type": "timeseries",
+          "title": "Waits over 100 ms · 5m",
+          "description": "Counts individual waits, including short bursts between gauge samples. A request can wait at more than one stage.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 33,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum (increase(trace7_admission_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored)\n  - ignoring (le) increase(trace7_admission_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "Admission",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "sum (increase(trace7_pool_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored)\n  - ignoring (le) increase(trace7_pool_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "Pool wait",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "C",
+              "expr": "sum (increase(trace7_database_lock_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored)\n  - ignoring (le) increase(trace7_database_lock_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "Lock query",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        }
+      ]
     }
   ],
   "description": "Check the serving release, connections, response times and telemetry. Follow Commands for slow moves, Traces for delivery lag or PostgreSQL for storage. Links keep the selected time range."

@@ -178,7 +178,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1 unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -214,7 +214,7 @@
       "id": 125,
       "type": "stat",
       "title": "Storage sample",
-      "description": "The home probe measures live, dead and reusable space every 15 minutes. Samples expire after 35 minutes. A failed scrape leaves the status unknown.",
+      "description": "The probe samples rows every 15 minutes. Red means the sample expired after 35 minutes or a native table with recent file sizes has no row estimate. A failed scrape leaves the status unknown.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -228,7 +228,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "expr": "max by (job,instance,cluster) ((trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) or on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} * 0)) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -248,7 +248,7 @@
               "type": "value",
               "options": {
                 "0": {
-                  "text": "Stale",
+                  "text": "Stale or partial",
                   "color": "red"
                 },
                 "1": {
@@ -279,7 +279,7 @@
       "id": 112,
       "type": "timeseries",
       "title": "Allocation and live data",
-      "description": "Database files include indexes and catalogs. Live game data estimates row bytes including TOAST. Replay steps are part of that live total. Estimates refresh every 15 minutes.",
+      "description": "Database files include indexes and catalogs. Live row estimates include TOAST and both steps and native_steps when present. Incomplete samples leave a gap. Check Table storage for individual files.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -300,14 +300,14 @@
         },
         {
           "refId": "B",
-          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1 unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "Live game data",
           "instant": false,
           "range": true
         },
         {
           "refId": "C",
-          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\",table=\"steps\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\",table=~\"steps|native_steps\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1 unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "Of which replay steps",
           "instant": false,
           "range": true
@@ -410,7 +410,7 @@
         },
         {
           "refId": "B",
-          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)) - sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d == 1))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1 unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)) - sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d == 1 unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} offset 1d and (time() - 86400 - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} offset 1d) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d)) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d == 1))",
           "legendFormat": "Live game data",
           "instant": false,
           "range": true
@@ -590,14 +590,14 @@
       "targets": [
         {
           "refId": "D",
-          "expr": "sum(trace7_postgres_pgstattuple_approx_free_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_free_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1 unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "Reusable in tables",
           "instant": false,
           "range": true
         },
         {
           "refId": "E",
-          "expr": "sum(trace7_postgres_pgstattuple_dead_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
+          "expr": "sum(trace7_postgres_pgstattuple_dead_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1 unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "Dead tuples",
           "instant": false,
           "range": true
@@ -730,7 +730,7 @@
       "id": 127,
       "type": "state-timeline",
       "title": "Database and backup checks",
-      "description": "PostgreSQL readiness, storage probe freshness and verified backup status over time. Gaps indicate missing observations.",
+      "description": "PostgreSQL readiness, storage probe freshness and coverage of native tables, plus verified backup status over time. Gaps indicate missing observations.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -751,7 +751,7 @@
         },
         {
           "refId": "B",
-          "expr": "trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "expr": "max by (job,instance,cluster) ((trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} unless on(cluster) (label_replace(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"native_(steps|matches|rooms)\"}) < 90), \"table\", \"$1\", \"component\", \"(.+)\") unless on(cluster,table) trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"})) or on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} * 0)) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
           "legendFormat": "Storage sample",
           "instant": false,
           "range": true
