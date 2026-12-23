@@ -1338,6 +1338,8 @@ support a matched comparison.
   with releasing and switching by rank on the same menus.
 - E1532 checks the paired actions and outcomes of every
   scheduled E1531 game before estimating the effect of a plan.
+- E1533 rehearses credit across two Runner turns using
+  ordinary self-play. The learner needs no search at play time.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

@@ -64256,3 +64256,53 @@ rehearsal with the disjoint six-start pilot passed all contrasts
 after fixing the scorer to pass the original preview into the
 join check. All 66 focused checks passed. The main panel is
 still running.
+
+### E1533. Give the whole sequence credit on the actual rollout
+
+Test whether the learner can acquire setup and follow-through
+without any extra simulations or instructions at play time.
+Use only the independently audited ordinary game. Draw one
+round uniformly from 2 through 7 per game with E1348's fixed
+learner, update and deal key. Start at the first voluntary
+Runner main decision at or after that round. Stop immediately
+before the first voluntary Runner main at least two rounds
+after the actual start. Use the signed pre-action forecast at
+that boundary or the terminal result if the game ends sooner.
+
+The ordinary arm retains the original actor advantage. Opening
+replaces that advantage just at the start. Line replaces it
+at **every voluntary Runner main** in the segment. Each action
+gets the same endpoint minus its own pre-action forecast. Keep
+all intermediate observations in recurrent order. No changes
+to values, critic targets, mechanics, opponent actions, timing
+decisions or inference. Use the normal two PPO passes on the
+same fixed table. Unlike the E1367 alternate-opening experiment,
+this needs no alternative with positive 24-bit sampler mass.
+A game ending before its scheduled opportunity stays ordinary.
+
+Run `line_rehearsal.py` in the E1342 CPU environment. On E1350's
+12 pin-checked primary games, both shuffles were identical across
+all three arms and all 6,915 seat rows retained their recorded
+actions, memory, forecasts and returns. The controls changed
+zero and 12 actor labels. Line changed 94, including 36 further
+decisions in the starting turn and 46 in the following turn.
+All 12 windows reached the bootstrap. Separate tests exercise
+early endings, skipped rounds, reactions, empty games and
+partial sequences. The first minibatch gradient moved by
+1.39% and 1.80% of the ordinary norm for opening and line.
+All other initial loss totals matched exactly. Three distinct
+models resulted after two passes with fresh AdamW. This is
+an implementation check only. It says nothing about win rate.
+
+Use the unchanged four Voyage streams as the equal-game
+comparison for line, keeping their original Advance parents,
+optimizer states, inherited rates, deal schedules and seeds.
+Compare unaided play after 120 and 240 updates per learner.
+The primary endpoint is Runner transfer versus Medium,
+Guarded and Past at 240. Check both rates, each grid and
+opponent, Corp transfer, Hard separately, uncertainty by
+registration and deck family, and gains per training hour.
+Keep confirmation sealed. If this comparison warrants it,
+run the opening-only control from the same four starts to
+isolate the contribution from later decisions. Do not
+attribute a line versus ordinary gain to the suffix alone.
