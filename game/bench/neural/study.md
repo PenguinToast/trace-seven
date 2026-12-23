@@ -63718,3 +63718,77 @@ settings or lease controls changed.
 
 * First inventory `204106ce6cbbf44a2c41804190904cb3bb4b4ab42534c385bfc950ae40f179e8`
 * Second inventory `4499e30ec374cd110afa699b59f77258d78cdcf0c8de6bb901f03accb2441398`
+
+### E1524. Following the chosen four-click plan changes games without a clear gain
+
+Run `click_sequence_score.py` and `plan_complements.py 1` after
+E1517. All 144 batches completed on the two Traverse policies.
+The 5,428,389 simulated steps produced complete matrices at all
+843 eligible starts. Keep the other 21 games, which never reached
+the assigned opening. E1521 uses different policies and games.
+Do not interpret differences between these two studies as learning.
+
+Runner wins. Plain samples the usual policy. Opening optimizes
+the first move with ordinary follow-through. Root takes exactly
+the first move of the joint plan. Two and three release that
+plan after those opportunities. Short selects a whole turn with
+the one-round horizon. Staged averages over suffixes to choose
+the opening, then picks the highest-rated suffix for that move.
+
+| Corp | Starts | Plain | Opening | Root | Two | Three | Joint | Short | Staged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 288 | 172 | 168 | 167 | 170 | 169 | 167 | 172 | 174 |
+| Guarded | 288 | 206 | 206 | 213 | 205 | 212 | 211 | 204 | 210 |
+| Transfer | 576 | 378 | 374 | 380 | 375 | 381 | 378 | 376 | 384 |
+| Hard | 288 | 114 | 115 | 114 | 112 | 127 | 121 | 116 | 121 |
+
+**The primary result is −0.35 points** for joint versus root on
+transfer [−3.47, +2.95] paired, [−6.25, +5.73] crossed families.
+It gained 50 wins and lost 52. Each grid lost one net win. Of
+558 eligible starts, 536 reached two or more later voluntary
+mains and 461 took at least one later alternative. Those 461
+games made 799 changes. Counting the single capped root game
+as a win instead gives −0.52 points. Opening and short also
+had a cap each. Joint had none. Joint tied plain on transfer
+[−3.65, +3.65]. The extra forecast round added +0.35 points
+versus short [−2.78, +3.65].
+
+On Hard, 280 of 285 eligible starts reached at least two later
+choices. Joint used 402 alternatives across 241 starts. It
+gained 32 wins and lost 25 against root, +2.43 points
+[−2.78, +7.64] paired, [−5.21, +10.42] crossed. A gained 6.25
+points and B lost 1.39. This does not support choosing a search
+rule based on Hard or on the post hoc three-choice peak.
+
+#### Did the forecast survive a change of world?
+
+Select on two scenarios, hold the chosen opening fixed, and
+compare the whole program to ordinary follow-through on those
+same two scenarios and on the other two. Reverse and average
+within each start. Values here are signed network predictions
+and terminal scores converted to the win scale, in points.
+
+| Field | Selection scenarios [95%] | Other scenarios [95%] |
+| --- | ---: | ---: |
+| Transfer | +5.17 [4.69, 5.67] | −0.34 [−0.74, 0.06] |
+| Hard | +4.81 [4.24, 5.40] | −0.21 [−0.73, 0.33] |
+
+E1520 classified 77 transfer and 31 Hard plans as combinations
+where none of the component changes beat ordinary play on its
+own in the forecast. They gained six wins and lost twelve
+on transfer and gained three and lost four on Hard. Their
+contribution across all transfer starts was −1.04 points
+[−3.30, +1.04] over families. Other multi-change plans gained
+one net transfer win and single changes gained three.
+
+The model did exercise the proposed changes. The ranking did
+not carry over reliably. Changing scenarios changes both hidden
+cards and sampled Corp responses. A program can also resolve
+to different actual actions. Do not train on the best of these
+forecasts without evidence that rankings generalize. The next
+question is how much information about a suffix is shared across
+scenarios before selecting the winner.
+
+* Ordered batch digest `abbdd0465a9df550bb2f34eea5286315c4a65f09974e228a6673f7777dc3dd18`
+* Sorted score JSON `8ac7a296c4640cd69417a7e66d46ae57e60d5b7dea07f825f74e4c2f71e76f79`
+* Sorted E1520 JSON `36538e339250e5d6969e4736ad3900af023a98c1971a7d0b1b730c6588d0b29b`
