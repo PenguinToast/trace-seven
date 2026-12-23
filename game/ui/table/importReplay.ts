@@ -37,9 +37,7 @@ export function readLegacy(data: unknown): Tape {
         if (!view(v, positionBudget(compactReplayVersion))) throw Error()
         restoreView(v)
       }
-      if (!view(v, positionBudget()) || !stream.accept(v)) throw Error()
-      const previous = tape.views[i - 1]?.eventCount
-      if (previous !== undefined && (v.eventCount === undefined || v.eventCount < previous)) throw Error()
+      if (!view(v, positionBudget(), stream)) throw Error()
       if (!compact) stripViewMessages(v)
       promoteView(v, true)
     } catch {
@@ -73,7 +71,7 @@ function readPlayback(data: PlaybackTape) {
   if (!tape.decisions.every(text)) throw Error('This replay is missing positions or decisions.')
   const stream = eventStream()
   for (const [i, v] of tape.views.entries()) {
-    if (!view(v, positionBudget()) || !stream.accept(v)) throw invalidPosition(i)
+    if (!view(v, positionBudget(), stream)) throw invalidPosition(i)
     // Old v3 downloads can contain opaque captions. Live v3 traffic
     // needs neither the historical vocabulary nor English recognition.
     if (JSON.stringify(v).includes('"key":"@legacy"')) promoteView(v)

@@ -1,4 +1,5 @@
-import type { BoardEvent, EventId, EventRef, View } from '../types.ts'
+import type { BoardEvent, CardAction, EventId, EventRef, View } from '../types.ts'
+import { sameJSON } from './playbackDelta.ts'
 
 // Each audience sees a contiguous suffix of its own stream. Its length
 // and the last ordinal suffice even when adjacent events are identical.
@@ -43,25 +44,59 @@ export function eventPosition(view: Window, ref?: EventRef): number | undefined 
   if (event) return eventNumber(view, event)
 }
 
-// A replay can restore or clip a suffix between decisions. Reject a reused
-// identity at a different position or a replacement at an existing position.
-// Per-board validation separately checks shape, links and duplicate IDs.
+// Captions can be translated or promoted from legacy wording after import.
+// Only the facts of the event are immutable across windows.
+function facts(e: BoardEvent) {
+  if (e.kind === 'psi' || e.kind === 'prevent') {
+    const { effect, effectMessage, ...rest } = e
+    return rest
+  }
+  if (e.kind === 'trace') {
+    const { consequence, consequenceMessage, ...rest } = e
+    return rest
+  }
+  return e
+}
+
+// A file can restore or clip a suffix between decisions. Keep the observed
+// facts for validation only, scoped to this branch and audience. They must
+// never expand what a clipped board displays.
 export function eventStream() {
-  const positions = new Map<EventId, number>()
+  const seen = new Map<EventId, { position: number; event: BoardEvent }>()
   const ids = new Map<number, EventId>()
+  const clipped = new Map<EventId, { position: number; at: number }>()
+  let count: number | undefined
+  let logs: number | undefined
   return {
+    actions: new Map<string, CardAction>(),
+    get: (id: EventId) => seen.get(id),
+    get size() { return seen.size },
+    // A wider window may recover a missing parent. Its first reference
+    // bounds both the parent's event position and its caption.
+    clipped(id: EventId, position: number, at: number) {
+      if (position < 1) return false
+      const prior = clipped.get(id)
+      clipped.set(id, prior ? { position: Math.min(position, prior.position), at: Math.min(at, prior.at) } : { position, at })
+      return true
+    },
     accept(view: Window) {
-      const { events, eventCount } = view
+      const { events, eventCount, logCount } = view
+      if (count !== undefined && (eventCount === undefined || eventCount < count)) return false
+      if (logs !== undefined && logCount !== undefined && logCount < logs) return false
+      count = eventCount
+      logs = logCount ?? logs
       if (!events || eventCount === undefined) return true
       for (const [i, e] of events.entries()) {
         const position = eventOrdinal(events, i, eventCount)
         const prior = ids.get(position)
         if (prior !== undefined && prior !== e.eventId) return false
         if (e.eventId === undefined) continue
-        const seen = positions.get(e.eventId)
-        if (seen !== undefined && seen !== position) return false
+        const limit = clipped.get(e.eventId)
+        if (limit && (position > limit.position || e.at > limit.at)) return false
+        const previous = seen.get(e.eventId)
+        if (previous && (previous.position !== position || !sameJSON(facts(previous.event), facts(e)))) return false
         ids.set(position, e.eventId)
-        positions.set(e.eventId, position)
+        seen.set(e.eventId, { position, event: e })
       }
       return true
     },

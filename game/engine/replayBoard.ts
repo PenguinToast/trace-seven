@@ -7,7 +7,7 @@ import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
 import { cards } from '../catalog.ts'
 import { recordedToken as token, validCardAction, validEffectCause, validEventRef } from './effectCause.ts'
-import { eventByRef } from './eventWindow.ts'
+import { eventByRef, type eventStream } from './eventWindow.ts'
 import { rowIds } from './breakPlan.ts'
 import { effectTypes, validOpaqueId } from '../types.ts'
 import { trashOwner } from './recordedLinks.ts'
@@ -359,7 +359,9 @@ const viewShape = shape({
 
 // The event tail and caption window expire independently. Older recordings
 // carry a captioned event's cause only on its line.
-function validCauses(v: View) {
+type Stream = ReturnType<typeof eventStream>
+
+function validCauses(v: View, stream?: Stream) {
   const { logMessages, logCount, eventCount, events, resources, statChanges, boardReceipts,
     cascades, agendaWin, winner, resultAction, resultCause, side, corp, runner } = v
   if ((winner === 'draw') !== (v.winCondition === 'simultaneousPoints')) return false
@@ -392,14 +394,19 @@ function validCauses(v: View) {
     if (typeof ref !== 'string') return eventByRef(v, ref)
     const position = positions.get(ref)
     if (position !== undefined) return events![position - last + size - 1]
+    return stream?.get(ref)?.event
   }
   const validLink = (ref: EventRef | undefined, through = last, caption = end): boolean => {
     if (ref === undefined) return true
     if (typeof ref === 'number') return !positions.size && ref <= through
     if (size && !positions.size) return false
     const position = positions.get(ref)
-    return position === undefined ? last > size :
-      position <= through && events![position - last + size - 1].at <= caption
+    if (position !== undefined) return position <= through && events![position - last + size - 1].at <= caption
+    const earlier = stream?.get(ref)
+    if (earlier) return earlier.position <= through && earlier.event.at <= caption
+    // A clipped recording may start after this fact. An otherwise complete
+    // history cannot cite an invented ID just because its current tail slid.
+    return last > (stream?.size ?? size) && (!stream || stream.clipped(ref, Math.min(through, last - size), caption))
   }
   if (agendaWin?.event !== undefined) {
     if (!winner || !validLink(agendaWin.event) || (agendaWin.at ?? 0) > end) return false
@@ -435,6 +442,7 @@ function validCauses(v: View) {
   }
   const eventLinks = (e: BoardEvent, i: number) => {
     const before = last - size + i
+    if (e.eventId && logCount !== undefined && e.at > logCount) return false
     if (e.kind === 'effect' && eventCount === undefined) return false
     if (e.kind === 'resolve' && !validLink(e.ownerEvent, before)) return false
     if (e.eventId && e.kind === 'transfer' && e.revealed && !e.revealEvent) return false
@@ -448,15 +456,16 @@ function validCauses(v: View) {
   }
   // A public action can outlast every caption in this window. Its key
   // always names one invocation, never a handle in either private hand.
-  const seen = new Map<string, CardAction>()
+  const seen = stream?.actions ?? new Map<string, CardAction>()
   const consistent = (action?: CardAction, cause?: EffectCause) => {
     if (!action) return true
     // A concealed parent may grant a public play with its own action.
     if (cause?.kind === 'hidden' && action.kind !== 'play') return false
+    if (corp.hand.some(c => c.uid === action.uid) || runner.hand.some(c => c.uid === action.uid)) return false
     const prior = seen.get(action.key)
     if (prior) return prior.kind === action.kind && prior.id === action.id && prior.uid === action.uid
     seen.set(action.key, action)
-    return !corp.hand.some(c => c.uid === action.uid) && !runner.hand.some(c => c.uid === action.uid)
+    return true
   }
   return (!resultAction || (!!winner && consistent(resultAction, resultCause))) &&
     (!resultCause || (!!winner && linked(resultCause, end))) &&
@@ -486,8 +495,8 @@ function validCauses(v: View) {
 
 // A resumed instruction may belong to a line before the rolling window.
 // Reject future lines, and missing owners on boards declaring full receipts.
-export const view: Rule = (value, budget) => {
-  if (!viewShape(value, budget) || !validCauses(value as View)) return false
+export function view(value: unknown, budget: Budget, stream?: Stream) {
+  if (!viewShape(value, budget) || (stream && !stream.accept(value as View)) || !validCauses(value as View, stream)) return false
   const { receipts, logCount, resources, cascades, boardReceipts, events } = value as View
   const visible = (at: number) => logCount !== undefined && at <= logCount
   const owned = (owner: string | number | undefined, numbered: boolean) =>
