@@ -100,6 +100,9 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     await once(ws, 'open')
     let lobby: any
     const replies = new Map<string, (msg: any) => void>()
+    ws.once('close', code => {
+      for (const reply of replies.values()) reply({ error: `Test socket closed (${code}) before reply` })
+    })
     ws.on('message', (s) => {
       const msg = decodeLiveFrame(JSON.parse(String(s)))
       if (msg.lobby) lobby = msg.lobby
@@ -116,6 +119,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
       lobby: () => lobby,
       send: (op: string, data: any = {}, id: string = randomUUID()) =>
         new Promise<any>((ok, fail) => {
+          if (ws.readyState !== WebSocket.OPEN) return fail(Error(`Test socket closed before ${op}`))
           replies.set(id, (msg) => {
             replies.delete(id)
             if (msg.error) fail(Error(msg.error))

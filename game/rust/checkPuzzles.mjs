@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import { resolve } from 'node:path'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { Match } from '../engine.ts'
 import { boardMove } from '../liveMove.ts'
@@ -124,8 +125,26 @@ async function server(t) {
   return localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
 }
 
+// All the solvers share one loopback address, even across reconnects.
+// Pace this synthetic batch below the local 600 burst / 200 messages per
+// second limit. Leave headroom for hello and WebSocket control frames.
+function puzzleBatch() {
+  let next = performance.now()
+  return ({ send, ...peer }) => ({
+    ...peer,
+    async send(...args) {
+      const now = performance.now()
+      next = Math.max(now, next) + 6
+      const wait = next - now - 250 * 6
+      if (wait > 0) await delay(Math.ceil(wait))
+      return send(...args)
+    },
+  })
+}
+
 test('published puzzles through signed native WebSocket actions', { skip: communityOnly, timeout: 90000 }, async t => {
   const { peer, db } = await server(t)
+  const paced = puzzleBatch()
   let admitted = 0, solver
   // Reuse connections for multiple deals while respecting the per-account
   // limit on concurrent games and the socket handshake budget.
@@ -133,7 +152,7 @@ test('published puzzles through signed native WebSocket actions', { skip: commun
   for (const [n, p] of puzzles.entries()) await t.test(p.id, async () => {
     if (n % 8 === 0) {
       solver?.ws.close()
-      solver = await peer('solver' + n)
+      solver = paced(await peer('solver' + n))
     }
     // A client cannot select an easier position, its own side or an instant win.
     const match = await solver.send('solo', {
