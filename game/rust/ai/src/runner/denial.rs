@@ -1,0 +1,99 @@
+//! The final card in a defended remote can be worth more than its own
+//! income. Removing it also denies operations that require occupancy.
+use super::*;
+use trace7_rules::cards::{CorpEffect, Subroutine};
+
+fn returns_from_archives(id: PrintId) -> bool {
+    definition(id).and_then(|d| d.ice).is_some_and(|ice| {
+        ice.subs.iter().any(|row| {
+            matches!(row, Subroutine::Resolve(effects) if effects.iter().any(|effect|
+                matches!(effect, Effect::Corp(CorpEffect::ToHq(search)) if search.from_archives())))
+        })
+    })
+}
+
+impl Seat<'_> {
+    /// Compare the public discard to the actual rig, including a
+    /// possible unrezzed defender. Keep unknown ice interchangeable.
+    fn risks_recovery(&self, site: &Server, cash: i64, tax: i64) -> bool {
+        if !self.view.corp.discard.iter().filter_map(rules).any(|d| {
+            d.ai.iter()
+                .any(|h| matches!(h, Hint::ProtectedRemoteIncome | Hint::RemoteDevelopment))
+        }) {
+            return false;
+        }
+        let mut possible = None;
+        site.ice.iter().filter(|p| !p.suppressed).any(|layer| {
+            let unchecked = |id: PrintId| {
+                if !returns_from_archives(id) {
+                    return false;
+                }
+                let fee = layer.rez_cost.or_else(|| id.card().cost.map(i64::from));
+                if !layer.rezzed && fee.is_none_or(|n| n + tax > self.view.corp.credits) {
+                    return false;
+                }
+                let candidate = horizon::possible_layer(layer, id, &site.id);
+                self.route_price(&candidate).is_none_or(|n| n > cash)
+            };
+            if let Some(id) = layer.print() {
+                unchecked(id)
+            } else {
+                possible
+                    .get_or_insert_with(|| self.available_guards())
+                    .keys()
+                    .copied()
+                    .any(unchecked)
+            }
+        })
+    }
+
+    pub(crate) fn remote_denial(&self, site: &Server, source: &Seen) -> f64 {
+        let Some(list) = self.opponent else {
+            return 0.;
+        };
+        if matches!(site.id.as_str(), "rd" | "hq" | "archives") || agenda(source) {
+            return 0.;
+        }
+        let delay = self.counter_denial(source);
+        if site.ice.is_empty() || site.root.len() != 1 {
+            return delay;
+        }
+        let mut income = false;
+        let mut scoring = false;
+        for &id in list.keys() {
+            if id.card().kind != Kind::Operation
+                || self.memory.knowledge.copies(self.opponent, id) == 0
+            {
+                continue;
+            }
+            if let Some(d) = definition(id) {
+                income |=
+                    d.ai.iter()
+                        .any(|h| matches!(h, Hint::ProtectedRemoteIncome));
+                scoring |=
+                    d.ai.iter()
+                        .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement));
+            }
+        }
+        let staged = rules(source)
+            .is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::RemoteDevelopment)));
+        let weight = if source.print().is_none() || staged {
+            1.5
+        } else {
+            0.75
+        };
+        delay + weight * (u8::from(income) + u8::from(scoring)) as f64
+    }
+
+    pub(super) fn denied_operation_value(&self, site: &Server, cash: i64, tax: i64) -> i64 {
+        let [source] = site.root.as_slice() else {
+            return 0;
+        };
+        let denied = self.remote_denial(site, source);
+        if denied <= 0. || self.risks_recovery(site, cash, tax) {
+            0
+        } else {
+            (denied * 100.).round() as i64
+        }
+    }
+}

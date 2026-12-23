@@ -1,0 +1,752 @@
+[
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:21",
+    "title": "Warden Fatuma grants a first row to rezzed bioroids. Gbahali and Kongamato can finish a mixed break for Hippo",
+    "assertions": [
+      "33:3",
+      "34:3",
+      "37:3",
+      "40:3",
+      "45:3",
+      "46:3",
+      "47:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::mixed_first_and_last_breaks_after_a_dynamic_prefix_count_for_hippo"
+    ],
+    "digest": "e9118f32a0070f9c124fed09"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:50",
+    "title": "Takobi spends power to boost non-AI breakers; Logic Bomb bypass sacrifices every click",
+    "assertions": [
+      "61:3",
+      "63:3",
+      "64:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::takobi_powers_a_non_ai_breaker_and_logic_bomb_bypasses_for_all_clicks"
+    ],
+    "digest": "70aac33da52cf28d8a3e00b0"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:67",
+    "title": "Friday Chip transfers a virus, and Acacia and Reverse Infection count only tokens removed",
+    "assertions": [
+      "79:3",
+      "80:3",
+      "84:3",
+      "85:3",
+      "86:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::transfer_and_install_viruses_contribute_to_one_purge_and_one_payout"
+    ],
+    "digest": "5dbf0404445d88993a41a452"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:89",
+    "title": "Calibration Testing and Bio Vault spend themselves and advancement tokens to halt a run",
+    "assertions": [
+      "100:3",
+      "96:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::calibration_and_vault_spend_themselves_and_two_advancements_to_stop_a_run"
+    ],
+    "digest": "c44701e3807ce3bfd48ac0a6"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:103",
+    "title": "NGO Front cashes out; Rashida and Urban Renewal trash themselves before their payouts",
+    "assertions": [
+      "114:3",
+      "115:3",
+      "118:3",
+      "119:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::cashing_out_and_expiring_assets_pay_and_damage_after_trash"
+    ],
+    "digest": "a39df8802c6e8a9dba577036"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:122",
+    "title": "Zer0 pays damage first and Lewi upkeep changes Corp hand size only while active",
+    "assertions": [
+      "128:3",
+      "130:3",
+      "136:3",
+      "137:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::lewi_changes_the_hand_limit_only_while_active_and_portal_sees_the_new_grip"
+    ],
+    "digest": "0121a0e6a67511ca78c1202c"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:140",
+    "title": "Runner chooses whether to keep the Corp target; retaliation operations leave play",
+    "assertions": [
+      "148:3",
+      "151:3",
+      "152:3",
+      "154:3",
+      "156:3",
+      "157:3",
+      "159:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::retaliation_offers_the_runner_counterplay_and_removes_the_operation"
+    ],
+    "digest": "07b24bc57c510f6fe3750a9a"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:162",
+    "title": "Intake traces anywhere except Archives, and Standard Procedure counts matching revealed cards",
+    "assertions": [
+      "169:3",
+      "171:3",
+      "174:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::intake_reacts_outside_archives_and_procedure_counts_matching_cards_including_the_returned_one"
+    ],
+    "digest": "60863797ebf9c943b57ad718"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:177",
+    "title": "Genotyping can recycle freshly trashed cards; Distract the Masses resumes choosing from HQ",
+    "assertions": [
+      "183:3",
+      "196:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::genotyping_recycles_fresh_mills_and_distract_can_resume_its_hand_choice"
+    ],
+    "digest": "f701002a7bb31e07edfb0ece"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:199",
+    "title": "Restore the Acacia payout during Reverse Infection without losing the purge count",
+    "assertions": [
+      "210:3",
+      "213:3",
+      "214:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::interrupted_acacia_retains_the_actual_purge_count_for_reverse_infection"
+    ],
+    "digest": "0d4ff6c3b976059ca0aba837"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:217",
+    "title": "419 and Asa Group both see the first installation. Jinja can install drawn ice protecting its server",
+    "assertions": [
+      "226:3",
+      "227:3",
+      "231:3",
+      "232:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::asa_and_419_share_the_first_install_and_jinja_redirects_a_drawn_ice_to_the_grid"
+    ],
+    "digest": "48de21743d3fe2e6564a9e91"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:235",
+    "title": "Reconstruction Contract moves counters earned from meat damage. SSO counts public installed agenda points",
+    "assertions": [
+      "242:3",
+      "244:3",
+      "248:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::reconstruction_contract_redirects_meat_advancement_and_sso_counts_faceup_points"
+    ],
+    "digest": "17399c22e35eab07ac8fa849"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:251",
+    "title": "Credit Kiting resumes a discounted install then gives a tag; Reclaim can retrieve the card it trashed",
+    "assertions": [
+      "262:3",
+      "268:3",
+      "269:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::kiting_can_resume_at_a_discounted_install_and_reclaim_can_retrieve_its_own_cost"
+    ],
+    "digest": "0d1c61de142c5843de350a41"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:272",
+    "title": "Crypt searches only virus programs, Emergent Creativity uses total printed installation costs",
+    "assertions": [
+      "281:3",
+      "286:3",
+      "287:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::crypt_installs_a_virus_and_creativity_uses_the_full_printed_program_cost"
+    ],
+    "digest": "3901fbd5ea3bacb8fcfa48ea"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:290",
+    "title": "By Any Means trashes an accessed agenda and inflicts meat damage instead of stealing",
+    "assertions": [
+      "299:3",
+      "300:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara.rs::by_any_means_trashes_the_accessed_agenda_and_inflicts_meat_damage_instead_of_a_steal"
+    ],
+    "digest": "c15d1ef810f1f25497d72f72"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:303",
+    "title": "No One Home prevents a batch of tags on a tied trace; failed White Hat allows shuffling from revealed HQ",
+    "assertions": [
+      "309:3",
+      "310:3",
+      "315:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::no_one_home_prevents_the_entire_tag_batch_and_white_hat_shuffles_a_revealed_card"
+    ],
+    "digest": "f8251e933dfe69a5b999ab69"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:318",
+    "title": "Kuwinda charges after failure and trashes itself after core damage. Tempus lets the Runner lose two clicks instead",
+    "assertions": [
+      "323:3",
+      "325:3",
+      "326:3",
+      "329:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::kuwinda_charges_for_failure_then_deals_core_and_tempus_can_cost_two_clicks"
+    ],
+    "digest": "b7b3e01b93b13475683330ad"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:332",
+    "title": "Amani uses the scored advancement requirement. Trojan Horse limits trash to the winning trace margin",
+    "assertions": [
+      "339:3",
+      "342:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::amani_uses_the_scored_requirement_and_trojan_horse_uses_the_winning_margin"
+    ],
+    "digest": "efa147d9147e8769b4198883"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:345",
+    "title": "Azmari pays once for the named type. A successful forgery pays for the exposed asset",
+    "assertions": [
+      "353:3",
+      "357:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::azmari_rewards_only_the_first_matching_install_and_a_correct_forgery_pays_five"
+    ],
+    "digest": "08aca28b07b1a35be9e8bbc2"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:360",
+    "title": "HQ and Archives replacements skip normal access, including Glut Cipher with fewer than five cards",
+    "assertions": [
+      "372:5",
+      "376:3",
+      "377:3",
+      "378:3",
+      "380:3",
+      "382:3",
+      "385:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::hq_and_archives_replacements_skip_access_even_with_too_few_archives_cards"
+    ],
+    "digest": "a3080193b6d3b10aee73a63f"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:388",
+    "title": "Counterfeit credentials cannot earn credits for prevented exposure. Wari returns a matching exposed ice to HQ",
+    "assertions": [
+      "397:3",
+      "399:3",
+      "400:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::prevented_exposure_does_not_pay_and_wari_returns_a_matching_barrier"
+    ],
+    "digest": "235ca1c17ce76ac4a4878229"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:403",
+    "title": "RNG Key reveals only the first access. Mwanza pays after a completed R&D breach",
+    "assertions": [
+      "414:3",
+      "415:3",
+      "416:3",
+      "417:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::rng_key_rewards_only_the_first_access_and_mwanza_counts_the_whole_breach"
+    ],
+    "digest": "08f7c24a3490bd130075c41f"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:420",
+    "title": "Wu and Compile return only the copies still installed at expiry",
+    "assertions": [
+      "428:3",
+      "430:3",
+      "435:3",
+      "437:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::wu_removes_her_temporary_install_and_compile_returns_the_heap_program_to_the_stack"
+    ],
+    "digest": "a654222a3fbcd666f6e16bfa"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:440",
+    "title": "Assimilator turns events faceup then trashes them. Malia blanks its chosen resource until leaving play",
+    "assertions": [
+      "448:3",
+      "452:3",
+      "454:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/decisions.rs::assimilator_trashes_an_event_and_malia_blanks_a_resource_only_while_installed"
+    ],
+    "digest": "1ee563a913036feeaa77d157"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:457",
+    "title": "Code Replicator repeats the rezzed ice and Slipstream can shift to a central at the same index",
+    "assertions": [
+      "467:3",
+      "468:3",
+      "469:3",
+      "473:3",
+      "474:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::code_replicator_reapproaches_the_same_ice_and_slipstream_crosses_at_that_depth"
+    ],
+    "digest": "d01368f1fa864533c18ba7ff"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:477",
+    "title": "Mti installs innermost and allows a jack out after earlier ice was approached",
+    "assertions": [
+      "488:3",
+      "489:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::mti_inserts_innermost_after_a_rezzed_ice_and_permits_a_jack_out"
+    ],
+    "digest": "8a72968dc2714da86d36d9a4"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:492",
+    "title": "Rogue Trading empties after three payouts and PAD Tap can be removed by the Corp",
+    "assertions": [
+      "501:3",
+      "502:3",
+      "503:3",
+      "506:3",
+      "507:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::rogue_trading_empties_after_three_tagged_payments_and_corp_can_trash_pad_tap"
+    ],
+    "digest": "c46965c012045721c92f9845"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:510",
+    "title": "Freedom can split virus payments and Trypano trashes its host at five counters",
+    "assertions": [
+      "520:3",
+      "521:3",
+      "526:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::freedom_splits_the_trash_cost_and_a_fifth_virus_trashes_the_host_ice"
+    ],
+    "digest": "9f0d2b73fdb919f0be71a76f"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:529",
+    "title": "Overseer offers a tag for a trashed card in its root. Kasi String and Jackpot can pay from the same scored card",
+    "assertions": [
+      "537:3",
+      "545:3",
+      "546:3",
+      "547:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::overseer_observes_root_trash_and_jackpot_can_claim_from_a_scoring_kasi_string"
+    ],
+    "digest": "5f49baa8068613759d65ff24"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:550",
+    "title": "Because I Can replaces remote access and shuffles the root, and Marathon returns to the grip on success",
+    "assertions": [
+      "561:3",
+      "562:3",
+      "565:3",
+      "566:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::because_i_can_returns_the_root_and_marathon_returns_itself_but_blocks_that_server"
+    ],
+    "digest": "6d69ace521ba1390fad10c4f"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:569",
+    "title": "Gebrselassie extends a pump beyond the run; Flame-out funds only its hosted program and trashes it at end of turn",
+    "assertions": [
+      "581:3",
+      "584:3",
+      "586:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::a_pump_lasts_into_the_next_run_and_spending_from_flame_out_trashes_the_hosted_program"
+    ],
+    "digest": "90a38fd19343f23f18ca55cf"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:589",
+    "title": "Mti restores during the innermost installation after the Runner passes unrezzed outer ice",
+    "assertions": [
+      "603:3",
+      "604:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::mti_restores_the_innermost_install_after_passing_an_unrezzed_ice"
+    ],
+    "digest": "335717d1fa7870c7af5b4bfb"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:610",
+    "title": "Run events choose among distinct legal servers and Marathon bars a repeat this turn",
+    "params": [
+      {
+        "id": "marathon"
+      }
+    ],
+    "assertions": [
+      "621:5",
+      "623:7",
+      "624:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::run_events_choose_a_distinct_remote_and_marathon_bars_its_repeat"
+    ],
+    "digest": "bd3b4177a5e958a6be7fbaae"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:610",
+    "title": "Run events choose among distinct legal servers and Marathon bars a repeat this turn",
+    "params": [
+      {
+        "id": "because_i_can"
+      },
+      {
+        "id": "compile"
+      }
+    ],
+    "assertions": [
+      "621:5",
+      "625:12",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::run_events_choose_a_distinct_remote_and_marathon_bars_its_repeat"
+    ],
+    "digest": "bd3b4177a5e958a6be7fbaae"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:629",
+    "title": "NRDB 308 · Moving Gebrselassie to another host expires only the strength for which it extended the duration",
+    "assertions": [
+      "643:3",
+      "645:3",
+      "647:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::rehosting_gebrselassie_expires_only_the_extended_bonus_and_never_restores_it"
+    ],
+    "digest": "b77176dfe72ec14f4f4db72a"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:650",
+    "title": "NRDB 322 · Mandatory net damage prevention prevents the payment for Zer0 and Formicary",
+    "assertions": [
+      "658:3",
+      "662:3",
+      "663:3",
+      "664:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::mandatory_net_prevention_blocks_zer0_and_the_formicary_damage_option"
+    ],
+    "digest": "cccaf13ad0e3a1122a0a1be2"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:667",
+    "title": "NRDB 973 · Gebrselassie extends both Berserker’s encounter bonus and Takobi’s separate bonus on that host",
+    "assertions": [
+      "684:3",
+      "686:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/runs.rs::gebrselassie_retains_both_berserker_and_takobi_until_the_turn_ends"
+    ],
+    "digest": "7c65fb6995d0ab68e831cc37"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:689",
+    "title": "Gene Splicer, False Flag and Echo Chamber move to the score area without triggering a score",
+    "assertions": [
+      "695:3",
+      "696:3",
+      "699:3",
+      "700:3",
+      "701:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/results.rs::assets_move_directly_to_score_without_firing_agenda_scored"
+    ],
+    "digest": "f958c547ae9f96d32a63f16e"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:689",
+    "title": "Gene Splicer, False Flag and Echo Chamber move to the score area without triggering a score",
+    "params": [
+      {
+        "@tests/engine/historicalKitara.test.ts:698:3": {
+          "index": 0,
+          "key": "gene_splicer"
+        }
+      },
+      {
+        "@tests/engine/historicalKitara.test.ts:698:3": {
+          "index": 1,
+          "key": "false_flag"
+        }
+      },
+      {
+        "@tests/engine/historicalKitara.test.ts:698:3": {
+          "index": 2,
+          "key": "echo_chamber"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/results.rs::assets_move_directly_to_score_without_firing_agenda_scored"
+    ],
+    "digest": "f958c547ae9f96d32a63f16e"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:704",
+    "title": "Economic Warfare has a threshold, while Market Forces pays only credits actually lost",
+    "assertions": [
+      "707:3",
+      "712:3",
+      "716:3",
+      "717:3",
+      "719:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/results.rs::warfare_has_a_threshold_market_forces_is_capped_and_high_profile_scales_with_tags"
+    ],
+    "digest": "549368c99fc253067de0c687"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:722",
+    "title": "NRDB 297 · Nyashia spends a counter to extend a breach and Upya spends three successes for two clicks",
+    "assertions": [
+      "729:3",
+      "730:3",
+      "731:3",
+      "735:3",
+      "736:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/results.rs::nyashia_spends_one_power_for_an_extra_access_and_upya_spends_three_for_two_clicks"
+    ],
+    "digest": "c3a3db5754eca2c378d9530d"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:739",
+    "title": "NRDB 294 · Corporate Grant applies to the first install. Replacing it with Death and Taxes pays on later installs and trashes",
+    "assertions": [
+      "746:3",
+      "748:3",
+      "752:3",
+      "753:3",
+      "755:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/results.rs::replacing_the_first_install_current_changes_later_install_and_trash_payments"
+    ],
+    "digest": "3e5042a8e91482e2799ac140"
+  },
+  {
+    "ts": "tests/engine/historicalKitara.test.ts:758",
+    "title": "Black Hat gives persistent multiaccess on an evaded trace. An agenda accessed under Kill Switch triggers core damage",
+    "assertions": [
+      "764:3",
+      "768:3",
+      "769:3",
+      "770:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/kitara/results.rs::black_hat_extends_the_breach_and_kill_switch_damage_precedes_the_steal"
+    ],
+    "digest": "7d2cb89bc145eed8a752f8ba"
+  }
+]

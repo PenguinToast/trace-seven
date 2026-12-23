@@ -12,9 +12,9 @@ import type { GameplayTelemetry, ReconstructionReader } from './gameplayTelemetr
 import { annotateStep, traceStep, tracingActive } from './tracing.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { archiveLogs } from './archiveLogs.ts'
-import { canViewReplay, maxReplayBytes, replayFormatVersion, rival, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
+import { canViewReplay, maxReplayBytes, replayFormatVersion, rival, type PlaybackTape, type CompactTape, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { Side, Frame, View } from '../types.ts'
-import { brief, deckFormats, canRewindFree, checkSeatView, matchCosmetics, privateBoard, scopedPoint, seatView, withoutPlans, type Match } from './model.ts'
+import { brief, deckFormats, canRewindFree, checkSeatView, matchCosmetics, privateBoard, scopedPoint, seatView, withoutPlans, type Match, type ReferencePoint } from './model.ts'
 import type { Recording } from './recording.ts'
 import { afterRevision, timelineReader, type Decision } from './timeline.ts'
 import { check, Invalid } from './validation.ts'
@@ -103,7 +103,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   function history(m: Match, s: Side) {
     return reconstruct('history', m, m.head, async (path, work) => {
       const { steps } = await logs.eventLog(m, s, path, work)
-      const history: HistoryPoint[] = []
+      const history: ReferencePoint[] = []
       const parents = await legacyParents(m, path, work)
       for (let i = 1; i < path.length; i++) {
         const d = path[i]

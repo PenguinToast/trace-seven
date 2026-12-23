@@ -1,0 +1,293 @@
+[
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:6",
+    "title": "Genotyping mills exactly two cards and recycles four, including a card just milled",
+    "assertions": [
+      12,
+      13,
+      14,
+      15,
+      16,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::genotyping_recycles_exactly_four_including_one_of_the_two_milled_copies"
+    ],
+    "digest": "778e6c4dc5d37d846f63407a"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:19",
+    "title": "Distract the Masses pays the Runner, trashes two HQ cards and recycles two selected Archives cards",
+    "assertions": [
+      26,
+      27,
+      28,
+      29,
+      30,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::distract_the_masses_can_return_an_old_and_a_new_archive_copy"
+    ],
+    "digest": "5f073d49d1748a591bbdcaf3"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:33",
+    "title": "Special Report replaces only the selected cards, refreshing their hidden identities in the shuffle",
+    "assertions": [
+      39,
+      40,
+      41,
+      42,
+      43,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::special_report_rotates_only_the_selected_hidden_copies"
+    ],
+    "digest": "2d52a5be8fa7e5209b6ce1ae"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:46",
+    "title": "Myōshu scores two points only after scoring a previously installed agenda",
+    "assertions": [
+      52,
+      58,
+      59,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::myoshu_requires_scoring_an_agenda_installed_before_this_turn"
+    ],
+    "digest": "11d18af20360d1255a7ea430"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:62",
+    "title": "A reprisal can return the target to the stack, deal meat damage or deal core damage, then leaves the game",
+    "params": [
+      {
+        "id": "threat_assessment"
+      }
+    ],
+    "assertions": [
+      71,
+      72,
+      73,
+      74,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::reprisal_accepts_stack_return_meat_or_core_damage_before_removal"
+    ],
+    "digest": "7e13e14594fd193b727915c4"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:62",
+    "title": "A reprisal can return the target to the stack, deal meat damage or deal core damage, then leaves the game",
+    "params": [
+      {
+        "id": "wake_up_call"
+      },
+      {
+        "id": "riot_suppression"
+      }
+    ],
+    "assertions": [
+      71,
+      72,
+      73,
+      76,
+      77,
+      78,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::reprisal_accepts_stack_return_meat_or_core_damage_before_removal"
+    ],
+    "digest": "7e13e14594fd193b727915c4"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:83",
+    "title": "Accepting An Offer You Can’t Refuse runs the chosen central without allowing a jack out",
+    "assertions": [
+      88,
+      91,
+      92,
+      93,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::accepting_the_archives_offer_never_permits_jacking_out"
+    ],
+    "digest": "d9396d934ffc937db698ec7b"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:96",
+    "title": "Kill Switch fires when the Corp scores and stays in play until another current replaces it",
+    "assertions": [
+      102,
+      103,
+      106,
+      107,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::kill_switch_survives_the_score_but_not_a_replacement_current"
+    ],
+    "digest": "9f728994012846a35f44f3b0"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:110",
+    "title": "Paywall pays for each success, but a failed run never pays",
+    "assertions": [
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::paywall_rewards_each_success_even_at_the_same_server_but_not_a_failure"
+    ],
+    "digest": "d23b215a61023eadd2cb375d"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:110",
+    "title": "Paywall pays for each success, but a failed run never pays",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      120,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::paywall_rewards_each_success_even_at_the_same_server_but_not_a_failure"
+    ],
+    "digest": "d23b215a61023eadd2cb375d"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:124",
+    "title": "Targeted Marketing pays for every faceup install of the named title until replaced",
+    "assertions": [
+      130,
+      138,
+      139,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::targeted_marketing_pays_on_every_named_install_until_replaced"
+    ],
+    "digest": "ed6a1ca80619d0c8147c8122"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:124",
+    "title": "Targeted Marketing pays for every faceup install of the named title until replaced",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      133,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::targeted_marketing_pays_on_every_named_install_until_replaced"
+    ],
+    "digest": "ed6a1ca80619d0c8147c8122"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:142",
+    "title": "Rolling Brownout taxes both sides and pays the Corp for only the first Runner event per turn",
+    "assertions": [
+      148,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::rolling_brownout_taxes_both_sides_and_pays_for_the_first_event_only"
+    ],
+    "digest": "b5de2a7d2856e4ef050a7912"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:142",
+    "title": "Rolling Brownout taxes both sides and pays the Corp for only the first Runner event per turn",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      152,
+      153,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::rolling_brownout_taxes_both_sides_and_pays_for_the_first_event_only"
+    ],
+    "digest": "b5de2a7d2856e4ef050a7912"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:157",
+    "title": "Declining a run toll or being unable to pay for An Offer still awards the Corp a point",
+    "params": [
+      {
+        "payment": "decline"
+      },
+      {
+        "payment": "short"
+      }
+    ],
+    "assertions": [
+      167,
+      175,
+      176,
+      177,
+      178,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::cold_site_toll_scores_the_offer_on_a_decline_or_a_click_shortfall"
+    ],
+    "digest": "2debfc842629578cefc57b5c"
+  },
+  {
+    "ts": "tests/engine/auditOperationChoices.test.ts:157",
+    "title": "Declining a run toll or being unable to pay for An Offer still awards the Corp a point",
+    "params": [
+      {
+        "payment": "pay"
+      }
+    ],
+    "assertions": [
+      167,
+      171,
+      172,
+      173,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/choices.rs::cold_site_toll_scores_the_offer_on_a_decline_or_a_click_shortfall"
+    ],
+    "digest": "2debfc842629578cefc57b5c"
+  }
+]

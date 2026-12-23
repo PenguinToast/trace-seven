@@ -1,12 +1,27 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/game"
-if [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules/aws4fetch ] || [ ! -d node_modules/web-push ]; then
-  npm ci --ignore-scripts --no-audit --no-fund
-fi
-if [ ! -s public/index.html ] || [ ! -s public/pages/game.html ] || [ ! -s public/game.js ] || [ ! -s public/game.css ] ||
-   [ ! -s public/packs/historical-en.json ] || [ ! -s public/packs/rules-en.json ] ||
-   [ ! -s public/packs/pages.js ] || [ ! -s media-manifest.json ] || [ ! -s public/site.webmanifest ]; then
+
+case "${TRACE7_BACKEND:-native}" in
+  native) profile=release ;;
+  native-dev) profile=dev ;;
+  *) echo 'TRACE7_BACKEND must be native or native-dev' >&2; exit 2 ;;
+esac
+
+build=false
+for file in public/index.html public/pages/game.html public/game.js public/game.css public/manifest.json \
+            public/packs/historical-en.json public/packs/rules-en.json public/packs/pages.js \
+            media-manifest.json public/site.webmanifest; do
+  if [ ! -s "$file" ]; then build=true; break; fi
+done
+if "$build"; then
+  if [ ! -d node_modules/ws ] || [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ] || [ ! -d node_modules/aws4fetch ] || [ ! -d node_modules/web-push ]; then
+    npm ci --ignore-scripts --no-audit --no-fund
+  fi
   npm run build
 fi
-exec ./with-bun ./postgres run bun --no-env-file --no-install server.ts
+
+target=${CARGO_TARGET_DIR:-"$PWD/rust/target"}
+cargo build --manifest-path rust/Cargo.toml --locked --profile "$profile" --target-dir "$target" -p trace7-server --bin trace7-server
+if [ "$profile" = dev ]; then profile=debug; fi
+exec ./postgres run "$target/$profile/trace7-server"

@@ -1,0 +1,21 @@
+[package]
+name = "trace7-archive"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+replay-audit = []
+
+[dependencies]
+trace7-visibility = { path = "../visibility" }
+base64 = "0.22"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+ryu = "1"
+postcard = { version = "1.2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+brotli-decompressor = "5"

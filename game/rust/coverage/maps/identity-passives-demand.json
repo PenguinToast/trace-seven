@@ -1,0 +1,149 @@
+[
+  {
+    "ts": "tests/rulings/actionRulingsEarly.test.ts:419",
+    "assertions": ["427:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0eb97d9d9c5b28d671c9eb45"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::napd_cordon_and_bellona_form_one_thirteen_credit_demand"],
+    "digest": "f569c9eda376a9908dec6389"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsEarly.test.ts:419",
+    "assertions": ["428:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d0dafc3c6e6d8a9f83b43a63"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::napd_cordon_and_bellona_form_one_thirteen_credit_demand"],
+    "digest": "f569c9eda376a9908dec6389"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsEarly.test.ts:419",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"81df9009fc4fdbc6c6fb587f"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::napd_cordon_and_bellona_form_one_thirteen_credit_demand"],
+    "digest": "f569c9eda376a9908dec6389"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsEarly.test.ts:419",
+    "assertions": ["tests/rulings/actionCases.ts:51:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3ffee1f32a3fd270ac289c8b"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::napd_cordon_and_bellona_form_one_thirteen_credit_demand"],
+    "digest": "f569c9eda376a9908dec6389"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsEarly.test.ts:419",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"07892cdefd5551709afbdd78"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::napd_cordon_and_bellona_form_one_thirteen_credit_demand"],
+    "digest": "f569c9eda376a9908dec6389"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAgendas.test.ts:131",
+    "assertions": ["136:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"637aaec3a50cbf9dc509942d"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_bellonas_steal_cost_during_a_run_rewards_the_corp"],
+    "digest": "8f6058e472cc3cc188eb52bb"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAgendas.test.ts:131",
+    "assertions": ["137:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4185bf92a82af88e6077199c"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_bellonas_steal_cost_during_a_run_rewards_the_corp"],
+    "digest": "8f6058e472cc3cc188eb52bb"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAgendas.test.ts:131",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f9e5fd5b470473cd78601440"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_bellonas_steal_cost_during_a_run_rewards_the_corp"],
+    "digest": "8f6058e472cc3cc188eb52bb"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsAgendas.test.ts:131",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"05f86c617c4ad7b8b0c3b63e"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_bellonas_steal_cost_during_a_run_rewards_the_corp"],
+    "digest": "8f6058e472cc3cc188eb52bb"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1159",
+    "assertions": ["1180:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"ee4407a4988bdd9f9408916f"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_an_ice_ability_trace_or_psi_bid_rewards_the_corp_once"],
+    "digest": "726ded8b1f635aa56442b826"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1159",
+    "assertions": ["1181:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"262ec30edab1c48195ae18ff"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_an_ice_ability_trace_or_psi_bid_rewards_the_corp_once"],
+    "digest": "726ded8b1f635aa56442b826"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1159",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"7f5147285569181004b51de0"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_an_ice_ability_trace_or_psi_bid_rewards_the_corp_once"],
+    "digest": "726ded8b1f635aa56442b826"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1159",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"882f268e24cfd610c5060442"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::paying_an_ice_ability_trace_or_psi_bid_rewards_the_corp_once"],
+    "digest": "726ded8b1f635aa56442b826"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["104:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d28e651b172c5dac93956352"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["107:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8bdb59cc1f5aa1a173a8af4c"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["110:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6aaec77d5348dac2c4287460"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["111:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5b5ececb3bc8a2280b56743c"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["113:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6c083de3e0fc06b910d6eec9"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["116:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dfb264041f5ecb0ba5baef19"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e7be60340d354b3be78c31c9"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:88",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"d8c5e3ae88ac193814411243"},
+    "rust": ["rules/src/test_support/board/identity/passives/demand.rs::only_actual_corp_demands_during_a_run_reward_gamenet"],
+    "digest": "78d56b0952b00f753df2ac31"
+  }
+]

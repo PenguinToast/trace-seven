@@ -7,6 +7,7 @@ import type { Viewer } from './projection.ts'
 // A newly revealed card can thus change visibility without changing the
 // identity of every other card in the zone.
 const bits = { corp: 1, runner: 2, omni: 4, spectator: 8 } as const
+export { bits as viewerBit }
 const viewers = Object.keys(bits) as Viewer[]
 type Boards = Partial<Record<Viewer, Board>>
 export type Facts = { audience: number; board: Board }
@@ -37,6 +38,25 @@ function fieldsOf(rows: Sample[]) {
   return fields
 }
 
+// A caption may have a different cause for each viewer. Keep that field
+// out of the alignment key but include it in the per-seat facts below.
+function captionKey(item: Board) {
+  return JSON.stringify(item?.cause ? { ...item, cause: undefined } : item)
+}
+const captions = new WeakMap<object, string>()
+
+// A retained line belongs to the archive and has already been detached
+// from the live game. Freeze its nested message and cause before reuse.
+export function retainCaption<T extends Board>(item: T) {
+  function freeze(value: object) {
+    Object.freeze(value)
+    for (const v of Object.values(value)) if (v && typeof v === 'object' && !Object.isFrozen(v)) freeze(v)
+  }
+  freeze(item)
+  captions.set(item, captionKey(item))
+  return item
+}
+
 // Private entries shift the seats' rolling windows independently. Group
 // matching rows from the newest end (where the windows coincide again).
 // With the same number of rows, prefer omni, which sees both seats' plays.
@@ -45,10 +65,7 @@ function fieldsOf(rows: Sample[]) {
 function windowFacts(rows: Sample[], audience: number, events: boolean) {
   const streams = rows.map(({ bit, value }) => {
     const items = value as Board[]
-    // The same caption can point at different ordinals or reveal its
-    // source to only one seat. Share the text and collect each cause below.
-    const keys = items.map(item => events ? item?.kind :
-      JSON.stringify(item?.cause ? { ...item, cause: undefined } : item))
+    const keys = items.map(item => events ? item?.kind : captions.get(item) ?? captionKey(item))
     return { bit, items, keys, i: items.length }
   })
   const result = []

@@ -1,0 +1,145 @@
+use super::*;
+use crate::{
+    id,
+    test_support::{install, restore, table},
+    view::view,
+};
+
+#[test]
+fn approach_resolves_trash_before_the_private_swap_and_returns_to_the_origin_pile() {
+    let mut g = table();
+    let upgrade = install(&mut g, "mitra_aman");
+    let inner = install(&mut g, "palisade");
+    let outer = install(&mut g, "palisade");
+    g.corp.hand[0].id = id("whitespace").unwrap();
+    let hq = g.corp.hand[0].uid;
+    let mut ice = g.corp.deck.pop().unwrap();
+    ice.id = id("diviner").unwrap();
+    let archives = ice.uid;
+    g.corp.discard.push(ice);
+    let credits = g.corp.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Continue).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+    let mut decline = g.clone();
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(decline.corp.credits, credits);
+    assert!(decline.piece(upgrade).unwrap().rezzed);
+    assert_eq!(approached(&decline), Some(outer));
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.corp.credits, credits + 3);
+    assert_eq!(g.corp.discard.last().unwrap().uid, upgrade);
+    assert_eq!(
+        g.actions(),
+        [
+            Action::Select(hq),
+            Action::Select(archives),
+            Action::Answer(false)
+        ]
+    );
+    assert_eq!(
+        view(&g, Corp, &g.actions())["promptMessage"]["args"]["0"]["args"]["0"],
+        "Palisade"
+    );
+    let opponent = view(&g, Runner, &[]);
+    assert_eq!(opponent["reaction"]["source"], "mitra_aman");
+    assert!(opponent["pickHintMessage"].is_null());
+    assert!(opponent["promptMessage"].is_null());
+    for next in [hq, archives] {
+        let mut swapped = g.clone();
+        swapped.apply(Action::Select(next)).unwrap();
+        assert_eq!(swapped.side, Runner);
+        assert_eq!(approached(&swapped), Some(next));
+        assert_eq!(swapped.server("hq").unwrap().ice[0].uid, inner);
+        assert_eq!(swapped.installed_hq, next == hq);
+        let pile = if next == hq {
+            &swapped.corp.hand
+        } else {
+            &swapped.corp.discard
+        };
+        assert_eq!(pile.last().unwrap().uid, outer);
+        assert!(!swapped.piece(next).unwrap().rezzed);
+        assert_eq!(swapped.corp.credits, credits + 3);
+    }
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(approached(&g), Some(outer));
+    assert_eq!(g.corp.credits, credits + 3);
+}
+
+#[test]
+fn smart_approach_does_not_commit_an_early_answer_until_both_players_pass() {
+    let mut g = table();
+    g.manual_windows = [false; 2];
+    let upgrade = install(&mut g, "mitra_aman");
+    let ice = install(&mut g, "palisade");
+    let credits = g.corp.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(run::early(&g), Some(upgrade));
+    assert_eq!(
+        view(&g, Corp, &g.actions())["earlyChoice"]["id"],
+        "mitra_aman"
+    );
+    assert!(view(&g, Runner, &[])["earlyChoice"].is_null());
+    g.passed = false;
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.credits, credits);
+    assert!(g.piece(upgrade).unwrap().rezzed);
+    let mut g = restore(&g);
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.corp.credits, credits + 3);
+    assert_eq!(approached(&g), Some(ice));
+    assert!(g.prompt.is_none());
+}
+
+#[test]
+fn replacement_restores_the_physical_slot_and_keeps_the_hq_hint_private() {
+    let mut g = table();
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("project_yagi_uda").unwrap();
+    agenda.agenda = 1;
+    let uid = agenda.uid;
+    g.corp.scored.push(agenda);
+    install(&mut g, "malapert_data_vault");
+    let old = install(&mut g, "spin_doctor");
+    g.piece_mut(old).unwrap().rezzed = false;
+    g.ensure_server("remote6").unwrap();
+    let root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+    g.server_mut("remote6").unwrap().root = root;
+    g.corp.hand[0].id = id("regolith_mining_license").unwrap();
+    let next = g.corp.hand[0].uid;
+    g.apply(Action::Run("remote6".into())).unwrap();
+    for _ in 0..8 {
+        if g.actions().contains(&Action::Ability { uid, index: 0 }) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    g.apply(Action::Select(old)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(
+        view(&g, Corp, &g.actions())["pickHintMessage"]["args"]["0"]["args"]["0"],
+        "Spin Doctor"
+    );
+    assert!(view(&g, Runner, &[])["pickHintMessage"].is_null());
+    g.apply(Action::Select(next)).unwrap();
+    assert_eq!(g.server("remote6").unwrap().root[1].uid, next);
+    let mut restored = restore(&g);
+    // A later redirect cannot change where the swap took place.
+    restored.run.as_mut().unwrap().server = "rd".into();
+    let prompt = "Corp replaced {0} in {1}. Jack out?";
+    assert_eq!(
+        view(&restored, Runner, &restored.actions())["promptMessage"]["key"],
+        prompt
+    );
+    restored.apply(Action::Answer(false)).unwrap();
+    assert!(restored.run.is_some());
+
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.run.is_none());
+}

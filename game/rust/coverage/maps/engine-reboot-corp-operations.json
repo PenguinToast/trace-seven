@@ -1,0 +1,187 @@
+[
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:6",
+    "title": "NEXT Level Clearance counts only selected rezzed NEXT ice and can advance a non-advanceable card",
+    "digest": "2e3b1286df614f1ff52fc45e",
+    "assertions": [
+      15,
+      18,
+      22,
+      23,
+      24,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::next_level_clearance_sacrifices_only_rezzed_next_ice_and_advances_any_card"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:28",
+    "title": "Due Diligence checks both play restrictions and pays for Carrington Flare before removing it",
+    "digest": "7725082cb55fada1206241c0",
+    "assertions": [
+      34,
+      35,
+      40,
+      41,
+      44,
+      45,
+      46,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::due_diligence_checks_both_restrictions_and_pays_before_removing_flare"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:49",
+    "title": "Dark Pool can cross its strength and end-the-run thresholds by playing Natural Monopoly",
+    "digest": "a8b9b7bcc240f2a1294e848e",
+    "assertions": [
+      58,
+      60,
+      63,
+      65,
+      66,
+      68,
+      69,
+      70,
+      72,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::dark_pool_changes_strength_and_stops_the_run_only_after_paid_income"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:75",
+    "title": "Microtransactions subtracts the grip after its payout and Retrospective counts each agenda title once",
+    "digest": "3975c00385716bcf5546bb44",
+    "assertions": [
+      81,
+      86,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::microtransactions_deducts_the_grip_and_retrospective_counts_agenda_titles_once"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:89",
+    "title": "Double Down ends the action phase and counts every advancement before the agenda left its server",
+    "digest": "0cc4c3691835d22434a31efc",
+    "assertions": [
+      94,
+      95,
+      101,
+      102,
+      103,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::terminal_current_ends_click_actions_and_counts_the_full_advancement_before_leaving"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:106",
+    "title": "Rate Hike lets the Corp pay for a tutor or forces a loss when the bid exceeds Corp funds",
+    "digest": "d83c4c1516c62393cef4ac22",
+    "assertions": [
+      113,
+      114,
+      115,
+      118,
+      119,
+      122,
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::rate_hike_can_pay_for_a_search_decline_or_refuse_an_unaffordable_ask"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:126",
+    "title": "An empty Runner pool can still deny Rate Hike or set a price of zero for a free search",
+    "digest": "be843c57db0433370b7b7917",
+    "assertions": [
+      137,
+      138,
+      141,
+      142,
+      143,
+      144,
+      150,
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::a_broke_runner_can_completely_deny_the_search_or_set_a_price_of_zero"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:154",
+    "title": "Crunch Time can search Archives without shuffling R&D and excludes expensive ice",
+    "digest": "cf64abddf27c09d7834d8084",
+    "assertions": [
+      161,
+      164,
+      165,
+      168,
+      170,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::crunch_time_limits_rez_price_and_leaves_rd_untouched_for_archives"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:173",
+    "title": "Mise en Place resumes its second distinct mode after reordering R&D",
+    "digest": "8f83cfbb93e5b61d04b8616e",
+    "assertions": [
+      183,
+      190,
+      191,
+      195,
+      197,
+      198,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::mise_en_place_resumes_its_second_distinct_mode_after_reordering"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpOps.test.ts:201",
+    "title": "Mise en Place can reinstall expensive ice at a different server and pay a credit to purge",
+    "digest": "45d0c5e955996bde46741fd9",
+    "assertions": [
+      212,
+      213,
+      214,
+      215,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/operations.rs::reinstalling_expensive_ice_leaves_one_credit_available_for_purge"
+    ]
+  }
+]

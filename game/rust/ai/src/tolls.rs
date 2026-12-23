@@ -1,0 +1,477 @@
+//! Weigh the legal alternatives at an ice, toll or steal prompt. In
+//! particular a payment by the Corp can *allow* the run to continue.
+use super::*;
+use trace7_rules::cards::{Event, effects};
+use trace7_rules::observation::Toll;
+
+pub(super) fn approach_toll(id: PrintId) -> Option<(i64, i64)> {
+    effects(id, Event::ApproachServer).find_map(|effect| match effect {
+        Effect::EndUnlessPay { credits, clicks } => Some((i64::from(credits), i64::from(clicks))),
+        _ => None,
+    })
+}
+
+pub(super) fn retaliation(id: Option<PrintId>, copies: usize) -> usize {
+    id.and_then(definition)
+        .map_or(0, |rule| rule.stolen_damage(copies))
+}
+
+impl Seat<'_> {
+    /// Price the identity's retaliation after paying the theft costs. When
+    /// planning a reserve in advance no payment resources are guaranteed.
+    pub(crate) fn after_steal(&self, clicks: &mut i64, cash: &mut i64) -> i64 {
+        let id = self.view.corp.active_identity;
+        let mut hit = retaliation(id, 0) as i64;
+        if let Some(choice) = id
+            .and_then(definition)
+            .and_then(|d| d.optional_choice(Event::Stolen, Default::default()))
+            && choice.side == trace7_rules::Side::Runner
+            && let trace7_rules::cards::behavior::Payment::AvoidDamage { amount, .. } =
+                choice.yes.payment
+        {
+            let price = choice.yes.price;
+            if price.affordable(*clicks, *cash) {
+                *clicks -= i64::from(price.clicks);
+                *cash -= i64::from(price.credits);
+            } else {
+                hit += i64::from(amount);
+            }
+        }
+        hit
+    }
+
+    pub(super) fn first_agenda_hit(p: &Seen) -> Option<i64> {
+        if p.suppressed || p.used.first() == Some(&true) {
+            return None;
+        }
+        let power = i16::try_from(p.counters.power).unwrap_or(i16::MAX);
+        rules(p)?.first_agenda_damage(power).map(i64::from)
+    }
+
+    pub(super) fn first_agenda_damage(&self) -> i64 {
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| p.rezzed)
+            .filter_map(Self::first_agenda_hit)
+            .sum()
+    }
+
+    pub(super) fn lethal_steal(&self, a: &Offer) -> bool {
+        let Some(quote) = a.steal else { return false };
+        let runner = &self.view.runner;
+        // Paying precedes the award. Victory on points precedes all
+        // post-steal reactions, even those on the stolen card itself.
+        if runner.points + i64::from(quote.points) >= runner.goal {
+            return false;
+        }
+        let mut cash = self.credits - cost(a);
+        let mut clicks = self.clicks - a.click_cost;
+        let identity = self.after_steal(&mut clicks, &mut cash) as usize;
+        let printed = if quote.suppressed {
+            0
+        } else {
+            retaliation(a.id, quote.corp_copies)
+        };
+        let later = self
+            .view
+            .access_total
+            .filter(|&n| n > self.view.access_index)
+            .and(self.view.access_server.as_deref())
+            .map_or(0, |server| {
+                let mut bank = self.view.corp.credits;
+                self.access_hits(self.server(server), &mut bank) as usize
+            });
+        let total = identity + printed + quote.cards + self.first_agenda_damage() as usize + later;
+        self.view.offers.iter().any(|o| o.access == Some("leave"))
+            && (total > self.hand.len()
+                || self.exposed_after_steal(self.hand.len() - total, clicks))
+    }
+
+    fn incoming_damage(&self, amount: u8, core: bool) -> i64 {
+        let hand = if self.corp() {
+            self.view.runner.hand_size
+        } else {
+            self.hand.len()
+        };
+        if usize::from(amount) > hand {
+            return if self.corp() { 300 } else { -200 };
+        }
+        if self.corp() {
+            return if core { 123 } else { 85 + i64::from(amount) };
+        }
+        let grip = hand - usize::from(amount);
+        let more_ice = self.view.run.as_ref().is_some_and(|r| r.ice_ahead > 1);
+        if self.level == ARCHITECT
+            && let Some(run) = self.view.run.as_ref()
+        {
+            let site = self.server(&run.server);
+            let at_access = grip as i64 + self.access_cover(0);
+            if (!more_ice && self.escape_success(site, grip as i64))
+                || self.dangerous_steal(site, at_access)
+                || self.ambush_shortfall(site, at_access)
+            {
+                return -20;
+            }
+        }
+        if self.level == ARCHITECT && grip == 0 && more_ice {
+            return -20;
+        }
+        if core { 40 } else { 88 - i64::from(amount) * 5 }
+    }
+
+    /// A lone public toll upgrade offers no agenda. Check the balance
+    /// after paying, both when planning the approach and at the prompt.
+    pub(super) fn unproductive_toll(&self, site: &Server, balance: i64) -> bool {
+        let [root] = site.root.as_slice() else {
+            return false;
+        };
+        let Some(price) = printed(root).and_then(|c| c.trash) else {
+            return false;
+        };
+        // The caller already included the run's general-purpose event credits.
+        // Only a separate, trash-only balance on this run's source is extra.
+        let trash_budget = self
+            .view
+            .run
+            .as_ref()
+            .and_then(|r| r.source_handle.as_ref())
+            .and_then(|uid| self.view.runner.other.iter().find(|p| p.uid == *uid))
+            .filter(|p| rules(*p).is_some_and(|d| d.modifiers.contains(&Modifier::TrashBudget)))
+            .map_or(0, |p| p.counters.credit);
+        self.practice
+            && !matches!(site.id.as_str(), "hq" | "rd" | "archives")
+            && root.id.and_then(approach_toll).is_some()
+            && balance + trash_budget < i64::from(price)
+            && !self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(rules)
+                .flat_map(|d| d.modifiers)
+                .any(|m| match *m {
+                    Modifier::AccessTrashWithGrip(n) => self.hand.len() >= usize::from(n),
+                    Modifier::TrashToAccessTrashDraw(_) => true,
+                    _ => false,
+                })
+    }
+
+    pub(super) fn toll(&self, a: &Offer, toll: Toll) -> i64 {
+        if self.corp() {
+            return match toll {
+                Toll::Damage(n) => self.incoming_damage(n, false),
+                Toll::CoreDamage(n) => self.incoming_damage(n, true),
+                Toll::EndRun => 150,
+                Toll::Pay => 30 - cost(a),
+                _ => 60,
+            };
+        }
+        if matches!(toll, Toll::Tags(_) | Toll::MeatDamage(_))
+            && let Some(hit) = self.view.offers.iter().find_map(|o| {
+                if let Some(Toll::MeatDamage(n)) = o.toll {
+                    Some(i64::from(n))
+                } else {
+                    None
+                }
+            })
+            && let Some(tags) = self.view.offers.iter().find_map(|o| {
+                if let Some(Toll::Tags(n)) = o.toll {
+                    Some(i64::from(n))
+                } else {
+                    None
+                }
+            })
+        {
+            let damage = (hit - self.meat_shield()).max(0);
+            let lethal = damage > self.hand.len() as i64 && !self.flatline_blocked();
+            let accept =
+                lethal || damage > tags && self.tag_damage(self.view.runner.tags + tags) == 0;
+            return if matches!(toll, Toll::Tags(_)) == accept {
+                120
+            } else {
+                0
+            };
+        }
+        if (self.level != ARCHITECT || self.view.active == trace7_rules::Side::Runner)
+            && matches!(toll, Toll::Tags(_) | Toll::Pay | Toll::Spend)
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|o| matches!(o.toll, Some(Toll::Tags(_))))
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|o| matches!(o.toll, Some(Toll::Pay | Toll::Spend)))
+        {
+            // A click still available can remove the tag more cheaply.
+            // With no clicks, protect a live source of click income.
+            let accept = self.clicks > 0
+                || self.credits < 10
+                    && !self
+                        .rig()
+                        .filter_map(rules)
+                        .any(Definition::collects_counters);
+            return if matches!(toll, Toll::Tags(_)) == accept {
+                80
+            } else {
+                40
+            };
+        }
+        let run_credits = self.view.run.as_ref().map_or(0, |r| r.credits);
+        if matches!(toll, Toll::Pay | Toll::Spend)
+            && let Some(run) = self.view.run.as_ref()
+            && let Some(focus) = &self.view.focus
+            && self
+                .server(&run.server)
+                .root
+                .first()
+                .is_some_and(|p| p.uid == focus.uid)
+            && self.unproductive_toll(
+                self.server(&run.server),
+                self.credits + run_credits - cost(a),
+            )
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|o| o.toll == Some(Toll::EndRun))
+        {
+            return -10;
+        }
+        match toll {
+            Toll::EndRun => 50,
+            Toll::Pay => {
+                // Preserve permanent credits for the breach if clicks can
+                // cover this demand. Prefer to spend expiring money first.
+                if let Some(clicks) = self
+                    .view
+                    .offers
+                    .iter()
+                    .find(|o| o.toll == Some(Toll::Spend))
+                    .map(|o| o.click_cost)
+                {
+                    return if run_credits >= cost(a)
+                        || self.credits > 8
+                        || self.clicks <= clicks && run_credits >= 3
+                    {
+                        121
+                    } else {
+                        105
+                    };
+                }
+                120 - (cost(a) - run_credits).clamp(0, 9) * 4
+            }
+            Toll::Spend => 115 - a.click_cost.min(4),
+            Toll::LoseCredits(n) => {
+                let loss = self.credits.min(i64::from(n));
+                if let Some(ice) = self.ice()
+                    && let Some(available) = self.current_break_budget()
+                    && let Some(price) = self.survival_price(ice, self.hand.len() as i64)
+                    && price <= available
+                    && price > available - loss
+                {
+                    return 0;
+                }
+                111 - loss * 4
+            }
+            Toll::Tags(n) => {
+                let total = self.view.runner.tags + i64::from(n);
+                let clear = self.clicks_to_clear_tags(total, self.credits);
+                let pending_loss =
+                    self.view
+                        .run
+                        .as_ref()
+                        .and_then(|r| r.ice.as_ref())
+                        .map_or(0, |p| {
+                            p.subs
+                                .iter()
+                                .filter(|r| r.loses_clicks && !r.broken && !r.fired)
+                                .count() as i64
+                        });
+                if self.clicks - pending_loss >= clear {
+                    101
+                } else if self.level == ARCHITECT
+                    && self
+                        .view
+                        .offers
+                        .iter()
+                        .any(|o| o.toll == Some(Toll::EndRun))
+                    && !self.finale()
+                {
+                    0
+                } else {
+                    73
+                }
+            }
+            Toll::Damage(n) => self.incoming_damage(n, false),
+            Toll::CoreDamage(n) => self.incoming_damage(n, true),
+            Toll::MeatDamage(n) => self.incoming_damage(
+                (i64::from(n) - self.meat_shield()).clamp(0, 255) as u8,
+                false,
+            ),
+            Toll::Mill(n) => {
+                if self.view.runner.deck >= i64::from(n) {
+                    96
+                } else {
+                    70
+                }
+            }
+            Toll::TrashCard | Toll::TrashProgram => {
+                let eligible = self.rig().any(|p| {
+                    toll == Toll::TrashCard || printed(p).is_some_and(|c| c.kind == Kind::Program)
+                });
+                if eligible { 46 } else { 125 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trace7_rules::{Side::Runner, id, observation::Run};
+
+    #[test]
+    fn ordinary_pilots_continue_through_a_tag_when_the_only_alternative_is_ending_the_run() {
+        let mut v = crate::tests::position(Runner, "choice");
+        v.servers.push(Server {
+            id: "hq".into(),
+            ..Default::default()
+        });
+        v.run = Some(Run {
+            server: "hq".into(),
+            ..Default::default()
+        });
+        v.runner.credits = 1;
+        v.runner.clicks = 0;
+        v.offers = [Toll::EndRun, Toll::Tags(1)]
+            .map(|toll| Offer {
+                kind: "choice",
+                pick_purpose: Some("mode"),
+                toll: Some(toll),
+                ..Default::default()
+            })
+            .into();
+        for level in [0, 1] {
+            for _ in 0..2 {
+                let answer = decide(
+                    &v,
+                    &Memory::default(),
+                    Context {
+                        level,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                assert_eq!(v.offers[answer.index].toll, Some(Toll::Tags(1)));
+                v.offers.reverse();
+            }
+        }
+    }
+
+    #[test]
+    fn overclock_cannot_pay_both_the_toll_and_the_trash_cost() {
+        use trace7_rules::{Action, puzzle::Position, run, runner::Choice};
+
+        let position: Position = serde_json::from_value(serde_json::json!({
+            "id":"overclock-toll", "side":"runner", "clicks":2,
+            "solutionPool":8, "solutionVersion":10,
+            "target":{"kind":"steal","card":"offworld_office"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":6,
+                    "hand":["offworld_office"],"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":1,
+                      "hand":["overclock"],"deck":["creative_commission"]},
+            "rig":[],
+            "servers":[{"id":"remote1","ice":[],
+                        "root":[{"id":"manegarm_skunkworks","rezzed":true}]}]
+        }))
+        .unwrap();
+        let mut g = position.open().unwrap();
+        run::configure(&mut g, [true; 2]);
+        for _ in 0..40 {
+            let menu = g.actions();
+            let view = g.observe(g.side, &menu).unwrap();
+            if view.offers.iter().any(|o| o.toll == Some(Toll::Pay)) {
+                assert_eq!(view.runner.credits, 0);
+                assert_eq!(view.run.as_ref().unwrap().credits, 5);
+                for level in [1, ARCHITECT] {
+                    let choice = decide(
+                        &view,
+                        &Memory::default(),
+                        Context {
+                            level,
+                            practice: true,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                    assert_eq!(view.offers[choice.index].toll, Some(Toll::EndRun));
+                }
+                return;
+            }
+            let action = menu.iter().find(|a| {
+                matches!(a, Action::Play { .. })
+                    || matches!(a, Action::Runner(Choice::Run(server)) if server == "remote1")
+            });
+            g.apply(action.cloned().unwrap_or(Action::Continue))
+                .unwrap();
+        }
+        panic!("did not reach the approach toll");
+    }
+
+    #[test]
+    fn avoid_spending_the_last_clicks_on_an_upgrade_that_would_survive() {
+        let mut v = crate::tests::position(Runner, "choice");
+        let toll = || Seen {
+            id: Some(id("manegarm_skunkworks").unwrap()),
+            uid: "toll".into(),
+            rezzed: true,
+            ..Default::default()
+        };
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![toll()],
+            ..Default::default()
+        });
+        v.focus = Some(toll());
+        v.run = Some(Run {
+            server: "remote1".into(),
+            ..Default::default()
+        });
+        v.runner.clicks = 2;
+        v.offers = vec![
+            Offer {
+                kind: "choice",
+                toll: Some(Toll::Spend),
+                click_cost: 2,
+                ..Default::default()
+            },
+            Offer {
+                kind: "choice",
+                toll: Some(Toll::EndRun),
+                ..Default::default()
+            },
+        ];
+        let pick = |v: &Observation| {
+            decide(
+                v,
+                &Memory::default(),
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .index
+        };
+        assert_eq!(pick(&v), 1);
+        v.run.as_mut().unwrap().credits = i64::from(printed(&toll()).unwrap().trash.unwrap());
+        assert_eq!(pick(&v), 0);
+        v.run.as_mut().unwrap().credits = 0;
+        v.servers[0].root.push(Seen::default());
+        assert_eq!(pick(&v), 0);
+    }
+}

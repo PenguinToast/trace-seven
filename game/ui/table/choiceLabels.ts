@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import type { DisplayText, LocalizedTitle } from '../i18n/slots.ts'
 import type { Language } from '../i18n/translator.ts'
 import { catalogKey, english, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
@@ -22,7 +23,7 @@ export function zoneLabel(spot: Spot | undefined, language?: Language) {
 // its target (for example, Nuvem looking at the top of R&D). An ordering
 // menu can instead have a suspended parent. It has no single active source.
 export function identityChoice(v: View) {
-  if (v.phase !== 'choice' || !v.prompt || v.reaction?.ordering || v.funding || v.traceBid || v.psiBid || v.incomingDamage) return
+  if (v.phase !== 'choice' || !decisionPrompt(v) || v.reaction?.ordering || v.funding || v.traceBid || v.psiBid || v.incomingDamage) return
   const id = v.reaction?.source ?? v.focus?.id
   if (!id) return
   const card = cards[id]

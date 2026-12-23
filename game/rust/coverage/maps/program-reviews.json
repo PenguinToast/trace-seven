@@ -1,0 +1,224 @@
+[
+  {
+    "ts": "tests/engine/programInstall.test.ts:18",
+    "title": "A Runner can review one affordable install, trash multiple programs together, or keep everything",
+    "assertions": [
+      14,
+      26,
+      28,
+      30,
+      32,
+      37,
+      38,
+      46,
+      47,
+      48,
+      49,
+      50
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::voluntary_review_retains_the_price_and_restores_both_replacement_branches"
+    ],
+    "digest": "305623cf5df1d8bd19012e66"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:53",
+    "title": "A mandatory memory decision allows extra trashes but rejects an insufficient or unaffordable set atomically",
+    "assertions": [
+      14,
+      63,
+      66,
+      67,
+      76,
+      77,
+      78,
+      79
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::mandatory_review_rejects_an_invalid_set_without_spending_or_trashing"
+    ],
+    "digest": "e14ab9e8212a73f22452bccf"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:53",
+    "title": "A mandatory memory decision allows extra trashes but rejects an insufficient or unaffordable set atomically",
+    "assertions": [
+      72,
+      73
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::mandatory_review_rejects_an_invalid_set_without_spending_or_trashing"
+    ],
+    "params": [
+      {
+        "@tests/engine/programInstall.test.ts:71:3": 0
+      },
+      {
+        "@tests/engine/programInstall.test.ts:71:3": 1
+      },
+      {
+        "@tests/engine/programInstall.test.ts:71:3": 2
+      },
+      {
+        "@tests/engine/programInstall.test.ts:71:3": 3
+      },
+      {
+        "@tests/engine/programInstall.test.ts:71:3": 4
+      }
+    ],
+    "digest": "e14ab9e8212a73f22452bccf"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:82",
+    "title": "A private next-install stop survives non-program actions and a reload, including a sole automatic Madani install",
+    "assertions": [
+      14,
+      90,
+      95,
+      98,
+      99,
+      101,
+      102
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::the_next_program_stop_survives_hardware_and_applies_to_a_single_hosted_install"
+    ],
+    "digest": "1451bf3e338912ce2c6a54b2"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:105",
+    "title": "Arissana shows even one free program before committing to its run-end trash",
+    "assertions": [
+      14,
+      119,
+      120,
+      121,
+      125,
+      126,
+      127,
+      130,
+      132,
+      133
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::a_single_free_program_can_be_reviewed_before_a_run_install_commits"
+    ],
+    "params": [
+      {
+        "id": "marjanah"
+      },
+      {
+        "id": "leech"
+      }
+    ],
+    "digest": "3d08d886d68687580452330f"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:139",
+    "title": "Always privately reviews successive eligible installs, including automatic installs, until the Runner switches back to Smart",
+    "assertions": [
+      14,
+      154,
+      155,
+      159,
+      162,
+      167
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::switching_off_recurring_reviews_does_not_answer_an_open_review"
+    ],
+    "digest": "163f42788bc2c513eeb57961"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:170",
+    "title": "Neither Always nor Stop at all windows offers a review if the only installed program is the incoming card’s host",
+    "assertions": [
+      14,
+      181,
+      182,
+      183
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::a_program_cannot_replace_its_only_host_even_in_manual_windows"
+    ],
+    "params": [
+      {
+        "setting": "stop/program-install/always"
+      },
+      {
+        "setting": "windows"
+      }
+    ],
+    "digest": "240ff6e6931a8b5890a1d525"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:195",
+    "title": "An effect picker protects the incoming host and a later install accounts for its hosted program",
+    "assertions": [
+      14,
+      206,
+      208,
+      210,
+      218
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::a_later_replacement_removes_the_hosted_program_together_with_its_host"
+    ],
+    "digest": "766f29ff1f4c90c02a5ec264"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:221",
+    "title": "Dropping on an installed program preselects the exact copy and lets the Runner change their mind",
+    "assertions": [
+      14,
+      230,
+      234,
+      235,
+      236,
+      237,
+      239,
+      240
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::the_selected_copy_is_a_suggestion_even_after_reload"
+    ],
+    "digest": "121085b9ddeb34f649c19f2a"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:221",
+    "title": "Dropping on an installed program preselects the exact copy and lets the Runner change their mind",
+    "assertions": [
+      232
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::the_selected_copy_is_a_suggestion_even_after_reload"
+    ],
+    "params": [
+      {
+        "@tests/engine/programInstall.test.ts:231:3": 0
+      },
+      {
+        "@tests/engine/programInstall.test.ts:231:3": 1
+      },
+      {
+        "@tests/engine/programInstall.test.ts:231:3": 2
+      }
+    ],
+    "digest": "121085b9ddeb34f649c19f2a"
+  },
+  {
+    "ts": "tests/engine/programInstall.test.ts:243",
+    "title": "Choosing an ice host before installation preserves the drop target through recovery",
+    "assertions": [
+      14,
+      254,
+      256,
+      257,
+      258
+    ],
+    "rust": [
+      "live/src/manual/install/reviews.rs::choosing_ice_preserves_the_suggestion_without_forcing_a_trash"
+    ],
+    "digest": "11a765a2bb6b8c7fe218c5d1"
+  }
+]

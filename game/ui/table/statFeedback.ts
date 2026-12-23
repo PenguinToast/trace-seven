@@ -64,7 +64,7 @@ export function statLabel(stat: Exclude<StatChange['stat'], 'iceTypes' | 'subrou
   }
 }
 
-// Only an explicit ordinal attaches a change to an action. Source names
+// Only an explicit link attaches a change to an action. Source names
 // come from the recorded perspective, even if a card has since moved.
 export function statFeedback(view: View, change: StatChange, name?: Message): BoardChange {
   const { side, uid, cause, stat, from, to } = change

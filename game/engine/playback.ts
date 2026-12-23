@@ -9,6 +9,7 @@ import { archiveBoards, playbackBoard } from './playbackBoard.ts'
 import { object, checkStoredBoard } from './replayBoard.ts'
 import { collectReplayPrintings } from './replayPrintings.ts'
 import { compactView, restoreView } from './recordedMessages.ts'
+import type { compactLog } from './logMessages.ts'
 
 export { playbackBoard }
 
@@ -18,8 +19,8 @@ export function invalidPosition(move: number) {
 
 const utf8 = new TextEncoder()
 
-export function packBoard(view: View) {
-  const { actions, ...board } = compactView({ ...playbackBoard(view), log: view.log, actions: [] } as View) as View
+export function packBoard(view: View, saveLine?: typeof compactLog) {
+  const { actions, ...board } = compactView({ ...playbackBoard(view), log: view.log, actions: [] } as View, saveLine) as View
   return board
 }
 

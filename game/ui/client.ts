@@ -6,6 +6,7 @@ import { useAnimationSpeed } from './animationSpeed.ts'
 import type { ChatActivity } from './ChatLog.tsx'
 import { passRoomRead } from './chatRead.ts'
 import { retryConnection } from './reconnect.ts'
+import { decodeLiveFrame } from './liveMessages.ts'
 import { receiveBoard, rememberPrintings } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
@@ -214,7 +215,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
       }
       ws.onmessage = (e) => {
         if (stopped) return
-        const msg = JSON.parse(e.data)
+        const msg = decodeLiveFrame(JSON.parse(e.data))
         if (msg.pointer) {
           if (ws === pointerSocket) receivePointer?.(msg.pointer)
           return

@@ -1,0 +1,205 @@
+[
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["33:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"520a6786a43df16eba040df2"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["36:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"96f38bdd6ca624c11b7937d2"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["37:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"f54eb6b846f61354e4f3b395"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["39:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"41e31b4ff1d3db08100d0600"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["40:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"ee0b30a13334c42a032b8851"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["41:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"a8caea469658dfab33f1d9d3"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":12,"digest":"e3945952e5b53419abb1910c"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"6a645a1c2f2e01fb6d5886c4"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:22",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"da2fe9bc805d47ff2154b850"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::finance_both_resets_via_return_to_grip_or_a_new_replay_install"],
+    "digest": "94573c36cc97bb8285b92868"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:45",
+    "assertions": ["57:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"1dff7097dcec63e1bfa820f0"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::a_blocked_heap_or_exhausted_draw_cap_preserves_the_last_replay"],
+    "digest": "6f1e9104375daa723b26fc19"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:45",
+    "assertions": ["59:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"6f0b6d847fd3e5ecb1920690"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::a_blocked_heap_or_exhausted_draw_cap_preserves_the_last_replay"],
+    "digest": "6f1e9104375daa723b26fc19"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:45",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"3b052be2ad5f4a55ee6aa063"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::a_blocked_heap_or_exhausted_draw_cap_preserves_the_last_replay"],
+    "digest": "6f1e9104375daa723b26fc19"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:45",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"bf7ad485c64864312fbbbe6c"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::a_blocked_heap_or_exhausted_draw_cap_preserves_the_last_replay"],
+    "digest": "6f1e9104375daa723b26fc19"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:45",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"b1b253c1704c95c355079e88"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::a_blocked_heap_or_exhausted_draw_cap_preserves_the_last_replay"],
+    "digest": "6f1e9104375daa723b26fc19"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:45",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"07d1d113f26c128726b3285c"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::a_blocked_heap_or_exhausted_draw_cap_preserves_the_last_replay"],
+    "digest": "6f1e9104375daa723b26fc19"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:63",
+    "assertions": ["70:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5a0a2d9e94fa83bd670574ed"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::two_almost_empty_accounts_pay_once_each_before_a_replay"],
+    "digest": "de7f1462ea5aa9bc001fe300"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:63",
+    "assertions": ["74:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"36c27258c5f88f2d49c41361"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::two_almost_empty_accounts_pay_once_each_before_a_replay"],
+    "digest": "de7f1462ea5aa9bc001fe300"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:63",
+    "assertions": ["76:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4267a15493de91391ace0390"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::two_almost_empty_accounts_pay_once_each_before_a_replay"],
+    "digest": "de7f1462ea5aa9bc001fe300"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:63",
+    "assertions": ["77:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a83ee74cb192483cec57e29a"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::two_almost_empty_accounts_pay_once_each_before_a_replay"],
+    "digest": "de7f1462ea5aa9bc001fe300"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:63",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"24332bc0ee9204c799faf2ea"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::two_almost_empty_accounts_pay_once_each_before_a_replay"],
+    "digest": "de7f1462ea5aa9bc001fe300"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:63",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"92432a9d26c0a161b06e1288"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::two_almost_empty_accounts_pay_once_each_before_a_replay"],
+    "digest": "de7f1462ea5aa9bc001fe300"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:63",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"612192266ea5e52c0fd01f23"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::two_almost_empty_accounts_pay_once_each_before_a_replay"],
+    "digest": "de7f1462ea5aa9bc001fe300"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:80",
+    "assertions": ["92:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2eacf5d016e55dd68afcfd29"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::the_last_multi_draw_supplies_both_the_missed_funding_and_the_reset_tool"],
+    "digest": "7bbb9c40cbaddd4deb9630e0"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:80",
+    "assertions": ["93:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8ceebcacf043726d42c8d733"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::the_last_multi_draw_supplies_both_the_missed_funding_and_the_reset_tool"],
+    "digest": "7bbb9c40cbaddd4deb9630e0"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:80",
+    "assertions": ["94:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f2ea3bdbb073a47bfd03c7f7"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::the_last_multi_draw_supplies_both_the_missed_funding_and_the_reset_tool"],
+    "digest": "7bbb9c40cbaddd4deb9630e0"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:80",
+    "assertions": ["102:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fd1468318d357bf57e453813"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::the_last_multi_draw_supplies_both_the_missed_funding_and_the_reset_tool"],
+    "digest": "7bbb9c40cbaddd4deb9630e0"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:80",
+    "assertions": ["103:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a6cfa8db02ac25aa3a34d7f9"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::the_last_multi_draw_supplies_both_the_missed_funding_and_the_reset_tool"],
+    "digest": "7bbb9c40cbaddd4deb9630e0"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:80",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"cd8f89a3af1d6bc2f0c93e0e"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::the_last_multi_draw_supplies_both_the_missed_funding_and_the_reset_tool"],
+    "digest": "7bbb9c40cbaddd4deb9630e0"
+  },
+  {
+    "ts": "tests/ai/recycle.test.ts:80",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"07e6914eae7d25c81f74c20b"},
+    "rust": ["ai/src/runner/planning/recycle/tests.rs::the_last_multi_draw_supplies_both_the_missed_funding_and_the_reset_tool"],
+    "digest": "7bbb9c40cbaddd4deb9630e0"
+  }
+]

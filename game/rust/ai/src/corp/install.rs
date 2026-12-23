@@ -1,0 +1,589 @@
+//! Compare installing with counters against a conventional install. Only
+//! use the acting seat's hand, public credit totals and authorized list.
+//! Re-evaluate after each pick; Archives may have turned facedown, an
+//! install may have triggered a second install or changed a projected cost.
+use super::*;
+use trace7_rules::cards::{
+    CorpEffect, Orders, Origin,
+    orders::{Benefit, Installed},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Route {
+    Recover(i64),
+    Delayed(i64),
+}
+
+impl Seat<'_> {
+    /// Use the same placement policy for the initial card picker and the
+    /// subsequent choice of server. Keep the ice score at full precision
+    /// so two equally affordable centrals can differ by a small margin.
+    fn install_value(&self, card: &Seen, name: &str, price: i64) -> Option<f64> {
+        let face = printed(card)?;
+        let site = self.server(name);
+        if face.kind == Kind::Ice {
+            // Don't value reinforcing a server if the Corp has no reserve
+            // for the existing layers. The placement can still be legal
+            // (e.g. waived install cost), including on a mandatory choice.
+            return Some(if self.credits < site.ice.len() as i64 {
+                0.
+            } else {
+                self.ice_placement(card, face, site, name).max(0.)
+            });
+        }
+        let d = rules(card)?;
+        if face.kind == Kind::Asset
+            && site.ice.is_empty()
+            && site.root.is_empty()
+            && research::recycler(d).is_some()
+        {
+            return Some(
+                if self.hand.len() < 4 || self.view.corp.discard.iter().any(agenda) {
+                    8.
+                } else {
+                    4.
+                },
+            );
+        }
+        let action = Offer {
+            kind: "play",
+            id: card.id,
+            card: Some(card.uid.clone()),
+            server: Some(name.to_owned()),
+            credit_cost: price,
+            ..Default::default()
+        };
+        Some(self.corp_play(&action, face, d) as f64 / 10.)
+    }
+
+    fn choose_install(&self) -> Option<usize> {
+        use trace7_rules::observation::Interaction;
+        let actions = &self.view.offers;
+        if self.view.turn == 0 {
+            return None;
+        }
+        let mut ranked = false;
+        let mut best = None;
+        for (i, a) in actions.iter().enumerate().filter(|(_, a)| legal(a)) {
+            let score = if let Some(Interaction::InstallSites(sites)) = &a.interaction {
+                // A search grants this print, without disclosing the order
+                // of any unseen cards. No deck lookup is needed.
+                let offered = Seen {
+                    id: Some(a.id?),
+                    ..Default::default()
+                };
+                let card = self
+                    .hand
+                    .iter()
+                    .find(|p| a.card.as_ref() == Some(&p.uid))
+                    .unwrap_or(&offered);
+                ranked = true;
+                sites
+                    .iter()
+                    .filter_map(|(name, price)| self.install_value(card, name, (*price).into()))
+                    .reduce(f64::max)?
+            } else if let Some(name) = &a.server
+                && a.interaction.is_none()
+                && a.pick_purpose == Some("install")
+            {
+                let source = self.view.focus.as_ref()?;
+                if printed(source)?.kind != Kind::Ice
+                    && !self.hand.iter().any(|card| card.uid == source.uid)
+                {
+                    return None;
+                }
+                ranked = true;
+                self.install_value(source, name, cost(a))?
+            } else if a.answer == Some(false) || a.mode.as_deref() == Some("decline") {
+                0.7
+            } else {
+                return None;
+            };
+            if best.is_none_or(|(_, old)| score > old) {
+                best = Some((i, score));
+            }
+        }
+        best.filter(|_| ranked).map(|(i, _)| i)
+    }
+
+    /// An opening install separates the ice selection from the server
+    /// choice. Price both against this seat's current defenses, including
+    /// any ice just placed by an earlier part of the same setup ability.
+    pub(super) fn opening_ice(&self, a: &Offer) -> Option<i64> {
+        if self.view.turn != 0 || self.view.phase != "choice" {
+            return None;
+        }
+        let terms = definition(self.view.corp.identity?)?.install_order(false)?;
+        if !terms.unprotected {
+            return None;
+        }
+        if a.answer == Some(false) || a.mode.as_deref() == Some("decline") {
+            return Some(7);
+        }
+        if a.pick_purpose != Some("install") {
+            return None;
+        }
+        let uid = match a.server {
+            Some(_) => &self.view.focus.as_ref()?.uid,
+            None => a.card.as_ref()?,
+        };
+        let ice = self.hand.iter().find(|p| p.uid == *uid)?;
+        let face = printed(ice)?;
+        let rank = match a.server.as_deref() {
+            Some(name) => self.ice_placement(ice, face, self.server(name), name),
+            None => self
+                .view
+                .servers
+                .iter()
+                .filter(|site| site.ice.is_empty())
+                .chain(std::iter::once(&self.new_server))
+                .map(|site| self.ice_placement(ice, face, site, &site.id))
+                .fold(0., f64::max),
+        };
+        Some((10. * rank).round() as i64)
+    }
+
+    fn install_route(&self, card: &impl Visible) -> Option<Route> {
+        let d = rules(card)?;
+        d.play.iter().find_map(|e| match *e {
+            Effect::Corp(CorpEffect::Orders(Orders::InstallPair { counters, .. })) => {
+                Some(Route::Delayed(counters.into()))
+            }
+            Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Archives))) => {
+                let benefit = d.install_order(false)?.after?(Installed {
+                    source_advancement: 0,
+                    removable_tags: card_tags(self.view.runner.tags),
+                    tagged: self.view.runner.tagged(),
+                });
+                match benefit {
+                    Some(Benefit::Advance(n)) if n > 0 => Some(Route::Recover(n.into())),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+    }
+
+    /// Project once-per-turn reductions into the next encounter. A new
+    /// layer has no hosted viruses. Exclude a removal that the Runner
+    /// cannot pay for even after clicking for credits before the run.
+    pub(super) fn can_remove_new_layer(&self, gate: &Seen, room: &Server) -> bool {
+        self.removal_price(gate, room).is_some()
+    }
+
+    pub(super) fn removal_price(&self, gate: &Seen, room: &Server) -> Option<i64> {
+        use trace7_rules::cards::eligibility::IceRemoval;
+        let strength = gate
+            .strength
+            .or_else(|| crate::runner::projected_strength(gate.id?, &room.id, gate))?;
+        let cash = self.contest_bank(3);
+        let ready = || {
+            self.rig()
+                .filter(|p| !p.suppressed)
+                .filter_map(|p| Some((p, rules(p)?)))
+                .flat_map(|(p, d)| d.timing.ice_removal.iter().map(move |&method| (p, method)))
+        };
+        let reduction: i64 = ready()
+            .filter_map(|(p, method)| match method {
+                IceRemoval::ReducePerVirus => Some(p.counters.virus),
+                IceRemoval::ReduceOnce(n)
+                    if self.view.active.is_corp() || p.used.first() != Some(&true) =>
+                {
+                    Some(i64::from(n))
+                }
+                _ => None,
+            })
+            .sum();
+        ready()
+            .filter_map(|(p, method)| match method {
+                IceRemoval::DerezPerPower if p.counters.power + reduction >= strength => Some(0),
+                IceRemoval::Trash { price, threshold }
+                    if i64::from(price) <= cash && i64::from(threshold) + reduction >= strength =>
+                {
+                    Some(i64::from(price))
+                }
+                _ => None,
+            })
+            .min()
+    }
+
+    fn covered_remote(&self, gate: &Seen, room: &Server, cash: i64, need: i64) -> bool {
+        if need > 3
+            || self.view.corp.deck == 0
+            || self.can_remove_new_layer(gate, room)
+            || self.grip_answer_risk(gate, room) > 0.
+        {
+            return false;
+        }
+        let budget = cash - (2 * need - 3).max(0);
+        let Some(cost) = printed(gate).and_then(|c| c.cost) else {
+            return false;
+        };
+        if budget < i64::from(cost) {
+            return false;
+        }
+        let guard = self.coverage_after(room, budget, Some(gate));
+        guard.stop || guard.tax >= (self.view.runner.credits + 4) as f64
+    }
+
+    fn funded_existing(&self) -> bool {
+        self.view.servers.iter().any(|s| {
+            remote(s) && vacant(s) && !s.ice.is_empty() && self.guard(s, self.credits).stop
+        })
+    }
+
+    /// Once committed to protecting the first install, the ice is no longer
+    /// an available blank in HQ. Check the actual remaining sample.
+    fn exposed_hq(&self, removed: &[&str], cash: i64, threshold: f64) -> bool {
+        if self.opponent.is_none() {
+            return false;
+        }
+        let draws = self.installed_accesses("hq") as usize;
+        let win = self.hq_risk_without(removed, draws).win;
+        if win < threshold || win <= self.hq_risk(None, draws).1 {
+            return false;
+        }
+        let guard = self.guard(self.server("hq"), cash);
+        !guard.stop && guard.tax <= (self.view.runner.credits + 3) as f64
+    }
+
+    fn recover_room(&self, target: &Seen, counters: i64, cash: i64, clicks: i64) -> Option<&str> {
+        let (extra, income) = outside_hq(target).unwrap_or_default();
+        let need = (left(target) - counters - extra).max(0);
+        let budget = cash + income;
+        if !self.blocks_same_turn_score(target) && need <= clicks.min(budget) {
+            return Some("new");
+        }
+        if need > 3 || self.view.corp.deck == 0 {
+            return None;
+        }
+        self.view
+            .servers
+            .iter()
+            .filter(|s| remote(s) && vacant(s) && !s.ice.is_empty())
+            .find(|s| {
+                let guard = self.guard(s, budget);
+                guard.stop && budget - guard.paid + clicks + 3 - need >= need
+            })
+            .map(|s| s.id.as_str())
+    }
+
+    fn best_install(&self, route: Route, cash: i64, clicks: i64) -> Option<(&Seen, Option<&Seen>)> {
+        match route {
+            Route::Recover(counters) => self
+                .view
+                .corp
+                .discard
+                .iter()
+                .chain(self.hand.iter().filter(|p| outside_hq(p).is_some()))
+                .filter(agenda)
+                .filter(|p| self.recover_room(p, counters, cash, clicks).is_some())
+                .min_by_key(|p| (left(p) - counters).max(0))
+                .map(|p| (p, None)),
+            Route::Delayed(counters) => {
+                if clicks < 1 {
+                    return None;
+                }
+                let room = Server {
+                    id: "new".into(),
+                    ..Default::default()
+                };
+                let ambush = self.hand.iter().any(|p| decoy_fee(p).is_some());
+                self.hand
+                    .iter()
+                    .filter(agenda)
+                    .filter(|a| left(a) > 3 || ambush)
+                    .filter_map(|a| {
+                        let gate = self.hand.iter().find(|g| {
+                            printed(*g).is_some_and(|c| c.kind == Kind::Ice)
+                                && self.covered_remote(g, &room, cash, (left(a) - counters).max(0))
+                        })?;
+                        Some((a, Some(gate)))
+                    })
+                    .max_by_key(|(a, _)| printed(*a).and_then(|c| c.points))
+            }
+        }
+    }
+
+    pub(super) fn protect_discard(&self, score: Option<&score::Line<'_>>) -> Option<usize> {
+        let actions = &self.view.offers;
+        if let Some(i) = actions.iter().position(|a| {
+            a.kind == "play"
+                && legal(a)
+                && rules(a).is_some_and(|d| {
+                    d.ai.iter().any(|h| {
+                matches!(h, Hint::PlayPoints(n) if near_win(&self.view.corp, i64::from(*n)))
+            })
+                })
+        }) {
+            return Some(i);
+        }
+        if let Some(i) = score.and_then(|line| self.protect_recycle(line)) {
+            return Some(i);
+        }
+        if !self.practice
+            || self.opponent.is_none()
+            || !near_win(&self.view.runner, self.archive_points(None))
+        {
+            return None;
+        }
+        // Moving the exposed prize out of Archives can be the defense.
+        if let Some(i) = self
+            .advanced_install()
+            .filter(|i| matches!(self.install_route(&actions[*i]), Some(Route::Recover(_))))
+        {
+            return Some(i);
+        }
+        let site = self.server("archives");
+        let after = self.credits
+            - score
+                .and_then(|line| {
+                    self.hand
+                        .iter()
+                        .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                        .find(|p| p.uid == line.target)
+                })
+                .map_or(0, left);
+        let wall = self.guard(site, after);
+        if wall.stop {
+            return None;
+        }
+        if self.guard(site, self.credits + self.clicks).stop {
+            return actions.iter().position(|a| a.kind == "credit" && legal(a));
+        }
+        actions.iter().position(|a| {
+            a.kind == "play"
+                && legal(a)
+                && a.server.as_deref() == Some("archives")
+                && self.hand.iter().any(|c| {
+                    Some(&c.uid) == a.card.as_ref()
+                        && printed(c).is_some_and(|f| f.kind == Kind::Ice)
+                        && self
+                            .coverage_after(site, self.credits - cost(a), Some(c))
+                            .stop
+                })
+        })
+    }
+
+    pub(super) fn advanced_install(&self) -> Option<usize> {
+        if !self.practice || self.level == APPRENTICE {
+            return None;
+        }
+        let actions = &self.view.offers;
+        if let Some(room) = self
+            .view
+            .servers
+            .iter()
+            .find(|s| remote(s) && s.root.iter().any(agenda))
+        {
+            // The second install is complete. Spend the saved click on
+            // the ice, even when another server is still undefended.
+            if !room.ice.is_empty() {
+                return None;
+            }
+            let target = room
+                .root
+                .iter()
+                .find(|p| agenda(*p) && p.cannot_score && p.installed_this_turn)?;
+            return actions.iter().position(|a| {
+                a.kind == "play"
+                    && legal(a)
+                    && a.server.as_deref() == Some(&room.id)
+                    && self.hand.iter().any(|p| {
+                        a.card.as_ref() == Some(&p.uid)
+                            && printed(p).is_some_and(|f| f.kind == Kind::Ice)
+                            && self.covered_remote(p, room, self.credits - cost(a), left(target))
+                    })
+            });
+        }
+        actions.iter().position(|a| {
+            if a.kind != "play" || !legal(a) {
+                return false;
+            }
+            let Some(route) = self.install_route(a) else {
+                return false;
+            };
+            if matches!(route, Route::Delayed(_)) && self.funded_existing() {
+                return false;
+            }
+            let Some((target, guard)) =
+                self.best_install(route, self.credits - cost(a), self.clicks - a.click_cost)
+            else {
+                return false;
+            };
+            if let Some(gate) = guard {
+                let operation = a.card.as_deref().unwrap_or_default();
+                // The initial score line cannot concede a guaranteed win.
+                // Recheck the optional second install at the lower threshold.
+                if self.exposed_hq(
+                    &[operation, &target.uid, &gate.uid],
+                    self.credits - cost(a),
+                    1.,
+                ) {
+                    return false;
+                }
+            } else if self.opponent.is_some() {
+                let remaining = self.archive_points(Some(&target.uid));
+                let wins = matches!(route,Route::Recover(n) if left(target)<=n)
+                    && printed(target)
+                        .and_then(|p| p.points)
+                        .is_some_and(|pts| near_win(&self.view.corp, pts.into()));
+                if !wins
+                    && near_win(&self.view.runner, remaining)
+                    && !self
+                        .guard(self.server("archives"), self.credits - cost(a))
+                        .stop
+                {
+                    return false;
+                }
+            }
+            true
+        })
+    }
+
+    pub(super) fn installation_pick(&self) -> Option<usize> {
+        if !self.practice || self.level == APPRENTICE {
+            return None;
+        }
+        // A free agenda install can complete a protected remote for the
+        // next operation. Keep both the card and site choices in the same
+        // funded plan, including its comparison with declining the install.
+        if self.view.offers.iter().any(|a| {
+            a.pick_purpose == Some("install") && legal(a) && self.remote_choice(a).is_some()
+        }) {
+            return None;
+        }
+        if let Some(i) = self.choose_install() {
+            return Some(i);
+        }
+        let source = self.view.focus.as_ref()?;
+        let actions = &self.view.offers;
+        let decline = || {
+            actions
+                .iter()
+                .position(|a| crate::choices::closes_selection(a) || a.kind == "continue")
+        };
+        // The focus is only a decision handle. Resolve its physical
+        // installation against the authorized server before accepting.
+        if outside_hq(source).is_some()
+            && self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .any(|p| p.uid == source.uid && p.installed_this_turn)
+        {
+            return actions.iter().position(|a| a.answer == Some(true));
+        }
+        if self.view.corp.discard.iter().any(|p| p.uid == source.uid) && agenda(source) {
+            use trace7_rules::observation::Interaction;
+            return actions.iter().position(|a| {
+                let Some(Interaction::AddCounters(n)) = a.interaction else {
+                    return false;
+                };
+                let Some(room) =
+                    self.recover_room(source, n.into(), self.credits - cost(a), self.clicks)
+                else {
+                    return false;
+                };
+                a.server.as_deref() == Some(room)
+            });
+        }
+        let route = self.install_route(source)?;
+        if !actions
+            .iter()
+            .any(|a| matches!(a.pick_purpose, Some("install" | "trash")))
+        {
+            return None;
+        }
+        if matches!(route, Route::Delayed(_))
+            && self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
+            let gate = self
+                .hand
+                .iter()
+                .find(|p| printed(*p).is_some_and(|p| p.kind == Kind::Ice))?;
+            return actions
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    let p = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
+                    if printed(p)?.kind != Kind::Asset
+                        || self.exposed_hq(&[&gate.uid, &p.uid], self.credits, 0.5)
+                    {
+                        return None;
+                    }
+                    if decoy_fee(p).is_some_and(|f| f <= self.credits) {
+                        Some((2, i))
+                    } else if income(rules(p)?) && !printed(p)?.unique {
+                        Some((1, i))
+                    } else {
+                        None
+                    }
+                })
+                .max()
+                .map(|(_, i)| i)
+                .or_else(decline);
+        }
+        self.best_install(route, self.credits, self.clicks)
+            .and_then(|(p, _)| actions.iter().position(|a| a.card.as_ref() == Some(&p.uid)))
+            .or_else(decline)
+    }
+
+    fn archive_points(&self, removed: Option<&str>) -> i64 {
+        self.view
+            .corp
+            .discard
+            .iter()
+            .chain(&self.server("archives").root)
+            .filter(|p| Some(p.uid.as_str()) != removed)
+            .filter_map(|p| prizes::prize(p.id?, true))
+            .sum::<usize>() as i64
+    }
+}
+fn decoy_fee(card: &Seen) -> Option<i64> {
+    let hit = rules(card)?.ambush(AccessSite::Installed)?;
+    hit.grows().then_some(i64::from(hit.cost))
+}
+fn vacant(s: &Server) -> bool {
+    s.root
+        .iter()
+        .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
+}
+
+fn outside_hq(card: &Seen) -> Option<(i64, i64)> {
+    rules(card)?.outside_hq_reward()
+}
+
+impl Seat<'_> {
+    pub(super) fn delayed_keep_value(&self, card: &Seen) -> Option<i64> {
+        let Route::Delayed(counters) = self.install_route(card)? else {
+            return None;
+        };
+        let ice = self
+            .hand
+            .iter()
+            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Ice));
+        let target = self.hand.iter().any(|p| agenda(p) && left(p) > counters);
+        Some(if ice && target { -15 } else { 190 })
+    }
+}
+
+impl Seat<'_> {
+    /// An Archives install is a reason to delay recycling only when
+    /// it leaves enough money and clicks to finish the target.
+    pub(super) fn recover_next_turn(&self, source: &Seen) -> bool {
+        let Some(Route::Recover(n)) = self.install_route(source) else {
+            return false;
+        };
+        let Some(face) = printed(source) else {
+            return false;
+        };
+        let clicks = 3 - source.print().map_or(1, play_clicks);
+        let funds = self.credits - i64::from(face.cost.unwrap_or_default());
+        self.view.corp.discard.iter().filter(agenda).any(|p| {
+            let need = (left(p) - n).max(0);
+            !self.blocks_same_turn_score(p) && need <= clicks && need <= funds
+        })
+    }
+}

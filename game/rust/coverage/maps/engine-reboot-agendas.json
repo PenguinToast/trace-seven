@@ -1,0 +1,526 @@
+[
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:11",
+    "title": "Gish Gallop can score from a hidden root at turn start without advancements",
+    "digest": "2297ac22f81e365a3e127af8",
+    "assertions": [
+      15,
+      17,
+      19,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::an_unadvanced_hidden_agenda_can_be_declined_then_scored_on_the_next_offer"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:22",
+    "title": "Plausible Deniability protects repeated central accesses for just one turn, once per game",
+    "digest": "1395ef72a0a411402f1798df",
+    "assertions": [
+      30,
+      31,
+      34,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::one_payment_protects_both_accesses_but_the_offer_never_returns"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:37",
+    "title": "Declining Plausible Deniability lets the Runner steal without spending the once-per-game defense",
+    "digest": "814cb4a41ea32bf38c813e06",
+    "assertions": [
+      44,
+      45,
+      46,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::declining_the_hq_defense_does_not_spend_the_once_per_game_protection"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:49",
+    "title": "Mindmap needs an actual grip card to pay its steal cost",
+    "digest": "f1124518a706f49af7b182ed",
+    "assertions": [
+      55,
+      58,
+      63,
+      66,
+      67,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::the_grip_cost_requires_a_surviving_card_after_damage_costs"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:70",
+    "title": "CAMB advances itself despite the basic advance restriction, then Netbranes can move one counter",
+    "digest": "c974ad31a811b4f1cae23a83",
+    "assertions": [
+      75,
+      78,
+      79,
+      80,
+      86,
+      88,
+      89,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::a_faceup_self_advance_can_discount_another_agenda_and_supply_its_move"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:92",
+    "title": "Oskoreia retargets after a score and its toll counts as spending during a run",
+    "digest": "1152b4c9f01083dfec89eb44",
+    "assertions": [
+      97,
+      101,
+      102,
+      103,
+      107,
+      108,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::a_later_score_replaces_the_chosen_server_and_the_toll_spends_a_run_click"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:111",
+    "title": "Oskoreia cannot take more than the Runner has when they keep their last click",
+    "digest": "190dce5c227820c38e54165b",
+    "assertions": [
+      119,
+      120,
+      121,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::preserving_the_last_click_can_only_lose_the_actual_credit_balance"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:124",
+    "title": "Horoscope names a design, opens the grip and adds an unavoidable cost to basic or discounted installs",
+    "digest": "e9151dfe8848fad31ee0e79a",
+    "assertions": [
+      130,
+      131,
+      132,
+      133,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::naming_opens_the_grip_and_a_discount_cannot_remove_the_additional_install_cost"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:136",
+    "title": "Uncanny Compulsion fixes the two outer cards after shuffling the others",
+    "digest": "2ed7bbfcaef520dfbaba2b40",
+    "assertions": [
+      142,
+      143,
+      144,
+      145,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::selecting_four_from_archives_keeps_both_chosen_endpoints_around_the_shuffle"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      157
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      158
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      159
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      170
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "2bf462a9609b03a3a26bde0c"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      173
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "40d1bb255c9bed1b6f2b63be"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      177
+    ],
+    "matrix": {
+      "count": 14,
+      "digest": "40d1bb255c9bed1b6f2b63be"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      181
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      182
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      183
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      184
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      186
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      189
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      192
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      193
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      194
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      195
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      196
+    ],
+    "matrix": {
+      "count": 28,
+      "digest": "00ed0119f49b468ef57aea38"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:148",
+    "title": "All seven original Pulse offers preserve either A/B assignment and resolve only the chosen group after restore",
+    "digest": "0e7ef90b93d88ba198122148",
+    "assertions": [
+      188
+    ],
+    "matrix": {
+      "count": 112,
+      "digest": "ba21998bb6e4814003eec4fd"
+    },
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::every_signed_partition_and_assignment_restores_exactly_the_selected_effects"
+    ],
+    "change": "Native signed choices authenticate the effect mask and full terms, replacing TypeScript offer tokens. Verify mask identity after a reordered restart, A/B assignment and all effects through the authenticated command path. Group labels use localization messages."
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:202",
+    "title": "A Pulse group with only program trash remains legal if the rig has no eligible program",
+    "digest": "30cb76bdcf32b28aa917b4e4",
+    "assertions": [
+      211,
+      212,
+      216,
+      217,
+      218,
+      219,
+      220,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/board/keys/tests/group_pick/pulse.rs::the_program_only_group_remains_available_when_the_only_program_is_facedown"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpAgendas.test.ts:223",
+    "title": "Reboot score-area income, retrieval, hand-size and trash effects share the ordinary card zones",
+    "digest": "e88fed32f570cc925d9cd961",
+    "assertions": [
+      229,
+      230,
+      234,
+      240,
+      241,
+      242,
+      245,
+      248,
+      250,
+      255,
+      256,
+      258,
+      259,
+      260,
+      262,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::score_area_retrieval_income_and_precise_trash_filters_use_the_real_zones",
+      "rules/src/test_support/board/rulings/engine_agendas/reboot.rs::score_area_capacity_and_shared_draw_income_change_only_when_eligible"
+    ]
+  }
+]

@@ -1,0 +1,527 @@
+[
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:11",
+    "title": "Build a two-layer remote against a single bypass unless a central steal could win",
+    "assertions": [
+      "34:3",
+      "36:3",
+      "41:3",
+      "42:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_single_bypass_calls_for_two_layers_unless_leaving_hq_fatal"
+    ],
+    "digest": "97bbc9605fa0caad34d7c515"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:11",
+    "title": "Build a two-layer remote against a single bypass unless a central steal could win",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_single_bypass_calls_for_two_layers_unless_leaving_hq_fatal"
+    ],
+    "digest": "97bbc9605fa0caad34d7c515"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:45",
+    "title": "A surplus income asset can free a safe scoring remote while another copy is active",
+    "assertions": [
+      "56:3",
+      "59:3",
+      "60:3",
+      "62:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_surplus_asset_can_make_way_for_a_protected_score"
+    ],
+    "digest": "1f9b2082a22fc69908df10e6"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:45",
+    "title": "A surplus income asset can free a safe scoring remote while another copy is active",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_surplus_asset_can_make_way_for_a_protected_score"
+    ],
+    "digest": "1f9b2082a22fc69908df10e6"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:65",
+    "title": "When every HQ card is an agenda, threaten the smallest score behind comparable ice",
+    "assertions": [
+      "87:3",
+      "88:3",
+      "91:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::threaten_the_smallest_score_only_behind_comparable_protection"
+    ],
+    "digest": "af80d431cf62b306c23cd63d"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:65",
+    "title": "When every HQ card is an agenda, threaten the smallest score behind comparable ice",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::threaten_the_smallest_score_only_behind_comparable_protection"
+    ],
+    "digest": "af80d431cf62b306c23cd63d"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:94",
+    "title": "Cover HQ on a scoring turn only if the ice can deny steals and both servers are funded",
+    "assertions": [
+      "110:3",
+      "112:3",
+      "113:3",
+      "115:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::an_extra_hq_layer_must_deny_the_steal_without_costing_tomorrows_score"
+    ],
+    "digest": "708c58a16ee720c74aad5897"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:94",
+    "title": "Cover HQ on a scoring turn only if the ice can deny steals and both servers are funded",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::an_extra_hq_layer_must_deny_the_steal_without_costing_tomorrows_score"
+    ],
+    "digest": "708c58a16ee720c74aad5897"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:118",
+    "title": "Conduit makes guarding R&D worth a spare click on the agenda install turn",
+    "assertions": [
+      "133:3",
+      "135:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::guard_rd_with_the_spare_click_only_against_conduit"
+    ],
+    "digest": "dd4dd363ccb0a8231d9d1df8"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:118",
+    "title": "Conduit makes guarding R&D worth a spare click on the agenda install turn",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::guard_rd_with_the_spare_click_only_against_conduit"
+    ],
+    "digest": "dd4dd363ccb0a8231d9d1df8"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:138",
+    "title": "A spare layer can move the last winning steal from HQ to a funded scoring remote",
+    "assertions": [
+      "156:3",
+      "157:3",
+      "158:3",
+      "161:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_second_remote_layer_must_answer_the_listed_breaker_and_fund_the_score"
+    ],
+    "digest": "9a712bfd49156c026f518bdd"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:138",
+    "title": "A spare layer can move the last winning steal from HQ to a funded scoring remote",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_second_remote_layer_must_answer_the_listed_breaker_and_fund_the_score"
+    ],
+    "digest": "9a712bfd49156c026f518bdd"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:164",
+    "title": "Use the first click to reinforce HQ when Gauss can afford one Pharos but not two",
+    "assertions": [
+      "182:3",
+      "184:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::reinforce_only_when_the_fracter_cannot_afford_both_layers"
+    ],
+    "digest": "1ae2c7184708a8575d93bfee"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:164",
+    "title": "Use the first click to reinforce HQ when Gauss can afford one Pharos but not two",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::reinforce_only_when_the_fracter_cannot_afford_both_layers"
+    ],
+    "digest": "1ae2c7184708a8575d93bfee"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:187",
+    "title": "A funded scoring window can beat guarding the agendas together in HQ",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::open_a_room_only_when_the_rez_and_all_four_advances_are_payable"
+    ],
+    "digest": "7ccb823a83418fbed75754cb"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:209",
+    "title": "Use the Petty Cash in Archives first to preserve all three clicks for the remote",
+    "assertions": [
+      "224:3",
+      "226:3",
+      "227:3",
+      "228:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::play_the_archives_copy_to_keep_three_clicks_for_the_room"
+    ],
+    "digest": "9d764d149ea9ace42e940453"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:209",
+    "title": "Use the Petty Cash in Archives first to preserve all three clicks for the remote",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::play_the_archives_copy_to_keep_three_clicks_for_the_room"
+    ],
+    "digest": "9d764d149ea9ace42e940453"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:231",
+    "title": "A deck with scarce ice prepares a remote before the turn it must install and advance twice",
+    "assertions": [
+      "243:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_sparse_ice_list_prepares_a_room_before_the_double_advance_turn"
+    ],
+    "digest": "b75046319376b0c1f0e8427b"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:231",
+    "title": "A deck with scarce ice prepares a remote before the turn it must install and advance twice",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::a_sparse_ice_list_prepares_a_room_before_the_double_advance_turn"
+    ],
+    "digest": "b75046319376b0c1f0e8427b"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:246",
+    "title": "A new outer layer must leave enough money to improve the whole route",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::the_install_cost_cannot_leave_a_more_valuable_inner_layer_unfunded"
+    ],
+    "digest": "362937bca0e77d81f03268b7"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:246",
+    "title": "A new outer layer must leave enough money to improve the whole route",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::the_install_cost_cannot_leave_a_more_valuable_inner_layer_unfunded"
+    ],
+    "digest": "362937bca0e77d81f03268b7"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:264",
+    "title": "Reinforce a cheap R&D against listed multiaccess while copies and agendas remain",
+    "assertions": [
+      "279:3",
+      "280:3",
+      "281:3",
+      "283:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::reinforce_rd_while_listed_multiaccess_and_prizes_remain"
+    ],
+    "digest": "33cf0dd5df884478faf21a54"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:264",
+    "title": "Reinforce a cheap R&D against listed multiaccess while copies and agendas remain",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::reinforce_rd_while_listed_multiaccess_and_prizes_remain"
+    ],
+    "digest": "33cf0dd5df884478faf21a54"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:286",
+    "title": "Only a remote can fuel operations that reward spreading ice across assets",
+    "assertions": [
+      "297:3",
+      "298:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::only_a_remote_advances_the_spread_strategy_when_the_ice_is_unfunded"
+    ],
+    "digest": "2614ab2fdfa21e10b6e42b27"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:286",
+    "title": "Only a remote can fuel operations that reward spreading ice across assets",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::only_a_remote_advances_the_spread_strategy_when_the_ice_is_unfunded"
+    ],
+    "digest": "2614ab2fdfa21e10b6e42b27"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:301",
+    "title": "An advanced ambush mimics a winning score even when variation favors a fresh server",
+    "params": [
+      {
+        "id": "cerebral_overwriter"
+      },
+      {
+        "id": "reboot_cerebral_overwriter"
+      },
+      {
+        "id": "urtica_cipher"
+      }
+    ],
+    "assertions": [
+      "324:5",
+      "325:5",
+      "328:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::model_an_ambush_like_a_winning_score_even_at_the_extreme_policy_roll"
+    ],
+    "digest": "8a3722aad804798b8d7ffbd3"
+  },
+  {
+    "ts": "tests/ai/corpPlacement.test.ts:301",
+    "title": "An advanced ambush mimics a winning score even when variation favors a fresh server",
+    "params": [
+      {
+        "id": "cerebral_overwriter"
+      },
+      {
+        "id": "reboot_cerebral_overwriter"
+      },
+      {
+        "id": "urtica_cipher"
+      },
+      {
+        "@tests/ai/corpPlacement.test.ts:302:3": {
+          "index": 0,
+          "key": "cerebral_overwriter"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPlacement.test.ts:302:3": {
+          "index": 0,
+          "key": "cerebral_overwriter"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpPlacement.test.ts:302:3": {
+          "index": 1,
+          "key": "reboot_cerebral_overwriter"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPlacement.test.ts:302:3": {
+          "index": 1,
+          "key": "reboot_cerebral_overwriter"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpPlacement.test.ts:302:3": {
+          "index": 2,
+          "key": "urtica_cipher"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpPlacement.test.ts:302:3": {
+          "index": 2,
+          "key": "urtica_cipher"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/placement.rs::model_an_ambush_like_a_winning_score_even_at_the_extreme_policy_roll"
+    ],
+    "digest": "8a3722aad804798b8d7ffbd3"
+  }
+]

@@ -1,0 +1,31 @@
+[
+  {
+    "ts": "tests/ai/neuralMilestones.test.ts:35",
+    "title": "Only the selected physical agenda receives score credit, with a deadline",
+    "assertions": [
+      "24:5",
+      "27:5",
+      "45:3",
+      "47:3"
+    ],
+    "rust": [
+      "sampling/src/milestones/tests.rs::only_the_selected_agenda_copy_receives_credit_before_the_deadline"
+    ],
+    "digest": "b526ea3f40badb9306777dcf"
+  },
+  {
+    "ts": "tests/ai/neuralMilestones.test.ts:50",
+    "title": "Basic run targets distinguish ice stops, automatic accesses and steals on different attempts",
+    "assertions": [
+      "24:5",
+      "27:5",
+      "56:5",
+      "60:3",
+      "62:3"
+    ],
+    "rust": [
+      "sampling/src/milestones/tests.rs::basic_runs_count_ice_stops_automatic_archives_accesses_and_steals_separately"
+    ],
+    "digest": "2d54b4c9938a1257e3d8b5a3"
+  }
+]

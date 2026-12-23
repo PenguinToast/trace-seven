@@ -1,0 +1,325 @@
+[
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:12",
+    "variants": [
+      {
+        "title": "architect_deployment_test can install an agenda or rez a non-agenda from deck",
+        "params": [
+          {
+            "id": "architect_deployment_test",
+            "origin": "deck",
+            "rez": false
+          },
+          {
+            "id": "architect_deployment_test",
+            "origin": "deck",
+            "rez": true
+          }
+        ]
+      },
+      {
+        "title": "new_construction can install an agenda or rez a non-agenda from hand",
+        "params": [
+          {
+            "id": "new_construction",
+            "origin": "hand",
+            "rez": false
+          },
+          {
+            "id": "new_construction",
+            "origin": "hand",
+            "rez": true
+          }
+        ]
+      },
+      {
+        "title": "eminent_domain can install an agenda or rez a non-agenda from hand",
+        "params": [
+          {
+            "id": "eminent_domain",
+            "origin": "hand",
+            "rez": false
+          },
+          {
+            "id": "eminent_domain",
+            "origin": "hand",
+            "rez": true
+          }
+        ]
+      },
+      {
+        "title": "eminent_domain can install an agenda or rez a non-agenda from deck",
+        "params": [
+          {
+            "id": "eminent_domain",
+            "origin": "deck",
+            "rez": false
+          },
+          {
+            "id": "eminent_domain",
+            "origin": "deck",
+            "rez": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "25:7",
+      "26:7",
+      "27:7",
+      "28:7",
+      "29:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::alternate_origins_rez_the_asset_but_keep_the_agenda_unrezzed"
+    ],
+    "digest": "171a0dcaa1b5b572331303c4"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:34",
+    "title": "Intake returns a virtual resource or a program while leaving connections and hardware installed",
+    "params": [
+      {
+        "virtual": true
+      },
+      {
+        "virtual": false
+      }
+    ],
+    "assertions": [
+      "42:9",
+      "47:5",
+      "48:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::intake_excludes_connections_and_hardware_from_both_trace_choices"
+    ],
+    "digest": "3927596d8638a7a98163b07c"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:52",
+    "title": "Perfect Recall prevents stealing or trashing matching copies only for this run",
+    "params": [
+      {
+        "steal": false
+      },
+      {
+        "steal": true
+      }
+    ],
+    "assertions": [
+      "61:5",
+      "62:5",
+      "65:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::perfect_recall_protects_only_matching_prints_and_expires_after_one_run"
+    ],
+    "digest": "a55420424404c1dd61d82f45"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:69",
+    "title": "Off the Books reveals either an operation for HQ or a card the Corp can install",
+    "params": [
+      {
+        "take": true
+      },
+      {
+        "take": false
+      }
+    ],
+    "assertions": [
+      "76:5",
+      "77:5",
+      "78:5",
+      "79:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::the_dividend_always_reveals_its_selection_even_when_only_an_operation_is_taken"
+    ],
+    "digest": "cecabb2fe7a36ad3bd9454bd"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:83",
+    "title": "Reeducation returns the whole grip if its size exactly matches the cards put back from HQ",
+    "assertions": [
+      "89:3",
+      "90:3",
+      "91:3",
+      "92:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::reeducation_returns_the_whole_matching_grip_and_respects_hq_order"
+    ],
+    "digest": "66e13edacf34576845097bf0"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:95",
+    "title": "Ares gives one bad publicity only if overadvancement actually trashes installed cards",
+    "params": [
+      {
+        "extra": 0,
+        "count": 2
+      },
+      {
+        "extra": 2,
+        "count": 0
+      }
+    ],
+    "assertions": [
+      "101:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::ares_gives_exactly_one_publicity_only_for_actual_rig_losses"
+    ],
+    "digest": "00aeee63b9175f99d0edd1b4"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:95",
+    "title": "Ares gives one bad publicity only if overadvancement actually trashes installed cards",
+    "params": [
+      {
+        "extra": 3,
+        "count": 2
+      }
+    ],
+    "assertions": [
+      "101:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::ares_gives_exactly_one_publicity_only_for_actual_rig_losses"
+    ],
+    "digest": "00aeee63b9175f99d0edd1b4"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:95",
+    "title": "Ares gives one bad publicity only if overadvancement actually trashes installed cards",
+    "params": [
+      {
+        "@tests/engine/auditAgendaTargetTypes.test.ts:96:3": 0,
+        "@tests/engine/auditAgendaTargetTypes.test.ts:102:5": {
+          "index": 0,
+          "key": "corroder"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaTargetTypes.test.ts:96:3": 0,
+        "@tests/engine/auditAgendaTargetTypes.test.ts:102:5": {
+          "index": 1,
+          "key": "clone_chip"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaTargetTypes.test.ts:96:3": 2,
+        "@tests/engine/auditAgendaTargetTypes.test.ts:102:5": {
+          "index": 0,
+          "key": "corroder"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaTargetTypes.test.ts:96:3": 2,
+        "@tests/engine/auditAgendaTargetTypes.test.ts:102:5": {
+          "index": 1,
+          "key": "clone_chip"
+        }
+      }
+    ],
+    "assertions": [
+      "102:26"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::ares_gives_exactly_one_publicity_only_for_actual_rig_losses"
+    ],
+    "digest": "00aeee63b9175f99d0edd1b4"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:106",
+    "title": "Nihongai looks below either threshold, Manta awards a click below six credits or on the last click",
+    "params": [
+      {
+        "credits": 6,
+        "grip": 2,
+        "clicks": 1
+      },
+      {
+        "credits": 6,
+        "grip": 2,
+        "clicks": 0
+      }
+    ],
+    "assertions": [
+      "115:5",
+      "119:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::success_and_run_end_observers_have_distinct_credit_grip_and_click_thresholds"
+    ],
+    "digest": "f732c6dd929ecfbbb7a76ae2"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:106",
+    "title": "Nihongai looks below either threshold, Manta awards a click below six credits or on the last click",
+    "params": [
+      {
+        "credits": 5,
+        "grip": 2,
+        "clicks": 1
+      },
+      {
+        "credits": 6,
+        "grip": 1,
+        "clicks": 1
+      }
+    ],
+    "assertions": [
+      "115:5",
+      "119:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::success_and_run_end_observers_have_distinct_credit_grip_and_click_thresholds"
+    ],
+    "digest": "f732c6dd929ecfbbb7a76ae2"
+  },
+  {
+    "ts": "tests/engine/auditAgendaTargetTypes.test.ts:123",
+    "title": "New Construction requires a new remote and reveals an agenda only at five counters",
+    "params": [
+      {
+        "n": 4
+      },
+      {
+        "n": 5
+      }
+    ],
+    "assertions": [
+      "129:7",
+      "132:5",
+      "133:5",
+      "134:5",
+      "135:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/targets.rs::new_construction_filters_central_upgrades_and_reveals_at_five_advancements"
+    ],
+    "digest": "b698e458850f15c28efbd30e"
+  }
+]

@@ -1,0 +1,126 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 349–360",
+    "params": [
+      {
+        "index": 582
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_prevention_during_damage_access_and_tag_attempts"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 133–144",
+    "params": [
+      {
+        "index": 603
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_prevention_during_damage_access_and_tag_attempts"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 241–252",
+    "params": [
+      {
+        "index": 707
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_prevention_during_damage_access_and_tag_attempts"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 253–264",
+    "params": [
+      {
+        "index": 780
+      },
+      {
+        "index": 782
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_prevention_during_damage_access_and_tag_attempts"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 493–504",
+    "params": [
+      {
+        "index": 1155
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_prevention_during_damage_access_and_tag_attempts"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 505–516",
+    "params": [
+      {
+        "index": 1156
+      },
+      {
+        "index": 1159
+      },
+      {
+        "index": 1160
+      },
+      {
+        "index": 1163
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_prevention_during_damage_access_and_tag_attempts"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 661–672",
+    "params": [
+      {
+        "index": 1312
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/isolated.rs::resume_prevention_during_damage_access_and_tag_attempts"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

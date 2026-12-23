@@ -1,8 +1,10 @@
+import { psiStep, traceStep } from '../../contests.ts'
 import { traceRule, traceSuccess, type TraceOrigin, type TraceResult, type TraceSource } from '../../trace.ts'
 export { traceRule, type TraceOrigin } from '../../trace.ts'
 import { stackSearch } from '../shared/stackSearch.ts'
 import { isTagged } from '../../requirements.ts'
 import { pickGroup } from './selection.ts'
+import { modePlan, targetPlan } from './selectionPlan.ts'
 import { addCounters } from './counters.ts'
 import { drawCards } from './abilityRules.ts'
 import { gainCredits, termsOffer } from '../../actionTerms.ts'
@@ -109,41 +111,42 @@ export function defineRDOrder(
   card: string,
   side: Side, rule: ArrangementRule = {},
 ) {
-  const unplaced = ({ top, order }: Arrangement) => top.filter(p => !order.includes(p))
-
-  const selectPosition = ask<Arrangement, Piece | number | undefined, Piece[]>({ card, choose: 'arrange-rd' },
+  const selectPosition = ask<Arrangement, Piece | Piece[], Piece[]>({ card, choose: 'arrange-rd' },
     (data) => {
       const { g, top, source, order } = data
-      const remaining = unplaced(data)
+      const { remaining, ordered, complete } = targetPlan(top, order, { kind: 'arrange', includeLast: !!rule.includeLast })
       const prompt = order.length ? msg('Which card goes in position {0}?', order.length + 1) : msg('Which card goes on top of R&D?')
       const details = {
         group: pickGroup(data, 'Apply order'),
         hint: rule.hint?.(data),
         steps: rule.steps?.(data),
-        fromTop: rule.inPlace ? order.concat(remaining) : top,
+        fromTop: rule.inPlace ? ordered : top,
         progress: { picked: side === C ? order.map(p => p.uid) : [], limit: top.length, orderedPrints: order.map(p => p.id) },
       }
       // Keep copy handles private when the Runner arranges the Corp's deck.
-      return side === C
+      const next = side === C
         ? g.pick(side, prompt, remaining, false, source, { ...details, purpose: 'order' })
         : choosePrints(side, prompt, remaining, source, undefined, details)
+      const piece = (choice: number | Piece | undefined) => typeof choice === 'number' ? remaining[choice] : choice!
+      return offer<Piece | Piece[]>(next.open, (i, d) => piece(next.take(i, d)), () => {
+        // begin runs only on entry. Reopening a saved menu must never
+        // splice the pile again or disclose its private order.
+        if (rule.inPlace && order.length) g.corp.deck.splice(0, top.length, ...ordered)
+        if (complete) return { value: ordered }
+        const automatic = next.begin?.()
+        if (automatic) return { value: piece(automatic.value) }
+      })
     },
     function* (data, choice): Flow<Piece[]> {
-      const { g, top, order } = data
-      order.push(typeof choice === 'number' ? unplaced(data)[choice] : choice!)
-      if (rule.inPlace) g.corp.deck.splice(0, top.length, ...order, ...unplaced(data))
-      return yield* nextPosition(data)
+      if (Array.isArray(choice)) {
+        publish({ kind: 'ordered', cards: choice })
+        return choice
+      }
+      data.order.push(choice)
+      return yield* selectPosition(data)
     })
 
-  function* nextPosition(data: Arrangement): Flow<Piece[]> {
-    if (data.top.length - data.order.length <= (rule.includeLast ? 0 : 1)) {
-      const cards = data.order.concat(unplaced(data))
-      publish({ kind: 'ordered', cards })
-      return cards
-    }
-    return yield* selectPosition(data)
-  }
-  return (data: RDOrder) => nextPosition({ ...data, order: [] })
+  return (data: RDOrder) => selectPosition({ ...data, order: [] })
 }
 
 export { amounts }
@@ -166,9 +169,10 @@ export function bidFunding(parent?: Activity) {
   }
   if (purpose === 'trace') {
     const bids = parent.state as ActiveTrace
-    if ('base' in bids) return (bids.runnerFirst ? bids.corp !== undefined : bids.runner === undefined)
-      ? { purpose, side: C, amount: bids.corp! } as const
-      : { purpose, side: R, amount: bids.runner! } as const
+    if ('base' in bids) {
+      const { paid } = traceStep(bids)
+      if (paid) return { purpose, side: paid, amount: bids[paid]! } as const
+    }
   }
 }
 
@@ -209,16 +213,21 @@ function contestSource(p: Piece) {
   return { id: p.id, uid: p.zone === 'deck' || p.zone === 'hand' ? 'access' : p.uid }
 }
 
-function bidder({ corp }: Psi) { return corp === undefined ? C : R }
+function psiOffer(data: Psi) {
+  const { g } = data
+  const available = { corp: g.money(C), runner: g.money(R) }
+  const step = psiStep(data, available, !!g.mod('noSecretTwo'), psiSource(data).card.type === 'operation')
+  if (step.kind !== 'bid') throw Error('Invalid psi commitments')
+  return { ...step, available }
+}
 
 const onPsiBid = reply((data: Psi, option: Option) => commitPsi(data, Number(option[choiceValue])))
 const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => {
-  const { g, copiedFrom } = data, p = psiSource(data), side = bidder(data)
+  const { g, copiedFrom } = data, p = psiSource(data)
   const stakes = psiRule(copiedFrom ?? p.id)
   // The first bid is sealed. Neither player has paid yet. Use the
   // same public credit sources and restrictions as the legal menu.
-  const available = { corp: g.money(C), runner: g.money(R) }
-  const limit = g.mod('noSecretTwo') ? 1 : 2
+  const { side, limit, max, available } = psiOffer(data)
   const psiBid = { ...contestSource(p), match: english(stakes.match), differ: english(stakes.differ),
     available, ...(limit < 2 && { limit }), ...(g.flags.freezePool && { poolLocked: true as const }),
     ...(copiedFrom && { copiedFrom }),
@@ -227,13 +236,13 @@ const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => 
   // Keep the original source and amount identities in saved choices.
   const agenda = p.card.type === 'agenda'
   const focus = agenda || p.card.type === 'ice' ? p : undefined
-  const choices = amounts(Math.min(available[side], limit), '₡')
+  const choices = amounts(max, '₡')
   return g.choiceMenu(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
     focus, 'psiBid', { psiBid })
 }, onPsiBid)
 
 function* askPsi(data: Psi): Flow {
-  if (psiSource(data).card.type === 'operation' && !data.g.money(bidder(data))) return yield* commitPsi(data, 0)
+  if (psiSource(data).card.type === 'operation' && psiOffer(data).automatic) return yield* commitPsi(data, 0)
   return yield* psiBid(data)
 }
 
@@ -247,20 +256,24 @@ function* commitPsi(data: Psi, bid: number): Flow {
   // it once before either payment can suspend or trigger another game.
   g.flags.psiGames = (g.flags.psiGames ?? 0) + 1
   g.disclose()
-  return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, corp, runner: bid, payer: C },
-    g.fund(C, corp, { purpose: 'psi' }))
+  const step = psiStep({ corp, runner: bid })
+  if (step.kind !== 'pay') throw Error('Invalid psi commitments')
+  return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, corp, runner: bid, payer: step.side },
+    g.fund(step.side, step.amount, { purpose: 'psi' }))
 }
 
 const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   const { g, p, copiedFrom, corp, runner } = data
-  if (data.revealed) return yield* psiRule(copiedFrom ?? p.id).resolve({ g, p }, corp !== runner)
-  if (data.payer === C) return yield* psiGame.resolve({ ...data, payer: R },
-    g.fund(R, runner, { purpose: 'psi' }))
+  const step = psiStep(data)
+  if (step.kind === 'bid') throw Error('Missing psi commitments')
+  if (step.kind === 'pay') return yield* psiGame.resolve({ ...data, payer: step.side },
+    g.fund(step.side, step.amount, { purpose: 'psi' }))
   const rule = psiRule(copiedFrom ?? p.id)
-  const effectMessage = corp === runner ? rule.match : rule.differ
+  if (step.kind === 'resolve') return yield* rule.resolve({ g, p }, step.different)
+  const effectMessage = step.different ? rule.differ : rule.match
   g.report(
     { kind: 'psi', ...contestSource(p), corp, runner, effect: english(effectMessage), effectMessage },
-    L.source(p, L.msg(corp === runner ? 'Psi bids match' : 'Psi bids differ'),
+    L.source(p, L.msg(step.different ? 'Psi bids differ' : 'Psi bids match'),
       L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
   for (const payer of g.activeCards(C)) {
@@ -272,7 +285,7 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
     g.flags.secretRunner = runner
     return yield* psiGame.resolve({ ...data, revealed: true }, g.emit('secretBid', p))
   }
-  return yield* rule.resolve({ g, p }, corp !== runner)
+  return yield* rule.resolve({ g, p }, step.different)
 }, (child, { p, copiedFrom, revealed }) => {
   psiRule(copiedFrom ?? p.id)
   return revealed ? child.event === 'secretBid' : payingBid(child)
@@ -395,30 +408,25 @@ function modeChoices({ g, p, copiedFrom, taken, count }: ModeOrder) {
   const { build, repeatAfterFirst, first, optional } = rule
   const choices = build(g, p)
   const modes = Object.keys(choices)
-  const available = modes.filter(mode => repeatAfterFirst || !taken.includes(mode))
-  const limit = repeatAfterFirst ? count : Math.min(count, modes.length)
-  return { choices, modes, available, limit, step: taken.length + 1, repeatAfterFirst, first, optional: optional?.(count) }
+  const mayStop = !!optional?.(count)
+  const plan = modePlan(modes, taken, count, !!repeatAfterFirst, mayStop, g.manualTiming(p.owner))
+  return { ...plan, choices, modes, repeatAfterFirst, first, optional: mayStop }
 }
 
 // Both the open choice and an interrupted benefit use the same printed
 // names and limit as live play. Only a benefit can occupy the last slot.
 export function checkModes(order: ModeOrder, resolving: boolean) {
-  const { taken } = order
-  const { choices, limit, repeatAfterFirst } = modeChoices(order)
-  if (taken.length > limit || (resolving ? !taken.length : taken.length === limit) ||
-      taken.some(mode => !Object.hasOwn(choices, mode)) ||
-      (!repeatAfterFirst && new Set(taken).size !== taken.length))
-    throw Error('Invalid saved chosen modes')
-  return choices
+  const plan = modeChoices(order)
+  if (!(resolving ? plan.resolving : plan.pending)) throw Error('Invalid saved chosen modes')
+  return plan.choices
 }
 
-function modeMenu(order: ModeOrder): Decision {
-  const { p, taken, count } = order
-  const { choices, modes, available, limit, step, first, optional, repeatAfterFirst } = modeChoices(order)
-  const rows = modes.map(mode => {
+function modeMenu({ p, count }: ModeOrder, plan: ReturnType<typeof modeChoices>): Decision {
+  const { choices, modes, available, limit, step, first, optional, repeatAfterFirst, counts } = plan
+  const rows = modes.map((mode, i) => {
     const { label, labelMessage, warning } = choices[mode]
-    const warningMessage = taken.includes(mode) && !repeatAfterFirst ? undefined : warning?.()
-    return { mode, label, labelMessage, taken: taken.filter(name => name === mode).length, warningMessage,
+    const warningMessage = counts[i] && !repeatAfterFirst ? undefined : warning?.()
+    return { mode, label, labelMessage, taken: counts[i], warningMessage,
       warning: warningMessage && english(warningMessage) }
   })
   const options = available.map(mode => ({
@@ -439,33 +447,33 @@ function modeMenu(order: ModeOrder): Decision {
   }
 }
 
-const modeQuestion = repeatedQuestion({ choose: 'card-mode' },
-  (order: ModeOrder) => offer(() => modeMenu(order), (i, d) => String(d.options[i][choiceValue])), takeMode)
+type Mode = { name: string; effect: Effect }
+
+const chooseMode = repeatedQuestion({ choose: 'card-mode' }, (order: ModeOrder) => {
+  const plan = modeChoices(order)
+  const select = (name: string) => plan.available.includes(name) ? { name, effect: plan.choices[name].effect } : undefined
+  return offer<Mode | undefined>(() => modeMenu(order, plan), (i, d) => select(String(d.options[i][choiceValue])), () => {
+    if (plan.step > plan.limit) return { value: undefined }
+    if (plan.automatic) {
+      const name = plan.available[0]
+      order.g.logSelection(order.p.owner, L.source(order.p, plan.choices[name].labelMessage))
+      return { value: select(name) }
+    }
+  })
+}, takeMode)
 
 // Only the first mode can share priority. Later modes keep the same
 // progress record and follow the effects of earlier choices.
 export const firstMode = (count: (g: Game, p: Piece) => number) =>
-  modeQuestion.first((g, p) => ({ g, p, count: count(g, p), taken: [] }), count)
+  chooseMode.first((g, p) => ({ g, p, count: count(g, p), taken: [] }), count)
 
-function* chooseMode(order: ModeOrder): Flow {
-  const { g, p } = order
-  const { step, limit, optional, available } = modeChoices(order)
-  if (step > limit) return
-  if (step > 1 && !optional && available.length === 1 && !g.manualTiming(p.owner))
-    return yield* takeMode(order, available[0], true)
-  return yield* modeQuestion(order)
-}
-
-function* takeMode(order: ModeOrder, mode: string, automatic = false): Flow {
+function* takeMode(order: ModeOrder, mode?: Mode): Flow {
+  if (!mode) return
   const { g, p, taken } = order
-  const { choices, available } = modeChoices(order)
-  if (!available.includes(mode)) return
-  const choice = choices[mode]
-  if (automatic) g.logSelection(p.owner, L.source(p, choice.labelMessage))
   // A reaction to the last mode must remain distinguishable from a
   // reaction to the same mode chosen first. Keep the actual choices.
-  taken.push(mode)
-  return yield* modes.resolve(order, choice.effect(g, p))
+  taken.push(mode.name)
+  return yield* modes.resolve(order, mode.effect(g, p))
 }
 
 const modes = mechanic('card-modes', function* (order: ModeOrder): Flow {
@@ -532,44 +540,44 @@ export const actionChange = (g: Game, p: Piece, n: number) => {
 }
 
 export function* sabotage(g: Game, amount: number, detonating?: Piece): Flow {
-  return yield* chooseSabotage({ g, amount, detonating, selectedHQ: [] })
+  return yield* sabotageTarget({ g, amount, detonating, selectedHQ: [] })
 }
 
 type Sabotage = { g: Game; amount: number; detonating?: Piece; selectedHQ: Piece[] }
-function* chooseSabotage(data: Sabotage): Flow {
-  if (data.selectedHQ.length >= data.amount || data.selectedHQ.length === data.g.corp.hand.length) return yield* trashSabotage(data)
-  return yield* sabotageTarget(data)
-}
 
-const sabotageTarget = ask({ choose: 'sabotage-hq' }, ({ g, amount, selectedHQ }: Sabotage) => {
+const sabotageTarget = ask<Sabotage, Piece | number, void>({ choose: 'sabotage-hq' }, ({ g, amount, selectedHQ }) => {
   const i = selectedHQ.length
-  const rest = g.corp.hand.filter(t => !selectedHQ.includes(t))
-  const remaining = amount - i
-  const needHQ = Math.min(rest.length, remaining - g.corp.deck.length)
-  return g.pick(
+  const plan = targetPlan(g.corp.hand, selectedHQ, { kind: 'sabotage', count: amount, deck: g.corp.deck.length })
+  const { required: needHQ, fromDeck: remaining } = plan
+  const pick = g.pick(
     C,
     msg('Sabotage {0} · Choose cards to trash', amount),
-    rest,
-    needHQ <= 0,
+    plan.remaining,
+    plan.mayStop,
     undefined,
     {
       purpose: 'trash',
-      progress: { picked: selectedHQ.map(t => t.uid), limit: Math.min(amount, g.corp.hand.length + g.corp.deck.length) },
+      progress: { picked: selectedHQ.map(t => t.uid), limit: plan.limit },
       hint: needHQ <= 0 ? msg('Pick from HQ. Any remaining cards come from the top of R&D, unseen.')
         : i ? msg('R&D has too few cards. Choose at least {0} more from HQ.', needHQ)
           : msg('R&D has too few cards. Choose at least {0} from HQ.', needHQ),
       declineLabel: i ? msg('Trash {0} from HQ + {1} from R&D', i, remaining) : msg('Trash {0} from R&D', remaining),
     },
   )
+  return offer(pick.open, (i, d) => pick.take(i, d) ?? remaining, () => {
+    if (plan.complete) return { value: remaining }
+    const automatic = pick.begin?.()
+    if (automatic) return { value: automatic.value ?? remaining }
+  })
 },
-  function* (data, q?: Piece): Flow {
-    if (!q) return yield* trashSabotage(data)
+  function* (data, q): Flow {
+    if (typeof q === 'number') return yield* trashSabotage(data, q)
     data.selectedHQ.push(q)
-    return yield* chooseSabotage(data)
+    return yield* sabotageTarget(data)
   })
 
-function* trashSabotage({ g, amount, selectedHQ, detonating }: Sabotage): Flow {
-  const trash = [...selectedHQ, ...g.corp.deck.slice(0, amount - selectedHQ.length)]
+function* trashSabotage({ g, selectedHQ, detonating }: Sabotage, fromDeck: number): Flow {
+  const trash = [...selectedHQ, ...g.corp.deck.slice(0, fromDeck)]
   // Time Bomb trashes itself and sabotages as a single instruction.
   if (detonating) trash.unshift(detonating)
   return yield* g.trashMany(trash, detonating ? (t) => t === detonating ? R : C : C, 'sabotage')
@@ -703,7 +711,6 @@ export const link = (g: Game) =>
 
 export type Trace = TraceSource & { base: number; corp?: number; runner?: number; runnerFirst?: true; noLink?: true }
 type ActiveTrace = TraceSource | Trace
-const traceSide = (data: Trace) => data.runnerFirst ? data.runner === undefined ? R : C : data.corp === undefined ? C : R
 export function checkTrace(trace: Trace | ActiveTrace) {
   if (!traceRule(trace.origin).success) throw Error('Missing printed trace')
   if ('base' in trace && (trace.base < 0 || (trace.corp ?? 0) < 0 || 'runner' in trace && (trace.runner ?? 0) < 0))
@@ -727,15 +734,14 @@ function traceInfo({ p, origin, base }: Trace) {
 
 const onTraceBid = reply((data: Trace, option: Option) => commitTrace(data, Number(option[choiceValue])))
 const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trace) => {
-  const { g, p, base, corp } = data
-  const side = traceSide(data)
+  const { g, p, corp } = data
+  const { side, strength } = traceStep(data)
   const trace = traceInfo(data)
   // Preserve the focus, wording and zero-credit stops of saved decisions.
   const focus = p.card.type === 'ice' ? p : undefined
   const max = g.money(side, 'trace')
   const info = { ...trace, link: data.noLink ? 0 : link(g), ...(corp !== undefined && { corp }),
     ...(data.runnerFirst && { runnerFirst: true as const }), ...(data.runner !== undefined && { runner: data.runner }) }
-  const strength = base + (corp ?? 0)
   const contest = side !== R ? msg('Trace {0}', strength) : focus
     ? named('Trace {n} vs link {n2}', { n: strength, n2: info.link })
     : joinMessages([msg('Trace {0}', strength), msg('vs {0} link', info.link)], ' ')
@@ -744,13 +750,13 @@ const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trac
 }, onTraceBid)
 
 function* spendTrace(data: Trace): Flow {
-  const side = traceSide(data)
+  const { side } = traceStep(data)
   if (data.p.card.type !== 'ice' && !data.g.money(side, 'trace')) return yield* commitTrace(data, 0)
   return yield* traceBid(data)
 }
 
 function* commitTrace(data: Trace, bid: number): Flow {
-  const side = traceSide(data)
+  const { side } = traceStep(data)
   return yield* tracing.resolve({ ...data, [side]: bid }, data.g.fund(side, bid, { purpose: 'trace' }))
 }
 
@@ -760,12 +766,13 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
     ...(data.g.mod('reverseTrace') && { runnerFirst: true as const }),
     ...(data.g.mod('ignoreTraceLink', data.p) && { noLink: true as const }),
   })
-  const { g, p, base, corp, runner } = data
+  const { g, p, corp, runner } = data
   // Credit the payment immediately: in a reversed trace these credits
   // are available when the Corp chooses its own bid.
-  if (runner && (!data.runnerFirst || corp === undefined)) {
+  const { incomeBid } = traceStep(data)
+  if (incomeBid) {
     for (const source of g.activeCards(C)) {
-      const income = def(source).runnerTraceIncome?.(runner)
+      const income = def(source).runnerTraceIncome?.(incomeBid)
       if (income) g.gain(C, income, source)
     }
   }
@@ -773,17 +780,16 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
   const trace = traceInfo(data)
   // Payment can trigger reactions. Compare the strengths after they resolve.
   const finalLink = data.noLink ? 0 : link(g)
-  const strength = base + corp
-  const resistance = finalLink + runner
-  const success = strength > resistance
+  const rule = traceRule(data.origin)
+  const result = traceStep(data, finalLink, rule.repeatAt)
+  const { strength, resistance, bonus } = result
+  const success = result.outcome === 'traceWon'
   const outcome = success ? L.msg('Trace successful') : strength === resistance ? L.join([L.msg('Tie'), L.msg('Runner evades')]) : L.msg('Runner evades')
   g.report(
     { kind: 'trace', ...trace, link: finalLink, corp, runner, success },
     L.source(p, L.text('Trace {n} vs link {n2}', { n: strength, n2: resistance }), outcome,
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
-  const rule = traceRule(data.origin)
-  const bonus = rule.repeatAt !== undefined && strength >= rule.repeatAt
   if (success) {
     const trace: TraceResult = { origin: data.origin, margin: strength - resistance, ...(bonus && { bonus: true as const }) }
     if (g.observes('successfulTrace', p)) {
@@ -792,7 +798,7 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
     }
     return yield* traceSuccess({ g, p, ...trace })
   }
-  if (bonus) return yield* rule.success(g, p)
+  if (result.outcome === 'bonus') return yield* rule.success(g, p)
   if (rule.failure) return yield* rule.failure(g, p)
 }, (child, data) => {
   checkTrace(data)

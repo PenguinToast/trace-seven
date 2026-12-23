@@ -1,0 +1,254 @@
+[
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:8",
+    "title": "Paid Overtime earns the fourth click only if Wage Workers sees the third advance",
+    "params": [
+      {
+        "late": false
+      },
+      {
+        "late": true
+      }
+    ],
+    "assertions": [
+      "14:5",
+      "20:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::paid_overtime_requires_wage_workers_before_the_third_advance"
+    ],
+    "digest": "8a7fcbcd885264354eace2b3"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:24",
+    "title": "Late Edition draws the kill operation with the tag that pays for it",
+    "assertions": [
+      "30:3",
+      "32:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::late_edition_draws_a_lethal_operation_and_pays_with_the_new_tag"
+    ],
+    "digest": "16263e7fdee17e29821a3b56"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:35",
+    "title": "Liquid Assets spends the third tag for a point before the terminal operation",
+    "params": [
+      {
+        "all": false
+      },
+      {
+        "all": true
+      }
+    ],
+    "assertions": [
+      "41:5",
+      "45:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::liquid_assets_requires_the_last_tag_for_a_point_before_big_deal"
+    ],
+    "digest": "20139fe42fc74f868b22a279"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:49",
+    "title": "Coverage Map needs ice on the exposed remote instead of a central",
+    "params": [
+      {
+        "server": "remote2"
+      },
+      {
+        "server": "hq"
+      }
+    ],
+    "assertions": [
+      "59:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::coverage_map_needs_the_free_ice_on_the_remote_instead_of_hq"
+    ],
+    "digest": "322c2044fb74767782bc4d98"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:63",
+    "title": "Foregone Conclusion wins with exactly one credit on the Psi Game",
+    "params": [
+      {
+        "bid": 1
+      },
+      {
+        "bid": 0
+      },
+      {
+        "bid": 2
+      }
+    ],
+    "assertions": [
+      "69:5",
+      "74:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::foregone_conclusion_needs_a_single_credit_bid_for_core_damage_and_an_advance"
+    ],
+    "digest": "b81f58d668334c97cdc98dd0"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:78",
+    "title": "Third Strike empties the grip and unlocks Angelique in the same score",
+    "assertions": [
+      "80:3",
+      "84:3",
+      "86:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::third_strike_unlocks_angelique_only_after_the_empty_grip"
+    ],
+    "digest": "b5b4c07f4b871c356918fbef"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:89",
+    "title": "Mixed Media uses install, advance, expend and a paid action for four distinct actions",
+    "assertions": [
+      "96:3",
+      "100:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::mixed_media_forbids_a_repeat_advance_but_allows_the_holo_man"
+    ],
+    "digest": "9c7f9bdf0511c9f897b73042"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:103",
+    "title": "Forfeit Clause takes Greenmail without a score bonus, then pays for Plutus with it",
+    "assertions": [
+      "109:3",
+      "112:3",
+      "116:3",
+      "122:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::forfeit_clause_gives_greenmail_no_bonus_then_funds_plutus_and_penalizes_overdraw"
+    ],
+    "digest": "8019a4c95a5e05449c31a01b"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:125",
+    "title": "Bad Press uses Grubber on a central to discount both copies of Regulatory Capture",
+    "params": [
+      {
+        "server": "hq"
+      }
+    ],
+    "assertions": [
+      "135:7",
+      "138:7"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::bad_press_requires_a_central_for_both_regulatory_captures"
+    ],
+    "digest": "88a3642badb43ae9463cbb8f"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:125",
+    "title": "Bad Press uses Grubber on a central to discount both copies of Regulatory Capture",
+    "params": [
+      {
+        "server": "remote2"
+      }
+    ],
+    "assertions": [
+      "140:7",
+      "142:7"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::bad_press_requires_a_central_for_both_regulatory_captures"
+    ],
+    "digest": "88a3642badb43ae9463cbb8f"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:147",
+    "title": "Dead Drop sends the second agenda through facedown Archives to earn four credits",
+    "assertions": [
+      "152:3",
+      "159:3",
+      "164:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::dead_drop_uses_facedown_archives_for_the_four_credit_payout"
+    ],
+    "digest": "b2bab8b432bb5ebbc106d740"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:167",
+    "title": "Perfect Pitch leaves a Criminal card in the grip to charge Storgotic Resonator",
+    "params": [
+      {
+        "events": true
+      }
+    ],
+    "assertions": [
+      "174:5",
+      "181:5",
+      "188:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::perfect_pitch_needs_a_criminal_card_left_in_the_grip_to_charge_storgotic"
+    ],
+    "digest": "85f0cc98d21a222df7516b17"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:167",
+    "title": "Perfect Pitch leaves a Criminal card in the grip to charge Storgotic Resonator",
+    "params": [
+      {
+        "events": false
+      }
+    ],
+    "assertions": [
+      "174:5",
+      "181:5",
+      "184:7",
+      "188:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::perfect_pitch_needs_a_criminal_card_left_in_the_grip_to_charge_storgotic"
+    ],
+    "digest": "85f0cc98d21a222df7516b17"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:192",
+    "title": "Grand Opening scores twice at zero clicks and spends the new click on the third agenda",
+    "params": [
+      {
+        "install": true
+      }
+    ],
+    "assertions": [
+      "211:5",
+      "229:7",
+      "232:7"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::grand_opening_scores_at_zero_and_needs_the_second_hype_machine_for_the_final_click"
+    ],
+    "digest": "42f1a40e092051c254af9304"
+  },
+  {
+    "ts": "tests/puzzles/corpExpansion.test.ts:192",
+    "title": "Grand Opening scores twice at zero clicks and spends the new click on the third agenda",
+    "params": [
+      {
+        "install": false
+      }
+    ],
+    "assertions": [
+      "211:5",
+      "235:7"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expansion.rs::grand_opening_scores_at_zero_and_needs_the_second_hype_machine_for_the_final_click"
+    ],
+    "digest": "42f1a40e092051c254af9304"
+  }
+]

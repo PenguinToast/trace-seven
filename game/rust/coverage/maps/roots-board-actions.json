@@ -1,0 +1,1127 @@
+[
+  {
+    "ts": "tests/matches/rootsActions.test.ts:9",
+    "variants": [
+      {
+        "title": "executive_boot_camp search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "executive_boot_camp",
+            "prize": "pad_campaign",
+            "take": true
+          }
+        ]
+      },
+      {
+        "title": "executive_search_firm search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "executive_search_firm",
+            "prize": "jackson_howard",
+            "take": true
+          }
+        ]
+      },
+      {
+        "title": "levy_university search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "levy_university",
+            "prize": "tithe",
+            "take": true
+          }
+        ]
+      },
+      {
+        "title": "mumbad_city_hall search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "mumbad_city_hall",
+            "prize": "museum_of_history",
+            "take": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "27:5",
+      "34:10",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::searching_shuffles_on_a_miss_and_moves_the_selected_copy_on_a_hit"
+    ],
+    "digest": "829712aa5df293ce27515c1b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:9",
+    "variants": [
+      {
+        "title": "executive_boot_camp search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "executive_boot_camp",
+            "prize": "pad_campaign",
+            "take": false
+          }
+        ]
+      },
+      {
+        "title": "executive_search_firm search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "executive_search_firm",
+            "prize": "jackson_howard",
+            "take": false
+          }
+        ]
+      },
+      {
+        "title": "levy_university search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "levy_university",
+            "prize": "tithe",
+            "take": false
+          }
+        ]
+      },
+      {
+        "title": "lily_lockwell search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "lily_lockwell",
+            "prize": "hedge_fund",
+            "take": false
+          }
+        ]
+      },
+      {
+        "title": "mumbad_city_hall search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "mumbad_city_hall",
+            "prize": "museum_of_history",
+            "take": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "27:5",
+      "29:7",
+      "30:7",
+      "31:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::searching_shuffles_on_a_miss_and_moves_the_selected_copy_on_a_hit"
+    ],
+    "digest": "829712aa5df293ce27515c1b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:9",
+    "variants": [
+      {
+        "title": "lily_lockwell search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "lily_lockwell",
+            "prize": "hedge_fund",
+            "take": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "27:5",
+      "33:38",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::searching_shuffles_on_a_miss_and_moves_the_selected_copy_on_a_hit"
+    ],
+    "digest": "829712aa5df293ce27515c1b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:9",
+    "variants": [
+      {
+        "title": "shannon_claire search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "shannon_claire",
+            "prize": "project_atlas",
+            "take": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "22:7",
+      "27:5",
+      "32:41",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::searching_shuffles_on_a_miss_and_moves_the_selected_copy_on_a_hit"
+    ],
+    "digest": "829712aa5df293ce27515c1b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:9",
+    "variants": [
+      {
+        "title": "shannon_claire search moves the chosen card to its printed destination",
+        "params": [
+          {
+            "id": "shannon_claire",
+            "prize": "project_atlas",
+            "take": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "22:7",
+      "27:5",
+      "29:7",
+      "30:7",
+      "31:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::searching_shuffles_on_a_miss_and_moves_the_selected_copy_on_a_hit"
+    ],
+    "digest": "829712aa5df293ce27515c1b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:38",
+    "variants": [
+      {
+        "title": "Alexa Belsky protects one random HQ card per complete pair of credits",
+        "params": [
+          {
+            "paid": 0
+          },
+          {
+            "paid": 1
+          },
+          {
+            "paid": 3
+          },
+          {
+            "paid": 12
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "47:5",
+      "48:5",
+      "49:5",
+      "50:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::alexa_protects_one_random_card_per_pair_of_credits"
+    ],
+    "digest": "bb477afaede3c0f639a544db"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:54",
+    "variants": [
+      {
+        "title": "roughneck_repair_squad pays for the ability even if the optional benefit is declined",
+        "params": [
+          {
+            "id": "roughneck_repair_squad",
+            "n": 0
+          },
+          {
+            "id": "roughneck_repair_squad",
+            "n": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "68:42",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::optional_benefits_keep_the_activation_price_even_at_zero"
+    ],
+    "digest": "86a31e610593784f2d15c6b3"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:54",
+    "variants": [
+      {
+        "title": "sealed_vault pays for the ability even if the optional benefit is declined",
+        "params": [
+          {
+            "id": "sealed_vault",
+            "n": 0
+          },
+          {
+            "id": "sealed_vault",
+            "n": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "64:7",
+      "69:10",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::optional_benefits_keep_the_activation_price_even_at_zero"
+    ],
+    "digest": "86a31e610593784f2d15c6b3"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:54",
+    "variants": [
+      {
+        "title": "long_term_investment pays for the ability even if the optional benefit is declined",
+        "params": [
+          {
+            "id": "long_term_investment",
+            "n": 0
+          },
+          {
+            "id": "long_term_investment",
+            "n": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "69:10",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::optional_benefits_keep_the_activation_price_even_at_zero"
+    ],
+    "digest": "86a31e610593784f2d15c6b3"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:75",
+    "variants": [
+      {
+        "title": "it_department targets the chosen installed ice",
+        "params": [
+          {
+            "id": "it_department",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "88:7",
+      "92:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::ice_operations_track_the_selected_tithe_among_two_copies"
+    ],
+    "digest": "87b9dc61b3a9b921702d2337"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:75",
+    "variants": [
+      {
+        "title": "corporate_troubleshooter targets the chosen installed ice",
+        "params": [
+          {
+            "id": "corporate_troubleshooter",
+            "amount": 2
+          },
+          {
+            "id": "corporate_troubleshooter",
+            "amount": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "88:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::ice_operations_track_the_selected_tithe_among_two_copies"
+    ],
+    "digest": "87b9dc61b3a9b921702d2337"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:75",
+    "variants": [
+      {
+        "title": "security_subcontract targets the chosen installed ice",
+        "params": [
+          {
+            "id": "security_subcontract",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "94:40",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::ice_operations_track_the_selected_tithe_among_two_copies"
+    ],
+    "digest": "87b9dc61b3a9b921702d2337"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:75",
+    "variants": [
+      {
+        "title": "tenma_line targets the chosen installed ice",
+        "params": [
+          {
+            "id": "tenma_line",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "95:30",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::ice_operations_track_the_selected_tithe_among_two_copies"
+    ],
+    "digest": "87b9dc61b3a9b921702d2337"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:75",
+    "variants": [
+      {
+        "title": "isabel_mcguire targets the chosen installed ice",
+        "params": [
+          {
+            "id": "isabel_mcguire",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "96:34",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::ice_operations_track_the_selected_tithe_among_two_copies"
+    ],
+    "digest": "87b9dc61b3a9b921702d2337"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:75",
+    "variants": [
+      {
+        "title": "mumbad_construction_co targets the chosen installed ice",
+        "params": [
+          {
+            "id": "mumbad_construction_co",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "97:42",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::ice_operations_track_the_selected_tithe_among_two_copies"
+    ],
+    "digest": "87b9dc61b3a9b921702d2337"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:75",
+    "variants": [
+      {
+        "title": "elizas_toybox targets the chosen installed ice",
+        "params": [
+          {
+            "id": "elizas_toybox",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "98:33",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::ice_operations_track_the_selected_tithe_among_two_copies"
+    ],
+    "digest": "87b9dc61b3a9b921702d2337"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:103",
+    "variants": [
+      {
+        "title": "pad_factory advances a chosen root card while leaving a neighboring target alone",
+        "params": [
+          {
+            "id": "pad_factory",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "title": "vladisibirsk_city_grid advances a chosen root card while leaving a neighboring target alone",
+        "params": [
+          {
+            "id": "vladisibirsk_city_grid",
+            "amount": 2
+          }
+        ]
+      },
+      {
+        "title": "the_holo_man advances a chosen root card while leaving a neighboring target alone",
+        "params": [
+          {
+            "id": "the_holo_man",
+            "amount": 3
+          }
+        ]
+      },
+      {
+        "title": "calibration_testing advances a chosen root card while leaving a neighboring target alone",
+        "params": [
+          {
+            "id": "calibration_testing",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "title": "hype_machine advances a chosen root card while leaving a neighboring target alone",
+        "params": [
+          {
+            "id": "hype_machine",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "title": "reconstruction_contract advances a chosen root card while leaving a neighboring target alone",
+        "params": [
+          {
+            "id": "reconstruction_contract",
+            "amount": 2
+          },
+          {
+            "id": "reconstruction_contract",
+            "amount": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "116:7",
+      "117:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::advancing_an_agenda_leaves_the_neighboring_upgrade_untouched"
+    ],
+    "digest": "35f47d18f7cf6e99bfa052aa"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:121",
+    "variants": [
+      {
+        "title": "contract_killer removes the chosen resource only",
+        "params": [
+          {
+            "id": "contract_killer"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "131:5",
+      "136:8",
+      "137:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::removing_a_resource_retains_the_other_copy"
+    ],
+    "digest": "93475e86e66fe39fdc2f8c27"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:121",
+    "variants": [
+      {
+        "title": "elizabeth_mills removes the chosen resource only",
+        "params": [
+          {
+            "id": "elizabeth_mills"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "136:8",
+      "137:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::removing_a_resource_retains_the_other_copy"
+    ],
+    "digest": "93475e86e66fe39fdc2f8c27"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:121",
+    "variants": [
+      {
+        "title": "working_prototype removes the chosen resource only",
+        "params": [
+          {
+            "id": "working_prototype"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "135:35",
+      "137:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::removing_a_resource_retains_the_other_copy"
+    ],
+    "digest": "93475e86e66fe39fdc2f8c27"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:141",
+    "variants": [
+      {
+        "title": "bryan_stinson consumes the exact selected card or counter",
+        "params": [
+          {
+            "id": "bryan_stinson"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "161:22",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::agenda_and_transaction_abilities_consume_exactly_the_selected_copy_or_counter"
+    ],
+    "digest": "d07dbe3ebfff137aab427a5b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:141",
+    "variants": [
+      {
+        "title": "drudge_work consumes the exact selected card or counter",
+        "params": [
+          {
+            "id": "drudge_work"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "164:31",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::agenda_and_transaction_abilities_consume_exactly_the_selected_copy_or_counter"
+    ],
+    "digest": "d07dbe3ebfff137aab427a5b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:141",
+    "variants": [
+      {
+        "title": "lady_liberty consumes the exact selected card or counter",
+        "params": [
+          {
+            "id": "lady_liberty"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "165:32",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::agenda_and_transaction_abilities_consume_exactly_the_selected_copy_or_counter"
+    ],
+    "digest": "d07dbe3ebfff137aab427a5b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:141",
+    "variants": [
+      {
+        "title": "lakshmi_smartfabrics consumes the exact selected card or counter",
+        "params": [
+          {
+            "id": "lakshmi_smartfabrics"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "163:40",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::agenda_and_transaction_abilities_consume_exactly_the_selected_copy_or_counter"
+    ],
+    "digest": "d07dbe3ebfff137aab427a5b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:141",
+    "variants": [
+      {
+        "title": "mark_yale consumes the exact selected card or counter",
+        "params": [
+          {
+            "id": "mark_yale"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "162:29",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::agenda_and_transaction_abilities_consume_exactly_the_selected_copy_or_counter"
+    ],
+    "digest": "d07dbe3ebfff137aab427a5b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:141",
+    "variants": [
+      {
+        "title": "quarantine_system consumes the exact selected card or counter",
+        "params": [
+          {
+            "id": "quarantine_system"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "158:7",
+      "159:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::agenda_and_transaction_abilities_consume_exactly_the_selected_copy_or_counter"
+    ],
+    "digest": "d07dbe3ebfff137aab427a5b"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:169",
+    "variants": [
+      {
+        "title": "advanced_assembly_lines installs the chosen card from HQ",
+        "params": [
+          {
+            "id": "advanced_assembly_lines",
+            "play": false
+          }
+        ]
+      },
+      {
+        "title": "bioroid_work_crew installs the chosen card from HQ",
+        "params": [
+          {
+            "id": "bioroid_work_crew",
+            "play": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "188:7",
+      "189:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::installing_from_hq_preserves_host_and_optional_follow_up_play"
+    ],
+    "digest": "83516270f1e6aa0e99ee5504"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:169",
+    "variants": [
+      {
+        "title": "worlds_plaza installs the chosen card from HQ",
+        "params": [
+          {
+            "id": "worlds_plaza",
+            "play": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "188:7",
+      "189:7",
+      "190:34",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::installing_from_hq_preserves_host_and_optional_follow_up_play"
+    ],
+    "digest": "83516270f1e6aa0e99ee5504"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:169",
+    "variants": [
+      {
+        "title": "humanoid_resources installs the chosen card from HQ",
+        "params": [
+          {
+            "id": "humanoid_resources",
+            "play": true
+          },
+          {
+            "id": "humanoid_resources",
+            "play": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "180:9",
+      "184:9",
+      "186:9",
+      "188:7",
+      "189:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::installing_from_hq_preserves_host_and_optional_follow_up_play"
+    ],
+    "digest": "83516270f1e6aa0e99ee5504"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:194",
+    "variants": [
+      {
+        "title": "Whampoa Reclamation pays with one HQ card to bottom another from Archives"
+      }
+    ],
+    "assertions": [
+      "201:3",
+      "202:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::whampoa_pays_with_one_hq_card_to_bottom_an_archived_card"
+    ],
+    "digest": "c8f8198411845eee36de72fa"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:205",
+    "variants": [
+      {
+        "title": "Bamboo Dome privately takes one revealed card and orders the other two"
+      }
+    ],
+    "assertions": [
+      "212:3",
+      "213:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::bamboo_dome_takes_one_card_and_orders_the_other_two"
+    ],
+    "digest": "382f5d7ede5fb3fa86642c59"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:216",
+    "variants": [
+      {
+        "title": "Jackson Howard can recycle one of several copies and stop there"
+      }
+    ],
+    "assertions": [
+      "223:3",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::jackson_recycles_a_single_copy_and_stops"
+    ],
+    "digest": "47e05c6f05fe6ae01ad746fe"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:226",
+    "variants": [
+      {
+        "title": "Moon Pool distinguishes agendas from other facedown cards when awarding advancement",
+        "params": [
+          {
+            "result": "skip"
+          },
+          {
+            "result": "recycle"
+          },
+          {
+            "result": "advance"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "237:5",
+      "243:5",
+      "244:5",
+      "245:5",
+      "246:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::moon_pool_awards_advancement_only_for_recycled_agendas"
+    ],
+    "digest": "beb250f92510fb0ad50ffbe1"
+  },
+  {
+    "ts": "tests/matches/rootsActions.test.ts:250",
+    "variants": [
+      {
+        "title": "Bioroid Work Crew opens after a free operation too and expires on the next click or pass",
+        "params": [
+          {
+            "split": true
+          },
+          {
+            "split": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "257:5",
+      "260:5",
+      "261:5",
+      "262:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/actions.rs::free_operation_opens_work_crew_until_the_next_click_or_pass"
+    ],
+    "digest": "2ba577e1301aacbb3e56ea51"
+  }
+]

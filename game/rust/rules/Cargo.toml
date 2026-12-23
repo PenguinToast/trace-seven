@@ -1,0 +1,21 @@
+[package]
+name = "trace7-rules"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Explicit opt-in for the offline conformance harness only.
+replay-audit = []
+
+[dependencies]
+trace7-heist = { path = "../heist" }
+trace7-catalog = { path = "../catalog" }
+trace7-cards = { path = "../cards" }
+trace7-entropy = { path = "../entropy" }
+trace7-chance = { path = "../entropy/chance" }
+serde = {version = "1", features = ["derive", "rc"]}
+
+[dev-dependencies]
+trace7-visibility = { path = "../visibility" }
+serde_json = "1"

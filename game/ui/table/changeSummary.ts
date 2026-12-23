@@ -1,4 +1,5 @@
 import { boostKey, breakKeys, captionOrdinal, paymentKey, resourceBank } from '../../engine/recordedLinks.ts'
+import { eventByRef } from '../../engine/eventWindow.ts'
 import type { BoardEvent, BoardReceipt, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -56,6 +57,7 @@ export type ChangeStep = {
   rows: ChangeRow[]
   prices?: Extract<BoardReceipt, { kind: 'price' }>[]
   clickCosts?: [at: number, cost: number][]
+  activationClicks?: Extract<BoardReceipt, { kind: 'clicks' }>[]
   cascades?: View['cascades']
   breaks?: import('./breakLog.ts').BreakLog[]
   mode: 'live' | 'replay' | 'history'
@@ -63,7 +65,8 @@ export type ChangeStep = {
 
 // A receipt beside a subroutine must describe that instruction on that copy.
 // Leave other changes separate, including old records without a public source.
-export function subroutineReceipt(cascades: View['cascades'], rows: ChangeRow[]) {
+export function subroutineReceipt(view: Pick<View, 'cascades' | 'eventCount' | 'events'>, rows: ChangeRow[]) {
+  const { cascades } = view
   if (cascades?.length !== 1 || rows.length !== 1) return
   const [cascade] = cascades
   const [row] = rows
@@ -71,6 +74,12 @@ export function subroutineReceipt(cascades: View['cascades'], rows: ChangeRow[])
   if (row.deltas.length !== 1 || row.destination || delta.sourceUid !== cascade.ice.uid ||
       delta.sourceId !== cascade.ice.id || row.labelMessage?.key !== '@card') return
   if (cascade.action && cascade.action.key !== delta.action?.key) return
+  if (typeof cascade.event === 'string') {
+    if (delta.cause?.kind !== 'event') return
+    // The delta can belong to the instruction itself or its effect.
+    const owner = eventByRef(view, delta.cause.event)?.cause
+    if (delta.cause.event !== cascade.event && !(owner?.kind === 'event' && owner.event === cascade.event)) return
+  }
   const current = cascade.rows.find(s => s.status === 'resolving')
   if (current?.effects?.some(e => e.kind === delta.kind && e.side === delta.side &&
       e.after - e.before === delta.amount)) return row
@@ -81,7 +90,7 @@ export function hasDetails(batch: ChangeStep) {
 }
 
 export function hasLogMetadata(batch: ChangeStep) {
-  return hasDetails(batch) || batch.recordedAt !== undefined && (batch.newLines || !batch.step)
+  return hasDetails(batch) || batch.activationClicks?.length || batch.recordedAt !== undefined && (batch.newLines || !batch.step)
 }
 
 // Keep receipts and times from this perspective, including caption-only moves.
@@ -145,7 +154,8 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
         row.inferred = true
         row.standalone = 'balance'
       } else if (r.cause?.kind === 'event' && typeof r.owner !== 'string') {
-        row.logAt = captionOrdinal(current, r.cause.event) ?? (typeof r.owner === 'number' ? r.owner : undefined)
+        row.logAt = captionOrdinal(current, r.cause.event) ??
+          (typeof r.cause.event === 'number' && typeof r.owner === 'number' ? r.owner : undefined)
         if (!row.logAt) row.standalone = 'payment'
       } else if (typeof r.owner === 'number') row.logAt = r.owner
       else row.standalone = r.owner ?? 'legacy'
@@ -314,7 +324,8 @@ export function summarizeChanges(previous: View | undefined, current: View, cons
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && rows.find(r => r.side === side && r.deltas.some(d => d.reason === 'paid' && typeof d.owner !== 'string' &&
-      (d.cause?.kind === 'event' ? d.cause.event === playedEvent : logAt && r.logAt === logAt)))
+      (d.cause?.kind === 'event' ? d.cause.event === playedEvent :
+        typeof playedEvent !== 'string' && logAt && r.logAt === logAt)))
     if (paid) {
       if (destination) paid.destination = destination
       continue

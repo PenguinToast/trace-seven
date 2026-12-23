@@ -12,12 +12,13 @@ From the repository root, run `python3 -B game/deploy/check_release_notes.py` to
 
 | Change | What to run and check |
 | --- | --- |
+| Rust backend or engine | Follow the [native checks](rust/README.md#development-and-parity). Compare the reference and native paths on the same signed moves, including both seat views. Use matched first-watch and board-update timings for performance work. |
 | Game code or translation | `npm run check` covers packaging, types, saved decisions, campaign audio, messages, card names and decision controls. Run the affected tests. |
 | Solo opponent pace | Run `tests/server/opponentSteps.test.ts` with the database wrapper below. Run `node --experimental-strip-types tests/audit/opponentTip.mjs` and `node --experimental-strip-types tests/audit/opponentSteps.mjs`. Check the opening tip and untouched hand, the shared preference across AI modes, public costs and outcomes, repeated taps, Auto and reconnect on both sides. |
 | Priced ability badges | Run `node --experimental-strip-types tests/audit/abilityBadges.mjs`. Check costs, translated effects, both sides of the tap target and the exposed copy in a stack. Include wrapped double-digit counters and keyboard focus on Inspect in every locale. |
 | Card shortcuts and repeats | Run `node --experimental-strip-types --test tests/ui/{cardIntent,counterExchanges,repeatAction}.test.ts` and `node --experimental-strip-types tests/audit/counterPayouts.mjs`. Check the board, selected card and right-click menu before and after a receipt, including the last counter on a duplicate. |
 | Run controls | Run `node --experimental-strip-types tests/audit/runProgression.mjs` for both seats in every layout and language. Also run `node --experimental-strip-types tests/audit/runSequences.mjs` for deliberate clicks and taps during encounters. |
-| Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm test` for the Node suite, including the built files and Bun servers on disposable PostgreSQL schemas. |
+| Release validation | `npm run build` checks card data, media and rulings, then builds the browser files. It rejects [optional code in the opening script](COLD_LOAD.md#keep-optional-work-off-the-opening-board). Follow with `npm run test:assets` for native delivery and integrity checks against the generated release, then `npm test` for the reference suite on disposable PostgreSQL schemas. |
 | Card rule or legal choice | Follow the [card checklist](engine/cards/README.md#before-merging-a-card-change). Select the affected ruling files and [save and resume scenarios](CARD_AUDIT.md#live-match-tests). Use `npm run check:cards` or `npm run check:matches` for changes spanning those suites. Exercise acceptance, refusal, payment, hidden information and recovery for each affected branch. Inspect every change in the reviewed outcomes before regenerating evidence. |
 | Recovery or replay | Compare uninterrupted play with a [restored decision](REPLAY.md#resuming-a-live-match). For example, run `CHECK_CONTINUATIONS=1 REORDER_MENU=1 node --experimental-strip-types fuzz.ts 1 555531`. A signed answer must still pick the same action after the restored menu is reversed. Check rewind and playback from both seats. |
 | Language or card names | Use [the translation guide](README.md#card-translations). Switch languages mid-decision. Compare the card, linked log entry, hint and accessible name. Check both faces, duplicate translated titles, hidden cards and a blocked action. Run `npm run audit:log` for log changes. |
@@ -80,6 +81,22 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Native Stealth payments and scored hosts · December 23, 2026
+
+Exercised the merged browser bundle with routed reference fixtures across all 80 profiles (45 Chromium and 35 WebKit), including short landscape phones and every Duo layout. Both seats and preferred hands passed 320 scored-host fan and drawer checks. Verified the private sleeve, visible condition, return to HQ and purge, including animation layers, 80 command dispatches and four cover-to-inner-and-back resizes. Also checked 64 tray cases, 64 German cases, 108 reduced-motion cases and 12 crowded desktop layouts.
+
+The Stealth marker was missing in the hover preview and choice reader. After sharing the credit token, all 80 profiles passed across English and the 12 translation packs. Checked the Runner-only payment picker, both seats after settlement, inspecting a source from the log and returning, resizes, motion settings and 40 Chromium long presses. These are emulated interactions. The routed fixtures do not exercise a live socket, physical device or screen reader.
+
+### Private rewind requests · December 23, 2026
+
+[The rewind walkthrough](tests/audit/rewindMessages.mjs) passed on 45 Chromium and 35 WebKit profiles with the native Rust server. The run rotated through English and all 12 translations, including short landscape and iPhone Duo layouts. It checked the structured payloads for both seats, the requesting player's translated draw label, the opponent's visible result and acceptance on a new branch. The layouts and mixed input were emulated. No physical device was tested.
+
+After building the browser and server, run `TRACE7_SERVER=$PWD/rust/target/debug/trace7-server ./postgres run node --experimental-strip-types --test tests/audit/rewindMessages.mjs` from `game/` with the Playwright environment described above.
+
+### Rust live messages · December 22, 2026
+
+[Two signed walkthroughs](tests/audit/liveMessages.mjs) passed on all 45 Chromium and 35 WebKit profiles, including short landscape, the Duo layouts, fold and safe-area overrides, and mixed inputs. Checked English and German decisions, switching hands, reconnecting, rotating with an active decision, keeping a hand, gaining a credit, opening the log, and selecting three cards in the puzzle editor. Both the compact socket messages and the displayed text were checked. These were emulated profiles. Physical devices remain untested.
 
 ### Stealth credits and scored hosts · December 22, 2026
 

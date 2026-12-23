@@ -1,0 +1,70 @@
+[
+  {
+    "ts": "tests/puzzles/multiTurn.test.ts:7",
+    "title": "After Hours punishes an exposed agenda and a missed rez",
+    "params": [
+      {
+        "server": "new"
+      },
+      {
+        "server": "remote1"
+      }
+    ],
+    "assertions": [
+      "18:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/multi_turn.rs::after_hours_punishes_either_exposing_the_agenda_or_missing_the_rez"
+    ],
+    "digest": "475ee754266f86953967688f"
+  },
+  {
+    "ts": "tests/puzzles/multiTurn.test.ts:22",
+    "title": "Demolition Contract can end in a Corp win before the Runner gets a second turn",
+    "assertions": [
+      "26:3",
+      "27:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/multi_turn.rs::demolition_contract_allows_a_borehole_win_before_the_second_runner_turn"
+    ],
+    "digest": "0e478695f3c78d76d8ecb1b5"
+  },
+  {
+    "ts": "tests/puzzles/multiTurn.test.ts:30",
+    "title": "Eviction Notice needs more damage than the remaining grip at the start of the final Corp turn",
+    "params": [
+      {
+        "fourthCounter": false
+      }
+    ],
+    "assertions": [
+      "44:5",
+      "48:7",
+      "52:5",
+      "53:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/multi_turn.rs::eviction_notice_requires_one_more_damage_than_the_grip_on_the_last_turn"
+    ],
+    "digest": "e2c70bd2160fbd4bf4cfaf08"
+  },
+  {
+    "ts": "tests/puzzles/multiTurn.test.ts:30",
+    "title": "Eviction Notice needs more damage than the remaining grip at the start of the final Corp turn",
+    "params": [
+      {
+        "fourthCounter": true
+      }
+    ],
+    "assertions": [
+      "44:5",
+      "52:5",
+      "53:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/multi_turn.rs::eviction_notice_requires_one_more_damage_than_the_grip_on_the_last_turn"
+    ],
+    "digest": "e2c70bd2160fbd4bf4cfaf08"
+  }
+]

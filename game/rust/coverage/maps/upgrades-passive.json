@@ -1,0 +1,1139 @@
+[
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:16",
+    "title": "Restricted upgrades can only be installed at the permitted locations",
+    "params": [
+      {
+        "id": "bamboo_dome",
+        "allowed": [
+          "rd"
+        ]
+      },
+      {
+        "id": "bio_vault",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      },
+      {
+        "id": "calibration_testing",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      },
+      {
+        "id": "flagship",
+        "allowed": [
+          "hq",
+          "rd"
+        ]
+      },
+      {
+        "id": "la_costa_grid",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      },
+      {
+        "id": "mwanza_city_grid",
+        "allowed": [
+          "hq",
+          "rd"
+        ]
+      },
+      {
+        "id": "off_the_grid",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      },
+      {
+        "id": "panic_button",
+        "allowed": [
+          "hq"
+        ]
+      },
+      {
+        "id": "research_station",
+        "allowed": [
+          "hq"
+        ]
+      },
+      {
+        "id": "self_destruct",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      },
+      {
+        "id": "the_red_room",
+        "allowed": [
+          "archives",
+          "hq",
+          "rd"
+        ]
+      },
+      {
+        "id": "tranquility_home_grid",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      },
+      {
+        "id": "tucana",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      },
+      {
+        "id": "zato_city_grid",
+        "allowed": [
+          "new",
+          "remote1"
+        ]
+      }
+    ],
+    "assertions": [
+      20,
+      23,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::installation_offers_only_permitted_locations"
+    ],
+    "digest": "456c4458b671badb11bc95d1"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:27",
+    "assertions": [
+      "tests/matches/driver.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "22c405e6220fd4d50c337a6a"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::each_region_displaces_only_the_region_in_its_destination"
+    ],
+    "digest": "7c69ccdfa36e3156a9e0f3d5"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:27",
+    "assertions": [
+      "tests/matches/driver.ts:45"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "f72be0741ff3646405e010ef"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::each_region_displaces_only_the_region_in_its_destination"
+    ],
+    "digest": "7c69ccdfa36e3156a9e0f3d5"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:27",
+    "assertions": [
+      "tests/matches/driver.ts:62"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "eea5c88008bb3c81867695a4"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::each_region_displaces_only_the_region_in_its_destination"
+    ],
+    "digest": "7c69ccdfa36e3156a9e0f3d5"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:27",
+    "assertions": [
+      35
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "f886df5e11725b1dc6817c32"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::each_region_displaces_only_the_region_in_its_destination"
+    ],
+    "digest": "7c69ccdfa36e3156a9e0f3d5"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:27",
+    "assertions": [
+      36
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "49b8279657a0c46f7b4c71a7"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::each_region_displaces_only_the_region_in_its_destination"
+    ],
+    "digest": "7c69ccdfa36e3156a9e0f3d5"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:27",
+    "assertions": [
+      37
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 53,
+      "digest": "1f2973febf77995d64cebe3f"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::each_region_displaces_only_the_region_in_its_destination"
+    ],
+    "digest": "7c69ccdfa36e3156a9e0f3d5"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:41",
+    "title": "Local discounts on ice and root cards charge the adjusted amount on rez",
+    "params": [
+      {
+        "id": "akitaro_watanabe"
+      },
+      {
+        "id": "breaker_bay_grid"
+      },
+      {
+        "id": "vovo_ozetti"
+      }
+    ],
+    "assertions": [
+      44,
+      50,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::local_rez_discounts_distinguish_ice_from_root_cards"
+    ],
+    "digest": "1ecc051bab457d73d9e2daca"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:54",
+    "title": "Recurring credits fund eligible installs and advances even with an empty credit pool",
+    "params": [
+      {
+        "id": "simone_diego"
+      }
+    ],
+    "assertions": [
+      59,
+      62,
+      68,
+      69,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::recurring_credits_fund_a_local_advance_or_install_from_zero"
+    ],
+    "digest": "2da306a559e808d3f6277747"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:54",
+    "title": "Recurring credits fund eligible installs and advances even with an empty credit pool",
+    "params": [
+      {
+        "id": "dedicated_technician_team"
+      }
+    ],
+    "assertions": [
+      59,
+      66,
+      68,
+      69,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::recurring_credits_fund_a_local_advance_or_install_from_zero"
+    ],
+    "digest": "2da306a559e808d3f6277747"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:54",
+    "title": "Recurring credits fund eligible installs and advances even with an empty credit pool",
+    "params": [
+      {
+        "@tests/matches/upgradesPassive.test.ts:55:3": {
+          "index": 1,
+          "key": "dedicated_technician_team"
+        },
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::recurring_credits_fund_a_local_advance_or_install_from_zero"
+    ],
+    "digest": "2da306a559e808d3f6277747"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:73",
+    "title": "Khondi Plaza and Mahkota Langit Grid supply restricted rez credits",
+    "params": [
+      {
+        "id": "khondi_plaza"
+      },
+      {
+        "id": "mahkota_langit_grid"
+      }
+    ],
+    "assertions": [
+      81,
+      83,
+      84,
+      85,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::plaza_and_grid_rez_credits_pay_for_the_protecting_ice"
+    ],
+    "digest": "090fa08359a8e8f970558fd7"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:89",
+    "title": "Awakening Center hosts bioroids for free without replacing ice in front of it",
+    "assertions": [
+      92,
+      94,
+      95,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::awakening_center_hosts_only_bioroids_without_charging_for_a_layer"
+    ],
+    "digest": "acfdc1704ca3972f8bcc6e92"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:98",
+    "title": "NeoTokyo refunds only the first root advance and SanSan enables an early score",
+    "assertions": [
+      101,
+      102,
+      106,
+      107,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::only_the_first_root_advance_refunds_and_a_discounted_score_enables_rez"
+    ],
+    "digest": "c8e2146ca489de91f6b7442f"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:98",
+    "title": "NeoTokyo refunds only the first root advance and SanSan enables an early score",
+    "params": [
+      {
+        "@tests/matches/upgradesPassive.test.ts:100:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/matches/upgradesPassive.test.ts:100:3": {
+          "index": 1,
+          "key": "bio_vault"
+        }
+      },
+      {
+        "@tests/matches/upgradesPassive.test.ts:100:3": {
+          "index": 2,
+          "key": "bio_vault"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::only_the_first_root_advance_refunds_and_a_discounted_score_enables_rez"
+    ],
+    "digest": "c8e2146ca489de91f6b7442f"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:110",
+    "title": "Research Station lets the Corp keep seven cards across discard",
+    "assertions": [
+      115,
+      116,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::research_station_keeps_seven_across_discard"
+    ],
+    "digest": "26fe6824921ffc74a074c1c4"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:120",
+    "variants": [
+      {
+        "title": "Ben Musashi still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "ben_musashi"
+          }
+        ]
+      },
+      {
+        "title": "AMAZE Amusements still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "amaze_amusements"
+          }
+        ]
+      },
+      {
+        "title": "Old Hollywood Grid still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "old_hollywood_grid"
+          }
+        ]
+      },
+      {
+        "title": "Red Herrings still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "red_herrings"
+          }
+        ]
+      },
+      {
+        "title": "Strongbox still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "strongbox"
+          }
+        ]
+      },
+      {
+        "title": "Daniela Jorge Inácio still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "daniela_jorge_inacio"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      127,
+      129,
+      138,
+      139,
+      140,
+      141,
+      142,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::stolen_agenda_restrictions_and_triggers_survive_the_upgrade_being_trashed"
+    ],
+    "digest": "bb32e618150e1372bb110848"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:120",
+    "variants": [
+      {
+        "title": "Ben Musashi still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "ben_musashi",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "ben_musashi"
+            }
+          }
+        ]
+      },
+      {
+        "title": "AMAZE Amusements still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "amaze_amusements",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "amaze_amusements"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Old Hollywood Grid still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "old_hollywood_grid",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "old_hollywood_grid"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Red Herrings still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "red_herrings",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "red_herrings"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Strongbox still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "strongbox",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "strongbox"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Daniela Jorge Inácio still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "daniela_jorge_inacio",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "daniela_jorge_inacio"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Tucana still applies after it is trashed before the agenda access",
+        "params": [
+          {
+            "id": "tucana",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "tucana"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::stolen_agenda_restrictions_and_triggers_survive_the_upgrade_being_trashed"
+    ],
+    "digest": "bb32e618150e1372bb110848"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:120",
+    "title": "Tucana still applies after it is trashed before the agenda access",
+    "params": [
+      {
+        "id": "tucana"
+      }
+    ],
+    "assertions": [
+      127,
+      129,
+      135,
+      136,
+      138,
+      139,
+      140,
+      141,
+      142,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::stolen_agenda_restrictions_and_triggers_survive_the_upgrade_being_trashed"
+    ],
+    "digest": "bb32e618150e1372bb110848"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:146",
+    "title": "Flagship limits other accesses even if trashed. Both Flagship and Crisium suppress run success",
+    "params": [
+      {
+        "id": "flagship"
+      }
+    ],
+    "assertions": [
+      158,
+      159,
+      160,
+      161,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/driver.ts:34"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::suppressed_success_and_flagship_limit_persist_through_trash"
+    ],
+    "digest": "d7772724753d72c68f68b391"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:146",
+    "title": "Flagship limits other accesses even if trashed. Both Flagship and Crisium suppress run success",
+    "params": [
+      {
+        "id": "crisium_grid"
+      }
+    ],
+    "assertions": [
+      158,
+      159,
+      160,
+      161,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::suppressed_success_and_flagship_limit_persist_through_trash"
+    ],
+    "digest": "d7772724753d72c68f68b391"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:146",
+    "title": "Flagship limits other accesses even if trashed. Both Flagship and Crisium suppress run success",
+    "params": [
+      {
+        "@tests/matches/upgradesPassive.test.ts:147:3": {
+          "index": 0,
+          "key": "flagship"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "flagship"
+        }
+      },
+      {
+        "@tests/matches/upgradesPassive.test.ts:147:3": {
+          "index": 1,
+          "key": "crisium_grid"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "crisium_grid"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::suppressed_success_and_flagship_limit_persist_through_trash"
+    ],
+    "digest": "d7772724753d72c68f68b391"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:165",
+    "title": "Local asset trash costs persist for Mahkota but end when Oaktown leaves the server",
+    "params": [
+      {
+        "id": "mahkota_langit_grid"
+      },
+      {
+        "id": "oaktown_grid"
+      }
+    ],
+    "assertions": [
+      173,
+      175,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::local_trash_tax_expires_only_for_oaktown"
+    ],
+    "digest": "4c75c48de6c825571d32c73e"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:165",
+    "title": "Local asset trash costs persist for Mahkota but end when Oaktown leaves the server",
+    "params": [
+      {
+        "@tests/matches/upgradesPassive.test.ts:166:3": {
+          "index": 0,
+          "key": "mahkota_langit_grid"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "mahkota_langit_grid"
+        }
+      },
+      {
+        "@tests/matches/upgradesPassive.test.ts:166:3": {
+          "index": 1,
+          "key": "oaktown_grid"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "oaktown_grid"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::local_trash_tax_expires_only_for_oaktown"
+    ],
+    "digest": "4c75c48de6c825571d32c73e"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:179",
+    "title": "Run initiation costs include additional clicks, credits or an exact scored agenda",
+    "params": [
+      {
+        "id": "cold_site_server"
+      },
+      {
+        "id": "ruhr_valley"
+      },
+      {
+        "id": "hired_help"
+      }
+    ],
+    "assertions": [
+      183,
+      184,
+      185,
+      186,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::initiating_a_run_pays_extra_clicks_credits_or_the_selected_agenda"
+    ],
+    "digest": "49ab8796aef1b2233e51d817"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:179",
+    "title": "Run initiation costs include additional clicks, credits or an exact scored agenda",
+    "params": [
+      {
+        "@tests/matches/upgradesPassive.test.ts:180:3": {
+          "index": 2,
+          "key": "hired_help"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "hostile_takeover"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::initiating_a_run_pays_extra_clicks_credits_or_the_selected_agenda"
+    ],
+    "digest": "49ab8796aef1b2233e51d817"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:190",
+    "title": "R&D reveal upgrades identify the accessed copy to the Corp but an ordinary upgrade remains private",
+    "params": [
+      {
+        "id": "cyberdex_virus_suite"
+      },
+      {
+        "id": "mavirus"
+      }
+    ],
+    "assertions": [
+      202,
+      203,
+      204,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::rd_reveals_only_the_copies_that_instruct_a_reveal"
+    ],
+    "digest": "6829bc4cddbefffdec2d7432"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:190",
+    "title": "R&D reveal upgrades identify the accessed copy to the Corp but an ordinary upgrade remains private",
+    "params": [
+      {
+        "id": "disposable_hq"
+      }
+    ],
+    "assertions": [
+      202,
+      203,
+      205,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::rd_reveals_only_the_copies_that_instruct_a_reveal"
+    ],
+    "digest": "6829bc4cddbefffdec2d7432"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:190",
+    "title": "R&D reveal upgrades identify the accessed copy to the Corp but an ordinary upgrade remains private",
+    "params": [
+      {
+        "id": "forced_connection"
+      },
+      {
+        "id": "ganked"
+      },
+      {
+        "id": "intake"
+      },
+      {
+        "id": "product_placement"
+      },
+      {
+        "id": "red_herrings"
+      }
+    ],
+    "assertions": [
+      202,
+      203,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::rd_reveals_only_the_copies_that_instruct_a_reveal"
+    ],
+    "digest": "6829bc4cddbefffdec2d7432"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:190",
+    "title": "R&D reveal upgrades identify the accessed copy to the Corp but an ordinary upgrade remains private",
+    "params": [
+      {
+        "id": "increased_drop_rates"
+      }
+    ],
+    "assertions": [
+      202,
+      203,
+      207,
+      208,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::rd_reveals_only_the_copies_that_instruct_a_reveal"
+    ],
+    "digest": "6829bc4cddbefffdec2d7432"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:190",
+    "title": "R&D reveal upgrades identify the accessed copy to the Corp but an ordinary upgrade remains private",
+    "params": [
+      {
+        "id": "tempus"
+      }
+    ],
+    "assertions": [
+      202,
+      203,
+      211,
+      212,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::rd_reveals_only_the_copies_that_instruct_a_reveal"
+    ],
+    "digest": "6829bc4cddbefffdec2d7432"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:218",
+    "title": "Mumbad Virtual Tour must be trashed on access if the Runner can pay",
+    "params": [
+      {
+        "money": 4
+      },
+      {
+        "money": 5
+      }
+    ],
+    "assertions": [
+      224,
+      226,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::virtual_tour_is_mandatory_only_when_affordable"
+    ],
+    "digest": "947e4243339c02a3e333e7dd"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:230",
+    "title": "Tao can exchange the hosted bioroid only with another rezzed bioroid",
+    "assertions": [
+      239,
+      241,
+      242,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::tao_must_exchange_the_hosted_copy_with_a_rezzed_bioroid"
+    ],
+    "digest": "f53aa1f2764075285b1219ed"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:230",
+    "title": "Tao can exchange the hosted bioroid only with another rezzed bioroid",
+    "params": [
+      {
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::tao_must_exchange_the_hosted_copy_with_a_rezzed_bioroid"
+    ],
+    "digest": "f53aa1f2764075285b1219ed"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:245",
+    "title": "Ice strength, virtual advancements, traces and break taxes respect the protecting server",
+    "assertions": [
+      247,
+      248,
+      251,
+      252,
+      253,
+      256,
+      260,
+      261,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::protecting_server_controls_strength_virtual_advancement_traces_and_break_costs"
+    ],
+    "digest": "89db34c8368cc365be4df294"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:245",
+    "title": "Ice strength, virtual advancements, traces and break taxes respect the protecting server",
+    "params": [
+      {
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::protecting_server_controls_strength_virtual_advancement_traces_and_break_costs"
+    ],
+    "digest": "89db34c8368cc365be4df294"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:245",
+    "title": "Ice strength, virtual advancements, traces and break taxes respect the protecting server",
+    "params": [
+      {
+        "@tests/matches/iceFixture.ts:57:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::protecting_server_controls_strength_virtual_advancement_traces_and_break_costs"
+    ],
+    "digest": "89db34c8368cc365be4df294"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:264",
+    "title": "Navi Mumbai permits icebreakers but blocks the other installed paid abilities",
+    "assertions": [
+      266,
+      269,
+      270,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::navi_mumbai_blocks_installed_nonbreakers_but_allows_corroder"
+    ],
+    "digest": "18a0ade50c020ed08d97a07c"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:273",
+    "title": "A lost click during a run on Heinlein empties the Runner credit pool",
+    "assertions": [
+      276,
+      277,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::heinlein_empties_credits_after_an_encounter_click_loss"
+    ],
+    "digest": "05b2acee0ab56f3ff789171e"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:280",
+    "title": "Underway Grid blocks Inside Job and prevents exposing an ice with a trap",
+    "assertions": [
+      285,
+      289,
+      290,
+      291,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::underway_prevents_bypass_and_exposure"
+    ],
+    "digest": "be316a8e1157c5751f1c0317"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:280",
+    "title": "Underway Grid blocks Inside Job and prevents exposing an ice with a trap",
+    "params": [
+      {
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::underway_prevents_bypass_and_exposure"
+    ],
+    "digest": "be316a8e1157c5751f1c0317"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:294",
+    "title": "Approach tolls permit taking emergency credits before paying",
+    "params": [
+      {
+        "id": "cayambe_grid"
+      },
+      {
+        "id": "manegarm_skunkworks"
+      }
+    ],
+    "assertions": [
+      307,
+      308,
+      309,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::approach_tolls_wait_for_emergency_funding"
+    ],
+    "digest": "3ed4020803f797b914b3d747"
+  },
+  {
+    "ts": "tests/matches/upgradesPassive.test.ts:313",
+    "title": "Spin Doctor can draw the cards needed by Anoetic Void before its approach trigger",
+    "assertions": [
+      321,
+      322,
+      323,
+      324,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/upgrades.rs::spin_doctor_can_supply_both_cards_before_void_resolves"
+    ],
+    "digest": "9d6cd91afb85623472e1d127"
+  }
+]

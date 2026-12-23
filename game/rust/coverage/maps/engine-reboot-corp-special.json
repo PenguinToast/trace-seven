@@ -1,0 +1,205 @@
+[
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:13",
+    "title": "The Reboot Greenhouse stays private until flipped and places five counters on the selected copy after recovery",
+    "digest": "2ba8f81a8cdec757accb8f0a",
+    "assertions": [
+      22,
+      31,
+      32,
+      33,
+      34,
+      35,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {}
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/rulings/agendas.rs::the_greenhouse_facility_and_five_counter_effect_are_corp_only_until_the_flip",
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::the_reboot_greenhouse_places_five_only_on_the_copy_selected_after_recovery"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:13",
+    "title": "The Reboot Greenhouse stays private until flipped and places five counters on the selected copy after recovery",
+    "digest": "2ba8f81a8cdec757accb8f0a",
+    "assertions": [
+      24
+    ],
+    "params": [
+      {
+        "@tests/engine/rebootCorpSpecial.test.ts:23:3": 0
+      },
+      {
+        "@tests/engine/rebootCorpSpecial.test.ts:23:3": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/rulings/agendas.rs::the_greenhouse_facility_and_five_counter_effect_are_corp_only_until_the_flip",
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::the_reboot_greenhouse_places_five_only_on_the_copy_selected_after_recovery"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:38",
+    "title": "Scoring Patent Acquisition installs Injunction. Derez retains the reverse, and its click returns the point without scoring again.",
+    "digest": "ab595d70ed44dc39109b1659",
+    "assertions": [
+      46,
+      47,
+      48,
+      49,
+      50,
+      52,
+      56,
+      57,
+      58,
+      59,
+      64,
+      65,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::injunction_retains_its_reverse_on_derez_but_returns_to_the_front_when_trashed_or_added"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:68",
+    "title": "Project Genesis secretly chooses one reverse before drawing. Copies share the choice across zone changes.",
+    "digest": "5ee27fde351cb2b3e773fa70",
+    "assertions": [
+      74,
+      75,
+      79,
+      80,
+      81,
+      82,
+      84
+    ],
+    "params": [
+      {}
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::the_two_genesis_copies_share_a_secret_reverse_and_revert_independently"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:68",
+    "title": "Project Genesis secretly chooses one reverse before drawing. Copies share the choice across zone changes.",
+    "digest": "5ee27fde351cb2b3e773fa70",
+    "assertions": [
+      87,
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      89,
+      90,
+      92
+    ],
+    "params": [
+      {
+        "@tests/engine/rebootCorpSpecial.test.ts:85:3": {
+          "index": 0,
+          "key": "reboot_project_genesis"
+        }
+      },
+      {
+        "@tests/engine/rebootCorpSpecial.test.ts:85:3": {
+          "index": 1,
+          "key": "reboot_project_genesis"
+        }
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::the_two_genesis_copies_share_a_secret_reverse_and_revert_independently"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:96",
+    "title": "The Genesis asset recycles Archives and pays at turn start. Its upgrade damages only on runs at its server.",
+    "digest": "4daf3934fe7f06aa71d91090",
+    "assertions": [
+      103,
+      104,
+      105,
+      106,
+      109,
+      114,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::the_acheron_reverse_recycles_two_archived_cards_and_phlegethon_protects_its_own_server"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:120",
+    "title": "Iris Capital installs Consolidation before drawing. Only eligible assets occupy its discounted slots.",
+    "digest": "278145dacdbef33f395f42e2",
+    "assertions": [
+      122,
+      124,
+      128,
+      130,
+      131,
+      142,
+      146,
+      150,
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "params": [
+      {}
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::iris_opens_with_fixed_consolidation_and_two_discounted_asset_slots"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:120",
+    "title": "Iris Capital installs Consolidation before drawing. Only eligible assets occupy its discounted slots.",
+    "digest": "278145dacdbef33f395f42e2",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      134
+    ],
+    "params": [
+      {
+        "id": "hostile_takeover"
+      },
+      {
+        "id": "snare"
+      },
+      {
+        "id": "chairman_hiro"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::iris_opens_with_fixed_consolidation_and_two_discounted_asset_slots"
+    ]
+  },
+  {
+    "ts": "tests/engine/rebootCorpSpecial.test.ts:120",
+    "title": "Iris Capital installs Consolidation before drawing. Only eligible assets occupy its discounted slots.",
+    "digest": "278145dacdbef33f395f42e2",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      139,
+      140
+    ],
+    "params": [
+      {
+        "id": "pad_campaign"
+      },
+      {
+        "id": "adonis_campaign"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/engine_agendas/reverse.rs::iris_opens_with_fixed_consolidation_and_two_discounted_asset_slots"
+    ]
+  }
+]

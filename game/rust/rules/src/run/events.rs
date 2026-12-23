@@ -1,0 +1,924 @@
+//! Order simultaneous abilities by physical copy. A pending trigger
+//! survives nested access and payment choices without repeating its cost.
+use super::*;
+
+impl Trigger {
+    pub(super) fn new(uid: Uid, event: RunEvent) -> Self {
+        Self {
+            uid,
+            event,
+            binding: Default::default(),
+        }
+    }
+
+    pub(super) fn order(self) -> Choice {
+        match self.binding.part() {
+            Some(id) => Choice::OrderPart(self.uid, id),
+            None => Choice::Order(self.uid),
+        }
+    }
+
+    fn success_ready(&self, g: &Game) -> bool {
+        match self.event {
+            RunEvent::BuyAccess(cost) => crate::pay::stealth(g, self.uid) >= cost,
+            _ => true,
+        }
+    }
+}
+
+pub(super) fn replace_pending(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
+    g.bind_instructions(&mut pending, |t| t.uid, |t| &mut t.binding)?;
+    let r = current(g)?;
+    r.clear_pending();
+    r.pending = pending;
+    Ok(())
+}
+
+impl RunEvent {
+    fn reaction(self) -> Option<Event> {
+        match self {
+            Self::Emit(event) | Self::EncounterReaction(event) => Some(event),
+            Self::Source => Some(Event::SuccessfulRun),
+            Self::FollowUp => Some(Event::OwnRunEnded),
+            _ => None,
+        }
+    }
+}
+
+/// A delayed trash can be granted by another card. Keep the affected
+/// installation separate from the ability that created the instruction.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) struct DelayedTrash {
+    source: Uid,
+    target: Uid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) origin: Option<crate::Origin>,
+}
+
+impl DelayedTrash {
+    fn trigger(self) -> Trigger {
+        Trigger::new(self.source, RunEvent::Trash(self.target))
+    }
+}
+
+impl Run {
+    /// Public commitments that mark another installed program for
+    /// removal. A self-trash is already described by its own ability.
+    pub fn deferred_programs<'a>(
+        &'a self,
+        g: &'a Game,
+    ) -> impl Iterator<Item = (&'a crate::Piece, &'a crate::Piece)> + 'a {
+        self.trash_on_end.iter().filter_map(move |t| {
+            if t.source == t.target {
+                return None;
+            }
+            let source = g.public_piece(t.source)?;
+            let target = g.rig.iter().find(|p| p.uid == t.target && p.faceup)?;
+            (target.id.card().kind == crate::Kind::Program).then_some((source, target))
+        })
+    }
+
+    pub(crate) fn defer_trash(&mut self, source: Uid, target: Uid, origin: Option<crate::Origin>) {
+        if !self.trash_on_end.iter().any(|t| t.target == target) {
+            self.trash_on_end.push(DelayedTrash {
+                source,
+                target,
+                origin,
+            });
+        }
+    }
+
+    /// A follow-up run can move a card before the parent run has finished.
+    /// Reinstalling that same physical copy must not revive the instruction.
+    pub(crate) fn cancel_trash(&mut self, target: Uid) {
+        self.trash_on_end.retain(|t| t.target != target);
+        let keep = |t: &Trigger| !matches!(t.event, RunEvent::Trash(uid) if uid==target);
+        self.pending.retain(keep);
+        self.corp_end.retain(keep);
+        if let Some(parent) = &mut self.suspended {
+            parent.cancel_trash(target);
+        }
+    }
+
+    /// A run can reach the server without being declared successful. Keep
+    /// the distinction even if the suppressing upgrade leaves during access.
+    fn reached_server(&self) -> bool {
+        self.successful || self.phase == Window::Success || self.breached_target
+    }
+
+    /// CR 6.9.6c. A vanished server also ends the run without a failure.
+    /// Merely blocking success in advance does not protect a Runner who
+    /// jacks out or hits an end-the-run subroutine before reaching it.
+    pub(crate) fn unsuccessful(&self, g: &Game) -> bool {
+        !self.reached_server() && g.server(&self.server).is_some()
+    }
+
+    pub(crate) fn follows(&self, g: &Game) -> bool {
+        self.spec.follow_up.is_some_and(|next| {
+            self.active_source(g).is_some()
+                && next.matches(&self.server, self.successful, self.unsuccessful(g))
+                && g.offers_follow_up(next)
+        })
+    }
+
+    pub(super) fn root_modifier<'a>(
+        &self,
+        g: &'a Game,
+        modifier: trace7_cards::Modifier,
+    ) -> Option<&'a Piece> {
+        g.server(&self.server)?.root.iter().find(|p| {
+            p.rezzed
+                && !g.suppressed(p.uid)
+                && definition(p.id).is_some_and(|d| d.modifiers.contains(&modifier))
+        })
+    }
+
+    pub(crate) fn success_blocked(&self, g: &Game) -> bool {
+        self.prevent_success
+            || self
+                .root_modifier(g, trace7_cards::Modifier::SuppressSuccess)
+                .is_some()
+    }
+
+    /// A redirected run does not grant a reward for the original server.
+    pub(super) fn success_target(&self, g: &Game) -> bool {
+        use trace7_cards::Target::*;
+        match self.spec.target {
+            // The declaration is already recorded, and redirects do not
+            // add a second visit. Earlier declarations alone determine
+            // which destinations were unvisited at the start of this run.
+            UnrunCentral => {
+                central(&self.server)
+                    && !g
+                        .ran
+                        .servers()
+                        .iter()
+                        .rev()
+                        .skip(1)
+                        .any(|s| s == &self.server)
+            }
+            Rd => self.server == "rd",
+            Hq => self.server == "hq",
+            Archives => self.server == "archives",
+            HqOrRd => matches!(self.server.as_str(), "rd" | "hq"),
+            _ => true,
+        }
+    }
+    /// An order applies only to the particular group that offered it.
+    pub(super) fn clear_pending(&mut self) {
+        self.schedule = None;
+        self.pending.clear();
+    }
+
+    pub fn order_key(&self) -> Option<&'static str> {
+        if self.pending.len() < 2 {
+            return None;
+        }
+        match self.phase {
+            Window::Success => Some("success"),
+            Window::RunEnd => Some("runEnd"),
+            Window::ApproachOrder => Some("approachServer"),
+            Window::Bypass if self.focus.is_none() => Some("encounter"),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn order_binding(
+        &self,
+        choice: &Choice,
+    ) -> Option<(crate::InstructionId, Uid, Option<Event>)> {
+        self.pending
+            .iter()
+            .find(|t| t.order() == *choice)
+            .map(|t| (t.binding.id, t.uid, t.event.reaction()))
+    }
+
+    pub fn order_source(&self, choice: &Choice) -> Option<(Uid, Option<Event>)> {
+        self.order_binding(choice)
+            .map(|(_, uid, event)| (uid, event))
+    }
+
+    /// A dormant reaction stays pending and can become ready
+    /// after another effect. A Smart order covers only its current offers.
+    pub(super) fn offered_instructions<'a>(
+        &'a self,
+        g: &'a Game,
+    ) -> impl Iterator<Item = &'a Trigger> + 'a {
+        self.pending.iter().filter(move |t| {
+            self.manual
+                || match self.phase {
+                    Window::Bypass => t.bypass_ready(g, self),
+                    Window::Success => t.success_ready(g),
+                    _ => true,
+                }
+        })
+    }
+
+    pub fn order_hint(
+        &self,
+        g: &Game,
+        choice: &Choice,
+        p: &Piece,
+    ) -> Option<trace7_cards::ability::Text> {
+        match self.phase {
+            Window::Bypass => self.bypass_hint(g, p),
+            Window::Success => self
+                .pending
+                .iter()
+                .find(|t| t.order() == *choice)
+                .filter(|t| !t.success_ready(g))
+                .map(|_| trace7_cards::ability::Text::Key("Can’t use this ability right now.")),
+            _ => None,
+        }
+    }
+
+    pub fn pending_order<'a>(
+        &'a self,
+        g: &'a Game,
+    ) -> impl Iterator<Item = (Uid, Option<Event>)> + 'a {
+        self.offered_instructions(g)
+            .map(|t| (t.uid, t.event.reaction()))
+    }
+}
+
+/// A nested choice may have moved or replaced a source. Drop a stale
+/// schedule and let the normal decision for the live group take over.
+pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
+    let active_current = g.current(Side::Runner).map(|p| p.uid);
+    let run = g.run.as_mut()?;
+    // During a successful run a nested install can replace a console
+    // awaiting its own reaction. A trashed copy no longer participates,
+    // even though its UID still exists in the heap.
+    if matches!(run.phase, Window::Success | Window::RunEnd) && g.side == Side::Runner {
+        run.pending.retain(|t| {
+            matches!(
+                t.event,
+                RunEvent::BottomRd(_)
+                    | RunEvent::Income(_)
+                    | RunEvent::Emit(Event::SuccessfulRunAfterActivation)
+            ) || t.uid == g.runner.identity.uid
+                || active_current == Some(t.uid)
+                || g.rig.iter().any(|p| p.uid == t.uid && p.faceup)
+                || (run.source == Some(t.uid)
+                    && (matches!(
+                        t.event,
+                        RunEvent::Emit(
+                            Event::OwnRunEnded
+                                | Event::OwnRunSuccessful
+                                | Event::OwnTargetSuccessful
+                        )
+                    ) || g.runner.resolving.iter().any(|p| p.uid == t.uid)))
+        });
+    }
+    let mut schedule = run.schedule.take()?;
+    let run = g.run.as_ref()?;
+    let id = schedule.next(g, run.offered_instructions(g).map(|t| t.binding.id))?;
+    let choice = run.pending.iter().find(|t| t.binding.id == id)?.order();
+    if !schedule.is_empty() {
+        g.run.as_mut()?.schedule = Some(schedule);
+    }
+    Some(choice)
+}
+
+pub(super) fn success(g: &mut Game) -> Result<()> {
+    // The reached server gets its suppression check first. If success
+    // moves, all subsequent checks and history refer to the destination.
+    if let Some(server) = active(g)?.spec.success_server
+        && !active(g)?.success_blocked(g)
+    {
+        current(g)?.server = server.id().into();
+    }
+    g.start_rule(crate::Rule::Run);
+    let run = active(g)?;
+    if run.success_blocked(g) {
+        // Reaching a server still starts a normal breach. Neither side
+        // receives its successful-run reactions or rewards. Preserve this
+        // outcome if the blocking upgrade is trashed during the breach.
+        let server = run.server.clone();
+        let source = run.suppressor;
+        if source.is_none()
+            && let Some(p) = run.root_modifier(g, trace7_cards::Modifier::SuppressSuccess)
+        {
+            g.start_source(p.uid, crate::Cause::CardOnly);
+        }
+        g.remind_from(crate::Occurrence::RunSuccessSuppressed(server), source);
+        g.start_rule(crate::Rule::Run);
+        let run = current(g)?;
+        run.prevent_success = true;
+        run.open(Window::Success);
+        run.clear_pending();
+        return Ok(());
+    }
+    let mut pending = Vec::new();
+    if let Some(uid) = g.claim_identity_occurrence(Side::Runner, Event::FirstMatchingSuccess, None)
+    {
+        pending.push(Trigger::new(
+            uid,
+            RunEvent::Emit(Event::FirstMatchingSuccess),
+        ));
+    }
+    let run = active(g)?;
+    let identity = &g.runner.identity;
+    let first_mark =
+        !g.runner_state.mark_success && g.runner_state.mark.as_deref() == Some(run.server.as_str());
+    let first_archives =
+        run.server == "archives" && !g.successful.servers().iter().any(|s| s == "archives");
+    let first_hq =
+        run.server == "hq" && !g.successful.servers().iter().any(|server| server == "hq");
+    let first_main = trace7_cards::Central::first_hq_or_rd_success(&run.server, |site| {
+        g.successful.servers().iter().any(|s| s == site)
+    });
+    let first_central = central(&run.server) && !g.successful.servers().iter().any(|s| central(s));
+    // Follow active-card order. An installed run source keeps its rig slot,
+    // while a resolving event follows the rig.
+    let event_source = run
+        .source
+        .and_then(|uid| g.piece(uid))
+        .filter(|p| p.id.card().kind == Kind::Event);
+    for p in std::iter::once(identity)
+        .chain(g.rig.iter().filter(|p| p.faceup))
+        .chain(g.current(Side::Runner))
+        .chain(event_source)
+    {
+        pending.extend(routes::offer_access(g, run, p));
+        for event in [
+            Event::SuccessfulRun,
+            Event::SuccessfulCentral,
+            Event::FirstCentralSuccess,
+            Event::SuccessfulHq,
+            Event::SuccessfulRd,
+            Event::GeneticsSuccess,
+            Event::FirstSuccessfulRun,
+            Event::FirstHqSuccess,
+            Event::FirstHqOrRdSuccess,
+            Event::FirstArchivesSuccess,
+            Event::SuccessfulArchives,
+            Event::FirstMarkSuccess,
+        ] {
+            if (event != Event::SuccessfulCentral || central(&run.server))
+                && (event != Event::FirstCentralSuccess || first_central)
+                && (event != Event::SuccessfulHq || run.server == "hq")
+                && (event != Event::SuccessfulRd || run.server == "rd")
+                && (event != Event::FirstSuccessfulRun || g.successful.is_empty())
+                && (event != Event::GeneticsSuccess
+                    || crate::runner::genetics(
+                        g,
+                        u8::try_from(g.successful.servers().len() + 1).unwrap_or(u8::MAX),
+                    ))
+                && (event != Event::FirstHqOrRdSuccess || first_main)
+                && (event != Event::FirstHqSuccess || first_hq)
+                && (event != Event::FirstArchivesSuccess || first_archives)
+                && (event != Event::SuccessfulArchives || run.server == "archives")
+                && (event != Event::FirstMarkSuccess || first_mark)
+                && g.matches_trigger(p, event)
+            {
+                pending.push(Trigger::new(p.uid, RunEvent::Emit(event)));
+            }
+        }
+        if (run.spec.draw_on_success > 0
+            || run.spec.take_on_success > 0
+            || run.spec.store_on_success > 0)
+            && run.success_target(g)
+            && run.source == Some(p.uid)
+            && g.can_trigger_from(p.uid, Event::SuccessfulRun)
+        {
+            pending.push(Trigger::new(p.uid, RunEvent::Source));
+        }
+    }
+    if let Some(source) = run.active_source(g)
+        && run.success_target(g)
+        && g.matches_trigger(source, Event::OwnTargetSuccessful)
+    {
+        pending.push(Trigger::new(
+            source.uid,
+            RunEvent::Emit(Event::OwnTargetSuccessful),
+        ));
+    }
+    if let Some(source) = run.active_source(g)
+        && g.matches_trigger(source, Event::OwnRunSuccessful)
+    {
+        pending.push(Trigger::new(
+            source.uid,
+            RunEvent::Emit(Event::OwnRunSuccessful),
+        ));
+    }
+    if let Some(next) = run
+        .suspended
+        .as_ref()
+        .and_then(|r| r.continuation(run.source, run.spec.target))
+        && next.gain_on_success > 0
+        && run.success_target(g)
+        && let Some(source) = run.active_source(g)
+    {
+        pending.push(Trigger::new(
+            source.uid,
+            RunEvent::Income(next.gain_on_success),
+        ));
+    }
+    let server = run.server.clone();
+    g.runner_state.mark_success |= first_mark;
+    let success = g.record_run_event(crate::Occurrence::SuccessfulRun(server.clone()));
+    let grip = super::replacement::installed::grip_candidates(g, &server);
+    g.successful.push(server);
+    let run = current(g)?;
+    run.grip_replacements = grip;
+    run.successful = true;
+    run.trigger_parent = success;
+    run.open(Window::Success);
+    replace_pending(g, pending)?;
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RunStop {
+    Jack,
+    Ice,
+    Stop,
+    /// A run ends by rule, for instance when the last card in a remote leaves.
+    Rule,
+}
+
+impl RunStop {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Jack => "jack",
+            Self::Ice => "ice",
+            Self::Stop | Self::Rule => "stop",
+        }
+    }
+}
+
+pub(crate) fn finish_jack(g: &mut Game) -> Result<()> {
+    finish_run(g, End::Jack)
+}
+
+pub(crate) fn finish_by(g: &mut Game, source: Uid) -> Result<()> {
+    finish_run(g, End::Card(source))
+}
+
+pub(crate) fn finish(g: &mut Game) -> Result<()> {
+    finish_run(g, End::Rule)
+}
+
+enum End {
+    Rule,
+    Jack,
+    Card(Uid),
+}
+
+fn finish_run(g: &mut Game, end: End) -> Result<()> {
+    // Outside a run an end-the-run instruction ends only the forced
+    // encounter. Resume the interrupted access with its remaining quota.
+    let run = active(g)?;
+    if run.off_run() && !run.forced.is_empty() {
+        current(g)?.open(Window::LeaveEncounter);
+        super::cascade::leave(g);
+        super::delayed::end_encounter(g)?;
+        return crate::runner::after_break(g);
+    }
+    current(g)?.active_breach = None;
+    // A vanished server is an outcome of the run. An explicit end-the-run
+    // instruction belongs to its source even if that source is private.
+    let (reason, via) = match end {
+        End::Rule => (RunStop::Rule, None),
+        End::Jack => (RunStop::Jack, None),
+        End::Card(source) => {
+            let via = g.public_piece(source).map(crate::Source::from);
+            let ice = via.is_some_and(|s| s.print.card().kind == Kind::Ice);
+            (if ice { RunStop::Ice } else { RunStop::Stop }, via)
+        }
+    };
+    super::cascade::finish_run(g, matches!(reason, RunStop::Ice | RunStop::Jack));
+    g.complete_mission_breach();
+    g.complete_raid_breach();
+    if let Some(resume) = active(g)?.interrupted {
+        g.run = current(g)?.suspended.take().map(|r| *r);
+        g.phase = resume.phase;
+        g.side = resume.side;
+        g.passed = resume.passed;
+        return Ok(());
+    }
+    g.runner_state.painted.clear();
+    if g.is_finished() {
+        return Ok(());
+    }
+    let run = active(g)?;
+    // The normal pass already emitted this event. Movement retains the
+    // rows for pass abilities until the Runner continues inward.
+    if run.phase.name() == "encounter-ice" && run.phase != Window::LeaveEncounter {
+        let had_rows = !run.subs.is_empty();
+        super::delayed::end_encounter(g)?;
+        if had_rows {
+            crate::runner::after_break(g)?;
+        }
+    }
+    let run = active(g)?;
+    let mut pending = Vec::new();
+    let income = i16::from(run.spec.gain_after)
+        + i16::from(run.spec.gain_after_per_passed) * run.passed_ice.len() as i16
+        + if run.successful {
+            run.spec.gain_after_success
+        } else {
+            0
+        };
+    let identity = &g.runner.identity;
+    if run.successful
+        && central(&run.server)
+        && g.matches_trigger(identity, Event::SuccessfulCentralEnded)
+    {
+        pending.push(Trigger::new(
+            identity.uid,
+            RunEvent::Emit(Event::SuccessfulCentralEnded),
+        ));
+    }
+    if run.actual_accesses > 0
+        && matches!(run.server.as_str(), "hq" | "rd")
+        && identity.used != Some(g.serial)
+        && g.matches_trigger(identity, Event::CentralAccessEnded)
+    {
+        pending.push(Trigger::new(
+            identity.uid,
+            RunEvent::Emit(Event::CentralAccessEnded),
+        ));
+    }
+    let first_remote_no_steal = run.successful
+        && !central(&run.server)
+        && run.breached_target
+        && !run.stolen
+        && g.successful
+            .servers()
+            .iter()
+            .filter(|s| !central(s))
+            .count()
+            == 1;
+    let first_mark_end = !g.runner_state.mark_run_ended
+        && g.runner_state.mark.as_deref() == Some(run.server.as_str());
+    let unsuccessful = run.unsuccessful(g);
+    for p in g.rig.iter().filter(|p| p.faceup) {
+        // Active abilities share the rig's order. Independent delayed
+        // instructions from sources that paid by trashing themselves
+        // are added after the resolving run event below.
+        if run.successful
+            && run.activated.contains(&p.uid)
+            && !g.suppressed(p.uid)
+            && g.matches_trigger(p, Event::SuccessfulRunAfterActivation)
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::SuccessfulRunAfterActivation),
+            ));
+        }
+        if matches!(run.server.as_str(), "hq" | "rd")
+            && g.matches_trigger(p, Event::CentralAccessEnded)
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::CentralAccessEnded),
+            ));
+        }
+        if first_remote_no_steal
+            && !g.suppressed(p.uid)
+            && g.matches_trigger(p, Event::FirstRemoteBreachEndedWithoutSteal)
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::FirstRemoteBreachEndedWithoutSteal),
+            ));
+        }
+        if run.successful
+            && run.server == "rd"
+            && run.rd_accessed > 0
+            && g.matches_trigger(p, Event::FirstRdAccessEnded)
+            && g.successful
+                .servers()
+                .iter()
+                .filter(|s| s.as_str() == "rd")
+                .count()
+                == 1
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::FirstRdAccessEnded),
+            ));
+        }
+        if run.successful
+            && p.used != Some(g.serial)
+            && !g.suppressed(p.uid)
+            && g.matches_trigger(p, Event::SuccessfulRunEnded)
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::SuccessfulRunEnded),
+            ));
+        }
+        if unsuccessful && g.matches_trigger(p, Event::UnsuccessfulRunEnded) {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::UnsuccessfulRunEnded),
+            ));
+        }
+        if run.successful
+            && matches!(run.server.as_str(), "hq" | "rd")
+            && g.matches_trigger(p, Event::FirstSuccessfulHqOrRdEnded)
+            && g.successful
+                .servers()
+                .iter()
+                .filter(|s| matches!(s.as_str(), "hq" | "rd"))
+                .count()
+                == 1
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::FirstSuccessfulHqOrRdEnded),
+            ));
+        }
+        if matches!(run.server.as_str(), "hq" | "rd")
+            && !run.stolen
+            && g.matches_trigger(p, Event::HqOrRdEndedWithoutSteal)
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::HqOrRdEndedWithoutSteal),
+            ));
+        }
+        if first_mark_end && g.matches_trigger(p, Event::FirstMarkRunEnded) {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::FirstMarkRunEnded),
+            ));
+        }
+        if let Some(trash) = run.trash_on_end.iter().find(|t| t.target == p.uid) {
+            pending.push(trash.trigger());
+        }
+        if run.successful
+            && run.breaks.remembered(p.uid)
+            && g.matches_trigger(p, Event::SuccessfulRunAfterBreak)
+        {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::SuccessfulRunAfterBreak),
+            ));
+        }
+        if run.successful && run.server == "rd" && g.matches_trigger(p, Event::SuccessfulRdEnded) {
+            pending.push(Trigger::new(
+                p.uid,
+                RunEvent::Emit(Event::SuccessfulRdEnded),
+            ));
+        }
+    }
+    if let Some(source) = run.active_source(g)
+        && g.matches_trigger(source, Event::OwnRunEnded)
+    {
+        pending.push(Trigger::new(source.uid, RunEvent::Emit(Event::OwnRunEnded)));
+    }
+    if run.follows(g)
+        && let Some(uid) = run.source
+    {
+        pending.push(Trigger::new(uid, RunEvent::FollowUp));
+    }
+    if income > 0
+        && let Some(uid) = run.source
+    {
+        pending.push(Trigger::new(uid, RunEvent::Income(income)));
+    }
+    pending.extend(
+        run.deferred_rd
+            .iter()
+            .map(|&(uid, target)| Trigger::new(uid, RunEvent::BottomRd(target))),
+    );
+    let successful = run.successful;
+    let stopped = (!successful && (!run.reached_server() || !matches!(end, End::Rule)))
+        .then(|| (run.server.clone(), reason));
+    let ice_ahead = run.ice_ahead(g);
+    if successful {
+        pending.extend(
+            run.deferred
+                .iter()
+                .map(|&uid| Trigger::new(uid, RunEvent::Emit(Event::SuccessfulRunAfterActivation))),
+        );
+    }
+    // Match now, before a Runner run-end ability changes the tag count.
+    // Resolve only after all of the active player's abilities have finished.
+    let mut corp_end: Vec<_> = run
+        .trash_on_end
+        .iter()
+        .copied()
+        .filter(|t| g.corp_targets().any(|p| p.uid == t.target))
+        .map(DelayedTrash::trigger)
+        .collect();
+    for site in &g.servers {
+        let local = site.id == run.server;
+        if !successful && !(local && unsuccessful) {
+            continue;
+        }
+        for p in site.root.iter().filter(|p| p.rezzed) {
+            let local_event = if successful {
+                Event::SuccessfulRunEndedHere
+            } else {
+                Event::FailedRunEndedHere
+            };
+            let event = if local && g.matches_trigger(p, local_event) {
+                local_event
+            } else if successful && g.matches_trigger(p, Event::SuccessfulRunEnded) {
+                Event::SuccessfulRunEnded
+            } else {
+                continue;
+            };
+            corp_end.push(Trigger::new(p.uid, RunEvent::Emit(event)));
+        }
+    }
+    // A replacement breach may have accessed a different server. Match
+    // the actual run target, including sources trashed during access, once
+    // before the active player's run-end abilities can move any cards.
+    if run.stolen {
+        let event = Event::RunEndedWithSteal;
+        let active = g
+            .server(&run.server)
+            .into_iter()
+            .flat_map(|s| s.root_cards())
+            .filter(|p| p.rezzed);
+        corp_end.extend(
+            active
+                .chain(g.persistent_observers(&run.server, event))
+                .filter(|p| g.matches_trigger(p, event))
+                .map(|p| Trigger::new(p.uid, RunEvent::Emit(event))),
+        );
+    }
+    // Even a failed run consumes the first occurrence. Redirected breaches
+    // still refer to the server the Runner attacked.
+    g.runner_state.run_responses = if run.successful {
+        crate::runner::targets::responses(g, &run.server)
+    } else {
+        Vec::new()
+    };
+    g.runner_state.mark_run_ended |= first_mark_end;
+    let first_failure = unsuccessful && g.failed_run.replace(g.serial) != Some(g.serial);
+    // A follow-up can suspend this run while resolving its end abilities.
+    // Record the result now, before that second run can start.
+    if matches!(end, End::Jack) {
+        g.start_rule_from(crate::Rule::JackOut, active(g)?.started);
+    }
+    let ended = g.record_run_event(crate::Occurrence::RunEnded {
+        successful,
+        stopped,
+        ice_ahead,
+        via: if successful { None } else { via },
+    });
+    g.resolved_by_run(ended);
+    g.during_event(ended, crate::heist::systems::run_end)?;
+    // A forced encounter can end the entire run. Keep its actual cause
+    // above, then unwind suspended ice without passing any of them.
+    while !active(g)?.forced.is_empty() {
+        super::forced::resume(g)?;
+    }
+    let run = current(g)?;
+    run.trigger_parent = ended;
+    run.external.clear();
+    run.corp_end = corp_end;
+    replace_pending(g, pending)?;
+    g.side = Side::Runner;
+    // The first failure precedes the run-end window (NRDB 1268). During
+    // its reactions and any interruptions, run-scoped prevention applies.
+    if first_failure
+        && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::FirstFailedRun))
+    {
+        g.queue.push(crate::effects::Task::OpenRunEnd);
+        return g.during_event(ended, |g| crate::runner::notify(g, Event::FirstFailedRun));
+    }
+    open_run_end(g)
+}
+
+pub(crate) fn open_run_end(g: &mut Game) -> Result<()> {
+    breakers::retain_run_boosts(g)?;
+    let run = current(g)?;
+    run.open(Window::RunEnd);
+    let expired = std::mem::take(&mut run.credits);
+    let ended = run.trigger_parent;
+    run.breaks.encounter_bonus.clear();
+    run.added_types.clear();
+    run.card_types.clear();
+    run.weakened = 0;
+    run.zero_intrinsic = false;
+    if expired > 0 {
+        g.record_child(ended, crate::Occurrence::RunCreditsExpired(expired));
+    }
+    Ok(())
+}
+
+impl Game {
+    /// Move the quoted count into the breach budget once. Both parts live
+    /// on the run, so restoring before or after the trigger cannot apply it
+    /// again as a passive bonus when the breach starts.
+    pub(crate) fn grant_run_access(&mut self, uid: Uid) -> Result<()> {
+        use trace7_cards::Access;
+        let run = current(self)?;
+        let Access::Extra(count) = run.spec.extra_access else {
+            return Err("No pending run access bonus");
+        };
+        if !run.successful || run.source != Some(uid) {
+            return Err("Invalid run access source");
+        }
+        run.spec.extra_access = Access::None;
+        extra_access(self, usize::from(count))
+    }
+
+    pub(crate) fn resolving_run_play(&self, source: Uid) -> Option<crate::Origin> {
+        let run = self.run.as_ref()?;
+        if run.source != Some(source) || !self.runner.resolving.iter().any(|p| p.uid == source) {
+            return None;
+        }
+        run.initiating_play()
+    }
+}
+
+pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
+    let run = current(g)?;
+    let i = run
+        .pending
+        .iter()
+        .position(|t| t.order() == choice)
+        .ok_or("Missing run trigger")?;
+    let instruction = run.pending.remove(i);
+    let Trigger {
+        uid, event: effect, ..
+    } = instruction;
+    let outcome = run.trigger_parent;
+    let started = run.started;
+    let continuation = match effect {
+        RunEvent::Trash(target) => run
+            .trash_on_end
+            .iter()
+            .find(|t| t.target == target)
+            .and_then(|t| t.origin),
+        // A payout on an installed run source is a fresh triggered
+        // ability. Only a still-resolving run event continues its play.
+        RunEvent::Source | RunEvent::Income(_) | RunEvent::FollowUp => g.resolving_run_play(uid),
+        _ => None,
+    };
+    if let (Some(origin), Some(parent)) = (continuation, outcome.or(started)) {
+        // The run's outcome opened this window. A different card or a
+        // rule may have ended the run, while the original play owns the reward.
+        g.queue.resume_invocation(origin, parent.id);
+    } else if !matches!(effect, RunEvent::Emit(_)) {
+        g.start_card_from(uid, outcome);
+    }
+    match effect {
+        RunEvent::RunBypass
+        | RunEvent::EncounterReaction(_)
+        | RunEvent::EncounterPrefix
+        | RunEvent::EncounterSubtype(_) => Err("Expected an encounter reaction"),
+        RunEvent::Emit(event) => g.during_event(outcome, |g| g.trigger(uid, event)),
+        RunEvent::BuyAccess(n) => {
+            if instruction.success_ready(g) {
+                let r = current(g)?;
+                r.open(Window::AccessCost);
+                r.focus = Some(uid);
+                r.stealth = n;
+            }
+            Ok(())
+        }
+        RunEvent::Trash(target) if g.corp_targets().any(|p| p.uid == target) => g.trash(target),
+        RunEvent::Trash(target) if g.rig.iter().any(|p| p.uid == target) => {
+            g.trash_by(Side::Runner, target)
+        }
+        RunEvent::Trash(_) => Ok(()),
+        RunEvent::BottomRd(target) => {
+            if let Some(i) = g.corp.resolving.iter().position(|p| p.uid == target) {
+                let mut card = g.corp.resolving.remove(i);
+                g.rotate(&mut card);
+                g.corp.deck.push(card);
+            }
+            Ok(())
+        }
+        RunEvent::Income(n) => g.effects(Side::Runner, uid, &[Effect::Gain(n)]),
+        RunEvent::FollowUp => {
+            if active(g)?.follows(g) {
+                g.ask(Side::Runner, Side::Runner, uid, Effect::FollowUpRun)?;
+            }
+            Ok(())
+        }
+        RunEvent::Source => {
+            let spec = active(g)?.spec;
+            // Source rewards form one ordered trigger. Queue the access
+            // grant beneath any draw or counter effects that precede it.
+            if matches!(spec.extra_access, trace7_cards::Access::Extra(_)) {
+                g.effects(
+                    Side::Runner,
+                    uid,
+                    &[Effect::Runner(trace7_cards::RunnerEffect::GrantRunAccess)],
+                )?;
+            }
+            if spec.store_on_success > 0 {
+                g.effects(Side::Runner, uid, &[Effect::Load(spec.store_on_success)])?;
+            }
+            // Queue is a stack. Run the draw before collecting counters.
+            if spec.take_on_success > 0 {
+                g.effects(Side::Runner, uid, &[Effect::Take(spec.take_on_success)])?;
+            }
+            if spec.draw_on_success > 0 {
+                g.effects(Side::Runner, uid, &[Effect::Draw(spec.draw_on_success)])?;
+            }
+            Ok(())
+        }
+    }
+}

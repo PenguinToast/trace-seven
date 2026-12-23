@@ -1,0 +1,184 @@
+//! tests/ai/efficientIncome.test.ts
+use super::*;
+
+#[test]
+fn installed_payout_unlocks_a_held_income_event_with_two_clicks() {
+    for name in [
+        "armitage_codebusting",
+        "reboot_armitage_codebusting",
+        "magnum_opus",
+    ] {
+        let rig = if name == "magnum_opus" {
+            json!([name])
+        } else {
+            json!([{"id":name,"counters":{"credit":12}}])
+        };
+        let mut p = access_position(
+            json!({"clicks":2,"rig":rig,"runner":{"credits":3,"hand":["sure_gamble","mimic","mimic","mimic"]}}),
+        );
+        let uid = p.game.runner.hand[0].uid;
+        let first = step(&mut p);
+        let last = step(&mut p);
+        assert_eq!(p.game.runner.credits, 9, "{name} {first:?} {last:?}");
+        assert!(p.game.runner.discard.iter().any(|c| c.uid == uid));
+    }
+}
+
+#[test]
+fn protection_draw_also_earns_income() {
+    let mut p =
+        access_position(json!({"clicks":1,"rig":["professional_contacts"],"runner":{"credits":5}}));
+    p.opponent = list(json!({"blood_in_the_water":3}));
+    let choice = step(&mut p);
+    assert_eq!(p.game.runner.hand.len(), 1, "{choice:?}");
+    assert_eq!(p.game.runner.credits, 6, "{choice:?}");
+}
+#[test]
+fn a_full_grip_can_bank_with_a_draw_until_the_stack_is_short() {
+    for size in [8, 5] {
+        let mut p = access_position(
+            json!({"clicks":1,"rig":["professional_contacts"],"runner":{"credits":4,"hand":["sure_gamble","femme_fatale","femme_fatale","femme_fatale","sure_gamble"]}}),
+        );
+        p.game.runner.deck.truncate(size);
+        let choice = step(&mut p);
+        assert_eq!(p.game.runner.credits, 5, "{size} {choice:?}");
+        assert_eq!(
+            p.game.runner.hand.len(),
+            if size == 8 { 6 } else { 5 },
+            "{size} {choice:?}"
+        );
+    }
+}
+
+#[test]
+fn a_free_draw_competes_with_access_only_while_refilling() {
+    for (size, credits, value) in [(4, 14, 70), (5, 13, 36), (5, 14, 0)] {
+        let p = access_position(json!({
+            "clicks": 3,
+            "rig": ["professional_contacts"],
+            "runner": {"credits": credits, "hand": vec!["professional_contacts"; size]}
+        }));
+        let quote = inspect(&p, |s| {
+            let ability = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.kind == "ability" && a.id == Some(print("professional_contacts")))
+                .unwrap();
+            s.runner_click(ability)
+        });
+        assert_eq!(quote, value);
+        let a = p.pick();
+        if size < 5 {
+            assert_eq!(a.id, Some(print("professional_contacts")));
+            assert_eq!(a.kind, "ability");
+        } else {
+            assert_eq!(a.kind, "run");
+            assert_eq!(a.server.as_deref(), Some("rd"));
+        }
+    }
+}
+
+#[test]
+fn separate_installments_make_a_second_income_source_worth_playing() {
+    let mut p = access_position(json!({
+        "clicks": 3,
+        "rig": ["professional_contacts", {"id":"daily_casts","counters":{"credit":4}}],
+        "runner": {"credits": 8, "hand":["daily_casts","femme_fatale","femme_fatale"]}
+    }));
+    let choice = step(&mut p);
+    let source = print("daily_casts");
+    assert_eq!(choice.kind, "play");
+    assert_eq!(choice.id, Some(source));
+    let mut balances = p
+        .game
+        .rig
+        .iter()
+        .filter(|p| p.id == source)
+        .map(|p| p.credits)
+        .collect::<Vec<_>>();
+    balances.sort_unstable();
+    assert_eq!(balances, [4, 8]);
+}
+
+#[test]
+fn install_a_draw_engine_before_taking_a_basic_draw() {
+    let mut p = access_position(
+        json!({"clicks":2,"runner":{"credits":5,"hand":["professional_contacts","femme_fatale","femme_fatale"]},
+        "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]}),
+    );
+    p.opponent = list(json!({"ice_wall":3}));
+    for kind in ["play", "ability"] {
+        let a = step(&mut p);
+        assert_eq!(a.kind, kind, "{a:?}");
+    }
+    assert_eq!(p.game.runner.credits, 1);
+    assert_eq!(p.game.runner.hand.len(), 3);
+}
+
+#[test]
+fn extra_breaches_only_spend_the_surplus_above_a_priced_steal() {
+    for required in [false, true] {
+        let mut p = access_position(json!({"clicks":1,
+            "rig":if required{json!(["always_be_running"])}else{json!([])},
+            "runner":{"credits":4,"hand":["r_d_interface","femme_fatale","femme_fatale","femme_fatale"]}}));
+        p.opponent = list(json!({"napd_contract":3}));
+        p.game.acted = required;
+        if required {
+            p.game.runner.credits = 7;
+            assert_ne!(p.pick().id, Some(print("r_d_interface")));
+        } else {
+            assert_eq!(p.pick().server.as_deref(), Some("rd"));
+        }
+        p.game.runner.credits = 14;
+        assert_eq!(p.pick().id, Some(print("r_d_interface")), "{required}");
+    }
+}
+
+#[test]
+fn retain_the_income_program_and_release_a_search_instead() {
+    let mut p = access_position(
+        json!({"rig":["magnum_opus","self_modifying_code"],"runner":{"credits":11,"hand":["gordian_blade"]}}),
+    );
+    p.opponent = list(json!({"enigma":3}));
+    let [engine, search, decoder] = [
+        p.game.rig[0].uid,
+        p.game.rig[1].uid,
+        p.game.runner.hand[0].uid,
+    ];
+    p.choose(|a| a.kind == "play" && a.id == Some(print("gordian_blade")));
+    settle(&mut p);
+    for uid in [engine, decoder] {
+        assert!(p.game.rig.iter().any(|c| c.uid == uid));
+    }
+    assert!(p.game.runner.discard.iter().any(|c| c.uid == search));
+}
+
+#[test]
+fn only_revisit_a_known_campaign_when_the_trash_is_worth_paying() {
+    let mut p = access_position(json!({"runner":{"hand":vec!["femme_fatale";3]},
+        "servers":[{"id":"remote1","root":[{"id":"adonis_campaign","rezzed":true,"counters":{"credit":12}}]}]}));
+    p.opponent = list(json!({"adonis_campaign":3}));
+    let uid = p.game.server("remote1").unwrap().root[0].uid;
+    for cash in [3, 14] {
+        p.game.runner.credits = cash;
+        let quote = inspect(&p, |s| s.run("remote1", 0));
+        assert_eq!(quote > 0, cash == 14, "{cash} {quote}");
+        super::super::allocation::attack(&mut p, "remote1");
+        assert_eq!(p.game.corp.discard.iter().any(|c| c.uid == uid), cash == 14);
+    }
+}
+
+#[test]
+fn the_grid_threat_is_weighted_by_points_that_can_be_scored_from_hq() {
+    let mut p =
+        access_position(json!({"servers":[{"id":"remote1","root":["reboot_sansan_city_grid"]}]}));
+    let mut score = |n: i32| {
+        p.opponent =
+            list(json!({"reboot_sansan_city_grid":2,"project_beale":n,"reboot_napd_contract":3-n}));
+        inspect(&p, |s| s.score_denial(s.server("remote1"), 9))
+    };
+    assert_eq!(score(0), 0.);
+    assert!(score(1) > 0.);
+    assert!(score(1) < score(3));
+}

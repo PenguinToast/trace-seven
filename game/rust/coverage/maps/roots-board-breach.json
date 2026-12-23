@@ -1,0 +1,31 @@
+[
+  {
+    "ts": "tests/rulings/actionRulingsRuns.test.ts:228",
+    "variants": [
+      {
+        "title": "CR 7.4.6a · the Runner can exclude a new facedown root card during a Poétrï breach",
+        "params": [
+          {
+            "include": true
+          },
+          {
+            "include": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "238:9",
+      "239:9",
+      "246:5",
+      "247:5",
+      "248:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots.rs::poetri_installs_an_optional_facedown_access_in_the_breached_central"
+    ],
+    "digest": "050c6f64e7a49515c0cc0d1d"
+  }
+]

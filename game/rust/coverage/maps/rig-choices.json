@@ -1,0 +1,827 @@
+[
+  {
+    "ts": "tests/matches/rig.test.ts:215",
+    "variants": [
+      {"title":"algernon at turn start trades its cost for extra clicks only on acceptance","params":[{"id":"algernon","cost":2,"clicks":1,"use":true},{"id":"algernon","cost":2,"clicks":1,"use":false}]},
+      {"title":"hyperdriver at turn start trades its cost for extra clicks only on acceptance","params":[{"id":"hyperdriver","cost":0,"clicks":3,"use":true},{"id":"hyperdriver","cost":0,"clicks":3,"use":false}]}
+    ],
+    "assertions": [219,220,221,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::morning_click_rewards_pay_only_if_accepted"],
+    "digest": "369858ab6efdff175187e03f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:215",
+    "variants": [
+      {"title":"algernon at turn start trades its cost for extra clicks only on acceptance","params":[{"id":"algernon","cost":2,"clicks":1,"@tests/matches/rigBoard.ts:44:3":0},{"id":"algernon","cost":2,"clicks":1,"@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"hyperdriver at turn start trades its cost for extra clicks only on acceptance","params":[{"id":"hyperdriver","cost":0,"clicks":3,"@tests/matches/rigBoard.ts:44:3":0},{"id":"hyperdriver","cost":0,"clicks":3,"@tests/matches/rigBoard.ts:44:3":1}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::morning_click_rewards_pay_only_if_accepted"],
+    "digest": "369858ab6efdff175187e03f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:226",
+    "title": "Optional morning counters charge the chosen amount and Trypano destroys its host at five",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [230,231,233,234,236,237,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::morning_counter_costs_and_host_destruction_follow_the_runners_answer"],
+    "digest": "92f567ac860fa698776be5ef"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:226",
+    "title": "Optional morning counters charge the chosen amount and Trypano destroys its host at five",
+    "params": [{"@tests/matches/rig.test.ts:227:3":0,"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:227:3":0,"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rig.test.ts:227:3":1,"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:227:3":1,"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::morning_counter_costs_and_host_destruction_follow_the_runners_answer"],
+    "digest": "92f567ac860fa698776be5ef"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:241",
+    "title": "Tracker creates a paid run only on the chosen central",
+    "assertions": [244,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::the_turn_designation_can_be_skipped_or_start_a_paid_run_on_each_central"],
+    "digest": "3fa66eba2aea7852d9e487d1"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:241",
+    "title": "Tracker creates a paid run only on the chosen central",
+    "params": [{"site":"hq"},{"site":"rd"},{"site":"archives"}],
+    "assertions": [247,248,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::the_turn_designation_can_be_skipped_or_start_a_paid_run_on_each_central"],
+    "digest": "3fa66eba2aea7852d9e487d1"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:241",
+    "title": "Tracker creates a paid run only on the chosen central",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::the_turn_designation_can_be_skipped_or_start_a_paid_run_on_each_central"],
+    "digest": "3fa66eba2aea7852d9e487d1"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:252",
+    "title": "Deep Thought looks privately whereas Bug pays to reveal a Corp draw publicly",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [256,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::the_start_of_turn_look_is_private_but_a_paid_draw_reveal_is_public"],
+    "digest": "5569a85cda600cf667987a0c"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:252",
+    "title": "Deep Thought looks privately whereas Bug pays to reveal a Corp draw publicly",
+    "params": [{"use":true,"seat":"corp"},{"use":true,"seat":"runner"},{"use":false,"seat":"corp"},{"use":false,"seat":"runner"}],
+    "assertions": [258,259],
+    "rust": ["rules/src/test_support/rig/branches.rs::the_start_of_turn_look_is_private_but_a_paid_draw_reveal_is_public"],
+    "digest": "5569a85cda600cf667987a0c"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:252",
+    "title": "Deep Thought looks privately whereas Bug pays to reveal a Corp draw publicly",
+    "params": [{"@tests/matches/rig.test.ts:253:3":0,"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:253:3":0,"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rig.test.ts:253:3":1,"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:253:3":1,"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::the_start_of_turn_look_is_private_but_a_paid_draw_reveal_is_public"],
+    "digest": "5569a85cda600cf667987a0c"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:265",
+    "variants": [
+      {"title":"medium adds the selected number of central accesses","params":[{"id":"medium","n":0},{"id":"medium","n":2}]},
+      {"title":"nerve_agent adds the selected number of central accesses","params":[{"id":"nerve_agent","n":0},{"id":"nerve_agent","n":2}]}
+    ],
+    "assertions": [273,274,275,279,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/rigBoard.ts:57"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::central_bonuses_access_each_card_once_and_spend_only_the_chosen_price"],
+    "digest": "e75f32b6f6f0c5d814f7787c"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:265",
+    "variants": [
+      {"title":"medium adds the selected number of central accesses","params":[{"id":"medium","@tests/matches/rigBoard.ts:44:3":0},{"id":"medium","@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"nerve_agent adds the selected number of central accesses","params":[{"id":"nerve_agent","@tests/matches/rigBoard.ts:44:3":0},{"id":"nerve_agent","@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"cupellation adds the selected number of central accesses","params":[{"id":"cupellation","@tests/matches/rigBoard.ts:44:3":0},{"id":"cupellation","@tests/matches/rigBoard.ts:44:3":1}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::central_bonuses_access_each_card_once_and_spend_only_the_chosen_price"],
+    "digest": "e75f32b6f6f0c5d814f7787c"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:265",
+    "title": "cupellation adds the selected number of central accesses",
+    "params": [{"id":"cupellation","n":0},{"id":"cupellation","n":2}],
+    "assertions": [273,274,275,277,278,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/rigBoard.ts:57"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::central_bonuses_access_each_card_once_and_spend_only_the_chosen_price"],
+    "digest": "e75f32b6f6f0c5d814f7787c"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:285",
+    "variants": [
+      {"title":"upya can decline or collect its successful-run reward","params":[{"id":"upya","prompt":"optional-reward","counter":"power","use":true},{"id":"upya","prompt":"optional-reward","counter":"power","use":false}]},
+      {"title":"bankroll can decline or collect its successful-run reward","params":[{"id":"bankroll","prompt":"store","counter":"credit","use":true},{"id":"bankroll","prompt":"store","counter":"credit","use":false}]},
+      {"title":"conduit can decline or collect its successful-run reward","params":[{"id":"conduit","prompt":"add-virus-counter","counter":"virus","use":true},{"id":"conduit","prompt":"add-virus-counter","counter":"virus","use":false}]}
+    ],
+    "assertions": [291,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::rewarded_runs_can_decline_each_counter_after_the_right_milestone"],
+    "digest": "b3985e0f2c8d7afda79ad0ca"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:285",
+    "variants": [
+      {"title":"upya can decline or collect its successful-run reward","params":[{"id":"upya","prompt":"optional-reward","counter":"power"}]},
+      {"title":"bankroll can decline or collect its successful-run reward","params":[{"id":"bankroll","prompt":"store","counter":"credit"}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/rigBoard.ts:50"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::rewarded_runs_can_decline_each_counter_after_the_right_milestone"],
+    "digest": "b3985e0f2c8d7afda79ad0ca"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:285",
+    "title": "conduit can decline or collect its successful-run reward",
+    "params": [{"id":"conduit","prompt":"add-virus-counter","counter":"virus"}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/rigBoard.ts:50","tests/matches/rigBoard.ts:57"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::rewarded_runs_can_decline_each_counter_after_the_right_milestone"],
+    "digest": "b3985e0f2c8d7afda79ad0ca"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:296",
+    "title": "Nga spends its last counter to sabotage, or keeps it without touching HQ",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [300,302,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::spending_the_last_counter_to_sabotage_removes_the_program_and_the_hq_card"],
+    "digest": "3095dd9ef1c6b0c335d21af8"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:296",
+    "title": "Nga spends its last counter to sabotage, or keeps it without touching HQ",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::spending_the_last_counter_to_sabotage_removes_the_program_and_the_hq_card"],
+    "digest": "3095dd9ef1c6b0c335d21af8"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:306",
+    "title": "Equivocation can decline the reveal, leave the card on top, or force a draw before access",
+    "params": [{"action":"decline"},{"action":"leave"},{"action":"draw"}],
+    "assertions": [310,312,313,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::optional_reveal_and_forced_draw_change_which_card_is_accessed"],
+    "digest": "8b2a65d065cda701952b1663"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:306",
+    "title": "Equivocation can decline the reveal, leave the card on top, or force a draw before access",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::optional_reveal_and_forced_draw_change_which_card_is_accessed"],
+    "digest": "8b2a65d065cda701952b1663"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:317",
+    "title": "RNG Key pays the chosen prize only for the matching printed cost",
+    "params": [{"claim":"draw"},{"claim":"gain"}],
+    "assertions": [322,324,325,327,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/rigBoard.ts:57"],
+    "rust": ["rules/src/test_support/rig/branches.rs::predicting_printed_cost_offers_the_prize_only_on_an_exact_hit_including_zero"],
+    "digest": "ba6ec61b6574ca245b7e32b0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:317",
+    "title": "RNG Key pays the chosen prize only for the matching printed cost",
+    "params": [{"claim":"miss"},{"claim":"decline"}],
+    "assertions": [322,324,325,327,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::predicting_printed_cost_offers_the_prize_only_on_an_exact_hit_including_zero"],
+    "digest": "ba6ec61b6574ca245b7e32b0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:317",
+    "title": "RNG Key pays the chosen prize only for the matching printed cost",
+    "assertions": [331,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::predicting_printed_cost_offers_the_prize_only_on_an_exact_hit_including_zero"],
+    "digest": "ba6ec61b6574ca245b7e32b0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:317",
+    "title": "RNG Key pays the chosen prize only for the matching printed cost",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rigBoard.ts:44:3":2}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::predicting_printed_cost_offers_the_prize_only_on_an_exact_hit_including_zero"],
+    "digest": "ba6ec61b6574ca245b7e32b0"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:334",
+    "title": "World Tree can stop before or after trashing the old program, or install at a discount",
+    "params": [{"action":"keep"},{"action":"fail"},{"action":"install"}],
+    "assertions": [338,340,341,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::a_switch_can_stop_before_the_trash_after_payment_or_finish_the_discounted_install"],
+    "digest": "aab24b2841ebd33ca658eafc"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:334",
+    "title": "World Tree can stop before or after trashing the old program, or install at a discount",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::a_switch_can_stop_before_the_trash_after_payment_or_finish_the_discounted_install"],
+    "digest": "aab24b2841ebd33ca658eafc"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:346",
+    "variants": [
+      {"title":"keyhole replaces the breach, trashes the selected R&D card and may feed Consume","params":[{"id":"keyhole","use":true},{"id":"keyhole","use":false}]},
+      {"title":"stargate replaces the breach, trashes the selected R&D card and may feed Consume","params":[{"id":"stargate","use":true},{"id":"stargate","use":false}]}
+    ],
+    "assertions": [350,351,352,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::the_chosen_rd_replacement_trashes_the_selected_card_and_can_feed_a_virus"],
+    "digest": "c57fdfb6377c8a8df819af58"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:346",
+    "variants": [
+      {"title":"keyhole replaces the breach, trashes the selected R&D card and may feed Consume","params":[{"id":"keyhole","@tests/matches/rigBoard.ts:44:3":0},{"id":"keyhole","@tests/matches/rigBoard.ts:44:3":1},{"id":"keyhole","@tests/matches/rigBoard.ts:44:3":2}]},
+      {"title":"stargate replaces the breach, trashes the selected R&D card and may feed Consume","params":[{"id":"stargate","@tests/matches/rigBoard.ts:44:3":0},{"id":"stargate","@tests/matches/rigBoard.ts:44:3":1},{"id":"stargate","@tests/matches/rigBoard.ts:44:3":2}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::the_chosen_rd_replacement_trashes_the_selected_card_and_can_feed_a_virus"],
+    "digest": "c57fdfb6377c8a8df819af58"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:357",
+    "title": "Analog Dreamers only replaces the breach when shuffling an unrezzed root card",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [362,363,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::shuffling_the_unrezzed_remote_card_replaces_only_the_accepted_breach"],
+    "digest": "2c1a2c22d46194a311f7bd12"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:357",
+    "title": "Analog Dreamers only replaces the breach when shuffling an unrezzed root card",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::shuffling_the_unrezzed_remote_card_replaces_only_the_accepted_breach"],
+    "digest": "2c1a2c22d46194a311f7bd12"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:367",
+    "title": "Expert Schedule Analyzer trades the access for revealing HQ",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [372,373,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::revealing_hq_instead_of_breaching_reveals_only_when_accepted"],
+    "digest": "80daec58ac6d7d8aeba19ae5"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:367",
+    "title": "Expert Schedule Analyzer trades the access for revealing HQ",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::revealing_hq_instead_of_breaching_reveals_only_when_accepted"],
+    "digest": "80daec58ac6d7d8aeba19ae5"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:377",
+    "title": "Baker redirects the approach for one stealth credit or stays on Archives for free",
+    "params": [{"dest":"stay"},{"dest":"rd"},{"dest":"hq"}],
+    "assertions": [382,383,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::redirecting_pays_for_the_chosen_central_before_declaring_success"],
+    "digest": "d1e1186aa5ef9bfeb8e69586"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:377",
+    "title": "Baker redirects the approach for one stealth credit or stays on Archives for free",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rigBoard.ts:44:3":2}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::redirecting_pays_for_the_chosen_central_before_declaring_success"],
+    "digest": "d1e1186aa5ef9bfeb8e69586"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:387",
+    "title": "At threat four Malandragem can remove itself to bypass ice too strong for its counters",
+    "assertions": [391,393,394,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::the_removal_bypass_opens_at_threat_even_if_power_is_insufficient"],
+    "digest": "6fc196b520f4e7f632bb9701"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:398",
+    "variants": [
+      {"title":"engolo declines both interchangeable copies without paying either cost","params":[{"id":"engolo"}]},
+      {"title":"laamb declines both interchangeable copies without paying either cost","params":[{"id":"laamb"}]},
+      {"title":"panchatantra declines both interchangeable copies without paying either cost","params":[{"id":"panchatantra"}]},
+      {"title":"malandragem declines both interchangeable copies without paying either cost","params":[{"id":"malandragem"}]}
+    ],
+    "assertions": [414,415,418,419,420,421,"tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/corpRulingsHelpers.ts:83","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::one_joint_decline_preserves_both_interchangeable_sources_and_their_target"],
+    "digest": "355a87adf2b925635f48c2a8"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:398",
+    "title": "heliamphora declines both interchangeable copies without paying either cost",
+    "params": [{"id":"heliamphora"}],
+    "assertions": [414,415,416,"tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/corpRulingsHelpers.ts:83","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::one_joint_decline_preserves_both_interchangeable_sources_and_their_target"],
+    "digest": "355a87adf2b925635f48c2a8"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:427",
+    "variants": [
+      {"title":"laamb buys its subtype for two credits and only then offers a break","params":[{"id":"laamb","type":"barrier","use":true},{"id":"laamb","type":"barrier","use":false}]},
+      {"title":"engolo buys its subtype for two credits and only then offers a break","params":[{"id":"engolo","type":"code gate","use":true},{"id":"engolo","type":"code gate","use":false}]}
+    ],
+    "assertions": [431,432,433,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::purchasing_a_subtype_enables_the_corresponding_break_only_after_payment"],
+    "digest": "7bb0c88debc3056601f38828"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:427",
+    "variants": [
+      {"title":"laamb buys its subtype for two credits and only then offers a break","params":[{"id":"laamb","type":"barrier"}]},
+      {"title":"engolo buys its subtype for two credits and only then offers a break","params":[{"id":"engolo","type":"code gate"}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::purchasing_a_subtype_enables_the_corresponding_break_only_after_payment"],
+    "digest": "7bb0c88debc3056601f38828"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:439",
+    "title": "afterimage bypasses only on acceptance and spends the appropriate resource",
+    "params": [{"id":"afterimage","use":true},{"id":"afterimage","use":false}],
+    "assertions": [449,450,452,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::bypasses_consume_the_selected_source_only_on_acceptance"],
+    "digest": "2d4fb0ff1bc4c805aaaae44f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:439",
+    "variants": [
+      {"title":"afterimage bypasses only on acceptance and spends the appropriate resource","params":[{"id":"afterimage"}]},
+      {"title":"curupira bypasses only on acceptance and spends the appropriate resource","params":[{"id":"curupira"}]},
+      {"title":"laser_pointer bypasses only on acceptance and spends the appropriate resource","params":[{"id":"laser_pointer"}]},
+      {"title":"femme_fatale bypasses only on acceptance and spends the appropriate resource","params":[{"id":"femme_fatale","@tests/matches/rigBoard.ts:44:3":0},{"id":"femme_fatale","@tests/matches/rigBoard.ts:44:3":1},{"id":"femme_fatale"}]},
+      {"title":"physarum_entangler bypasses only on acceptance and spends the appropriate resource","params":[{"id":"physarum_entangler"}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::bypasses_consume_the_selected_source_only_on_acceptance"],
+    "digest": "2d4fb0ff1bc4c805aaaae44f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:439",
+    "title": "curupira bypasses only on acceptance and spends the appropriate resource",
+    "params": [{"id":"curupira","use":true},{"id":"curupira","use":false}],
+    "assertions": [449,450,451,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::bypasses_consume_the_selected_source_only_on_acceptance"],
+    "digest": "2d4fb0ff1bc4c805aaaae44f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:439",
+    "title": "laser_pointer bypasses only on acceptance and spends the appropriate resource",
+    "params": [{"id":"laser_pointer","use":true},{"id":"laser_pointer","use":false}],
+    "assertions": [449,450,453,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::bypasses_consume_the_selected_source_only_on_acceptance"],
+    "digest": "2d4fb0ff1bc4c805aaaae44f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:439",
+    "variants": [
+      {"title":"femme_fatale bypasses only on acceptance and spends the appropriate resource","params":[{"id":"femme_fatale","use":true},{"id":"femme_fatale","use":false}]},
+      {"title":"physarum_entangler bypasses only on acceptance and spends the appropriate resource","params":[{"id":"physarum_entangler","use":true},{"id":"physarum_entangler","use":false}]}
+    ],
+    "assertions": [449,450,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::bypasses_consume_the_selected_source_only_on_acceptance"],
+    "digest": "2d4fb0ff1bc4c805aaaae44f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:459",
+    "title": "paperclip can stay in the heap or pay to join an encounter",
+    "params": [{"id":"paperclip","ice":"wall_of_static","use":true}],
+    "assertions": [463,464,468,469,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::a_heap_breaker_can_join_the_encounter_and_pump_without_breaking"],
+    "digest": "db6c56fef8289911673dd4fa"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:459",
+    "variants": [
+      {"title":"paperclip can stay in the heap or pay to join an encounter","params":[{"id":"paperclip","ice":"wall_of_static","use":false}]},
+      {"title":"mkultra can stay in the heap or pay to join an encounter","params":[{"id":"mkultra","ice":"rototurret","use":true},{"id":"mkultra","ice":"rototurret","use":false}]},
+      {"title":"black_orchestra can stay in the heap or pay to join an encounter","params":[{"id":"black_orchestra","ice":"yagura","use":true},{"id":"black_orchestra","ice":"yagura","use":false}]}
+    ],
+    "assertions": [463,464,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::a_heap_breaker_can_join_the_encounter_and_pump_without_breaking"],
+    "digest": "db6c56fef8289911673dd4fa"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:459",
+    "variants": [
+      {"title":"paperclip can stay in the heap or pay to join an encounter","params":[{"id":"paperclip","ice":"wall_of_static"},{"id":"paperclip","ice":"wall_of_static","@tests/matches/rig.test.ts:461:5":0,"@tests/matches/rigBoard.ts:44:3":0},{"id":"paperclip","ice":"wall_of_static","@tests/matches/rig.test.ts:461:5":0,"@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"mkultra can stay in the heap or pay to join an encounter","params":[{"id":"mkultra","ice":"rototurret"}]},
+      {"title":"black_orchestra can stay in the heap or pay to join an encounter","params":[{"id":"black_orchestra","ice":"yagura"}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::a_heap_breaker_can_join_the_encounter_and_pump_without_breaking"],
+    "digest": "db6c56fef8289911673dd4fa"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:475",
+    "title": "Fawkes funds the first point from stealth and optional additional strength from the pool",
+    "params": [{"n":1},{"n":3}],
+    "assertions": [479,480,481,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::variable_strength_uses_stealth_before_ordinary_credits"],
+    "digest": "50b343cb3d9f7daf61cd0462"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:475",
+    "title": "Fawkes funds the first point from stealth and optional additional strength from the pool",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::variable_strength_uses_stealth_before_ordinary_credits"],
+    "digest": "50b343cb3d9f7daf61cd0462"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:487",
+    "variants": [
+      {"title":"aghora swaps with the selected deva without paying an install fee","params":[{"id":"aghora"}]},
+      {"title":"sadyojata swaps with the selected deva without paying an install fee","params":[{"id":"sadyojata"}]},
+      {"title":"vamadeva swaps with the selected deva without paying an install fee","params":[{"id":"vamadeva"}]}
+    ],
+    "assertions": [490,491,492],
+    "rust": ["rules/src/test_support/rig/interactions.rs::swapping_a_deva_leaves_the_other_grip_card_and_never_charges_an_install_fee"],
+    "digest": "779998039c85e1d5eadfd309"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:487",
+    "variants": [
+      {"title":"aghora swaps with the selected deva without paying an install fee","params":[{"id":"aghora","@tests/matches/rigBoard.ts:44:3":0},{"id":"aghora","@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"sadyojata swaps with the selected deva without paying an install fee","params":[{"id":"sadyojata","@tests/matches/rigBoard.ts:44:3":0},{"id":"sadyojata","@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"vamadeva swaps with the selected deva without paying an install fee","params":[{"id":"vamadeva","@tests/matches/rigBoard.ts:44:3":0},{"id":"vamadeva","@tests/matches/rigBoard.ts:44:3":1}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::swapping_a_deva_leaves_the_other_grip_card_and_never_charges_an_install_fee"],
+    "digest": "779998039c85e1d5eadfd309"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:496",
+    "title": "God of War can take a tag at turn start for two virus counters",
+    "params": [{"take":true},{"take":false}],
+    "assertions": [500,501,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::accepting_a_morning_tag_gives_two_virus_counters"],
+    "digest": "33abf65967a75e4aff484abb"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:496",
+    "title": "God of War can take a tag at turn start for two virus counters",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/reactions.rs::accepting_a_morning_tag_gives_two_virus_counters"],
+    "digest": "33abf65967a75e4aff484abb"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:506",
+    "variants": [
+      {"title":"yusuf can earn a virus and spend either its own or another program’s counters","params":[{"id":"yusuf","take":true},{"id":"yusuf","take":false}]},
+      {"title":"musaazi can earn a virus and spend either its own or another program’s counters","params":[{"id":"musaazi","take":true},{"id":"musaazi","take":false}]}
+    ],
+    "assertions": [510,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::a_success_reward_and_the_later_boost_can_use_different_virus_sources"],
+    "digest": "8a5120b6313b250f19ce8dc9"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:506",
+    "variants": [
+      {"title":"yusuf can earn a virus and spend either its own or another program’s counters","params":[{"id":"yusuf","source":"yusuf"},{"id":"yusuf","source":"imp"}]},
+      {"title":"musaazi can earn a virus and spend either its own or another program’s counters","params":[{"id":"musaazi","source":"musaazi"},{"id":"musaazi","source":"imp"}]}
+    ],
+    "assertions": [519,520,521,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::a_success_reward_and_the_later_boost_can_use_different_virus_sources"],
+    "digest": "8a5120b6313b250f19ce8dc9"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:506",
+    "variants": [
+      {"title":"yusuf can earn a virus and spend either its own or another program’s counters","params":[{"id":"yusuf"}]},
+      {"title":"musaazi can earn a virus and spend either its own or another program’s counters","params":[{"id":"musaazi"}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/rigBoard.ts:50","tests/matches/rigBoard.ts:63"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::a_success_reward_and_the_later_boost_can_use_different_virus_sources"],
+    "digest": "8a5120b6313b250f19ce8dc9"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:526",
+    "title": "Abaasy can replace a grip card on its first full break",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [530,531,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::the_first_full_break_can_replace_one_grip_card"],
+    "digest": "296207945284ac2b300aea51"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:526",
+    "title": "Abaasy can replace a grip card on its first full break",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::the_first_full_break_can_replace_one_grip_card"],
+    "digest": "296207945284ac2b300aea51"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:535",
+    "title": "Brahman returns itself or another non-virus program to the top of the stack",
+    "assertions": [537],
+    "rust": ["rules/src/test_support/rig/interactions.rs::returning_a_program_after_a_break_includes_the_source_but_not_viruses"],
+    "digest": "b222b94878f7d43bc76642b6"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:535",
+    "title": "Brahman returns itself or another non-virus program to the top of the stack",
+    "params": [{"id":"corroder"},{"id":"brahman"}],
+    "assertions": [540,541,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::returning_a_program_after_a_break_includes_the_source_but_not_viruses"],
+    "digest": "b222b94878f7d43bc76642b6"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:535",
+    "title": "Brahman returns itself or another non-virus program to the top of the stack",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::returning_a_program_after_a_break_includes_the_source_but_not_viruses"],
+    "digest": "b222b94878f7d43bc76642b6"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:545",
+    "title": "Crypsis can keep itself installed by spending a virus after a break",
+    "assertions": [548,549,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::paying_a_virus_keeps_the_breaker_while_declining_trashes_it"],
+    "digest": "ae235215630203c733972360"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:545",
+    "title": "Crypsis can keep itself installed by spending a virus after a break",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::paying_a_virus_keeps_the_breaker_while_declining_trashes_it"],
+    "digest": "ae235215630203c733972360"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:552",
+    "title": "Endless Hunger can pay with its own copy and still break the subroutine",
+    "params": [{"payment":"endless_hunger"},{"payment":"imp"}],
+    "assertions": [557,558,559,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::paying_the_breaker_itself_as_a_trash_cost_keeps_row_attribution"],
+    "digest": "2a29cf9d3bdcc7c27331ae63"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:552",
+    "title": "Endless Hunger can pay with its own copy and still break the subroutine",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::paying_the_breaker_itself_as_a_trash_cost_keeps_row_attribution"],
+    "digest": "2a29cf9d3bdcc7c27331ae63"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:563",
+    "title": "Umbrella offers the Runner and Corp independent draws after one break",
+    "params": [{"runner":true,"corp":true},{"runner":true,"corp":false},{"runner":false,"corp":true},{"runner":false,"corp":false}],
+    "assertions": [567,569,570,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::runner_and_corp_can_independently_take_or_decline_their_break_draws"],
+    "digest": "6b079428c2e41bcc2337fcfd"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:563",
+    "title": "Umbrella offers the Runner and Corp independent draws after one break",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::runner_and_corp_can_independently_take_or_decline_their_break_draws"],
+    "digest": "6b079428c2e41bcc2337fcfd"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:574",
+    "title": "Takobi can accept a second counter to spend on a different breaker",
+    "assertions": [577,580,583,584,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::a_held_encounter_can_spend_the_new_counter_to_boost_a_different_breaker"],
+    "digest": "b27db4ed341c49e2c09e32f6"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:574",
+    "title": "Takobi can accept a second counter to spend on a different breaker",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/branches.rs::a_held_encounter_can_spend_the_new_counter_to_boost_a_different_breaker"],
+    "digest": "b27db4ed341c49e2c09e32f6"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:587",
+    "title": "Pichação can grant a click after passing its host",
+    "params": [{"take":true},{"take":false}],
+    "assertions": [591,592,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::accepting_the_pass_reward_adds_one_click_and_preserves_the_host"],
+    "digest": "44d8e2a350178d0e15e44f11"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:587",
+    "title": "Pichação can grant a click after passing its host",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/interactions.rs::accepting_the_pass_reward_adds_one_click_and_preserves_the_host"],
+    "digest": "44d8e2a350178d0e15e44f11"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:597",
+    "variants": [
+      {"title":"sipa moves the selected ice between servers only on acceptance","params":[{"id":"sipa","use":true}]},
+      {"title":"inversificator moves the selected ice between servers only on acceptance","params":[{"id":"inversificator","use":true}]}
+    ],
+    "assertions": [614,615,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::accepting_an_ice_swap_exchanges_copies_before_access_while_skipping_leaves_them_in_place"],
+    "digest": "30182f36bd2b5695d3ccb49f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:597",
+    "variants": [
+      {"title":"sipa moves the selected ice between servers only on acceptance","params":[{"id":"sipa","use":false}]},
+      {"title":"inversificator moves the selected ice between servers only on acceptance","params":[{"id":"inversificator","use":false}]}
+    ],
+    "assertions": [614,615,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::accepting_an_ice_swap_exchanges_copies_before_access_while_skipping_leaves_them_in_place"],
+    "digest": "30182f36bd2b5695d3ccb49f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:597",
+    "variants": [
+      {"title":"sipa moves the selected ice between servers only on acceptance","params":[{"id":"sipa","@tests/matches/rigBoard.ts:44:3":0},{"id":"sipa","@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"inversificator moves the selected ice between servers only on acceptance","params":[{"id":"inversificator","@tests/matches/rigBoard.ts:44:3":0},{"id":"inversificator","@tests/matches/rigBoard.ts:44:3":1}]},
+      {"title":"cordyceps moves the selected ice between servers only on acceptance","params":[{"id":"cordyceps","@tests/matches/rigBoard.ts:44:3":0},{"id":"cordyceps","@tests/matches/rigBoard.ts:44:3":1},{"id":"cordyceps"}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::accepting_an_ice_swap_exchanges_copies_before_access_while_skipping_leaves_them_in_place"],
+    "digest": "30182f36bd2b5695d3ccb49f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:597",
+    "title": "cordyceps moves the selected ice between servers only on acceptance",
+    "params": [{"id":"cordyceps","use":true}],
+    "assertions": [610,614,615,617,618,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::accepting_an_ice_swap_exchanges_copies_before_access_while_skipping_leaves_them_in_place"],
+    "digest": "30182f36bd2b5695d3ccb49f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:597",
+    "title": "cordyceps moves the selected ice between servers only on acceptance",
+    "params": [{"id":"cordyceps","use":false}],
+    "assertions": [614,615,617,618,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::accepting_an_ice_swap_exchanges_copies_before_access_while_skipping_leaves_them_in_place"],
+    "digest": "30182f36bd2b5695d3ccb49f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:624",
+    "title": "Copycat switches the run to the chosen matching copy, or stays installed on decline",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [630,632,633,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::selecting_the_rd_copy_redirects_to_that_server_or_preserves_the_program_on_decline"],
+    "digest": "3bb92cefcf402d4e25a2501f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:624",
+    "title": "Copycat switches the run to the chosen matching copy, or stays installed on decline",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::selecting_the_rd_copy_redirects_to_that_server_or_preserves_the_program_on_decline"],
+    "digest": "3bb92cefcf402d4e25a2501f"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:637",
+    "title": "Surfer follows the same barrier after an inward or outward swap",
+    "params": [{"inward":true},{"inward":false}],
+    "assertions": [642,643,644,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::moving_a_barrier_in_either_direction_moves_the_encounter_with_it"],
+    "digest": "8adfe2b2d5f4e827145a900b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:637",
+    "title": "Surfer follows the same barrier after an inward or outward swap",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rigBoard.ts:44:3":2},{"@tests/matches/rigBoard.ts:44:3":3},{"@tests/matches/rigBoard.ts:44:3":4}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::moving_a_barrier_in_either_direction_moves_the_encounter_with_it"],
+    "digest": "8adfe2b2d5f4e827145a900b"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:649",
+    "title": "Persephone may trade one stack card for one R&D card after the damage subroutine resolves",
+    "assertions": [651],
+    "rust": ["rules/src/test_support/rig/passage.rs::the_optional_stack_trade_only_happens_after_the_damage_empties_the_grip"],
+    "digest": "bd5185bbbbbc44460575c8cb"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:649",
+    "title": "Persephone may trade one stack card for one R&D card after the damage subroutine resolves",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [654,655,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::the_optional_stack_trade_only_happens_after_the_damage_empties_the_grip"],
+    "digest": "bd5185bbbbbc44460575c8cb"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:649",
+    "title": "Persephone may trade one stack card for one R&D card after the damage subroutine resolves",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::the_optional_stack_trade_only_happens_after_the_damage_empties_the_grip"],
+    "digest": "bd5185bbbbbc44460575c8cb"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:659",
+    "title": "Net Shield spends credits to save one card while Deus X trashes itself to prevent the chosen amount",
+    "params": [{"@tests/matches/rig.test.ts:660:3":{"index":0,"key":"net_shield"},"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:660:3":{"index":0,"key":"net_shield"},"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rig.test.ts:660:3":{"index":1,"key":"deus_x"},"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:660:3":{"index":1,"key":"deus_x"},"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::blocking_net_damage_can_cost_one_credit_or_the_prevention_program"],
+    "digest": "8a907e87520a421e345b3c73"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:659",
+    "title": "Net Shield spends credits to save one card while Deus X trashes itself to prevent the chosen amount",
+    "params": [{"@tests/matches/rig.test.ts:660:3":{"index":0,"key":"net_shield"},"@tests/matches/rig.test.ts:663:5":0},{"@tests/matches/rig.test.ts:660:3":{"index":0,"key":"net_shield"},"@tests/matches/rig.test.ts:663:5":1},{"@tests/matches/rig.test.ts:660:3":{"index":1,"key":"deus_x"},"@tests/matches/rig.test.ts:663:5":0},{"@tests/matches/rig.test.ts:660:3":{"index":1,"key":"deus_x"},"@tests/matches/rig.test.ts:663:5":1},{"@tests/matches/rig.test.ts:660:3":{"index":1,"key":"deus_x"},"@tests/matches/rig.test.ts:663:5":2}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",665,666,667],
+    "rust": ["rules/src/test_support/rig/passage.rs::blocking_net_damage_can_cost_one_credit_or_the_prevention_program"],
+    "digest": "8a907e87520a421e345b3c73"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:672",
+    "title": "Disrupter reduces the base of Shadow’s trace before either player bids",
+    "params": [{"use":true},{"use":false}],
+    "assertions": [676,677],
+    "rust": ["rules/src/test_support/rig/passage.rs::spending_the_trace_reduction_changes_the_result_before_either_bid"],
+    "digest": "1ca54db0777df6e82ee2c303"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:672",
+    "title": "Disrupter reduces the base of Shadow’s trace before either player bids",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rig.test.ts:674:3":0,"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:674:3":0,"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rig.test.ts:674:3":0,"@tests/matches/rigBoard.ts:44:3":2},{"@tests/matches/rig.test.ts:674:3":1,"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rig.test.ts:674:3":1,"@tests/matches/rigBoard.ts:44:3":1},{"@tests/matches/rig.test.ts:674:3":1,"@tests/matches/rigBoard.ts:44:3":2}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::spending_the_trace_reduction_changes_the_result_before_either_bid"],
+    "digest": "1ca54db0777df6e82ee2c303"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:682",
+    "title": "Snitch can decline to expose, or jack out after seeing the ice",
+    "params": [{"act":"decline"},{"act":"expose"},{"act":"escape"}],
+    "assertions": [686,688,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::a_chosen_exposure_precedes_the_decision_to_escape"],
+    "digest": "e1f3e183b092113357fbe489"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:682",
+    "title": "Snitch can decline to expose, or jack out after seeing the ice",
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::a_chosen_exposure_precedes_the_decision_to_escape"],
+    "digest": "e1f3e183b092113357fbe489"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:692",
+    "title": "False Echo forces the Corp to pay for the passed ice or return it to HQ",
+    "params": [{"act":"rez"},{"act":"return"}],
+    "assertions": [697,700,701,702,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::the_corp_can_pay_for_the_passed_ice_or_return_it_after_the_runners_choice"],
+    "digest": "5c07da36b3f37ea61b803cc3"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:692",
+    "title": "False Echo forces the Corp to pay for the passed ice or return it to HQ",
+    "params": [{"act":"decline"}],
+    "assertions": [700,701,702,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::the_corp_can_pay_for_the_passed_ice_or_return_it_after_the_runners_choice"],
+    "digest": "5c07da36b3f37ea61b803cc3"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:692",
+    "title": "False Echo forces the Corp to pay for the passed ice or return it to HQ",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::the_corp_can_pay_for_the_passed_ice_or_return_it_after_the_runners_choice"],
+    "digest": "5c07da36b3f37ea61b803cc3"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:706",
+    "title": "Wari hides all three ice titles until exposure and returns only a matching subtype",
+    "assertions": [710,711,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::all_three_hidden_targets_stay_anonymous_until_the_exposed_class_matches"],
+    "digest": "d4c3b3620bba5589939f1949"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:706",
+    "title": "Wari hides all three ice titles until exposure and returns only a matching subtype",
+    "params": [{"type":"barrier"},{"type":"code gate"},{"type":"sentry"}],
+    "assertions": [714,716,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/rigBoard.ts:57"],
+    "rust": ["rules/src/test_support/rig/passage.rs::all_three_hidden_targets_stay_anonymous_until_the_exposed_class_matches"],
+    "digest": "d4c3b3620bba5589939f1949"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:706",
+    "title": "Wari hides all three ice titles until exposure and returns only a matching subtype",
+    "params": [{"type":"barrier","matched":true},{"type":"code gate","matched":true},{"type":"sentry","matched":true}],
+    "assertions": [719,720,721,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::all_three_hidden_targets_stay_anonymous_until_the_exposed_class_matches"],
+    "digest": "d4c3b3620bba5589939f1949"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:706",
+    "title": "Wari hides all three ice titles until exposure and returns only a matching subtype",
+    "params": [{"type":"barrier","matched":false},{"type":"code gate","matched":false},{"type":"sentry","matched":false}],
+    "assertions": [719,720,"tests/matches/rigBoard.ts:57","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::all_three_hidden_targets_stay_anonymous_until_the_exposed_class_matches"],
+    "digest": "d4c3b3620bba5589939f1949"
+  },
+  {
+    "ts": "tests/matches/rig.test.ts:706",
+    "title": "Wari hides all three ice titles until exposure and returns only a matching subtype",
+    "params": [{"@tests/matches/rigBoard.ts:44:3":0},{"@tests/matches/rigBoard.ts:44:3":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/passage.rs::all_three_hidden_targets_stay_anonymous_until_the_exposed_class_matches"],
+    "digest": "d4c3b3620bba5589939f1949"
+  }
+]

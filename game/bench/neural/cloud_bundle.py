@@ -25,15 +25,19 @@ LOCAL_BUN = GAME / '.neural/runtime/node_modules/@oven/bun-windows-x64/bin/bun.e
 TS_ROOTS = ('bench/neural/sim.ts', 'bench/rust/policy.ts', 'bench/rust/audit.ts')
 TS_AREAS = ('engine/', 'ai/', 'heist/', 'puzzles/', 'story/', 'bench/neural/', 'bench/rust/')
 TS_FILES = {name + '.ts' for name in (
-    'ai cardCounters catalog decisionLabels engine lists mediaUrl outcomes policyRoll '
-    'programInstall protocol registry stableJSON types bench/guarded').split()}
+    'ai cardAnimations cardCounters catalog decisionLabels engine formatHistory lists mediaUrl outcomes policyRoll '
+    'programInstall protocol reboot registry stableJSON types bench/guarded').split()}
 ASSETS = {'data/' + name + '.json' for name in (
-    'advancedSparring archetypes banLists belief cards challengers decks openBelief '
+    'advancedSparring archetypes banLists belief cards challengers decks eternalSparring formatHistory '
+    'historicalCards historicalRules historicalStandard openBelief originalDecks rebootCards rebootPools rebootPreconstructed setIndex '
     'sparringCorp sparringRunner worlds').split()} | {
-        'bench/worlds2026/swiss.json', 'bench/rust/preview.json', 'bench/rust/reactions_registry.json'}
+        'bench/worlds2026/swiss.json', 'bench/rust/preview.json', 'bench/rust/reactions_registry.json', 'engine/cardPool2026.json'}
 TRAINER = set(('arena collect hazard inference learning milestones model native native_audit '
                'native_cohorts native_forward native_resume resident routes styles wire workers').split())
-CARGO = ('bench/rust/Cargo.lock', 'bench/rust/Cargo.toml')
+# Share only the Rust random stream and deal logic. Leave the native server
+# and Rust decision-signing code out of training archives.
+CARGO = ('bench/rust/Cargo.lock', 'bench/rust/Cargo.toml', 'rust/entropy/chance/Cargo.toml')
+CHANCE = ('rust/entropy/chance/src/lib.rs', 'rust/entropy/chance/src/deal.rs')
 
 # Read one source at a time through stdin. The scanner never imports or
 # executes game code, and never opens paths returned by the transpiler.
@@ -55,7 +59,7 @@ def allowed(name):
     if name.endswith('.py'):
         return name.startswith('bench/neural/') and name[len('bench/neural/'):-3] in TRAINER
     if name.endswith('.rs'):
-        return name.startswith('bench/rust/src/')
+        return name in CHANCE or name.startswith('bench/rust/src/')
     return name in ASSETS or name in CARGO
 
 
@@ -103,7 +107,7 @@ def rust_deps(name, source):
 
 
 def sources(bun):
-    pending = [*CARGO, 'bench/rust/src/lib.rs', 'bench/rust/src/main.rs', 'bench/neural/native.py', *TS_ROOTS]
+    pending = [*CARGO, *CHANCE, 'bench/rust/src/lib.rs', 'bench/rust/src/main.rs', 'bench/neural/native.py', *TS_ROOTS]
     files = {}
     command = [bun, '--no-env-file', '--no-install', '-e', SCAN]
     env = {k: os.environ[k] for k in ('PATH', 'SystemRoot', 'PATHEXT') if k in os.environ}

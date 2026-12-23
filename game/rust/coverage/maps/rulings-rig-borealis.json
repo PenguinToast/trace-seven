@@ -1,0 +1,1028 @@
+[
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:21",
+    "title": "NRDB 641 642 647 648 · Virtuoso separates Jailbreak and Zahya from HQ while Twinning and Docklands work on the new breach",
+    "assertions": [
+      45,
+      51,
+      54,
+      55,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::virtuoso_gives_hq_its_own_access_modifiers_and_keeps_rd_private"
+    ],
+    "digest": "5a68a5fc769fbf5c3b5996d1"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:21",
+    "title": "NRDB 641 642 647 648 · Virtuoso separates Jailbreak and Zahya from HQ while Twinning and Docklands work on the new breach",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      49
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::virtuoso_gives_hq_its_own_access_modifiers_and_keeps_rd_private"
+    ],
+    "digest": "5a68a5fc769fbf5c3b5996d1"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:21",
+    "title": "NRDB 641 642 647 648 · Virtuoso separates Jailbreak and Zahya from HQ while Twinning and Docklands work on the new breach",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::virtuoso_gives_hq_its_own_access_modifiers_and_keeps_rd_private"
+    ],
+    "digest": "5a68a5fc769fbf5c3b5996d1"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:57",
+    "title": "NRDB 643 644 645 · Virtuoso requires success once per turn, even across a replacement breach fixture and reinstall",
+    "assertions": [
+      63,
+      77,
+      78,
+      79,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::a_failed_mark_never_uses_virtuoso_but_a_replaced_breach_does_even_across_reinstall"
+    ],
+    "digest": "8f57c29a798bee92149c54f1"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:57",
+    "title": "NRDB 643 644 645 · Virtuoso requires success once per turn, even across a replacement breach fixture and reinstall",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::a_failed_mark_never_uses_virtuoso_but_a_replaced_breach_does_even_across_reinstall"
+    ],
+    "digest": "8f57c29a798bee92149c54f1"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:84",
+    "title": "NRDB 646 · Ending a forced encounter during Virtuoso’s off-run breach leaves further accesses intact (fixture)",
+    "assertions": [
+      94,
+      101,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::ending_an_encounter_inside_an_off_run_virtuoso_breach_leaves_the_next_access"
+    ],
+    "digest": "39164fc10b4427a81315698b"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:84",
+    "title": "NRDB 646 · Ending a forced encounter during Virtuoso’s off-run breach leaves further accesses intact (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::ending_an_encounter_inside_an_off_run_virtuoso_breach_leaves_the_next_access"
+    ],
+    "digest": "39164fc10b4427a81315698b"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:103",
+    "title": "NRDB 651 · Revolver’s power ability pays a counter without triggering a trash reward fixture",
+    "assertions": [
+      126,
+      127,
+      128,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::revolver_pays_one_counter_without_any_trash_or_credit_change"
+    ],
+    "digest": "e08b0929f8d9bba8b9632f37"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:103",
+    "title": "NRDB 651 · Revolver’s power ability pays a counter without triggering a trash reward fixture",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::revolver_pays_one_counter_without_any_trash_or_credit_change"
+    ],
+    "digest": "e08b0929f8d9bba8b9632f37"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:130",
+    "title": "NRDB 667 736 · Rigging Up can charge an on-install counter after the install completes",
+    "params": [
+      {
+        "id": "hyperbaric"
+      },
+      {
+        "id": "time_bomb"
+      }
+    ],
+    "assertions": [
+      137,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::rigging_up_can_charge_a_counter_created_by_the_install"
+    ],
+    "digest": "68d06d19be8ff03d1e1b3831"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:130",
+    "title": "NRDB 667 736 · Rigging Up can charge an on-install counter after the install completes",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:131:3": {
+          "index": 0,
+          "key": "hyperbaric"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:131:3": {
+          "index": 0,
+          "key": "hyperbaric"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:131:3": {
+          "index": 1,
+          "key": "time_bomb"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:131:3": {
+          "index": 1,
+          "key": "time_bomb"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::rigging_up_can_charge_a_counter_created_by_the_install"
+    ],
+    "digest": "68d06d19be8ff03d1e1b3831"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:140",
+    "title": "NRDB 677 678 688 725 · Run-dependent rez effects work away from approach, Stavka expires outside a run",
+    "params": [
+      {
+        "id": "hakarl_1_0"
+      }
+    ],
+    "assertions": [
+      150,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it"
+    ],
+    "digest": "22a9098b6d906421802e25ee"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:140",
+    "title": "NRDB 677 678 688 725 · Run-dependent rez effects work away from approach, Stavka expires outside a run",
+    "params": [
+      {
+        "id": "wave"
+      }
+    ],
+    "assertions": [
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it"
+    ],
+    "digest": "22a9098b6d906421802e25ee"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:140",
+    "title": "NRDB 677 678 688 725 · Run-dependent rez effects work away from approach, Stavka expires outside a run",
+    "params": [
+      {
+        "id": "anemone"
+      }
+    ],
+    "assertions": [
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it"
+    ],
+    "digest": "22a9098b6d906421802e25ee"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:140",
+    "title": "NRDB 677 678 688 725 · Run-dependent rez effects work away from approach, Stavka expires outside a run",
+    "params": [
+      {
+        "id": "stavka"
+      }
+    ],
+    "assertions": [
+      154,
+      157,
+      158,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it"
+    ],
+    "digest": "22a9098b6d906421802e25ee"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:140",
+    "title": "NRDB 677 678 688 725 · Run-dependent rez effects work away from approach, Stavka expires outside a run",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 0,
+          "key": "hakarl_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 0,
+          "key": "hakarl_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 1,
+          "key": "wave"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 1,
+          "key": "wave"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 2,
+          "key": "anemone"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 2,
+          "key": "anemone"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 3,
+          "key": "stavka"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:141:3": {
+          "index": 3,
+          "key": "stavka"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it"
+    ],
+    "digest": "22a9098b6d906421802e25ee"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:162",
+    "title": "NRDB 689 · Ivik gains code gate but cannot discount its own rez before becoming active (fixture)",
+    "assertions": [
+      166,
+      168,
+      169,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::ivik_counts_its_new_code_gate_subtype_only_after_the_rez_payment"
+    ],
+    "digest": "40b530a2114b37ec90ea2c5e"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:162",
+    "title": "NRDB 689 · Ivik gains code gate but cannot discount its own rez before becoming active (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::ivik_counts_its_new_code_gate_subtype_only_after_the_rez_payment"
+    ],
+    "digest": "40b530a2114b37ec90ea2c5e"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:171",
+    "title": "NRDB 698 · Spending Mestnichestvo’s last advancement prevents an advanced-ice trigger fixture",
+    "assertions": [
+      189,
+      190,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::spending_the_last_mestnichestvo_advancement_dodges_builder_of_nations"
+    ],
+    "digest": "7ba7e111bc3fc75b42b1f5ea"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:171",
+    "title": "NRDB 698 · Spending Mestnichestvo’s last advancement prevents an advanced-ice trigger fixture",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::spending_the_last_mestnichestvo_advancement_dodges_builder_of_nations"
+    ],
+    "digest": "7ba7e111bc3fc75b42b1f5ea"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:192",
+    "title": "NRDB 737 738 739 740 741 747 748 749 750 751 · Sabotage picks before the simultaneous Corp trash and exhausts whichever pile is short",
+    "params": [
+      {
+        "hand": 3,
+        "deck": 4
+      },
+      {
+        "hand": 1,
+        "deck": 2
+      }
+    ],
+    "assertions": [
+      204,
+      205,
+      209,
+      210,
+      211,
+      212,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::sabotage_exhausts_short_piles_and_defers_one_corp_trash_until_all_hq_picks"
+    ],
+    "digest": "b7a3a72561498be6a79caf7d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:192",
+    "title": "NRDB 737 738 739 740 741 747 748 749 750 751 · Sabotage picks before the simultaneous Corp trash and exhausts whichever pile is short",
+    "params": [
+      {
+        "hand": 1,
+        "deck": 1
+      }
+    ],
+    "assertions": [
+      204,
+      205,
+      206,
+      209,
+      210,
+      211,
+      212,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::sabotage_exhausts_short_piles_and_defers_one_corp_trash_until_all_hq_picks"
+    ],
+    "digest": "b7a3a72561498be6a79caf7d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:192",
+    "title": "NRDB 737 738 739 740 741 747 748 749 750 751 · Sabotage picks before the simultaneous Corp trash and exhausts whichever pile is short",
+    "params": [
+      {
+        "hand": 0,
+        "deck": 1
+      }
+    ],
+    "assertions": [
+      209,
+      210,
+      211,
+      212,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::sabotage_exhausts_short_piles_and_defers_one_corp_trash_until_all_hq_picks"
+    ],
+    "digest": "b7a3a72561498be6a79caf7d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:192",
+    "title": "NRDB 737 738 739 740 741 747 748 749 750 751 · Sabotage picks before the simultaneous Corp trash and exhausts whichever pile is short",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:193:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::sabotage_exhausts_short_piles_and_defers_one_corp_trash_until_all_hq_picks"
+    ],
+    "digest": "b7a3a72561498be6a79caf7d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:215",
+    "title": "NRDB 742 744 940 941 · Hush takes precedence over the host’s blanking effect; Saci uses activity after each change (fixture)",
+    "assertions": [
+      220,
+      223,
+      226,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::hush_suppresses_magnets_blanking_before_saci_checks_its_host"
+    ],
+    "digest": "b2bda539aeed852ce65bea35"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:215",
+    "title": "NRDB 742 744 940 941 · Hush takes precedence over the host’s blanking effect; Saci uses activity after each change (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::hush_suppresses_magnets_blanking_before_saci_checks_its_host"
+    ],
+    "digest": "b2bda539aeed852ce65bea35"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:228",
+    "title": "NRDB 743 745 · Hush cannot target prohibited hosts, and blanks variable strength on an eligible host (fixture)",
+    "assertions": [
+      232,
+      248,
+      250,
+      251,
+      253,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::hush_requires_a_legal_ice_and_blanks_variable_strength_without_erasing_rows"
+    ],
+    "digest": "a36f1af58ab67bb4a1f375af"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:228",
+    "title": "NRDB 743 745 · Hush cannot target prohibited hosts, and blanks variable strength on an eligible host (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::hush_requires_a_legal_ice_and_blanks_variable_strength_without_erasing_rows"
+    ],
+    "digest": "a36f1af58ab67bb4a1f375af"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:255",
+    "title": "NRDB 759 · Ansel’s click break enables Poison Vial (fixture)",
+    "assertions": [
+      265,
+      266,
+      267,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::an_ansel_click_break_allows_poison_vial_to_break_the_remaining_rows"
+    ],
+    "digest": "2f19e3aaf6f9d3196b4b4b6e"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:255",
+    "title": "NRDB 759 · Ansel’s click break enables Poison Vial (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::an_ansel_click_break_allows_poison_vial_to_break_the_remaining_rows"
+    ],
+    "digest": "2f19e3aaf6f9d3196b4b4b6e"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:269",
+    "title": "NRDB 760 761 769 · WAKE damage can be prevented; Basilar changes future allotment and Tremolo floors cost at zero (fixture)",
+    "assertions": [
+      284,
+      285,
+      294,
+      295,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::cybernetic_install_damage_prevention_future_clicks_and_zero_price_tremolo"
+    ],
+    "digest": "6df257031f525f15e69eaf69"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:269",
+    "title": "NRDB 760 761 769 · WAKE damage can be prevented; Basilar changes future allotment and Tremolo floors cost at zero (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::cybernetic_install_damage_prevention_future_clicks_and_zero_price_tremolo"
+    ],
+    "digest": "6df257031f525f15e69eaf69"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:297",
+    "title": "NRDB 770 775 · Flux Capacitor and Orca charge cards already holding multiple counters",
+    "assertions": [
+      305,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::flux_capacitor_and_orca_both_charge_a_multi_counter_vial"
+    ],
+    "digest": "9b2a031848b5c77886e22cd9"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:297",
+    "title": "NRDB 770 775 · Flux Capacitor and Orca charge cards already holding multiple counters",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::flux_capacitor_and_orca_both_charge_a_multi_counter_vial"
+    ],
+    "digest": "9b2a031848b5c77886e22cd9"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:307",
+    "title": "NRDB 772 773 774 · A facedown Nanuq stays installed then enters heap; a faceup removal still counts as a trash (fixture)",
+    "params": [
+      {
+        "faceup": true
+      },
+      {
+        "faceup": false
+      }
+    ],
+    "assertions": [
+      322,
+      324,
+      325,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::nanuq_triggers_trash_observers_even_when_removed_while_faceup"
+    ],
+    "digest": "51442733916c54af8de7785f"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:307",
+    "title": "NRDB 772 773 774 · A facedown Nanuq stays installed then enters heap; a faceup removal still counts as a trash (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:308:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:308:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:308:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:308:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::nanuq_triggers_trash_observers_even_when_removed_while_faceup"
+    ],
+    "digest": "51442733916c54af8de7785f"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:328",
+    "title": "NRDB 776 777 779 · World Tree sees success, resolves the trash before searching, and cannot match a facedown type (fixture)",
+    "params": [
+      {
+        "facedown": true
+      },
+      {
+        "facedown": false
+      }
+    ],
+    "assertions": [
+      348,
+      349,
+      350,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::world_tree_resolves_the_trash_draw_before_search_and_cannot_match_a_facedown_type"
+    ],
+    "digest": "6011225e2ea9417e35807581"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:328",
+    "title": "NRDB 776 777 779 · World Tree sees success, resolves the trash before searching, and cannot match a facedown type (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:329:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:329:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:329:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsBorealis.test.ts:329:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::world_tree_resolves_the_trash_draw_before_search_and_cannot_match_a_facedown_type"
+    ],
+    "digest": "6011225e2ea9417e35807581"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:353",
+    "title": "NRDB 778 · World Tree checks memory before a console replacement",
+    "assertions": [
+      360,
+      361,
+      362,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::world_tree_rechecks_memory_before_replacing_a_console"
+    ],
+    "digest": "ff0fe05ca229ec7c4c458a8d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:353",
+    "title": "NRDB 778 · World Tree checks memory before a console replacement",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::world_tree_rechecks_memory_before_replacing_a_console"
+    ],
+    "digest": "ff0fe05ca229ec7c4c458a8d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:364",
+    "title": "NRDB 782 · A hosted Matryoshka is excluded from installed-card costs (fixture)",
+    "assertions": [
+      369,
+      370,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::the_matryoshka_copy_on_its_host_is_not_a_second_installed_card"
+    ],
+    "digest": "0997688d1d8f1351617e8bc4"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:364",
+    "title": "NRDB 782 · A hosted Matryoshka is excluded from installed-card costs (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::the_matryoshka_copy_on_its_host_is_not_a_second_installed_card"
+    ],
+    "digest": "0997688d1d8f1351617e8bc4"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:372",
+    "title": "NRDB 798 · Hafrún prevents all breaks by its target, including a bonus break ability fixture",
+    "assertions": [
+      380,
+      381,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::hafrun_prevents_even_a_bonus_break_by_its_target"
+    ],
+    "digest": "90658f04089e6baefdb96845"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:372",
+    "title": "NRDB 798 · Hafrún prevents all breaks by its target, including a bonus break ability fixture",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::hafrun_prevents_even_a_bonus_break_by_its_target"
+    ],
+    "digest": "90658f04089e6baefdb96845"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:383",
+    "title": "NRDB 799 · Vampyronassa can draw zero",
+    "assertions": [
+      388,
+      390,
+      391,
+      392,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::vampyronassa_allows_the_corp_to_draw_zero_and_finish"
+    ],
+    "digest": "c08b4ff524cbcaf03f84f2f0"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:383",
+    "title": "NRDB 799 · Vampyronassa can draw zero",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::vampyronassa_allows_the_corp_to_draw_zero_and_finish"
+    ],
+    "digest": "c08b4ff524cbcaf03f84f2f0"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:394",
+    "title": "NRDB 758 808 · Klevetnik blanks Bankhar’s pending subroutine replacement",
+    "assertions": [
+      402,
+      403,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::klevetnik_blanks_bankhars_pending_damage_replacement"
+    ],
+    "digest": "efcfa08dc437a0093155feb5"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsBorealis.test.ts:394",
+    "title": "NRDB 758 808 · Klevetnik blanks Bankhar’s pending subroutine replacement",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/borealis.rs::klevetnik_blanks_bankhars_pending_damage_replacement"
+    ],
+    "digest": "efcfa08dc437a0093155feb5"
+  }
+]

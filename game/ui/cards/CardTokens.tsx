@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import { keywordText } from '../table/keywordText.tsx'
 import { cards } from '../../catalog.ts'
 import { msg } from '../../engine/messages.ts'
@@ -123,15 +123,20 @@ export function StrengthReadout({ face, compact }: { face: Face; compact?: boole
   </Readout>
 }
 
+export function SummaryToken({ stat, children }: { stat: Omit<CardStat, 'count'>; children: ReactNode }) {
+  return <span className="tokenSummaryItem" data-stat={stat.kind} data-stealth={stat.stealthCredit}>
+    <StatGlyph kind={stat.kind} />{children}
+  </span>
+}
+
 export function TokenSummary({ stats, face }: { stats: Omit<CardStat, 'count'>[]; face?: Face }) {
   if (!stats.length) return null
   return (
     <div className="tokenSummary">
-      {stats.map(({ kind, description, stealthCredit }) => (
-        <span className="tokenSummaryItem" key={stealthCredit ? kind + '/stealth' : kind} data-stat={kind} data-stealth={stealthCredit}>
-          <StatGlyph kind={kind} />
-          {kind === 'strength' && face ? <StrengthReadout face={face} /> : <span>{keywordText(description)}</span>}
-        </span>
+      {stats.map(stat => (
+        <SummaryToken key={stat.stealthCredit ? stat.kind + '/stealth' : stat.kind} stat={stat}>
+          {stat.kind === 'strength' && face ? <StrengthReadout face={face} /> : <span>{keywordText(stat.description)}</span>}
+        </SummaryToken>
       ))}
     </div>
   )

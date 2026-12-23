@@ -1,0 +1,200 @@
+[
+  {
+    "ts": "tests/engine/engine.test.ts:444",
+    "title": "manual payments select exact amounts without spending until all choices are made",
+    "assertions": [
+      "454:5",
+      "455:5",
+      "456:5",
+      "460:3",
+      "461:3",
+      "462:3",
+      "463:3",
+      "464:3",
+      "465:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::manual_funding_reserves_each_share_until_the_last_choice"
+    ],
+    "digest": "d5baeefd05d828e494d4ac68"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:467",
+    "title": "NRDB 498 · repeated Smartware actions build up credits",
+    "assertions": [
+      "472:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::both_clicks_load_the_same_smartware"
+    ],
+    "digest": "3dbd963b3a7bdb23c1d85f67"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:474",
+    "title": "NRDB 516 517 518 544 546 · unrezzed traps and Pharos advance, Urtica resolves a single damage batch",
+    "params": [
+      {
+        "q": {
+          "expression": "u"
+        }
+      },
+      {
+        "q": {
+          "expression": "h"
+        }
+      },
+      {
+        "q": {
+          "expression": "p"
+        }
+      }
+    ],
+    "assertions": [
+      "484:30"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::unrezzed_traps_and_pharos_advance_and_each_access_is_one_damage_batch"
+    ],
+    "digest": "a90019cc8b2e59b330625711"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:474",
+    "title": "NRDB 516 517 518 544 546 · unrezzed traps and Pharos advance, Urtica resolves a single damage batch",
+    "assertions": [
+      "486:3",
+      "487:3",
+      "490:3",
+      "491:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::unrezzed_traps_and_pharos_advance_and_each_access_is_one_damage_batch"
+    ],
+    "digest": "a90019cc8b2e59b330625711"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:493",
+    "title": "NRDB 519 521 · Diviner compares the cost of the card lost, not HQ",
+    "assertions": [
+      "504:3",
+      "505:3",
+      "508:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::diviner_uses_the_cost_of_the_lost_grip_card_even_with_odd_hq_size"
+    ],
+    "digest": "82fb7761c1089950f26e0452"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:510",
+    "title": "NRDB 530 531 · Spin Doctor can shuffle an empty Archives, changing every R&D handle",
+    "assertions": [
+      "516:3",
+      "517:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::spin_doctor_shuffles_every_rd_handle_even_without_a_target"
+    ],
+    "digest": "ce81967794f71ce8bd76aa5e"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:519",
+    "title": "NRDB 538 539 · only an active AMAZE trashed during access persists",
+    "params": [
+      {
+        "mode": "unrezzed"
+      },
+      {
+        "mode": "access"
+      }
+    ],
+    "assertions": [
+      "530:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::amaze_only_persists_if_trashed_in_access_while_active"
+    ],
+    "digest": "4d51bad2508539c2293aa405"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:519",
+    "title": "NRDB 538 539 · only an active AMAZE trashed during access persists",
+    "params": [
+      {
+        "mode": "other"
+      }
+    ],
+    "assertions": [
+      "530:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::amaze_only_persists_if_trashed_in_access_while_active"
+    ],
+    "digest": "4d51bad2508539c2293aa405"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:533",
+    "title": "NRDB 536 · Ping gives a tag if rezzed during a run even away from approach",
+    "assertions": [
+      "538:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::ping_rezzed_during_movement_still_tags_the_attacker"
+    ],
+    "digest": "9e8828dadb18f126bc1dfe25"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:540",
+    "title": "NRDB 545 · Corp decides which side of Ballista fires",
+    "assertions": [
+      "546:5",
+      "549:3",
+      "550:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/optional.rs::ballista_and_biawak_allow_the_corp_to_trash_or_stop_the_run"
+    ],
+    "digest": "acdae8655ceccd8bdcdf8f05"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:552",
+    "title": "NRDB 524 · resolving operations are unavailable when choosing from HQ",
+    "assertions": [
+      "556:5",
+      "559:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::a_resolving_hansei_review_cannot_discard_itself"
+    ],
+    "digest": "8bfb0690d657d2ecb540d47d"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:561",
+    "title": "NRDB 453 · Wildcat Strike offers draw even when the stack is empty",
+    "assertions": [
+      "567:5",
+      "571:3",
+      "572:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/traps.rs::wildcat_strike_allows_the_corp_to_choose_draw_on_an_empty_stack"
+    ],
+    "digest": "c1d9fc66c7d14d452ed2f657"
+  }
+]

@@ -1,0 +1,255 @@
+[
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:6",
+    "title": "Atlas, Beale, Vitruvius and Braintrust count counters above three even under SanSan",
+    "params": [
+      {
+        "id": "project_atlas"
+      },
+      {
+        "id": "project_vitruvius"
+      }
+    ],
+    "assertions": [
+      "11:5",
+      "19:7",
+      "22:7",
+      "23:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::overadvancement_uses_printed_requirement_under_the_grid_and_spends_real_counters"
+    ],
+    "digest": "51d57f2779bd1b6de702e55f"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:6",
+    "title": "Atlas, Beale, Vitruvius and Braintrust count counters above three even under SanSan",
+    "params": [
+      {
+        "id": "project_beale"
+      }
+    ],
+    "assertions": [
+      "11:5",
+      "15:7",
+      "16:35",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::overadvancement_uses_printed_requirement_under_the_grid_and_spends_real_counters"
+    ],
+    "digest": "51d57f2779bd1b6de702e55f"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:6",
+    "title": "Atlas, Beale, Vitruvius and Braintrust count counters above three even under SanSan",
+    "params": [
+      {
+        "id": "braintrust"
+      }
+    ],
+    "assertions": [
+      "11:5",
+      "15:7",
+      "17:12",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::overadvancement_uses_printed_requirement_under_the_grid_and_spends_real_counters"
+    ],
+    "digest": "51d57f2779bd1b6de702e55f"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:44",
+    "title": "Oversight rezzes Archer for free, stays attached and trashes the ice when fully broken",
+    "assertions": [
+      "49:3",
+      "50:3",
+      "54:3",
+      "55:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::free_archer_keeps_its_oversight_condition_until_a_full_break"
+    ],
+    "digest": "259ebb096e9487010f729095"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:58",
+    "title": "Midori trades the approached ice with HQ once and lets the Runner jack out",
+    "assertions": [
+      "67:3",
+      "68:3",
+      "69:3",
+      "70:3",
+      "72:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::the_approach_swap_is_once_only_and_the_runner_can_continue_against_the_new_card"
+    ],
+    "digest": "9127df2982379c8fa3d15c26"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:75",
+    "title": "Sunset preserves ice counters and hosts for Commercialization and Trick of Light",
+    "assertions": [
+      "83:3",
+      "86:3",
+      "88:3",
+      "89:3",
+      "94:3",
+      "95:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::sunset_preserves_advancement_for_commercialization_trick_and_ronin"
+    ],
+    "digest": "14cb196b29efb4bd2d9f4865"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:98",
+    "title": "Ice and site-specific recurring credits combine without funding unrelated actions",
+    "assertions": [
+      "106:3",
+      "107:3",
+      "108:3",
+      "110:3",
+      "114:3",
+      "115:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::recurring_accounts_are_limited_to_their_purpose_and_server"
+    ],
+    "digest": "200527e13ff629231dbf3880"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:118",
+    "title": "Central runs unlock Replicating Perfection, while Ruhr still taxes clicks and Hokusai deals damage",
+    "assertions": [
+      "123:3",
+      "125:3",
+      "126:3",
+      "136:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::central_unlocks_remote_with_a_click_tax_and_a_tagged_success_takes_both_hits"
+    ],
+    "digest": "18df6a8a1db61f71348a35c7"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:139",
+    "title": "Net Police scales with link, and trace margins control hardware targets and tags",
+    "assertions": [
+      "143:3",
+      "150:3",
+      "151:3",
+      "153:3",
+      "155:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::net_police_tracks_link_and_trace_margins_limit_targets_and_tags"
+    ],
+    "digest": "fb161b0aac85e46c339e605f"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:158",
+    "title": "Restructured Datapool unlocks Big Brother and Freelancer, which trashes at most two resources",
+    "assertions": [
+      "167:3",
+      "169:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::a_datapool_tag_unlocks_both_operations_and_freelancer_trashes_two"
+    ],
+    "digest": "eb922ba1f82dabc925775e6c"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:172",
+    "title": "NRDB 1283 · Fetal AI charges two credits from Archives. Encryption protects only installed cards, and Edge of World counts inactive ice too",
+    "assertions": [
+      "178:3",
+      "180:3",
+      "181:3",
+      "185:3",
+      "190:3",
+      "191:3",
+      "195:3",
+      "196:3",
+      "197:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::edge_counts_unrezzed_ice_encryption_is_local_and_fetal_charges_even_in_archives"
+    ],
+    "digest": "fc5b06908c171a6eeeda690f"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:200",
+    "title": "Campaigns pay from reserves, and Corporate War checks actual pool credits on scoring",
+    "assertions": [
+      "211:3",
+      "213:3",
+      "216:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::payouts_spend_hosted_credits_and_corporate_war_checks_the_actual_pool"
+    ],
+    "digest": "e80f34e6a0357d7a4de77dfb"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:219",
+    "title": "Executive Retreat cycles the entire hand and consumes a click and agenda counter to redraw",
+    "assertions": [
+      "222:3",
+      "226:3",
+      "229:3",
+      "232:3",
+      "233:3",
+      "234:3",
+      "237:3",
+      "238:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::executive_retreat_cycles_hq_and_exchanges_a_click_and_counter_for_five_cards"
+    ],
+    "digest": "5dc3f5e5f10b7a7114d845ab"
+  },
+  {
+    "ts": "tests/engine/genesisCorp.test.ts:241",
+    "title": "Mandatory Upgrades supports two Government Contracts activations per turn",
+    "assertions": [
+      "250:3",
+      "251:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/genesis.rs::mandatory_upgrades_funds_a_second_contract_activation"
+    ],
+    "digest": "7fbde08f0fad42adef069eb7"
+  }
+]

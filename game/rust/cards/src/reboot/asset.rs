@@ -1,0 +1,211 @@
+use crate::behavior::{Damage, Decision, when};
+use crate::economy::start::Payout;
+use crate::shared::prelude::*;
+
+pub(super) const CARDS: crate::Definitions = &[
+    (
+        "reboot_it_department",
+        &crate::historical::asset::department::<true>(),
+    ),
+    (
+        "reboot_project_genesis",
+        &Definition {
+            opening_stack: true,
+            order_rule: Some(&crate::orders::Rule::ReversePrints(&[
+                "reboot_acheron",
+                "reboot_cocytus",
+                "reboot_phlegethon",
+            ])),
+            triggers: &[
+                on(Event::OpeningStack, order(Orders::ChooseReverse)),
+                on(Event::Rezzed, Effect::Corp(CorpEffect::ChangePower(3))),
+                on(Event::TurnStarted, Effect::Countdown),
+                on(Event::Emptied, order(Orders::InstallReverse(None))),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_acheron",
+        &Definition {
+            modifiers: &[Modifier::FrontPrint("reboot_project_genesis")],
+            order_rule: Some(&super::ice::FREE_REVERSE),
+            triggers: &[
+                on(
+                    Event::Rezzed,
+                    Effect::Corp(CorpEffect::Batch(crate::orders::Batch::RecycleArchives(2))),
+                ),
+                on(Event::TurnStarted, Effect::Gain(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_thistle",
+        &Definition {
+            archives_event: Some(Event::AgendaScored),
+            reactions: &[Reaction::fixed(Event::TurnStarted)],
+            triggers: &[
+                on(Event::TurnStarted, Effect::Gain(1)),
+                on(
+                    Event::InstalledTrashedByRunner,
+                    Effect::Damage(Damage::Net, 1),
+                ),
+                on(
+                    Event::AgendaScored,
+                    selection(Selection::InstallFromArchives),
+                ),
+            ],
+            order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
+                reveal: true,
+                ..crate::orders::Install::DEFAULT
+            })),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_the_board",
+        &crate::historical::asset::executive::<1>(&[Modifier::RunnerPointTax(1)]),
+    ),
+    (
+        "reboot_constellation_protocol",
+        &Definition {
+            triggers: &[on(
+                Event::TurnStarted,
+                selection(Selection::Transfer {
+                    from: None,
+                    to: None,
+                }),
+            )],
+            order_rule: Some(&crate::orders::Rule::Transfer {
+                ice_only: true,
+                amount_limit: Some((3, "Advancement counters")),
+                purposes: false,
+                origin: "Advancement counters",
+                destination: "Move the advancement to",
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_engagement_metrics",
+        &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
+            triggers: &[
+                on(Event::Rezzed, Effect::Load(8)),
+                on(Event::TurnStarted, Effect::Take(2)),
+                on(Event::Emptied, Effect::DelayUntilTurnEnd),
+                on(Event::Emptied, Effect::TrashSelf),
+                on(Event::DelayedTurnEnd, Effect::Tag(1)),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_recycling_plant",
+        &Definition {
+            triggers: &[on(Event::TurnStarted, selection(Selection::TrashFromHq))],
+            order_rule: Some(&crate::orders::Rule::TrashFromHq {
+                prompt: crate::ability::Text::Join(
+                    &Key("Trash"),
+                    &crate::ability::Text::Join(&Number("Gain {0}₡", 1), &Key("Draw")),
+                ),
+                optional: true,
+                effects: &[Effect::Gain(1), Effect::Draw(1)],
+            }),
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_cerevue_campaign",
+        &Definition {
+            ai: &[Hint::DeferredIncome],
+            triggers: &[when(Event::TurnEnded, |ctx| {
+                if ctx.stats.corp_income {
+                    Decision::Done
+                } else {
+                    Decision::Apply(|g| g.gain(Side::Corp, 2))
+                }
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_security_subcontract",
+        &crate::historical::asset::subcontract::<6>(),
+    ),
+    (
+        "reboot_kaede_ueno",
+        &Definition {
+            modifiers: &[Modifier::RevealFromRd],
+            triggers: &[
+                on(Event::AccessedFromRd, Effect::Damage(Damage::Net, 1)),
+                on(Event::AccessedInstalled, Effect::Damage(Damage::Net, 1)),
+                when(Event::TurnStarted, |_| {
+                    Decision::Apply(|g| {
+                        g.return_to_hand()?;
+                        g.gain(Side::Corp, 2)
+                    })
+                }),
+            ],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_cdo_portfolio",
+        &Definition {
+            transcript: &crate::TranscriptStyle::POOL_FIRST,
+            triggers: &[Payout::Conditional(|counts| {
+                if counts.hosted > 0 {
+                    &[Effect::Take(1)]
+                } else {
+                    &[Effect::Load(1), Effect::OptionalDraw(1)]
+                }
+            })
+            .trigger()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_nootropics_campaign",
+        &Definition {
+            triggers: &[Payout::Conditional(|counts| {
+                match counts.hq.saturating_sub(counts.grip) {
+                    0 => &[],
+                    1 | 2 => &[Effect::Gain(1)],
+                    _ => &[Effect::Gain(1), Effect::OptionalDraw(1)],
+                }
+            })
+            .trigger()],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_director_haas",
+        &crate::historical::asset::executive::<1>(&[Modifier::CorpClicks(1)]),
+    ),
+    (
+        "reboot_victoria_jenkins",
+        &crate::historical::asset::executive::<1>(&[Modifier::RunnerClicks(-1)]),
+    ),
+    (
+        "reboot_rex_campaign",
+        &crate::campaigns::remove_publicity_campaign::<7>(),
+    ),
+    (
+        "reboot_marked_accounts",
+        &Definition {
+            triggers: &[on(Event::TurnStarted, Effect::Take(1))],
+            reactions: &[Reaction::fixed(Event::TurnStarted)],
+            abilities: &[click(&[Effect::Load(4)], |_| Offer {
+                stores: Some("credit"),
+                ..Offer::new(Number("Place {0}₡", 4))
+            })],
+            ..Definition::EMPTY
+        },
+    ),
+    (
+        "reboot_thomas_haas",
+        &crate::historical::asset::advancement_bank::<3>(),
+    ),
+];

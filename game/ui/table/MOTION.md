@@ -4,6 +4,8 @@ The confirmed game state owns the card and its controls. An animation illustrate
 
 Use the decision’s events, receipts and stat changes to choose the effect and its source. Use the two boards for location, visible art and animation endpoints. A spend and refund can have identical starting and ending balances. When a decision is missing or an older recording lacks a field, animate the visible transition without assigning an action or source from the difference.
 
+Resolve causal links with [eventByRef](../../engine/eventWindow.ts) in the same viewer’s window. Event IDs are opaque. Use `eventRef` when keeping a link and `eventPosition` when ordering flights or choosing the latest arrival. If the linked event has left the window, keep the receipt separate. Matching captions, amounts and card titles cannot recover an event’s identity.
+
 ## Keep the board responsive
 
 Before adding state or a measurement, identify what changes during **selection**, **pending input** and **server confirmation**. Profile each separately. A new offer can leave the visible cards unchanged. A font load, language change or fold can change the layout without a new decision.

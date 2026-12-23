@@ -1,0 +1,445 @@
+//! A run forecast follows public ice and the acting player's known
+//! resources. A branch spends a private copy of the balances. No
+//! hypothetical choice changes the underlying observation or memory.
+use super::*;
+use trace7_rules::cards::{CorpEffect, Event, effects, orders::Rule};
+
+mod arrival;
+mod costs;
+pub(super) mod encounters;
+mod quote;
+mod responses;
+mod restoration;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Resources {
+    cash: i64,
+    temporary: i64,
+    clicks: i64,
+    hand: i64,
+    corp: i64,
+    hq: usize,
+}
+
+#[derive(Clone)]
+struct Account<'a> {
+    face: &'a Seen,
+    power: i64,
+    virus: i64,
+    prior: Option<usize>,
+}
+
+#[derive(Clone)]
+pub(super) struct Route<'a> {
+    moved: Vec<restoration::Shift<'a>>,
+    actor: &'a Seat<'a>,
+    carry: arrival::Carry<'a>,
+    site: &'a Server,
+    via: Option<PrintId>,
+    source: Option<&'a str>,
+    left: Resources,
+    ahead: usize,
+    encounters: u16,
+    gains: u8,
+    used_basic: bool,
+    tools: Vec<Account<'a>>,
+    disappeared: Vec<&'a str>,
+    exposed: Vec<(usize, PrintId)>,
+    lock: Option<&'static str>,
+    stopped: bool,
+    hq_unknown: bool,
+    transient: bool,
+}
+
+impl Seat<'_> {
+    pub(crate) fn breaker_funding(&self, d: &Definition) -> bool {
+        use trace7_rules::cards::bonuses::Spend;
+        d.bonuses
+            .recurring
+            .map(|b| b.accepts)
+            .or(d.hosted_credits)
+            .is_some_and(|accepts| {
+                self.rig()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(|p| p.id)
+                    .any(|id| id.card().has_subtype("icebreaker") && accepts(Spend::Ability(id)))
+            })
+    }
+
+    pub(crate) fn ability_credits(&self) -> i64 {
+        self.rig()
+            .filter(|p| {
+                !p.suppressed
+                    && p.counters.credit > 0
+                    && rules(*p).is_some_and(|d| self.breaker_funding(d))
+            })
+            .map(|p| p.counters.credit)
+            .sum()
+    }
+}
+impl<'a> Route<'a> {
+    pub(super) fn launch(
+        actor: &'a Seat<'a>,
+        site: &'a Server,
+        via: Option<PrintId>,
+    ) -> Option<Self> {
+        let view = actor.view;
+        let live = view.run.as_ref();
+        let notes = &view.runner.passage;
+        if live.is_some_and(|r| r.server != site.id) {
+            return None;
+        }
+        let held = actor.ability_credits();
+        let mut route = Self {
+            moved: vec![],
+            carry: arrival::Carry::with_ability_credits(held),
+            actor,
+            site,
+            via: live.and_then(|r| r.source).or(via),
+            source: live.and_then(|r| r.source_handle.as_deref()),
+            left: Resources {
+                cash: actor.credits,
+                temporary: live.map_or(0, |r| r.credits),
+                clicks: actor.clicks,
+                hand: actor.hand.len() as i64,
+                corp: view.corp.credits,
+                hq: view.corp.hand_size,
+            },
+            ahead: live.map_or(site.ice.len(), |r| r.ice_ahead),
+            encounters: notes.encounters,
+            gains: notes.click_gains,
+            used_basic: false,
+            disappeared: Vec::new(),
+            exposed: Vec::new(),
+            lock: None,
+            stopped: false,
+            hq_unknown: false,
+            transient: live.is_some(),
+            tools: actor
+                .rig()
+                .filter(|p| !p.suppressed)
+                .map(|face| Account {
+                    face,
+                    power: face.counters.power,
+                    virus: face.counters.virus,
+                    prior: None,
+                })
+                .collect(),
+        };
+        if live.is_none() {
+            route.start(true)?;
+        }
+        Some(route)
+    }
+
+    fn start(&mut self, first: bool) -> Option<()> {
+        let view = self.actor.view;
+        let mut clicks = 1;
+        let mut cash = 0;
+        if let Some(source) = self.via
+            && let Some(alt) = self.actor.alternate(source)
+            && alt.entry.id() == self.site.id
+        {
+            let tool = self
+                .actor
+                .rig()
+                .find(|p| p.id == Some(source) && !p.suppressed)?;
+            self.source = Some(&tool.uid);
+            clicks = alt.clicks;
+        } else if let Some(source) = self.via {
+            let paid = view
+                .focus
+                .as_ref()
+                .filter(|p| p.id == Some(source) && view.phase == "choice");
+            let piece = paid.or_else(|| self.actor.hand.iter().find(|p| p.id == Some(source)))?;
+            self.source = Some(&piece.uid);
+            if paid.is_some() {
+                clicks = 0;
+            } else {
+                let offered = view
+                    .offers
+                    .iter()
+                    .find(|a| a.kind == "play" && a.card.as_ref() == Some(&piece.uid));
+                cash =
+                    offered.map_or_else(|| i64::from(source.card().cost.unwrap_or_default()), cost);
+                clicks = offered.map_or_else(
+                    || {
+                        1 - definition(source)
+                            .and_then(|d| d.play_runs().next())
+                            .map_or(0, |step| i64::from(step.click_refund()))
+                    },
+                    runs::entry_clicks,
+                );
+                self.left.hand -= 1;
+                clicks -= self.actor.memory.runs.event_refund(view, self.via);
+            }
+            if let Some(run) = self.instruction() {
+                self.left.temporary += i64::from(run.credits);
+            }
+        }
+        if let Some(d) = view
+            .runner
+            .passage
+            .charges
+            .iter()
+            .find(|c| c.server == self.site.id)
+        {
+            cash += d.credits + if first { d.first_run } else { 0 };
+            clicks += d.clicks;
+            if self.via.is_none() && !self.used_basic {
+                clicks += d.first_basic;
+            }
+        }
+        if self.via.is_none() {
+            if first
+                && let Some(offered) = view
+                    .offers
+                    .iter()
+                    .find(|a| a.kind == "run" && a.server.as_deref() == Some(self.site.id.as_str()))
+            {
+                cash = cash.max(cost(offered));
+                clicks = clicks.max(offered.click_cost);
+            }
+            self.used_basic = true;
+        }
+        self.left.temporary += view.corp.bad_pub;
+        self.left.cash -= cash;
+        self.left.clicks -= clicks;
+        (self.left.cash >= 0 && self.left.clicks >= 0 && self.left.hand >= 0).then_some(())
+    }
+
+    fn retry(&self) -> Option<Self> {
+        self.follow_up(self.site)
+    }
+
+    fn follow_up(&self, site: &'a Server) -> Option<Self> {
+        let mut route = self.clone();
+        route.site = site;
+        route.via = None;
+        route.source = None;
+        route.transient = false;
+        route.left.temporary = 0;
+        route.stopped = false;
+        route.ahead = site.ice.len();
+        route.encounters = 0;
+        for account in &mut route.tools {
+            account.prior = None;
+        }
+        route.start(false)?;
+        Some(route)
+    }
+
+    fn bypass(&mut self) -> bool {
+        let Some(rule) = self.via.and_then(definition) else {
+            return false;
+        };
+        let threat = self
+            .actor
+            .view
+            .corp
+            .points
+            .max(self.actor.view.runner.points);
+        let encounter = usize::from(self.encounters);
+        if rule
+            .run_notes
+            .automatic_bypass(encounter, self.ahead == 1, threat)
+        {
+            return true;
+        }
+        let Some(limit) = rule.run_notes.bypass_limit(encounter, threat) else {
+            return false;
+        };
+        let cost = limit.click_prompt.map_or(0, |(n, _)| i64::from(n));
+        if cost > self.left.clicks {
+            return false;
+        }
+        self.left.clicks -= cost;
+        true
+    }
+
+    fn pay(&mut self, price: i64) -> bool {
+        if price > self.left.cash + self.left.temporary {
+            return false;
+        }
+        let temporary = price.min(self.left.temporary);
+        self.left.temporary -= temporary;
+        self.left.cash -= price - temporary;
+        true
+    }
+
+    fn pass(&mut self, ice: &'a Seen) {
+        self.ahead -= 1;
+        for p in &ice.hosted {
+            if p.suppressed || self.disappeared.contains(&p.uid.as_str()) {
+                continue;
+            }
+            self.left.cash += routes::gain_on(p.id, Event::HostPassed);
+            for hint in rules(p).into_iter().flat_map(|d| d.ai) {
+                if let Hint::PassClicks { gain, keep_through } = *hint {
+                    self.left.clicks += i64::from(gain);
+                    self.gains = self.gains.saturating_add(1);
+                    if self.gains > keep_through {
+                        self.disappeared.push(&p.uid);
+                        self.left.hand += 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Seat<'_> {
+    /// A per-run quote cannot multiply a one-shot counter supply by
+    /// the number of runs. Carry the actual remaining balances forward.
+    pub(super) fn can_repeat_layers(&self, site: &Server, visits: usize) -> bool {
+        if visits < 2
+            || site.ice.is_empty()
+            || !self.rig().any(|p| {
+                (p.counters.power > 0 || p.counters.virus > 0)
+                    && rules(p).is_some_and(|d| d.breaker.is_some())
+            })
+        {
+            return true;
+        }
+        let Some(mut route) = Route::launch(self, site, None) else {
+            return true;
+        };
+        for i in 0..visits {
+            if i > 0 {
+                let Some(retry) = route.retry() else {
+                    return false;
+                };
+                route = retry;
+            }
+            while route.ahead > 0 {
+                let Some(next) = route.step(None).into_iter().next() else {
+                    return false;
+                };
+                if next.stopped {
+                    return false;
+                }
+                route = next;
+            }
+        }
+        true
+    }
+
+    /// Some run events spend an additional click only when a second
+    /// encounter actually begins. An unrezzed layer can never consume
+    /// that bypass if the Corp cannot pay for it.
+    pub(crate) fn bypass_remaining(&self, site: &Server) -> bool {
+        self.view
+            .run
+            .as_ref()
+            .and_then(|r| r.source)
+            .and_then(|id| self.bypass_passage(site, id))
+            .is_some()
+    }
+    pub(super) fn bypass_passage(&self, site: &Server, via: PrintId) -> Option<Approach> {
+        let notes = &definition(via)?.run_notes;
+        if notes.bypasses.is_empty() && notes.automatic.is_none()
+            || self.view.run.is_none() && site_tolls(site).next().is_some()
+            || site
+                .ice
+                .iter()
+                .take(
+                    self.view
+                        .run
+                        .as_ref()
+                        .map_or(site.ice.len(), |r| r.ice_ahead),
+                )
+                .any(|ice| !ice.rezzed && self.view.corp.credits > 0)
+        {
+            return None;
+        }
+        let mut route = Route::launch(self, site, Some(via))?;
+        while route.ahead > 0 {
+            route = route.step(None).into_iter().next()?;
+            if route.stopped {
+                return None;
+            }
+        }
+        Some(Approach {
+            risk: 0,
+            anonymous: 0,
+            clicks: route.left.clicks,
+            credits: route.left.cash + route.left.temporary,
+            corp_credits: route.left.corp,
+            drained: 0,
+            grip: route.left.hand,
+            pending_install: false,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+impl Route<'_> {
+    /// A Corp payment from HQ is a hidden transfer. A remembered card
+    /// may still be in hand or in Archives. Its identity cannot justify
+    /// a guaranteed single access in either zone. A known top is unchanged.
+    fn single_access(&self, name: &str) -> Option<PrintId> {
+        let memory = &self.actor.memory.knowledge;
+        match name {
+            "rd" => memory.top(),
+            "hq" if !self.hq_unknown && self.left.hq == 1 => memory.known_hq().next(),
+            "archives" if self.archive_size() == 1 => self.actor.view.corp.discard.first()?.id,
+            _ => None,
+        }
+    }
+
+    fn archive_size(&self) -> usize {
+        let corp = &self.actor.view.corp;
+        corp.discard.len() + corp.hand_size.saturating_sub(self.left.hq)
+    }
+
+    fn certain_finish(&self, name: &str) -> bool {
+        let Some(id) = self.single_access(name) else {
+            return false;
+        };
+        let site = self.actor.server(name);
+        !self.stopped
+            && crate::prizes::prize(id, name == "archives")
+                .is_some_and(|n| near_win(&self.actor.view.runner, n as i64))
+            && self
+                .actor
+                .future_steal(site, id)
+                .is_some_and(|(price, clicks, damage)| {
+                    price <= self.left.cash + self.left.temporary
+                        && clicks <= self.left.clicks
+                        && damage <= self.left.hand
+                })
+    }
+}
+
+impl Seat<'_> {
+    /// Some defenders can pay from HQ before the first encounter,
+    /// including one the Runner plans to bypass. A remembered prize
+    /// no longer implies a winning hit after such a payment.
+    pub(super) fn can_remove_prize(&self, site: &Server, via: Option<PrintId>) -> bool {
+        if site.id != "hq"
+            || self.memory.knowledge.known_hq().next().is_none()
+            || site.ice.last().is_none_or(|f| f.rezzed)
+        {
+            return false;
+        }
+        let Some(route) = Route::launch(self, site, via) else {
+            return false;
+        };
+        let outer = site.ice.last().unwrap();
+        let pool = outer
+            .seen_id
+            .map_or_else(|| self.available_guards(), |id| List::from([(id, 1)]));
+        route
+            .replies(&pool)
+            .filter_map(responses::Reply::payment)
+            .filter(|r| !r.keep && responses::on_rez(r.id).is_some())
+            .any(|r| {
+                route
+                    .step(Some(r))
+                    .iter()
+                    .any(|p| p.hq_unknown && !p.certain_finish("hq"))
+            })
+    }
+}

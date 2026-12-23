@@ -1,0 +1,231 @@
+[
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:25",
+    "title": "Sniper gets strength only if a Run event initiated the run",
+    "assertions": [
+      "27:3",
+      "29:3",
+      "31:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::sniper_requires_an_actual_run_event"
+    ],
+    "digest": "dabd2bbb93fd7e2f01cbba8b"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:34",
+    "title": "Walrus spends power only on AP or destroyer ice and has an independent barrier interface",
+    "assertions": [
+      "40:3",
+      "41:3",
+      "42:3",
+      "45:3",
+      "46:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::walrus_has_two_power_breaks_and_a_separate_paid_barrier_break"
+    ],
+    "digest": "8a2c12dca766c09dd8d38b0e"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:34",
+    "title": "Walrus spends power only on AP or destroyer ice and has an independent barrier interface",
+    "params": [
+      {
+        "@tests/engine/rebootBreakers.test.ts:36:3": 0
+      },
+      {
+        "@tests/engine/rebootBreakers.test.ts:36:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::walrus_has_two_power_breaks_and_a_separate_paid_barrier_break"
+    ],
+    "digest": "8a2c12dca766c09dd8d38b0e"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:54",
+    "variants": [
+      {
+        "title": "gemon loses credits once on success, only after this copy broke subroutines",
+        "params": [
+          {
+            "id": "gemon",
+            "type": "barrier",
+            "fee": 0,
+            "endLoss": 2
+          }
+        ]
+      },
+      {
+        "title": "maron loses credits once on success, only after this copy broke subroutines",
+        "params": [
+          {
+            "id": "maron",
+            "type": "code gate",
+            "fee": 1,
+            "endLoss": 3
+          }
+        ]
+      },
+      {
+        "title": "lamis loses credits once on success, only after this copy broke subroutines",
+        "params": [
+          {
+            "id": "lamis",
+            "type": "sentry",
+            "fee": 1,
+            "endLoss": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "60:5",
+      "62:5",
+      "65:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::successful_run_penalty_is_once_per_used_copy_and_not_per_activation"
+    ],
+    "digest": "cdf8e33373386efe0575c96e"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:68",
+    "title": "Trailblazer counts a boost, permits further activations that run, and shares one remote limit",
+    "assertions": [
+      "80:5",
+      "83:3",
+      "85:3",
+      "87:3",
+      "92:3",
+      "95:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::trailblazer_commits_each_central_and_one_shared_remote_slot_until_reinstalled"
+    ],
+    "digest": "dd740d9124c73cdb550bcd7e"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:103",
+    "variants": [
+      {
+        "title": "dvesha can mark matching ice, Spite weakens it and purging disables free breaks",
+        "params": [
+          {
+            "id": "dvesha",
+            "type": "barrier",
+            "cost": 3
+          }
+        ]
+      },
+      {
+        "title": "moha can mark matching ice, Spite weakens it and purging disables free breaks",
+        "params": [
+          {
+            "id": "moha",
+            "type": "code gate",
+            "cost": 2
+          }
+        ]
+      },
+      {
+        "title": "raga can mark matching ice, Spite weakens it and purging disables free breaks",
+        "params": [
+          {
+            "id": "raga",
+            "type": "sentry",
+            "cost": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "107:5",
+      "110:5",
+      "111:5",
+      "113:5",
+      "114:5",
+      "117:5",
+      "118:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::spite_makes_a_paid_virus_mark_sufficient_to_break_until_purge"
+    ],
+    "digest": "39b392e8caec27f902a2d650"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:121",
+    "title": "The Corp can trash Vipaka for a click, and the Runner can reinstall it when the Corp scores",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "130:3",
+      "131:3",
+      "133:3",
+      "135:3",
+      "136:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::only_the_corp_can_trash_vipaka_and_a_later_score_can_reinstall_it"
+    ],
+    "digest": "4836a877d1fee961e73fac84"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:139",
+    "title": "P3tri can spend a counter on either board, decline when affordable, and trash itself to mark ice",
+    "assertions": [
+      "144:3",
+      "146:3",
+      "148:3",
+      "149:3",
+      "151:3",
+      "152:3",
+      "155:3",
+      "156:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::p3tri_honors_the_saved_counter_choice_and_can_restore_the_virus_by_trashing_itself"
+    ],
+    "digest": "d7cbc8ea3fe88c03291faa70"
+  },
+  {
+    "ts": "tests/engine/rebootBreakers.test.ts:159",
+    "title": "The interrupted install resumes at the same counter choice without paying again",
+    "assertions": [
+      "172:3",
+      "173:3",
+      "174:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/reboot.rs::p3tri_honors_the_saved_counter_choice_and_can_restore_the_virus_by_trashing_itself"
+    ],
+    "digest": "4052cd3c75676e7ec430b1e2"
+  }
+]

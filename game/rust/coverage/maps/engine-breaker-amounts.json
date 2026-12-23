@@ -1,0 +1,229 @@
+[
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:8",
+    "title": "Atman ignores unrezzed ice. Changing the suggestion does not change the signed choices or force a payment.",
+    "assertions": [
+      20,
+      21,
+      23,
+      24,
+      28,
+      29,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/board/keys/tests/breaker_amounts.rs::atman_suggestions_ignore_hidden_ice_and_never_bind_the_signed_choices"
+    ],
+    "digest": "cb2e4e307d1eef0067028a12"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:32",
+    "title": "Atman matches advanced ice now, or the most common affordable strength outside the encounter",
+    "params": [
+      {
+        "encounter": true,
+        "credits": 6,
+        "expected": 5
+      },
+      {
+        "encounter": false,
+        "credits": 6,
+        "expected": 3
+      },
+      {
+        "encounter": true,
+        "credits": 4,
+        "expected": 3
+      },
+      {
+        "encounter": false,
+        "credits": 2,
+        "expected": 2
+      }
+    ],
+    "assertions": [
+      48,
+      49,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::atman_prefers_an_affordable_current_match_then_the_most_common_strength"
+    ],
+    "digest": "e2e29505576eb5f791efb0b3"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:32",
+    "title": "Atman matches advanced ice now, or the most common affordable strength outside the encounter",
+    "params": [
+      {
+        "encounter": true,
+        "credits": 6,
+        "expected": 5
+      }
+    ],
+    "assertions": [
+      50
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::atman_prefers_an_affordable_current_match_then_the_most_common_strength"
+    ],
+    "digest": "e2e29505576eb5f791efb0b3"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:54",
+    "title": "Draco buys just enough strength to stop Mimic, ignoring facedown programs and incompatible breakers",
+    "params": [
+      {
+        "shown": true
+      },
+      {
+        "shown": false
+      }
+    ],
+    "assertions": [
+      63,
+      64,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::draco_outgrows_only_faceup_compatible_breakers"
+    ],
+    "digest": "9ec2f1b7adc68380ec71e7b7"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:54",
+    "title": "Draco buys just enough strength to stop Mimic, ignoring facedown programs and incompatible breakers",
+    "params": [
+      {
+        "shown": true
+      }
+    ],
+    "assertions": [
+      69
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::draco_outgrows_only_faceup_compatible_breakers"
+    ],
+    "digest": "9ec2f1b7adc68380ec71e7b7"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:74",
+    "title": "Corporate Troubleshooter boosts the chosen ice above Corroder without enabling an exact Atman match",
+    "assertions": [
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::troubleshooter_outgrows_corroder_and_avoids_an_exact_atman_match_on_the_chosen_copy"
+    ],
+    "digest": "4748cfec7395f14518f2d969"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:93",
+    "title": "Mammon reserves pump credits and buys expiring counters only for reachable rezzed ice",
+    "params": [
+      {
+        "hive": true,
+        "credits": 9,
+        "power": 5
+      },
+      {
+        "hive": true,
+        "credits": 8,
+        "power": 1
+      },
+      {
+        "hive": false,
+        "credits": 9,
+        "power": 0
+      }
+    ],
+    "assertions": [
+      104,
+      105,
+      107,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::mammon_budgets_for_pumps_before_buying_counters_that_expire_at_turn_end"
+    ],
+    "digest": "ea6973cca5ba82428585d31e"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:111",
+    "title": "An encounter with Swordsman cannot set the recommended strength of an AI breaker",
+    "assertions": [
+      120,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::atman_ignores_the_encountered_swordsman"
+    ],
+    "digest": "1eb1bf58d559e8fe444b8e5f"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:123",
+    "title": "Fawkes suggests enough strength for Architect and Paperclip covers the unbroken rows on Hive",
+    "params": [
+      {
+        "combined": false
+      },
+      {
+        "combined": true
+      }
+    ],
+    "assertions": [
+      136,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::fawkes_matches_the_gap_and_paperclip_covers_only_remaining_rows"
+    ],
+    "digest": "33decd4f2aeead818ddd3072"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:123",
+    "title": "Fawkes suggests enough strength for Architect and Paperclip covers the unbroken rows on Hive",
+    "params": [
+      {
+        "combined": false
+      }
+    ],
+    "assertions": [
+      138
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::fawkes_matches_the_gap_and_paperclip_covers_only_remaining_rows"
+    ],
+    "digest": "33decd4f2aeead818ddd3072"
+  },
+  {
+    "ts": "tests/engine/breakerAmounts.test.ts:123",
+    "title": "Fawkes suggests enough strength for Architect and Paperclip covers the unbroken rows on Hive",
+    "params": [
+      {
+        "combined": true
+      }
+    ],
+    "assertions": [
+      137
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/breaker_amounts.rs::fawkes_matches_the_gap_and_paperclip_covers_only_remaining_rows"
+    ],
+    "digest": "33decd4f2aeead818ddd3072"
+  }
+]

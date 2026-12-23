@@ -1,0 +1,196 @@
+//! Project a specific installation on a public host. A hidden layer
+//! contributes only its weighted public candidates, never its live print.
+use super::*;
+use crate::runner::{horizon::possible_layer, objectives::hosted_breaks};
+use trace7_rules::cards::{Event, effects, ice::StrengthTarget};
+
+pub(super) fn eligible(program: PrintId, ice: &Seen) -> bool {
+    definition(program).is_some_and(|d| {
+        d.modifiers.contains(&Modifier::HostIce)
+            && (ice.rezzed || !d.modifiers.contains(&Modifier::HostRezzedIce))
+    }) && (!ice.rezzed
+        || ice.suppressed
+        || !rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost)))
+}
+
+/// One physical installation. A card removed when counters are placed
+/// contributes neither a subroutine nor a memory cost to the route.
+pub(super) struct Attachment<'a> {
+    pub host: &'a Seen,
+    pub strength: Option<i64>,
+    pub released: i64,
+    tool: Seen,
+    pub(super) removed: bool,
+}
+
+impl<'a> Attachment<'a> {
+    pub fn project(s: &Seat<'_>, program: PrintId, ice: &'a Seen, turn: u8) -> Option<Self> {
+        let d = definition(program)?;
+        let face = ice.print()?;
+        let protects =
+            |m| !ice.suppressed && definition(face).is_some_and(|d| d.modifiers.contains(&m));
+        let muted =
+            protects(Modifier::SuppressHosted) && !d.modifiers.contains(&Modifier::SuppressHost);
+        let mut tool = Seen {
+            id: Some(program),
+            suppressed: muted,
+            installed_this_turn: turn == 0,
+            ..Default::default()
+        };
+        let viruses = if !muted && program.card().has_subtype("virus") {
+            let counters = |e| match e {
+                Effect::AddVirus(n) | Effect::AddVirusToTarget { count: n, .. } => i16::from(n),
+                _ => 0,
+            };
+            let initial = installed_bonuses(s, program, Event::VirusInstalled)
+                .chain(effects(program, Event::Installed))
+                .map(counters)
+                .sum::<i16>();
+            let growth = effects(program, Event::TurnStarted)
+                .map(counters)
+                .sum::<i16>();
+            initial + i16::from(turn) * growth
+        } else {
+            0
+        };
+        tool.counters.virus = i64::from(viruses);
+        let offset = d.modify_strength.filter(|_| !muted).map_or(0, |change| {
+            change(StrengthTarget {
+                encountered: false,
+                card: face.card(),
+                host: true,
+                hosted: false,
+                protects_host_server: true,
+                viruses,
+            })
+        });
+        let offset = if protects(Modifier::CannotLower) {
+            offset.max(0)
+        } else {
+            offset
+        };
+        let strength = ice
+            .strength
+            .or_else(|| face.card().strength.map(i64::from))
+            .map(|n| n + i64::from(offset));
+        let removed = !muted
+            && !protects(Modifier::ImmuneToTrash)
+            && d.modifiers.iter().any(|m| match *m {
+                Modifier::TrashHostAtStrength(limit) => {
+                    strength.is_some_and(|n| n <= i64::from(limit))
+                }
+                Modifier::TrashHostAtViruses(limit) => viruses >= limit,
+                _ => false,
+            });
+        let released = if removed {
+            ice.hosted
+                .iter()
+                .filter_map(Seen::print)
+                .chain([program])
+                .map(|id| i64::from(id.card().memory.unwrap_or(0)))
+                .sum()
+        } else {
+            0
+        };
+        Some(Self {
+            host: ice,
+            strength,
+            released,
+            removed,
+            tool,
+        })
+    }
+
+    fn pass(&self, s: &Seat<'_>, ice: &Seen) -> Option<i64> {
+        let host = ice.uid == self.host.uid;
+        if host && self.removed {
+            return Some(0);
+        }
+        let strength = if host { self.strength } else { ice.strength }.unwrap_or(0);
+        let rows = s.breaks_needed(ice);
+        let mut price = s
+            .rig()
+            .filter_map(|tool| s.breaker_price_at(tool, ice, strength, rows))
+            .min();
+        if !self.removed && !self.tool.suppressed {
+            if host && hosted_breaks(rules(&self.tool)?, self.tool.counters.virus) >= rows {
+                return Some(0);
+            }
+            let prior = EarlierBreaks {
+                installation_host: Some(self.host.uid.as_str()),
+                ..Default::default()
+            };
+            if let Some(quote) = s.break_cost(&self.tool, ice, strength, rows, prior)
+                && quote.grip == 0
+                && quote.power == 0
+                && quote.virus == 0
+            {
+                price = Some(price.map_or(quote.credits, |n| n.min(quote.credits)));
+            }
+        }
+        price
+    }
+    fn funds(&self, s: &Seat<'_>, site: &Server, bank: i64) -> bool {
+        let mut left = bank;
+        for ice in &site.ice {
+            let layer = if ice.uid == self.host.uid {
+                self.host
+            } else if ice.rezzed {
+                ice
+            } else {
+                return false;
+            };
+            let Some(cost) = self.pass(s, layer) else {
+                return false;
+            };
+            left -= cost;
+        }
+        left >= 0
+    }
+}
+
+impl Seat<'_> {
+    pub(in crate::runner) fn hosted_odds(
+        &self,
+        program: PrintId,
+        site: &Server,
+        ice: &Seen,
+        turn: u8,
+        bank: i64,
+    ) -> f64 {
+        if !eligible(program, ice) {
+            return 0.;
+        }
+        let reaches = |target: &Seen| {
+            Attachment::project(self, program, target, turn)
+                .is_some_and(|a| a.funds(self, site, bank))
+        };
+        if ice.rezzed {
+            return if reaches(ice) { 1. } else { 0. };
+        }
+        let cards = if let Some(id) = ice.print() {
+            List::from([(id, 1)])
+        } else {
+            self.available_guards()
+        };
+        let mut fleet = 0u32;
+        let mut pass = 0u32;
+        for (id, n) in cards {
+            if n == 0 {
+                continue;
+            }
+            fleet += u32::from(n);
+            let mut target = possible_layer(ice, id, &site.id);
+            target.rezzed = true;
+            if i64::from(id.card().cost.unwrap_or_default()) > self.view.corp.credits
+                || reaches(&target)
+            {
+                pass += u32::from(n)
+            }
+        }
+        f64::from(pass) / f64::from(fleet.max(1))
+    }
+}
+
+#[cfg(test)]
+mod tests;

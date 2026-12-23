@@ -1,0 +1,198 @@
+[
+  {
+    "ts": "tests/engine/rewind.test.ts:22",
+    "title": "Playing from the grip, searching the stack and shuffling unseen cards are safe until a draw",
+    "assertions": [
+      28,
+      29,
+      31,
+      32,
+      35,
+      36,
+      38,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::playing_from_grip_and_an_unseen_tutor_shuffle_are_safe_until_a_draw"
+    ],
+    "digest": "701498263792591e402af6ac"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:41",
+    "title": "The top card can be disclosed by a private prompt before it moves",
+    "assertions": [
+      48,
+      49,
+      50,
+      52,
+      53,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::the_private_question_identifies_the_card_before_it_moves"
+    ],
+    "digest": "f77febada3c86b4c7e23fcb5"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:56",
+    "title": "Approaching any facedown ice is safe. Its rez or a pause that depends on a hidden ability is new information",
+    "assertions": [
+      60,
+      61,
+      63,
+      65,
+      66,
+      72,
+      73,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::a_public_approach_is_safe_until_the_ice_is_rezzed"
+    ],
+    "digest": "f5ef40b57b9d49f321e250f5"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:76",
+    "title": "Pause next, Always and a prepared Ask can bluff an off-site rez without giving it away through Undo",
+    "assertions": [
+      84,
+      93,
+      94,
+      98,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::held_always_and_prepared_stops_bluff_an_offsite_rez_without_an_undo_signal"
+    ],
+    "digest": "3517816e2f84970c34ceb699"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:76",
+    "title": "Pause next, Always and a prepared Ask can bluff an off-site rez without giving it away through Undo",
+    "assertions": [
+      100,
+      101,
+      102,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      84,
+      93,
+      94
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::held_always_and_prepared_stops_bluff_an_offsite_rez_without_an_undo_signal"
+    ],
+    "params": [
+      {
+        "mode": "hold"
+      },
+      {
+        "mode": "always"
+      },
+      {
+        "mode": "ask"
+      }
+    ],
+    "digest": "3517816e2f84970c34ceb699"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:106",
+    "title": "Yagi’s public bluff is reversible. If able protects both a pause and a skip from probing HQ",
+    "assertions": [
+      115,
+      116,
+      117,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::public_swap_bluffs_are_safe_but_conditional_approaches_protect_both_hq_answers"
+    ],
+    "params": [
+      {
+        "mode": "smart",
+        "target": "palisade"
+      },
+      {
+        "mode": "smart",
+        "target": "hedge_fund"
+      },
+      {
+        "mode": "able",
+        "target": "palisade"
+      },
+      {
+        "mode": "able",
+        "target": "hedge_fund"
+      }
+    ],
+    "digest": "a1780f2444e411918e88bf67"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:121",
+    "title": "Passing a possible hidden pre-approach rez cannot be probed by a free rewind",
+    "assertions": [
+      129,
+      130,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::both_the_offer_and_the_skip_of_an_off_window_rez_are_protected"
+    ],
+    "params": [
+      {
+        "id": "mitra_aman"
+      },
+      {
+        "id": "manegarm_skunkworks"
+      }
+    ],
+    "digest": "a2e0badfd87cc5c17863940c"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:134",
+    "title": "Revealing Archives locks the breach only when the cards were facedown",
+    "assertions": [
+      142,
+      143,
+      145,
+      146,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::archive_reveal_is_a_barrier_only_for_previously_hidden_cards"
+    ],
+    "params": [
+      {
+        "faceup": true
+      },
+      {
+        "faceup": false
+      }
+    ],
+    "digest": "8b7cc37ec9f6393e908bf62d"
+  },
+  {
+    "ts": "tests/engine/rewind.test.ts:150",
+    "title": "An empty HQ still gives a new Heist scouting report, then ordinary actions become reversible again",
+    "assertions": [
+      158,
+      160,
+      161,
+      162,
+      164,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/undo.rs::an_empty_hq_scout_is_private_information_but_the_next_credit_is_safe"
+    ],
+    "digest": "4ac1a0b1b6737746e9cd2b78"
+  }
+]

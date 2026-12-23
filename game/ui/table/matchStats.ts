@@ -1,4 +1,4 @@
-import { eventByNumber, eventRewind } from '../../engine/eventWindow.ts'
+import { eventByRef, eventRewind } from '../../engine/eventWindow.ts'
 import { advanceTotals, finishTotals, type MatchTotals, type ScoreEvent, type TotalsState } from '../../engine/matchStats.ts'
 import { statSource, type Message } from '../../engine/messages.ts'
 import { rival, type Tape } from '../../protocol.ts'
@@ -46,7 +46,7 @@ export function matchStats(tape: Tape): MatchStats | undefined {
       const from = e.kind !== 'forfeit' && e.from
       const server = view.servers.find(s => s.id === from) ?? before?.servers.find(s => s.id === from)
       const decisive = (e.kind === 'score' || e.kind === 'steal') && e.side === view.winner && e.id === win?.source &&
-        (win.event !== undefined ? eventByNumber(view, win.event) === e : win.at === undefined || e.at === win.at)
+        (win.event !== undefined ? eventByRef(view, win.event) === e : win.at === undefined || e.at === win.at)
       agendas.push({ step, turn, kind: e.kind, side: e.side, id: e.id, points: e.points, server: server?.label,
         ...(decisive && { decisive }) })
     })
@@ -55,7 +55,7 @@ export function matchStats(tape: Tape): MatchStats | undefined {
     for (const change of view.statChanges ?? []) {
       if (change.stat !== 'points' || change.to === change.from) continue
       const { cause, side } = change
-      const event = cause.kind === 'event' ? eventByNumber(view, cause.event) : undefined
+      const event = cause.kind === 'event' ? eventByRef(view, cause.event) : undefined
       const id = cause.kind === 'card' ? cause.id :
         cause.kind === 'event' ? (event && 'id' in event ? event.id : undefined) ?? change.action?.id : undefined
       agendas.push({ step, turn: view.turn, kind: 'points', side, points: change.to - change.from,

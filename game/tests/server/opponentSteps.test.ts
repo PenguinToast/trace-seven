@@ -10,7 +10,53 @@ import { snapshot } from '../../server/model.ts'
 import { opponentSteps, recordOpponentMove } from '../../server/opponentSteps.ts'
 import type { BoardEvent, Side } from '../../types.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { localServer, session, testDB } from './testServer.ts'
+import { accountNodes } from './publicServer.ts'
+import { localServer, nextPush, session, testDB } from './testServer.ts'
+
+test('Pace changes publish the same revision to both replicas and replay safely after reconnect', { timeout: 30_000 }, async t => {
+  const { left, right, db, a } = await accountNodes(t, { AI_DELAY: '60000' })
+  const player = await left.peer('learner'), other = await right.signed('learner', player.cookie)
+  const match = await player.send('solo', {
+    side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'],
+  })
+  const watch = session(match).watch
+  const before = await watch(other)
+  const update = (p: typeof player) => nextPush(p.ws, ({ snapshot }) =>
+    snapshot && snapshot.brief.id === match && snapshot.opponentSteps === 'step' ? snapshot : undefined)
+  const local = update(player), remote = update(other)
+  const op = 'opponentSteps', fields = { match, enabled: true }
+  assert.equal(await player.send(op, fields, 'pace'), null)
+  for (const snap of await Promise.all([local, remote])) {
+    assert.deepEqual(snap.brief, before.brief)
+    assert.deepEqual(snap.view, before.view)
+  }
+  const stranger = await right.peer('stranger')
+  await assert.rejects(stranger.send(op, fields), /Table unavailable/)
+  await assert.rejects(player.send(op, { ...fields, enabled: 'true' }), /Invalid request/)
+  await other.send(op, { match, enabled: false })
+  const reconnect = await right.signed('learner', player.cookie)
+  assert.equal(await reconnect.send(op, fields, 'pace'), null)
+  await assert.rejects(reconnect.send(op, { match, enabled: false }, 'pace'), /Request ID already used/)
+  await assert.rejects(reconnect.send(op, { ...fields, connectionId: 'old' }), /confirm the previous request/)
+  assert.equal((await watch(reconnect)).opponentSteps, 'auto')
+  const { rows } = await db.query("SELECT result FROM receipts WHERE id='pace'")
+  assert.deepEqual(rows.map(row => JSON.parse(row.result)), [{ id: 'pace', value: null }])
+
+  // Guest receipts expire with the game. A retry on the second replica
+  // must recheck that the original solo table still belongs to this guest.
+  const cookie = (await a('account')).guestCookie
+  const guest = await left.browserGuest(cookie), resumed = await right.browserGuest(cookie)
+  const solo = await guest.send('solo', {
+    side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'],
+  })
+  const toggle = { match: solo, enabled: true }
+  await guest.send(op, toggle, 'guest-pace')
+  assert.equal(await resumed.send(op, toggle, 'guest-pace'), null)
+  const receipt = await db.query("SELECT result FROM receipts WHERE id='guest-pace'")
+  assert.equal(JSON.parse(receipt.rows[0].result).guestMatch, solo)
+  await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{guestExpiresAt}','1')::text WHERE id=$1", [solo])
+  await assert.rejects(resumed.send(op, toggle, 'guest-pace'), /Table unavailable/)
+})
 
 test('An older tab cannot erase an explicit solo pace or claim its hint', () => {
   for (const enabled of [false, true]) {

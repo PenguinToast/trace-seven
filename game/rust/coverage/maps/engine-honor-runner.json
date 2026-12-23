@@ -1,0 +1,139 @@
+[
+  {
+    "ts": "tests/engine/honorRunner.test.ts:22",
+    "title": "Logos recovers any stack card on score. Iain draws income only while behind. Window draws the bottom card",
+    "assertions": [
+      27,
+      28,
+      30,
+      34,
+      36,
+      39,
+      42,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/honor.rs::logos_tutors_after_a_score_before_window_and_delivery_choose_exact_copies"
+    ],
+    "digest": "148817b0439631cc3ed07e84"
+  },
+  {
+    "ts": "tests/engine/honorRunner.test.ts:45",
+    "title": "Planned Assault ignores the extra click of a Double. Ken and Public Terminal discount only run events",
+    "assertions": [
+      53,
+      54,
+      55,
+      56,
+      60,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/honor.rs::planned_assault_spends_the_double_click_and_terminal_discount_before_legwork"
+    ],
+    "digest": "cc3415ca93b084f659565f81"
+  },
+  {
+    "ts": "tests/engine/honorRunner.test.ts:63",
+    "title": "Feint bypasses two walls and earns the Silhouette trigger but cannot breach. HQ success enables Bug and S&W",
+    "assertions": [
+      67,
+      73,
+      74,
+      78,
+      79,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/honor.rs::feint_bypasses_two_without_breach_and_allows_the_pistol_and_bug"
+    ],
+    "digest": "e6ccd17eda4356d929ad0247"
+  },
+  {
+    "ts": "tests/engine/honorRunner.test.ts:85",
+    "title": "Security Testing replaces the first success on a chosen server. Early Bird returns a click",
+    "assertions": [
+      91,
+      92,
+      93,
+      95,
+      97,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/honor.rs::security_testing_replaces_only_the_first_success_and_early_bird_is_first_action_only"
+    ],
+    "digest": "d593f41d2b136ec1c03105f1"
+  },
+  {
+    "ts": "tests/engine/honorRunner.test.ts:100",
+    "title": "Push Your Luck conceals the amount until the Corp guesses, pays either way and doubles a winning stake",
+    "params": [
+      {
+        "correct": false
+      },
+      {
+        "correct": true
+      }
+    ],
+    "assertions": [
+      105,
+      106,
+      109,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/honor.rs::push_your_luck_hides_seven_until_the_corp_commits_to_parity"
+    ],
+    "digest": "fc7dc89b52a57b548117d950"
+  },
+  {
+    "ts": "tests/engine/honorRunner.test.ts:113",
+    "title": "Grappling Hook breaks only one of two subs and trashes Q-Coherence Chip when used",
+    "assertions": [
+      119,
+      128,
+      129,
+      130,
+      131,
+      132,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/honor.rs::grappling_hook_leaves_only_the_second_subroutine_and_also_loses_coherence_chip"
+    ],
+    "digest": "5c4707faac76a167a3db08ae"
+  },
+  {
+    "ts": "tests/engine/honorRunner.test.ts:135",
+    "title": "Connection payments, Donut surcharge and Bagbiter hand limit. Tri-maf damages only on installed trash",
+    "assertions": [
+      141,
+      142,
+      144,
+      145,
+      147,
+      148,
+      151,
+      152,
+      155,
+      159,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/honor.rs::oracle_prediction_bagbiters_hand_size_and_donut_affect_both_sides"
+    ],
+    "digest": "5ac6f56ce230a91f8a9a49e9"
+  }
+]

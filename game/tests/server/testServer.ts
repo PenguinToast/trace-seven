@@ -1,3 +1,4 @@
+import { decodeLiveFrame } from '../../ui/liveMessages.ts'
 import type { TestContext } from 'node:test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -6,6 +7,7 @@ import { WebSocket, type RawData } from 'ws'
 import pg from 'pg'
 import { digest, secret } from '../../server/accounts/credentials.ts'
 import { createEmailProof } from '../../server/accounts/email.ts'
+import { english } from '../../engine/messages.ts'
 import type { HistoryPoint, LobbyChatLine, RoomInfo, Snapshot, SpectatorRoom } from '../../protocol.ts'
 
 // The test mailbox issues the same single-use database proof as a delivery
@@ -45,9 +47,11 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
   })
   const boot = async () => {
-    const proc = spawn('bun', ['--no-env-file', '--no-install', ...(preload ? ['--preload', preload] : []), 'server.ts'], {
+    const native = process.env.TRACE7_SERVER
+    const proc = spawn(native || 'bun', native ? [] : ['--no-env-file', '--no-install', ...(preload ? ['--preload', preload] : []), 'server.ts'], {
       env: {
         ...process.env,
+        TRACE7_TEST_PRELOAD: native ? preload : undefined,
         PORT: '0',
         AI_DELAY: '20',
         DATABASE_URL: url,
@@ -96,8 +100,11 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     await once(ws, 'open')
     let lobby: any
     const replies = new Map<string, (msg: any) => void>()
+    ws.once('close', code => {
+      for (const reply of replies.values()) reply({ error: `Test socket closed (${code}) before reply` })
+    })
     ws.on('message', (s) => {
-      const msg = JSON.parse(String(s))
+      const msg = decodeLiveFrame(JSON.parse(String(s)))
       if (msg.lobby) lobby = msg.lobby
       if (msg.games) lobby = { ...lobby, games: msg.games }
       if (msg.rooms) lobby = { ...lobby, rooms: msg.rooms }
@@ -112,6 +119,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
       lobby: () => lobby,
       send: (op: string, data: any = {}, id: string = randomUUID()) =>
         new Promise<any>((ok, fail) => {
+          if (ws.readyState !== WebSocket.OPEN) return fail(Error(`Test socket closed before ${op}`))
           replies.set(id, (msg) => {
             replies.delete(id)
             if (msg.error) fail(Error(msg.error))
@@ -169,7 +177,7 @@ type Push = {
 export function nextPush<T>(ws: WebSocket, select: (event: Push) => T | undefined) {
   return new Promise<T>(resolve => {
     function receive(data: RawData) {
-      const value = select(JSON.parse(data.toString()))
+      const value = select(decodeLiveFrame(JSON.parse(data.toString())))
       if (value === undefined) return
       ws.off('message', receive)
       resolve(value)
@@ -189,7 +197,14 @@ export function viewingClosed(peer: Peer, match: string) {
 
 export function session(match: string) {
   const watch = (p: Peer): Promise<Snapshot> => p.send('watch', { match })
-  const history = async (p: Peer): Promise<HistoryPoint[]> => (await p.send('history', { match })).history
+  // Exercise the localized wire data even when the reference server also sends English.
+  const history = async (p: Peer) => {
+    const points: HistoryPoint[] = (await p.send('history', { match })).history
+    return points.map(point => ({
+      ...point, label: english(point.labelMessage),
+      event: point.eventMessage && english(point.eventMessage.message),
+    }))
+  }
   const stamp = (s: Snapshot) => ({ match, revision: s.brief.revision, branch: s.brief.branch })
   const move = async (p: Peer, kind: string) => {
     const state = await watch(p)

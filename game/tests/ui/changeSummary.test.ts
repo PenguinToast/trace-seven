@@ -16,16 +16,22 @@ test('A tag receipt belongs to the resolving subroutine only on the matching pub
   const row: ChangeRow = { side: 'runner', label: 'F2P', labelMessage: cardAlias('F2P'), deltas: [
     { kind: 'tags', amount: 1, side: 'runner', source: 'F2P', sourceId: ice.id, sourceUid: ice.uid },
   ] }
-  assert.equal(subroutineReceipt([cascade], [row]), row)
-  assert.equal(subroutineReceipt([{ ...cascade, ice: { ...ice, uid: 'inner' } }], [row]), undefined)
+  assert.equal(subroutineReceipt({ cascades: [cascade] }, [row]), row)
+  assert.equal(subroutineReceipt({ cascades: [{ ...cascade, ice: { ...ice, uid: 'inner' } }] }, [row]), undefined)
   const action = { kind: 'subroutine', key: 'one', ...ice } as const
   const modern = { ...cascade, action }
   const balance = { ...row, deltas: [{ ...row.deltas[0], action }] }
-  assert.equal(subroutineReceipt([modern], [balance]), balance)
-  assert.equal(subroutineReceipt([{ ...modern, action: { ...action, key: 'two' } }], [balance]), undefined)
+  assert.equal(subroutineReceipt({ cascades: [modern] }, [balance]), balance)
+  assert.equal(subroutineReceipt({ cascades: [{ ...modern, action: { ...action, key: 'two' } }] }, [balance]), undefined)
+  const effect = { kind: 'run', side: 'runner', at: 3, eventId: 'resolved_tag_id',
+    cause: { kind: 'event', event: 'parent_firing_id' } } as const
+  const linked = { ...balance, deltas: [{ ...balance.deltas[0], cause: { kind: 'event', event: effect.eventId } as const }] }
+  const owner = (event: string) => ({ cascades: [{ ...modern, event }], events: [effect] })
+  assert.equal(subroutineReceipt(owner('parent_firing_id'), [linked]), linked)
+  assert.equal(subroutineReceipt(owner('second_firing_id'), [linked]), undefined)
   cascade.rows[0].status = 'fired'
   cascade.rows.push({ status: 'resolving', label: 'End the run.' })
-  assert.equal(subroutineReceipt([cascade], [row]), undefined)
+  assert.equal(subroutineReceipt({ cascades: [cascade] }, [row]), undefined)
 })
 
 test('The full-break reward names the exact breaker and stays separate from every activation cost', () => {
@@ -398,6 +404,22 @@ test('A fresh perspective or an earlier replay decision drops private draw detai
   const publicDraw: ChangeStep = { ...draw, mode: 'history', rows: [{ ...draw.rows[0], faces: undefined }] }
   assert.deepEqual(changeHistory([draw], publicDraw), [publicDraw])
   assert.deepEqual(changeHistory([draw], { step: 1, turn: 1, mode: 'replay', rows: [] }), [])
+})
+
+test('A delayed play cost follows its event ID across intervening effects with the same caption', () => {
+  const start = { ...fixture().project('runner'), eventCount: 0, events: [] }
+  const play = { side: 'runner', kind: 'play', at: 4, id: 'sure_gamble', uid: 'copy', eventId: 'zz_play_invocation' } as const
+  const extra = { side: 'runner', kind: 'effect', at: 4, type: 'payment', eventId: 'aa_pays_for_other' } as const
+  const cleanup = { ...play, kind: 'resolve', eventId: 'resolved_play_id', offset: 1, destination: 'discard',
+    cause: { kind: 'card', id: play.id, uid: play.uid, playEvent: play.eventId } } as const
+  const payment = (event: string) => ({ side: 'runner', kind: 'credits', amount: -5, reason: 'paid',
+    source: 'Sure Gamble', sourceId: play.id, sourceMessage: cardAlias('Sure Gamble'), owner: play.at,
+    cause: { kind: 'event', event } } as const)
+  const rows = summarizeChanges(start, { ...start, eventCount: 3, events: [play, extra, cleanup],
+    resources: [payment(extra.eventId), payment(play.eventId), payment('rolled_off_receipt')] }).rows
+  assert.deepEqual(rows.filter(r => r.deltas[0]?.reason === 'paid').map(r => [r.logAt, r.destination]), [
+    [4, undefined], [4, 'discard'], [undefined, undefined],
+  ])
 })
 
 test('Independent costs of a firing instruction stay separate until claimed by an outcome', () => {

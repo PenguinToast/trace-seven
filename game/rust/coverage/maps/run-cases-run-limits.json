@@ -1,0 +1,293 @@
+[
+  {
+    "ts": "tests/engine/runLimits.test.ts:6",
+    "title": "A second run restores Utae and Baklan, keeps Baklan’s power and leaves Makler’s refund spent",
+    "assertions": [
+      "20:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::two_runs_reset_the_paid_break_and_first_encounter_but_keep_the_refund_spent"
+    ],
+    "digest": "9dc977df275241f6be7762fe"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:6",
+    "title": "A second run restores Utae and Baklan, keeps Baklan’s power and leaves Makler’s refund spent",
+    "params": [
+      {
+        "run": 1
+      },
+      {
+        "run": 2
+      }
+    ],
+    "assertions": [
+      "36:5",
+      "37:5",
+      "38:5",
+      "39:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::two_runs_reset_the_paid_break_and_first_encounter_but_keep_the_refund_spent"
+    ],
+    "digest": "9dc977df275241f6be7762fe"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:6",
+    "title": "A second run restores Utae and Baklan, keeps Baklan’s power and leaves Makler’s refund spent",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::two_runs_reset_the_paid_break_and_first_encounter_but_keep_the_refund_spent"
+    ],
+    "digest": "9dc977df275241f6be7762fe"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:43",
+    "title": "Simulchip reinstalling the same Utae restores its paid break before the next code gate",
+    "assertions": [
+      "53:7",
+      "58:7",
+      "63:3",
+      "64:3",
+      "65:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::reinstalling_the_same_decoder_restores_its_paid_break_for_the_next_gate"
+    ],
+    "digest": "f841e724c5e12b88cd788d83"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:43",
+    "title": "Simulchip reinstalling the same Utae restores its paid break before the next code gate",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::reinstalling_the_same_decoder_restores_its_paid_break_for_the_next_gate"
+    ],
+    "digest": "f841e724c5e12b88cd788d83"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:68",
+    "title": "Baklan misses the first encounter when Sebastião installs him after F2P gives a tag",
+    "assertions": [
+      "78:3",
+      "79:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::installing_after_the_first_encounter_shows_the_limit_spent_without_earning_power"
+    ],
+    "digest": "8527ea12e727c3c70269d74e"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:68",
+    "title": "Baklan misses the first encounter when Sebastião installs him after F2P gives a tag",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::installing_after_the_first_encounter_shows_the_limit_spent_without_earning_power"
+    ],
+    "digest": "8527ea12e727c3c70269d74e"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:82",
+    "title": "Pressure Spike spends its limit only after paying for the Threat 4 boost",
+    "params": [
+      {
+        "points": 3
+      },
+      {
+        "points": 4
+      }
+    ],
+    "assertions": [
+      "102:5",
+      "92:9",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::a_threat_boost_consumes_the_limit_only_after_funding_commits"
+    ],
+    "digest": "5253857e688b2c131af60362"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:82",
+    "title": "Pressure Spike spends its limit only after paying for the Threat 4 boost",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::a_threat_boost_consumes_the_limit_only_after_funding_commits"
+    ],
+    "digest": "5253857e688b2c131af60362"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:82",
+    "title": "Pressure Spike spends its limit only after paying for the Threat 4 boost",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::a_threat_boost_consumes_the_limit_only_after_funding_commits"
+    ],
+    "digest": "5253857e688b2c131af60362"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:106",
+    "title": "Reinstalling Pressure Spike mid-encounter clears the old strength and restores the boost",
+    "assertions": [
+      "115:5",
+      "120:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::reinstalling_during_the_encounter_resets_both_strength_and_the_threat_boost"
+    ],
+    "digest": "c7ca7aef9ca2eb02bd9f3b0c"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:106",
+    "title": "Reinstalling Pressure Spike mid-encounter clears the old strength and restores the boost",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::reinstalling_during_the_encounter_resets_both_strength_and_the_threat_boost"
+    ],
+    "digest": "c7ca7aef9ca2eb02bd9f3b0c"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:123",
+    "title": "Letheia’s first approach is spent at the psi game, hidden until rez and fresh on the next run",
+    "params": [
+      {
+        "run": 1
+      },
+      {
+        "run": 2
+      }
+    ],
+    "assertions": [
+      "135:9",
+      "140:9",
+      "144:5",
+      "145:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path.rs::first_approach_is_hidden_until_rez_then_spent_during_both_psi_bids"
+    ],
+    "digest": "a4ceb002ce0976e1ba2cbf38"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:123",
+    "title": "Letheia’s first approach is spent at the psi game, hidden until rez and fresh on the next run",
+    "assertions": [
+      "148:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path.rs::first_approach_is_hidden_until_rez_then_spent_during_both_psi_bids"
+    ],
+    "digest": "a4ceb002ce0976e1ba2cbf38"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:153",
+    "title": "A forced encounter outside a run cannot spend a run limit or earn Baklan power",
+    "assertions": [
+      "160:5",
+      "163:3",
+      "164:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::a_forced_encounter_outside_a_run_has_no_run_limits_or_first_encounter_power"
+    ],
+    "digest": "96cd1373b74d21c1e1b5d2cf"
+  },
+  {
+    "ts": "tests/engine/runLimits.test.ts:153",
+    "title": "A forced encounter outside a run cannot spend a run limit or earn Baklan power",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/limits.rs::a_forced_encounter_outside_a_run_has_no_run_limits_or_first_encounter_power"
+    ],
+    "digest": "96cd1373b74d21c1e1b5d2cf"
+  }
+]

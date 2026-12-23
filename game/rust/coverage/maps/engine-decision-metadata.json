@@ -1,0 +1,701 @@
+[
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:13",
+    "title": "Arissana shows the sole paid install before charging. Madani already quoted the exact copy and cost",
+    "digest": "b5d309ceeb5f848e3d18b8fb",
+    "params": [
+      {
+        "hosted": true
+      }
+    ],
+    "assertions": [
+      "25:17"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::a_paid_install_needs_a_separate_selection_unless_the_copy_was_quoted"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:13",
+    "title": "Arissana shows the sole paid install before charging. Madani already quoted the exact copy and cost",
+    "digest": "b5d309ceeb5f848e3d18b8fb",
+    "params": [
+      {
+        "hosted": true
+      },
+      {
+        "hosted": false
+      }
+    ],
+    "assertions": [
+      "35:5",
+      "36:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::a_paid_install_needs_a_separate_selection_unless_the_copy_was_quoted"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:13",
+    "title": "Arissana shows the sole paid install before charging. Madani already quoted the exact copy and cost",
+    "digest": "b5d309ceeb5f848e3d18b8fb",
+    "params": [
+      {
+        "hosted": false
+      }
+    ],
+    "assertions": [
+      "29:7",
+      "30:7",
+      "31:7",
+      "32:7"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::a_paid_install_needs_a_separate_selection_unless_the_copy_was_quoted"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:40",
+    "title": "Different secret Corp bids produce identical Runner and public views until the reveal",
+    "digest": "55ad0258d39c23c194f6103d",
+    "assertions": [
+      "51:5",
+      "53:5",
+      "54:5",
+      "55:5",
+      "56:5",
+      "57:5",
+      "59:5",
+      "70:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::psi_bids_are_indistinguishable_until_both_choices_commit"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:40",
+    "title": "Different secret Corp bids produce identical Runner and public views until the reveal",
+    "digest": "55ad0258d39c23c194f6103d",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "assertions": [
+      "62:7",
+      "63:7",
+      "64:7",
+      "65:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::psi_bids_are_indistinguishable_until_both_choices_commit"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:73",
+    "title": "A mulligan records a fresh hand without disclosing either set of handles to the opponent",
+    "digest": "c2e2fa39bb71dfcc97af1adf",
+    "assertions": [
+      "78:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_mulligan_records_two_disjoint_hands_and_only_the_owner_receives_the_handles"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:73",
+    "title": "A mulligan records a fresh hand without disclosing either set of handles to the opponent",
+    "digest": "c2e2fa39bb71dfcc97af1adf",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "81:5",
+      "82:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_mulligan_records_two_disjoint_hands_and_only_the_owner_receives_the_handles"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:86",
+    "title": "Simultaneous draws only identify visible hands after The Class Act changes the top of the stack",
+    "digest": "6de3a18f4837338886a210ab",
+    "assertions": [
+      "94:3",
+      "97:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/activity/knowledge/decisions.rs::simultaneous_draws_remember_hand_handles_after_an_interrupted_replacement",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::shared_draws_only_disclose_hand_handles_to_the_respective_seat_and_omni"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:86",
+    "title": "Simultaneous draws only identify visible hands after The Class Act changes the top of the stack",
+    "digest": "6de3a18f4837338886a210ab",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "101:5"
+    ],
+    "rust": [
+      "rules/src/activity/knowledge/decisions.rs::simultaneous_draws_remember_hand_handles_after_an_interrupted_replacement",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::shared_draws_only_disclose_hand_handles_to_the_respective_seat_and_omni"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:108",
+    "title": "Trashing facedown cards preserves an installed slot but keeps the HQ handle and both titles private",
+    "digest": "6d6a39c64e68cb90b7f9ddf4",
+    "assertions": [
+      "114:3",
+      "115:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/activity/knowledge/decisions.rs::facedown_trash_records_installed_and_held_origins_before_rotating_handles",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_facedown_trash_preserves_the_installed_slot_but_never_the_opposing_hand_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:108",
+    "title": "Trashing facedown cards preserves an installed slot but keeps the HQ handle and both titles private",
+    "digest": "6d6a39c64e68cb90b7f9ddf4",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "119:5"
+    ],
+    "rust": [
+      "rules/src/activity/knowledge/decisions.rs::facedown_trash_records_installed_and_held_origins_before_rotating_handles",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_facedown_trash_preserves_the_installed_slot_but_never_the_opposing_hand_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:126",
+    "title": "Paying to trash a card accessed in R&D makes the title public without exposing the deck handle",
+    "digest": "7bec74559a1340218194a0bc",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "134:5",
+      "135:5",
+      "136:5",
+      "137:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::trashing_a_hidden_access_names_the_card_and_zone_without_the_old_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:126",
+    "title": "Paying to trash a card accessed in R&D makes the title public without exposing the deck handle",
+    "digest": "7bec74559a1340218194a0bc",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::trashing_a_hidden_access_names_the_card_and_zone_without_the_old_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:141",
+    "title": "Trashed Nanuq leaves the game while damage losses produce only the damage receipt",
+    "digest": "b52045e22ba38bc84632ea8e",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "149:5",
+      "150:5",
+      "151:5",
+      "152:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::removing_an_installed_program_and_losing_cards_to_damage_have_distinct_receipts"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:141",
+    "title": "Trashed Nanuq leaves the game while damage losses produce only the damage receipt",
+    "digest": "b52045e22ba38bc84632ea8e",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::removing_an_installed_program_and_losing_cards_to_damage_have_distinct_receipts"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:156",
+    "title": "The Price quotes the discounted cost and console conflict only on an eligible copy",
+    "digest": "79d4e7fd980db7dda77e9e84",
+    "assertions": [
+      "169:3",
+      "170:3",
+      "171:3",
+      "172:3",
+      "173:3",
+      "174:3",
+      "176:3",
+      "177:3",
+      "178:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::the_price_limits_discount_and_console_replacement_to_the_revealed_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:181",
+    "title": "Rigging Up pauses before a mandatory sole install would trash the existing console",
+    "digest": "3f628d702627a99399476e41",
+    "assertions": [
+      "190:3",
+      "191:3",
+      "192:3",
+      "194:3",
+      "195:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::the_only_eligible_install_still_requires_consent_before_losing_a_console"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:198",
+    "title": "Retirement Plan shows the two-click cost and warns before replacing a remote agenda",
+    "digest": "19eaee03a8ba948b7f0591fb",
+    "assertions": [
+      "205:3",
+      "209:3",
+      "210:3",
+      "211:3",
+      "212:3",
+      "214:3",
+      "215:3",
+      "216:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::the_double_operation_quotes_the_installed_agenda_only_at_its_actual_site"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:219",
+    "title": "Harmony AR Therapy reports distinct choices, excludes both copies and keeps progress private",
+    "digest": "32a2233203cd2f5da92bc2b9",
+    "assertions": [
+      "227:3",
+      "230:3",
+      "231:3",
+      "232:3",
+      "234:3",
+      "235:3",
+      "236:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::two_copies_share_a_distinct_title_limit_but_only_the_chosen_copy_moves"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:239",
+    "title": "Access order links exposed and facedown root slots without identifying central contents",
+    "digest": "6d1f1dbe8578240a728ad8db",
+    "params": [
+      {
+        "server": "hq"
+      },
+      {
+        "server": "rd"
+      }
+    ],
+    "assertions": [
+      "250:9",
+      "251:9",
+      "252:9",
+      "253:9",
+      "255:9",
+      "256:9",
+      "257:9",
+      "262:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/run/replacement/tests.rs::access_order_names_only_the_exposed_root_and_never_the_central_pile"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:266",
+    "title": "An unaffordable steal explains its cost only to the Runner and leaves R&D untouched",
+    "digest": "fb7420bbfc4a2c8692514b97",
+    "assertions": [
+      "275:3",
+      "276:3",
+      "277:3",
+      "287:3",
+      "288:3",
+      "289:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::leaving_an_unaffordable_agenda_discloses_the_quote_only_to_the_runner"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:266",
+    "title": "An unaffordable steal explains its cost only to the Runner and leaves R&D untouched",
+    "digest": "fb7420bbfc4a2c8692514b97",
+    "params": [
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      "280:5",
+      "281:5",
+      "282:5",
+      "283:5",
+      "284:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::leaving_an_unaffordable_agenda_discloses_the_quote_only_to_the_runner"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:292",
+    "title": "A repeated R&D access keeps the declined steal private and quotes the second payment independently",
+    "digest": "391966c6818c70efab56e0aa",
+    "assertions": [
+      "303:3",
+      "306:3",
+      "307:3",
+      "308:3",
+      "310:3",
+      "312:3",
+      "313:3",
+      "314:3",
+      "315:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::two_agendas_of_the_same_print_have_independent_steal_quotes"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:318",
+    "title": "A trash cost payable with hosted credits does not predict a pool debit",
+    "digest": "981dc734b03858c2524ae5de",
+    "assertions": [
+      "325:5",
+      "326:5",
+      "329:3",
+      "330:3",
+      "331:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_hosted_trash_payment_never_promises_an_unconditional_pool_debit"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:334",
+    "title": "Archives reports a missed steal only to the Runner and still batches the remaining cards",
+    "digest": "cbc79055407265b5f388723b",
+    "assertions": [
+      "341:39",
+      "342:3",
+      "343:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::the_missed_steal_is_private_even_when_archives_batches_the_remaining_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:334",
+    "title": "Archives reports a missed steal only to the Runner and still batches the remaining cards",
+    "digest": "cbc79055407265b5f388723b",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "346:5",
+      "347:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::the_missed_steal_is_private_even_when_archives_batches_the_remaining_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:351",
+    "title": "Each private R&D access has a distinct ordinal, even for consecutive copies and a repeat breach",
+    "digest": "2aa0bfb29b8d0b40de006d50",
+    "assertions": [
+      "359:3",
+      "362:3",
+      "363:3",
+      "364:3",
+      "365:3",
+      "366:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::repeat_breaches_assign_new_private_event_ids_and_restart_the_access_index"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:369",
+    "title": "A breach of another central starts at one and caps its access count at the available cards",
+    "digest": "5b8f5c51cedd91bfc7be19db",
+    "assertions": [
+      "377:3",
+      "378:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/run/replacement/tests.rs::a_second_central_has_its_own_disclosure_index_and_only_counts_available_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:369",
+    "title": "A breach of another central starts at one and caps its access count at the available cards",
+    "digest": "5b8f5c51cedd91bfc7be19db",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "381:5"
+    ],
+    "rust": [
+      "rules/src/run/replacement/tests.rs::a_second_central_has_its_own_disclosure_index_and_only_counts_available_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:385",
+    "title": "Complete Image lets the Corp name cards outside the opposing deck without exposing any copy IDs",
+    "digest": "a48b73c1394b36f50ad8ca3e",
+    "assertions": [
+      "395:5",
+      "396:5",
+      "398:5",
+      "401:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/runner/tests.rs::announced_pool_controls_complete_image_even_for_absent_cards"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:404",
+    "title": "Stargate offers each revealed position in order without tracking other R&D cards by UID",
+    "digest": "b3d087163a3b1fbf8631350e",
+    "assertions": [
+      "412:5",
+      "413:5",
+      "425:3",
+      "426:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::each_revealed_position_has_a_choice_without_a_trackable_deck_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:404",
+    "title": "Stargate offers each revealed position in order without tracking other R&D cards by UID",
+    "digest": "b3d087163a3b1fbf8631350e",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "416:7",
+      "417:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::each_revealed_position_has_a_choice_without_a_trackable_deck_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:429",
+    "title": "Chrysopoeian Skimming’s private look does not broadcast a public reveal",
+    "digest": "0b5bf47c73c569d65bd620d3",
+    "assertions": [
+      "436:3",
+      "439:3",
+      "440:3",
+      "443:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::declining_the_agenda_reveal_creates_a_private_look_tied_to_the_play"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:429",
+    "title": "Chrysopoeian Skimming’s private look does not broadcast a public reveal",
+    "digest": "0b5bf47c73c569d65bd620d3",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "445:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::declining_the_agenda_reveal_creates_a_private_look_tied_to_the_play"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:448",
+    "title": "A public reveal cannot identify a different copy or a private selection from a group",
+    "digest": "d05eeb9fcdc0c7812f02e4d9",
+    "params": [
+      {
+        "group": false,
+        "seat": "corp"
+      },
+      {
+        "group": false,
+        "seat": "spectator"
+      },
+      {
+        "group": true,
+        "seat": "corp"
+      },
+      {
+        "group": true,
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "456:7",
+      "457:7"
+    ],
+    "rust": [
+      "rules/src/activity/knowledge/decisions.rs::a_same_title_or_group_reveal_does_not_identify_a_later_private_choice",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_private_transfer_never_inherits_visibility_from_a_same_title_or_group_reveal"
+    ]
+  },
+  {
+    "ts": "tests/engine/decisionMetadata.test.ts:448",
+    "title": "A public reveal cannot identify a different copy or a private selection from a group",
+    "digest": "d05eeb9fcdc0c7812f02e4d9",
+    "params": [
+      {
+        "@tests/engine/decisionMetadata.test.ts:449:3": 0
+      },
+      {
+        "@tests/engine/decisionMetadata.test.ts:449:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/activity/knowledge/decisions.rs::a_same_title_or_group_reveal_does_not_identify_a_later_private_choice",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_private_transfer_never_inherits_visibility_from_a_same_title_or_group_reveal"
+    ]
+  }
+]

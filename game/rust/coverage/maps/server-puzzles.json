@@ -1,0 +1,523 @@
+[
+  {
+    "ts": "tests/server/puzzles.test.ts:20",
+    "title": "A player can revisit a solved puzzle, change the line and retain the solve across restarts",
+    "assertions": [
+      "24:9",
+      "29:3",
+      "30:3",
+      "31:3",
+      "32:3",
+      "33:3",
+      "34:3",
+      "36:9",
+      "37:9",
+      "47:3",
+      "49:3",
+      "51:3",
+      "52:3",
+      "53:3",
+      "54:3",
+      "55:3",
+      "59:3",
+      "60:3",
+      "61:3",
+      "62:3",
+      "64:9",
+      "65:9",
+      "67:3",
+      "68:3",
+      "69:3",
+      "71:3",
+      "72:9",
+      "73:9",
+      "76:3",
+      "77:3",
+      "82:3",
+      "84:3",
+      "85:3",
+      "86:3",
+      "87:3",
+      "92:3",
+      "93:3",
+      "95:3",
+      "97:9",
+      "99:3",
+      "100:3",
+      "104:3",
+      "106:3",
+      "107:3",
+      "109:3",
+      "111:3",
+      "121:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/attempts.rs::solving_on_one_branch_keeps_the_achievement_but_not_the_totals_on_retry"
+    ],
+    "digest": "2560545d9db4c8c7b0380bc1"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:20",
+    "title": "A player can revisit a solved puzzle, change the line and retain the solve across restarts",
+    "params": [
+      {
+        "id": "petty_cash"
+      },
+      {
+        "id": "nanomanagement"
+      },
+      {
+        "id": "project_ingatan"
+      }
+    ],
+    "assertions": [
+      "42:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/attempts.rs::solving_on_one_branch_keeps_the_achievement_but_not_the_totals_on_retry"
+    ],
+    "digest": "2560545d9db4c8c7b0380bc1"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:124",
+    "title": "expiry after undo frees the puzzle slot and retains the earned solve",
+    "assertions": [
+      "133:3",
+      "138:3",
+      "139:3",
+      "140:3",
+      "142:3",
+      "143:3",
+      "144:3",
+      "145:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/attempts.rs::expiry_after_undo_frees_the_attempt_but_preserves_the_solve"
+    ],
+    "digest": "0c33e0bddd89d66a4596494f"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:148",
+    "title": "a finished puzzle starts a fresh attempt after rewind closes and keeps its solve and replay",
+    "assertions": [
+      "155:3",
+      "160:3",
+      "161:9",
+      "162:9",
+      "163:3",
+      "165:3",
+      "166:3",
+      "167:3",
+      "168:3",
+      "169:3",
+      "170:3",
+      "171:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/attempts.rs::restart_after_the_rewind_deadline_retains_the_original_recording"
+    ],
+    "digest": "84ac48c89c62785911993e1c"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:174",
+    "title": "Puzzle undo returns to the last player decision even across a bot rez or defeat",
+    "matrix": {
+      "count": 80,
+      "digest": "20b83c5a6360dc5ec6d6d6d5"
+    },
+    "assertions": [
+      "183:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/attempts.rs::solver_undo_crosses_the_bots_rez_and_can_undo_a_defeat"
+    ],
+    "digest": "44e07593061685d84f1e088c"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:174",
+    "title": "Puzzle undo returns to the last player decision even across a bot rez or defeat",
+    "assertions": [
+      "187:3",
+      "192:3",
+      "193:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/attempts.rs::solver_undo_crosses_the_bots_rez_and_can_undo_a_defeat"
+    ],
+    "digest": "44e07593061685d84f1e088c"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:198",
+    "title": "Guest stats survive game deletion, replaying the puzzle and sign-up",
+    "assertions": [
+      "207:3",
+      "216:3",
+      "217:3",
+      "220:3",
+      "222:3",
+      "223:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/attempts.rs::guest_stats_survive_deletion_replay_and_signup"
+    ],
+    "digest": "4e595b43dc76f714fe866d74"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:248",
+    "title": "Either opponent can open a puzzle before the first solver turn, including after restore and restart",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "261:5",
+      "262:5",
+      "263:5",
+      "275:5",
+      "282:5",
+      "283:5",
+      "284:5",
+      "285:5",
+      "286:28",
+      "287:10",
+      "288:5",
+      "289:5",
+      "290:5",
+      "294:5",
+      "295:5",
+      "297:5",
+      "298:5",
+      "300:5",
+      "302:5",
+      "306:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::either_opponent_can_start_turn_zero_before_a_restore_undo_and_restart"
+    ],
+    "digest": "e9836f154ca143a3184157ff"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:248",
+    "title": "Either opponent can open a puzzle before the first solver turn, including after restore and restart",
+    "params": [
+      {
+        "side": "runner",
+        "kind": "run"
+      },
+      {
+        "side": "runner",
+        "kind": "continue"
+      },
+      {
+        "side": "runner",
+        "kind": "choice"
+      },
+      {
+        "side": "corp",
+        "kind": "rez"
+      },
+      {
+        "side": "corp",
+        "kind": "continue"
+      },
+      {
+        "side": "corp",
+        "kind": "advance"
+      },
+      {
+        "side": "corp",
+        "kind": "score"
+      }
+    ],
+    "assertions": [
+      "270:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::either_opponent_can_start_turn_zero_before_a_restore_undo_and_restart"
+    ],
+    "digest": "e9836f154ca143a3184157ff"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:310",
+    "title": "Opponent timing and whole payments survive authoring, bot play, restore and restart on different splits",
+    "assertions": [
+      "321:3",
+      "324:3",
+      "338:3",
+      "340:3",
+      "346:3",
+      "355:3",
+      "357:3",
+      "360:3",
+      "362:3",
+      "364:3",
+      "365:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::the_same_first_funding_key_can_author_two_different_complete_payments"
+    ],
+    "digest": "456feedc95cdabcd76f12f37"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:368",
+    "title": "A three-turn goal keeps its count and deadline across opponent turns, recovery and rewind",
+    "assertions": [
+      "376:3",
+      "379:3",
+      "382:3",
+      "383:3",
+      "386:3",
+      "387:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::the_three_turn_goal_retains_its_count_and_deadline_on_the_last_turn"
+    ],
+    "digest": "13a5d1b32f42ea3d89b8542f"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:390",
+    "title": "Architect can react to a hidden card, preserve the reply on recovery and rotate ties on Restart",
+    "assertions": [
+      "403:3",
+      "405:3",
+      "411:3",
+      "415:3",
+      "458:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::hidden_conditions_answer_at_the_moment_and_rotate_ties_only_on_restart"
+    ],
+    "digest": "240109e41ce99a7f4359607a"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:390",
+    "title": "Architect can react to a hidden card, preserve the reply on recovery and rotate ties on Restart",
+    "params": [
+      {
+        "key": "moves"
+      },
+      {
+        "key": "replies"
+      },
+      {
+        "key": "preferWhen"
+      },
+      {
+        "key": "alternatives"
+      }
+    ],
+    "assertions": [
+      "406:73"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::hidden_conditions_answer_at_the_moment_and_rotate_ties_only_on_restart"
+    ],
+    "digest": "240109e41ce99a7f4359607a"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:390",
+    "title": "Architect can react to a hidden card, preserve the reply on recovery and rotate ties on Restart",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      "428:7",
+      "429:7",
+      "432:7",
+      "433:7",
+      "434:7",
+      "435:7",
+      "438:7",
+      "440:7",
+      "441:7",
+      "443:7",
+      "446:7",
+      "449:5",
+      "452:5",
+      "455:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::hidden_conditions_answer_at_the_moment_and_rotate_ties_only_on_restart"
+    ],
+    "digest": "240109e41ce99a7f4359607a"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:461",
+    "title": "An imported position is playable without a build, retains its ID, and round-trips with its demonstration",
+    "assertions": [
+      "478:3",
+      "479:3",
+      "480:3",
+      "481:3",
+      "482:3",
+      "483:3",
+      "487:3",
+      "488:3",
+      "489:3",
+      "492:3",
+      "494:3",
+      "495:3",
+      "496:3",
+      "497:3",
+      "503:9",
+      "504:9",
+      "505:9",
+      "506:9",
+      "516:9",
+      "517:3",
+      "520:3",
+      "521:3",
+      "523:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::importing_strips_draft_metadata_rejects_invalid_positions_and_keeps_the_original_deal"
+    ],
+    "digest": "16083e45b0a7294e414a0564"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:461",
+    "title": "An imported position is playable without a build, retains its ID, and round-trips with its demonstration",
+    "params": [
+      {
+        "key": "moves"
+      },
+      {
+        "key": "corp"
+      },
+      {
+        "key": "runner"
+      },
+      {
+        "key": "servers"
+      },
+      {
+        "key": "rig"
+      },
+      {
+        "key": "flags"
+      },
+      {
+        "key": "draft"
+      }
+    ],
+    "assertions": [
+      "493:86"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::importing_strips_draft_metadata_rejects_invalid_positions_and_keeps_the_original_deal"
+    ],
+    "digest": "16083e45b0a7294e414a0564"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:461",
+    "title": "An imported position is playable without a build, retains its ID, and round-trips with its demonstration",
+    "params": [
+      {
+        "move": {
+          "kind": "credit",
+          "actor": "runner"
+        }
+      },
+      {
+        "move": {
+          "kind": "private",
+          "actor": "corp"
+        }
+      },
+      {
+        "move": {
+          "kind": "invented",
+          "actor": "corp"
+        }
+      },
+      {
+        "move": "Gain 1 credit"
+      }
+    ],
+    "assertions": [
+      "509:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::importing_strips_draft_metadata_rejects_invalid_positions_and_keeps_the_original_deal"
+    ],
+    "digest": "16083e45b0a7294e414a0564"
+  },
+  {
+    "ts": "tests/server/puzzles.test.ts:461",
+    "title": "An imported position is playable without a build, retains its ID, and round-trips with its demonstration",
+    "params": [
+      {
+        "selector": {
+          "zone": "hq",
+          "side": "runner",
+          "resource": "credits"
+        }
+      },
+      {
+        "selector": {
+          "zone": "rd",
+          "start": 3,
+          "count": 2
+        }
+      },
+      {
+        "selector": {
+          "zone": "root",
+          "server": "remote1"
+        }
+      },
+      {
+        "selector": {
+          "zone": "hq",
+          "counter": "power"
+        }
+      },
+      {
+        "selector": {
+          "zone": "rd",
+          "show": "card"
+        }
+      },
+      {
+        "selector": {
+          "side": "runner",
+          "resource": "mark"
+        }
+      }
+    ],
+    "assertions": [
+      "515:12"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/puzzles/tests/published.rs::importing_strips_draft_metadata_rejects_invalid_positions_and_keeps_the_original_deal"
+    ],
+    "digest": "16083e45b0a7294e414a0564"
+  }
+]

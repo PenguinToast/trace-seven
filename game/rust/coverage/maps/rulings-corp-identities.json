@@ -1,0 +1,1545 @@
+[
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:27",
+    "title": "NRDB 374 512 513 · Jinteki and Lat check hand and Archives after the discard step",
+    "assertions": [
+      34,
+      36,
+      37,
+      41,
+      43,
+      44,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::restoring_humanity_and_lat_compare_the_hands_after_each_discard"
+    ],
+    "digest": "284952c15d30d27364b621aa"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:46",
+    "title": "NRDB 382 825 · MirrorMorph bonus has no intervening rez and terminal plays end the action phase (fixture)",
+    "params": [
+      {
+        "terminal": true
+      }
+    ],
+    "assertions": [
+      61,
+      63,
+      64,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::mirrormorph_cannot_rez_before_the_bonus_or_refund_a_terminal_action"
+    ],
+    "digest": "b62b9764f45d8b76ed69c6e0"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:46",
+    "title": "NRDB 382 825 · MirrorMorph bonus has no intervening rez and terminal plays end the action phase (fixture)",
+    "params": [
+      {
+        "terminal": false
+      }
+    ],
+    "assertions": [
+      68,
+      73,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::mirrormorph_cannot_rez_before_the_bonus_or_refund_a_terminal_action"
+    ],
+    "digest": "b62b9764f45d8b76ed69c6e0"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:77",
+    "title": "NRDB 400 · fresh Hoshiko starts front and running empty Archives does not flip her (fixture)",
+    "assertions": [
+      83,
+      86,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::hoshiko_flips_only_after_a_real_access"
+    ],
+    "digest": "ab9e0a80d9ef4c2a334bbc58"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:118",
+    "title": "NRDB 444 · restoring Earth Station game-trashes every other remote including ice (fixture)",
+    "assertions": [
+      127,
+      128,
+      129,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::restoring_earth_station_purges_the_entire_other_remote"
+    ],
+    "digest": "b74367ef36861b49a00a2237"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:131",
+    "title": "NRDB 465 466 · Zahya counts repeated accesses to the same card on an unsuccessful run",
+    "assertions": [
+      140,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::zahya_counts_both_accesses_to_one_copy_before_a_failed_run"
+    ],
+    "digest": "8b0901cb26785479ed07ee35"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:142",
+    "title": "NRDB 479 · Tāo moves the Runner with the encountered ice",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      150,
+      151,
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::tao_moves_the_runner_and_identifies_the_two_physical_ice"
+    ],
+    "digest": "9558340f1fe4e6c608cd4d5e"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:142",
+    "title": "NRDB 479 · Tāo moves the Runner with the encountered ice",
+    "params": [
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      155,
+      156,
+      157
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::tao_moves_the_runner_and_identifies_the_two_physical_ice"
+    ],
+    "digest": "9558340f1fe4e6c608cd4d5e"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:142",
+    "title": "NRDB 479 · Tāo moves the Runner with the encountered ice",
+    "params": [
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      155,
+      156,
+      157
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::tao_moves_the_runner_and_identifies_the_two_physical_ice"
+    ],
+    "digest": "9558340f1fe4e6c608cd4d5e"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:160",
+    "title": "NRDB 480 · Tāo must prove ice is a legal bioroid for the new host (Awakening Center fixture)",
+    "assertions": [
+      173,
+      179,
+      180,
+      181,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::only_a_proven_rezzed_bioroid_can_replace_taos_hosted_ice"
+    ],
+    "digest": "598b19cc6fbefb24acf10b88"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:183",
+    "title": "NRDB 528 554 555 · Reality Plus waits for a tag actually taken, including Public Trail (fixture)",
+    "assertions": [
+      197,
+      201,
+      202,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::reality_plus_waits_for_the_first_tag_actually_taken"
+    ],
+    "digest": "4c2ca637ca7a532c5ac96d0d"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:204",
+    "title": "NRDB 540 542 · Built to Last rewards each advance from zero, never consecutive advances (fixture)",
+    "assertions": [
+      212,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::built_to_last_can_reward_a_second_advance_from_zero_on_the_same_copy"
+    ],
+    "digest": "8bfe06573eb1069dfbacdcf5"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:214",
+    "title": "NRDB 595 599 600 601 602 · sabotage commits HQ choices without deck previews and exhausts both sources if necessary",
+    "params": [
+      {
+        "hq": 1,
+        "rd": 1
+      }
+    ],
+    "assertions": [
+      226,
+      227,
+      230,
+      231,
+      232,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::sabotage_keeps_the_batch_private_and_handles_empty_zones"
+    ],
+    "digest": "bd6737d65c94a08b6f87b417"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:214",
+    "title": "NRDB 595 599 600 601 602 · sabotage commits HQ choices without deck previews and exhausts both sources if necessary",
+    "params": [
+      {
+        "hq": 1,
+        "rd": 3
+      }
+    ],
+    "assertions": [
+      226,
+      227,
+      230,
+      231,
+      232,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::sabotage_keeps_the_batch_private_and_handles_empty_zones"
+    ],
+    "digest": "bd6737d65c94a08b6f87b417"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:214",
+    "title": "NRDB 595 599 600 601 602 · sabotage commits HQ choices without deck previews and exhausts both sources if necessary",
+    "params": [
+      {
+        "hq": 3,
+        "rd": 1
+      }
+    ],
+    "assertions": [
+      226,
+      227,
+      230,
+      231,
+      232,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::sabotage_keeps_the_batch_private_and_handles_empty_zones"
+    ],
+    "digest": "bd6737d65c94a08b6f87b417"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:214",
+    "title": "NRDB 595 599 600 601 602 · sabotage commits HQ choices without deck previews and exhausts both sources if necessary",
+    "params": [
+      {
+        "hq": 0,
+        "rd": 1
+      }
+    ],
+    "assertions": [
+      230,
+      231,
+      232,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::sabotage_keeps_the_batch_private_and_handles_empty_zones"
+    ],
+    "digest": "bd6737d65c94a08b6f87b417"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:235",
+    "title": "NRDB 626 627 628 629 · mark lasts exactly the turn independent of which cards remain",
+    "assertions": [
+      243,
+      245,
+      247,
+      250,
+      255,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::the_mark_survives_suppression_but_cannot_be_gained_midturn_or_carried_over"
+    ],
+    "digest": "e89c5d8462c14c16341b5619"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:257",
+    "title": "NRDB 693 694 695 · Pravdivost can improve the approached trap after all paid and jack-out windows",
+    "assertions": [
+      265,
+      269,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::pravdivost_advances_the_accessed_trap_after_the_last_paid_window"
+    ],
+    "digest": "ee2078237916a28c3c17181f"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:299",
+    "title": "NRDB 783 · preventing Thule damage costs neither credits nor clicks (fixture)",
+    "assertions": [
+      311,
+      312,
+      313,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::prevented_core_damage_costs_neither_credits_nor_clicks"
+    ],
+    "digest": "6d987b6878074e4c1fa0be27"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:315",
+    "title": "Thule collects the entire cost before Heinlein empties the remaining pool",
+    "params": [
+      {
+        "server": "rd"
+      }
+    ],
+    "assertions": [
+      324,
+      325,
+      326,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::the_whole_cost_is_paid_before_the_grid_empties_the_pool"
+    ],
+    "digest": "c477c50067160d33bc21297b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:315",
+    "title": "Thule collects the entire cost before Heinlein empties the remaining pool",
+    "params": [
+      {
+        "server": "hq"
+      }
+    ],
+    "assertions": [
+      324,
+      325,
+      326,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::the_whole_cost_is_paid_before_the_grid_empties_the_pool"
+    ],
+    "digest": "c477c50067160d33bc21297b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:329",
+    "title": "NRDB 784 · sabotage during Archives adds facedown candidates to the ongoing breach",
+    "assertions": [
+      340,
+      341,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::sabotage_adds_new_facedown_archives_candidates_to_the_current_breach"
+    ],
+    "digest": "71c42153583e4c026e859253"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:343",
+    "title": "NRDB 792 · placed counters do not invalidate Issuaq",
+    "assertions": [
+      351,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::placing_advancement_before_scoring_preserves_issuaqs_reward"
+    ],
+    "digest": "4a849308d32b5d882b141465"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:353",
+    "title": "NRDB 830 831 · Arissana must act before the Corp passes and cannot host on non-installed ice (fixture)",
+    "assertions": [
+      357,
+      363,
+      366,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::arissana_uses_runner_priority_before_the_corp_passes"
+    ],
+    "digest": "6fc71252f637e1cd0758840a"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:368",
+    "title": "NRDB 556 · an accessed trap drawn by Reality Plus cannot be trashed (Snare fixture)",
+    "assertions": [
+      373,
+      376,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities.rs::reality_plus_drawing_the_accessed_trap_ends_access_before_the_trash_offer"
+    ],
+    "digest": "1556125d5ed078255e8db708"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:378",
+    "title": "NRDB 699 705 706 · Ob resolves an Anemone rez before ending the run and skips all install and rez taxes (fixture)",
+    "assertions": [
+      391,
+      397,
+      398,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::anemone_completes_its_rez_before_the_run_can_end_without_install_or_rez_taxes"
+    ],
+    "digest": "4615381932f938841c9558a2"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:400",
+    "title": "NRDB 700 708 1245 · Ob uses printed non-agenda costs even for discounted Biawak; a zero still shuffles",
+    "params": [
+      {
+        "cost": 0
+      }
+    ],
+    "assertions": [
+      409,
+      410,
+      413,
+      414,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::the_search_uses_printed_costs_and_always_shuffles_even_when_there_is_no_cheaper_card"
+    ],
+    "digest": "c72a54aea529dde19a1b9e9c"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:400",
+    "title": "NRDB 700 708 1245 · Ob uses printed non-agenda costs even for discounted Biawak; a zero still shuffles",
+    "params": [
+      {
+        "cost": 5
+      }
+    ],
+    "assertions": [
+      409,
+      410,
+      413,
+      414,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::the_search_uses_printed_costs_and_always_shuffles_even_when_there_is_no_cheaper_card"
+    ],
+    "digest": "c72a54aea529dde19a1b9e9c"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:420",
+    "title": "NRDB 701 702 712 · Ob finishes search and shuffle before Spin Doctor or the ability that paid the trash cost (fixture)",
+    "assertions": [
+      433,
+      442,
+      448,
+      451,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::spin_doctor_draws_from_the_new_order_before_the_rest_of_the_paid_ability"
+    ],
+    "digest": "d4f5387a944bc5216c268456"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:453",
+    "title": "NRDB 703 710 · Ob reveals a Daily Quest or declined non-credit rez",
+    "params": [
+      {
+        "quest": true
+      }
+    ],
+    "assertions": [
+      460,
+      461,
+      462,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::the_identity_exposes_the_copy_when_an_additional_rez_is_declined_or_unavailable"
+    ],
+    "digest": "2cae7ca5617618d2badc45ca"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:453",
+    "title": "NRDB 703 710 · Ob reveals a Daily Quest or declined non-credit rez",
+    "params": [
+      {
+        "quest": false
+      }
+    ],
+    "assertions": [
+      460,
+      461,
+      462,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::the_identity_exposes_the_copy_when_an_additional_rez_is_declined_or_unavailable"
+    ],
+    "digest": "2cae7ca5617618d2badc45ca"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:465",
+    "title": "NRDB 707 709 · installation and uniqueness never trigger Ob",
+    "assertions": [
+      472,
+      473,
+      474,
+      475,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::game_trashes_for_uniqueness_and_overinstallation_never_trigger_the_search"
+    ],
+    "digest": "29f677e39b9bac61b065b15a"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:477",
+    "title": "NRDB 711 · ice replaced mid-encounter is outside the Runner (fixture)",
+    "assertions": [
+      487,
+      488,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::the_replacement_for_an_encountered_copy_is_outside_the_runner"
+    ],
+    "digest": "e3f075cb2bc05c8d8f297c13"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:490",
+    "title": "NRDB 713 715 716 · targets of an ability paid for by trashing can include the Ob install (fixtures)",
+    "params": [
+      {
+        "continuation": "swap"
+      }
+    ],
+    "assertions": [
+      510,
+      515,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::resolving_a_trash_cost_places_the_new_install_into_each_post_cost_target_set"
+    ],
+    "digest": "923f8e99f7f0b7bbcf2a2cec"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:490",
+    "title": "NRDB 713 715 716 · targets of an ability paid for by trashing can include the Ob install (fixtures)",
+    "params": [
+      {
+        "continuation": "advance"
+      }
+    ],
+    "assertions": [
+      510,
+      516,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::resolving_a_trash_cost_places_the_new_install_into_each_post_cost_target_set"
+    ],
+    "digest": "923f8e99f7f0b7bbcf2a2cec"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:490",
+    "title": "NRDB 713 715 716 · targets of an ability paid for by trashing can include the Ob install (fixtures)",
+    "params": [
+      {
+        "continuation": "same root"
+      }
+    ],
+    "assertions": [
+      510,
+      516,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::resolving_a_trash_cost_places_the_new_install_into_each_post_cost_target_set"
+    ],
+    "digest": "923f8e99f7f0b7bbcf2a2cec"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:519",
+    "title": "NRDB 717 1232 · Ob cannot install in the vanished remote after its last card leaves (fixture)",
+    "params": [
+      {
+        "lamp": true
+      }
+    ],
+    "assertions": [
+      530,
+      533,
+      534,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::the_identity_cannot_recreate_an_empty_attacked_server_by_installing_into_it"
+    ],
+    "digest": "9d0235d620d6f6259acbae2d"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:519",
+    "title": "NRDB 717 1232 · Ob cannot install in the vanished remote after its last card leaves (fixture)",
+    "params": [
+      {
+        "lamp": false
+      }
+    ],
+    "assertions": [
+      530,
+      533,
+      534,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/search.rs::the_identity_cannot_recreate_an_empty_attacked_server_by_installing_into_it"
+    ],
+    "digest": "9d0235d620d6f6259acbae2d"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:537",
+    "title": "NRDB 1140 · Baz installs Fransofia after the rez and bypasses that ice",
+    "assertions": [
+      545,
+      546,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::baz_installs_fransofia_after_rez_in_time_to_bypass_the_ice"
+    ],
+    "digest": "8e187878bd67e0e1f67834eb"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:548",
+    "title": "NRDB 1141 1242 · both Baz opportunities precede Hafrún choosing the Boomerang",
+    "params": [
+      {
+        "early": true
+      }
+    ],
+    "assertions": [
+      569,
+      570,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::both_baz_windows_precede_the_program_lock_target"
+    ],
+    "digest": "76df3c8707689335251955dd"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:548",
+    "title": "NRDB 1141 1242 · both Baz opportunities precede Hafrún choosing the Boomerang",
+    "params": [
+      {
+        "early": false
+      }
+    ],
+    "assertions": [
+      569,
+      570,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::both_baz_windows_precede_the_program_lock_target"
+    ],
+    "digest": "76df3c8707689335251955dd"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:573",
+    "title": "NRDB 870 910 912 · Mercury uses the breach server and one access across split breaches, including zero-sub ice (fixture)",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      580,
+      590,
+      591,
+      592,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::mercury_adds_only_one_access_to_two_split_breaches_with_no_rows_broken"
+    ],
+    "digest": "9355e283d213c84341916203"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:573",
+    "title": "NRDB 870 910 912 · Mercury uses the breach server and one access across split breaches, including zero-sub ice (fixture)",
+    "params": [
+      {
+        "@tests/rulings/corpRulingsIdentities.test.ts:582:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::mercury_adds_only_one_access_to_two_split_breaches_with_no_rows_broken"
+    ],
+    "digest": "9355e283d213c84341916203"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:573",
+    "title": "NRDB 870 910 912 · Mercury uses the breach server and one access across split breaches, including zero-sub ice (fixture)",
+    "params": [
+      {
+        "@tests/rulings/corpRulingsIdentities.test.ts:582:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::mercury_adds_only_one_access_to_two_split_breaches_with_no_rows_broken"
+    ],
+    "digest": "9355e283d213c84341916203"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:595",
+    "title": "NRDB 907 908 1159 · R&D installs disclose depth and pay the ice install cost",
+    "params": [
+      {
+        "ep": true
+      }
+    ],
+    "assertions": [
+      607,
+      608,
+      609,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::rd_installs_preserve_depth_and_pay_for_other_ice",
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::deck_install_announces_the_position_without_identifying_the_ice"
+    ],
+    "digest": "cccd398e69a9ce337e7273d9"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:595",
+    "title": "NRDB 907 908 1159 · R&D installs disclose depth and pay the ice install cost",
+    "params": [
+      {
+        "ep": false
+      }
+    ],
+    "assertions": [
+      607,
+      608,
+      609,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::rd_installs_preserve_depth_and_pay_for_other_ice",
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::deck_install_announces_the_position_without_identifying_the_ice"
+    ],
+    "digest": "cccd398e69a9ce337e7273d9"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:612",
+    "title": "NRDB 944 · Tatu-Bola swapping from HQ qualifies for A Teia",
+    "assertions": [
+      622,
+      623,
+      624,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::tatu_bola_swap_from_hq_enables_a_teia_in_another_remote"
+    ],
+    "digest": "578eac09c564e75f22633a4d"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:626",
+    "title": "NRDB 946 · A Teia fills the second remote during the first Mitosis installation",
+    "assertions": [
+      633,
+      634,
+      635,
+      636,
+      637,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::a_teia_can_exhaust_remote_capacity_inside_mitosis"
+    ],
+    "digest": "e3212136518b10f9a7f5623c"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:639",
+    "title": "NRDB 1101 1102 · A Teia chooses two remotes and the game, not either player, removes the rest (fixture)",
+    "assertions": [
+      647,
+      648,
+      649,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::a_teia_keeps_two_remotes_and_game_trashes_the_remaining_root_and_defender"
+    ],
+    "digest": "d408338e8afad8722eab59d0"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:651",
+    "title": "NRDB 979 · the Corp chooses which HQ card to trash for Sebastião’s connection surcharge",
+    "assertions": [
+      660,
+      661,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::the_corp_selects_the_hq_card_to_pay_the_connection_surcharge"
+    ],
+    "digest": "57e822e3d6dec18f6739c32b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:663",
+    "title": "NRDB 980 981 · being tagged differs from having a tag for Sebastião (Paparazzi and Acme fixtures)",
+    "assertions": [
+      669,
+      673,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::additional_tags_prevent_the_connection_reward_but_being_considered_tagged_does_not"
+    ],
+    "digest": "6c3341e44ed92a857e0daba3"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:675",
+    "title": "NRDB 1039 1040 · Nuvem rewards Marrow sabotage and still processes a terminal operation",
+    "params": [
+      {
+        "marrow": true
+      }
+    ],
+    "assertions": [
+      687,
+      688,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::nuvem_can_reward_sabotage_and_resolves_after_a_terminal_operation"
+    ],
+    "digest": "5e8c8736c79c34547efda7cf"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:675",
+    "title": "NRDB 1039 1040 · Nuvem rewards Marrow sabotage and still processes a terminal operation",
+    "params": [
+      {
+        "marrow": false
+      }
+    ],
+    "assertions": [
+      687,
+      688,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::nuvem_can_reward_sabotage_and_resolves_after_a_terminal_operation"
+    ],
+    "digest": "5e8c8736c79c34547efda7cf"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:691",
+    "title": "NRDB 1053 · Thunderbolt strength and subroutine expire together at run end",
+    "assertions": [
+      701,
+      702,
+      706,
+      707,
+      708,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::thunderbolt_strength_and_the_granted_row_expire_at_the_same_run_boundary"
+    ],
+    "digest": "896b08a02df25cab8e706b27"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:710",
+    "title": "NRDB 1131 · Gemilang Arena bonus clicks cannot survive a terminal play",
+    "assertions": [
+      717,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::gemilang_bonus_clicks_cannot_survive_a_terminal_operation"
+    ],
+    "digest": "eed23a9eaebf7070b966dfac"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:719",
+    "title": "NRDB 1146 · Dewi checks memory after earlier successful-run instructions resolve",
+    "assertions": [
+      732,
+      733,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/priority.rs::dewi_checks_memory_after_the_first_success_reaction_installs"
+    ],
+    "digest": "922da6de087541ea27a16adb"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:752",
+    "title": "NRDB 1147 · negative hand size flatlines before Magdalene can install Memory Diamond",
+    "assertions": [
+      760,
+      761,
+      763,
+      764,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::negative_hand_size_flatlines_before_a_discard_install_can_help",
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::a_negative_hand_limit_links_the_flatline_to_the_discard_check"
+    ],
+    "digest": "fb6ee4f9a5bb74ded27adffb"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:766",
+    "title": "NRDB 1148 1149 · Magdalene can draw with LilyPAD and spend Coalescence before the turn ends",
+    "assertions": [
+      776,
+      777,
+      781,
+      783,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::magdalene_draws_and_can_spend_the_new_hardware_before_the_turn_ends"
+    ],
+    "digest": "a5514a0a713537851fb87757"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:785",
+    "title": "NRDB 1157 · blanking the attacked root leaves its bioroid subtype available to LEO",
+    "assertions": [
+      793,
+      795,
+      796,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::a_blank_root_still_supplies_a_bioroid_to_pay_the_identity"
+    ],
+    "digest": "cac81b138f077364ca6fbc4b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:798",
+    "title": "NRDB 1158 · Maintenance Access changes server after LEO’s last opportunity",
+    "assertions": [
+      806,
+      809,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::the_maintenance_redirect_is_after_the_last_identity_window"
+    ],
+    "digest": "b21ecbccc98aa3e766ceeccc"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:811",
+    "title": "NRDB 1160 · Poétrï cannot force access to a Byte installed during a breach",
+    "params": [
+      {
+        "include": true
+      }
+    ],
+    "assertions": [
+      824,
+      829,
+      830,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::the_runner_decides_whether_to_access_the_new_remote_upgrade"
+    ],
+    "digest": "8e4a94e95eab8fba233ddf78"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:811",
+    "title": "NRDB 1160 · Poétrï cannot force access to a Byte installed during a breach",
+    "params": [
+      {
+        "include": false
+      }
+    ],
+    "assertions": [
+      824,
+      829,
+      830,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::the_runner_decides_whether_to_access_the_new_remote_upgrade"
+    ],
+    "digest": "8e4a94e95eab8fba233ddf78"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:862",
+    "title": "NRDB 1170 1171 · Âu Cơ can spend power earned during turn-start and publishes the R&D index only",
+    "assertions": [
+      870,
+      871,
+      872,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::earned_power_can_be_spent_in_the_same_turn_start",
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::a_turn_start_trash_publishes_only_the_chosen_depth_in_rd"
+    ],
+    "digest": "55e83a14a634380c29ee0852"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:874",
+    "title": "NRDB 1186 1187 1188 · Phoenix triggers before breach and only on success with a resolved subroutine",
+    "assertions": [
+      881,
+      886,
+      889,
+      892,
+      893,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::phoenix_needs_a_resolved_subroutine_and_empties_hq_before_the_breach"
+    ],
+    "digest": "7941043f600b2db2b1f6b5c5"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:895",
+    "title": "NRDB 1189 · Topan and Masterwork offer both orders upon completing an install",
+    "assertions": [
+      906,
+      911,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::topan_and_masterwork_are_offered_in_either_order"
+    ],
+    "digest": "27ed108800e8f1fde99f1f47"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:913",
+    "title": "NRDB 1211 1212 · BANGUN can turn a Mitosis install faceup and Hermes cannot choose it",
+    "assertions": [
+      920,
+      923,
+      926,
+      927,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::hermes_can_only_choose_the_facedown_card_after_mitosis"
+    ],
+    "digest": "494e60f9279529301f9cb82d"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:929",
+    "title": "NRDB 1213 · Sebastião gets the tag window only after BANGUN damage",
+    "assertions": [
+      940,
+      941,
+      945,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::the_tag_install_follows_the_full_faceup_agenda_hit"
+    ],
+    "digest": "9c27eaf07d609517e27669f9"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:947",
+    "title": "NRDB 1214 · Whistleblower steals the named agenda before BANGUN can punish its access",
+    "assertions": [
+      955,
+      956,
+      957,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::whistleblower_steals_before_the_faceup_access_punishment"
+    ],
+    "digest": "21b0ea4dfae20b05f2dde457"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:959",
+    "title": "NRDB 1215 · Zwicky draws after the first Mindscaping instruction and before the return",
+    "assertions": [
+      966,
+      970,
+      975,
+      976,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/windows.rs::zwicky_draws_before_mindscaping_can_return_the_third_card"
+    ],
+    "digest": "5a9e2d72ed03d27e4fe15197"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:982",
+    "title": "NRDB 1300 1307 1308 · Hiram sees each install, never uniqueness, host loss or exposure",
+    "assertions": [
+      988,
+      989,
+      994,
+      995,
+      996,
+      997,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::only_runner_hardware_installs_and_runner_trashes_allow_private_inspection"
+    ],
+    "digest": "fbde7954facc8ba76c118648"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:999",
+    "title": "NRDB 1301 · Hiram may inspect before Boomerang chooses an ice",
+    "assertions": [
+      1006,
+      1011,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::hiram_can_inspect_before_designating_the_installed_hardware_target"
+    ],
+    "digest": "21997d726fcd8215709530bd"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1013",
+    "title": "NRDB 1302 · Time Bomb’s sabotage finishes before Hiram looks at R&D",
+    "assertions": [
+      1023,
+      1024,
+      1027,
+      1028,
+      1029,
+      1030,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::sabotage_is_one_batch_and_precedes_the_look_for_the_hardware_trash"
+    ],
+    "digest": "73512df4b83579255ebc4e92"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1032",
+    "title": "NRDB 1303 1306 · Hiram looks after hardware costs, before the breach or choosing what to derez",
+    "params": [
+      {
+        "catalog": true
+      }
+    ],
+    "assertions": [
+      1043,
+      1044,
+      1057,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target"
+    ],
+    "digest": "9451d3de5e054d7780f97679"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1032",
+    "title": "NRDB 1303 1306 · Hiram looks after hardware costs, before the breach or choosing what to derez",
+    "params": [
+      {
+        "catalog": false
+      }
+    ],
+    "assertions": [
+      1043,
+      1044,
+      1057,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target"
+    ],
+    "digest": "9451d3de5e054d7780f97679"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1060",
+    "title": "NRDB 1172 1304 1305 · Semak-samun’s Runner damage cost triggers Hiram but not Âu Cơ",
+    "params": [
+      {
+        "paid": true
+      }
+    ],
+    "assertions": [
+      1071,
+      1072,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::runner_paid_damage_counts_each_hardware_trash_but_never_corp_damage"
+    ],
+    "digest": "bd2841b4cce118d41998bc7e"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1060",
+    "title": "NRDB 1172 1304 1305 · Semak-samun’s Runner damage cost triggers Hiram but not Âu Cơ",
+    "params": [
+      {
+        "paid": false
+      }
+    ],
+    "assertions": [
+      1071,
+      1072,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::runner_paid_damage_counts_each_hardware_trash_but_never_corp_damage"
+    ],
+    "digest": "bd2841b4cce118d41998bc7e"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1075",
+    "title": "NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked central, including Eru and Maintenance Access",
+    "params": [
+      {
+        "mode": "eru"
+      }
+    ],
+    "assertions": [
+      1082,
+      1093,
+      1094,
+      1095,
+      1096,
+      1099,
+      1101,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::the_named_central_is_secret_until_a_success_and_the_real_run_target_decides"
+    ],
+    "digest": "9d94e0b08e454f82b200face"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1075",
+    "title": "NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked central, including Eru and Maintenance Access",
+    "params": [
+      {
+        "mode": "maintenance"
+      }
+    ],
+    "assertions": [
+      1082,
+      1094,
+      1095,
+      1096,
+      1099,
+      1101,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::the_named_central_is_secret_until_a_success_and_the_real_run_target_decides"
+    ],
+    "digest": "9d94e0b08e454f82b200face"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1075",
+    "title": "NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked central, including Eru and Maintenance Access",
+    "params": [
+      {
+        "mode": "miss"
+      }
+    ],
+    "assertions": [
+      1082,
+      1094,
+      1095,
+      1096,
+      1099,
+      1101,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::the_named_central_is_secret_until_a_success_and_the_real_run_target_decides"
+    ],
+    "digest": "9d94e0b08e454f82b200face"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1075",
+    "title": "NRDB 1337 1338 1339 1340 · Méliès secretly predicts the attacked central, including Eru and Maintenance Access",
+    "params": [
+      {
+        "mode": "no run"
+      }
+    ],
+    "assertions": [
+      1082,
+      1094,
+      1095,
+      1096,
+      1099,
+      1101,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::the_named_central_is_secret_until_a_success_and_the_real_run_target_decides"
+    ],
+    "digest": "9d94e0b08e454f82b200face"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1104",
+    "title": "NRDB 1383 · Earth Station must be paid before receiving bad publicity credits",
+    "assertions": [
+      1110,
+      1113,
+      1114,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::run_credits_from_bad_publicity_cannot_fund_the_cost_of_starting_a_run"
+    ],
+    "digest": "e5cfed0fc84636d2659c9e32"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1118",
+    "title": "NRDB 1395 · Reality Plus pays after the Transfer loss and before the Runner gains twice that loss",
+    "assertions": [
+      1128,
+      1129,
+      1134,
+      1135,
+      1136,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::reality_plus_pays_between_the_credit_loss_and_the_runner_transfer"
+    ],
+    "digest": "ee83dadfa76c8cc773a53507"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:1138",
+    "title": "NRDB 374 · Lat and another end-of-turn draw check hand size in the chosen order (Safety First fixture)",
+    "assertions": [
+      1156,
+      1157,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/corp_identities/information.rs::a_prior_safety_first_draw_invalidates_lats_equal_hand_condition"
+    ],
+    "digest": "a94dabc52d5d9b127731d04b"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:271",
+    "title": "NRDB 780 781 824 · neutral is factionless, singleton overrides copy limits and Ampère caps faction agendas",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      283
+    ],
+    "rust": [
+      "formats/src/construction.rs::singleton_beats_a_six_copy_allowance_and_all_four_agenda_caps_are_independent"
+    ],
+    "digest": "641b3bfa38f32910caad62bf"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:271",
+    "title": "NRDB 780 781 824 · neutral is factionless, singleton overrides copy limits and Ampère caps faction agendas",
+    "params": [
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      296
+    ],
+    "rust": [
+      "formats/src/construction.rs::singleton_beats_a_six_copy_allowance_and_all_four_agenda_caps_are_independent"
+    ],
+    "digest": "641b3bfa38f32910caad62bf"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:271",
+    "title": "NRDB 780 781 824 · neutral is factionless, singleton overrides copy limits and Ampère caps faction agendas",
+    "params": [
+      {
+        "n": 3
+      }
+    ],
+    "assertions": [
+      296
+    ],
+    "rust": [
+      "formats/src/construction.rs::singleton_beats_a_six_copy_allowance_and_all_four_agenda_caps_are_independent"
+    ],
+    "digest": "641b3bfa38f32910caad62bf"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:833",
+    "title": "NRDB 1161 · only previously accessed HQ cards are visible during Poétrï installation",
+    "params": [
+      {
+        "known": true
+      }
+    ],
+    "assertions": [
+      844,
+      853,
+      854,
+      856,
+      858,
+      859,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::only_the_known_hq_install_is_announced_and_remembered_during_a_breach"
+    ],
+    "digest": "e2318d56d0b31768208dddcf"
+  },
+  {
+    "ts": "tests/rulings/corpRulingsIdentities.test.ts:833",
+    "title": "NRDB 1161 · only previously accessed HQ cards are visible during Poétrï installation",
+    "params": [
+      {
+        "known": false
+      }
+    ],
+    "assertions": [
+      844,
+      853,
+      854,
+      856,
+      858,
+      859,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/rulings.rs::only_the_known_hq_install_is_announced_and_remembered_during_a_breach"
+    ],
+    "digest": "e2318d56d0b31768208dddcf"
+  }
+]

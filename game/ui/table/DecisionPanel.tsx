@@ -1,8 +1,9 @@
+import { decisionHint, decisionPrompt } from './prompts.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { display } from '../i18n/slots.ts'
 import { pending as pendingRequest, visibleLimit } from '../disabled.ts'
 import { abilityGroups } from './AbilityGrid.tsx'
-import { eventNumber } from '../../engine/eventWindow.ts'
+import { eventRef } from '../../engine/eventWindow.ts'
 import { UnavailableButton, UnavailableDetails, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { english, msg } from '../../engine/messages.ts'
@@ -169,7 +170,8 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const cascade = !chosen && v.cascades?.at(-1)
   const discardOnly = !planning && !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
   const livePlayer = !!command && !review && !snap.spectator && !v.winner
-  const turnOffers = livePlayer && onMove && v.phase === 'action' && !v.run && !v.prompt && !chosen && !discardOnly
+  const prompt = decisionPrompt(v)
+  const turnOffers = livePlayer && onMove && v.phase === 'action' && !v.run && !prompt && !chosen && !discardOnly
     ? basicOffers(v, menu.primary) : undefined
   // Introduce the ordinary buttons when one of them is the next step.
   const basicTurn = !!turnOffers && (!instruction || !!(turnOffers.credit || turnOffers.draw || turnOffers.third))
@@ -238,7 +240,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const reading = guide?.back ? undefined : instruction?.reading
   const print = focus && readingFace(focus)
   const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
-  const originalHint = v.pickHintMessage ?? (v.pickHint ? msg('@legacy', v.pickHint) : undefined)
+  const originalHint = decisionHint(v)
   const notes = access && !review ? accessNotes(v, originalHint) : undefined
   const pickHint = notes ? notes.hint : originalHint
   const reveal = useAccessScan(snap, controls.board.timeline, access)
@@ -248,12 +250,12 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const focusSide = !chosen ? undefined : chosen.uid === v.corp.identity.uid ? 'corp'
     : chosen.uid === v.runner.identity.uid ? 'runner' : undefined
   const inspectingSeat = focusSide && playerSeat(match, focusSide, t)
-  const repeatTitle = (signature && v.prompt === originalIdentityName(printedTitle(signature))) ||
-    (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
+  const repeatTitle = (signature && prompt && english(prompt) === originalIdentityName(printedTitle(signature))) ||
+    (focus && (access || (!prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const pace = livePlayer && !onMove && !instruction && !snap.botError ? controls.opponentPace : undefined
-  const showStage = !skipBreak && (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
-    (!basicTurn || !!instruction) && (!review?.playback || v.winner || v.prompt || encountered)
+  const showStage = !skipBreak && (!opponentMove || encountered?.id || (snap.spectator && prompt)) &&
+    (!basicTurn || !!instruction) && (!review?.playback || v.winner || prompt || encountered)
   const retryEncounter = b.lesson === 'runnerTerms' && snap.independent && snap.undo && livePlayer &&
     onMove && !chosen && !v.run && v.phase === 'action' &&
     v.cascades?.some(c => c.rows.some(row => row.effects?.some(effect => effect.kind === 'endRun')))
@@ -272,13 +274,13 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
     cascade.rows.some(r => r.status === 'resolving') ? cascade.ice : undefined
   // Accessed and hosted ice have no tile of their own on the mat.
   // Keep the public face available to the waiting seat and spectators.
-  const waitingIce = opponentMove && !v.prompt && !focus && encountered?.id &&
+  const waitingIce = opponentMove && !prompt && !focus && encountered?.id &&
     (damageIce ? encountered.uid === damageIce.uid && encountered.id === damageIce.id
       : (encountered === v.run?.temporaryIce || encountered.hostedState) && v.phase === 'encounter-ice') ? encountered : undefined
   const damageHeading = !!damageIce && (!!prevention || !!waitingIce)
   const firing = damageIce && encountered?.uid === damageIce.uid && cascade && !cascade.standalone
     ? encountered.subs?.[cascade.rows.findIndex(r => r.status === 'resolving')] : undefined
-  const inlineHeader = v.window === 'encounter-ice' && encountered?.id && !chosen && !instruction && !opponentMove && !manual.length && !v.prompt &&
+  const inlineHeader = v.window === 'encounter-ice' && encountered?.id && !chosen && !instruction && !opponentMove && !manual.length && !prompt &&
     (!focus || encountered.uid === focus.uid) && !cascadeFocus ? encountered : undefined
   const disabled = pendingRequest(!!waiting || busy || !!snap.rewind)
   const ordering = list.some(a => !!a.trigger)
@@ -308,7 +310,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
     : draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
   // Only relocate an offered, ordinary command. Card answers, combined
   // shortcuts and warnings stay with the choices they describe.
-  const advance = livePlayer && onMove && !chosen && !guide && !instruction && !v.prompt
+  const advance = livePlayer && onMove && !chosen && !guide && !instruction && !prompt
     ? commandsShown.find(a => progression(v, a, priority) === 'ordinary') : undefined
   const progressDock = !!advance || !!pace || (livePlayer && !!v.run && !guide && !instruction)
   const balances = offers || (progressDock && basicOffers(v, []))
@@ -365,13 +367,13 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const targetPrompt = hostPrompt ?? picks?.prompt
   const headingCopy = heading && locations?.get(heading.uid)?.copy
   const pair = !chosen && upfrontPair(focus?.id, commandsShown)
-  const genericEffect = layout === 'effects' && (repeatTitle || !v.prompt ||
-    (focus && v.promptMessage?.key === '@card' && v.prompt === printedTitle(focus)))
+  const genericEffect = layout === 'effects' && (repeatTitle || !prompt ||
+    (focus && prompt?.key === '@card' && english(prompt) === printedTitle(focus)))
   const amountPrompt = amounts && genericEffect && !targetPrompt && !ordering && !v.winner && amounts.heading()
   const { full: fullBreaks, other: runAbilities } = encounterOffers(
     panelOffers.filter(a => list.includes(a)), quickOffers, controls.board.fullGrip, !!chosen, liveSubs ?? 0)
   const runnerIce = livePlayer && onMove && !guide && !instruction && !advice && !chosen &&
-    v.side === 'runner' && v.window === 'encounter-ice' && !v.prompt && encountered?.subs?.length
+    v.side === 'runner' && v.window === 'encounter-ice' && !prompt && encountered?.subs?.length
     ? encountered : undefined
   const encounterList = picker ?? runnerIce
   const blocked = runnerIce && controls.board.quick ? blockedEncounterOffers(v, runnerIce) : []
@@ -697,14 +699,14 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
           )}
         </div>}
         {(early || movement) && <ChoiceNotice view={v} deciding={moving || decidingEarly} />}
-        {effects && needsEffectStep(effects, v.promptMessage) && (signature || (compactSource && effects.limit !== 1)) &&
+        {effects && needsEffectStep(effects, prompt) && (signature || (compactSource && effects.limit !== 1)) &&
           <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && pace && snap.opponentMoveFrom !== undefined &&
           <OpponentPlay after={snap.opponentMoveFrom} log={changes.log} view={v} heist={b.heist} />}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
-        {result && !chosen && <PsiResult key={eventNumber(v, result) ?? result.at} event={result}
-          nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!v.prompt} />}
+        {result && !chosen && <PsiResult key={eventRef(v, result) ?? result.at} event={result}
+          nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!prompt} />}
         {waitingIce && <div className="inlineIce">
           <ChoiceSource face={waitingIce} onBoard suffix={damageIce && ' · ' + t('Resolving')} inspect={() => readSource(controls.board, waitingIce)} />
           <small><IceStats ice={waitingIce} /></small>
@@ -718,7 +720,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
         {focus && !preventing && !inlineHeader && !identityFocus && !compactSource && !lessonSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
-              <AccessCard key={reveal?.ordinal ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
+              <AccessCard key={reveal?.ref ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
             ) : !cascadeFocus && !cardHeading && focusLink()}
             {chosen && <TokenSummary face={focus} stats={cardStats(focus, {
               inspected: { stores: only?.card === focus.uid ? only.terms?.stores : undefined }, strength: true, language,
@@ -734,7 +736,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && !amountPrompt && !inlineHeader && !waitingIce && !preventing && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
+          {showStage && !amountPrompt && !inlineHeader && !waitingIce && !preventing && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
             <h3 className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -749,8 +751,8 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
                 : genericEffect
                 ? t(amounts ? 'Choose a number' : 'Choose one effect')
                 : pair ? translate(pair.condition)
-                : v.prompt
-                ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>
+                : prompt
+                ? <LessonContent references={references} source={english(prompt)}>{language.parts(prompt)}</LessonContent>
                 : encountered?.id
                 ? <LessonContent references={references} namesOnly>{language.parts(titleMessage(encountered))}</LessonContent>
                 : destination
@@ -789,7 +791,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
           {!chosen && !inlineHeader && !waitingIce && !preventing && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{cardLabel(title(encountered))} · </b>}<IceStats ice={encountered} /></small>
           )}
-          {!encounterList && !protect && !chosen && !firingRows && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
+          {!encounterList && !protect && !chosen && !firingRows && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={sub.rowId ?? i} sub={sub} index={i} />)}
         </div>}
         {firingRows && <FiringChoices board={controls.board} rows={firingRows} keyboard={keyboard} />}
         {exceptions ? <BreakExceptions key={controls.board.decisionId} board={controls.board}
@@ -965,7 +967,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
           <PanelCommand tone="primary" data-opponent-pace="next" onClick={() => pace.next()}>{t('Next move')}</PanelCommand>
           <PanelCommand data-opponent-pace="auto" onClick={() => pace.set(false)}>{t('Auto')}</PanelCommand>
         </> : advance ? btn(advance) : <UnavailableProgress forced={v.run?.traversal === null}
-          why={chosen ? 'card' : !onMove ? 'waiting' : priority?.fires && !v.prompt ? 'fire' : 'choice'} />}
+          why={chosen ? 'card' : !onMove ? 'waiting' : priority?.fires && !prompt ? 'fire' : 'choice'} />}
       </fieldset>}
       {balances && <BasicActions board={controls.board} keyboard={keyboard} offers={balances} labels={labels} priority={progressDock} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}

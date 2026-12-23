@@ -1,0 +1,982 @@
+[
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:6",
+    "assertions": ["14:7"],
+    "matrix": {"registrations":true,"count":3,"digest":"e05dc43c0ae403276d36bb62"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::drive_by_selects_only_hidden_remote_roots_and_spares_exposed_agendas"],
+    "digest": "eafab5ab67d43008a5d1cadf"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:6",
+    "assertions": ["15:7"],
+    "matrix": {"registrations":true,"count":3,"digest":"480092d362541a2dfaea0125"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::drive_by_selects_only_hidden_remote_roots_and_spares_exposed_agendas"],
+    "digest": "eafab5ab67d43008a5d1cadf"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:6",
+    "assertions": ["18:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"929100c55a652a1d507f0066"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::drive_by_selects_only_hidden_remote_roots_and_spares_exposed_agendas"],
+    "digest": "eafab5ab67d43008a5d1cadf"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:6",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"94ce0bc395c16e704f3951a7"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::drive_by_selects_only_hidden_remote_roots_and_spares_exposed_agendas"],
+    "digest": "eafab5ab67d43008a5d1cadf"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:6",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"bfb34f4fb8c72f2df78f0a8a"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::drive_by_selects_only_hidden_remote_roots_and_spares_exposed_agendas"],
+    "digest": "eafab5ab67d43008a5d1cadf"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:6",
+    "assertions": ["19:28"],
+    "matrix": {"registrations":true,"count":9,"digest":"05a27aa3031a1d102490fc7a"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::drive_by_selects_only_hidden_remote_roots_and_spares_exposed_agendas"],
+    "digest": "eafab5ab67d43008a5d1cadf"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:23",
+    "assertions": ["28:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ed15b856c502cd1e6a9311ac"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::preventing_exposure_prevents_the_drive_by_trash"],
+    "digest": "27754b3c05f70f6c29b222d5"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:23",
+    "assertions": ["29:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bf4637651393922c8c41d7fb"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::preventing_exposure_prevents_the_drive_by_trash"],
+    "digest": "27754b3c05f70f6c29b222d5"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:23",
+    "assertions": ["30:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ab1ee2bfe4d11cd7fe36017a"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::preventing_exposure_prevents_the_drive_by_trash"],
+    "digest": "27754b3c05f70f6c29b222d5"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:23",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"74d322ffe86ad38a82375def"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::preventing_exposure_prevents_the_drive_by_trash"],
+    "digest": "27754b3c05f70f6c29b222d5"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:23",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"d2287a88766deb80b183d404"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::preventing_exposure_prevents_the_drive_by_trash"],
+    "digest": "27754b3c05f70f6c29b222d5"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["43:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"d40c8cf583628bad6a46ef91"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["50:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"6e62bf1208a6e705385abdcc"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["51:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"40ea1d17771640a42ac372bf"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["52:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b1460d0885acb7927dc77e60"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["53:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"faaea2e72dff9203c72bfbbf"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"ef0638508f5ed6bc1d2d2beb"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"58af06ded5c3bedb5ade0c01"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:33",
+    "assertions": ["56:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"e6b147347b4568feea6390c7"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::pinhole_keeps_remote_agendas_safe_from_imp_for_this_access_only"],
+    "digest": "0e10bb6ba1baf051b50dacf1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:61",
+    "assertions": ["71:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"e0a6eee247b45834357d5b18"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "71353cd47d42a979a09ac6a1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:61",
+    "assertions": ["76:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ece5a1f286286849c63ce22d"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "71353cd47d42a979a09ac6a1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:61",
+    "assertions": ["77:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"45b2dda64804ee6cc3f9f7de"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "71353cd47d42a979a09ac6a1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:61",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"2f2cc78c66274d9baffcae4d"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "71353cd47d42a979a09ac6a1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:61",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"285cacfe764ed15a8ba8a3fd"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "71353cd47d42a979a09ac6a1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:81",
+    "assertions": ["85:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a3c8b8415c8dbaa78f29c6c2"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "e6342e5a493bb467654c691c"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:81",
+    "assertions": ["86:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"728d3076a92b2708868f06f3"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "e6342e5a493bb467654c691c"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:81",
+    "assertions": ["87:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"17ea15f5c74bcb11bfa5a535"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "e6342e5a493bb467654c691c"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:81",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0c4a23fc7690abb3447beeef"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income"],
+    "digest": "e6342e5a493bb467654c691c"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:90",
+    "assertions": ["102:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"342b2152bb55ef4033ebd4d7"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::khusyuk_never_presents_the_seventh_card_regardless_of_rig_size"],
+    "digest": "f0433f45f501b34fab95fd40"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:90",
+    "assertions": ["103:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"5859b8d703fbfde5c8be29e6"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::khusyuk_never_presents_the_seventh_card_regardless_of_rig_size"],
+    "digest": "f0433f45f501b34fab95fd40"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:90",
+    "assertions": ["108:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5cdc5647d5431942d848ee7c"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::khusyuk_never_presents_the_seventh_card_regardless_of_rig_size"],
+    "digest": "f0433f45f501b34fab95fd40"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:90",
+    "assertions": ["109:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9166c684ee564bd33673224e"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::khusyuk_never_presents_the_seventh_card_regardless_of_rig_size"],
+    "digest": "f0433f45f501b34fab95fd40"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:90",
+    "assertions": ["110:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7d9e2ecbf0b35b4834a3062e"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::khusyuk_never_presents_the_seventh_card_regardless_of_rig_size"],
+    "digest": "f0433f45f501b34fab95fd40"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:90",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"11429aa11dc38a4c12d7b73c"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::khusyuk_never_presents_the_seventh_card_regardless_of_rig_size"],
+    "digest": "f0433f45f501b34fab95fd40"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:90",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a9a10600b9c7dd47721bcfdd"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::khusyuk_never_presents_the_seventh_card_regardless_of_rig_size"],
+    "digest": "f0433f45f501b34fab95fd40"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:115",
+    "assertions": ["127:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"c0a36805cb45550be7678d40"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "15b8ea934f4f0602294326e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:115",
+    "assertions": ["128:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"59b99a99d87fb76008628ad7"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "15b8ea934f4f0602294326e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:115",
+    "assertions": ["129:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f0d5d85f9b7c7dc3e80372d0"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "15b8ea934f4f0602294326e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:115",
+    "assertions": ["130:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fd7680596e84045407ec0c97"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "15b8ea934f4f0602294326e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:115",
+    "assertions": ["131:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"422eeaf67ad0e2ef274fa792"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "15b8ea934f4f0602294326e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:115",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"620751df4d7160a94597c4ec"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "15b8ea934f4f0602294326e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:115",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"53d83b8d5a75341a2526abf4"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "15b8ea934f4f0602294326e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:134",
+    "assertions": ["144:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"6dafeeee89059508e3990243"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "f5750db86c214e07f6aaecfe"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:134",
+    "assertions": ["145:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f90c67138003697d8758f329"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "f5750db86c214e07f6aaecfe"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:134",
+    "assertions": ["146:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"0ac88531ddaa3c99d3ecc7d7"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "f5750db86c214e07f6aaecfe"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:134",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"3e4d0a457131ef74d59df3e9"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "f5750db86c214e07f6aaecfe"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:134",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"e76d66408bb5406e9b422f27"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::central_trashes_spend_the_event_allowance_only_on_the_chosen_server"],
+    "digest": "f5750db86c214e07f6aaecfe"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:149",
+    "assertions": ["157:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b91575c592a12a9462c49e0a"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::jailbreak_draws_once_and_steals_both_agendas_from_only_the_selected_central"],
+    "digest": "6a0d1b09fbfc83799d5e1f03"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:149",
+    "assertions": ["158:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ffe732b7b78b05d64db779e1"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::jailbreak_draws_once_and_steals_both_agendas_from_only_the_selected_central"],
+    "digest": "6a0d1b09fbfc83799d5e1f03"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:149",
+    "assertions": ["159:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"2970a3defa03e1be974e1fa0"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::jailbreak_draws_once_and_steals_both_agendas_from_only_the_selected_central"],
+    "digest": "6a0d1b09fbfc83799d5e1f03"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:149",
+    "assertions": ["160:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"a9e59d8683789b9d695e8569"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::jailbreak_draws_once_and_steals_both_agendas_from_only_the_selected_central"],
+    "digest": "6a0d1b09fbfc83799d5e1f03"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:149",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"255881af626a1d3c23a5c712"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::jailbreak_draws_once_and_steals_both_agendas_from_only_the_selected_central"],
+    "digest": "6a0d1b09fbfc83799d5e1f03"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:149",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"34c66fe8679276ac7a2dcd64"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::jailbreak_draws_once_and_steals_both_agendas_from_only_the_selected_central"],
+    "digest": "6a0d1b09fbfc83799d5e1f03"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:163",
+    "assertions": ["170:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"068cc33aefffc9b495ba0643"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::take_a_dive_counts_only_subroutines_resolved_on_the_selected_server"],
+    "digest": "d44de76e17bd4225dc95f743"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:163",
+    "assertions": ["171:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"a7e6b8cc39d9ba50795fdb43"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::take_a_dive_counts_only_subroutines_resolved_on_the_selected_server"],
+    "digest": "d44de76e17bd4225dc95f743"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:163",
+    "assertions": ["172:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ed880eb2a6a621c223c8ffb3"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::take_a_dive_counts_only_subroutines_resolved_on_the_selected_server"],
+    "digest": "d44de76e17bd4225dc95f743"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:163",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"eb3a263d28427e2e20f869c0"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::take_a_dive_counts_only_subroutines_resolved_on_the_selected_server"],
+    "digest": "d44de76e17bd4225dc95f743"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:163",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"5cdbe12cac4a573e2e740799"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::take_a_dive_counts_only_subroutines_resolved_on_the_selected_server"],
+    "digest": "d44de76e17bd4225dc95f743"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:176",
+    "assertions": ["186:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b066ca856edbd109834243ce"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::because_i_can_shuffles_the_entire_attacked_root_only"],
+    "digest": "db707d9a80a434f3cb4b6943"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:176",
+    "assertions": ["187:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"23558e3a76053c2614e6b5ec"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::because_i_can_shuffles_the_entire_attacked_root_only"],
+    "digest": "db707d9a80a434f3cb4b6943"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:176",
+    "assertions": ["188:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ab6a47c37e5c41ae33a32974"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::because_i_can_shuffles_the_entire_attacked_root_only"],
+    "digest": "db707d9a80a434f3cb4b6943"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:176",
+    "assertions": ["189:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6324414069f3847e6d674228"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::because_i_can_shuffles_the_entire_attacked_root_only"],
+    "digest": "db707d9a80a434f3cb4b6943"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:176",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"418d997f97a2cfcf9279a173"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::because_i_can_shuffles_the_entire_attacked_root_only"],
+    "digest": "db707d9a80a434f3cb4b6943"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:176",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a56eb44b3d1e351fd9939eb8"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::because_i_can_shuffles_the_entire_attacked_root_only"],
+    "digest": "db707d9a80a434f3cb4b6943"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:193",
+    "assertions": ["202:40"],
+    "matrix": {"registrations":true,"count":1,"digest":"71b44df3fb1a711a5871c75c"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::blackmail_denies_rez_and_high_stakes_job_rewards_the_selected_rd_run"],
+    "digest": "2bbe775342470074f8f71840"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:193",
+    "assertions": ["205:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"3b77f7addca982fe6c149842"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::blackmail_denies_rez_and_high_stakes_job_rewards_the_selected_rd_run"],
+    "digest": "2bbe775342470074f8f71840"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:193",
+    "assertions": ["206:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"2663eecccd6efc0723aca85b"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::blackmail_denies_rez_and_high_stakes_job_rewards_the_selected_rd_run"],
+    "digest": "2bbe775342470074f8f71840"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:193",
+    "assertions": ["207:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"43dd57b46166a9c0c5ae9a45"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::blackmail_denies_rez_and_high_stakes_job_rewards_the_selected_rd_run"],
+    "digest": "2bbe775342470074f8f71840"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:193",
+    "assertions": ["208:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d68fb0009639a2ad37bb298b"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::blackmail_denies_rez_and_high_stakes_job_rewards_the_selected_rd_run"],
+    "digest": "2bbe775342470074f8f71840"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:193",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"ea39aadc838488886155d247"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::blackmail_denies_rez_and_high_stakes_job_rewards_the_selected_rd_run"],
+    "digest": "2bbe775342470074f8f71840"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:193",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"258cf06f793defcc9e8767c1"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::blackmail_denies_rez_and_high_stakes_job_rewards_the_selected_rd_run"],
+    "digest": "2bbe775342470074f8f71840"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:212",
+    "assertions": ["220:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3d6a1b740b34a8678a8d09fa"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::running_interference_doubles_the_approached_walls_rez_price"],
+    "digest": "e85c22eed8d9b96721af542f"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:212",
+    "assertions": ["221:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dfb3467acd7dc03e9a5de02d"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::running_interference_doubles_the_approached_walls_rez_price"],
+    "digest": "e85c22eed8d9b96721af542f"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:212",
+    "assertions": ["222:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ea0fc0ace352109ab10f0874"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::running_interference_doubles_the_approached_walls_rez_price"],
+    "digest": "e85c22eed8d9b96721af542f"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:212",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cbbe40ce2dc2810625323740"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::running_interference_doubles_the_approached_walls_rez_price"],
+    "digest": "e85c22eed8d9b96721af542f"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:212",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"57746f2868f93d2640e8b3b2"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::running_interference_doubles_the_approached_walls_rez_price"],
+    "digest": "e85c22eed8d9b96721af542f"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:225",
+    "assertions": ["234:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"489a13b8f9109b10ed40e843"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::kompromat_derezzes_only_the_target_protecting_rd"],
+    "digest": "af32c212a5c04445116cf781"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:225",
+    "assertions": ["235:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"42134ed168b6e0192762e4ca"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::kompromat_derezzes_only_the_target_protecting_rd"],
+    "digest": "af32c212a5c04445116cf781"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:225",
+    "assertions": ["236:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"65933a827f0356b382fcd1eb"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::kompromat_derezzes_only_the_target_protecting_rd"],
+    "digest": "af32c212a5c04445116cf781"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:225",
+    "assertions": ["237:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"26261ec067d171f819e54048"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::kompromat_derezzes_only_the_target_protecting_rd"],
+    "digest": "af32c212a5c04445116cf781"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:225",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0623a69bc440a07f08b99bc2"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::kompromat_derezzes_only_the_target_protecting_rd"],
+    "digest": "af32c212a5c04445116cf781"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:225",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"c0d042dd9c052e6c338af115"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::kompromat_derezzes_only_the_target_protecting_rd"],
+    "digest": "af32c212a5c04445116cf781"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:240",
+    "assertions": ["247:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"24b8da30bb36944b3ea8a2f2"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::spot_the_prey_reveals_a_remote_while_running_hq"],
+    "digest": "1ee863e7cb34f0596aca0479"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:240",
+    "assertions": ["248:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cd1791fc8ed771184c68b851"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::spot_the_prey_reveals_a_remote_while_running_hq"],
+    "digest": "1ee863e7cb34f0596aca0479"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:240",
+    "assertions": ["249:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"786b46a67593e654b947d6d0"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::spot_the_prey_reveals_a_remote_while_running_hq"],
+    "digest": "1ee863e7cb34f0596aca0479"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:240",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8a1981dcf8c154d497ada495"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::spot_the_prey_reveals_a_remote_while_running_hq"],
+    "digest": "1ee863e7cb34f0596aca0479"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:240",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"8a63873701331007f59d6290"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::spot_the_prey_reveals_a_remote_while_running_hq"],
+    "digest": "1ee863e7cb34f0596aca0479"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["261:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"889e13f4071d96a4e553b18d"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["262:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fa7fd49e48f23ca7e6709f44"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["263:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"67bc82bd8b5c5131989546c9"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["266:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5beee31f8b043ebdf63cb841"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["267:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2da5a4996292ef48a3730953"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["268:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7fb4abca6af6cf01e60cf106"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7034c5b9f24dd292a1adc4ec"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:252",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"17148162de9673f7fc650ac8"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::front_company_requires_a_central_before_bravados_only_iced_remote"],
+    "digest": "88d4bd158da633ba6974e6dc"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:271",
+    "assertions": ["280:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ffa9aa3d8eb5bf40aa798f3a"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::chain_reaction_removes_selected_ice_root_and_runner_program"],
+    "digest": "658bd2f44a2808da44581714"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:271",
+    "assertions": ["281:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3bcaa61dbd09e8524783dd62"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::chain_reaction_removes_selected_ice_root_and_runner_program"],
+    "digest": "658bd2f44a2808da44581714"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:271",
+    "assertions": ["282:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b7f80e6f18801e196768cd79"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::chain_reaction_removes_selected_ice_root_and_runner_program"],
+    "digest": "658bd2f44a2808da44581714"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:271",
+    "assertions": ["283:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6b43cdf7500431f40585c38b"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::chain_reaction_removes_selected_ice_root_and_runner_program"],
+    "digest": "658bd2f44a2808da44581714"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:271",
+    "assertions": ["284:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ef6dbec17ac998a0b8c1d383"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::chain_reaction_removes_selected_ice_root_and_runner_program"],
+    "digest": "658bd2f44a2808da44581714"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:271",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d515c1aa101651c9605da5c2"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::chain_reaction_removes_selected_ice_root_and_runner_program"],
+    "digest": "658bd2f44a2808da44581714"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:271",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"5e369d004600eb2a28f89153"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::chain_reaction_removes_selected_ice_root_and_runner_program"],
+    "digest": "658bd2f44a2808da44581714"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:287",
+    "assertions": ["294:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"61406f71d643fd232ffaa05c"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::credit_kiting_selects_the_resource_without_installing_the_affordable_program"],
+    "digest": "f90d20586a08a8928a95a117"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:287",
+    "assertions": ["295:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"66b8fe0a957e59e08e270b9f"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::credit_kiting_selects_the_resource_without_installing_the_affordable_program"],
+    "digest": "f90d20586a08a8928a95a117"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:287",
+    "assertions": ["296:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"29c061103ffa21fe4e684994"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::credit_kiting_selects_the_resource_without_installing_the_affordable_program"],
+    "digest": "f90d20586a08a8928a95a117"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:287",
+    "assertions": ["297:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ebbc88aca2671eb77160c717"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::credit_kiting_selects_the_resource_without_installing_the_affordable_program"],
+    "digest": "f90d20586a08a8928a95a117"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:287",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b9c95d90e38284a33b3d531b"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::credit_kiting_selects_the_resource_without_installing_the_affordable_program"],
+    "digest": "f90d20586a08a8928a95a117"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:287",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"0bb36e34e1f757144f8f70b8"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::credit_kiting_selects_the_resource_without_installing_the_affordable_program"],
+    "digest": "f90d20586a08a8928a95a117"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:300",
+    "assertions": ["307:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f3a94bdcdc932934362c531e"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::moshing_replaces_three_selected_cards_preserving_the_fourth_and_draw_order"],
+    "digest": "a09a7289cd6332cfc4d6b5e1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:300",
+    "assertions": ["308:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"03f1947a97fe9d01777f16e9"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::moshing_replaces_three_selected_cards_preserving_the_fourth_and_draw_order"],
+    "digest": "a09a7289cd6332cfc4d6b5e1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:300",
+    "assertions": ["309:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"58d75c6b86270c1fe7c8bec4"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::moshing_replaces_three_selected_cards_preserving_the_fourth_and_draw_order"],
+    "digest": "a09a7289cd6332cfc4d6b5e1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:300",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c1f7516a19b0a394a79bf07b"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::moshing_replaces_three_selected_cards_preserving_the_fourth_and_draw_order"],
+    "digest": "a09a7289cd6332cfc4d6b5e1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:300",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"0ffbf468d3aeed7b15b29acc"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::moshing_replaces_three_selected_cards_preserving_the_fourth_and_draw_order"],
+    "digest": "a09a7289cd6332cfc4d6b5e1"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:312",
+    "assertions": ["320:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ace459354e7b6de515d6efbe"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::glut_cipher_turns_only_the_five_returned_cards_facedown_in_archives"],
+    "digest": "fb0ea66b8fc298b623b5b84b"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:312",
+    "assertions": ["321:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8dd0c937bcef6026d1e01a22"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::glut_cipher_turns_only_the_five_returned_cards_facedown_in_archives"],
+    "digest": "fb0ea66b8fc298b623b5b84b"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:312",
+    "assertions": ["322:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb0644f8d7358728737fa75b"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::glut_cipher_turns_only_the_five_returned_cards_facedown_in_archives"],
+    "digest": "fb0ea66b8fc298b623b5b84b"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:312",
+    "assertions": ["323:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a4512f569e5b1a3900025476"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::glut_cipher_turns_only_the_five_returned_cards_facedown_in_archives"],
+    "digest": "fb0ea66b8fc298b623b5b84b"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:312",
+    "assertions": ["324:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"89860369feed1da147a8ffc7"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::glut_cipher_turns_only_the_five_returned_cards_facedown_in_archives"],
+    "digest": "fb0ea66b8fc298b623b5b84b"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:312",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"acc7c42db20c4fac4e56ba65"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::glut_cipher_turns_only_the_five_returned_cards_facedown_in_archives"],
+    "digest": "fb0ea66b8fc298b623b5b84b"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:312",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"15dc303ba47fb55fdce16998"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::glut_cipher_turns_only_the_five_returned_cards_facedown_in_archives"],
+    "digest": "fb0ea66b8fc298b623b5b84b"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:327",
+    "assertions": ["335:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"554b990877e2553da1dec4c1"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::labor_rights_can_choose_an_old_heap_copy_and_two_newly_trashed_cards"],
+    "digest": "d511ed8ac975d58060ad7971"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:327",
+    "assertions": ["336:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5639fac7522f690800d256b1"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::labor_rights_can_choose_an_old_heap_copy_and_two_newly_trashed_cards"],
+    "digest": "d511ed8ac975d58060ad7971"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:327",
+    "assertions": ["337:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a4c91c29288dfbe66e50902c"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::labor_rights_can_choose_an_old_heap_copy_and_two_newly_trashed_cards"],
+    "digest": "d511ed8ac975d58060ad7971"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:327",
+    "assertions": ["338:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5327910a2b6a0acdb605fd21"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::labor_rights_can_choose_an_old_heap_copy_and_two_newly_trashed_cards"],
+    "digest": "d511ed8ac975d58060ad7971"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:327",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8cc3e77815dd36e1afcd94e9"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::labor_rights_can_choose_an_old_heap_copy_and_two_newly_trashed_cards"],
+    "digest": "d511ed8ac975d58060ad7971"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:327",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"1b86906a2fbab5d252e75b22"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::labor_rights_can_choose_an_old_heap_copy_and_two_newly_trashed_cards"],
+    "digest": "d511ed8ac975d58060ad7971"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:341",
+    "assertions": ["347:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7537c38f64a0df33291a2d3d"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::reshape_exchanges_only_the_selected_unrezzed_ice"],
+    "digest": "dba78150264416d7796ba867"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:341",
+    "assertions": ["348:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bf19f34972d84ac44e53bc3c"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::reshape_exchanges_only_the_selected_unrezzed_ice"],
+    "digest": "dba78150264416d7796ba867"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:341",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"703387d2423c93643280947d"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::reshape_exchanges_only_the_selected_unrezzed_ice"],
+    "digest": "dba78150264416d7796ba867"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:341",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"c8dacaca7c06580410de44de"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::reshape_exchanges_only_the_selected_unrezzed_ice"],
+    "digest": "dba78150264416d7796ba867"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:351",
+    "assertions": ["357:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bb612587f4b2d5223eef3400"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::syn_attack_can_discard_the_chosen_pair_or_draw_despite_a_full_choice"],
+    "digest": "519b1eaceac5619c99245ff7"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:351",
+    "assertions": ["358:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"45b2ccf4cb850bec8d890643"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::syn_attack_can_discard_the_chosen_pair_or_draw_despite_a_full_choice"],
+    "digest": "519b1eaceac5619c99245ff7"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:351",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9a38cec6fc4130f2f52df278"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::syn_attack_can_discard_the_chosen_pair_or_draw_despite_a_full_choice"],
+    "digest": "519b1eaceac5619c99245ff7"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:351",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"ab659dd1c35099f237ea8253"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::syn_attack_can_discard_the_chosen_pair_or_draw_despite_a_full_choice"],
+    "digest": "519b1eaceac5619c99245ff7"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:361",
+    "assertions": ["371:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3131246c4fe2c7bcdb4f8cb3"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::eye_for_an_eye_exchanges_the_selected_grip_card_for_an_hq_operation"],
+    "digest": "3362e9e76c1067e05569c6e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:361",
+    "assertions": ["372:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d0296eee2bd1177b5e926a2a"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::eye_for_an_eye_exchanges_the_selected_grip_card_for_an_hq_operation"],
+    "digest": "3362e9e76c1067e05569c6e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:361",
+    "assertions": ["373:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"86fa047f5fd2c5771dffda8f"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::eye_for_an_eye_exchanges_the_selected_grip_card_for_an_hq_operation"],
+    "digest": "3362e9e76c1067e05569c6e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:361",
+    "assertions": ["374:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1d979269fc52129b2dfd43e8"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::eye_for_an_eye_exchanges_the_selected_grip_card_for_an_hq_operation"],
+    "digest": "3362e9e76c1067e05569c6e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:361",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"57f502233987ccdc6abe137d"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::eye_for_an_eye_exchanges_the_selected_grip_card_for_an_hq_operation"],
+    "digest": "3362e9e76c1067e05569c6e3"
+  },
+  {
+    "ts": "tests/engine/auditEventTargets.test.ts:361",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"8e84d8640f11d0ea6a94bbe7"},
+    "rust": ["rules/src/test_support/board/event_audit/targets.rs::eye_for_an_eye_exchanges_the_selected_grip_card_for_an_hq_operation"],
+    "digest": "3362e9e76c1067e05569c6e3"
+  }
+]

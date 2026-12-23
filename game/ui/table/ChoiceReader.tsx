@@ -5,7 +5,7 @@ import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { AbilityLimitDetails } from '../cards/AbilityLimits.tsx'
 import { cardStats, counterNames, readingFace } from '../cards/cardStats.ts'
-import { StatGlyph, StrengthReadout, TokenSummary } from '../cards/CardTokens.tsx'
+import { StrengthReadout, SummaryToken, TokenSummary } from '../cards/CardTokens.tsx'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
@@ -39,12 +39,13 @@ export function ChoiceReader({ face, board, close }: { face: Face; board: BoardC
         <span>{cardLabel(title(print))}</span> <Glyph name="launch" />
       </button>
       <div className="readerStats">
-        {badges.map(({ kind, count, description }) => {
+        {badges.map(stat => {
+          const { kind, count, description } = stat
           if (kind === 'strength') return <StrengthReadout key={kind} face={face} compact />
           const term = glossaryEntry(kind === 'badPub' ? 'Bad publicity' : counterNames[kind] ?? kind)
           return <Readout key={kind} className="bare" label={description} localizedLabel
             help={term && <>{definitionText(term, language)}</>}>
-            <span className="tokenSummaryItem" data-stat={kind}><StatGlyph kind={kind} />{count}</span>
+            <SummaryToken stat={stat}>{count}</SummaryToken>
           </Readout>
         })}
       </div>

@@ -1,0 +1,913 @@
+[
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:27",
+    "title": "NRDB 368 · Flip Switch pays extra jack-out costs and its trace interrupt is a trash ability (fixture)",
+    "assertions": [
+      43,
+      46,
+      47,
+      62,
+      63,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::flip_switch_pays_jack_out_costs_and_trashes_before_trace_bids"
+    ],
+    "digest": "c5138e4a7e704377cca76e2e"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:27",
+    "title": "NRDB 368 · Flip Switch pays extra jack-out costs and its trace interrupt is a trash ability (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::flip_switch_pays_jack_out_costs_and_trashes_before_trace_bids"
+    ],
+    "digest": "c5138e4a7e704377cca76e2e"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:65",
+    "title": "NRDB 1198 1201 1202 · Bling counts hosted install payments but not Paule’s activation; hosted Steelskin is not a grip loss",
+    "assertions": [
+      72,
+      73,
+      77,
+      78,
+      80,
+      81,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::bling_ignores_activation_cost_and_hosted_steelskin_is_not_trashed_from_grip"
+    ],
+    "digest": "1012938e41812e76970f6034"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:65",
+    "title": "NRDB 1198 1201 1202 · Bling counts hosted install payments but not Paule’s activation; hosted Steelskin is not a grip loss",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::bling_ignores_activation_cost_and_hosted_steelskin_is_not_trashed_from_grip"
+    ],
+    "digest": "1012938e41812e76970f6034"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:83",
+    "title": "NRDB 1203 · Magdalene’s free discard install hosts a card only until turn end",
+    "assertions": [
+      91,
+      92,
+      94,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::magdalene_installing_a_discard_hosts_the_stack_top_only_until_turn_end"
+    ],
+    "digest": "2b864c28825f138b8054899a"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:83",
+    "title": "NRDB 1203 · Magdalene’s free discard install hosts a card only until turn end",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::magdalene_installing_a_discard_hosts_the_stack_top_only_until_turn_end"
+    ],
+    "digest": "2b864c28825f138b8054899a"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:96",
+    "title": "NRDB 1204 · Hostile Architecture resolves both damage before Gourmand draws",
+    "assertions": [
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::hostile_architecture_damages_the_grip_before_gourmand_draws"
+    ],
+    "digest": "d9f4be26d7bbae3cce5f1bff"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:96",
+    "title": "NRDB 1204 · Hostile Architecture resolves both damage before Gourmand draws",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::hostile_architecture_damages_the_grip_before_gourmand_draws"
+    ],
+    "digest": "d9f4be26d7bbae3cce5f1bff"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:106",
+    "title": "NRDB 1223 1224 1225 1226 · Biawak requires four credits before Greenmail pays out, has printed cost fourteen, and may select a nonexistent program",
+    "assertions": [
+      113,
+      119,
+      120,
+      123,
+      124,
+      127,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::biawak_can_continue_past_an_empty_program_trash",
+      "rules/src/test_support/board/rulings/corp_agendas.rs::greenmail_cannot_finance_biawak_before_the_rez_is_paid",
+      "rules/src/test_support/board/rig_rulings/vantage.rs::ob_checks_printed_biawak_cost_and_greenmail_cannot_pay_its_own_rez"
+    ],
+    "digest": "ee96444a6ba8dd0722ee1df8"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:106",
+    "title": "NRDB 1223 1224 1225 1226 · Biawak requires four credits before Greenmail pays out, has printed cost fourteen, and may select a nonexistent program",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::biawak_can_continue_past_an_empty_program_trash",
+      "rules/src/test_support/board/rulings/corp_agendas.rs::greenmail_cannot_finance_biawak_before_the_rez_is_paid",
+      "rules/src/test_support/board/rig_rulings/vantage.rs::ob_checks_printed_biawak_cost_and_greenmail_cannot_pay_its_own_rez"
+    ],
+    "digest": "ee96444a6ba8dd0722ee1df8"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:129",
+    "title": "NRDB 1227 · Tucana must forfeit to complete a discounted Biawak rez if necessary",
+    "assertions": [
+      139,
+      142,
+      143,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::tucana_discount_still_requires_a_forfeit_to_rez_biawak"
+    ],
+    "digest": "f35026e3bdd06be446909319"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:129",
+    "title": "NRDB 1227 · Tucana must forfeit to complete a discounted Biawak rez if necessary",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::tucana_discount_still_requires_a_forfeit_to_rez_biawak"
+    ],
+    "digest": "f35026e3bdd06be446909319"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:145",
+    "title": "NRDB 1229 · Flyswatter purge is mandatory on rez",
+    "assertions": [
+      150,
+      151,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::flyswatter_purges_on_rez_with_no_decision"
+    ],
+    "digest": "9f4d8f2ab638f9a30775c99d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:145",
+    "title": "NRDB 1229 · Flyswatter purge is mandatory on rez",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::flyswatter_purges_on_rez_with_no_decision"
+    ],
+    "digest": "9f4d8f2ab638f9a30775c99d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:153",
+    "title": "NRDB 1230 1231 · Only active Lamplighter trashes itself and the empty server is gone before Ob searches",
+    "params": [
+      {
+        "active": true
+      }
+    ],
+    "assertions": [
+      166,
+      170,
+      171,
+      173,
+      174,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::lamplighter_trashes_only_when_active_and_ob_searches_after_the_server_disappears"
+    ],
+    "digest": "7595fe0faf81f2522578d14d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:153",
+    "title": "NRDB 1230 1231 · Only active Lamplighter trashes itself and the empty server is gone before Ob searches",
+    "params": [
+      {
+        "active": false
+      }
+    ],
+    "assertions": [
+      170,
+      171,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::lamplighter_trashes_only_when_active_and_ob_searches_after_the_server_disappears"
+    ],
+    "digest": "7595fe0faf81f2522578d14d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:153",
+    "title": "NRDB 1230 1231 · Only active Lamplighter trashes itself and the empty server is gone before Ob searches",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:154:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:154:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:154:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:154:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::lamplighter_trashes_only_when_active_and_ob_searches_after_the_server_disappears"
+    ],
+    "digest": "7595fe0faf81f2522578d14d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:178",
+    "title": "NRDB 1285 1286 · Corsair cannot reduce strength outside encounters; Lampades cannot price an agenda",
+    "assertions": [
+      183,
+      184,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::corsair_is_inactive_outside_encounters_and_lampades_cannot_price_agendas"
+    ],
+    "digest": "5a5597623bfb5564c1ff51a6"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:178",
+    "title": "NRDB 1285 1286 · Corsair cannot reduce strength outside encounters; Lampades cannot price an agenda",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::corsair_is_inactive_outside_encounters_and_lampades_cannot_price_agendas"
+    ],
+    "digest": "5a5597623bfb5564c1ff51a6"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:186",
+    "title": "NRDB 1294 1295 1296 1297 · Baker redirects after paid windows even if trashed, applying only destination defenses",
+    "params": [
+      {
+        "target": "archives"
+      }
+    ],
+    "assertions": [
+      207,
+      214,
+      215,
+      216,
+      217,
+      218,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::baker_redirects_after_paid_windows_and_checks_only_defenses_on_the_destination"
+    ],
+    "digest": "24476519b3ff04092052fe19"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:186",
+    "title": "NRDB 1294 1295 1296 1297 · Baker redirects after paid windows even if trashed, applying only destination defenses",
+    "params": [
+      {
+        "target": "hq"
+      }
+    ],
+    "assertions": [
+      207,
+      214,
+      215,
+      216,
+      217,
+      218,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::baker_redirects_after_paid_windows_and_checks_only_defenses_on_the_destination"
+    ],
+    "digest": "24476519b3ff04092052fe19"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:186",
+    "title": "NRDB 1294 1295 1296 1297 · Baker redirects after paid windows even if trashed, applying only destination defenses",
+    "params": [
+      {
+        "target": "flagship"
+      }
+    ],
+    "assertions": [
+      207,
+      214,
+      215,
+      216,
+      217,
+      218,
+      219,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::baker_redirects_after_paid_windows_and_checks_only_defenses_on_the_destination"
+    ],
+    "digest": "24476519b3ff04092052fe19"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:186",
+    "title": "NRDB 1294 1295 1296 1297 · Baker redirects after paid windows even if trashed, applying only destination defenses",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:187:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:187:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:187:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:187:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:187:3": {
+          "index": 2,
+          "key": "flagship"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:187:3": {
+          "index": 2,
+          "key": "flagship"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::baker_redirects_after_paid_windows_and_checks_only_defenses_on_the_destination"
+    ],
+    "digest": "24476519b3ff04092052fe19"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:222",
+    "title": "NRDB 1309 1310 1311 1312 · Beta Build and Mayfly resolve in either order, while uninstalling Nanuq removes it",
+    "params": [
+      {
+        "outcome": "discard"
+      },
+      {
+        "outcome": "other"
+      }
+    ],
+    "assertions": [
+      235,
+      236,
+      245,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::beta_build_and_mayfly_can_resolve_in_either_order_and_nanuq_leaves_the_game"
+    ],
+    "digest": "d682260e14693e4ce01151c9"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:222",
+    "title": "NRDB 1309 1310 1311 1312 · Beta Build and Mayfly resolve in either order, while uninstalling Nanuq removes it",
+    "params": [
+      {
+        "outcome": "deck"
+      }
+    ],
+    "assertions": [
+      235,
+      236,
+      239,
+      240,
+      241,
+      242,
+      243,
+      244,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::beta_build_and_mayfly_can_resolve_in_either_order_and_nanuq_leaves_the_game"
+    ],
+    "digest": "d682260e14693e4ce01151c9"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:222",
+    "title": "NRDB 1309 1310 1311 1312 · Beta Build and Mayfly resolve in either order, while uninstalling Nanuq removes it",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:223:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:223:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:223:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:223:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:223:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:223:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::beta_build_and_mayfly_can_resolve_in_either_order_and_nanuq_leaves_the_game"
+    ],
+    "digest": "d682260e14693e4ce01151c9"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:248",
+    "title": "NRDB 1313 · Touchstone installed by a first event cannot charge on the second",
+    "assertions": [
+      253,
+      254,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::touchstone_installed_by_the_first_event_cannot_charge_on_the_second"
+    ],
+    "digest": "4cacfcb2f569ffd4e4b7ffe1"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:248",
+    "title": "NRDB 1313 · Touchstone installed by a first event cannot charge on the second",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::touchstone_installed_by_the_first_event_cannot_charge_on_the_second"
+    ],
+    "digest": "4cacfcb2f569ffd4e4b7ffe1"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:256",
+    "title": "NRDB 1314 1315 1316 · Read-Write Share hosts at most four, even with an empty stack, and returns cards unseen",
+    "assertions": [
+      264,
+      265,
+      266,
+      269,
+      270,
+      273,
+      274,
+      275,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::read_write_share_caps_held_cards_and_shuffles_them_without_revealing_their_faces"
+    ],
+    "digest": "a666fb9ff92c5b8d2ea0df20"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:256",
+    "title": "NRDB 1314 1315 1316 · Read-Write Share hosts at most four, even with an empty stack, and returns cards unseen",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::read_write_share_caps_held_cards_and_shuffles_them_without_revealing_their_faces"
+    ],
+    "digest": "a666fb9ff92c5b8d2ea0df20"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:277",
+    "title": "NRDB 1317 1319 · Game trash of hosted cards can trigger Aniccam but not Hiram",
+    "assertions": [
+      283,
+      286,
+      287,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::game_trash_of_held_cards_triggers_aniccam_but_not_hiram"
+    ],
+    "digest": "69dfb10de4bb0bfefac45570"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:277",
+    "title": "NRDB 1317 1319 · Game trash of hosted cards can trigger Aniccam but not Hiram",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:281:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:281:3": {
+          "index": 1,
+          "key": "docklands_pass"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::game_trash_of_held_cards_triggers_aniccam_but_not_hiram"
+    ],
+    "digest": "69dfb10de4bb0bfefac45570"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:289",
+    "title": "NRDB 1324 · Stowaway installed by Illumination misses that run’s success trigger",
+    "assertions": [
+      294,
+      295,
+      297,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::stowaway_installed_by_illumination_misses_the_installing_runs_success"
+    ],
+    "digest": "78454e4ac80351f12f38ef61"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:289",
+    "title": "NRDB 1324 · Stowaway installed by Illumination misses that run’s success trigger",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::stowaway_installed_by_illumination_misses_the_installing_runs_success"
+    ],
+    "digest": "78454e4ac80351f12f38ef61"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:299",
+    "title": "NRDB 1352 · Knowledge Seeker derezzes before Sisyphus can force a second encounter",
+    "assertions": [
+      307,
+      317,
+      318,
+      319,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::knowledge_seeker_derezzes_before_sisyphus_can_offer_a_second_encounter"
+    ],
+    "digest": "fe2bd1d710c6e5ab02c677de"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:299",
+    "title": "NRDB 1352 · Knowledge Seeker derezzes before Sisyphus can force a second encounter",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::knowledge_seeker_derezzes_before_sisyphus_can_offer_a_second_encounter"
+    ],
+    "digest": "fe2bd1d710c6e5ab02c677de"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:321",
+    "title": "NRDB 1354 · Lionsmane offers an effective jack out outside a run",
+    "assertions": [
+      325,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::lionsmane_allows_effective_jack_out_outside_a_run"
+    ],
+    "digest": "32004879ae6ce7383c5bebb4"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:321",
+    "title": "NRDB 1354 · Lionsmane offers an effective jack out outside a run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::lionsmane_allows_effective_jack_out_outside_a_run"
+    ],
+    "digest": "32004879ae6ce7383c5bebb4"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:327",
+    "title": "NRDB 1362 · Lethe returns a fresh Ganked to R&D, but previously accessed neighbors remain visited",
+    "params": [
+      {
+        "repeat": true
+      },
+      {
+        "repeat": false
+      }
+    ],
+    "assertions": [
+      346,
+      347,
+      348,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::lethe_can_return_a_fresh_ganked_but_its_neighbors_remain_visited"
+    ],
+    "digest": "99857d0ab56026910c23b57d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:327",
+    "title": "NRDB 1362 · Lethe returns a fresh Ganked to R&D, but previously accessed neighbors remain visited",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:328:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:328:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:328:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:328:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::lethe_can_return_a_fresh_ganked_but_its_neighbors_remain_visited"
+    ],
+    "digest": "99857d0ab56026910c23b57d"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:351",
+    "title": "NRDB 1370 · Tocsin may count dual-subtype ice in either slot and find a second card (fixture)",
+    "params": [
+      {
+        "other": "tithe"
+      },
+      {
+        "other": "palisade"
+      }
+    ],
+    "assertions": [
+      363,
+      364,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::tocsin_counts_dual_subtype_ice_for_either_search_but_never_twice"
+    ],
+    "digest": "f45e9a7a8d2a439859cf2ca4"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsVantage.test.ts:351",
+    "title": "NRDB 1370 · Tocsin may count dual-subtype ice in either slot and find a second card (fixture)",
+    "params": [
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:353:3": {
+          "index": 0,
+          "key": "tithe"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:353:3": {
+          "index": 0,
+          "key": "tithe"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:353:3": {
+          "index": 1,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsVantage.test.ts:353:3": {
+          "index": 1,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/vantage.rs::tocsin_counts_dual_subtype_ice_for_either_search_but_never_twice"
+    ],
+    "digest": "f45e9a7a8d2a439859cf2ca4"
+  }
+]

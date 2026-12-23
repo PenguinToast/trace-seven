@@ -1,0 +1,156 @@
+[
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:73",
+    "title": "Paying eight for Public Trail avoids a tag. Threat Level Alpha gives the untagged Runner their first tag",
+    "digest": "2223c758777b594ccc31803c",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      80,
+      81,
+      83
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::public_trail_uses_the_quoted_alternatives_and_requires_funds_to_avoid_the_tag"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:5",
+    "title": "The Corp can choose both resource gains on Red Level Clearance or gain and advance with KPI",
+    "digest": "ea2278bd87f84cf25388d842",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      12,
+      13,
+      16,
+      17
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::red_level_and_kpi_allow_two_distinct_choices_at_the_printed_cost"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:20",
+    "title": "Fully Operational can repeat the gain, but counts neither undefended roots nor empty defended remotes",
+    "digest": "ea5ae4238d7d2d710b88f796",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      30,
+      31
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::fully_operational_counts_only_a_protected_occupied_remote_and_allows_repeat_income"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:34",
+    "title": "Scapegoat lets the Runner preserve bad publicity but the Corp selects the card for the stack",
+    "digest": "40358bbc5120d451dcb0475f",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      41,
+      42,
+      43,
+      44
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::scapegoat_leaves_publicity_and_rotates_only_the_chosen_public_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:47",
+    "title": "Taking the income from Reverse Infection leaves virus counters and the stack untouched",
+    "digest": "983dd07be894136621890e30",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      55,
+      56,
+      57
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::reverse_infection_income_does_not_purge_or_mill"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:60",
+    "title": "Matching Cerebral Cast bids avoid both consequences. Different bids also let the Runner choose core damage",
+    "digest": "58f6e6df22d15c3f574a4bc5",
+    "params": [
+      {
+        "equal": true
+      },
+      {
+        "equal": false
+      }
+    ],
+    "assertions": [
+      66,
+      67,
+      68,
+      69
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::cerebral_cast_preserves_each_bid_and_offers_core_damage_only_on_a_mismatch"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:86",
+    "title": "The Runner can lose a connection to Snatch and Grab instead of taking a tag",
+    "digest": "1efe1160761e1a09f6366f1b",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      92,
+      93,
+      94
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::snatch_and_grab_declining_the_tag_trashes_only_the_selected_connection"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:169",
+    "title": "Matching Voter Intimidation bids leave resources installed",
+    "digest": "ca560f984c8eccafe792dc2a",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      176,
+      177,
+      178
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::matching_voter_intimidation_bids_leave_the_resource_installed"
+    ]
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:181",
+    "title": "Below threat, Business as Usual removes all viruses on one card or advances two distinct cards",
+    "digest": "cb7203208d9cbcf5dea20bb7",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      189,
+      190,
+      191,
+      193,
+      194,
+      195
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::business_as_usual_keeps_removal_and_advancement_targets_separate"
+    ]
+  }
+]

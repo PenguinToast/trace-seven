@@ -1,6 +1,6 @@
 # Playing unfamiliar decks
 
-Skirmish, campaign opponents and hints use the [same decision code](ai.ts). The [two-sided neural player](bench/neural/README.md) runs offline. For older evaluations and their reproduction steps, see the [AI studies](AI-archive.md). For decks to play now, see [Faction sparring](SPARRING.md).
+Skirmish, campaign opponents and hints use the [same decision code](rust/ai/src/lib.rs). The [two-sided neural player](bench/neural/README.md) runs offline. For older evaluations and their reproduction steps, see the [AI studies](AI-archive.md). For decks to play now, see [Faction sparring](SPARRING.md).
 
 | Setting | Opponent | What it knows |
 | --- | --- | --- |
@@ -8,6 +8,59 @@ Skirmish, campaign opponents and hints use the [same decision code](ai.ts). The 
 | Medium | Operator | Its own seat’s information |
 | Hard | Architect | Its own seat’s information and, **only in Skirmish**, the opposing starting card counts |
 | Hint | A fresh recommendation | The requesting seat’s view and own list, with no saved bot memory or opposing list |
+
+### Forecasting a move
+
+Choose the next action from the engine's [seat observation](rust/rules/src/observation.rs).
+Keep physical handles and deck order outside policy code. Opponent hand
+inspections must use the [same visible ordering](rust/rules/src/visibility.rs)
+for eligible cards and actions. Permuting the opponent's hidden cards
+must leave the observation and policy choice unchanged.
+Use its quoted price, targets and effects for an offered action. For a future
+play, pass the hypothetical changes to [the rules](rust/rules/src/play.rs).
+For example, a tag paid now can turn off the next attack. A missing private
+fact leaves that line uncertain. Recheck the actual menu after each decision.
+
+Card definitions own the [combat outcomes](rust/cards/src/combat.rs),
+[income](rust/cards/src/economy.rs) and [run instructions](rust/cards/src/run.rs).
+The policy chooses which lines to explore, how likely the opponent is to
+respond and what a gain is worth. Keep estimates separate from costs and
+printed amounts, including when adding a card to a strategy.
+
+The [Corp scoring schedule](rust/ai/src/corp/schedule.rs) tries the
+fewest advances needed now to score and reuse a defended remote next
+turn. Reserve the rez cost once, count scoring income only after scoring
+and spend each acceleration card at most once across both agendas.
+The [follow-up tests](rust/ai/src/corp/tests/score_again.rs) also check
+when an early advance would expose the agenda without speeding up a win.
+
+When comparing routes, feed only the rows that will fire, in order, to
+[`Sequence`](rust/rules/src/observation/row.rs). An earlier tag can enable
+the next damage instruction. A broken or replaced tag cannot. A hypothetical
+installation can use printed rows while the real encounter uses its visible
+grants and replacements. For costs after the run, use the Runner's quoted
+tag removal price and exclude unused run credits.
+
+The [visit planner](rust/ai/src/runner/closing/visits.rs) counts attacks and
+breaches separately. A failed HQ run leaves first-breach access available.
+When pricing another run after jacking out, settle exit effects first,
+discard temporary credits and charge the new route from the outside.
+Keep only the objective in memory and check the next offered attack again.
+During a run the [break planner](rust/ai/src/runner/planning/reserves.rs)
+can leave damage unbroken to pay for known inner ice if the Runner can
+survive the remaining hits and the expected access costs.
+
+For a possible attack from a hidden grip, [`opening_run_price`](rust/rules/src/runner/install.rs)
+holds the visible board fixed apart from the proposed ice placement. It
+checks the known prerequisites and whether the Runner can survive the
+additional damage cost. The policy estimates the chance that the card is
+in hand. Only a live offer authorizes a play.
+
+The [loop guard](rust/ai/src/visits.rs) remembers each seat's visible progress.
+It can favor a legal exit when swaps repeat a layout, or try a different
+copy target. Replaying a committed choice records it unchanged. Human
+play retains the full menu. The [copy rules](rust/rules/src/run/copying.rs)
+separately check whether a mandatory copy chain has any way to finish.
 
 [Older Adaptive games](ADAPTIVE.md) resume on Medium. The [server](server/solo.ts) supplies registered counts separately from the seat view. These include custom decks. The bot still has to infer hidden cards from observations. It never receives the deal seed, a hidden pile order or the contents of an unrevealed opposing hand. Even when a player can inspect the opposing deck, a hint does not receive that list.
 
@@ -100,6 +153,8 @@ The [longer forecast](ai/runner/routeHorizon.ts) compares saving with drawing an
 
 [Turn triggers](ai/corp/turnAssets.ts), [assets](ai/corp/rezAssets.ts) and [upgrades](ai/corp/rezUpgrades.ts) can have different deadlines. Preserve the option to spend credits on ice until the ability must be active. The engine’s [Smart timing rules](engine/cards/README.md#legal-plays-and-smart-timing) determine when the bot gets the opportunity to act.
 
+For native play see [Corp rez decisions](rust/AI.md#corp-rez-decisions), [sabotage and Archives risk](rust/AI.md#dividing-sabotage-between-hq-and-rd) and [comparing native policies](rust/AI.md#comparing-native-policies).
+
 ### Magdalene and hosted programs
 
 A hosted card can be installed or merely stored. Use the public installation state when estimating the active rig. Include the cost and timing of bringing a stored program into play. The [Magdalene study](bench/worlds2026/magdalene.md) separates seeing a chance to install, choosing to use it and completing the install.
@@ -125,6 +180,10 @@ Use the active [Reboot](REBOOT.md) printing for costs, stats and abilities. A pa
 The [metadata inventory](bench/rebootMetadata.ts) checks public inputs, inheritance and encounter estimates. The [midgame probe](bench/architectPool.ts) directs an opening play and tests subsequent decisions. These checks establish coverage and legal continuations. Assess the quality of play separately.
 
 ## Checking a refactor
+
+The [native server](rust/server/src/native/matches/bot.rs) gives the [Rust policy](rust/ai/src/lib.rs) an acting-seat observation, authorized deck counts and the agent’s private memory. A per-decision sample supplies variation independently of game randomness. The server checks that the planned move still belongs to the same branch and revision before committing its updated memory.
+
+See [native AI comparisons](rust/AI.md) for the direct comparison of choices and remembered information against the TypeScript reference. Keep the [draw](tests/ai/drawOdds.test.ts), [agenda](tests/ai/agendaRisk.test.ts), [route](tests/ai/remoteOdds.test.ts) and [break allocation](tests/ai/breakDiscounts.test.ts) scenarios as independent checks.
 
 For complete headless games, set `BASELINE` to an earlier checkout's game directory and run `./with-bun bun bench/hardTiming.mjs old 40 trial`. Repeat with `engine`, `corp`, `runner` and `both` in place of `old`. The [benchmark](bench/hardTiming.mjs) holds the decks, deals and policy rolls fixed. Compare the individual seats against the fixed opponent for strength and alternate versions in separate processes for timing. Keep raw game results outside Git.
 

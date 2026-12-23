@@ -1,0 +1,100 @@
+[
+  {
+    "ts": "tests/ai/corpWindows.test.ts:29",
+    "title": "A likely HQ multiaccess opens a narrow scoring window until the last listed copy is gone",
+    "assertions": [
+      "37:3",
+      "38:3",
+      "41:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/pressure.rs::the_last_listed_copy_of_hq_multiaccess_closes_a_staging_window"
+    ],
+    "digest": "301fd22d04a78a4ac96aa3da"
+  },
+  {
+    "ts": "tests/ai/corpWindows.test.ts:29",
+    "title": "A likely HQ multiaccess opens a narrow scoring window until the last listed copy is gone",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/pressure.rs::the_last_listed_copy_of_hq_multiaccess_closes_a_staging_window"
+    ],
+    "digest": "301fd22d04a78a4ac96aa3da"
+  },
+  {
+    "ts": "tests/ai/corpWindows.test.ts:44",
+    "title": "The Corp can only split a flooded HQ into a costlier, funded remote without offering the winning steal",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::a_long_score_can_split_hq_only_when_funded_and_harder_to_reach"
+    ],
+    "digest": "4b914327b922490f3c755f09"
+  },
+  {
+    "ts": "tests/ai/corpWindows.test.ts:44",
+    "title": "The Corp can only split a flooded HQ into a costlier, funded remote without offering the winning steal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::a_long_score_can_split_hq_only_when_funded_and_harder_to_reach"
+    ],
+    "digest": "4b914327b922490f3c755f09"
+  },
+  {
+    "ts": "tests/ai/corpWindows.test.ts:70",
+    "title": "Budget both turns of a protected score and collect the first advancement refund only once",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::the_first_advance_refund_is_funded_upfront_and_counted_once_across_turns"
+    ],
+    "digest": "61555bd5136151ea0307fcf9"
+  },
+  {
+    "ts": "tests/ai/corpWindows.test.ts:70",
+    "title": "Budget both turns of a protected score and collect the first advancement refund only once",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::the_first_advance_refund_is_funded_upfront_and_counted_once_across_turns"
+    ],
+    "digest": "61555bd5136151ea0307fcf9"
+  }
+]

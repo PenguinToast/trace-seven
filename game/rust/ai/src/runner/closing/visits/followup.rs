@@ -1,0 +1,269 @@
+//! Value only the branches that can expose another card. The next real
+//! decision always prices the revealed position again.
+use super::*;
+
+impl Seat<'_> {
+    /// Translate the offset twentieths of the paid access menu to the
+    /// same scale as itinerary payoffs. Leaving the card is worth 0.7.
+    pub(super) fn trash_offer_value(&self, value: i64, paid: i64, cash: i64) -> Option<f64> {
+        let reward = (self.trash_score(value, paid, cash) - 61) as f64 / 20.;
+        (paid <= cash && reward > 0.7).then_some(reward)
+    }
+
+    pub(super) fn exposed_asset<'a>(&self, site: &'a Server) -> Option<&'a Seen> {
+        let [asset] = site.root.as_slice() else {
+            return None;
+        };
+        if !site.id.starts_with("remote")
+            || !site.ice.is_empty()
+            || !asset.rezzed
+            || !asset.hosted.is_empty()
+            || printed(asset)?.kind != Kind::Asset
+            || self.known_access_damage(site) > 0
+        {
+            return None;
+        }
+        Some(asset)
+    }
+
+    /// The menu has already chosen to contest this exposed asset. Compare
+    /// reaching the very same access with a one-shot credit event. A paid
+    /// event uses one grip card; only the unused bank survives a miss.
+    pub(in crate::runner) fn fund_trash_run(&self, basic: &Offer) -> Option<usize> {
+        self.opponent?;
+        if basic.kind != "run" || self.hand.is_empty() {
+            return None;
+        }
+        let site = self.server(basic.server.as_deref()?);
+        let asset = self.exposed_asset(site)?;
+        let price = i64::from(printed(asset)?.trash?);
+        let fee = (price - self.trash_credits(asset.print()?) - self.view.corp.bad_pub).max(0);
+        let value = self.trash_value(asset, true);
+        if value == 0 || fee == 0 {
+            return None;
+        }
+        // Ordinary economy assets alone don't start a tactical search.
+        // Compare alternate payments when a win is in reach or this
+        // exposed prize itself is a priority target.
+        if value < 7 * 20 && !near_win(&self.view.runner, 3) {
+            return None;
+        }
+        let score = |offer: &Offer, temporary: i64, event: bool| {
+            let credit = cost(offer);
+            let cash = self.credits - credit;
+            let paid = (fee - temporary).max(0);
+            let reward = self.trash_offer_value(value, paid, cash)?;
+            let spent = Spend {
+                clicks: offer.click_cost.max(1),
+                credits: credit + paid,
+                cards: i64::from(event),
+            };
+            Some(reward - spent.sequence_cost(1, false))
+        };
+        let mut best = score(basic, 0, false).unwrap_or_default();
+        let mut result = None;
+        for (i, event) in self.view.offers.iter().enumerate() {
+            if event.kind != "play"
+                || event.early_answer
+                || event.secondary
+                || event.play_warning
+                || !event.run_targets.contains(&site.id)
+            {
+                continue;
+            }
+            let Some(d) = rules(event) else { continue };
+            let Some(run) = d.play_runs().standalone() else {
+                continue;
+            };
+            if run.credits <= 0
+                || run.success_server.is_some()
+                || d.run_notes.instead.is_some()
+                || !d.pay_extra.is_empty()
+            {
+                continue;
+            }
+            if let Some(quote) = score(event, i64::from(run.credits), true)
+                && quote >= MIN_VALUE
+                && quote > best
+            {
+                result = Some(i);
+                best = quote;
+            }
+        }
+        result
+    }
+
+    /// When a single breach covers all of HQ, repeating HQ cannot expose
+    /// a second sample. Price an open remote first, with enough resources
+    /// for the central even if the install is an ambush.
+    pub(super) fn probe_before(&self, trip: &Trip<'_>, pilot_score: f64) -> Option<Line> {
+        let Pile::Hq { size, .. } = trip.pile else {
+            return None;
+        };
+        if size > trip.first {
+            return None;
+        }
+        let v = self.view;
+        let mut best = None;
+        for (i, a) in v.offers.iter().enumerate() {
+            if a.kind != "run" || a.early_answer || a.secondary || a.play_warning {
+                continue;
+            }
+            let Some(name) = a.server.as_deref().filter(|s| s.starts_with("remote")) else {
+                continue;
+            };
+            let remote = self.server(name);
+            let [root] = remote.root.as_slice() else {
+                continue;
+            };
+            if !remote.ice.is_empty()
+                || root.print().is_some()
+                || self.memory.knowledge.known_root(&root.uid).is_some()
+            {
+                continue;
+            }
+            let clicks = trip.pass.clicks + a.click_cost.max(1);
+            // Preserve the pilot's setup while both visits can still fit.
+            if clicks != self.clicks {
+                continue;
+            }
+            let cash = self.credits - trip.pass.credits - cost(a);
+            let grip = self.hand.len() as i64 - trip.pass.cards;
+            if cash < 0 || grip < 0 || self.ambush_shortfall(remote, grip) {
+                continue;
+            }
+            let Some(forecast) = self.remote_forecast(remote) else {
+                continue;
+            };
+            let Some(pool) = self.prize_pool(trip.site, cash, 0, grip) else {
+                continue;
+            };
+            let Some(open) = self.prize_pool(
+                remote,
+                self.credits - cost(a),
+                self.clicks - a.click_cost.max(1),
+                self.hand.len() as i64,
+            ) else {
+                continue;
+            };
+            let hit = forecast.agenda * open.hidden_win_share;
+            if hit <= 0. || pool.slots <= 1 || pool.wins == 0 {
+                continue;
+            }
+            // Conditional on missing in the root, that copy is no longer
+            // a candidate for an HQ slot. Don't reserve it a second time.
+            let later = trip
+                .pile
+                .hit(pool.slots - 1, pool.wins.min(pool.slots - 1), trip.first);
+            let spent = Spend {
+                clicks,
+                credits: self.credits - cash,
+                cards: trip.pass.cards,
+            }
+            .sequence_cost(2, false);
+            let value =
+                hit * (WIN - 0.25) + (1. - hit) * (later * (WIN - 0.5) - (1. - later) * spent);
+            if value >= MIN_VALUE
+                && value > pilot_score + 0.25
+                && best.is_none_or(|l: Line| l.value < value)
+            {
+                best = Some(Line {
+                    first: i,
+                    visits: 2,
+                    value,
+                    shorter: None,
+                })
+            }
+        }
+        best
+    }
+
+    /// R&D is ordered. A second single access can see a fresh top only
+    /// in branches that paid to remove the first one. Charge permanent
+    /// credits across both approaches and use the observed list only.
+    pub(super) fn repeat_rd(
+        &self,
+        trip: &Trip<'_>,
+        prep: Preparation,
+        first_value: f64,
+    ) -> Option<Line> {
+        if !matches!(trip.pile, Pile::Rd { seen: 0 })
+            || trip.first != 1
+            || self.view.corp.deck < 2
+            // Keep ordinary setup for after the first access. Spend a
+            // click now only for an efficient payout or a required fee.
+            || prep.clicks>0 && prep.cash<=prep.clicks && self.credits>=trip.pass.credits
+        {
+            return None;
+        }
+        let actions = prep.clicks + 2 * trip.pass.clicks;
+        let grip = self.hand.len() as i64 + prep.grip - 2 * trip.pass.cards;
+        let later = self.credits + prep.cash - 2 * trip.pass.credits;
+        if actions > self.clicks || grip < 0 || later < 0 {
+            return None;
+        }
+        let pool = self.prize_pool(trip.site, later, self.clicks - actions, grip)?;
+        if pool.slots < 2 || pool.wins == 0 {
+            return None;
+        }
+        let cash = later + trip.pass.credits;
+        let before = Spend {
+            clicks: actions - trip.pass.clicks,
+            credits: self.credits - cash,
+            cards: trip.pass.cards - prep.grip,
+        }
+        .sequence_cost(1, false);
+        let mut gain = 0.;
+        for &id in self.opponent?.keys() {
+            let Some(price) = id.card().trash else {
+                continue;
+            };
+            let count = usize::from(self.memory.knowledge.copies(self.opponent, id))
+                .saturating_sub(
+                    self.memory
+                        .knowledge
+                        .known_hq()
+                        .filter(|&p| p == id)
+                        .count(),
+                );
+            if count == 0 {
+                continue;
+            }
+            let paid = (i64::from(price) - self.trash_credits(id)).max(0);
+            if paid > later {
+                continue;
+            }
+            let card = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            if self
+                .trash_offer_value(self.trash_value(&card, false), paid, cash)
+                .is_none()
+            {
+                continue;
+            }
+            let Some(mut remaining) =
+                self.prize_pool(trip.site, later - paid, self.clicks - actions, grip)
+            else {
+                continue;
+            };
+            remaining.slots -= 1;
+            let next = remaining.win(trip.pile, 1);
+            let spent = Spend {
+                clicks: actions,
+                credits: self.credits - later + paid,
+                cards: self.hand.len() as i64 - grip,
+            }
+            .sequence_cost(2, false);
+            let incremental = next * (WIN - 0.5) - (1. - next) * spent + before;
+            gain += count as f64 / pool.slots as f64 * incremental.max(0.);
+        }
+        (gain > 0.).then_some(Line {
+            first: prep.first,
+            visits: 2,
+            value: first_value + gain,
+            shorter: Some(first_value),
+        })
+    }
+}

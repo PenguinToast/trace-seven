@@ -1,0 +1,385 @@
+//! A successful run may authorize several separate responses. At each
+//! payment the Runner either pays in full or absorbs the entire hit.
+use super::*;
+use crate::tactics::response::recovery;
+
+impl Seat<'_> {
+    /// A visible agenda is already outside the unknown pool. Settle its
+    /// own steal costs before checking what the Corp can play next turn.
+    pub(in crate::runner) fn exposed_steal_risk(
+        &self,
+        site: &Server,
+        path: &Approach,
+        cash: i64,
+        income: i64,
+        setup_draws: i64,
+    ) -> Option<bool> {
+        use crate::runner::access::{Breach, Funding, Outcome};
+        let target = site.root.iter().find(|p| agenda(*p))?;
+        let permanent = (cash - path.drained).min(path.credits).max(0);
+        let drawn = self.access_cover(setup_draws);
+        let funds = Funding {
+            cash: permanent + income,
+            temporary: path.credits - permanent,
+            cards: path.grip + drawn,
+            ..Default::default()
+        };
+        let mut breach = Breach::start(self, funds, path.clicks);
+        if breach.visit(self, site, target, true)? != Outcome::Steal {
+            return None;
+        }
+        let level = breach.points.max(self.view.corp.points);
+        let left = breach.funds;
+        Some(
+            breach.points < self.view.runner.goal
+                && self.success_damage(left.cards, left.cash, level, false)
+                && self.score_window(site).wins < 0.5
+                && !self.can_recover(
+                    left.cards,
+                    left.cash,
+                    breach.clicks,
+                    self.view.runner.deck - setup_draws - drawn,
+                    level,
+                    false,
+                ),
+        )
+    }
+
+    /// Use the same survival decision after passing the last ice and
+    /// immediately before agreeing to take damage to pass it.
+    pub(crate) fn escape_success(&self, site: &Server, grip: i64) -> bool {
+        if self.level != ARCHITECT || self.opponent.is_none() {
+            return false;
+        }
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        let v = self.view;
+        let current = v.corp.points.max(v.runner.points);
+        let remote = !matches!(site.id.as_str(), "archives" | "rd" | "hq")
+            && site
+                .root
+                .iter()
+                .any(|p| p.print().is_none_or(|id| id.card().kind == Kind::Agenda));
+        let threat = if remote {
+            site.root
+                .iter()
+                .find(|p| agenda(*p))
+                .and_then(|p| crate::prizes::prize(p.print()?, false))
+                .map_or_else(
+                    || self.steal_threat(),
+                    |n| current.max(v.runner.points + n as i64),
+                )
+        } else {
+            current
+        };
+        if (self.exposed_to_response() && threat == current) || (remote && near_win(&v.corp, 3)) {
+            return false;
+        }
+        let Some(budget) = self.success_budget(grip) else {
+            return false;
+        };
+        if !self.success_damage(budget.funds.cards, budget.bank, threat, false)
+            || self.can_recover(
+                budget.funds.cards,
+                budget.bank,
+                self.clicks,
+                v.runner.deck - budget.drawn,
+                threat,
+                false,
+            )
+        {
+            return false;
+        }
+        run.no_access || run.no_steal || !self.win_on_this_breach(site, budget.funds)
+    }
+
+    pub(in crate::runner) fn exposed_to_response(&self) -> bool {
+        self.level == ARCHITECT
+            && (self.memory.runs.successful() || !self.view.central_runs.is_empty())
+    }
+
+    /// Divide the remaining actions between grip and credit defenses.
+    /// The same click cannot both draw a card and protect it with a payment.
+    pub(in crate::runner) fn can_recover(
+        &self,
+        grip: i64,
+        cash: i64,
+        left: i64,
+        deck: i64,
+        threat: i64,
+        spare: bool,
+    ) -> bool {
+        let limit = self.view.runner.limit;
+        let draws = left.min(deck).min(limit - grip).max(0);
+        (0..=draws).any(|draw| {
+            let hand = limit.min(grip + draw);
+            let money = cash + left - draw;
+            !self.response_risk(hand, money, threat)
+                && (!spare || !self.success_damage(hand, money, threat, true))
+        })
+    }
+
+    pub(in crate::runner) fn defense_click(&self, draw: bool) -> Option<i64> {
+        let r = &self.view.runner;
+        if self.opponent.is_none() || self.clicks <= 0 || (draw && r.deck == 0) {
+            return None;
+        }
+        let grip = self.hand.len() as i64;
+        let threat = self.view.corp.points.max(r.points);
+        let left = self.clicks - 1;
+        let recover = |spare, act: bool| {
+            let cards = i64::from(act && draw);
+            self.can_recover(
+                grip + cards,
+                r.credits + i64::from(act && !draw),
+                left,
+                r.deck - cards,
+                threat,
+                spare,
+            )
+        };
+        if !recover(false, false) && recover(false, true) {
+            return Some(if draw { 120 } else { 110 });
+        }
+        if left == 0
+            && self.success_damage(grip.min(r.limit), r.credits, threat, true)
+            && !recover(true, false)
+            && recover(true, true)
+        {
+            return Some(70);
+        }
+        None
+    }
+
+    pub(crate) fn risks_last_defense(&self, a: &Offer, d: &Definition) -> bool {
+        let r = &self.view.runner;
+        let left = self.clicks - a.click_cost.max(1);
+        let grip = self.hand.len() as i64;
+        let threat = self.view.corp.points.max(r.points);
+        if self.opponent.is_none() || !self.exposed_to_response() || left < 0 {
+            return false;
+        }
+        let (income, draws, lose) =
+            d.ai.iter()
+                .find_map(|h| match h {
+                    Hint::Refill => {
+                        let terms = d.play_economy();
+                        Some((terms.credits, terms.draw, i64::from(terms.lose_click)))
+                    }
+                    Hint::DrawBy(trace7_rules::cards::behavior::Count::RunnerClicks) => {
+                        Some((0, left, 0))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default();
+        let draw = draws.min(r.deck);
+        self.can_recover(grip, r.credits, self.clicks, r.deck, threat, false)
+            && !self.can_recover(
+                grip - 1 + draw,
+                r.credits - cost(a) + income,
+                (left - lose).max(0),
+                r.deck - draw,
+                threat,
+                false,
+            )
+    }
+
+    pub(crate) fn tag_escape(&self, a: &Offer) -> Option<i64> {
+        if self.corp() {
+            return None;
+        }
+        let answer = a.answer?;
+        let d = rules(self.view.focus.as_ref()?)?;
+        let terms = d.play_tag_offer()?;
+        let fee = i64::from(terms.credits);
+        let r = &self.view.runner;
+        let c = &self.view.corp;
+        let income_at_risk = self.rig().any(|p| {
+            p.id.is_some_and(|id| id.card().kind == Kind::Resource)
+                && rules(p).is_some_and(Definition::collects_counters)
+        });
+        let exposed = self.view.active.is_corp()
+            && r.tags == 0
+            && c.clicks > 0
+            && c.hand_size > 0
+            && self.lethal_tag_follow_up(
+                self.hand.len() as i64,
+                c.credits + c.clicks - 1,
+                r.tags + i64::from(terms.tags),
+            );
+        let pay = exposed || r.clicks == 0 && (r.credits >= fee + 2 || income_at_risk);
+        Some(if answer != pay { 155 } else { 0 })
+    }
+
+    /// Project the threat level after a possible steal. A winning agenda
+    /// ends the game before the Corp gets another turn.
+    pub(in crate::runner) fn steal_threat(&self) -> i64 {
+        let v = self.view;
+        let now = v.corp.points.max(v.runner.points);
+        self.opponent
+            .into_iter()
+            .flat_map(List::keys)
+            .filter(|id| {
+                id.card().kind == Kind::Agenda
+                    && self.memory.knowledge.copies(self.opponent, **id) > 0
+            })
+            .filter_map(|id| crate::prizes::prize(*id, false))
+            .map(|n| v.runner.points + n as i64)
+            .filter(|&n| n < v.runner.goal)
+            .fold(now, i64::max)
+    }
+
+    pub(crate) fn response_risk(&self, grip: i64, credits: i64, threat: i64) -> bool {
+        let c = &self.view.corp;
+        if self.level != ARCHITECT || c.deck == 0 || self.flatline_blocked() {
+            return false;
+        }
+        // The current hand and the next draw supply both halves. Only
+        // one click remains for the Corp to bank before playing them.
+        let seen = &self.memory.knowledge;
+        if let Some(list) = self.opponent
+            && c.hand_size > 0
+        {
+            for tag in list
+                .keys()
+                .copied()
+                .filter(|tag| tag.card().kind == Kind::Operation)
+            {
+                let Some(d) = definition(tag) else {
+                    continue;
+                };
+                let Some(terms) = d.play_tag_offer() else {
+                    continue;
+                };
+                if !trace7_rules::play::PlayForecast::success_response(d, threat)
+                    || credits >= i64::from(terms.credits)
+                    || seen.copies(self.opponent, tag) == 0
+                {
+                    continue;
+                }
+                let cash = c.credits + 1 - i64::from(tag.card().cost.unwrap_or_default());
+                if self.lethal_tag_follow_up(
+                    grip,
+                    cash,
+                    self.view.runner.tags + i64::from(terms.tags),
+                ) {
+                    return true;
+                }
+            }
+        }
+        self.success_damage(grip, credits, threat, false)
+    }
+
+    pub(crate) fn lethal_tag_follow_up(&self, grip: i64, cash: i64, tags: i64) -> bool {
+        if self.flatline_blocked() || self.opponent.is_none() {
+            return false;
+        }
+        self.memory
+            .knowledge
+            .tag_finishers(self.opponent)
+            .any(|id| {
+                if id.card().kind != Kind::Operation
+                    || i64::from(id.card().cost.unwrap_or_default()) > cash
+                {
+                    return false;
+                }
+                let Some(d) = definition(id) else {
+                    return false;
+                };
+                self.tag_attack(id, d, tags) > grip
+            })
+    }
+
+    pub(in crate::runner) fn success_damage(
+        &self,
+        grip: i64,
+        cash: i64,
+        threat: i64,
+        spare: bool,
+    ) -> bool {
+        let c = &self.view.corp;
+        if self.level != ARCHITECT || c.deck <= 0 || self.flatline_blocked() {
+            return false;
+        }
+        let known = &self.memory.knowledge;
+        preventable_damage().iter().any(|&id| {
+            let Some(d) = definition(id) else {
+                return false;
+            };
+            let Some((hit, payment)) = d.timing.preventable_damage else {
+                return false;
+            };
+            if hit == 0
+                || payment == 0
+                || !trace7_rules::play::PlayForecast::success_response(d, threat)
+            {
+                return false;
+            }
+            let covered = grip.max(0) / hit as i64 + cash.max(0) / i64::from(payment);
+            if covered >= 3 {
+                return false;
+            }
+            let Some(list) = self.opponent else {
+                return covered == 0 && known.threat(None, id.name(), false);
+            };
+            if !list.contains_key(&id) {
+                return false;
+            }
+            let pair = known
+                .known_hq()
+                .chain(known.top())
+                .filter(|&p| p == id)
+                .take(2)
+                .count()
+                == 2;
+            let possible = i64::from(known.copies(Some(list), id));
+            let live = possible
+                .min(c.hand_size as i64 + 1)
+                .min(if spare || pair { 2 } else { 1 });
+            let recover = c
+                .scored
+                .iter()
+                .filter(|p| {
+                    !p.suppressed && p.counters.agenda > 0 && rules(*p).is_some_and(recovery)
+                })
+                .count() as i64;
+            let available = live
+                + if live > 0 || c.discard.iter().any(|p| p.id == Some(id)) {
+                    recover.min(c.deck - 1)
+                } else {
+                    0
+                };
+            if available <= covered {
+                return false;
+            }
+            let bank = c.credits + self.start_income();
+            let price = i64::from(id.card().cost.unwrap_or_default());
+            if bank + 2 - covered >= (covered + 1) * price {
+                return true;
+            }
+            // A single transaction can fund both operations. A recovery
+            // spent on the transaction cannot also recover the second hit.
+            covered == 1
+                && list.keys().copied().any(|source| {
+                    if source.card().kind != Kind::Operation {
+                        return false;
+                    }
+                    let Some(transaction) = definition(source) else {
+                        return false;
+                    };
+                    let [Effect::Gain(n)] = transaction.play else {
+                        return false;
+                    };
+                    let cost = i64::from(source.card().cost.unwrap_or_default());
+                    bank >= cost
+                        && bank + i64::from(*n) - cost >= 2 * price
+                        && (c.hand_size as i64 >= live && known.copies(Some(list), source) > 0
+                            || c.deck > 1
+                                && recover > 0
+                                && available - 1 > covered
+                                && c.discard.iter().any(|p| p.id == Some(source)))
+                })
+        })
+    }
+}

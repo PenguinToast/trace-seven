@@ -196,12 +196,17 @@ test('A revealed transfer identifies only the known grip card across an interven
   const legacy = { ...seat, eventCount: undefined,
     events: events.with(index, { ...transfer, revealEvent: undefined }) }
   const list = { cleaver: 1, swift: 1, sure_gamble: 8 }
-  for (const view of [recorded, legacy]) {
+  const stable = { ...recorded, events: recorded.events.map((e, i) => ({
+    ...e, eventId: 'opaqueEventID_' + i, ...(e === transfer && { revealEvent: 'opaqueEventID_' + (index - 1) }),
+  })) }
+  for (const view of [recorded, legacy, stable]) {
     assert.ok(view.runner.hand.every(card => !card.id))
     assert.deepEqual(observeDecision(view, 'hard', {}, list).opponent?.held, ['cleaver'])
   }
-  const clipped = { ...recorded, events: recorded.events.slice(index) }
-  assert.deepEqual(observeDecision(clipped, 'hard', {}, list).opponent?.held ?? [], [])
+  for (const view of [recorded, stable]) {
+    const clipped = { ...view, events: view.events.slice(index) }
+    assert.deepEqual(observeDecision(clipped, 'hard', {}, list).opponent?.held ?? [], [])
+  }
 })
 
 test('A filtered private look remembers skipped operations without giving the Runner that information', () => {

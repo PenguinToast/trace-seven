@@ -1,0 +1,709 @@
+[
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["20:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fe5ffbeeaf64981f20a17a26"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["21:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"a42fb667a596c8faf8d3e447"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["29:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"2f26900d60220df5e90167f9"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"32169cd8376cba9fa38715a8"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["33:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"982c6e2a691cf659233471c2"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["34:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"a959988ef15089d6bf56895f"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"66ed476c611870d332fef89a"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"a6d0a70f251a06e0a2fad960"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"bcd87c4c6031bf32ea5702ec"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"359a7eec3914ff320d094d90"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:38",
+    "assertions": ["48:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8a7020f81b3eb62938a36648"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tributary_and_ezam_keep_their_original_ice_and_sources_after_leaving_play"],
+    "digest": "985286c1874ff8f3bf71249c"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:38",
+    "assertions": ["53:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"474dc6ee1be70532f90b5b60"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tributary_and_ezam_keep_their_original_ice_and_sources_after_leaving_play"],
+    "digest": "985286c1874ff8f3bf71249c"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:38",
+    "assertions": ["55:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"436debb55f3fc13effb37615"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tributary_and_ezam_keep_their_original_ice_and_sources_after_leaving_play"],
+    "digest": "985286c1874ff8f3bf71249c"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:38",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9b6b8dda533d7d7d3ece778f"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tributary_and_ezam_keep_their_original_ice_and_sources_after_leaving_play"],
+    "digest": "985286c1874ff8f3bf71249c"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:38",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a9abce94dc642af2734cf6be"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tributary_and_ezam_keep_their_original_ice_and_sources_after_leaving_play"],
+    "digest": "985286c1874ff8f3bf71249c"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:38",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d65de811bfc5e6c62458e191"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tributary_and_ezam_keep_their_original_ice_and_sources_after_leaving_play"],
+    "digest": "985286c1874ff8f3bf71249c"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:38",
+    "assertions": ["51:32"],
+    "matrix": {"registrations":true,"count":2,"digest":"db9e3fbeceeed611d6afd344"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tributary_and_ezam_keep_their_original_ice_and_sources_after_leaving_play"],
+    "digest": "985286c1874ff8f3bf71249c"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:58",
+    "assertions": ["65:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"aff99f2c4b037df0bcbfc46f"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifiers"],
+    "digest": "0833e623b16f2fab3b3e978b"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:58",
+    "assertions": ["66:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"609c6d4e178d230b614e0555"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifiers"],
+    "digest": "0833e623b16f2fab3b3e978b"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:58",
+    "assertions": ["68:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3badd964a41b67996e9dc014"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifiers"],
+    "digest": "0833e623b16f2fab3b3e978b"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:58",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"4250e0f426fae4c26dfd8be4"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifiers"],
+    "digest": "0833e623b16f2fab3b3e978b"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:58",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6ccbbe2e5577bd8c9fb89376"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifiers"],
+    "digest": "0833e623b16f2fab3b3e978b"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:58",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c181eced42348c4ad18bffef"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifiers"],
+    "digest": "0833e623b16f2fab3b3e978b"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:58",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"0fea2eba47a882ee5bedde81"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifiers"],
+    "digest": "0833e623b16f2fab3b3e978b"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:71",
+    "assertions": ["78:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5be2eb8a09c0c990f6466199"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tsarevna_limits_printed_rows_and_permits_the_extra_thunderbolt_row"],
+    "digest": "180abbe532d7809297eac609"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:71",
+    "assertions": ["79:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"14dc8ddd1279aab65e8ee659"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tsarevna_limits_printed_rows_and_permits_the_extra_thunderbolt_row"],
+    "digest": "180abbe532d7809297eac609"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:71",
+    "assertions": ["82:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bb14a7fe2eb39fc4df776c3e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tsarevna_limits_printed_rows_and_permits_the_extra_thunderbolt_row"],
+    "digest": "180abbe532d7809297eac609"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:71",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"f1adde182dcb12ccb6314474"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tsarevna_limits_printed_rows_and_permits_the_extra_thunderbolt_row"],
+    "digest": "180abbe532d7809297eac609"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:71",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f7814c1f8ce1364fd2e6c806"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tsarevna_limits_printed_rows_and_permits_the_extra_thunderbolt_row"],
+    "digest": "180abbe532d7809297eac609"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:71",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a0a17e2cf4f22df9c8ed5d4c"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::tsarevna_limits_printed_rows_and_permits_the_extra_thunderbolt_row"],
+    "digest": "180abbe532d7809297eac609"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["96:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"949374b39a17546397405868"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["97:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"06260645c8f386fc605ff71c"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["102:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"821da7b1002f54ce95a15208"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["104:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"deb2b1e542f76b20c4cc6868"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"c7767273ba04ea5c86ab1edf"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6fb9edeb5384df981ca82fe0"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"923a605d963599606d5716fc"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"04019676459bc04f2eb8244e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:107",
+    "assertions": ["114:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3dfb890569730035065ac77e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::gold_farmer_charges_and_rewards_gamenet_only_for_the_two_printed_rows"],
+    "digest": "b77a04ba4e1834065756eee9"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:107",
+    "assertions": ["116:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"943193b4fbda3abfe11e9aed"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::gold_farmer_charges_and_rewards_gamenet_only_for_the_two_printed_rows"],
+    "digest": "b77a04ba4e1834065756eee9"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:107",
+    "assertions": ["117:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"18d748f1f55384a3ee8c1596"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::gold_farmer_charges_and_rewards_gamenet_only_for_the_two_printed_rows"],
+    "digest": "b77a04ba4e1834065756eee9"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:107",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"c8f9bdf94a48815965897bc8"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::gold_farmer_charges_and_rewards_gamenet_only_for_the_two_printed_rows"],
+    "digest": "b77a04ba4e1834065756eee9"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:107",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fc75b6ff69dbb528b5217c23"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::gold_farmer_charges_and_rewards_gamenet_only_for_the_two_printed_rows"],
+    "digest": "b77a04ba4e1834065756eee9"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:107",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3704808ab206091b32e26ea3"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::gold_farmer_charges_and_rewards_gamenet_only_for_the_two_printed_rows"],
+    "digest": "b77a04ba4e1834065756eee9"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:120",
+    "assertions": ["130:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0f022ecd1331414946ba471f"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_lock_survives_the_source_but_not_the_next_run"],
+    "digest": "afeaada8c34dbec85755cf71"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:120",
+    "assertions": ["133:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"add385e9f055ed8ea66ab5d9"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_lock_survives_the_source_but_not_the_next_run"],
+    "digest": "afeaada8c34dbec85755cf71"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:120",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"03fcb4c2fde29c913f8c2a7e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_lock_survives_the_source_but_not_the_next_run"],
+    "digest": "afeaada8c34dbec85755cf71"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:120",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2cfb489d0a738b720d720773"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_lock_survives_the_source_but_not_the_next_run"],
+    "digest": "afeaada8c34dbec85755cf71"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:120",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"723e8e2354fd14eb69b917e1"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_lock_survives_the_source_but_not_the_next_run"],
+    "digest": "afeaada8c34dbec85755cf71"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:120",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"e0abb0c36c6c7e1fd7807280"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_lock_survives_the_source_but_not_the_next_run"],
+    "digest": "afeaada8c34dbec85755cf71"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:136",
+    "assertions": ["145:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"629ff46eb8967f5af62d6e9e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_facedown_targets_and_hq_costs_stay_private"],
+    "digest": "79c190f0b681580ca3792bce"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:136",
+    "assertions": ["146:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"259a3ac22449c78f93189189"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_facedown_targets_and_hq_costs_stay_private"],
+    "digest": "79c190f0b681580ca3792bce"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:136",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"f31887afd59873e8a4ba678d"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_facedown_targets_and_hq_costs_stay_private"],
+    "digest": "79c190f0b681580ca3792bce"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:136",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6d9d277af1fb419d4828db3a"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_facedown_targets_and_hq_costs_stay_private"],
+    "digest": "79c190f0b681580ca3792bce"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:136",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a1e2b975051ef87e236fc49d"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::hafrun_facedown_targets_and_hq_costs_stay_private"],
+    "digest": "79c190f0b681580ca3792bce"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:154",
+    "assertions": ["162:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b57482b3e8e002da880efa91"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::each_hardware_declaration_is_journaled_and_visible_before_the_first_arrow"],
+    "digest": "6da95c2aac6890b530cc7544"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:154",
+    "assertions": ["163:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"5901b3c8d6689665a84104ad"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::each_hardware_declaration_is_journaled_and_visible_before_the_first_arrow"],
+    "digest": "6da95c2aac6890b530cc7544"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:154",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"eeffc70eae3e0907394796a7"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::each_hardware_declaration_is_journaled_and_visible_before_the_first_arrow"],
+    "digest": "6da95c2aac6890b530cc7544"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:154",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"f5b23fe6e9c67cc70b92a783"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::each_hardware_declaration_is_journaled_and_visible_before_the_first_arrow"],
+    "digest": "6da95c2aac6890b530cc7544"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:154",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"3971cf89fc50d2fc38523d5e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::each_hardware_declaration_is_journaled_and_visible_before_the_first_arrow"],
+    "digest": "6da95c2aac6890b530cc7544"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:168",
+    "assertions": ["171:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9a4914a29a093a5cee0a997d"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::bloop_only_an_all_costs_waiver_bypasses_the_additional_rez_cost"],
+    "digest": "ea8bd81573d5339a4685e2a7"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:168",
+    "assertions": ["173:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"722036424f4540777dc02a1c"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::bloop_only_an_all_costs_waiver_bypasses_the_additional_rez_cost"],
+    "digest": "ea8bd81573d5339a4685e2a7"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:168",
+    "assertions": ["175:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fc170f9c2a9714a543d7d285"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::bloop_only_an_all_costs_waiver_bypasses_the_additional_rez_cost"],
+    "digest": "ea8bd81573d5339a4685e2a7"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:168",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"b0b85a297ebd1df1c3271179"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::bloop_only_an_all_costs_waiver_bypasses_the_additional_rez_cost"],
+    "digest": "ea8bd81573d5339a4685e2a7"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:168",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f109f8e900f0f78a33f0dcfc"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::bloop_only_an_all_costs_waiver_bypasses_the_additional_rez_cost"],
+    "digest": "ea8bd81573d5339a4685e2a7"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["185:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"9844398f5fd7bdbbf95d701e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["186:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"db8296c3bde6d13e918e642d"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["189:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7a469fece7f63e16638e4d4e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["190:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fdf27bb19e78b70bfdab1f6c"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["191:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"308bec49b0fe02776c6a497e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either","rules/src/test_support/board/ice_rows/identity.rs::colossus_keeps_both_targets_installed_through_protection_and_restore"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"b2bc2c25efd4c70e87a6e80e"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ca89aae25ae7b0e0504185b2"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"831543f51e6e22b0a0c31c64"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:178",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"5f6b1ac5956147e08866d8c2"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::colossus_selects_both_members_of_a_single_trash_before_removing_either"],
+    "digest": "346ed7242fd8d070e309727d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:194",
+    "assertions": ["208:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ec40086a0e78edba190609c3"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::damage_as_a_cost_bypasses_airblade_without_rewarding_au_co"],
+    "digest": "7a2a822f6a802eb2ebe721ed"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:194",
+    "assertions": ["209:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fa83ecb5145337ef3bbc5837"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::damage_as_a_cost_bypasses_airblade_without_rewarding_au_co"],
+    "digest": "7a2a822f6a802eb2ebe721ed"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:194",
+    "assertions": ["210:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"258e0aa7a9d6eb8504bae588"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::damage_as_a_cost_bypasses_airblade_without_rewarding_au_co"],
+    "digest": "7a2a822f6a802eb2ebe721ed"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:194",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"3ee37f38c8e1d93152137125"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::damage_as_a_cost_bypasses_airblade_without_rewarding_au_co"],
+    "digest": "7a2a822f6a802eb2ebe721ed"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:194",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"81db495fbbcecf60fd259809"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::damage_as_a_cost_bypasses_airblade_without_rewarding_au_co"],
+    "digest": "7a2a822f6a802eb2ebe721ed"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:194",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"ed37990d398a6e84cb5bc46c"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::damage_as_a_cost_bypasses_airblade_without_rewarding_au_co"],
+    "digest": "7a2a822f6a802eb2ebe721ed"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:194",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d6cd16f1d0cdac9123bb8f72"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::damage_as_a_cost_bypasses_airblade_without_rewarding_au_co"],
+    "digest": "7a2a822f6a802eb2ebe721ed"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":792,"digest":"835109ef874d730692f743af"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":264,"digest":"c5a046c7291017518c6a1e00"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":264,"digest":"78527f3b6bae5d0b5e5c3a0c"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["233:9"],
+    "matrix": {"registrations":true,"count":176,"digest":"51d4db8c18da0f061a107b52"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["237:7"],
+    "matrix": {"registrations":true,"count":88,"digest":"801886543f65983bd412ea76"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["238:7"],
+    "matrix": {"registrations":true,"count":88,"digest":"82a01480195b92f8bf889ec9"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["241:7"],
+    "matrix": {"registrations":true,"count":88,"digest":"c266f8a1556c84e0cc18caa1"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["242:7"],
+    "matrix": {"registrations":true,"count":88,"digest":"2eec0d05104eca81dfc60c43"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["248:7"],
+    "matrix": {"registrations":true,"count":62,"digest":"9dd5b6bcfaeabfc53d75583b"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["250:7"],
+    "matrix": {"registrations":true,"count":62,"digest":"7d555b3f3e26e28210547552"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["251:7"],
+    "matrix": {"registrations":true,"count":62,"digest":"faafa116cba74445f583658a"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:216",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"bf536f4190cc4d41eac2bbc3"},
+    "rust": ["rules/src/test_support/board/ice_rows/identity.rs::printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_rows"],
+    "digest": "5dda0c2c94e9fefcc283afff"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:12",
+    "assertions": ["22:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"3d8ba30467042114df84340f"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::brasilia_attributes_the_derez_and_the_boost_in_either_trigger_order"],
+    "digest": "356e0fd67893d3e498d5a87d"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:71",
+    "assertions": ["80:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a2a46e41363b0f04f542def8"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::printed_limits_explain_the_restriction_without_naming_facedown_ice"],
+    "digest": "180abbe532d7809297eac609"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["99:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2440198637e691402ffa892f"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::printed_limits_explain_the_restriction_without_naming_facedown_ice"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:85",
+    "assertions": ["100:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5a2b6c7f7f0bfe464eb02e23"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::printed_limits_explain_the_restriction_without_naming_facedown_ice"],
+    "digest": "fb3ddda07822eb28914c0458"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:120",
+    "assertions": ["128:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"70000997ed1ad418fd220cc2"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::hafrun_names_only_public_breakers_and_never_logs_the_hq_cost"],
+    "digest": "afeaada8c34dbec85755cf71"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:136",
+    "assertions": ["149:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"94eb6cd729a8a33332120963"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::hafrun_names_only_public_breakers_and_never_logs_the_hq_cost"],
+    "digest": "79c190f0b681580ca3792bce"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:136",
+    "assertions": ["150:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fcd2428be0f37949e0df286d"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::hafrun_names_only_public_breakers_and_never_logs_the_hq_cost"],
+    "digest": "79c190f0b681580ca3792bce"
+  },
+  {
+    "ts": "tests/engine/iceIdentityAudit.test.ts:154",
+    "assertions": ["164:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"56a2b5b1f7e3b4dfbe5a7810"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/ice_identity.rs::type_choice_names_the_ice_and_the_declared_type"],
+    "digest": "6da95c2aac6890b530cc7544"
+  }
+]

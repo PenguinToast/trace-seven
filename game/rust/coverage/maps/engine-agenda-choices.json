@@ -1,0 +1,1246 @@
+[
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:20",
+    "variants": [
+      {
+        "title": "accelerated_beta_test can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "accelerated_beta_test"
+          }
+        ]
+      },
+      {
+        "title": "architect_deployment_test can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "architect_deployment_test"
+          }
+        ]
+      },
+      {
+        "title": "director_haas_pet_project can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "director_haas_pet_project"
+          }
+        ]
+      },
+      {
+        "title": "eminent_domain can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "eminent_domain"
+          }
+        ]
+      },
+      {
+        "title": "graft can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "graft"
+          }
+        ]
+      },
+      {
+        "title": "hybrid_release can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "hybrid_release"
+          }
+        ]
+      },
+      {
+        "title": "kingmaking can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "kingmaking"
+          }
+        ]
+      },
+      {
+        "title": "let_them_dream can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "let_them_dream"
+          }
+        ]
+      },
+      {
+        "title": "license_acquisition can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "license_acquisition"
+          }
+        ]
+      },
+      {
+        "title": "longevity_serum can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "longevity_serum"
+          }
+        ]
+      },
+      {
+        "title": "post_truth_dividend can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "post_truth_dividend"
+          }
+        ]
+      },
+      {
+        "title": "reeducation can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "reeducation"
+          }
+        ]
+      },
+      {
+        "title": "regenesis can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "regenesis"
+          }
+        ]
+      },
+      {
+        "title": "remote_enforcement can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "remote_enforcement"
+          }
+        ]
+      },
+      {
+        "title": "successful_field_test can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "successful_field_test"
+          }
+        ]
+      },
+      {
+        "title": "superconducting_hub can leave the cards in HQ, R&D and Archives unclaimed when scored",
+        "params": [
+          {
+            "id": "superconducting_hub"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "36:5",
+      "37:5",
+      "38:5",
+      "39:5",
+      "40:5",
+      "44:5",
+      "45:5",
+      "46:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_score_searches_preserves_hq_archives_the_known_top_and_both_budgets"
+    ],
+    "digest": "ae24445f04f6773ea009ac10"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:20",
+    "title": "bacterial_programming can leave the cards in HQ, R&D and Archives unclaimed when scored",
+    "params": [
+      {
+        "id": "bacterial_programming"
+      }
+    ],
+    "assertions": [
+      "36:5",
+      "37:5",
+      "38:5",
+      "39:5",
+      "40:5",
+      "43:41",
+      "44:5",
+      "45:5",
+      "46:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_score_searches_preserves_hq_archives_the_known_top_and_both_budgets"
+    ],
+    "digest": "ae24445f04f6773ea009ac10"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:53",
+    "variants": [
+      {
+        "title": "above_the_law can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "above_the_law"
+          }
+        ]
+      },
+      {
+        "title": "bifrost_array can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "bifrost_array"
+          }
+        ]
+      },
+      {
+        "title": "elivagar_bifurcation can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "elivagar_bifurcation"
+          }
+        ]
+      },
+      {
+        "title": "genetic_resequencing can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "genetic_resequencing"
+          }
+        ]
+      },
+      {
+        "title": "helium_3_deposit can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "helium_3_deposit"
+          }
+        ]
+      },
+      {
+        "title": "kimberlite_field can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "kimberlite_field"
+          }
+        ]
+      },
+      {
+        "title": "mandatory_seed_replacement can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "mandatory_seed_replacement"
+          }
+        ]
+      },
+      {
+        "title": "next_wave_2 can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "next_wave_2"
+          }
+        ]
+      },
+      {
+        "title": "priority_requisition can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "priority_requisition"
+          }
+        ]
+      },
+      {
+        "title": "research_grant can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "research_grant"
+          }
+        ]
+      },
+      {
+        "title": "send_a_message can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "send_a_message"
+          }
+        ]
+      },
+      {
+        "title": "cyberdex_sandbox can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "cyberdex_sandbox"
+          }
+        ]
+      },
+      {
+        "title": "salvo_testing can decline its optional effect even with cards eligible on the board",
+        "params": [
+          {
+            "id": "salvo_testing"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "69:5",
+      "70:5",
+      "71:5",
+      "72:5",
+      "73:5",
+      "74:5",
+      "75:5",
+      "76:5",
+      "77:5",
+      "78:5",
+      "79:5",
+      "80:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_with_eligible_targets_preserves_copies_sites_counters_and_damage"
+    ],
+    "digest": "766d8c4bc79a49b0bcb911d7"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:86",
+    "variants": [
+      {
+        "title": "brain_rewiring can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "brain_rewiring"
+          }
+        ]
+      },
+      {
+        "title": "broad_daylight can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "broad_daylight"
+          }
+        ]
+      },
+      {
+        "title": "clone_retirement can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "clone_retirement"
+          }
+        ]
+      },
+      {
+        "title": "illicit_sales can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "illicit_sales"
+          }
+        ]
+      },
+      {
+        "title": "meteor_mining can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "meteor_mining"
+          }
+        ]
+      },
+      {
+        "title": "posted_bounty can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "posted_bounty"
+          }
+        ]
+      },
+      {
+        "title": "profiteering can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "profiteering"
+          }
+        ]
+      },
+      {
+        "title": "veterans_program can decline the optional cost or benefit and retain any unconditional reward",
+        "params": [
+          {
+            "id": "veterans_program"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "96:5",
+      "97:5",
+      "98:5",
+      "99:5",
+      "100:5",
+      "101:5",
+      "102:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_an_optional_cost_retains_unconditional_income_and_existing_tags"
+    ],
+    "digest": "3eab7826c475ac7f46bf3871"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:107",
+    "variants": [
+      {
+        "title": "eminent_domain distinguishes skipping the optional search from finding no eligible card",
+        "params": [
+          {
+            "id": "eminent_domain",
+            "accept": false
+          },
+          {
+            "id": "eminent_domain",
+            "accept": true
+          }
+        ]
+      },
+      {
+        "title": "remote_enforcement distinguishes skipping the optional search from finding no eligible card",
+        "params": [
+          {
+            "id": "remote_enforcement",
+            "accept": false
+          },
+          {
+            "id": "remote_enforcement",
+            "accept": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "116:7",
+      "117:7",
+      "118:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::skipping_a_search_preserves_handles_but_an_unsuccessful_search_shuffles"
+    ],
+    "digest": "780ff2786994abf92924fbe4"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:123",
+    "title": "Remote Enforcement shows the install fee and can pay Archer’s additional rez cost",
+    "assertions": [
+      "129:7",
+      "136:3",
+      "137:3",
+      "138:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::remote_enforcement_quotes_the_install_and_archer_still_requires_a_forfeit"
+    ],
+    "digest": "55d765353c7d36a60deccea4"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:141",
+    "title": "Remote Enforcement may still shuffle a deck containing no ice",
+    "assertions": [
+      "144:3",
+      "145:3",
+      "146:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::shuffle_only_is_available_with_no_ice_at_all"
+    ],
+    "digest": "3f4183a41dcb367cad02137d"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:149",
+    "title": "Let Them Dream searches each central, with either destination, shuffling only R&D",
+    "params": [
+      {
+        "name": "HQ",
+        "zone": "hand",
+        "bottom": false
+      },
+      {
+        "name": "HQ",
+        "zone": "hand",
+        "bottom": true
+      },
+      {
+        "name": "R&D",
+        "zone": "deck",
+        "bottom": false
+      },
+      {
+        "name": "R&D",
+        "zone": "deck",
+        "bottom": true
+      },
+      {
+        "name": "Archives",
+        "zone": "discard",
+        "bottom": false
+      },
+      {
+        "name": "Archives",
+        "zone": "discard",
+        "bottom": true
+      }
+    ],
+    "assertions": [
+      "157:11",
+      "163:7",
+      "164:7",
+      "165:7",
+      "166:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::dream_distinguishes_all_origins_and_destinations_when_revealing"
+    ],
+    "digest": "a9f18b88484d73356ed0eaeb"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:171",
+    "title": "A Corp can fail to find an agenda for Let Them Dream even with one in R&D",
+    "assertions": [
+      "174:3",
+      "175:3",
+      "176:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::failing_to_find_an_eligible_agenda_shuffles_without_revealing"
+    ],
+    "digest": "59a7bd0aebdadddaa1dad760"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:179",
+    "title": "Declining to install after looking with Accelerated Beta Test trashes the entire inspected batch",
+    "assertions": [
+      "185:3",
+      "186:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::inspecting_then_declining_trashes_exactly_the_beta_test_batch"
+    ],
+    "digest": "500ff94fdddc0c6a7f5b9379"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:189",
+    "title": "Profiteering and Veterans Program let the Corp take or remove partial bad publicity",
+    "params": [
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      "193:5",
+      "194:5",
+      "196:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::partial_publicity_gains_and_removals_are_independent_choices"
+    ],
+    "digest": "0ab0a1dcbfce3bfc72dadd60"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:200",
+    "title": "Kingmaking can draw fewer cards and leave an eligible agenda in HQ",
+    "params": [
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      "204:5",
+      "205:5",
+      "206:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::partial_kingmaking_draws_can_leave_the_agenda_in_hq"
+    ],
+    "digest": "8f03e4c8a4a90cf06cd2c368"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:210",
+    "title": "Helium-3 and Award Bait place the chosen number of counters, including zero",
+    "params": [
+      {
+        "amount": 0
+      },
+      {
+        "amount": 1
+      }
+    ],
+    "assertions": [
+      "216:5",
+      "218:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::helium_and_bait_allow_partial_or_zero_counter_placement"
+    ],
+    "digest": "fdb2dcc532bb67969a5db3b3"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:222",
+    "title": "Unorthodox Predictions protects only the chosen subtype",
+    "params": [
+      {
+        "subtype": "code gate"
+      },
+      {
+        "subtype": "sentry"
+      },
+      {
+        "subtype": "barrier"
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::each_prediction_prohibits_only_its_matching_defender"
+    ],
+    "digest": "4ea392452e7c9e054b12515a"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:222",
+    "title": "Unorthodox Predictions protects only the chosen subtype",
+    "params": [
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 0,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 0,
+          "key": "enigma"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 0,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 1,
+          "key": "neural_katana"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 0,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 2,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 1,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 0,
+          "key": "enigma"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 1,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 1,
+          "key": "neural_katana"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 1,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 2,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 2,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 0,
+          "key": "enigma"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 2,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 1,
+          "key": "neural_katana"
+        }
+      },
+      {
+        "@tests/engine/auditAgendaChoices.test.ts:223:3": 2,
+        "@tests/engine/auditAgendaChoices.test.ts:226:5": {
+          "index": 2,
+          "key": "ice_wall"
+        }
+      }
+    ],
+    "assertions": [
+      "226:26"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::each_prediction_prohibits_only_its_matching_defender"
+    ],
+    "digest": "4ea392452e7c9e054b12515a"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:230",
+    "title": "Voting Machine can save a counter, or spend one for Mark Yale even with no clicks to lose",
+    "params": [
+      {
+        "clicks": 0
+      },
+      {
+        "clicks": 4
+      }
+    ],
+    "assertions": [
+      "236:5",
+      "237:5",
+      "238:5",
+      "241:5",
+      "242:5",
+      "243:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::voting_machine_can_pay_yale_even_if_no_click_can_be_lost"
+    ],
+    "digest": "ebfd399d224db0ec549f95bd"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:247",
+    "title": "Each dividend agenda can bank its counter instead of using an available target",
+    "params": [
+      {
+        "id": "embedded_reporting"
+      },
+      {
+        "id": "off_the_books"
+      },
+      {
+        "id": "project_ingatan"
+      },
+      {
+        "id": "sericulture_expansion"
+      }
+    ],
+    "assertions": [
+      "255:5",
+      "256:5",
+      "257:5",
+      "258:5",
+      "259:5",
+      "260:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::every_dividend_can_be_saved_with_a_legal_target"
+    ],
+    "digest": "4527e5aa9efd55099f222192"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:264",
+    "title": "Embedded Reporting can spend the dividend to shuffle without revealing an operation",
+    "assertions": [
+      "269:3",
+      "270:3",
+      "271:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::reporting_may_spend_and_shuffle_without_publicly_naming_an_operation"
+    ],
+    "digest": "e34101897916476d39f78267"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:274",
+    "title": "Divested Trust and the Basalt Spire can leave a stolen agenda and Archives untouched",
+    "params": [
+      {
+        "id": "divested_trust"
+      },
+      {
+        "id": "the_basalt_spire"
+      }
+    ],
+    "assertions": [
+      "284:5",
+      "285:5",
+      "286:5",
+      "287:5",
+      "288:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::a_declined_reaction_keeps_the_stolen_agenda_and_the_archive_copy_in_place"
+    ],
+    "digest": "96375cd64772ee595d479165"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:292",
+    "title": "Hades Fragment may leave a privately eligible card in Archives",
+    "assertions": [
+      "297:3",
+      "298:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::hades_can_pass_without_disclosing_the_eligible_card"
+    ],
+    "digest": "6bf2d88222a35924137f2271"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:301",
+    "title": "Stoke the Embers installed from Archives may remain secret without gaining the bonus",
+    "assertions": [
+      "304:3",
+      "305:3",
+      "306:3",
+      "307:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::stoke_the_embers_can_decline_its_archive_bonus_and_remain_secret"
+    ],
+    "digest": "6494f553b8d6292b384b20c2"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:310",
+    "title": "Lightning Laboratory can reserve its counter, or spend it to derez two without rezzing any",
+    "params": [
+      {
+        "spend": false
+      },
+      {
+        "spend": true
+      }
+    ],
+    "assertions": [
+      "318:5",
+      "319:5",
+      "322:5",
+      "323:5",
+      "324:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::temporary_rez_can_choose_no_new_ice_and_still_derez_two_at_turn_end"
+    ],
+    "digest": "66810fc71506c497f988061c"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:328",
+    "title": "The Runner may jack out after a Yagi-Uda swap if Labyrinthine Servers saves its power counter",
+    "assertions": [
+      "335:3",
+      "336:3",
+      "337:3",
+      "338:3",
+      "339:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::yagi_uda_can_allow_the_jack_out_without_using_labyrinthine_power"
+    ],
+    "digest": "d3a15cefe0c4c90d82a77541"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:342",
+    "title": "Sisyphus Protocol may decline or pay with HQ even when the credit option is also available",
+    "params": [
+      {
+        "accept": false
+      },
+      {
+        "accept": true
+      }
+    ],
+    "assertions": [
+      "354:5",
+      "355:5",
+      "356:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::sisyphus_may_use_hq_even_if_funded_or_decline_the_repeat"
+    ],
+    "digest": "6450a80845c62fc2c3840c00"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:360",
+    "title": "Standoff pays only if the Runner declines first, not if the Corp declines to repeat",
+    "params": [
+      {
+        "declineFirst": false
+      },
+      {
+        "declineFirst": true
+      }
+    ],
+    "assertions": [
+      "364:5",
+      "365:5",
+      "366:5",
+      "367:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::standoff_pays_for_a_runner_decline_only"
+    ],
+    "digest": "18c73af601e07321f5fa12e5"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:371",
+    "title": "Advanced Concept Hopper and Stegodon can decline at run start without affecting the encounter",
+    "params": [
+      {
+        "id": "advanced_concept_hopper"
+      },
+      {
+        "id": "stegodon_mk_iv"
+      }
+    ],
+    "assertions": [
+      "376:5",
+      "377:5",
+      "378:5",
+      "379:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_the_run_start_benefit_preserves_the_ice_bank_and_run_success"
+    ],
+    "digest": "17c64c1fc5c9fc4220be5d45"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:383",
+    "title": "Declining Better Citizen on the first event cannot postpone the trigger until a breaker install",
+    "assertions": [
+      "386:50",
+      "387:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_better_citizen_consumes_the_first_event_before_a_breaker_install"
+    ],
+    "digest": "2e3a3773f9ff303362b16379"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:390",
+    "title": "The Corp can decline to place extra advancements or install on advancement",
+    "params": [
+      {
+        "id": "new_construction"
+      },
+      {
+        "id": "hollywood_renovation"
+      },
+      {
+        "id": "puppet_master"
+      },
+      {
+        "id": "award_bait"
+      }
+    ],
+    "assertions": [
+      "397:5",
+      "398:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_extra_advancements_or_install_leaves_the_ice_and_hq_unchanged"
+    ],
+    "digest": "a9b6d4fd8fc2e468567982be"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:402",
+    "title": "Mandatory Seed Replacement can cancel a pending swap and move a different pair",
+    "assertions": [
+      "407:3",
+      "408:3",
+      "409:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::canceling_a_partial_swap_does_not_consume_the_next_distinct_pair"
+    ],
+    "digest": "8965cf12e57e9e28f56e96bf"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:412",
+    "title": "Timely Public Release can insert from HQ between two ice or outside them at no cost",
+    "params": [
+      {
+        "position": 2
+      },
+      {
+        "position": 3
+      }
+    ],
+    "assertions": [
+      "419:5",
+      "420:5",
+      "421:5",
+      "422:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::timely_installs_between_or_outside_two_ice_without_using_archives"
+    ],
+    "digest": "cdd5146b980a3235f5616904"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:426",
+    "title": "Armored Servers lets the Runner choose which grip card to give up to jack out",
+    "assertions": [
+      "432:3",
+      "433:3",
+      "434:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::armored_servers_charges_the_chosen_grip_copy"
+    ],
+    "digest": "55ac1bf14be69926bba9ac9c"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:437",
+    "title": "Dedicated Neural Net cannot claim a later HQ run after matching the first bid",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      "445:7",
+      "449:5",
+      "450:5",
+      "451:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::matching_bids_prevent_corp_hq_selection_and_still_consume_the_first_run"
+    ],
+    "digest": "bde280e8058e678ed371d807"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:437",
+    "title": "Dedicated Neural Net cannot claim a later HQ run after matching the first bid",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::matching_bids_prevent_corp_hq_selection_and_still_consume_the_first_run"
+    ],
+    "digest": "bde280e8058e678ed371d807"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:455",
+    "title": "Declining Brain Rewiring does not draw; choosing zero draws without returning a card",
+    "params": [
+      {
+        "pay": false
+      },
+      {
+        "pay": true
+      }
+    ],
+    "assertions": [
+      "459:5",
+      "460:5",
+      "461:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_rewiring_differs_from_paying_zero_and_drawing"
+    ],
+    "digest": "6bc21241369db29f3d2e8956"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:465",
+    "title": "Declining all counters skips placement on eligible powered or advanceable cards",
+    "assertions": [
+      "468:3",
+      "471:3",
+      "472:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::declining_counters_skips_the_amount_prompt_even_with_eligible_targets"
+    ],
+    "digest": "831fb580d1f26a24195abc44"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:475",
+    "title": "Explode-a-palooza can be stolen without awarding the Corp credits",
+    "assertions": [
+      "478:3",
+      "479:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::no_income_for_a_declined_palooza_on_theft"
+    ],
+    "digest": "cf022ac25ce43ca1b9a92a12"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:482",
+    "title": "Lotus Haze can move a rezzed region to a central or remote without another region",
+    "params": [
+      {
+        "destination": "Server 1",
+        "id": "remote1"
+      },
+      {
+        "destination": "Server 3",
+        "id": "remote3"
+      },
+      {
+        "destination": "Archives",
+        "id": "archives"
+      }
+    ],
+    "assertions": [
+      "491:7",
+      "494:5",
+      "495:5",
+      "496:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::lotus_haze_moves_a_rezzed_region_only_to_region_free_destinations"
+    ],
+    "digest": "61f770284c46b8558213ff78"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:500",
+    "title": "Next Big Thing can keep all four draws without returning anything",
+    "assertions": [
+      "504:3",
+      "505:3",
+      "506:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::next_big_thing_may_keep_the_four_draws_in_order"
+    ],
+    "digest": "c5c902c85a974086b4b3b245"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:509",
+    "title": "Off the Books can reveal the same ice to take into HQ or install free outside another ice",
+    "params": [
+      {
+        "place": false
+      }
+    ],
+    "assertions": [
+      "519:5",
+      "521:5",
+      "522:5",
+      "523:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::off_the_books_reveals_ice_whether_taken_or_installed_outside_for_free"
+    ],
+    "digest": "6f96303bff2e1a4faec14aa3"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:509",
+    "title": "Off the Books can reveal the same ice to take into HQ or install free outside another ice",
+    "params": [
+      {
+        "place": true
+      }
+    ],
+    "assertions": [
+      "519:5",
+      "520:16",
+      "521:5",
+      "522:5",
+      "523:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::off_the_books_reveals_ice_whether_taken_or_installed_outside_for_free"
+    ],
+    "digest": "6f96303bff2e1a4faec14aa3"
+  },
+  {
+    "ts": "tests/engine/auditAgendaChoices.test.ts:527",
+    "title": "Aggressive Trendsetting trades a Runner click against one extra click next Corp turn",
+    "params": [
+      {
+        "spend": false
+      },
+      {
+        "spend": true
+      }
+    ],
+    "assertions": [
+      "534:5",
+      "535:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/choices.rs::trendsetting_offers_the_click_trade_once_across_two_runner_trashes"
+    ],
+    "digest": "39ca5c864afb89540aa7d653"
+  }
+]

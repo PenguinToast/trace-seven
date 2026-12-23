@@ -19,11 +19,10 @@ export function beforeVirusTrigger(g: Game) {
 
 // Record the public counters before reactions can trash a host or place
 // new counters. A purge of an empty board still fires those reactions.
-export function* purge(g: Game, source?: Piece) {
+function clearViruses(cards: Piece[]) {
   const removed: VirusRemoval[] = []
   let total = 0
-  // CR 10.1.2 includes counters hosted on identities outside the rig.
-  for (const p of [...g.installed('corp'), ...g.rig, g.corp.identity, g.runner.identity]) {
+  for (const p of cards) {
     if (!infected(p)) continue
     const amount = p.counters.virus - (p.host?.faceup && def(p.host).protectsVirus ? 1 : 0)
     if (!amount) continue
@@ -31,6 +30,12 @@ export function* purge(g: Game, source?: Piece) {
     total += amount
     p.counters.virus -= amount
   }
+  return { removed, total }
+}
+
+export function* purge(g: Game, source?: Piece) {
+  // CR 10.1.2 includes counters hosted on identities outside the rig.
+  const { removed, total } = clearViruses([...g.installed('corp'), ...g.rig, g.corp.identity, g.runner.identity])
   const effect = total ? L.text('Corp purges {counter}', { counter: L.counter(total, 'virus') }) : L.msg('Corp purges virus counters')
   g.report({ kind: 'purge', side: 'corp', removed }, L.corp(effect, source && L.card(source)))
   g.flags.purgedCounters = total

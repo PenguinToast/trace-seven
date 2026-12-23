@@ -282,6 +282,10 @@ function sourceValid(g: Match, { card, marks, epoch, requiresActive, intrinsic, 
   )
 }
 
+function validSources(g: Match, list: Pending[], active: Piece[]) {
+  return list.filter(p => sourceValid(g, p, active))
+}
+
 function windowClosed(g: Match, event: string) {
   const r = g.run
   if (!r) return false
@@ -308,7 +312,8 @@ function orderHint(g: Match, entry: Pending) {
 // Keep unavailable optional abilities matched. An earlier decision can pay
 // for one, create its target or lower the strength of the encountered ice.
 function readyReactions(g: Match, side: Side, list: Pending[]) {
-  return g.manualTiming(side) ? list : list.filter(p => orderHint(g, p) !== 'unavailable')
+  if (g.manualTiming(side) || !list.length) return list
+  return list.filter(p => orderHint(g, p) !== 'unavailable')
 }
 
 // Even a payout currently worth zero can increase before it resolves.
@@ -393,7 +398,7 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
   if (plan?.pending) {
     const active = g.activeCards(d.side)
     const pending = plan.pending
-    if (!windowClosed(g, plan.event) && pending.every(p => sourceValid(g, p, active))) {
+    if (!windowClosed(g, plan.event) && validSources(g, pending, active).length === pending.length) {
       const matches = plan.turnOrder!.queued.map(q =>
         typeof q === 'string' ? pending.find(p => p.card.uid === q) : pending.includes(q) ? q : undefined)
       if (matches.every(p => p !== undefined)) view.queued = matches.map(p => {
@@ -417,7 +422,7 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
       if (view.queued && step === plan) continue
       if (step.owner !== d.side || !step.pending?.length || windowClosed(g, step.event)) continue
       const active = g.activeCards(step.owner)
-      const left = readyReactions(g, step.owner, step.pending.filter(p => sourceValid(g, p, active))).map(p => p.card.id)
+      const left = readyReactions(g, step.owner, validSources(g, step.pending, active)).map(p => p.card.id)
       if (left.length) {
         view.pending = left
         break
@@ -697,6 +702,29 @@ const onOrder = reply(function* ({ reactions, ready }: ReactionOrder, { decision
 
 const chooseOrder = domainQuestion({ choose: 'trigger-order' }, orderDecision, onOrder, true)
 
+// Resolve at most one ability. Its payment, installation or nested window
+// can change both availability and ordering before the next occurrence.
+type Resolution = { pick: number } | { ready: Pending[] }
+function resolution({ g, side, event, list, turnOrder }: Reactions): Resolution {
+  if (list.length === 1 && !turnOrder?.queued.length) return { pick: 0 }
+  // Offers that use the determined central quota (Rip Deal) follow
+  // choices that increase that quota, such as Nerve Agent.
+  const adjusting = event === 'accessCount' && !g.legacyChoices && list.some(e => def(e.card).usesAccessQuota)
+    ? list.filter(e => !def(e.card).usesAccessQuota) : undefined
+  const candidates = adjusting?.length ? adjusting : list
+  if (candidates !== list && candidates.length === 1) return { pick: list.indexOf(candidates[0]) }
+  const ready = candidates.length > 1 ? readyReactions(g, side, candidates) : candidates
+  const scheduled = turnOrder?.next(ready)
+  if (scheduled !== undefined) return { pick: list.indexOf(ready[scheduled]) }
+  if (list.length === 1) return { pick: 0 }
+  if (!g.manualTiming(side)) {
+    if (!ready.length) return { pick: list.indexOf(candidates[0]) }
+    const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
+    if (pick !== undefined) return { pick: list.indexOf(ready[pick]) }
+  }
+  return { ready }
+}
+
 function* nextReaction(reactions: Reactions): Flow {
   const { g, event, changed } = reactions
   clearReactionShortcuts(g)
@@ -722,7 +750,7 @@ function* nextReaction(reactions: Reactions): Flow {
     const { side } = reactions
     if (changed) {
       const active = g.activeCards(side)
-      reactions.list = reactions.list.filter(e => sourceValid(g, e, active))
+      reactions.list = validSources(g, reactions.list, active)
       if (!reactions.list.length) continue
     }
     const { list } = reactions
@@ -748,23 +776,12 @@ function* nextReaction(reactions: Reactions): Flow {
         return yield* takeReaction(reactions, 0)
       }
     }
-    // Offers that use the determined central quota (Rip Deal) follow
-    // choices that increase that quota, such as Nerve Agent.
-    const adjusting = event === 'accessCount' && !g.legacyChoices && list.some(e => def(e.card).usesAccessQuota)
-      ? list.filter(e => !def(e.card).usesAccessQuota) : undefined
-    const candidates = adjusting?.length ? adjusting : list
-    if (candidates !== list && candidates.length === 1) return yield* takeReaction(reactions, list.indexOf(candidates[0]))
-    const ready = candidates.length > 1 ? readyReactions(g, side, candidates) : candidates
-    const scheduled = reactions.turnOrder?.next(ready)
-    if (scheduled !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[scheduled]))
-    if (list.length === 1) return yield* takeReaction(reactions, 0)
-
+    const choice = resolution(reactions)
+    if ('pick' in choice) return yield* takeReaction(reactions, choice.pick)
+    const { ready } = choice
     // Only the player's order picker uses the shorter list. Freeze the
     // offered subset before pausing so a new Smart policy cannot replay it.
     if (!g.manualTiming(side)) {
-      if (!ready.length) return yield* takeReaction(reactions, list.indexOf(candidates[0]))
-      const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
-      if (pick !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[pick]))
       const { card, target } = ready[0]
       if (!reactions.batch && !reactions.learnOrder && ready.length === list.length &&
           ready.every(p => matchingCopy(p, event, card.id, target)) &&

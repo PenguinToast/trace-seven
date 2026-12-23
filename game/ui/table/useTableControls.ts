@@ -1,5 +1,7 @@
 import { runIce } from '../../decisionLabels.ts'
+import { encounterRows } from '../../liveMove.ts'
 import { orderedScores } from './scoreOrder.ts'
+import { decisionPrompt } from './prompts.ts'
 import { eventRewind } from '../../engine/eventWindow.ts'
 import { pending as pendingRequest } from '../disabled.ts'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
@@ -80,8 +82,8 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   // A reconnect can replace the legal choices at this revision. A partial
   // pick or bid belongs to the offer whose buttons the player used.
   const decisionId = useMemo(() => JSON.stringify([
-    b.id, b.branch, b.revision, view.actions.map(a => a.key),
-  ]), [b.id, b.branch, b.revision, view.actions])
+    b.id, b.branch, b.revision, view.actions.map(a => a.key), encounterRows(view),
+  ]), [b.id, b.branch, b.revision, view])
   const learning = b.runId === 'lessons'
   const [tutorial, setTutorial] = useStored(learning ? 'coaching' : 'campaign-tips', learning)
   const instruction = command && snap.instruction
@@ -219,7 +221,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const breakActions = useMemo(() => canPickGrip
     ? exceptionQuotes(v, actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a))
     : actions, [actions, canPickGrip, v])
-  const breaks = useBreakSelection(instruction && !instruction.practice ? undefined : breakActions, chosen)
+  const breaks = useBreakSelection(decisionId, instruction && !instruction.practice ? undefined : breakActions, chosen)
   const [grip, setGrip] = useState<{ decision: string; source: Action; subs: number[] }>()
   const startGrip = (source: Action, subs: number[]) => {
     if (canPickGrip && !busy && !waiting && !snap.rewind)
@@ -442,7 +444,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     // Never retain a printing from a previous projection or hide a prompt.
     const score = zone?.score
     inspect(score && !v.winner && selectionView.side === v.side && !eventRewind(selectionView, v) &&
-      !(v.prompt && onMove) ? { title: zone.title, score, faces: orderedScores(v[score].scored) } : undefined)
+      !(decisionPrompt(v) && onMove) ? { title: zone.title, score, faces: orderedScores(v[score].scored) } : undefined)
   }
   const motion = useTableMotion(snap, review, stackCopies, groupRig, rigOrder)
   const siteRow = useRef<HTMLDivElement>(null)

@@ -1,0 +1,133 @@
+[
+  {
+    "ts": "tests/engine/cardStats.test.ts:7",
+    "title": "Hush owns the lost intrinsic strength or variable subroutines on its host",
+    "params": [
+      {
+        "id": "palisade",
+        "viewer": "corp"
+      },
+      {
+        "id": "palisade",
+        "viewer": "runner"
+      },
+      {
+        "id": "palisade",
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      17,
+      19,
+      25,
+      26,
+      27
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::an_attachment_owns_the_loss_of_ice_text"
+    ],
+    "digest": "84c168d929676e1257607aec"
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:7",
+    "title": "Hush owns the lost intrinsic strength or variable subroutines on its host",
+    "params": [
+      {
+        "id": "winchester",
+        "viewer": "corp"
+      },
+      {
+        "id": "winchester",
+        "viewer": "runner"
+      },
+      {
+        "id": "winchester",
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      17,
+      19,
+      21,
+      22,
+      23
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::an_attachment_owns_the_loss_of_ice_text"
+    ],
+    "digest": "84c168d929676e1257607aec"
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:101",
+    "title": "Removing a tag changes a hidden agenda requirement for the Corp only",
+    "params": [
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      110,
+      111,
+      112,
+      113,
+      114,
+      115
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::removing_a_tag_does_not_publish_a_hidden_agenda_requirement"
+    ],
+    "digest": "9d58494f5cbf9e24d52b6036"
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:101",
+    "title": "Removing a tag changes a hidden agenda requirement for the Corp only",
+    "params": [
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      117
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::removing_a_tag_does_not_publish_a_hidden_agenda_requirement"
+    ],
+    "digest": "9d58494f5cbf9e24d52b6036"
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:120",
+    "title": "Direct Access suppresses both identities while Pelangi points to its own subtype decision",
+    "assertions": [
+      129
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::identity_suppression_is_owned_by_the_public_play_for_every_viewer"
+    ],
+    "digest": "ff92dfa842853a4533b6c6f8"
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:120",
+    "title": "Direct Access suppresses both identities while Pelangi points to its own subtype decision",
+    "params": [
+      {
+        "@tests/engine/cardStats.test.ts:132:3": 0
+      },
+      {
+        "@tests/engine/cardStats.test.ts:132:3": 1
+      }
+    ],
+    "assertions": [
+      132
+    ],
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::identity_suppression_is_owned_by_the_public_play_for_every_viewer"
+    ],
+    "digest": "ff92dfa842853a4533b6c6f8"
+  }
+]

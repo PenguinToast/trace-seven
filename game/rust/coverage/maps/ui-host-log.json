@@ -1,0 +1,134 @@
+[
+  {
+    "ts": "tests/ui/hostLog.test.ts:10",
+    "title": "Hosted virus receipts keep the original position and what each viewer knew before swapping and rezzing ice",
+    "digest": "a1118125517e122ded573d6b",
+    "assertions": [
+      "16:3",
+      "24:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/hosts.rs::the_first_virus_receipt_preserves_the_facedown_host_in_its_original_slot_after_a_swap"
+    ]
+  },
+  {
+    "ts": "tests/ui/hostLog.test.ts:10",
+    "title": "Hosted virus receipts keep the original position and what each viewer knew before swapping and rezzing ice",
+    "digest": "a1118125517e122ded573d6b",
+    "assertions": [
+      "34:5"
+    ],
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/hosts.rs::the_first_virus_receipt_preserves_the_facedown_host_in_its_original_slot_after_a_swap"
+    ]
+  },
+  {
+    "ts": "tests/ui/hostLog.test.ts:10",
+    "title": "Hosted virus receipts keep the original position and what each viewer knew before swapping and rezzing ice",
+    "digest": "a1118125517e122ded573d6b",
+    "assertions": [
+      "39:7"
+    ],
+    "params": [
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 0,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 0,
+        "@tests/ui/hostLog.test.ts:35:5": 1
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 1,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 1,
+        "@tests/ui/hostLog.test.ts:35:5": 1
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 2,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 2,
+        "@tests/ui/hostLog.test.ts:35:5": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/hosts.rs::the_first_virus_receipt_preserves_the_facedown_host_in_its_original_slot_after_a_swap"
+    ]
+  },
+  {
+    "ts": "tests/ui/hostLog.test.ts:10",
+    "title": "Hosted virus receipts keep the original position and what each viewer knew before swapping and rezzing ice",
+    "digest": "a1118125517e122ded573d6b",
+    "assertions": [
+      "41:7"
+    ],
+    "params": [
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 0,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 0,
+        "@tests/ui/hostLog.test.ts:35:5": 1
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 1,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 1,
+        "@tests/ui/hostLog.test.ts:35:5": 1
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 2,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 2,
+        "@tests/ui/hostLog.test.ts:35:5": 1
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser combines the public slot and available card name into a localized hosted-card receipt."
+    }
+  },
+  {
+    "ts": "tests/ui/hostLog.test.ts:10",
+    "title": "Hosted virus receipts keep the original position and what each viewer knew before swapping and rezzing ice",
+    "digest": "a1118125517e122ded573d6b",
+    "assertions": [
+      "40:23"
+    ],
+    "params": [
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 1,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      },
+      {
+        "@tests/ui/hostLog.test.ts:28:3": 2,
+        "@tests/ui/hostLog.test.ts:35:5": 0
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/hosts.rs::the_first_virus_receipt_preserves_the_facedown_host_in_its_original_slot_after_a_swap"
+    ]
+  }
+]

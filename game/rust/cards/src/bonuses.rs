@@ -1,0 +1,137 @@
+//! Continuous Runner effects read only public counts. Recalculate from the
+//! active cards when the rig changes, including during an installation.
+#[derive(Clone, Copy)]
+pub struct Facts {
+    pub grip: i16,
+    pub power: i16,
+    pub credits: i16,
+}
+
+impl crate::Definition {
+    /// Printed power placed on install, before outside reactions. Effects
+    /// that require a later choice cannot be counted as a starting balance.
+    pub fn install_power(&self) -> Option<i16> {
+        self.triggers
+            .iter()
+            .filter(|t| t.on == crate::Event::Installed)
+            .filter_map(|t| match t.body {
+                crate::Body::Instruction(
+                    crate::Effect::Runner(crate::RunnerEffect::Power(n)),
+                    _,
+                ) => Some(n),
+                _ => None,
+            })
+            .reduce(i16::saturating_add)
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Changes {
+    pub memory: i16,
+    pub hand: i16,
+    pub link: i16,
+    pub clicks: i16,
+    pub opposing_clicks: i16,
+    pub basic_draw_reward: i16,
+    pub trash_cost: i16,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Bonuses {
+    pub reverse_identity: Option<(i16, &'static [&'static str])>,
+    pub changes: Option<fn(Facts) -> Changes>,
+    pub opening_hand: usize,
+    pub starting_credits: i16,
+    pub starting_bad_pub: u8,
+    pub recurring: Option<Recurring>,
+    pub first_install_discount: Option<fn(trace7_catalog::PrintId) -> i16>,
+}
+
+impl Bonuses {
+    pub const NONE: Self = Self {
+        reverse_identity: None,
+        changes: None,
+        opening_hand: 0,
+        starting_credits: 0,
+        starting_bad_pub: 0,
+        recurring: None,
+        first_install_discount: None,
+    };
+
+    pub(crate) const fn recurring(amount: i16, accepts: fn(Spend) -> bool) -> Self {
+        Self {
+            recurring: Some(Recurring {
+                amount: Balance::Fixed(amount),
+                accepts,
+            }),
+            ..Self::NONE
+        }
+    }
+
+    pub(crate) const fn continuous(changes: fn(Facts) -> Changes) -> Self {
+        Self {
+            changes: Some(changes),
+            ..Self::NONE
+        }
+    }
+}
+
+/// A recurring balance restricted by the card being installed or used.
+#[derive(Clone, Copy, Debug)]
+pub struct Recurring {
+    pub amount: Balance,
+    pub accepts: fn(Spend) -> bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Balance {
+    Fixed(i16),
+    Virus,
+    IceProtecting(crate::Central),
+    Remotes,
+    RunnerLink,
+    PerRunnerPoints(std::num::NonZeroU8),
+}
+
+#[derive(Clone, Copy)]
+pub enum TrashReason {
+    Installed,
+    Other,
+    /// Another instruction pays the trash cost without trashing the card.
+    PriceOnly,
+}
+
+#[derive(Clone, Copy)]
+pub enum Spend {
+    /// A recurring balance may also be legal for any payment during this run.
+    Run {
+        central: bool,
+        hq: bool,
+    },
+    Trash {
+        target: Option<trace7_catalog::PrintId>,
+        reason: TrashReason,
+    },
+    Ordinary,
+    HostedAbility,
+    EncounterHostAbility(trace7_catalog::PrintId),
+    Ability(trace7_catalog::PrintId),
+    Install(trace7_catalog::PrintId),
+    CorpInstall {
+        card: trace7_catalog::PrintId,
+        here: bool,
+    },
+    Advance {
+        card: trace7_catalog::PrintId,
+        here: bool,
+    },
+    Rez {
+        card: trace7_catalog::PrintId,
+        here: bool,
+    },
+    PlayEvent,
+    PlayRunEvent,
+    OwnRun,
+    Trace,
+    RemoveTag,
+}

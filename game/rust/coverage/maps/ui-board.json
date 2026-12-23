@@ -1,0 +1,631 @@
+[
+  {
+    "ts": "tests/ui/board.test.ts:9",
+    "title": "placing a Corp card offers the exact host separately from replacing that host",
+    "digest": "7ce992c9c48cfc1147814732",
+    "assertions": [
+      "18:3",
+      "19:3",
+      "21:3",
+      "25:3",
+      "26:3",
+      "27:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::the_host_and_its_root_are_distinct_destinations_for_each_recstudio"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:9",
+    "title": "placing a Corp card offers the exact host separately from replacing that host",
+    "digest": "7ce992c9c48cfc1147814732",
+    "assertions": [
+      "22:3",
+      "23:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:30",
+    "title": "installed children own their turn actions but stay in an explicit target prompt",
+    "digest": "f8ca9dbefaa7cc9137e97428",
+    "assertions": [
+      "43:5"
+    ],
+    "params": [
+      {
+        "child": {
+          "expression": "agenda"
+        }
+      },
+      {
+        "child": {
+          "expression": "asset"
+        }
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::hosted_children_have_independent_actions_and_can_each_be_targeted_by_launch"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:30",
+    "title": "installed children own their turn actions but stay in an explicit target prompt",
+    "digest": "f8ca9dbefaa7cc9137e97428",
+    "assertions": [
+      "44:5",
+      "45:5"
+    ],
+    "params": [
+      {
+        "child": {
+          "expression": "agenda"
+        }
+      },
+      {
+        "child": {
+          "expression": "asset"
+        }
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:30",
+    "title": "installed children own their turn actions but stay in an explicit target prompt",
+    "digest": "f8ca9dbefaa7cc9137e97428",
+    "assertions": [
+      "50:3",
+      "52:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::hosted_children_have_independent_actions_and_can_each_be_targeted_by_launch"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:55",
+    "title": "identical programs on a host keep separate actions and virus counters",
+    "digest": "3936d763a1efb78bdcdc650c",
+    "assertions": [
+      "74:3",
+      "75:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::gorman_cashout_uses_only_the_selected_hosted_copy"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:55",
+    "title": "identical programs on a host keep separate actions and virus counters",
+    "digest": "3936d763a1efb78bdcdc650c",
+    "assertions": [
+      "70:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/board.test.ts:68:3": {
+          "index": 0,
+          "key": "gorman_drip_v1"
+        }
+      },
+      {
+        "@tests/ui/board.test.ts:68:3": {
+          "index": 1,
+          "key": "gorman_drip_v1"
+        }
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::gorman_cashout_uses_only_the_selected_hosted_copy"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:55",
+    "title": "identical programs on a host keep separate actions and virus counters",
+    "digest": "3936d763a1efb78bdcdc650c",
+    "assertions": [
+      "71:5"
+    ],
+    "params": [
+      {
+        "@tests/ui/board.test.ts:68:3": {
+          "index": 0,
+          "key": "gorman_drip_v1"
+        }
+      },
+      {
+        "@tests/ui/board.test.ts:68:3": {
+          "index": 1,
+          "key": "gorman_drip_v1"
+        }
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:78",
+    "title": "A tag stays visible until removed, even when the Runner cannot afford to clear it",
+    "digest": "f9f07b74a4c14866a433140b",
+    "assertions": [
+      "89:3",
+      "99:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:78",
+    "title": "A tag stays visible until removed, even when the Runner cannot afford to clear it",
+    "digest": "f9f07b74a4c14866a433140b",
+    "assertions": [
+      "90:3",
+      "91:3",
+      "92:3",
+      "95:3",
+      "96:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::tags_survive_an_unaffordable_remove_and_charging_the_last_two_clears_them"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:102",
+    "title": "Purge counts installed viruses on ice and its trojan but excludes cards held out of play",
+    "digest": "f4b38d09052cb5c202a0ddac",
+    "assertions": [
+      "115:3",
+      "116:3",
+      "118:3",
+      "119:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::purge_counts_and_clears_installed_viruses_but_preserves_held_cards"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:122",
+    "title": "Only a purge with no effect moves to Match, and a lesson can still teach it directly",
+    "digest": "601bc18baa09b9ed4e72d679",
+    "assertions": [
+      "131:5",
+      "132:5",
+      "133:5",
+      "134:5",
+      "135:5",
+      "136:5"
+    ],
+    "params": [
+      {
+        "trigger": false
+      },
+      {
+        "trigger": true
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:122",
+    "title": "Only a purge with no effect moves to Match, and a lesson can still teach it directly",
+    "digest": "601bc18baa09b9ed4e72d679",
+    "assertions": [
+      "138:5",
+      "139:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "trigger": false
+      },
+      {
+        "trigger": true
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::a_purge_with_no_viruses_still_costs_three_clicks_and_can_trigger_the_scored_ability"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:122",
+    "title": "Only a purge with no effect moves to Match, and a lesson can still teach it directly",
+    "digest": "601bc18baa09b9ed4e72d679",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "params": [
+      {
+        "trigger": true
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::a_purge_with_no_viruses_still_costs_three_clicks_and_can_trigger_the_scored_ability"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:143",
+    "title": "A zero-damage operation needs an explicit choice from the card panel",
+    "digest": "6b92af4495a2b3492b6eb18f",
+    "assertions": [
+      "149:3",
+      "150:3",
+      "151:3",
+      "156:3",
+      "157:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::a_zero_damage_operation_remains_a_paid_play_with_a_structured_warning"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:143",
+    "title": "A zero-damage operation needs an explicit choice from the card panel",
+    "digest": "6b92af4495a2b3492b6eb18f",
+    "assertions": [
+      "152:3",
+      "153:3",
+      "154:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser suppresses drop, recommendation and ordinary shortcut for a play carrying a warning."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:160",
+    "title": "Repeated clicks advance Urtica facedown, and a final tap cannot reveal it",
+    "digest": "5d8ef11f4d5913e76aff1865",
+    "assertions": [
+      "171:5",
+      "173:5",
+      "175:5",
+      "176:5",
+      "178:5",
+      "179:5"
+    ],
+    "params": [
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      },
+      {
+        "n": 3
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::repeated_advancements_keep_the_trap_hidden_and_do_not_rez_it_at_zero_clicks"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:160",
+    "title": "Repeated clicks advance Urtica facedown, and a final tap cannot reveal it",
+    "digest": "5d8ef11f4d5913e76aff1865",
+    "assertions": [
+      "184:3",
+      "188:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::repeated_advancements_keep_the_trap_hidden_and_do_not_rez_it_at_zero_clicks"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:160",
+    "title": "Repeated clicks advance Urtica facedown, and a final tap cannot reveal it",
+    "digest": "5d8ef11f4d5913e76aff1865",
+    "assertions": [
+      "185:3",
+      "186:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:191",
+    "title": "Conduit uses its own run, while trash costs and competing abilities stay explicit",
+    "digest": "46b91f5e5e98802bf9e9f768",
+    "assertions": [
+      "204:3",
+      "208:3",
+      "209:3",
+      "212:3",
+      "213:3",
+      "216:3",
+      "219:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:191",
+    "title": "Conduit uses its own run, while trash costs and competing abilities stay explicit",
+    "digest": "46b91f5e5e98802bf9e9f768",
+    "assertions": [
+      "205:3",
+      "206:3",
+      "214:3",
+      "215:3",
+      "221:3",
+      "222:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::conduit_run_source_and_other_program_prices_survive_a_shared_action_window"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:225",
+    "title": "Let Them Dream routes the chosen central by ID, even if a different option is labelled HQ",
+    "digest": "c164f100e5e1db558fa8e9d5",
+    "assertions": [
+      "238:3",
+      "245:3",
+      "246:3",
+      "248:3",
+      "250:3",
+      "251:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::archives_search_has_its_own_mode_and_reveals_only_the_selected_agenda",
+      "server/src/native/matches/transcript/tests/transactions/agenda_audit.rs::runner_sees_the_specific_reveal_and_its_scored_source"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:225",
+    "title": "Let Them Dream routes the chosen central by ID, even if a different option is labelled HQ",
+    "digest": "c164f100e5e1db558fa8e9d5",
+    "assertions": [
+      "239:3",
+      "240:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:254",
+    "title": "A grip drop uses that copy and its legal destinations, without bypassing lesson choices",
+    "digest": "c5d1291dd480b95cee526c5f",
+    "assertions": [
+      "266:3",
+      "271:3",
+      "281:3",
+      "282:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::two_grip_copies_can_start_distinct_runs_and_the_trojan_has_two_physical_hosts"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:254",
+    "title": "A grip drop uses that copy and its legal destinations, without bypassing lesson choices",
+    "digest": "c5d1291dd480b95cee526c5f",
+    "assertions": [
+      "267:3",
+      "272:3",
+      "273:3",
+      "274:3",
+      "276:3",
+      "277:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:285",
+    "title": "Petty Cash in HQ cannot hide the independent play from Archives",
+    "digest": "e7f4fec5623e9ddae8ee1490",
+    "assertions": [
+      "293:3",
+      "295:3",
+      "305:3",
+      "306:3",
+      "307:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::petty_cash_in_hq_cannot_displace_the_archived_copy"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:285",
+    "title": "Petty Cash in HQ cannot hide the independent play from Archives",
+    "digest": "e7f4fec5623e9ddae8ee1490",
+    "assertions": [
+      "296:3",
+      "297:3",
+      "298:3",
+      "299:3",
+      "300:3",
+      "301:3",
+      "302:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:310",
+    "title": "Heap choices use the exact visible copy and never identify concealed Archives cards",
+    "digest": "c0be6c7862469a19131fdbe2",
+    "assertions": [
+      "323:3",
+      "324:3",
+      "325:3",
+      "327:3",
+      "328:3",
+      "330:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:310",
+    "title": "Heap choices use the exact visible copy and never identify concealed Archives cards",
+    "digest": "c0be6c7862469a19131fdbe2",
+    "assertions": [
+      "329:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::a_private_heap_target_does_not_disclose_a_facedown_archives_card"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:333",
+    "title": "A hand offer keeps its alternative, a required payment opens the picker and a mixed choice keeps both copies",
+    "digest": "fbeb98d5a48153be940246ee",
+    "assertions": [
+      "341:3",
+      "342:3",
+      "344:3",
+      "345:3",
+      "347:3",
+      "348:3",
+      "349:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:333",
+    "title": "A hand offer keeps its alternative, a required payment opens the picker and a mixed choice keeps both copies",
+    "digest": "fbeb98d5a48153be940246ee",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::a_private_heap_target_does_not_disclose_a_facedown_archives_card"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:352",
+    "title": "An installed target gets a direct offer only when its identity is visible to the choosing seat",
+    "digest": "d38400553f03598bc7ea1d3a",
+    "assertions": [
+      "358:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/cards.rs::a_private_heap_target_does_not_disclose_a_facedown_archives_card"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:352",
+    "title": "An installed target gets a direct offer only when its identity is visible to the choosing seat",
+    "digest": "d38400553f03598bc7ea1d3a",
+    "assertions": [
+      "359:3",
+      "361:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:364",
+    "title": "Choosing an agenda keeps both the install destination and the expend ability",
+    "digest": "2beee2d2be12e78b124942d0",
+    "assertions": [
+      "374:3",
+      "375:3",
+      "384:3",
+      "385:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/board.test.ts:364",
+    "title": "Choosing an agenda keeps both the install destination and the expend ability",
+    "digest": "2beee2d2be12e78b124942d0",
+    "assertions": [
+      "376:3",
+      "378:3",
+      "387:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::an_expendable_agenda_also_has_distinct_new_and_existing_server_destinations"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:390",
+    "title": "Both Nico Campaigns remain explicit choices when a final payout would exhaust R&D",
+    "digest": "6c3b3e65bd2ed427e96aef25",
+    "assertions": [
+      "398:3",
+      "399:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/actions.rs::two_payouts_remain_orderable_before_a_fatal_final_draw"
+    ]
+  },
+  {
+    "ts": "tests/ui/board.test.ts:390",
+    "title": "Both Nico Campaigns remain explicit choices when a final payout would exhaust R&D",
+    "digest": "6c3b3e65bd2ed427e96aef25",
+    "assertions": [
+      "400:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  }
+]

@@ -1,3 +1,4 @@
+import { decisionHint, decisionPrompt } from '../table/prompts.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { canonicalSpelling, cardLabel } from './names.ts'
 import { catalogKey } from '../i18n/messages.ts'
@@ -196,8 +197,9 @@ export function CardChooser({
   const table = !ordering && (hand || (!searchable && (!!steps || flipChoices || items.every(item => item.zone)))) &&
     items.every(item => item.face.id)
   const grid = useFullArt(table ? options.length : 0)
-  const promptMessage = choices.prompt ?? view.promptMessage
-  const prompt = scope ? t('Choose where to skip abilities') : draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
+  const promptMessage = choices.prompt ?? decisionPrompt(view)
+  const pickHint = decisionHint(view)
+  const prompt = scope ? t('Choose where to skip abilities') : draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : t('Choose a card')
   // Naming and Quick Archives have their own ordering and labels. Only the
   // manual picker needs to locate, filter and disambiguate each copy.
   const large = !!ordering || table || items.length > 6
@@ -271,7 +273,7 @@ export function CardChooser({
             </button>}
             <IceStats ice={ice} />
           </div>}
-          {view.pickHint && <div className="pickHint">{richText(view.pickHintMessage ? translate(view.pickHintMessage) : view.pickHint)}</div>}
+          {pickHint && <div className="pickHint">{richText(translate(pickHint))}</div>}
           {(!draft || (ordering && draft.fixed > 0)) && <PickProgress view={view} disabled={disabled} />}
           {showCount && <small aria-live="polite">
             {count !== results.length && (quantity(results.length, 'choice') + ' · ')}

@@ -1,0 +1,179 @@
+//! Objectives observe resolved game events. The position is consumed at deal
+//! time. No solution moves, hints, or authored setup go into the checkpoint.
+mod history;
+mod position;
+use crate::{EventRef, Game, PrintId, Side, Uid};
+pub use history::valid_history_count;
+pub use position::{Position, analysis};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Score,
+    Steal,
+    Trash,
+    Points,
+    Flatline,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Target {
+    kind: Kind,
+    card: Option<PrintId>,
+    server: Option<String>,
+    #[serde(default = "one")]
+    count: u16,
+}
+fn one() -> u16 {
+    1
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Objective {
+    pub solver: Side,
+    /// One number per priority window. Several opponent offers can
+    /// belong to the same approach even across a checkpoint.
+    #[serde(default)]
+    pub(crate) approach: u32,
+    target: Target,
+    progress: u16,
+    last_turn: u32,
+}
+
+impl Objective {
+    pub(crate) fn accepts(&self, reason: &str) -> bool {
+        reason == "puzzleSolved"
+            || matches!(
+                (self.target.kind, reason),
+                (Kind::Flatline, "flatline") | (Kind::Points, "points")
+            )
+    }
+
+    pub fn progress(&self, seat: Side) -> Option<u16> {
+        (seat == self.solver && self.target.count > 1)
+            .then_some(self.progress.min(self.target.count))
+    }
+
+    fn record(&mut self, kind: Kind, card: PrintId, server: Option<&str>) -> bool {
+        let t = &self.target;
+        if t.kind != kind
+            || t.card.is_some_and(|id| id != card)
+            || t.server.as_deref().is_some_and(|s| Some(s) != server)
+        {
+            return false;
+        }
+        self.progress = self.progress.saturating_add(1);
+        self.progress >= t.count
+    }
+}
+
+impl Game {
+    pub(crate) fn check_puzzle_expiry(&mut self) {
+        if self
+            .objective
+            .as_ref()
+            .is_some_and(|o| o.solver == self.active && self.turn >= o.last_turn)
+        {
+            self.win(self.active.other(), "turnEnded");
+        }
+    }
+
+    pub(crate) fn collected_for_puzzle(
+        &mut self,
+        side: Side,
+        id: PrintId,
+        from: Option<&str>,
+    ) -> bool {
+        let kind = if side == Side::Corp {
+            Kind::Score
+        } else {
+            Kind::Steal
+        };
+        self.objective
+            .as_mut()
+            .is_some_and(|o| o.solver == side && o.record(kind, id, from))
+    }
+
+    /// Only a direct trash by the solver counts. Lost hosts, damage, paid
+    /// costs and deck trashes are deliberately not credited to either seat.
+    pub(crate) fn trash_target(&self, actor: Side, uid: Uid) -> Option<PrintId> {
+        self.objective
+            .as_ref()
+            .filter(|o| o.solver == actor && o.target.kind == Kind::Trash)
+            .and_then(|_| {
+                self.installed()
+                    .find(|p| p.uid == uid && p.id.card().side != actor)
+            })
+            .map(|p| p.id)
+    }
+    pub(crate) fn trashed_objective(
+        &mut self,
+        actor: Side,
+        target: Option<PrintId>,
+        movement: Option<EventRef>,
+    ) {
+        if let (Some(id), Some(o)) = (target, &mut self.objective)
+            && o.record(Kind::Trash, id, None)
+        {
+            self.solve(actor, movement);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+impl crate::Game {
+    pub fn puzzle_approach(&self, seat: Side) -> Option<u32> {
+        let objective = self.objective.as_ref()?;
+        (seat != objective.solver
+            && self.side == seat
+            && self.window() == Some("approach-ice")
+            && objective.approach > 0)
+            .then_some(objective.approach)
+    }
+}
+
+impl Game {
+    /// Resolve one path component in authored conditions. An empty legal
+    /// hosting area still has a count. A hidden print cannot supply its
+    /// hosting rule, though its already visible attachments remain public.
+    pub fn puzzle_hosted<'a>(
+        &'a self,
+        p: &crate::Piece,
+        installed_only: bool,
+        known: bool,
+    ) -> Option<Vec<&'a crate::Piece>> {
+        use trace7_cards::Modifier;
+        let mut children: Vec<_> = self
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .chain(&self.rig)
+            .filter(|q| q.host == Some(p.uid))
+            .collect();
+        if !installed_only {
+            children.extend(self.hosted.iter().filter(|q| q.host == Some(p.uid)));
+        }
+        if !children.is_empty() {
+            return Some(children);
+        }
+        if !known {
+            return None;
+        }
+        let d = crate::definition(p.id)?;
+        let hosts = if p.id.card().kind == crate::Kind::Ice {
+            !p.rezzed || !d.modifiers.contains(&Modifier::CannotHost)
+        } else if d.storage.is_some() {
+            !installed_only
+        } else {
+            d.program_host.is_some()
+                || d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::HostAssets { .. } | Modifier::HostIceSubtype(_)))
+                || p.id.card().has_subtype("icebreaker")
+        };
+        hosts.then_some(children)
+    }
+}

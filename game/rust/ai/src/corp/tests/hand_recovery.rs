@@ -1,0 +1,574 @@
+//! A private hand filter must compare the risk of a new prize in HQ
+//! with the R&D or Archives exposure it displaces.
+use super::office::{Office, pool};
+use trace7_rules::{
+    Action, Kind, Phase,
+    Side::{Corp, Runner},
+    Uid,
+};
+
+fn archived(t: &mut Office, name: &str) -> Uid {
+    let p = t.copy(name);
+    let uid = p.uid;
+    t.game.corp.discard.push(p);
+    uid
+}
+fn pile(t: &Office, uid: Uid) -> bool {
+    t.game.corp.deck.iter().any(|p| p.uid == uid)
+}
+fn buried(t: &Office, uid: Uid) {
+    assert_eq!(t.game.corp.deck.last().unwrap().uid, uid)
+}
+fn dream(t: &mut Office, room: &str) {
+    let source = t.put("let_them_dream", room);
+    t.game.piece_mut(source).unwrap().advancement = 4;
+    t.apply(Action::Score(source));
+    t.settle();
+    assert!(t.scored(source));
+}
+
+#[test]
+fn protect_a_winning_access_in_each_pile_or_take_the_winning_score() {
+    for zone in ["hq", "archives", "rd"] {
+        let mut t = Office::listed(&[("jailbreak", 1)]);
+        t.game.runner.points = 4;
+        t.game.corp.clicks = 0;
+        let target = match zone {
+            "hq" => {
+                let uid = t.add("send_a_message");
+                t.add("let_them_dream");
+                uid
+            }
+            "archives" => archived(&mut t, "send_a_message"),
+            _ => t.top("send_a_message"),
+        };
+        dream(&mut t, "new");
+        buried(&t, target);
+    }
+    let mut t = Office::listed(&[("jailbreak", 1)]);
+    t.game.corp.points = 3;
+    let winner = t.top("hybrid_release");
+    t.top("send_a_message");
+    dream(&mut t, "new");
+    assert!(t.in_hq(winner));
+}
+
+#[test]
+fn keep_one_target_when_only_rd_is_open_and_hide_both_when_hq_is_open() {
+    for protected in [true, false] {
+        let mut t = Office::listed(&[("jailbreak", 1)]);
+        if protected {
+            t.live("palisade", "hq");
+        }
+        let targets = [t.add("send_a_message"), t.add("send_a_message")];
+        let sprint = t.add("sprint");
+        let action = t
+            .game
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a,Action::Play{uid,..}if *uid==sprint))
+            .unwrap();
+        t.apply(action);
+        t.settle();
+        assert_eq!(
+            targets.iter().filter(|&&u| t.in_hq(u)).count(),
+            usize::from(protected)
+        );
+    }
+}
+
+#[test]
+fn stop_the_winning_points_in_hq_only_if_the_next_click_can_protect_them() {
+    for clicks in 0..=1 {
+        let mut t = Office::listed(&[("sure_gamble", 8)]);
+        t.game.corp.points = t.game.goal - 3;
+        t.game.runner.points = t.game.goal - 1;
+        t.game.corp.clicks = clicks;
+        let wall = t.live("tatu_bola", "new");
+        let room = t.site(wall);
+        let point = t.top("hybrid_release");
+        dream(&mut t, &room);
+        if clicks > 0 {
+            t.turn(clicks);
+            assert_eq!(t.site(point), room);
+        } else {
+            buried(&t, point);
+        }
+    }
+}
+
+#[test]
+fn bury_the_only_long_agenda_when_it_leaves_a_faster_target_in_rd() {
+    let mut t = Office::listed(&[("sure_gamble", 8)]);
+    t.game.corp.clicks = 1;
+    let exposed = t.add("send_a_message");
+    t.add("hedge_fund");
+    t.top("architect_deployment_test");
+    dream(&mut t, "new");
+    buried(&t, exposed);
+}
+
+fn op(t: &mut Office, name: &str) {
+    let op = t.add(name);
+    let offer = t
+        .game
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Play{uid,..} if *uid==op))
+        .unwrap();
+    t.apply(offer);
+    t.settle();
+}
+
+fn doctor(t: &mut Office) -> Uid {
+    let uid = t.put("spin_doctor", "new");
+    let rez = t
+        .game
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a,Action::Rez{uid:u,..} if *u==uid))
+        .unwrap();
+    t.apply(rez);
+    t.settle();
+    uid
+}
+
+fn stolen(t: &mut Office) -> Uid {
+    let mut p = t.copy("next_big_thing");
+    p.faceup = true;
+    p.agenda = 1;
+    let uid = p.uid;
+    t.game.runner.points = p.id.card().points.unwrap();
+    t.game.runner.scored.push(p);
+    uid
+}
+fn steal_points(t: &mut Office) {
+    let mut p = t.copy("send_a_message");
+    p.faceup = true;
+    t.game.runner.points = 3;
+    t.game.runner.scored.push(p);
+}
+fn points(t: &mut Office, extra: bool) {
+    for _ in 0..2 {
+        let mut p = t.copy("offworld_office");
+        p.faceup = true;
+        t.game.corp.scored.push(p);
+    }
+    t.game.corp.points = 4;
+    if extra {
+        let mut p = t.copy("false_lead");
+        p.faceup = true;
+        t.game.corp.scored.push(p);
+        t.game.corp.points += 1;
+    }
+}
+fn discard(t: &mut Office) {
+    t.game.corp.clicks = 0;
+    t.game.phase = Phase::Discard;
+    for _ in 0..12 {
+        if t.game.phase != Phase::Discard {
+            return;
+        }
+        t.memory = Default::default();
+        t.step();
+    }
+    panic!("discard not settled")
+}
+pub(super) fn window(t: &mut Office, watch: Option<Uid>) {
+    if t.game.combined() {
+        t.game.reopen_response(Runner).unwrap();
+    }
+    t.game.phase = if watch.is_some() {
+        Phase::End
+    } else {
+        Phase::Response
+    };
+    let mut offered = false;
+    for _ in 0..32 {
+        if t.game.winner.is_some() || t.game.phase == Phase::Action || t.game.active != Corp {
+            break;
+        }
+        if t.game.side == Corp {
+            offered |= watch.is_some_and(|u| {
+                t.game
+                    .actions()
+                    .iter()
+                    .any(|a| matches!(a,Action::Ability{uid,..}if *uid==u))
+            });
+            t.step();
+        } else {
+            t.pass();
+        }
+    }
+    assert!(watch.is_none() || offered);
+}
+fn approach(t: &mut Office, name: &str) {
+    t.game.side = Runner;
+    t.game.active = Runner;
+    t.game.phase = Phase::Action;
+    t.memory = Default::default();
+    t.apply(Action::Run(name.into()));
+    let mut reached = false;
+    for _ in 0..40 {
+        let v = t.observe();
+        if v.phase == "approach-server" {
+            reached = true
+        }
+        if reached && matches!(v.phase, "breach" | "access") {
+            return;
+        }
+        if t.game.run.is_none() {
+            assert!(reached);
+            return;
+        }
+        if v.side.is_corp() {
+            t.step();
+        } else {
+            let m = t.game.actions();
+            let a = m.iter().find(|a| **a == Action::Continue).unwrap_or(&m[0]);
+            t.apply(a.clone());
+        }
+    }
+    panic!("approach did not settle")
+}
+
+#[test]
+fn a_stolen_draw_and_recycle_ability_requires_four_cards_and_keeps_a_scoring_target() {
+    for depth in [3, 4, 8] {
+        let mut t = Office::listed(&[("docklands_pass", 2)]);
+        let source = stolen(&mut t);
+        t.game.corp.deck.truncate(depth);
+        let keep = t.add("offworld_office");
+        let surplus = t.add("send_a_message");
+        t.turn(1);
+        assert_eq!(t.piece(source).agenda, i16::from(depth < 4));
+        if depth >= 4 {
+            assert!(t.in_hq(keep));
+            assert!(pile(&t, surplus));
+            assert_eq!(t.game.corp.hand.len(), 5);
+        }
+    }
+}
+
+#[test]
+fn shuffle_even_the_last_agenda_if_only_hq_can_lose() {
+    let mut t = Office::listed(&[("sure_gamble", 8)]);
+    stolen(&mut t);
+    t.game.runner.points = t.game.goal - 2;
+    t.live("palisade", "rd");
+    let target = t.add("offworld_office");
+    for _ in 0..3 {
+        t.add("hedge_fund");
+    }
+    t.own = pool(&[
+        ("next_big_thing", 1),
+        ("palisade", 1),
+        ("hedge_fund", 11),
+        ("offworld_office", 1),
+    ]);
+    t.turn(1);
+    assert!(pile(&t, target));
+}
+
+#[test]
+fn reserve_each_archives_slot_for_a_prize_and_protect_them_on_approach() {
+    for waiting in 0..=2 {
+        let mut t = Office::new();
+        doctor(&mut t);
+        for _ in 0..waiting {
+            archived(&mut t, "offworld_office");
+        }
+        let keep = t.add("false_lead");
+        let long = [t.add("send_a_message"), t.add("send_a_message")];
+        for _ in 0..3 {
+            t.add("hedge_fund");
+        }
+        discard(&mut t);
+        assert!(t.in_hq(keep));
+        assert_eq!(long.iter().filter(|&&x| !t.in_hq(x)).count(), 2 - waiting);
+        approach(&mut t, "archives");
+        assert_eq!(long.iter().filter(|&&x| pile(&t, x)).count(), 2 - waiting);
+        assert!(
+            t.game
+                .corp
+                .discard
+                .iter()
+                .all(|p| p.id.card().kind != Kind::Agenda)
+        );
+    }
+}
+
+#[test]
+fn draw_out_of_a_flood_only_if_rd_can_still_fund_the_following_mandatory_draw() {
+    for shallow in [false, true] {
+        let mut t = Office::new();
+        let source = t.put("spin_doctor", "new");
+        for _ in 0..4 {
+            t.add("send_a_message");
+        }
+        if shallow {
+            t.game.corp.deck.truncate(3);
+        }
+        window(&mut t, None);
+        assert_eq!(t.piece(source).rezzed, !shallow);
+    }
+}
+
+#[test]
+fn vacate_the_only_scoring_remote_without_forcing_a_losing_draw() {
+    for depth in [1, 2, 8] {
+        let mut t = Office::listed(&[("sure_gamble", 8)]);
+        t.identity("earth_station_sea_headquarters");
+        let ice = t.live("pharos", "new");
+        let site = t.site(ice);
+        let source = t.put("spin_doctor", &site);
+        let agenda = t.add("send_a_message");
+        for _ in 0..4 {
+            t.add("hedge_fund");
+        }
+        for _ in 0..2 {
+            archived(&mut t, "hedge_fund");
+        }
+        t.game.corp.deck.truncate(depth);
+        t.turn(3);
+        if depth < 2 {
+            assert!(t.game.corp.discard.iter().any(|p| p.uid == source));
+        } else {
+            assert!(t.game.corp.removed.iter().any(|p| p.uid == source));
+        }
+        assert_eq!(t.game.corp.deck.len(), depth);
+        assert_eq!(t.site(agenda), site);
+        assert_eq!(t.piece(agenda).advancement, 2);
+        assert!(t.game.winner.is_none());
+    }
+}
+
+#[test]
+fn remove_only_the_winning_hq_prize_and_keep_the_second_asset_hidden() {
+    for threatened in [false, true] {
+        let mut t = Office::new();
+        let a = t.put("moon_pool", "new");
+        let b = t.put("moon_pool", "new");
+        if threatened {
+            steal_points(&mut t);
+        }
+        let win = t.add("send_a_message");
+        let keep = t.add("false_lead");
+        approach(&mut t, "hq");
+        assert!(if threatened {
+            pile(&t, win)
+        } else {
+            t.in_hq(win)
+        });
+        assert!(t.in_hq(keep));
+        assert_eq!(
+            t.game
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .filter(|p| [a, b].contains(&p.uid) && !p.rezzed)
+                .count(),
+            if threatened { 1 } else { 2 }
+        );
+    }
+}
+
+#[test]
+fn reserve_enough_recycle_slots_for_an_extra_hq_access_and_an_archives_prize() {
+    let mut t = Office::new();
+    t.put("moon_pool", "new");
+    t.rig("docklands_pass");
+    steal_points(&mut t);
+    let waiting = archived(&mut t, "offworld_office");
+    let win = t.add("offworld_office");
+    let keep = t.add("false_lead");
+    approach(&mut t, "hq");
+    assert!(pile(&t, waiting));
+    assert!(pile(&t, win));
+    assert!(t.in_hq(keep));
+}
+
+#[test]
+fn retain_the_winning_recycle_target_over_a_shorter_lower_value_agenda() {
+    let mut t = Office::new();
+    points(&mut t, false);
+    doctor(&mut t);
+    t.live("moon_pool", "new");
+    t.game.corp.credits = 2;
+    let win = t.add("offworld_office");
+    let short = t.add("false_lead");
+    let long = t.add("send_a_message");
+    for _ in 0..2 {
+        t.add("hedge_fund");
+    }
+    discard(&mut t);
+    assert!(t.in_hq(win));
+    for uid in [short, long] {
+        assert!(t.game.corp.discard.iter().any(|p| p.uid == uid));
+    }
+    t.game.side = Corp;
+    t.game.active = Corp;
+    t.game.phase = Phase::Response;
+    t.game.combine().unwrap();
+    t.turn(3);
+    assert_eq!(t.game.winner, Some(Corp));
+    assert!(t.scored(win));
+}
+
+#[test]
+fn seed_a_facedown_winning_prize_for_the_next_score_only_if_archives_is_protected() {
+    for protected in [false, true] {
+        let mut t = Office::new();
+        t.put("regenesis", "new");
+        if protected {
+            doctor(&mut t);
+        }
+        let prize = t.add("send_a_message");
+        while t.game.corp.hand.len() < 6 {
+            t.add("hedge_fund");
+        }
+        discard(&mut t);
+        if protected {
+            assert!(
+                t.game
+                    .corp
+                    .discard
+                    .iter()
+                    .any(|p| p.uid == prize && !p.faceup)
+            );
+            approach(&mut t, "archives");
+            assert!(pile(&t, prize));
+        } else {
+            assert!(t.in_hq(prize));
+        }
+    }
+}
+
+#[test]
+fn defend_archives_without_sacrificing_the_only_target_in_hq() {
+    let mut t = Office::new();
+    t.put("moon_pool", "new");
+    let prize = archived(&mut t, "send_a_message");
+    let keep = t.add("longevity_serum");
+    approach(&mut t, "archives");
+    assert!(pile(&t, prize));
+    assert!(t.in_hq(keep));
+}
+
+#[test]
+fn spend_the_archived_prize_on_the_final_counter_without_sacrificing_the_hq_target() {
+    let mut t = Office::new();
+    t.game.corp.clicks = 0;
+    t.put("moon_pool", "new");
+    let target = t.put("false_lead", "new");
+    t.game.piece_mut(target).unwrap().advancement = 2;
+    let spare = archived(&mut t, "send_a_message");
+    let keep = t.add("longevity_serum");
+    window(&mut t, None);
+    assert!(pile(&t, spare));
+    assert!(t.scored(target));
+    assert!(t.in_hq(keep));
+}
+
+#[test]
+fn trade_hq_safety_for_the_winning_score_only_when_the_whole_line_can_be_preserved() {
+    for winning in [false, true] {
+        let mut t = Office::new();
+        if winning {
+            points(&mut t, true);
+        }
+        let agenda = t.add("false_lead");
+        let tool = t.add("nanomanagement");
+        op(&mut t, "sprint");
+        if winning {
+            assert!(t.in_hq(agenda));
+            assert!(t.in_hq(tool));
+        } else {
+            assert!(pile(&t, agenda));
+        }
+        assert_eq!(t.game.corp.hand.len(), 3);
+    }
+}
+
+#[test]
+fn keep_a_faceup_archives_target_only_if_the_install_can_score_immediately() {
+    for short in [false, true] {
+        let mut t = Office::new();
+        let source = doctor(&mut t);
+        t.add("kakurenbo");
+        let prize = archived(
+            &mut t,
+            if short {
+                "elivagar_bifurcation"
+            } else {
+                "send_a_message"
+            },
+        );
+        t.game.piece_mut(prize).unwrap().faceup = true;
+        t.game.corp.clicks = 0;
+        window(&mut t, Some(source));
+        if short {
+            assert!(t.game.corp.discard.iter().any(|p| p.uid == prize));
+        } else {
+            assert!(pile(&t, prize));
+        }
+    }
+}
+
+#[test]
+fn hold_the_advancement_fuel_until_an_archives_attack() {
+    let mut t = Office::new();
+    let source = doctor(&mut t);
+    t.put("moon_pool", "new");
+    t.add("false_lead");
+    let spare = archived(&mut t, "send_a_message");
+    t.game.corp.clicks = 0;
+    window(&mut t, Some(source));
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == spare));
+    assert!(
+        t.game
+            .servers
+            .iter()
+            .any(|s| s.root.iter().any(|p| p.uid == source))
+    );
+    approach(&mut t, "archives");
+    assert!(pile(&t, spare));
+}
+
+#[test]
+fn keep_the_only_accelerator_even_without_a_second_archives_rescue() {
+    let mut t = Office::new();
+    let pool = t.add("moon_pool");
+    let spare = t.add("hedge_fund");
+    let prize = t.add("false_lead");
+    t.add("fujii_asset_retrieval");
+    t.add("fujii_asset_retrieval");
+    op(&mut t, "hansei_review");
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == spare));
+    assert!(t.in_hq(pool));
+    t.turn(3);
+    assert!(t.scored(prize));
+}
+
+#[test]
+fn keep_the_delayed_install_only_with_both_the_ice_and_long_agenda() {
+    for missing in ["ice", "agenda", "neither"] {
+        let mut t = Office::new();
+        let op_id = t.add("mitosis");
+        let asset = t.add("phat_gioan_baotixita");
+        if missing != "ice" {
+            t.add("palisade");
+        }
+        if missing != "agenda" {
+            t.add("send_a_message");
+        }
+        op(&mut t, "mindscaping");
+        if missing == "neither" {
+            assert!(t.in_hq(op_id));
+            assert!(pile(&t, asset));
+        } else {
+            assert!(pile(&t, op_id));
+            assert!(t.in_hq(asset));
+        }
+    }
+}

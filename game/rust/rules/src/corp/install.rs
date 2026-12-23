@@ -1,0 +1,959 @@
+//! Reserve the server and the incoming card until all mandatory and
+//! voluntary replacements have been chosen. An installation caused by
+//! a subroutine returns to its firing sequence instead of spending a click.
+use super::*;
+use std::borrow::Cow;
+
+#[cfg(test)]
+mod tests;
+
+/// Installing *in* or *protecting* a server cannot attach the incoming
+/// card to a host, even to one installed in that server.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Destinations {
+    Any,
+    Servers,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum Disclosure {
+    #[default]
+    Printed,
+    Revealed,
+    Faceup,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Replacement {
+    pub uid: Uid,
+    pub server: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    host: Option<Uid>,
+    pub selected: Vec<Uid>,
+    pub mandatory: usize,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    disclosure: Disclosure,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    created_remote: bool,
+    price: i16,
+    /// Mandatory charges survive replacement, including discounted installs.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    minimum: i16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    allowance: Option<i16>,
+    inward: Option<usize>,
+    resume: Phase,
+    side: Side,
+}
+
+struct IcePrice {
+    full: i16,
+    positions: i16,
+    outer: i16,
+    minimum: i16,
+    count: i16,
+}
+
+/// A discount can cover installation and rez. Each step has its own
+/// eligible credits. The suggested split must fund the installation.
+#[derive(Clone, Copy)]
+pub struct InstallDiscount {
+    pub total: i16,
+    pub full: i16,
+    pub minimum: i16,
+    pub preferred: i16,
+}
+
+impl InstallDiscount {
+    pub(crate) fn choices(self) -> impl Iterator<Item = i16> {
+        std::iter::once(self.preferred)
+            .chain((self.minimum..=self.total).filter(move |&n| n != self.preferred))
+    }
+}
+
+impl IcePrice {
+    fn before_positions(&self, removed: usize) -> i16 {
+        let waiver = if removed as i16 == self.count {
+            self.outer
+        } else {
+            0
+        };
+        (self.full - waiver).max(self.minimum)
+    }
+
+    fn after(&self, removed: usize) -> i16 {
+        (self.before_positions(removed) - (removed as i16).min(self.positions)).max(self.minimum)
+    }
+
+    fn minimum_removals(&self, available: i16) -> i16 {
+        let shortage = (self.full - available).max(0);
+        if shortage > self.positions && self.after(self.count as usize) <= available {
+            self.count
+        } else {
+            shortage
+        }
+    }
+}
+
+fn exclusive(kind: Kind) -> bool {
+    matches!(kind, Kind::Asset | Kind::Agenda)
+}
+
+pub(crate) fn fits(p: &Piece, site: &str) -> bool {
+    let kind = p.id.card().kind;
+    matches!(kind, Kind::Asset | Kind::Agenda | Kind::Ice | Kind::Upgrade)
+        && !definition(p.id).is_some_and(|d| {
+            (site != "hq" && d.modifiers.contains(&cards::Modifier::HqOnly))
+                || (site != "rd" && d.modifiers.contains(&cards::Modifier::RdOnly))
+                || (!matches!(site, "hq" | "rd")
+                    && d.modifiers.contains(&cards::Modifier::HqOrRdOnly))
+        })
+        && (run::central(site)
+            || !definition(p.id)
+                .is_some_and(|d| d.modifiers.contains(&cards::Modifier::CentralOnly)))
+        && (!run::central(site)
+            || !(exclusive(kind)
+                || definition(p.id)
+                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoteOnly))))
+}
+
+impl Replacement {
+    pub fn required(incoming: &Card, current: &Card) -> bool {
+        (exclusive(incoming.kind) && exclusive(current.kind))
+            || (incoming.has_subtype("region") && current.has_subtype("region"))
+    }
+
+    fn row<'a>(&self, g: &'a Game) -> Result<&'a [Piece]> {
+        if self.host.is_some() {
+            return Ok(&[]);
+        }
+        g.installation_row(self.uid, &self.server)
+            .ok_or("Missing reserved installation")
+    }
+
+    /// A bulk choice is made against the original set of offers. Mandatory
+    /// replacements are already reserved. Keep voluntary removals in order.
+    pub(crate) fn place_reviewed(mut self, g: &mut Game, order: Vec<Uid>) -> Result<()> {
+        let mut offered = self
+            .alternatives(g)?
+            .map(|p| p.uid)
+            .collect::<std::collections::HashSet<_>>();
+        for uid in order {
+            if self.selected[..self.mandatory].contains(&uid) {
+                continue;
+            }
+            if !offered.remove(&uid) {
+                return Err(crate::install_plan::INVALID);
+            }
+            self.selected.push(uid);
+        }
+        self.place(g)
+    }
+
+    fn undiscounted(&self) -> i16 {
+        (self.price - self.selected.len() as i16).max(self.minimum)
+    }
+
+    fn discount(&self, g: &Game) -> Option<InstallDiscount> {
+        let total = self.allowance?;
+        let full = self.undiscounted();
+        let available = self.funds(g);
+        let remaining = self.cost();
+        if remaining > available {
+            return None;
+        }
+        // Spend install-only credits first if that leaves a useful rez
+        // discount. Mandatory additional costs cannot consume the allowance.
+        let hosted = available - g.corp.credits;
+        let rez = g.piece(self.uid)?.id.card().cost.unwrap_or_default();
+        let reducible = full - remaining;
+        let preferred = total
+            .min(reducible)
+            .min((full - hosted).max(total - rez).max(0));
+        let minimum = (full - available).max(0);
+        (minimum..=total)
+            .contains(&preferred)
+            .then_some(InstallDiscount {
+                total,
+                full,
+                preferred,
+                minimum,
+            })
+    }
+
+    pub fn cost(&self) -> i16 {
+        (self.undiscounted() - self.allowance.unwrap_or_default()).max(self.minimum)
+    }
+
+    /// Hosted cards leave with their host and cannot be picked separately.
+    /// Root replacements must leave enough funding for the incoming card.
+    /// Ice replacements can still lower their own installation price.
+    fn alternatives<'a>(&'a self, g: &'a Game) -> Result<impl Iterator<Item = &'a Piece>> {
+        let incoming = g.piece(self.uid).ok_or("Unknown install")?.id;
+        let price = self.cost();
+        let check_funds = price > g.corp.credits && incoming.card().kind != Kind::Ice;
+        let mut removed = Vec::new();
+        Ok(self.row(g)?.iter().filter(move |p| {
+            if p.host.is_some() || p.immune_to_trash() || self.selected.contains(&p.uid) {
+                return false;
+            }
+            if !check_funds {
+                return true;
+            }
+            removed.clear();
+            removed.extend_from_slice(&self.selected);
+            removed.push(p.uid);
+            price <= g.install_funds_after(incoming, &self.server, &removed)
+        }))
+    }
+
+    fn choose(self, g: &mut Game) -> Result<()> {
+        if self.alternatives(g)?.next().is_none() {
+            return self.place(g);
+        }
+        g.phase = Phase::Replace;
+        g.side = Corp;
+        g.replacement = Some(Box::new(self));
+        Ok(())
+    }
+
+    fn place(mut self, g: &mut Game) -> Result<()> {
+        // Resolve the chosen batch before quoting any discount or payment.
+        // Removed sources cannot fund the incoming card.
+        if self.inward.is_none()
+            && !self.selected.is_empty()
+            && g.piece(self.uid)
+                .is_some_and(|p| p.id.card().kind == Kind::Ice)
+        {
+            let quote = g.ice_price(&self.server, self.price, self.row(g)?.len());
+            self.price = quote.before_positions(self.selected.len());
+        }
+        let depth = g.queue.len();
+        self.clear_replacements(g)?;
+        if depth < g.queue.len() {
+            // A replacement can itself be a choice. The incoming copy
+            // stays in its source zone until the trash reactions finish.
+            // Resume above the original granting effect and below every
+            // reaction earned by this batch, with the same committed cost.
+            if g.phase == Phase::Replace {
+                g.phase = self.resume;
+                g.side = self.side;
+            }
+            g.queue
+                .insert(depth, crate::effects::Task::FundCorpInstall(Box::new(self)));
+            return Ok(());
+        }
+        self.fund(g)
+    }
+
+    pub(crate) fn fund(mut self, g: &mut Game) -> Result<()> {
+        if self.allowance.is_some() {
+            let split = self.discount(g).ok_or("Unfunded installation")?;
+            if !g.automation().funding(Corp, false) {
+                let target = self.uid;
+                g.replacement = Some(Box::new(self));
+                return g.ask(
+                    Corp,
+                    Corp,
+                    target,
+                    Effect::Corp(cards::CorpEffect::Orders(cards::Orders::DivideDiscount {
+                        total: split.total,
+                        full: split.full,
+                    })),
+                );
+            }
+            self.allocate(g, split, split.preferred)?;
+        }
+        self.commit(g)
+    }
+
+    fn allocate(&mut self, g: &mut Game, split: InstallDiscount, amount: i16) -> Result<()> {
+        if !(split.minimum..=split.total).contains(&amount) {
+            return Err("Invalid install allocation");
+        }
+        self.allowance = None;
+        self.price = (self.price - amount).max(self.minimum);
+        // The installed card is the target, not the owner of this
+        // continuation. The original allowance also pays for its rez.
+        g.queue.push(crate::effects::Task::Apply {
+            sibling: None,
+            owner: Corp,
+            source: self.uid,
+            subject: None,
+            event: None,
+            effect: Effect::Corp(cards::CorpEffect::Orders(cards::Orders::DiscountedRez(
+                split.total - amount,
+            ))),
+        });
+        Ok(())
+    }
+
+    fn commit(self, g: &mut Game) -> Result<()> {
+        let cost = self.cost();
+        crate::pay::corp::Bill::Install(self).pay(g, cost)
+    }
+
+    fn clear_replacements(&mut self, g: &mut Game) -> Result<()> {
+        if self.selected.is_empty() {
+            return Ok(());
+        }
+        let ice = self.row(g)?;
+        if let Some(i) = self.inward {
+            let before = ice.get(..i).ok_or("Invalid inward position")?;
+            self.inward = Some(
+                before
+                    .iter()
+                    .filter(|p| !self.selected.contains(&p.uid))
+                    .count(),
+            );
+        }
+        // The install rule owns replacements, including when an operation
+        // or ice granted the installation. Retain that grant for the install.
+        self.price = self.undiscounted();
+        self.mandatory = 0;
+        g.trash_replacements(std::mem::take(&mut self.selected))
+    }
+
+    pub(crate) fn complete(mut self, g: &mut Game) -> Result<()> {
+        // A save made before replacement and payment were separate may
+        // still carry an unexecuted batch on a committed payment.
+        self.clear_replacements(g)?;
+        let position = self.inward;
+        let charge = self.cost();
+        let base = if self.host.is_none()
+            && g.piece(self.uid)
+                .is_some_and(|p| p.id.card().kind == Kind::Ice)
+            && !g.free_ice_install()
+        {
+            self.row(g)?.len() as i16
+        } else {
+            0
+        };
+        // An uninstalled card staged for installation is outside the
+        // ordinary piles, even when stored among resolving operations.
+        let from = match g.location_before_move(self.uid) {
+            crate::Location::Resolving => crate::Location::Other,
+            location => location,
+        };
+        let from_hq = from == crate::Location::Hand;
+        let known = from_hq && g.announce_known_install(self.uid);
+        // Removing a reverse from play restores its front. A staged
+        // install is entering play and must preserve the chosen print.
+        let staged = g
+            .corp
+            .resolving
+            .iter()
+            .find(|p| p.uid == self.uid)
+            .map(|p| p.id);
+        let mut p = g.take(self.uid)?;
+        let original = crate::Source::from(&p);
+        if let Some(id) = staged {
+            p.id = id;
+        }
+        g.rotate(&mut p);
+        p.installed = g.serial;
+        p.host = self.host;
+        p.rezzed = false;
+        p.faceup = self.disclosure == Disclosure::Faceup || p.installs_faceup();
+        // Revealing during selection survives a replacement prompt without
+        // making an unrezzed card faceup or active.
+        p.runner_seen = false;
+        if known || self.disclosure == Disclosure::Revealed {
+            p.remember_installation();
+        }
+        let installed = crate::Source::from(&p);
+        let site = g
+            .server_mut(&self.server)
+            .ok_or("Missing reserved server")?;
+        if p.id.card().kind == Kind::Ice && p.host.is_none() {
+            let i = position.unwrap_or(site.ice.len());
+            site.ice.insert(i, p);
+            if position.is_some()
+                && let Some(r) = &mut g.run
+                && r.server == self.server
+                && i < r.position
+            {
+                r.position += 1;
+            }
+        } else {
+            site.root.push(p);
+        }
+        g.phase = self.resume;
+        g.side = self.side;
+        let receipt = g.record_install(installed, original, from, None);
+        g.record_grant(receipt, base, charge);
+        Placement {
+            uid: self.uid,
+            server: self.server,
+            from_hq,
+            created_remote: self.created_remote,
+        }
+        .finish(g, receipt, BreachEntry::New)?;
+        if self.resume == Phase::Action {
+            g.after_action()?;
+        }
+        Ok(())
+    }
+}
+
+/// Normal installations and swaps publish the same event. A root installed
+/// during a breach must be included or excluded before any installation
+/// reaction can reveal or move it (CR 7.4.6a).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Placement {
+    pub(crate) uid: Uid,
+    pub(crate) server: String,
+    pub(crate) from_hq: bool,
+    pub(crate) created_remote: bool,
+}
+
+pub(crate) enum BreachEntry {
+    New,
+    ReplacingAccess,
+}
+
+impl Placement {
+    pub(crate) fn finish(
+        self,
+        g: &mut Game,
+        receipt: Option<crate::EventRef>,
+        entry: BreachEntry,
+    ) -> Result<()> {
+        g.during_event(receipt, |g| {
+            if g.run.as_ref().is_some_and(|r| r.breaching(&self.server))
+                && g.piece(self.uid)
+                    .is_some_and(|p| p.host.is_none() && p.id.card().kind != Kind::Ice)
+            {
+                let effect = Effect::Corp(cards::CorpEffect::SelectCards(match entry {
+                    BreachEntry::New => cards::Selection::IncludeInBreach,
+                    BreachEntry::ReplacingAccess => cards::Selection::IncludeReplacement,
+                }));
+                g.ask(Runner, Corp, self.uid, effect)?;
+                g.queue
+                    .push(crate::effects::Task::CorpInstallReactions(self));
+                return Ok(());
+            }
+            self.react(g)
+        })
+    }
+
+    /// Creating a server and installing its first card are one installation
+    /// occurrence. Collect observers after placement, before resolving any
+    /// of them, so the same copy and event parent survive an interruption.
+    fn installation_window(&self, g: &mut Game) -> Result<()> {
+        use crate::triggers::CorpInstruction;
+        use Event::*;
+        let subject = Some(self.uid);
+        let ice = g
+            .piece(self.uid)
+            .is_some_and(|p| p.id.card().kind == Kind::Ice);
+        let remote = !run::central(&self.server);
+        let first_root = !ice && g.installed_roots.is_empty();
+        let first = !g.installed_ice && g.installed_roots.is_empty();
+        let local = if ice {
+            g.installed_ice = true;
+            Some(IceInstalledHere)
+        } else if !g.installed_roots.contains(&self.server) {
+            g.installed_roots.push(self.server.clone());
+            Some(FirstRootInstallHere)
+        } else {
+            None
+        };
+
+        let mut corp = Vec::new();
+        if first && g.matches_subject(&g.corp.identity, FirstCorpInstall, subject) {
+            corp.push(CorpInstruction::new(g.corp.identity.uid, FirstCorpInstall));
+        }
+        for event in [
+            self.created_remote.then_some(FirstNewRemote),
+            remote.then_some(FirstRemoteInstall),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(source) = g.claim_identity_occurrence(Corp, event, subject) {
+                corp.push(CorpInstruction::new(source, event));
+            }
+        }
+        let root = remote
+            && g.server(&self.server)
+                .is_some_and(|site| site.root_cards().any(|p| p.uid == self.uid));
+        for event in [
+            Some(CorpInstalled),
+            self.created_remote.then_some(RemoteCreated),
+            root.then_some(RemoteRootInstalled),
+            ice.then_some(IceInstalled),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            corp.extend(
+                g.rezzed_root_observers(event)
+                    .map(|p| CorpInstruction::new(p.uid, event)),
+            );
+        }
+        if let Some(event) = local
+            && let Some(site) = g.server(&self.server)
+        {
+            corp.extend(
+                site.root
+                    .iter()
+                    .filter(|p| p.rezzed && g.matches_subject(p, event, subject))
+                    .map(|p| CorpInstruction::new(p.uid, event)),
+            );
+        }
+
+        let mut observers = Vec::new();
+        for card in runner::active(g) {
+            for event in [
+                first_root.then_some(FirstRootInstall),
+                first.then_some(FirstCorpInstall),
+                self.created_remote.then_some(RemoteCreated),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                observers.extend(runner::Trigger::new(g, card, event, subject));
+            }
+        }
+        g.queue_reaction_window(CorpInstalled, subject, corp, observers)
+    }
+
+    pub(crate) fn react(self, g: &mut Game) -> Result<()> {
+        self.installation_window(g)?;
+        if self.from_hq {
+            g.installed_hq = true;
+        } else {
+            g.trigger(self.uid, Event::InstalledOutsideHq)?;
+        }
+        g.trigger(self.uid, Event::Installed)?;
+        if let Some(p) = g.piece(self.uid)
+            && !g.suppressed(g.corp.identity.uid)
+            && definition(g.corp.identity.id).is_some_and(|d| {
+                d.modifiers
+                    .contains(&cards::Modifier::OfferFaceup(p.id.card().kind))
+            })
+        {
+            g.effects(
+                Corp,
+                self.uid,
+                &[Effect::Corp(cards::CorpEffect::SelectCards(
+                    cards::Selection::OfferFaceup,
+                ))],
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl Game {
+    pub(crate) fn remote_limit(&self) -> Option<u8> {
+        if self.suppressed(self.corp.identity.uid) {
+            return None;
+        }
+        definition(self.corp.identity.id)?
+            .modifiers
+            .iter()
+            .find_map(|m| match *m {
+                cards::Modifier::RemoteLimit(n) => Some(n),
+                _ => None,
+            })
+    }
+
+    pub(crate) fn can_create_remote(&self) -> bool {
+        self.remote_limit().is_none_or(|limit| {
+            self.servers.iter().filter(|s| !run::central(&s.id)).count() < usize::from(limit)
+        })
+    }
+
+    pub(crate) fn designated_install_tax(&self, site: &str) -> i16 {
+        self.runner_state
+            .designated
+            .iter()
+            .filter(|(_, s)| s == site)
+            .filter_map(|(source, _)| self.rig.iter().find(|p| p.faceup && p.uid == *source))
+            .flat_map(|p| definition(p.id).into_iter().flat_map(|d| d.modifiers))
+            .filter_map(|m| match m {
+                cards::Modifier::DesignatedInstallTax(n) => Some(*n),
+                _ => None,
+            })
+            .sum()
+    }
+
+    fn free_ice_install(&self) -> bool {
+        !self.installed_ice
+            && self.corp.scored.iter().any(|a| {
+                definition(a.id)
+                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::FirstIceInstallFree))
+            })
+    }
+
+    fn outer_ice_tax(&self) -> i16 {
+        runner::bonuses(self)
+            .filter_map(|m| match m {
+                cards::Modifier::OuterIceTax(n) => Some(n),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// The same host restrictions apply when exchanging an installed piece
+    /// of ice. An unrezzed installation uses only its printed subtypes.
+    pub(crate) fn accepts_install(&self, host: &Piece, incoming: &Piece) -> bool {
+        host.rezzed
+            && !self.suppressed(host.uid)
+            && definition(host.id).is_some_and(|rule| {
+                rule.modifiers.iter().any(|m| {
+                    if let cards::Modifier::HostIceSubtype(subtype) = *m {
+                        return incoming.id.card().kind == Kind::Ice
+                            && if incoming.rezzed {
+                                self.ice_has_type(incoming, subtype)
+                            } else {
+                                incoming.id.card().has_subtype(subtype)
+                            };
+                    }
+                    let cards::Modifier::HostAssets {
+                        limit,
+                        allow_agendas,
+                        allow_restricted,
+                        ..
+                    } = *m
+                    else {
+                        return false;
+                    };
+                    let incoming = incoming.id.card();
+                    match incoming.kind {
+                        Kind::Agenda if !allow_agendas => return false,
+                        Kind::Asset
+                            if !allow_restricted
+                                && (incoming.has_subtype("ambush")
+                                    || incoming.has_subtype("executive")) =>
+                        {
+                            return false;
+                        }
+                        Kind::Agenda | Kind::Asset => (),
+                        _ => return false,
+                    }
+                    self.corp_targets()
+                        .filter(|p| p.host == Some(host.uid))
+                        .count()
+                        < usize::from(limit)
+                })
+            })
+    }
+
+    /// A host has a public, rotating handle. The parent remains in its own
+    /// server and never competes with its children for the normal root slot.
+    pub fn install_host(&self, key: &str) -> Option<(&Piece, &str)> {
+        let handle = key.strip_prefix("host/")?;
+        self.servers.iter().find_map(|s| {
+            s.root
+                .iter()
+                .find(|p| p.rezzed && self.handle(p) == handle)
+                .map(|p| (p, s.id.as_str()))
+        })
+    }
+
+    /// Quote the full price before any voluntary replacement. Keep server
+    /// names borrowed until a player-facing action needs an owned handle.
+    pub fn install_destinations<'a>(
+        &'a self,
+        p: &'a Piece,
+    ) -> impl Iterator<Item = (Cow<'a, str>, i16)> + 'a {
+        self.install_locations(p, Destinations::Any)
+    }
+
+    pub(crate) fn install_locations<'a>(
+        &'a self,
+        p: &'a Piece,
+        destinations: Destinations,
+    ) -> impl Iterator<Item = (Cow<'a, str>, i16)> + 'a {
+        let blocked = self.run.as_ref().is_some_and(|r| r.no_install)
+            || (self.installed_ice
+                && p.id.card().kind == Kind::Ice
+                && self
+                    .current_modifiers()
+                    .any(|m| m == cards::Modifier::NoFurtherIceInstalls));
+        let ice = p.id.card().kind == Kind::Ice;
+        let paid_ice = ice && !self.free_ice_install();
+        let tax = if paid_ice { self.outer_ice_tax() } else { 0 };
+        let sites = self
+            .servers
+            .iter()
+            .filter(move |site| !blocked && fits(p, &site.id))
+            .map(move |site| {
+                let position = if paid_ice { site.ice.len() as i16 } else { 0 };
+                let cost = if site.ice.is_empty() {
+                    0
+                } else {
+                    position + tax
+                };
+                (
+                    Cow::Borrowed(site.id.as_str()),
+                    cost + self.designated_install_tax(&site.id),
+                )
+            });
+        let local = destinations == Destinations::Any
+            && !blocked
+            && (ice || exclusive(p.id.card().kind))
+            && !definition(p.id).is_some_and(|d| {
+                d.modifiers.iter().any(|m| {
+                    matches!(
+                        m,
+                        cards::Modifier::HqOnly
+                            | cards::Modifier::RdOnly
+                            | cards::Modifier::HqOrRdOnly
+                            | cards::Modifier::CentralOnly
+                            | cards::Modifier::RemoteOnly
+                    )
+                })
+            });
+        let hosts = local
+            .then_some(&self.servers)
+            .into_iter()
+            .flatten()
+            .flat_map(|s| &s.root)
+            .filter(move |host| self.accepts_install(host, p))
+            .map(move |host| (Cow::Owned(format!("host/{}", self.handle(host))), 0));
+        sites.chain(hosts).chain(
+            (!blocked && fits(p, "new") && self.can_create_remote())
+                .then_some((Cow::Borrowed("new"), 0)),
+        )
+    }
+
+    /// A single free destination can still require a replacement choice.
+    pub(crate) fn uncontested_destination(&self, uid: Uid, server: &str) -> bool {
+        if server == "new" || self.install_host(server).is_some() {
+            return true;
+        }
+        let (Some(site), Some(card)) = (self.server(server), self.piece(uid)) else {
+            return false;
+        };
+        if card.id.card().kind == Kind::Ice {
+            site.ice.iter().all(Piece::immune_to_trash)
+        } else {
+            site.root.is_empty()
+        }
+    }
+
+    /// Position is paid only for surviving ice. The last removal can
+    /// eliminate the outer tax too, but never a separate server charge.
+    fn ice_price(&self, server: &str, full: i16, count: usize) -> IcePrice {
+        let positions = if self.free_ice_install() {
+            0
+        } else {
+            count as i16
+        };
+        let minimum = full.min(self.designated_install_tax(server));
+        let outer = if count > 0 && full > positions && positions > 0 {
+            self.outer_ice_tax()
+        } else {
+            0
+        };
+        IcePrice {
+            full,
+            positions,
+            outer,
+            minimum,
+            count: count as i16,
+        }
+    }
+
+    /// Apply the same position, outer-layer and server charges to a bulk
+    /// replacement quote as to a one-at-a-time selection.
+    pub fn ice_price_after(&self, server: &str, full: i16, removed: usize) -> Option<i16> {
+        let count = self.server(server)?.ice.len();
+        (removed <= count).then(|| self.ice_price(server, full, count).after(removed))
+    }
+
+    pub(crate) fn ice_install_review(
+        &self,
+        server: &str,
+        full: i16,
+        count: usize,
+        funds: i16,
+        split: bool,
+    ) -> (i16, Option<i16>) {
+        let price = self.ice_price(server, full, count);
+        let minimum = price.minimum_removals(funds);
+        let empty = price.after(count);
+        let exceptional = !split && full > 0 && empty != (full - count as i16).max(0);
+        (minimum, exceptional.then_some(empty))
+    }
+
+    // Only removable ice can be trashed to reduce the install fee. Callers
+    // apply discounts first, including effects which waive the whole fee.
+    pub(crate) fn affordable_site(&self, card: PrintId, id: &str, fee: i16) -> bool {
+        if fee <= self.corp.credits {
+            return true;
+        }
+        let Some(site) = self.server(id) else {
+            return fee <= self.installation_funds(card, id);
+        };
+        if card.card().kind != Kind::Ice {
+            let conflicts = site
+                .root_cards()
+                .filter(|p| Replacement::required(card.card(), p.id.card()))
+                .map(|p| p.uid)
+                .collect::<Vec<_>>();
+            return fee <= self.install_funds_after(card, id, &conflicts);
+        }
+        let available = self.installation_funds(card, id);
+        if fee <= available {
+            return true;
+        }
+        let removable = site.ice.iter().filter(|p| !p.immune_to_trash()).count();
+        self.ice_price(id, fee, site.ice.len()).after(removable) <= available
+    }
+
+    pub(crate) fn install_options(&self, p: &Piece, out: &mut Vec<Action>) {
+        out.extend(
+            self.install_destinations(p)
+                .filter(|(id, cost)| self.affordable_site(p.id, id, *cost))
+                .map(|(server, cost)| Action::Install {
+                    uid: p.uid,
+                    server: Some(server.into_owned()),
+                    cost,
+                }),
+        );
+    }
+
+    pub(crate) fn install_inward(&mut self, uid: Uid, server: &str, index: usize) -> Result<()> {
+        self.reserve_install(
+            uid,
+            server.to_owned(),
+            0,
+            Some(index),
+            None,
+            Disclosure::Printed,
+        )
+    }
+
+    pub(crate) fn install_corp(&mut self, uid: Uid, server: String, cost: i16) -> Result<()> {
+        self.reserve_install(uid, server, cost, None, None, Disclosure::Printed)
+    }
+
+    pub(crate) fn install_and_rez(
+        &mut self,
+        uid: Uid,
+        server: String,
+        cost: i16,
+        discount: i16,
+    ) -> Result<()> {
+        self.reserve_install(uid, server, cost, None, Some(discount), Disclosure::Printed)
+    }
+
+    pub fn install_discount(&self, total: i16, full: i16) -> Option<InstallDiscount> {
+        self.replacement
+            .as_ref()?
+            .discount(self)
+            .filter(|p| p.total == total && p.full == full)
+    }
+
+    pub(crate) fn finish_discounted_install(&mut self, amount: i16) -> Result<()> {
+        let mut plan = self.replacement.take().ok_or("Missing reserved install")?;
+        let split = plan.discount(self).ok_or("Unfunded installation")?;
+        plan.allocate(self, split, amount)?;
+        plan.commit(self)
+    }
+
+    pub(crate) fn install_revealed(&mut self, uid: Uid, server: String, cost: i16) -> Result<()> {
+        self.reserve_install(uid, server, cost, None, None, Disclosure::Revealed)
+    }
+
+    pub(crate) fn install_faceup(&mut self, uid: Uid, server: String, cost: i16) -> Result<()> {
+        self.reserve_install(uid, server, cost, None, None, Disclosure::Faceup)
+    }
+
+    fn reserve_install(
+        &mut self,
+        uid: Uid,
+        mut server: String,
+        price: i16,
+        inward: Option<usize>,
+        allowance: Option<i16>,
+        disclosure: Disclosure,
+    ) -> Result<()> {
+        if self.run.as_ref().is_some_and(|r| r.no_install) {
+            return Err("This card cannot be installed.");
+        }
+        let mut host = None;
+        if let Some((parent, site)) = self.install_host(&server) {
+            let incoming = self.piece(uid).ok_or("Unknown install")?;
+            if parent.uid == uid || !self.accepts_install(parent, incoming) {
+                return Err("Invalid install host");
+            }
+            host = Some(parent.uid);
+            server = site.to_owned();
+        }
+        let created_remote = server == "new";
+        if created_remote {
+            if !self.can_create_remote() {
+                return Err("Remote limit reached");
+            }
+            server = format!("remote{}", self.next_remote);
+            self.next_remote = self.next_remote.checked_add(1).ok_or("Too many servers")?;
+            self.servers.push(Server::new(server.clone()));
+            // Reservation alone is not an install. Reactions are earned
+            // when the incoming card reaches the server.
+        }
+        let incoming = self.piece(uid).ok_or("Unknown install")?.id.card();
+        let site = self.server(&server).ok_or("Unknown server")?;
+        let mut selected = Vec::new();
+        if host.is_none() && incoming.kind != Kind::Ice {
+            selected.extend(
+                site.root_cards()
+                    .filter(|p| Replacement::required(incoming, p.id.card()))
+                    .map(|p| p.uid),
+            );
+        }
+        // Root replacements never waive a surcharge. For ice, only the
+        // cost of installing outside existing ice is reduced by replacement.
+        let minimum = if incoming.kind != Kind::Ice {
+            price
+        } else {
+            price.min(self.designated_install_tax(&server))
+        };
+        Replacement {
+            uid,
+            host,
+            minimum,
+            server,
+            mandatory: selected.len(),
+            disclosure,
+            created_remote,
+            selected,
+            price,
+            allowance,
+            inward,
+            resume: self.phase,
+            side: self.side,
+        }
+        .choose(self)
+    }
+
+    pub(crate) fn replace_options(&self, out: &mut Vec<Action>) {
+        let Some(plan) = &self.replacement else {
+            return;
+        };
+        let Ok(choices) = plan.alternatives(self) else {
+            return;
+        };
+        out.extend(choices.map(|p| Action::Select(p.uid)));
+        if self.corp.credits >= plan.cost() || plan.funds(self) >= plan.cost() {
+            out.push(Action::Answer(false));
+        }
+    }
+
+    pub(crate) fn replace(&mut self, action: Action) -> Result<()> {
+        let mut plan = self.replacement.take().ok_or("No installation pending")?;
+        match action {
+            Action::Answer(false) => plan.place(self),
+            Action::Select(uid) => {
+                plan.selected.push(uid);
+                plan.choose(self)
+            }
+            _ => Err("Invalid replacement choice"),
+        }
+    }
+}

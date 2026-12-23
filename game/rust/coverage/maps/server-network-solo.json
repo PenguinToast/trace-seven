@@ -1,0 +1,417 @@
+[
+  {
+    "ts": "tests/server/networkSolo.test.ts:42",
+    "title": "chapter archives and practice rematches retain the original branches",
+    "assertions": [
+      58,
+      59,
+      60,
+      61,
+      62,
+      64,
+      65,
+      66,
+      69,
+      70,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      81,
+      82,
+      83,
+      85,
+      92,
+      93,
+      101,
+      103,
+      104,
+      105,
+      106
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/campaign.rs::a_story_archive_reconstructs_only_prior_choices_and_rematches_recheck_unlocks"
+    ],
+    "digest": "93d8fa8948173caa79468ad2",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:110",
+    "title": "Full games retain their story and ordinary rules after restart and rematch",
+    "assertions": [
+      119,
+      120,
+      121,
+      122,
+      126,
+      129,
+      130,
+      131
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/campaign.rs::a_full_length_story_match_and_retry_retain_the_chapter_without_a_mission_setup"
+    ],
+    "digest": "8f6000008f872ac1b6e1b137",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:135",
+    "title": "a retired guided match keeps its board and objective without borrowing the new campaign script",
+    "assertions": [
+      145,
+      146,
+      153,
+      154,
+      155,
+      156,
+      157,
+      162,
+      164,
+      165,
+      167,
+      168
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/campaign.rs::a_retired_chapter_retains_its_objective_but_never_uses_an_unrelated_lesson"
+    ],
+    "digest": "8d95e29973969704592e89ec",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:172",
+    "title": "mission deals resume and rewind through PostgreSQL while ordinary games ignore supplied missions",
+    "assertions": [
+      180,
+      181,
+      182,
+      193,
+      199,
+      201,
+      211
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/campaign.rs::story_mission_rewinds_and_untrusted_skirmish_missions_are_ignored"
+    ],
+    "digest": "41f8c97df43a9f4a4aaf37aa",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:445",
+    "title": "An existing guided campaign resumes its script, but a practice rematch gets a fresh deal",
+    "assertions": [
+      449,
+      454,
+      465,
+      466,
+      467,
+      468,
+      473,
+      474,
+      475,
+      476,
+      477
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/campaign.rs::a_pre_split_story_keeps_its_signed_guide_but_a_practice_retry_is_a_new_game"
+    ],
+    "digest": "e78f89daaf668ad295ac2021",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:217",
+    "title": "The first lesson opens at HQ and restores that decision after a theft",
+    "assertions": [
+      223,
+      224,
+      225,
+      226,
+      227,
+      228,
+      234,
+      235,
+      241,
+      242,
+      243,
+      245,
+      248
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/lessons.rs::the_first_run_records_the_prelude_and_final_steal_then_rewinds_the_lesson"
+    ],
+    "digest": "93995b848473794f43068f7a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:251",
+    "title": "guided decisions survive a rewind and restart, then free play releases only that lesson",
+    "assertions": [
+      262,
+      266,
+      267,
+      268,
+      269,
+      270,
+      271,
+      272,
+      273,
+      276,
+      277,
+      278,
+      279,
+      280,
+      283,
+      284,
+      285,
+      289,
+      293,
+      294,
+      301,
+      304,
+      305,
+      306,
+      307,
+      308,
+      310,
+      315,
+      316,
+      317,
+      320,
+      321
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/lessons.rs::runner_guidance_reopens_after_loss_and_free_play_closes_only_the_opposite_hand"
+    ],
+    "digest": "bb26bf94f3d09b124cd862bd",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:325",
+    "title": "Archives practice lets the Runner earn credits and retry Palisade while clicks remain",
+    "assertions": [
+      334,
+      347,
+      349,
+      350,
+      365,
+      366,
+      367,
+      374,
+      377,
+      379,
+      380
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/lessons.rs::palisade_retries_keep_the_archives_cue_and_reserve_a_final_click_for_the_run"
+    ],
+    "digest": "3b0cf4b40030cc58b8655cd1",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:325",
+    "title": "Archives practice lets the Runner earn credits and retry Palisade while clicks remain",
+    "params": [
+      {
+        "clicks": 2
+      },
+      {
+        "clicks": 1
+      }
+    ],
+    "assertions": [
+      355,
+      357,
+      359,
+      360,
+      361,
+      363
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/lessons.rs::palisade_retries_keep_the_archives_cue_and_reserve_a_final_click_for_the_run"
+    ],
+    "digest": "3b0cf4b40030cc58b8655cd1",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:383",
+    "title": "The breaker lesson handles unsafe discards, partial breaks and rewinding to a different choice",
+    "assertions": [
+      387,
+      392,
+      393,
+      394,
+      397,
+      403,
+      405,
+      406,
+      412,
+      413,
+      418,
+      419,
+      423,
+      424,
+      425,
+      434,
+      435,
+      436,
+      441,
+      442
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/lessons.rs::breaker_lesson_rejects_unsafe_discards_and_accepts_a_different_plan_after_rewind"
+    ],
+    "digest": "6ae4af2a7fdb14ffa074f86a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:480",
+    "title": "a flatline victory can resume before the damage and play out again",
+    "assertions": [
+      487,
+      496,
+      497,
+      499,
+      502,
+      503,
+      506
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/lessons.rs::a_flatline_can_be_rewound_to_the_last_instruction_and_played_again"
+    ],
+    "digest": "4d14b3ceb83f0a9be95e08a5",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:509",
+    "title": "solo rewind after defeat restores the bot observations and opening game without a proposal",
+    "assertions": [
+      531,
+      532,
+      536,
+      538,
+      542,
+      544,
+      545
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/skirmish.rs::a_solo_rewind_remembers_the_opponent_observations_only_after_the_original_decision"
+    ],
+    "digest": "ebb54b7f8c9807c7ebb3d1e5",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:550",
+    "title": "Skirmish starts with the selected saved AI deck and rejects illegal pairings before saving a match",
+    "assertions": [
+      564,
+      565,
+      566,
+      576,
+      578,
+      579,
+      587,
+      588,
+      593
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/skirmish.rs::custom_bots_keep_the_saved_deck_and_illegal_pairs_never_create_a_match"
+    ],
+    "digest": "e723ebc4db9a9df259e80e72",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:550",
+    "title": "Skirmish starts with the selected saved AI deck and rejects illegal pairings before saving a match",
+    "params": [
+      {
+        "@tests/server/networkSolo.test.ts:567:5": {
+          "expression": "{ ...runner, cards: { ...runner.cards, docklands_pass: 4 } }"
+        }
+      },
+      {
+        "@tests/server/networkSolo.test.ts:567:5": {
+          "expression": "{ ...runner, format: 'starter' }"
+        }
+      },
+      {
+        "@tests/server/networkSolo.test.ts:567:5": {
+          "expression": "decks.built"
+        }
+      },
+      {
+        "@tests/server/networkSolo.test.ts:567:5": {
+          "expression": "'starter-runner'"
+        }
+      },
+      {
+        "@tests/server/networkSolo.test.ts:567:5": {
+          "expression": "'unknown'"
+        }
+      }
+    ],
+    "assertions": [
+      574
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/skirmish.rs::custom_bots_keep_the_saved_deck_and_illegal_pairs_never_create_a_match"
+    ],
+    "digest": "e723ebc4db9a9df259e80e72",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:550",
+    "title": "Skirmish starts with the selected saved AI deck and rejects illegal pairings before saving a match",
+    "params": [
+      {
+        "@tests/server/networkSolo.test.ts:580:5": {
+          "expression": "0"
+        }
+      },
+      {
+        "@tests/server/networkSolo.test.ts:580:5": {
+          "expression": "2"
+        }
+      },
+      {
+        "@tests/server/networkSolo.test.ts:580:5": {
+          "expression": "legacyAdaptiveLevel"
+        }
+      }
+    ],
+    "assertions": [
+      583,
+      584
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/skirmish.rs::custom_bots_keep_the_saved_deck_and_illegal_pairs_never_create_a_match"
+    ],
+    "digest": "e723ebc4db9a9df259e80e72",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/networkSolo.test.ts:597",
+    "title": "Timing follows the account by side across devices and rematches, leaving other games and lessons alone",
+    "assertions": [
+      610,
+      615,
+      618,
+      619,
+      625,
+      626,
+      632,
+      633,
+      636,
+      637,
+      639,
+      640
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/skirmish.rs::account_timing_follows_its_side_without_altering_current_games_lessons_or_puzzles"
+    ],
+    "digest": "5ee5a97aeec398288bec1854",
+    "lane": "postgres"
+  }
+]

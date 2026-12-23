@@ -9,6 +9,13 @@ target "integration-ci" {
   output     = ["type=docker"]
 }
 
+target "native" {
+  dockerfile = "game/deploy/Dockerfile"
+  target     = "runtime"
+  tags       = ["netrunner-native:ci"]
+  output     = ["type=docker"]
+}
+
 target "media-export" {
   dockerfile = "game/deploy/Dockerfile"
   target     = "media-export"

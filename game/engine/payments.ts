@@ -1,3 +1,4 @@
+import { poolChange } from './actionExecution.ts'
 import { declaresRule } from '../reboot.ts'
 import type { GainReceipt } from './transcript.ts'
 import { reply, mechanic, domainQuestion, positionAt, publish, type Owner } from './effects.ts'
@@ -113,29 +114,22 @@ function corpDemand(g: Match) {
 }
 
 export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: GainReceipt) {
-  if (n < 0 && side === 'runner') {
-    if (g.flags.freezePool) return
-    if (g.runner.credits && causedBy === 'corp') corpDemand(g)
-  }
+  const next = poolChange(g, side, n, causedBy, source)
+  if (!next) return
+  if (next.demand) corpDemand(g)
   const previous = g[side].credits
-  g[side].credits = Math.max(0, previous + n)
-  g.cascades.balance('credits', side, previous, g[side].credits)
-  const change = g[side].credits - previous
-  const outcome = reportPoolChange(g, side, change, source, receipt)
-  if (change > 0 && side === 'corp') {
-    const card = typeof source === 'object' ? source : g.effectSource
-    if (card && !g.flags.firstCorpIncome) {
-      g.flags.firstCorpIncome = 1
-      if (g.observes('firstCorpIncome')) g.payments.note('firstCorpIncome')
-    }
-    if (card && !def(card).on?.cardIncome && g.observes('cardIncome')) g.payments.note('cardIncome')
+  g[side].credits = next.balance
+  g.cascades.balance('credits', side, previous, next.balance)
+  const outcome = reportPoolChange(g, side, next.change, source, receipt)
+  if (next.firstIncome) {
+    g.flags.firstCorpIncome = 1
+    if (g.observes('firstCorpIncome')) g.payments.note('firstCorpIncome')
   }
-  if (change < 0) {
-    if (side === 'runner') poolEmpty(g)
-    else for (const t of g.activeCards('runner')) {
-      const reward = def(t).corpLossReward
-      if (reward) g.gain('runner', reward, t)
-    }
+  if (next.cardIncome && g.observes('cardIncome')) g.payments.note('cardIncome')
+  if (next.empty) poolEmpty(g)
+  if (next.corpLoss) for (const t of g.activeCards('runner')) {
+    const reward = def(t).corpLossReward
+    if (reward) g.gain('runner', reward, t)
   }
   return outcome
 }
@@ -210,7 +204,6 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
 
   const active = g.activeCards(payment.side)
   const bonuses = active.filter(p => def(p).creditReward)
-  const forfeits = installReward(g, payment, accounts, at, owed)
   const legacy = g.timingVersion < 7
   const stealthSources = remaining.filter(({ source }) => typeof source !== 'string' && sub(source, 'stealth'))
   // The Runner may install a Stealth ability during this run. Consult
@@ -218,6 +211,7 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
   const mayNeedStealth = !legacy && payment.side === 'runner' && stealthSources.length > 0 &&
     (active.some(p => def(p).stealthCost) || g.deckIncludes('runner', d => !!d.stealthCost))
 
+  const forfeits = installReward(g, payment, accounts, at, owed)
   const parts: { account: Account; rank: number; amount: number }[] = []
   for (const account of remaining) {
     // Only version 8 recordings ranked sources to save this bonus.
@@ -344,7 +338,7 @@ function paymentAccounts({ g, payment }: Charge) {
 // Only the source order and choices belong to this payment. Until its
 // atomic debit, balances and eligibility still come from the live board.
 // The unassigned suffix starts with the account the player is looking at.
-function allocation(data: Charge | Allocation) {
+function allocation(data: Charge | Allocation, settle = false, answer?: number) {
   let accounts = paymentAccounts(data)
   let owed = data.payment.amount
   if (!Number.isSafeInteger(owed) || owed <= 0) throw Error('Invalid outstanding payment')
@@ -381,7 +375,21 @@ function allocation(data: Charge | Allocation) {
     if (remaining.length < 2 || available <= owed) throw Error('Invalid funding decision')
   }
   if (available < owed) throw Error('Unpayable cost')
-  return { accounts, owed, available }
+  let at = 'assigned' in data ? data.assigned.length : 0
+  let min = 0, max = 0
+  while (owed > 0) {
+    const a = accounts[at]
+    min = Math.max(0, owed - (available - a.total))
+    max = Math.min(owed, a.total)
+    if (!settle || answer === undefined && min !== max) break
+    if (answer !== undefined && (answer < min || answer > max)) throw new InvalidPick('That action is unavailable')
+    a.used = answer ?? max
+    answer = undefined
+    available -= a.total
+    owed -= a.used
+    at++
+  }
+  return { accounts, owed, available, at, min, max }
 }
 
 // These costs always belong to the transaction that quoted them. Its
@@ -408,14 +416,12 @@ export function validateAllocation(data: Allocation, owner?: Owner) {
 
 function fundingMenu(data: Allocation) {
   const { g, payment, assigned } = data
-  const { accounts, owed, available } = allocation(data)
+  const { accounts, owed, min, max } = allocation(data)
   const { side } = payment
   const { purpose, target } = creditTerms(payment)
   const a = accounts[assigned.length]
   const card = typeof a.source === 'string' ? undefined : a.source
   const label = card ? cardName(card) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
-  const min = Math.max(0, owed - (available - a.total))
-  const max = Math.min(owed, a.total)
   const numbers = Array.from({ length: max - min + 1 }, (_, i) => max - i)
   return g.choiceMenu(
     side,
@@ -463,6 +469,40 @@ export function bidPaymentEvent(contest: 'psi' | 'trace', side: Side) {
   return contest + '-' + side + '-payment'
 }
 
+// Settle the private account totals before applying any change to the board.
+// Receipt snapshots must still see each account immediately before its debit.
+function debitAccounts(g: Match, payment: Payment, accounts: Account[]) {
+  const running = duringRun(g)
+  const runner = payment.side === 'runner'
+  const triggers = { outside: false, poolEmpty: false, stealth: false, companion: false,
+    installed: false, hardware: false, program: false }
+  let owed = payment.amount
+  for (const account of accounts) {
+    const { source, total, used } = account
+    const current = source === 'run' ? g.run?.credits : source === 'pool' ? g[payment.side].credits : source.counters.credit
+    if (current !== total || !Number.isSafeInteger(used) || used < 0 || used > total)
+      throw Error('Invalid funding commitment')
+    if (!used) continue
+    owed -= used
+    account.total -= used
+    if (source === 'pool') triggers.poolEmpty = runner && account.total === 0
+    else if (source === 'run') triggers.outside = true
+    else {
+      triggers.stealth ||= sub(source, 'stealth')
+      if (!runner) continue
+      triggers.companion ||= sub(source, 'companion')
+      triggers.installed ||= source.zone === 'installed'
+      if (running) {
+        triggers.outside = true
+        triggers.hardware ||= source.card.type === 'hardware'
+        triggers.program ||= source.card.type === 'program'
+      }
+    }
+  }
+  if (owed !== 0) throw Error('Unpayable cost')
+  return triggers
+}
+
 export class Payments {
   // A combined cost must finish before a run click can empty the
   // pool. Balances cannot change during allocation. In older saved
@@ -492,8 +532,9 @@ export class Payments {
   private spend(g: Match, payment: Payment, accounts: Account[]) {
     const { side, amount } = payment
     const { purpose, target, fees } = creditTerms(payment)
+    const debit = debitAccounts(g, payment, accounts)
     if (target && def(target).tracksStealth && purpose === 'ability')
-      target.marks.stealthPaid = Number(accounts.some(a => a.used > 0 && typeof a.source !== 'string' && sub(a.source, 'stealth')))
+      target.marks.stealthPaid = Number(debit.stealth)
     const cause = g.resources.payment(purpose, target, fees)
     // A card's separate demands need their own receipt. Ordinary plays,
     // installs and rez costs already have an action entry. Keep the total
@@ -503,34 +544,24 @@ export class Payments {
         !payment.receipt
     const charge = g.resources.paymentEntries()
     const funds: L.Message[] = []
-    let outside = false, installed = false, companion = false
-    for (const { source, used } of accounts) {
+    for (const { source, used, total } of accounts) {
       if (!used) continue
       const announcedBank = charge.spend(side, used, cause, source)
       if (source === 'pool') {
         if (funds.length) funds.push(L.text('{n} from pool', { n: used }))
-        g[side].credits -= used
+        g[side].credits = total
         g.cascades.balance('credits', side, g[side].credits + used, g[side].credits)
       } else if (source === 'run') {
-        g.run!.credits -= used
-        outside = true
+        g.run!.credits = total
         if (receipt) funds.push(L.text('{n} from run credits', { n: used }))
       } else {
-        source.counters.credit -= used
+        source.counters.credit = total
         if (def(source).recurringAmount)
           source.marks.spentRecurring = (source.marks.spentRecurring ?? 0) + used
         if (def(source).tracksCreditUsed) source.marks.creditUsed = g.serial
-        if (side === 'runner') {
-          if (duringRun(g)) {
-            outside = true
-            if (source.card.type === 'hardware') this.note('usedHardware')
-            if (source.card.type === 'program' && g.run?.source && def(g.run.source).tracksProgramUse)
-              g.run.flags['used:' + source.uid] = 1
-          }
-          if (source.zone === 'installed') installed = true
-        }
-        if (!source.counters.credit && def(source).empty) this.emptied.add(source)
-        if (sub(source, 'companion')) companion = true
+        if (debit.program && source.card.type === 'program' && g.run?.source && def(g.run.source).tracksProgramUse)
+          g.run.flags['used:' + source.uid] = 1
+        if (!total && def(source).empty) this.emptied.add(source)
         const card = L.card(source)
         if (receipt) funds.push(L.text('{n} from {card}', { n: used, card }))
         else {
@@ -562,16 +593,17 @@ export class Payments {
         default: throw Error('Missing payment receipt')
       }
     }
-    if (side === 'runner' && !g.runner.credits && accounts.some(a => a.source === 'pool' && a.used)) poolEmpty(g)
-    if (g.run && side === 'runner' && accounts.some(a => a.used && typeof a.source !== 'string' && sub(a.source, 'stealth')) &&
+    if (debit.hardware) this.note('usedHardware')
+    if (debit.poolEmpty) poolEmpty(g)
+    if (g.run && side === 'runner' && debit.stealth &&
         (g.deckIncludes('runner', d => !!d.on?.spendStealth) || g.rig.some(t => !!def(t).on?.spendStealth))) {
       g.run.flags.stealthSpends = (g.run.flags.stealthSpends || 0) + 1
       if (g.run.flags.stealthSpends === 1) this.note('spendStealth')
     }
-    if (outside) this.note('spendOutside')
-    if (installed) {
-      if (companion) g.flags.companion = (g.flags.companion || 0) + 1
-      g.flags.spentCompanion = companion ? g.flags.companion : 0
+    if (debit.outside) this.note('spendOutside')
+    if (debit.installed) {
+      if (debit.companion) g.flags.companion = (g.flags.companion || 0) + 1
+      g.flags.spentCompanion = debit.companion ? g.flags.companion : 0
       g.flags.spendInstalled = (g.flags.spendInstalled || 0) + 1
       this.note('spendInstalled')
     }
@@ -644,29 +676,17 @@ export class Payments {
 
   private static *allocate(data: Charge | Allocation, answer?: number): Flow {
     const { g, payment } = data
-    const assigned = 'assigned' in data ? data.assigned : []
-    const { accounts, ...balance } = allocation(data)
-    while (balance.owed > 0) {
-      const a = accounts[assigned.length]
-      balance.available -= a.total
-      const min = Math.max(0, balance.owed - balance.available)
-      const max = Math.min(balance.owed, a.total)
-      if (answer !== undefined) {
-        if (answer < min || answer > max) throw new InvalidPick('That action is unavailable')
-        a.used = answer
-      } else if (min === max) a.used = max
-      else {
-        const advice = paymentAdvice(g, payment, accounts, assigned.length, balance.owed)
-        if (g.reviewPayments(payment.side) || advice.ask)
-          return yield* Payments.fundingSource({
-            ...data, assigned, remaining: accounts.slice(assigned.length).map(account => account.source),
-          })
-        for (const [account, amount] of advice.split) account.used = amount
-        break
-      }
-      answer = undefined
-      balance.owed -= a.used
-      assigned.push({ source: a.source, used: a.used })
+    const { accounts, at, owed } = allocation(data, true, answer)
+    if (owed) {
+      // A manual review always opens fundingMenu, which computes the
+      // suggestion with its validated source order. Avoid quoting it twice.
+      const advice = g.reviewPayments(payment.side) ? undefined : paymentAdvice(g, payment, accounts, at, owed)
+      if (!advice || advice.ask)
+        return yield* Payments.fundingSource({
+          g, payment, assigned: accounts.slice(0, at).map(({ source, used }) => ({ source, used })),
+          remaining: accounts.slice(at).map(account => account.source),
+        })
+      for (const [account, amount] of advice.split) account.used = amount
     }
     return yield* Payments.debit(g, payment, accounts)
   }

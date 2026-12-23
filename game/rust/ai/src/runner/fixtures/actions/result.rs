@@ -1,0 +1,649 @@
+//! Access forecasts and settlement from tests/ai/accessResult.test.ts.
+use super::*;
+use crate::{
+    prizes::SiteTax,
+    runner::access::{Breach, Funding, Outcome},
+};
+use trace7_live::manual::view::view;
+use trace7_rules::Side::Corp;
+
+fn remaining(p: &Pilot) -> (i64, i64, i64, i64) {
+    let r = &p.game.runner;
+    (
+        i64::from(r.credits),
+        i64::from(r.clicks),
+        r.hand.len() as i64,
+        i64::from(r.points),
+    )
+}
+
+#[test]
+fn trashing_an_upgrade_leaves_its_steal_tax_only_until_the_run_ends() {
+    for (name, tax) in [
+        (
+            "reboot_red_herrings",
+            SiteTax {
+                credits: 5,
+                ..Default::default()
+            },
+        ),
+        (
+            "strongbox",
+            SiteTax {
+                clicks: 1,
+                ..Default::default()
+            },
+        ),
+        (
+            "reboot_ben_musashi",
+            SiteTax {
+                net: 2,
+                ..Default::default()
+            },
+        ),
+        (
+            "daniela_jorge_inacio",
+            SiteTax {
+                grip: 2,
+                ..Default::default()
+            },
+        ),
+        (
+            "old_hollywood_grid",
+            SiteTax {
+                copy: true,
+                ..Default::default()
+            },
+        ),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"hand":vec!["sure_gamble";5]},
+            "corp":{"deck":["project_atlas"]},
+            "rig":["neutralize_all_threats"],
+            "servers":[{"id":"rd","root":[{"id":name,"rezzed":true}]}]
+        }));
+        let upgrade = id(name).unwrap();
+        let agenda = id("project_atlas").unwrap();
+        p.opponent = List::from([(upgrade, 1), (agenda, 1), (id("hedge_fund").unwrap(), 8)]);
+        let initial = p.observe();
+        let s = Seat::new(&initial, &p.memory, p.context());
+        let rd = s.server("rd");
+        let purchase = s
+            .purchase(
+                &rd.root[0],
+                true,
+                true,
+                Funding {
+                    cash: 30,
+                    cards: 5,
+                    ..Default::default()
+                },
+            )
+            .expect("mandatory trash");
+        let projected = s.future_steal(rd, agenda);
+        let mut b = breach(&s);
+        assert_eq!(b.visit(&s, rd, &rd.root[0], true), Some(Outcome::Trash));
+        assert_eq!(b.return_tax, Some(SiteTax::default()));
+        let top = Seen {
+            id: Some(agenda),
+            ..Default::default()
+        };
+        assert_eq!(
+            b.visit(&s, rd, &top, false),
+            Some(if tax.copy {
+                Outcome::Leave
+            } else {
+                Outcome::Steal
+            })
+        );
+        assert_eq!(SiteTax::active(rd), tax);
+        assert_eq!(SiteTax::active(s.server("hq")), SiteTax::default());
+        assert_eq!(projected.is_none(), tax.copy, "{name}");
+        let (cash, clicks, cards) = projected.unwrap_or_default();
+        let expected = (
+            purchase.cash - cash,
+            3 - clicks,
+            purchase.cards - cards,
+            if tax.copy { 0 } else { 2 },
+        );
+        assert_eq!((b.funds.cash, b.clicks, b.funds.cards, b.points), expected);
+        let handle = rd.root[0].uid.clone();
+        p.apply(Action::Run("rd".into()));
+        let mut checked = false;
+        for _ in 0..100 {
+            if p.game.phase == Phase::Action || p.game.winner.is_some() {
+                break;
+            }
+            let v = p.observe();
+            if v.offers
+                .iter()
+                .any(|a| a.pick_purpose == Some("access") && a.card.as_ref() == Some(&handle))
+            {
+                p.choose(|a| a.pick_purpose == Some("access") && a.card.as_ref() == Some(&handle));
+            } else if v.accessing.as_ref().and_then(Visible::print) == Some(agenda)
+                && v.offers.iter().any(|a| a.access.is_some())
+            {
+                let seat = Seat::new(&v, &p.memory, p.context());
+                let rd = seat.server("rd");
+                assert_eq!(rd.lingering, [upgrade]);
+                assert_eq!(SiteTax::active(rd), tax);
+                assert_eq!(seat.future_steal(rd, agenda), projected);
+                let wire = view(&p.game, Runner, &p.game.actions());
+                let board: Value =
+                    serde_json::from_slice(&serde_json::to_vec(&wire).unwrap()).unwrap();
+                let site = board["servers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|s| s["id"] == "rd")
+                    .unwrap();
+                assert_eq!(site["persistentUpgrades"], json!([name]));
+                checked = true;
+                p.choose(|a| a.access == Some(if tax.copy { "leave" } else { "steal" }));
+            } else if p.game.actions().contains(&Action::Continue) {
+                p.pass();
+            } else if p.game.side == Runner {
+                p.step();
+            } else {
+                p.apply(p.game.actions().remove(0));
+            }
+        }
+        assert!(checked, "{name}");
+        assert_eq!(remaining(&p), expected, "{name}");
+        let end = p.observe();
+        assert_eq!(
+            SiteTax::active(end.servers.iter().find(|s| s.id == "rd").unwrap()),
+            SiteTax::default()
+        );
+    }
+}
+
+#[test]
+fn an_exposed_upgrade_can_deny_a_payable_steal_only_when_funded() {
+    for funded in [true, false] {
+        let mut p = access_position(json!({
+            "corp":{"credits":i16::from(funded),"deck":["napd_contract"]},
+            "runner":{"credits":7},
+            "servers":[{"id":"rd","root":["red_herrings"]}]
+        }));
+        p.game.runner.points = 4;
+        p.game.server_mut("rd").unwrap().root[0].runner_seen = true;
+        let prize = id("napd_contract").unwrap();
+        p.opponent = List::from([
+            (id("hedge_fund").unwrap(), 8),
+            (id("red_herrings").unwrap(), 1),
+            (prize, 1),
+        ]);
+        let mut prior = p.observe();
+        prior.phase = "choice";
+        prior.offers.truncate(1);
+        prior.offers[0].id = Some(prize);
+        prior.offers[0].deck_position = Some(1);
+        p.memory.knowledge.observe(&prior, ARCHITECT, true);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let site = seat.server("rd");
+        let (credits, clicks, cards) = seat.future_steal(site, prize).unwrap();
+        assert_eq!((credits, clicks, cards), (if funded { 9 } else { 4 }, 0, 0));
+        assert_eq!(credits <= v.runner.credits, !funded);
+        assert_eq!(site.root[0].seen_id, id("red_herrings").ok());
+        let run = seat.winning_run().map(|i| &v.offers[i]);
+        assert_eq!(
+            run.is_some_and(|a| a.kind == "run" && a.server.as_deref() == Some("rd")),
+            !funded
+        );
+        let mut b = breach(&seat);
+        let prize = Seen {
+            id: Some(prize),
+            ..Default::default()
+        };
+        assert_eq!(
+            b.visit(&seat, site, &prize, false),
+            Some(if funded {
+                Outcome::Leave
+            } else {
+                Outcome::Steal
+            })
+        );
+        assert_eq!(b.points >= v.runner.goal, !funded);
+        assert!(site.root[0].id.is_none() && !site.root[0].rezzed);
+    }
+}
+
+#[test]
+fn mandatory_trash_waits_until_a_payable_central_steal() {
+    let mut p = access_position(json!({
+        "corp":{"deck":["napd_contract"]},
+        "runner":{"credits":9},
+        "rig":["neutralize_all_threats"],
+        "servers":[{"id":"rd","root":[{"id":"red_herrings","rezzed":true}]}]
+    }));
+    let prize = id("napd_contract").unwrap();
+    p.opponent = List::from([
+        (id("hedge_fund").unwrap(), 8),
+        (id("red_herrings").unwrap(), 1),
+        (prize, 1),
+    ]);
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let site = seat.server("rd");
+    let fee = seat.future_steal(site, prize).unwrap();
+    assert_eq!(fee, (9, 0, 0));
+    let mut b = breach(&seat);
+    let card = Seen {
+        id: Some(prize),
+        ..Default::default()
+    };
+    assert_eq!(b.visit(&seat, site, &card, false), Some(Outcome::Steal));
+    assert_eq!(
+        b.visit(&seat, site, &site.root[0], true),
+        Some(Outcome::Leave)
+    );
+    assert_eq!((b.points, b.funds.cash), (2, 0));
+    p.apply(Action::Run("rd".into()));
+    settle(&mut p);
+    assert!(p.game.runner.scored.iter().any(|c| c.id == prize));
+    assert_eq!(p.game.runner.points, 2);
+    assert_eq!(p.game.runner.credits, 0);
+    assert_eq!(
+        p.game.server("rd").unwrap().root[0].id.name(),
+        "red_herrings"
+    );
+}
+
+#[test]
+fn installed_surcharges_and_an_unfunded_first_trash_consume_the_directive() {
+    let mut p = access_position(json!({
+        "runner":{"credits":4},
+        "rig":["neutralize_all_threats"],
+        "servers":[{"id":"remote1","root":[{"id":"reboot_dedicated_response_team","rezzed":true}]},
+                   {"id":"remote2","root":[{"id":"encryption_protocol","rezzed":true}]}]
+    }));
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let team = &seat.server("remote1").root[0];
+    let quote = |cash| {
+        seat.purchase(
+            team,
+            true,
+            true,
+            Funding {
+                cash,
+                ..Default::default()
+            },
+        )
+    };
+    assert!(!v.runner.trashable_access);
+    let mut b = breach(&seat);
+    assert_eq!(
+        b.visit(&seat, seat.server("remote1"), team, true),
+        Some(Outcome::Leave)
+    );
+    assert!(b.trashable);
+    assert!(quote(4).is_none());
+    assert_eq!(quote(5).unwrap().cash, 0);
+    p.apply(Action::Run("remote1".into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.credits, 4);
+    assert!(p.observe().runner.trashable_access);
+    assert!(p.game.trashable_access_visible_to(Runner));
+    assert!(!p.game.trashable_access_visible_to(Corp));
+    let wire = |side| serde_json::to_value(view(&p.game, side, &p.game.actions())).unwrap();
+    assert_eq!(wire(Runner)["runner"]["trashableAccess"], true);
+    assert!(wire(Corp)["runner"].get("trashableAccess").is_none());
+    p.game.serial += 1;
+    assert!(!p.observe().runner.trashable_access);
+}
+
+#[test]
+fn recurring_credits_cover_a_forced_hq_trash_before_ordinary_cash() {
+    for forced in [false, true] {
+        let mut rig = vec![json!({"id":"scrubber","counters":{"credit":2}})];
+        if forced {
+            rig.push(json!("neutralize_all_threats"));
+        }
+        let mut p = access_position(json!({
+            "corp":{"hand":["private_contracts"]},"runner":{"credits":3},"rig":rig
+        }));
+        let asset = id("private_contracts").unwrap();
+        p.opponent = List::from([(id("hedge_fund").unwrap(), 8), (asset, 1)]);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let seen = Seen {
+            id: Some(asset),
+            ..Default::default()
+        };
+        let funds = Funding {
+            cash: 3,
+            ..Default::default()
+        };
+        let mut b = breach(&seat);
+        assert_eq!(
+            b.visit(&seat, seat.server("hq"), &seen, false),
+            Some(if forced {
+                Outcome::Trash
+            } else {
+                Outcome::Leave
+            })
+        );
+        let bought = seat.purchase(&seen, false, forced, funds);
+        assert_eq!(bought.is_some(), forced);
+        let after = bought.unwrap_or(funds);
+        assert_eq!(after.restricted_spent, if forced { 2 } else { 0 });
+        p.apply(Action::Run("hq".into()));
+        settle(&mut p);
+        assert_eq!(i64::from(p.game.runner.credits), after.cash);
+        assert_eq!(p.game.corp.discard.len(), usize::from(forced));
+        assert_eq!(
+            p.observe().rig[0].counters.credit,
+            2 - after.restricted_spent
+        );
+        assert_eq!(v.corp.hand_size, 1);
+    }
+}
+
+#[test]
+fn an_archives_asset_even_behind_an_operation_consumes_the_first_trash() {
+    for asset in [false, true] {
+        let mut heap = vec!["hedge_fund"];
+        if asset {
+            heap.push("pad_campaign");
+        }
+        let mut p = access_position(json!({
+            "corp":{"discard":heap,"deck":["private_contracts","napd_contract"]},
+            "runner":{"identity":"adam_compulsive_hacker","credits":5},
+            "rig":["neutralize_all_threats","r_d_interface"]
+        }));
+        let prize = id("napd_contract").unwrap();
+        let contracts = id("private_contracts").unwrap();
+        p.opponent = List::from([
+            (id("hedge_fund").unwrap(), 9),
+            (prize, 1),
+            (contracts, 1),
+            (id("pad_campaign").unwrap(), u16::from(asset)),
+        ]);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let mut b = breach(&seat);
+        for c in &v.corp.discard {
+            assert_eq!(
+                b.visit(&seat, seat.server("archives"), c, false),
+                Some(Outcome::Leave)
+            );
+        }
+        let rd = seat.server("rd");
+        let asset_hit = Seen {
+            id: Some(contracts),
+            ..Default::default()
+        };
+        let win = Seen {
+            id: Some(prize),
+            ..Default::default()
+        };
+        assert_eq!(
+            b.visit(&seat, rd, &asset_hit, false),
+            Some(if asset {
+                Outcome::Leave
+            } else {
+                Outcome::Trash
+            })
+        );
+        assert_eq!(
+            b.visit(&seat, rd, &win, false),
+            Some(if asset {
+                Outcome::Steal
+            } else {
+                Outcome::Leave
+            })
+        );
+        p.apply(Action::Run("archives".into()));
+        settle(&mut p);
+        assert_eq!(p.observe().runner.trashable_access, asset);
+        p.apply(Action::Run("rd".into()));
+        settle(&mut p);
+        assert_eq!(
+            p.game.corp.discard.iter().any(|c| c.id == contracts),
+            !asset
+        );
+        assert_eq!(p.game.runner.scored.iter().any(|c| c.id == prize), asset);
+        assert_eq!(p.game.runner.points, if asset { 2 } else { 0 });
+        let fee = if asset {
+            4
+        } else {
+            contracts.card().trash.unwrap()
+        };
+        assert_eq!(p.game.runner.credits, 5 - fee);
+        assert_eq!(p.observe().runner.credits, b.funds.cash);
+        assert_eq!(p.observe().runner.points, b.points);
+    }
+}
+
+fn breach(seat: &Seat<'_>) -> Breach {
+    Breach::start(
+        seat,
+        Funding {
+            cash: seat.credits,
+            temporary: seat.view.corp.bad_pub,
+            cards: seat.hand.len() as i64,
+            ..Default::default()
+        },
+        seat.clicks - 1,
+    )
+}
+
+#[test]
+fn archives_skip_on_access_damage_and_pay_first_agenda_damage_once() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["sure_gamble","sure_gamble","sure_gamble"],"credits":1},
+        "corp":{"identity":"jinteki_personal_evolution","discard":["fetal_ai","project_atlas"]},
+        "servers":[{"id":"remote1","root":[{"id":"phat_gioan_baotixita","rezzed":true}]}]
+    }));
+    p.game.bad_pub = 1;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let archives = seat.server("archives");
+    let mut b = breach(&seat);
+    assert_eq!(
+        b.visit(&seat, archives, &v.corp.discard[0], false),
+        Some(Outcome::Steal)
+    );
+    assert_eq!(b.funds.cards, 1);
+    assert_eq!(
+        b.visit(&seat, archives, &v.corp.discard[1], false),
+        Some(Outcome::Steal)
+    );
+    assert_eq!(
+        (b.funds.cash, b.funds.temporary, b.funds.cards, b.points),
+        (0, 0, 0, 4)
+    );
+    assert_eq!(v.corp.discard.len() as i64 - b.taken, 0);
+}
+
+#[test]
+fn one_steal_per_turn_still_allows_recovering_a_point_tax_by_trashing_its_source() {
+    let mut p = access_position(json!({
+        "corp":{"identity":"haarpsichord_studios_entertainment_unleashed","discard":["project_atlas","project_atlas"]},
+        "rig":["brain_chip"],
+        "servers":[{"id":"remote1","root":[{"id":"the_board","rezzed":true}]}]
+    }));
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let archives = seat.server("archives");
+    let mut b = breach(&seat);
+    assert_eq!(
+        b.visit(&seat, archives, &v.corp.discard[0], false),
+        Some(Outcome::Steal)
+    );
+    assert_eq!(b.points, 1);
+    assert_eq!(
+        b.visit(&seat, archives, &v.corp.discard[1], false),
+        Some(Outcome::Leave)
+    );
+    let remote = seat.server("remote1");
+    assert_eq!(
+        b.visit(&seat, remote, &remote.root[0], true),
+        Some(Outcome::Trash)
+    );
+    assert_eq!(b.points, 4);
+    p.apply(Action::Run("archives".into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.points, 1);
+    p.apply(Action::Run("remote1".into()));
+    settle(&mut p);
+    assert_eq!(p.observe().runner.limit, v.runner.limit + 4);
+    assert_eq!(p.observe().runner.points, b.points);
+}
+
+#[test]
+fn an_unknown_damage_discard_with_a_draw_trigger_cannot_guarantee_a_follow_up() {
+    let p = access_position(json!({
+        "runner":{"hand":["ive_had_worse","sure_gamble"]},"corp":{"discard":["shock"]}
+    }));
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let mut b = breach(&seat);
+    assert_eq!(
+        b.visit(&seat, seat.server("archives"), &v.corp.discard[0], false),
+        None
+    );
+    assert_eq!(b.funds.cards, 2);
+}
+
+#[test]
+fn an_unknown_archives_is_free_only_without_reveal_hazards_or_jack_out_income() {
+    for (extra, jack, free) in [
+        (None, false, true),
+        (Some("cyberdex_virus_suite"), false, false),
+        (Some("shock"), false, false),
+        (None, true, false),
+    ] {
+        let mut rig = vec!["corroder"];
+        if jack {
+            rig.push("au_revoir");
+        }
+        let mut p = access_position(json!({
+            "corp":{"discard":["hedge_fund","project_atlas","sds_drone_deployment","hedge_fund","project_atlas"]},
+            "rig":rig
+        }));
+        p.game.runner.points = 5;
+        for card in &mut p.game.corp.discard {
+            card.faceup = false;
+        }
+        p.opponent = List::from([
+            (id("hedge_fund").unwrap(), 10),
+            (id("project_atlas").unwrap(), 2),
+            (id("sds_drone_deployment").unwrap(), 1),
+        ]);
+        if let Some(print) = extra {
+            p.opponent.insert(id(print).unwrap(), 1);
+        }
+        let v = p.observe();
+        assert_eq!(v.corp.discard.len(), 5);
+        assert!(v.corp.discard.iter().all(|p| p.print().is_none()));
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(
+            seat.free_archives_access(seat.server("archives")),
+            free,
+            "{extra:?} {jack}"
+        );
+    }
+}
+
+#[test]
+fn stacked_taxes_are_cleared_in_order_and_a_spare_click_saves_the_steal_fee() {
+    for (clicks, cash, wins, guard, agenda) in [
+        (2, 6, true, "strongbox", "napd_contract"),
+        (2, 5, false, "strongbox", "napd_contract"),
+        (3, 5, true, "strongbox", "napd_contract"),
+        (2, 5, true, "old_hollywood_grid", "project_atlas"),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":clicks,
+            "runner":{"credits":cash,"scored":["project_vitruvius","project_vitruvius"]},
+            "corp":{"scored":["project_vitruvius","project_vitruvius"]},
+            "servers":[{"id":"remote1","root":[
+                {"id":guard,"rezzed":true},
+                {"id":"red_herrings","rezzed":true},
+                {"id":agenda,"counters":{"advancement":2}}
+            ]}]
+        }));
+        let prize = id(agenda).unwrap();
+        p.opponent = List::from([
+            (id("hedge_fund").unwrap(), 8),
+            (id(guard).unwrap(), 1),
+            (id("red_herrings").unwrap(), 1),
+            (prize, 1),
+        ]);
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let site = seat.server("remote1");
+        let mut b = breach(&seat);
+        let mut stored = vec![];
+        let mut seen = Seen {
+            id: Some(prize),
+            ..Default::default()
+        };
+        seen.counters.advancement = 2;
+        assert_eq!(b.visit(&seat, site, &seen, true), Some(Outcome::Leave));
+        for card in [&site.root[1], &site.root[0]] {
+            if b.visit(&seat, site, card, true) == Some(Outcome::Trash) {
+                stored.push(card.id.unwrap());
+            }
+        }
+        assert_eq!(b.points, v.runner.goal - 2);
+        let next = seat.return_steal(
+            site,
+            (prize, 2),
+            b.return_tax.expect("at least the cash tax"),
+        );
+        assert_eq!(
+            next.is_some_and(|fee| fee.credits <= b.funds.cash && fee.clicks < b.clicks),
+            wins,
+            "{clicks}/{cash}/{guard}"
+        );
+        let visit = |p: &mut Pilot| {
+            if wins {
+                let chosen = p.step();
+                assert_eq!(
+                    chosen.server.as_deref(),
+                    Some("remote1"),
+                    "{clicks}/{cash}/{guard} {chosen:?}"
+                );
+            } else {
+                p.apply(Action::Run("remote1".into()));
+            }
+        };
+        visit(&mut p);
+        let mut order = vec![];
+        for _ in 0..100 {
+            if p.game.phase == Phase::Action || p.game.winner.is_some() {
+                break;
+            }
+            let state = p.observe();
+            if state.phase == "access" {
+                order.push(state.accessing.unwrap().id.unwrap().name());
+            }
+            if p.game.side == Runner {
+                p.step();
+            } else if p.game.actions().contains(&Action::Continue) {
+                p.pass();
+            } else {
+                p.apply(p.game.actions().remove(0));
+            }
+        }
+        assert_eq!(order, [agenda, "red_herrings", guard]);
+        assert_eq!(
+            p.observe().runner.credits,
+            b.funds.cash,
+            "{clicks}/{cash}/{guard}"
+        );
+        assert_eq!(p.observe().runner.clicks, b.clicks);
+        assert_eq!(
+            p.game.corp.discard.iter().map(|c| c.id).collect::<Vec<_>>(),
+            stored
+        );
+        visit(&mut p);
+        settle(&mut p);
+        assert_eq!(p.game.winner == Some(Runner), wins);
+    }
+}

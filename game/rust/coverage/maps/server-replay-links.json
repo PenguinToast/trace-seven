@@ -1,0 +1,176 @@
+[
+  {
+    "ts": "tests/server/replayLinks.test.ts:13",
+    "title": "replay links grant one seat only, independently of opponent sharing and table access",
+    "assertions": [
+      "24:9",
+      "30:3",
+      "31:9",
+      "32:9",
+      "39:3",
+      "40:3",
+      "41:3",
+      "42:3",
+      "43:3",
+      "47:3",
+      "48:3",
+      "51:3",
+      "52:3",
+      "53:3",
+      "54:3",
+      "55:3",
+      "56:3",
+      "60:3",
+      "61:3",
+      "62:3",
+      "63:3",
+      "65:9",
+      "66:9",
+      "67:9",
+      "73:3",
+      "74:9",
+      "75:9",
+      "76:9",
+      "77:3",
+      "78:3",
+      "79:9",
+      "80:3",
+      "85:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/sharing.rs::each_seat_owns_its_retries_guest_opt_in_and_revocation_without_granting_live_access"
+    ],
+    "lane": "postgres",
+    "digest": "2473547e0c3905e75b264b11"
+  },
+  {
+    "ts": "tests/server/replayLinks.test.ts:13",
+    "title": "replay links grant one seat only, independently of opponent sharing and table access",
+    "params": [
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "34:11"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/sharing.rs::each_seat_owns_its_retries_guest_opt_in_and_revocation_without_granting_live_access"
+    ],
+    "lane": "postgres",
+    "digest": "2473547e0c3905e75b264b11"
+  },
+  {
+    "ts": "tests/server/replayLinks.test.ts:13",
+    "title": "replay links grant one seat only, independently of opponent sharing and table access",
+    "params": [
+      {
+        "op": "watch"
+      },
+      {
+        "op": "replay"
+      },
+      {
+        "op": "replayLink"
+      },
+      {
+        "op": "setReplayLink"
+      },
+      {
+        "op": "log"
+      },
+      {
+        "op": "spectate"
+      }
+    ],
+    "assertions": [
+      "69:11"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/sharing.rs::each_seat_owns_its_retries_guest_opt_in_and_revocation_without_granting_live_access"
+    ],
+    "lane": "postgres",
+    "digest": "2473547e0c3905e75b264b11"
+  },
+  {
+    "ts": "tests/server/replayLinks.test.ts:88",
+    "title": "publishing a multiplayer link closes rewind without granting the opponent a private view",
+    "assertions": [
+      "98:9",
+      "105:3",
+      "109:3",
+      "110:3",
+      "113:3",
+      "114:3",
+      "115:3",
+      "116:3",
+      "117:9",
+      "120:9",
+      "125:9",
+      "126:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/sharing.rs::sharing_closes_multiplayer_rewind_without_giving_the_opponent_private_moves"
+    ],
+    "lane": "postgres",
+    "digest": "ad26c730a5c065e7fd0b934b"
+  },
+  {
+    "ts": "tests/server/replayLinks.test.ts:129",
+    "title": "a guest can share solo replays but links never follow another match, rewind or expiration",
+    "assertions": [
+      "140:3",
+      "141:3",
+      "142:9",
+      "143:9",
+      "145:9",
+      "147:9",
+      "148:9",
+      "149:3",
+      "151:3",
+      "156:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/sharing.rs::guest_solo_replay_is_bound_to_match_branch_and_both_expiries"
+    ],
+    "lane": "postgres",
+    "digest": "26cb1db8051c771f4e34a541"
+  },
+  {
+    "ts": "tests/server/replayLinks.test.ts:159",
+    "title": "a Heist prep replay link cannot reveal the Corp",
+    "params": [
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "168:11",
+      "169:11"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/sharing.rs::a_prep_link_never_grants_the_hidden_corp_plan_or_the_players_stats"
+    ],
+    "lane": "postgres",
+    "digest": "fe602b9ea4c904dd4f12390a"
+  },
+  {
+    "ts": "tests/server/replayLinks.test.ts:159",
+    "title": "a Heist prep replay link cannot reveal the Corp",
+    "assertions": [
+      "172:3",
+      "174:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/sharing.rs::a_prep_link_never_grants_the_hidden_corp_plan_or_the_players_stats"
+    ],
+    "lane": "postgres",
+    "digest": "fe602b9ea4c904dd4f12390a"
+  }
+]

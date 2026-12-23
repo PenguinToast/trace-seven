@@ -1,0 +1,357 @@
+[
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:25",
+    "title": "Clot prevents an immediate score, Traffic Jam taxes duplicate agendas, and a purge removes Clot",
+    "assertions": [
+      31,
+      32,
+      34,
+      35,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::clot_blocks_a_traffic_jam_agenda_until_purge"
+    ],
+    "digest": "77489984a982a53fada44acc"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:38",
+    "title": "Paige can move copies of herself. Hayley installs another connection from grip in the same apartment",
+    "assertions": [
+      50,
+      51,
+      52,
+      53,
+      56,
+      59,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::paige_and_hayley_chain_connections_through_the_apartment_and_drug_dealer"
+    ],
+    "digest": "35a70620e308978c83b0dc9c"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:62",
+    "title": "The shop repeats genetics on the second occurrence only. Basic draws differ from ability draws",
+    "assertions": [
+      74,
+      77,
+      78,
+      80,
+      81,
+      83,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::gene_conditioning_repeats_only_the_second_click_loss_draw_and_damage_trigger"
+    ],
+    "digest": "e6d8639981f02118cb76b658"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:62",
+    "title": "The shop repeats genetics on the second occurrence only. Basic draws differ from ability draws",
+    "params": [
+      {
+        "@tests/engine/sansanRunner.test.ts:64:3": {
+          "index": 0,
+          "key": "gene_conditioning_shoppe"
+        }
+      },
+      {
+        "@tests/engine/sansanRunner.test.ts:64:3": {
+          "index": 1,
+          "key": "symmetrical_visage"
+        }
+      },
+      {
+        "@tests/engine/sansanRunner.test.ts:64:3": {
+          "index": 2,
+          "key": "synthetic_blood"
+        }
+      },
+      {
+        "@tests/engine/sansanRunner.test.ts:64:3": {
+          "index": 3,
+          "key": "beach_party"
+        }
+      },
+      {
+        "@tests/engine/sansanRunner.test.ts:64:3": {
+          "index": 4,
+          "key": "adjusted_chronotype"
+        }
+      },
+      {
+        "@tests/engine/sansanRunner.test.ts:64:3": {
+          "index": 5,
+          "key": "enhanced_vision"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::gene_conditioning_repeats_only_the_second_click_loss_draw_and_damage_trigger"
+    ],
+    "digest": "e6d8639981f02118cb76b658"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:88",
+    "title": "Chrome Parlor suppresses cybernetic install damage. Net-Ready Eyes grants strength for one run only",
+    "assertions": [
+      96,
+      97,
+      103,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::chrome_parlor_prevents_install_damage_and_net_ready_eyes_pump_expires"
+    ],
+    "digest": "a648fbb09dae29ce85626ca5"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:107",
+    "title": "Titanium Ribs chooses losses for its own damage and triggers I’ve Had Worse after the batch",
+    "assertions": [
+      113,
+      114,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::titanium_ribs_selects_both_cards_before_ive_had_worse_draws"
+    ],
+    "digest": "f2516ba5768b7d139b47a1cb"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:117",
+    "title": "DDoS forbids outermost rez. Hacktivist demands an HQ card even for cheap assets",
+    "assertions": [
+      122,
+      125,
+      126,
+      130,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::hacktivist_needs_a_card_to_rez_and_ddos_blocks_the_outermost_ice"
+    ],
+    "digest": "290444120b0fc838a9fe6a65"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:135",
+    "title": "Comet can play a follow-up Game Day. Tyson finds hardware and London Library lends a non-virus program",
+    "assertions": [
+      143,
+      144,
+      150,
+      151,
+      153,
+      156,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::comet_plays_game_day_then_the_library_returns_and_reinstalls_for_free"
+    ],
+    "digest": "89e1e330c37aadb5f558c4e7"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:159",
+    "title": "On the first central success Fisk can force a draw. Analog Dreamers shuffles an unrezzed card instead of breaching",
+    "assertions": [
+      163,
+      164,
+      168,
+      169,
+      170,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::fisk_draws_once_when_analog_dreamers_replace_the_breach"
+    ],
+    "digest": "296ca110728e75a316ba7c3c"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:173",
+    "title": "Street Peddler hosts three hidden cards. Geist draws even when the selected card no longer has a host",
+    "assertions": [
+      179,
+      181,
+      182,
+      183,
+      184,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::street_peddler_hides_then_installs_one_card_and_geist_draws"
+    ],
+    "digest": "b4c0aa92b061d60d6b989270"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:187",
+    "title": "Drive By trashes an exposed remote asset and Immolation replaces a discard access with destruction of its rezzed copy",
+    "assertions": [
+      191,
+      198,
+      199,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::drive_by_trashes_a_pad_then_immolation_trashes_the_matching_installed_copy"
+    ],
+    "digest": "872068e3202fbb76216c40df"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:202",
+    "title": "Forger prevents or removes one tag. Dorm Computer shields all tags during its run only",
+    "assertions": [
+      209,
+      210,
+      213,
+      214,
+      216,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::dorm_prevents_the_run_tag_then_forger_prevents_and_removes_one_tag"
+    ],
+    "digest": "3c99cde85b08f7bcb815d593"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:219",
+    "title": "Muertos derezzes on install and offers a free rez to the Corp when uninstalled",
+    "assertions": [
+      224,
+      226,
+      227,
+      230,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::muertos_rezzes_on_trash_or_return_and_draws_only_for_its_ability"
+    ],
+    "digest": "98d201c691211f4d90a27193"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:233",
+    "title": "Film Critic adds an agenda without theft. A later theft can trigger a Turntable swap and keep hosted counters",
+    "assertions": [
+      240,
+      241,
+      242,
+      244,
+      245,
+      250,
+      251,
+      252,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::critic_scores_without_stealing_then_turntable_preserves_the_swapped_counter_total"
+    ],
+    "digest": "e718fd04daadb8b89f18c179"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:255",
+    "title": "Spoilers mills R&D, Gang Sign breaches HQ and Fan Site scores without a point",
+    "assertions": [
+      263,
+      264,
+      265,
+      266,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::spoilers_mills_and_gang_sign_breaches_while_fan_site_scores_zero"
+    ],
+    "digest": "686c9a0102d6cca950740d76"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:269",
+    "title": "Bookmark shelters the grip, Rolodex reorders the stack, and Trope recycles cards milled by its loss",
+    "assertions": [
+      274,
+      276,
+      280,
+      282,
+      286,
+      287,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::bookmark_shelters_a_card_and_trope_recycles_the_card_rolodex_milled"
+    ],
+    "digest": "62025bde18f952e1dc544a5f"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:290",
+    "title": "Hyperdriver gives three actions. DaVinci spends a successful run to install a cheap card free",
+    "assertions": [
+      294,
+      295,
+      300,
+      301,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::hyperdriver_converts_to_three_clicks_and_davinci_installs_a_chip_for_free"
+    ],
+    "digest": "fe132c59acf959c1c09a7de1"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:304",
+    "title": "Paparazzi counts as tagged without a removable tag. Pavilion raises the actual resource trash price",
+    "assertions": [
+      310,
+      311,
+      312,
+      315,
+      316,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::paparazzi_counts_as_tagged_and_the_pavilion_increases_the_trash_price"
+    ],
+    "digest": "10b462782714d421c7d887e6"
+  },
+  {
+    "ts": "tests/engine/sansanRunner.test.ts:319",
+    "title": "Surfer swaps its encountered barrier with the neighboring ice and continues at the new position",
+    "assertions": [
+      334,
+      335,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/sansan.rs::surfer_swaps_positions_with_the_inner_ice_for_two_credits"
+    ],
+    "digest": "8ce71d48d1fc67ed3993d140"
+  }
+]

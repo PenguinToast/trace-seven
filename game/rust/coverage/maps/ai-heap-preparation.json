@@ -1,0 +1,205 @@
+[
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:13",
+    "title": "A start-window heap install binds the payment, physical copy and host through three menus",
+    "assertions": [
+      37,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      47,
+      48,
+      49,
+      54,
+      55,
+      56,
+      57,
+      58,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::preserve_the_chosen_sacrifice_recovered_copy_and_host_through_all_three_menus"
+    ],
+    "digest": "436d60394473b362a12c06b9"
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:13",
+    "title": "A start-window heap install binds the payment, physical copy and host through three menus",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::preserve_the_chosen_sacrifice_recovered_copy_and_host_through_all_three_menus"
+    ],
+    "digest": "436d60394473b362a12c06b9",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:61",
+    "title": "Shared setup carries a first-draw bonus and counter withdrawals through replanning",
+    "assertions": [
+      72
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::each_counter_and_basic_draw_reward_can_only_be_spent_once"
+    ],
+    "digest": "aa35f7e22c11bb2ab839e96f",
+    "params": [
+      {
+        "label": "draw",
+        "money": 1
+      },
+      {
+        "label": "liberated_account",
+        "money": 5
+      },
+      {
+        "label": "draw",
+        "money": 5
+      },
+      {
+        "label": "liberated_account",
+        "money": 7
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:61",
+    "title": "Shared setup carries a first-draw bonus and counter withdrawals through replanning",
+    "assertions": [
+      74,
+      75,
+      76,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::each_counter_and_basic_draw_reward_can_only_be_spent_once"
+    ],
+    "digest": "aa35f7e22c11bb2ab839e96f"
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:61",
+    "title": "Shared setup carries a first-draw bonus and counter withdrawals through replanning",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::each_counter_and_basic_draw_reward_can_only_be_spent_once"
+    ],
+    "digest": "aa35f7e22c11bb2ab839e96f",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:79",
+    "title": "A projected central attempt opens remotes but cannot enable first-action plays or unpaid doubles",
+    "assertions": [
+      88,
+      89,
+      92,
+      93,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::only_live_authorizations_are_executable_and_later_runs_owe_their_full_click_cost"
+    ],
+    "digest": "e684eb9035a6131c36f057b4"
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:79",
+    "title": "A projected central attempt opens remotes but cannot enable first-action plays or unpaid doubles",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::only_live_authorizations_are_executable_and_later_runs_owe_their_full_click_cost"
+    ],
+    "digest": "e684eb9035a6131c36f057b4",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:96",
+    "title": "A pre-action sacrifice earns the next run’s steal payment only on the passable host",
+    "assertions": [
+      116,
+      117,
+      118,
+      123,
+      127,
+      128,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::host_the_income_on_the_passable_layer_and_jack_out_with_enough_for_the_steal"
+    ],
+    "digest": "04c4b7b5d5ec7c5330981a1a",
+    "params": [
+      {
+        "site": "hq"
+      },
+      {
+        "site": "rd"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/heapPreparation.test.ts:96",
+    "title": "A pre-action sacrifice earns the next run’s steal payment only on the passable host",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/heap.rs::host_the_income_on_the_passable_layer_and_jack_out_with_enough_for_the_steal"
+    ],
+    "digest": "04c4b7b5d5ec7c5330981a1a",
+    "params": [
+      {
+        "@tests/ai/heapPreparation.test.ts:97:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/heapPreparation.test.ts:97:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/heapPreparation.test.ts:97:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/heapPreparation.test.ts:97:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

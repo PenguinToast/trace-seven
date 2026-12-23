@@ -1,0 +1,567 @@
+//! Quotes use the balances at access. Spend expiring money before
+//! recurring credits, and recurring credits before the ordinary pool.
+use super::*;
+use prizes::SiteTax;
+
+#[derive(Default, Clone, Copy)]
+pub(super) struct Funding {
+    pub cash: i64,
+    pub temporary: i64,
+    pub restricted_spent: i64,
+    pub cards: i64,
+}
+
+impl Seat<'_> {
+    /// An installed upgrade may impose its own additional trash cost.
+    /// Central cards use neither that fee nor the installed surcharge.
+    pub(super) fn purchase(
+        &self,
+        card: &Seen,
+        installed: bool,
+        forced: bool,
+        funds: Funding,
+    ) -> Option<Funding> {
+        let id = card.print()?;
+        let mut price = i64::from(id.card().trash?);
+        let mut cards = 0;
+        if installed {
+            for site in &self.view.servers {
+                let here = site.root.iter().any(|p| p.uid == card.uid);
+                for m in site
+                    .root
+                    .iter()
+                    .filter(|p| p.rezzed && !p.suppressed)
+                    .filter_map(rules)
+                    .flat_map(|d| d.modifiers)
+                {
+                    match *m {
+                        Modifier::InstalledTrashCost(n) => price += i64::from(n),
+                        Modifier::RootTrashCostHere(n) if here => price += i64::from(n),
+                        _ => {}
+                    }
+                }
+            }
+            cards += self.damage_on_own_trash(card);
+            if card.rezzed && !card.suppressed {
+                for m in rules(card)?.modifiers {
+                    if let Modifier::TrashGrip(n) = *m {
+                        cards += i64::from(n);
+                    }
+                }
+            }
+        }
+        let temporary = price.min(funds.temporary);
+        let restricted =
+            (price - temporary).min((self.trash_credits(id) - funds.restricted_spent).max(0));
+        let cash = price - temporary - restricted;
+        if cash > funds.cash || cards > funds.cards {
+            return None;
+        }
+        if !forced && self.trash_score(self.trash_value(card, installed), cash, funds.cash) <= 75 {
+            return None;
+        }
+        Some(Funding {
+            cash: funds.cash - cash,
+            temporary: funds.temporary - temporary,
+            restricted_spent: funds.restricted_spent + restricted,
+            cards: funds.cards - cards,
+        })
+    }
+}
+
+/// Branch-local accounting for an ordered breach. A failed forecast
+/// cannot support another guaranteed action on this branch.
+#[derive(Clone, Copy)]
+pub(super) struct Breach {
+    pub funds: Funding,
+    pub clicks: i64,
+    pub points: i64,
+    pub taken: i64,
+    pub trashable: bool,
+    pub return_tax: Option<SiteTax>,
+    observed_agenda: Option<(PrintId, i64)>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Outcome {
+    Leave,
+    Trash,
+    Steal,
+}
+
+impl Breach {
+    pub(super) fn start(seat: &Seat<'_>, funds: Funding, clicks: i64) -> Self {
+        Self {
+            funds,
+            clicks,
+            points: seat.view.runner.points,
+            taken: 0,
+            trashable: seat.view.runner.trashable_access,
+            return_tax: None,
+            observed_agenda: None,
+        }
+    }
+
+    fn without(&self, site: &Server, removed: SiteTax) -> SiteTax {
+        let mut tax = self.return_tax.unwrap_or_else(|| SiteTax::installed(site));
+        tax.credits -= removed.credits;
+        tax.clicks -= removed.clicks;
+        tax.grip -= removed.grip;
+        tax.net -= removed.net;
+        tax.copy &= !removed.copy;
+        tax
+    }
+
+    /// A lingering tax disappears when the run ends. Leave a second
+    /// upgrade in play if its alternative cost is cheaper on the next trip.
+    fn strands_steal(&self, seat: &Seat<'_>, site: &Server, tax: SiteTax, remaining: i64) -> bool {
+        if self.clicks == 0 || remaining >= self.funds.cash || seat.level != ARCHITECT {
+            return false;
+        }
+        let agenda = self
+            .observed_agenda
+            .or_else(|| seat.known_root_agenda(site));
+        let Some(agenda) = agenda else {
+            return false;
+        };
+        let can_pay = |charges, cash| {
+            seat.return_steal(site, agenda, charges).is_some_and(|s| {
+                s.credits <= cash + seat.view.corp.bad_pub
+                    && s.cards <= self.funds.cards
+                    && s.clicks < self.clicks
+            })
+        };
+        can_pay(
+            self.return_tax.unwrap_or_else(|| SiteTax::installed(site)),
+            self.funds.cash,
+        ) && !can_pay(self.without(site, tax), remaining)
+    }
+
+    pub(super) fn must_trash(&self, seat: &Seat<'_>, card: &Seen, installed: bool) -> bool {
+        use trace7_rules::cards::{Event, effects};
+        (installed
+            && !card.suppressed
+            && rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired)))
+            || !self.trashable
+                && seat
+                    .rig()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(Visible::print)
+                    .any(|id| {
+                        effects(id, Event::FirstTrashableAccess)
+                            .any(|fx| matches!(fx, Effect::Runner(RunnerEffect::RequireTrash)))
+                    })
+    }
+
+    fn steal(
+        &mut self,
+        seat: &Seat<'_>,
+        site: &Server,
+        id: PrintId,
+        advances: i64,
+    ) -> Option<Outcome> {
+        let once = seat
+            .view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .is_some_and(|d| {
+                d.modifiers.contains(&Modifier::OneStealPerTurn)
+                    || site.id != "archives"
+                        && d.modifiers.contains(&Modifier::OneNonArchivesStealPerTurn)
+            });
+        if once && self.taken > 0 {
+            return Some(Outcome::Leave);
+        }
+        let Some((fee, clicks, cards)) = seat.future_steal(site, id) else {
+            return Some(Outcome::Leave);
+        };
+        let taxes = seat.steal_taxes(site);
+        let cost = (fee + advances * taxes.advancement).max(0);
+        let temporary = cost.min(self.funds.temporary);
+        if self.funds.cash + temporary < cost || self.clicks < clicks || self.funds.cards < cards {
+            return Some(Outcome::Leave);
+        }
+        self.clicks -= clicks;
+        self.funds.temporary -= temporary;
+        self.funds.cash -= cost - temporary;
+        self.funds.cards -= cards;
+        self.points += prizes::prize(id, site.id == "archives")? as i64 - taxes.points;
+        if self.points < seat.view.runner.goal {
+            let copies = seat
+                .view
+                .corp
+                .scored
+                .iter()
+                .filter(|c| c.id == Some(id))
+                .count();
+            self.funds.cards -= seat.after_steal(&mut self.clicks, &mut self.funds.cash)
+                + crate::tolls::retaliation(Some(id), copies) as i64;
+            if self.taken == 0 {
+                self.funds.cards -= seat.first_agenda_damage();
+            }
+        }
+        self.taken += 1;
+        Some(Outcome::Steal)
+    }
+
+    pub(super) fn visit(
+        &mut self,
+        seat: &Seat<'_>,
+        site: &Server,
+        card: &Seen,
+        installed: bool,
+    ) -> Option<Outcome> {
+        self.access(seat, site, card, installed, true)
+    }
+
+    /// An incidental card does not have to leave R&D to reach another
+    /// card in the same breach. Preserve the money for known steals.
+    pub(super) fn inspect_rd(&mut self, seat: &Seat<'_>, card: &Seen) -> Option<Outcome> {
+        self.access(seat, seat.server("rd"), card, false, false)
+    }
+
+    fn access(
+        &mut self,
+        seat: &Seat<'_>,
+        site: &Server,
+        card: &Seen,
+        installed: bool,
+        optional_trash: bool,
+    ) -> Option<Outcome> {
+        use trace7_rules::cards::{Event, effects};
+        let id = card.print()?;
+        let place = if installed {
+            AccessSite::Installed
+        } else {
+            AccessSite::pile(&site.id)
+        };
+        let archives = place == AccessSite::Archives;
+        let mut after = *self;
+        let mut outcome = Outcome::Leave;
+        if id.card().kind == Kind::Agenda {
+            outcome = after.steal(seat, site, id, card.counters.advancement)?;
+            if outcome == Outcome::Leave {
+                // A paid steal already includes this hit in future_steal.
+                if !card.suppressed {
+                    after.funds.cards -=
+                        seat.single_access_damage(id, place, card.counters.advancement);
+                }
+                if installed {
+                    after.observed_agenda = Some((id, card.counters.advancement));
+                }
+            }
+        } else {
+            if !card.suppressed {
+                after.funds.cards -=
+                    seat.single_access_damage(id, place, card.counters.advancement);
+            }
+            if id.card().trash.is_some() {
+                let forced = self.must_trash(seat, card, installed);
+                after.trashable = true;
+                if !archives
+                    && (forced || optional_trash)
+                    && let Some(next) = seat.purchase(card, installed, forced, after.funds)
+                {
+                    if installed && card.rezzed && !card.suppressed {
+                        let tax = SiteTax::from_print(id);
+                        if tax != SiteTax::default() {
+                            if !forced && self.strands_steal(seat, site, tax, next.cash) {
+                                *self = after;
+                                return Some(Outcome::Leave);
+                            }
+                            after.return_tax = Some(self.without(site, tax));
+                        }
+                    }
+                    after.funds = next;
+                    outcome = Outcome::Trash;
+                    if !card.suppressed
+                        && let Some(d) = rules(card)
+                    {
+                        for hint in d.ai {
+                            if let Hint::TrashPoints(n) = hint {
+                                after.points += i64::from(*n);
+                            }
+                        }
+                        if installed && card.rezzed {
+                            for m in d.modifiers {
+                                if let Modifier::RunnerPointTax(n) = m {
+                                    after.points += i64::from(*n)
+                                        * (seat.view.runner.scored.len() as i64 + after.taken);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if after.funds.cards < 0
+            || after.funds.cards < self.funds.cards
+                && seat
+                    .hand
+                    .iter()
+                    .filter_map(Visible::print)
+                    .any(|p| effects(p, Event::NetOrMeatDamageTrash).next().is_some())
+        {
+            return None;
+        }
+        *self = after;
+        Some(outcome)
+    }
+}
+
+impl Seat<'_> {
+    fn known_root_agenda(&self, site: &Server) -> Option<(PrintId, i64)> {
+        site.root.iter().find_map(|p| {
+            let id = p
+                .print()
+                .or_else(|| self.memory.knowledge.known_root(&p.uid))?;
+            (id.card().kind == Kind::Agenda).then_some((id, p.counters.advancement))
+        })
+    }
+
+    /// A tax already charged to the current run still applies to later
+    /// accesses. When a remote's single prize is known, reserve its real
+    /// steal price only if the other requirements can also be met.
+    pub(crate) fn remaining_steal_fee(&self, card: &Seen) -> i64 {
+        let v = self.view;
+        let Some(left) = v.access_total.and_then(|n| n.checked_sub(v.access_index)) else {
+            return 0;
+        };
+        if self.level != ARCHITECT
+            || left == 0
+            || rules(card).is_some_and(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::StealTax(_)))
+            })
+        {
+            return 0;
+        }
+        let Some(name) = v.access_server.as_deref() else {
+            return 0;
+        };
+        let site = self.server(name);
+        if let Some(agenda) = self.known_root_agenda(site) {
+            return self
+                .return_steal(site, agenda, SiteTax::active(site))
+                .filter(|s| s.clicks <= self.clicks && s.cards <= self.hand.len() as i64)
+                .map_or(0, |s| s.credits);
+        }
+        let tax = self.steal_taxes(site);
+        let mut reserve = 0;
+        if name == "rd" {
+            let mut points = v.runner.points;
+            for print in self.memory.knowledge.upcoming_rd(left).iter().flatten() {
+                if let Some(n) = prizes::prize(*print, false) {
+                    reserve += tax.pool + definition(*print).map_or(0, |d| i64::from(d.steal_fee));
+                    points += n as i64 - tax.points;
+                    if points >= v.runner.goal {
+                        break;
+                    }
+                }
+            }
+        }
+        tax.pool.max(reserve)
+    }
+
+    pub(crate) fn preserve_steal(&self, source: &Seen, fee: i64) -> bool {
+        let Some(print) = source.print() else {
+            return false;
+        };
+        let tax = SiteTax::from_print(print);
+        if tax == SiteTax::default() || source.suppressed || !source.rezzed || fee <= 0 {
+            return false;
+        }
+        let Some(site) = self
+            .view
+            .servers
+            .iter()
+            .find(|s| s.root.iter().any(|p| p.uid == source.uid))
+        else {
+            return false;
+        };
+        Breach::start(
+            self,
+            Funding {
+                cash: self.credits,
+                cards: self.hand.len() as i64,
+                ..Default::default()
+            },
+            self.clicks,
+        )
+        .strands_steal(self, site, tax, self.credits - fee)
+    }
+
+    /// Defer persistent taxes until after accesses that could score.
+    /// Among the taxes prioritise net savings, preserving the public
+    /// installation order for ties even when the offer list is reordered.
+    pub(crate) fn breach_order(&self, offer: &Offer) -> Option<i64> {
+        let key = offer.card.as_ref()?;
+        let site = self
+            .view
+            .servers
+            .iter()
+            .find(|s| s.root.iter().any(|p| &p.uid == key))?;
+        let deferred = |p: &Seen| {
+            let id = p.print()?;
+            let tax = SiteTax::from_print(id);
+            (tax != SiteTax::default() || access_trace::restriction(p).is_some())
+                .then_some(i64::from(id.card().trash?) - tax.credits)
+        };
+        let target = site.root.iter().find(|p| &p.uid == key)?;
+        let savings = deferred(target)?;
+        let mut rank = 0;
+        let mut earlier = true;
+        for other in &site.root {
+            if &other.uid == key {
+                earlier = false;
+                continue;
+            }
+            if deferred(other).is_some_and(|net| net < savings || (net == savings && earlier)) {
+                rank += 1;
+            }
+        }
+        Some(-rank)
+    }
+}
+
+impl Seat<'_> {
+    /// When every possible reveal either wins or leaves the Runner's
+    /// resources unchanged, a large Archives can be checked without
+    /// enumerating permutations or assuming a particular hidden order.
+    pub(crate) fn free_archives_access(&self, site: &Server) -> bool {
+        use trace7_rules::cards::Event;
+        let v = self.view;
+        if site.id != "archives"
+            || !site.root.is_empty()
+            || v.corp.discard.is_empty()
+            || v.run
+                .as_ref()
+                .is_some_and(|r| r.source.is_some() || r.no_access || r.no_steal || r.no_spend)
+            || v.runner.goal - v.runner.points != 1
+        {
+            return false;
+        }
+        let listens = |id: PrintId| {
+            definition(id).is_some_and(|d| {
+                d.triggers
+                    .iter()
+                    .any(|t| matches!(t.on, Event::JackedOut | Event::SuccessfulRun))
+            })
+        };
+        if self
+            .rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(Visible::print)
+            .chain(v.runner.active_identity)
+            .chain(v.corp.active_identity)
+            .chain(
+                v.servers
+                    .iter()
+                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                    .filter(|p| p.rezzed && !p.suppressed)
+                    .filter_map(Visible::print),
+            )
+            .any(listens)
+        {
+            return false;
+        }
+        let resources = Funding {
+            cash: self.credits,
+            temporary: v.run.as_ref().map_or(v.corp.bad_pub, |r| r.credits),
+            cards: self.hand.len() as i64,
+            ..Default::default()
+        };
+        let safe = |id: PrintId| {
+            if definition(id).is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::Accessed)) {
+                return false;
+            }
+            if id.card().kind != Kind::Agenda {
+                return true;
+            }
+            let mut b = Breach::start(self, resources, self.clicks);
+            let card = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            match b.visit(self, site, &card, false) {
+                Some(Outcome::Leave) => b.funds.cards == resources.cards,
+                Some(Outcome::Steal) => b.points >= v.runner.goal,
+                _ => false,
+            }
+        };
+        if !v.corp.discard.iter().filter_map(Visible::print).all(safe) {
+            return false;
+        }
+        if v.corp.discard.iter().all(|p| p.print().is_some()) {
+            return true;
+        }
+        let Some(list) = self.opponent else {
+            return false;
+        };
+        let mut possible = list
+            .keys()
+            .copied()
+            .filter(|id| self.memory.knowledge.copies(Some(list), *id) > 0)
+            .peekable();
+        possible.peek().is_some() && possible.all(safe)
+    }
+}
+
+impl Seat<'_> {
+    pub(crate) fn damage_on_own_trash(&self, card: &Seen) -> i64 {
+        use trace7_rules::cards::{Event, effects};
+        if !card.rezzed || card.suppressed {
+            return 0;
+        }
+        card.id
+            .into_iter()
+            .flat_map(|id| effects(id, Event::InstalledTrashedByRunner))
+            .filter_map(|e| match e {
+                Effect::Damage(_, n) => Some(i64::from(n)),
+                _ => None,
+            })
+            .sum()
+    }
+
+    /// Price an immediate lock or loss before valuing the breach itself.
+    pub(super) fn root_priority(&self, target: &Server, bank: i64, grip: i64) -> i64 {
+        use trace7_rules::cards::{Event, effects};
+        let mut priority = 0;
+        for site in &self.view.servers {
+            for root in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+                let Some(d) = rules(root) else { continue };
+                if site.id == target.id && self.lethal_defense_trace(d, bank, grip) {
+                    return -1;
+                }
+                if d.modifiers.contains(&Modifier::NoRunHere) {
+                    if site.id == target.id {
+                        return -1;
+                    }
+                    if target.id == "hq"
+                        && site.root.iter().any(|p| p.counters.advancement > 0)
+                        && root.id.is_some_and(|id| {
+                            effects(id, Event::SuccessfulHq).any(|e| matches!(e, Effect::TrashSelf))
+                        })
+                    {
+                        priority += 800;
+                    }
+                }
+                if d.points_on_agenda_access()
+                    .is_some_and(|n| near_win(&self.view.corp, i64::from(n)))
+                {
+                    if site.id == target.id {
+                        priority += 800;
+                    } else if target.id == "rd"
+                        || target.id == "hq" && self.view.corp.hand_size > 0
+                        || target.root.iter().any(agenda)
+                    {
+                        return -1;
+                    }
+                }
+            }
+        }
+        priority
+    }
+}

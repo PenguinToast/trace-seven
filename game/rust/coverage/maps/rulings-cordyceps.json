@@ -1,0 +1,122 @@
+[
+  {
+    "ts": "tests/rulings/rigRulingsAshes.test.ts:420",
+    "title": "NRDB 418 · Cordyceps can swap into a restricted bioroid slot only with a currently rezzed bioroid (fixture)",
+    "params": [
+      {
+        "id": "ansel_1_0"
+      }
+    ],
+    "assertions": [
+      432,
+      433,
+      434,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/rig/passage/cordyceps.rs::only_a_rezzed_bioroid_can_replace_brans_copy_in_awakening_center"
+    ],
+    "digest": "78122b6bef99a52c7cf44e45"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsAshes.test.ts:420",
+    "title": "NRDB 418 · Cordyceps can swap into a restricted bioroid slot only with a currently rezzed bioroid (fixture)",
+    "params": [
+      {
+        "id": "ansel_1_0"
+      },
+      {
+        "id": "unrezzed"
+      },
+      {
+        "id": "palisade"
+      },
+      {
+        "@tests/rulings/rigRulingsAshes.test.ts:421:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsAshes.test.ts:421:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsAshes.test.ts:421:3": {
+          "index": 1,
+          "key": "ansel_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsAshes.test.ts:421:3": {
+          "index": 1,
+          "key": "ansel_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigRulingsAshes.test.ts:421:3": {
+          "index": 2,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigRulingsAshes.test.ts:421:3": {
+          "index": 2,
+          "key": "palisade"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/rig/passage/cordyceps.rs::only_a_rezzed_bioroid_can_replace_brans_copy_in_awakening_center"
+    ],
+    "digest": "78122b6bef99a52c7cf44e45"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsAshes.test.ts:420",
+    "title": "NRDB 418 · Cordyceps can swap into a restricted bioroid slot only with a currently rezzed bioroid (fixture)",
+    "params": [
+      {
+        "id": "ansel_1_0"
+      },
+      {
+        "id": "unrezzed"
+      },
+      {
+        "id": "palisade"
+      }
+    ],
+    "assertions": [
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/rig/passage/cordyceps.rs::only_a_rezzed_bioroid_can_replace_brans_copy_in_awakening_center"
+    ],
+    "digest": "78122b6bef99a52c7cf44e45"
+  },
+  {
+    "ts": "tests/rulings/rigRulingsAshes.test.ts:420",
+    "title": "NRDB 418 · Cordyceps can swap into a restricted bioroid slot only with a currently rezzed bioroid (fixture)",
+    "params": [
+      {
+        "id": "unrezzed"
+      },
+      {
+        "id": "palisade"
+      }
+    ],
+    "assertions": [
+      436,
+      437
+    ],
+    "rust": [
+      "rules/src/test_support/rig/passage/cordyceps.rs::only_a_rezzed_bioroid_can_replace_brans_copy_in_awakening_center"
+    ],
+    "digest": "78122b6bef99a52c7cf44e45"
+  }
+]

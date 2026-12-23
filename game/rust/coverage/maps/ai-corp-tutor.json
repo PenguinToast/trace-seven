@@ -1,0 +1,218 @@
+[
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:28",
+    "title": "A stored search finds a tag multiplier enabler before the two remaining clicks",
+    "assertions": [
+      "24:3",
+      "42:3",
+      "43:3",
+      "44:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::search_for_the_multiplier_enabler_before_spending_the_two_clicks"
+    ],
+    "digest": "6007e33404970c9ab93e1113"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:28",
+    "title": "A stored search finds a tag multiplier enabler before the two remaining clicks",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::search_for_the_multiplier_enabler_before_spending_the_two_clicks"
+    ],
+    "digest": "6007e33404970c9ab93e1113"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:47",
+    "title": "Atlas needs two counters to fetch both the tags and the lethal hit before spending either click",
+    "params": [
+      {
+        "charges": 1
+      }
+    ],
+    "assertions": [
+      "24:3",
+      "63:7",
+      "64:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::one_counter_cannot_pay_for_two_separate_searches"
+    ],
+    "digest": "a12e71155ccf4a548e5cc84b"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:47",
+    "title": "Atlas needs two counters to fetch both the tags and the lethal hit before spending either click",
+    "params": [
+      {
+        "charges": 2
+      }
+    ],
+    "assertions": [
+      "24:3",
+      "68:5",
+      "69:5",
+      "70:5",
+      "71:5",
+      "72:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::one_counter_cannot_pay_for_two_separate_searches"
+    ],
+    "digest": "a12e71155ccf4a548e5cc84b"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:47",
+    "title": "Atlas needs two counters to fetch both the tags and the lethal hit before spending either click",
+    "params": [
+      {
+        "@tests/ai/tutorDiscovery.test.ts:48:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/tutorDiscovery.test.ts:48:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/tutorDiscovery.test.ts:48:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/tutorDiscovery.test.ts:48:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::one_counter_cannot_pay_for_two_separate_searches"
+    ],
+    "digest": "a12e71155ccf4a548e5cc84b"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:76",
+    "title": "Fast Track must take the winning agenda so the Atlas counter can take the click source",
+    "assertions": [
+      "24:3",
+      "90:3",
+      "93:3",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::save_the_unrestricted_search_for_acceleration_when_a_second_source_can_fetch_the_agenda"
+    ],
+    "digest": "bae649f13d3510196538c266"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:76",
+    "title": "Fast Track must take the winning agenda so the Atlas counter can take the click source",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::save_the_unrestricted_search_for_acceleration_when_a_second_source_can_fetch_the_agenda"
+    ],
+    "digest": "bae649f13d3510196538c266"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:114",
+    "title": "An agenda search prefers the tag on score over a competing agenda it can also score",
+    "assertions": [
+      "130:3",
+      "131:3",
+      "24:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::prefer_the_tag_on_score_when_either_agenda_is_reachable"
+    ],
+    "digest": "22d54c06218279fded40a291"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:114",
+    "title": "An agenda search prefers the tag on score over a competing agenda it can also score",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::prefer_the_tag_on_score_when_either_agenda_is_reachable"
+    ],
+    "digest": "22d54c06218279fded40a291"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:134",
+    "title": "A finish already in HQ preserves the search counter",
+    "assertions": [
+      "148:3",
+      "149:3",
+      "24:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::preserve_an_unneeded_search_when_hq_already_contains_the_finish"
+    ],
+    "digest": "3e8f43b4c71bc8f3f786eeff"
+  },
+  {
+    "ts": "tests/ai/tutorDiscovery.test.ts:134",
+    "title": "A finish already in HQ preserves the search counter",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/tutor.rs::preserve_an_unneeded_search_when_hq_already_contains_the_finish"
+    ],
+    "digest": "3e8f43b4c71bc8f3f786eeff"
+  }
+]

@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { boardCosts } from '../../actionTerms.ts'
 import { cards } from '../../../catalog.ts'
 import { duringRun, type CardContext, type Definition, type Game, type Piece, type Flow } from '../../api.ts'
@@ -156,7 +157,10 @@ function* survey({ g, p, n }: CardContext & { n: number }): Flow {
 }
 const cartographer = cardRule('reboot_cartographer', survey, child => child.draw)
 const cartoDisplay = abilityDisplay(
-  publicQuote((_g, p) => ({ effect: joinMessages([cash(6 - p.counters.power), draw(p.counters.power)]) })),
+  publicQuote((_g, p) => {
+    const power = p.counters.power ?? 0
+    return { effect: joinMessages([cash(6 - power), draw(power)]) }
+  }),
   3,
 )
 const hype = cardRule(
@@ -386,10 +390,7 @@ export const rebootRunner: Record<string, Definition> = {
     abilities: click(
       { effect: cash(3) },
       undefined,
-      function* (g, p) {
-        g.withdraw(p, 3)
-        if (!p.counters.credit) return yield* g.trash(p)
-      },
+      (g, p) => hostedCredits(g, p, { kind: 'installment', amount: 3 }),
       (g, p) =>
         needUnused(g, p) ??
         (['hq', 'rd', 'archives'].some(id => g.flags['success:' + id]) ? undefined : msg('Successful run')),
@@ -433,7 +434,7 @@ export const rebootRunner: Record<string, Definition> = {
         exec: function* () {
           g.spendClicks(R, 3, p)
           g.gain(R, 6, p)
-          return yield* survey({ g, p, n: p.counters.power })
+          return yield* survey({ g, p, n: p.counters.power ?? 0 })
         },
       },
     ]),

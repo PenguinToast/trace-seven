@@ -72,13 +72,12 @@ export function validatePicks<T extends Pick<Option, 'card' | 'id' | 'kind' | 't
   d: Pick<Decision, 'phase' | 'pickGroup' | 'pickProgress'> & { options: Pick<Option, 'mode'>[] },
   selected: T[], identity: (a: T) => string | number | undefined, incomeOrder: boolean,
 ) {
+  const group = d.pickGroup, progress = d.pickProgress
   if (incomeOrder) {
-    if (!selected.length || selected.some(a => !a.triggerIncome || !a.card) ||
-        new Set(selected.map(a => a.card)).size !== selected.length)
-      throw new InvalidPick('Choose distinct income sources')
+    const invalid = !selected.length || selected.some(a => !a.triggerIncome || !a.card) || new Set(selected.map(a => a.card)).size !== selected.length
+    if (invalid) throw new InvalidPick('Choose distinct income sources')
     return false
   }
-  const group = d.pickGroup, progress = d.pickProgress
   if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
   const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
   const partial = selected.length < left

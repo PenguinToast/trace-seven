@@ -1,0 +1,24 @@
+[package]
+name = "trace7-sampling"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+trace7-heist = { path = "../heist" }
+postcard = { version = "1.2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+trace7-catalog = { path = "../catalog" }
+trace7-formats = { path = "../formats" }
+trace7-rules = { path = "../rules" }
+trace7-ai = { path = "../ai" }
+
+[dev-dependencies]
+trace7-live = { path = "../live", features = ["manual"] }
+serde_json = "1"
+
+[build-dependencies]
+postcard = { version = "1.2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

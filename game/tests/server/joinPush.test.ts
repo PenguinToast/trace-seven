@@ -27,6 +27,10 @@ test('shared device opt-in requires its login and keys, survives reconnect and s
   assert.deepEqual(await tab.send('joinPushStatus', alice), first)
   const lost = await tab.send('joinPushStatus', { accountId: alice.accountId })
   assert.deepEqual(lost, { ...first, enabled: false, stale: true })
+  const changed = { ...alice, subscription: { ...alice.subscription, keys: device().keys } }
+  assert.deepEqual(await tab.send('joinPushStatus', changed), lost)
+  await assert.rejects(other.send('joinPushStatus', { ...alice, owner: peerSeat('Alice').owner }), /Your session changed/)
+  await assert.rejects(tab.send('joinPushStatus', { ...alice, subscription: null }), /Invalid request/)
   assert.equal((await other.send('joinPushStatus', betty)).stale, false)
   await assert.rejects(other.send('setJoinPush', enable))
   await assert.rejects(other.send('setJoinPush', { ...betty, enabled: 'true' }))

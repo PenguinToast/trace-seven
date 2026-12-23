@@ -1,0 +1,16 @@
+[
+  {
+    "ts": "tests/engine/playRequirements.test.ts:8",
+    "digest": "6429216942242cb6c889ee7e",
+    "title": "A direct play needs the action click as well as any extra clicks; a granted play needs only the extra clicks",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::the_action_and_double_click_are_separate_unless_the_first_surcharge_is_waived","rules/src/runner/install.rs::granted_plays_waive_only_the_base_click_and_install_discounts_stack_with_host_choices"],
+    "assertions": ["13:3","14:3","15:3","17:3","18:3","tests/rulings/corpRulingsHelpers.ts:13:3"]
+  },
+  {
+    "ts": "tests/engine/playRequirements.test.ts:21",
+    "digest": "db8353744a9500341128db8a",
+    "title": "Install requirements apply the best available host discount and require a legal host for a trojan",
+    "rust": ["server/src/native/matches/hints/tests/activated.rs::the_best_legal_host_discount_and_trojan_targets_control_hand_requirements","rules/src/runner/install.rs::granted_plays_waive_only_the_base_click_and_install_discounts_stack_with_host_choices"],
+    "assertions": ["27:3","28:3","29:3","30:3","32:3","34:3","36:3","37:3","tests/rulings/corpRulingsHelpers.ts:13:3"]
+  }
+]

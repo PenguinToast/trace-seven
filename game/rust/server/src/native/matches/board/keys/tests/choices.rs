@@ -1,0 +1,257 @@
+//! tests/engine/choices.test.ts. Sign typed offers, then exercise the wire
+//! keys after copy edits, menu reordering and authenticated position recovery.
+use super::*;
+use crate::native::matches::board;
+use trace7_live::manual::{Binding, RunChoice};
+use trace7_rules::run::Window;
+
+fn step(game: &mut ManualMatch, action: &Action) {
+    let seat = game.trusted_game().side;
+    let menu = game.menu(seat);
+    let i = menu
+        .iter()
+        .position(|a| a == action)
+        .unwrap_or_else(|| panic!("{action:?} missing in {menu:?}"));
+    game.apply(seat, game.revision(), i).unwrap();
+}
+
+fn restore(game: &ManualMatch) -> ManualMatch {
+    let at = Binding {
+        seed: "puzzle/scope",
+        key: &[42; 32],
+        id: "scope",
+        formats: ["puzzle"; 2],
+        step: game.revision() as u32,
+    };
+    let (_, frame) = at.save_step(game, &(), None).unwrap();
+    let (resumed, ()) = at.resume_step(&frame).unwrap();
+    resumed
+}
+
+// historicalAgendas: a refreshed offer must not reinterpret the previous
+// storage action. Hold the signed match, head, seat and ability constant.
+#[test]
+fn storage_mode_binds_the_signed_choice_after_restore() {
+    let m = fixture();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"scope","side":"corp","target":{"kind":"points"},"clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                "hand":["mca_informant","hedge_fund"],"scored":["glenn_station"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5}
+    }))
+    .unwrap();
+    let station = game.trusted_game().corp.scored[0].uid;
+    let card = game.trusted_game().corp.hand[0].uid;
+    let ability = |a: &Action| matches!(a, Action::Ability { uid, .. } if *uid == station);
+    let next_activation = |game: &mut ManualMatch| {
+        for _ in 0..8 {
+            if let Some(i) = game.menu(Corp).iter().position(ability) {
+                return i;
+            }
+            step(game, &Action::Continue);
+        }
+        panic!("expected a storage action after the paid window");
+    };
+    let i = next_activation(&mut game);
+    let action = game.menu(Corp)[i].clone();
+    let store = SignedMenu::new(&m, &game, Corp).key(i);
+    let mut before = Vec::new();
+    game.write_offer(&action, &mut before);
+    let mut game = restore(&game);
+    let empty = SignedMenu::new(&m, &game, Corp);
+    let index = empty.authorize(&store).unwrap();
+    game.apply(Corp, game.revision(), index).unwrap();
+    let mut game = restore(&game);
+    step(&mut game, &Action::Select(card));
+    let mut game = restore(&game);
+    let j = next_activation(&mut game);
+    let mut after = Vec::new();
+    game.write_offer(&game.menu(Corp)[j], &mut after);
+    assert_ne!(
+        before, after,
+        "the offer itself must bind store vs retrieve"
+    );
+    let signed = SignedMenu::new(&m, &game, Corp);
+    assert!(signed.authorize(&store).is_err());
+    let retrieve = signed.key(j);
+    assert!(empty.authorize(&retrieve).is_err());
+    let mut game = restore(&game);
+    let index = SignedMenu::new(&m, &game, Corp)
+        .authorize(&retrieve)
+        .unwrap();
+    game.apply(Corp, game.revision(), index).unwrap();
+    assert!(game.trusted_game().corp.hand.iter().any(|p| p.uid == card));
+}
+
+// The browser can relabel every option alike and change its order. The
+// server must still find the exact copy, mode or row under each original key.
+fn assert_reorder(m: &Match, game: &ManualMatch) {
+    let side = game.trusted_game().side;
+    let mut wire = board::menu(m, game, side);
+    let mut legal = game.menu(side).to_vec();
+    assert_eq!(wire.len(), legal.len());
+    assert!(wire.len() >= 2);
+    for row in &mut wire {
+        row["labelMessage"] = json!({"key":"New wording"});
+    }
+    wire.reverse();
+    legal.reverse();
+    let cold = restore(game);
+    let signed = SignedMenu::sign(m, &cold, side, &legal);
+    for (i, row) in wire.iter().enumerate() {
+        let key = row["key"].as_str().unwrap();
+        assert_eq!(signed.authorize(key), Ok(i));
+        assert_eq!(signed.key(i), key);
+    }
+}
+
+#[test]
+fn losing_the_distinct_no_free_lunch_mode_is_ambiguous_even_with_two_labels() {
+    let m = fixture();
+    let game=ManualMatch::from_puzzle(&json!({
+        "id":"scope","side":"runner","clicks":4,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"tags":1,"deck":["sure_gamble"]},
+        "rig":["no_free_lunch"]
+    })).unwrap();
+    let uid = game.trusted_game().rig[0].uid;
+    let mut legal = game.menu(Runner).to_vec();
+    let rows = board::menu(&m, &game, Runner);
+    let index = |mode| {
+        rows.iter()
+            .position(|r| r["abilityMode"] == mode)
+            .unwrap_or_else(|| panic!("{rows:?}"))
+    };
+    let gain = index("gain");
+    let remove = index("remove-tag");
+    assert!(matches!(legal[gain],Action::Ability{uid:card,..} if card==uid));
+    assert!(matches!(legal[remove],Action::Ability{uid:card,..} if card==uid));
+    assert_ne!(rows[gain]["labelMessage"], rows[remove]["labelMessage"]);
+    assert_reorder(&m, &game);
+    // Erase the only distinction the two actions have in the rules. The
+    // duplicate gain and the vanished tag-removal quote are both invalid.
+    legal[remove] = legal[gain].clone();
+    let ambiguous = SignedMenu::sign(&m, &game, Runner, &legal);
+    for i in [gain, remove] {
+        assert!(
+            ambiguous
+                .authorize(rows[i]["key"].as_str().unwrap())
+                .is_err()
+        );
+    }
+    assert!(game.trusted_game().runner.discard.is_empty());
+    assert_eq!(game.trusted_game().runner.tags, 1);
+}
+
+#[test]
+fn pressure_spike_keeps_its_normal_pump_through_both_windows_and_the_threat_use() {
+    let m = fixture();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"scope","side":"runner","clicks":4,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"],
+            "scored":["offworld_office","offworld_office"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":["sure_gamble"]},
+        "rig":["pressure_spike"], "servers":[{"id":"rd","ice":["palisade"]}]
+    }))
+    .unwrap();
+    let uid = game.trusted_game().rig[0].uid;
+    let normal = Action::Encounter(RunChoice::Pump {
+        uid,
+        cost: 2,
+        amount: 3,
+    });
+    let boost = Action::Ability { uid, index: 0 };
+    let attack = Action::Run("rd".into());
+    let mut approach = false;
+    let mut pumped = false;
+    let mut checked = false;
+    for _ in 0..100 {
+        let g = game.trusted_game();
+        if checked && g.run.is_none() {
+            break;
+        }
+        let window = g.run.as_ref().map(|r| r.phase);
+        let actions = game.menu(Runner);
+        let mut selected = Action::Continue;
+        if actions.contains(&attack) {
+            selected = attack.clone();
+        } else if g.side == Runner
+            && matches!(window, Some(Window::ApproachIce | Window::EncounterIce))
+        {
+            assert!(actions.contains(&normal), "{actions:?}");
+            assert_eq!(actions.contains(&boost), !pumped);
+            assert_reorder(&m, &game);
+            if window == Some(Window::ApproachIce) {
+                approach = true;
+            } else if !pumped {
+                selected = boost.clone();
+                pumped = true;
+            } else {
+                assert_eq!(g.runner.credits, 3);
+                checked = true;
+            }
+        }
+        step(&mut game, &selected);
+    }
+    assert!(approach && pumped && checked);
+    assert!(game.trusted_game().run.is_none());
+}
+
+#[test]
+fn vera_signs_the_selected_copy_without_identifying_grip_slots_to_the_corp() {
+    let m = fixture();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"scope","side":"corp","clicks":3,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+            "hand":["sure_gamble","sure_gamble"],"deck":["diesel"]},
+        "servers":[{"id":"remote1","root":[{"id":"offworld_office","counters":{"advancement":4}}]},
+            {"id":"remote2","root":[{"id":"vera_ivanovna_shuyskaya","rezzed":true}]}]
+    }))
+    .unwrap();
+    let g = game.trusted_game();
+    let score = g.server("remote1").unwrap().root[0].uid;
+    let vera = g.server("remote2").unwrap().root[0].uid;
+    let first = g.runner.hand[0].uid;
+    let second = g.runner.hand[1].uid;
+    for _ in 0..16 {
+        let legal = game.menu(Corp);
+        if legal.contains(&Action::Select(second)) {
+            break;
+        }
+        let action = [
+            Action::Score(score),
+            Action::Select(vera),
+            Action::Answer(true),
+        ]
+        .into_iter()
+        .find(|a| legal.contains(a))
+        .unwrap_or(Action::Continue);
+        step(&mut game, &action);
+    }
+    let legal = game.menu(Corp);
+    assert!(legal.contains(&Action::Select(first)));
+    let i = legal
+        .iter()
+        .position(|a| *a == Action::Select(second))
+        .unwrap();
+    let rows = board::menu(&m, &game, Corp);
+    assert_eq!(rows.len(), 2);
+    assert!(board::menu(&m, &game, Runner).is_empty());
+    for p in [first, second] {
+        let handle = game.trusted_game().uid(p);
+        assert!(
+            rows.iter()
+                .all(|r| r.get("card").is_none() && !r.to_string().contains(&handle))
+        );
+    }
+    assert_reorder(&m, &game);
+    let mut game = restore(&game);
+    let authorized = SignedMenu::new(&m, &game, Corp)
+        .authorize(rows[i]["key"].as_str().unwrap())
+        .unwrap();
+    game.apply(Corp, game.revision(), authorized).unwrap();
+    let runner = &game.trusted_game().runner;
+    assert!(runner.hand.iter().any(|p| p.uid == first));
+    assert!(runner.discard.iter().any(|p| p.uid == second));
+}

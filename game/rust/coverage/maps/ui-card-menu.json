@@ -1,0 +1,497 @@
+[
+  {
+    "ts": "tests/ui/cardMenu.test.ts:10",
+    "title": "Conduit owns both answers after a successful run, but only Yes places a counter",
+    "digest": "8a5e2dc6475412e83171bf7c",
+    "assertions": [
+      "22:5"
+    ],
+    "params": [
+      {
+        "yes": false
+      },
+      {
+        "yes": true
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:10",
+    "title": "Conduit owns both answers after a successful run, but only Yes places a counter",
+    "digest": "8a5e2dc6475412e83171bf7c",
+    "assertions": [
+      "25:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "yes": false
+      },
+      {
+        "yes": true
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::a_single_post_access_choice_keeps_both_answers_tied_to_the_virus"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:10",
+    "title": "Conduit owns both answers after a successful run, but only Yes places a counter",
+    "digest": "8a5e2dc6475412e83171bf7c",
+    "assertions": [
+      "23:32"
+    ],
+    "params": [
+      {
+        "@tests/ui/cardMenu.test.ts:11:3": 0,
+        "@tests/ui/cardMenu.test.ts:23:5": 0
+      },
+      {
+        "@tests/ui/cardMenu.test.ts:11:3": 0,
+        "@tests/ui/cardMenu.test.ts:23:5": 1
+      },
+      {
+        "@tests/ui/cardMenu.test.ts:11:3": 1,
+        "@tests/ui/cardMenu.test.ts:23:5": 0
+      },
+      {
+        "@tests/ui/cardMenu.test.ts:11:3": 1,
+        "@tests/ui/cardMenu.test.ts:23:5": 1
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::a_single_post_access_choice_keeps_both_answers_tied_to_the_virus"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:29",
+    "title": "A bypass and its decline stay on the same program even when declining skips several copies",
+    "digest": "bc23af4ecf1b313a37488ddd",
+    "assertions": [
+      "40:5",
+      "44:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "copies": 1
+      },
+      {
+        "copies": 2
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::bypass_decline_preserves_the_offer_source_and_all_power_counters",
+      "server/src/native/matches/timeline/tests/printed/shortcuts.rs::encounter_bypass_skip_stays_bound_to_the_same_copy_after_a_decline"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:29",
+    "title": "A bypass and its decline stay on the same program even when declining skips several copies",
+    "digest": "bc23af4ecf1b313a37488ddd",
+    "assertions": [
+      "41:5"
+    ],
+    "params": [
+      {
+        "copies": 1
+      },
+      {
+        "copies": 2
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:29",
+    "title": "A bypass and its decline stay on the same program even when declining skips several copies",
+    "digest": "bc23af4ecf1b313a37488ddd",
+    "assertions": [
+      "42:32"
+    ],
+    "params": [
+      {
+        "@tests/ui/cardMenu.test.ts:30:3": 0,
+        "@tests/ui/cardMenu.test.ts:42:5": 0
+      },
+      {
+        "@tests/ui/cardMenu.test.ts:30:3": 0,
+        "@tests/ui/cardMenu.test.ts:42:5": 1
+      },
+      {
+        "@tests/ui/cardMenu.test.ts:30:3": 1,
+        "@tests/ui/cardMenu.test.ts:42:5": 0
+      },
+      {
+        "@tests/ui/cardMenu.test.ts:30:3": 1,
+        "@tests/ui/cardMenu.test.ts:42:5": {
+          "index": 1,
+          "key": "malandragem"
+        }
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::bypass_decline_preserves_the_offer_source_and_all_power_counters",
+      "server/src/native/matches/timeline/tests/printed/shortcuts.rs::encounter_bypass_skip_stays_bound_to_the_same_copy_after_a_decline"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:48",
+    "title": "Planogram commits the chosen count and first effect, even through an optional draw",
+    "digest": "335121c579f2fb86a34969dd",
+    "assertions": [
+      "59:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::gain_and_draw_resume_in_the_submitted_order_after_declining_an_intervening_draw",
+      "server/src/native/matches/timeline/tests/printed/suspended.rs::declining_a_nested_draw_resumes_only_the_selected_second_effect"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:48",
+    "title": "Planogram commits the chosen count and first effect, even through an optional draw",
+    "digest": "335121c579f2fb86a34969dd",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {},
+      {
+        "count": "one",
+        "first": "gain"
+      },
+      {
+        "count": "one",
+        "first": "draw"
+      },
+      {
+        "count": "both",
+        "first": "gain"
+      },
+      {
+        "count": "both",
+        "first": "draw"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::gain_and_draw_resume_in_the_submitted_order_after_declining_an_intervening_draw",
+      "server/src/native/matches/timeline/tests/printed/suspended.rs::declining_a_nested_draw_resumes_only_the_selected_second_effect"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:48",
+    "title": "Planogram commits the chosen count and first effect, even through an optional draw",
+    "digest": "335121c579f2fb86a34969dd",
+    "assertions": [
+      "63:5",
+      "75:5",
+      "76:5"
+    ],
+    "params": [
+      {
+        "count": "one",
+        "first": "gain"
+      },
+      {
+        "count": "one",
+        "first": "draw"
+      },
+      {
+        "count": "both",
+        "first": "gain"
+      },
+      {
+        "count": "both",
+        "first": "draw"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::gain_and_draw_resume_in_the_submitted_order_after_declining_an_intervening_draw",
+      "server/src/native/matches/timeline/tests/printed/suspended.rs::declining_a_nested_draw_resumes_only_the_selected_second_effect"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:48",
+    "title": "Planogram commits the chosen count and first effect, even through an optional draw",
+    "digest": "335121c579f2fb86a34969dd",
+    "assertions": [
+      "71:7",
+      "72:7"
+    ],
+    "params": [
+      {
+        "count": "one",
+        "first": "gain"
+      },
+      {
+        "count": "both",
+        "first": "gain"
+      },
+      {
+        "count": "both",
+        "first": "draw"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::gain_and_draw_resume_in_the_submitted_order_after_declining_an_intervening_draw",
+      "server/src/native/matches/timeline/tests/printed/suspended.rs::declining_a_nested_draw_resumes_only_the_selected_second_effect"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:80",
+    "title": "Roughneck spends the quoted clicks even when the Corp declines to remove bad publicity",
+    "digest": "8276911bffc73d6f4c399077",
+    "assertions": [
+      "88:3",
+      "93:3",
+      "96:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::the_squad_charges_all_three_clicks_even_when_publicity_removal_is_declined"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:80",
+    "title": "Roughneck spends the quoted clicks even when the Corp declines to remove bad publicity",
+    "digest": "8276911bffc73d6f4c399077",
+    "assertions": [
+      "91:3",
+      "92:3",
+      "97:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI formats the card command, spoken description and localized cost from the offer. Native tests exercise the actual quoted payment and its effect."
+    }
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:102",
+    "title": "Basalt quotes both costs and can recover the card just trashed from R&D",
+    "digest": "fc998aa719a6ddf98abf8603",
+    "assertions": [
+      "112:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI formats the card command, spoken description and localized cost from the offer. Native tests exercise the actual quoted payment and its effect."
+    }
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:102",
+    "title": "Basalt quotes both costs and can recover the card just trashed from R&D",
+    "digest": "fc998aa719a6ddf98abf8603",
+    "assertions": [
+      "115:3",
+      "116:3",
+      "118:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::the_card_paid_from_rd_can_be_selected_after_the_agenda_counter"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:121",
+    "title": "Working Prototype quotes the payment and return it can resolve, even with no visible resource",
+    "digest": "ea43ba8d3126fa1153afc4e1",
+    "assertions": [
+      "134:5",
+      "135:5",
+      "142:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "params": [
+      {
+        "target": "none"
+      },
+      {
+        "target": "facedown"
+      },
+      {
+        "target": "faceup"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::a_facedown_resource_is_neither_quoted_nor_returned_for_the_large_payout"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:121",
+    "title": "Working Prototype quotes the payment and return it can resolve, even with no visible resource",
+    "digest": "ea43ba8d3126fa1153afc4e1",
+    "assertions": [
+      "137:5",
+      "140:5",
+      "141:5"
+    ],
+    "params": [
+      {
+        "target": "none"
+      },
+      {
+        "target": "facedown"
+      },
+      {
+        "target": "faceup"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI formats the card command, spoken description and localized cost from the offer. Native tests exercise the actual quoted payment and its effect."
+    }
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:121",
+    "title": "Working Prototype quotes the payment and return it can resolve, even with no visible resource",
+    "digest": "ea43ba8d3126fa1153afc4e1",
+    "assertions": [
+      "144:32"
+    ],
+    "params": [
+      {
+        "target": "facedown"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::a_facedown_resource_is_neither_quoted_nor_returned_for_the_large_payout"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:121",
+    "title": "Working Prototype quotes the payment and return it can resolve, even with no visible resource",
+    "digest": "ea43ba8d3126fa1153afc4e1",
+    "assertions": [
+      "143:30"
+    ],
+    "params": [
+      {
+        "target": "faceup"
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::a_facedown_resource_is_neither_quoted_nor_returned_for_the_large_payout"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:148",
+    "title": "A hosted install totals a single quoted price but leaves a choice of prices open",
+    "digest": "4148dac7e3d33404ecd92c75",
+    "assertions": [
+      "164:5",
+      "165:5",
+      "166:5",
+      "171:5",
+      "172:5",
+      "176:5"
+    ],
+    "params": [
+      {
+        "several": false
+      },
+      {
+        "several": true
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI formats the card command, spoken description and localized cost from the offer. Native tests exercise the actual quoted payment and its effect."
+    }
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:148",
+    "title": "A hosted install totals a single quoted price but leaves a choice of prices open",
+    "digest": "4148dac7e3d33404ecd92c75",
+    "assertions": [
+      "167:19"
+    ],
+    "params": [
+      {
+        "several": false
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The UI formats the card command, spoken description and localized cost from the offer. Native tests exercise the actual quoted payment and its effect."
+    }
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:148",
+    "title": "A hosted install totals a single quoted price but leaves a choice of prices open",
+    "digest": "4148dac7e3d33404ecd92c75",
+    "assertions": [
+      "173:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "params": [
+      {
+        "several": false
+      },
+      {
+        "several": true
+      }
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ui_surface/menus.rs::hosted_equipment_quotes_one_total_only_for_a_single_installation"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:180",
+    "title": "Only the one-effect version of a Smart timing question uses the single-choice menu",
+    "digest": "5772928b548a82295e113f45",
+    "assertions": [
+      "192:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "params": [
+      {
+        "one": false
+      },
+      {
+        "one": true
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups",
+      "rules/src/test_support/board/asset_audit/modes.rs::a_second_rezzed_asset_limits_wall_to_wall_to_just_the_advance"
+    ]
+  },
+  {
+    "ts": "tests/ui/cardMenu.test.ts:180",
+    "title": "Only the one-effect version of a Smart timing question uses the single-choice menu",
+    "digest": "5772928b548a82295e113f45",
+    "assertions": [
+      "193:5",
+      "196:5"
+    ],
+    "params": [
+      {
+        "one": false
+      },
+      {
+        "one": true
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client groups primary actions, target sockets, card panels and alternate taps from actor-only priced offers. The referenced Rust case checks the input copies and resolves the selected action."
+    }
+  }
+]

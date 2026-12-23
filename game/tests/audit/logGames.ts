@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
 import { worlds2026 } from '../../bench/worlds2026.ts'
 import { Match } from '../../engine.ts'
-import { eventNumber } from '../../engine/eventWindow.ts'
+import { eventNumber, eventRef } from '../../engine/eventWindow.ts'
 import { validCardAction } from '../../engine/effectCause.ts'
 import { canPair, library } from '../../lists.ts'
 import { boardEvents, logWindow } from '../../logEvents.ts'
@@ -13,7 +13,7 @@ import { policyRoll } from '../../policyRoll.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { fixture, install, start } from '../rulings/corpRulingsHelpers.ts'
 import { move, start as startPuzzle } from '../puzzles/play.ts'
-import type { BoardDetail, BoardReceipt, BoardEvent, CardAction, EffectCause, ResourceChange, View } from '../../types.ts'
+import type { BoardDetail, BoardReceipt, BoardEvent, CardAction, EffectCause, EventRef, ResourceChange, View } from '../../types.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { hasDetails, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
@@ -99,8 +99,8 @@ function game(c: string, r: string, index: number) {
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   let previous = g.frame()
   const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
-  const plays = new Map(viewers.map(v => [v, new Map<number, Extract<BoardEvent, { kind: 'play' }>>()]))
-  const captions = new Map(viewers.map(v => [v, new Map<number, number>()]))
+  const plays = new Map(viewers.map(v => [v, new Map<EventRef, { event: Extract<BoardEvent, { kind: 'play' }>; position: number }>()]))
+  const captions = new Map(viewers.map(v => [v, new Map<number, EventRef>()]))
   // All perspectives share these public keys, even if their captions
   // differ or the invoking copy has since left the board.
   const invocations = new Map<string, CardAction>()
@@ -122,8 +122,9 @@ function game(c: string, r: string, index: number) {
       for (const record of list ?? []) checkAction(record.action)
     checkAction(opening.resultAction)
     for (const e of opening.events ?? []) if (e.kind === 'play') {
-      plays.get(v)!.set(eventNumber(opening, e)!, e)
-      captions.get(v)!.set(e.at, eventNumber(opening, e)!)
+      const ref = eventRef(opening, e)!
+      plays.get(v)!.set(ref, { event: e, position: eventNumber(opening, e)! })
+      captions.get(v)!.set(e.at, ref)
     }
     return [v, (opening.events ?? []).filter(e => 'role' in e)] as const
   }))
@@ -165,8 +166,9 @@ function game(c: string, r: string, index: number) {
         const played = plays.get(viewer)!
         for (const e of actions) {
           if (e.kind === 'play') {
-            played.set(eventNumber(view, e)!, e)
-            captions.get(viewer)!.set(e.at, eventNumber(view, e)!)
+            const ref = eventRef(view, e)!
+            played.set(ref, { event: e, position: eventNumber(view, e)! })
+            captions.get(viewer)!.set(e.at, ref)
           }
           if ((e.kind === 'play' || e.kind === 'purge') && e.clickCost) price(e.at, e.clickCost, e.side)
         }
@@ -198,11 +200,14 @@ function game(c: string, r: string, index: number) {
           if (cause?.kind === 'sources') for (const card of cause.sources) checkSource(card, through, display)
           if (cause?.kind !== 'card') return
           if (cause.uid) checkHandle(cause.uid)
-          assert.equal(display ? cause.playEvent : cause.playAt, undefined)
-          const ref = display ? cause.playAt : cause.playEvent
+          const legacyCaption = display && typeof cause.playEvent !== 'string'
+          assert.equal(legacyCaption ? cause.playEvent : cause.playAt, undefined)
+          const ref = legacyCaption && cause.playAt !== undefined ? captions.get(viewer)!.get(cause.playAt) : cause.playEvent
+          if (cause.playAt !== undefined) assert.ok(ref, 'Missing caption owner')
           if (ref === undefined) return
-          const play = played.get(display ? captions.get(viewer)!.get(ref)! : ref)
-          assert.ok(ref <= through && play?.id === cause.id && play.uid === cause.uid,
+          const play = played.get(ref)
+          assert.ok(play && (display ? play.event.at : play.position) <= through &&
+            play.event.id === cause.id && play.event.uid === cause.uid,
             'Invalid play reference for ' + cause.id)
         }
         added.forEach((line, i) => checkSource(line.cause, all.length - added.length + i, true))

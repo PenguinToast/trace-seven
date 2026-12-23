@@ -2054,5 +2054,13 @@
       "Violet notches on card counters and split payment receipts now mark credits from Stealth cards.",
       "In either score area, you can now fan out the cards hosted on an agenda and see which ones change its point value."
     ]
+  },
+  {
+    "id": "corp-defense-and-sabotage",
+    "title": "Corp AI",
+    "changes": [
+      "In Hard Skirmish, the Corp bot may leave ice unrezzed to save credits for its next score. It can also wait to rez assets and upgrades just before their abilities trigger.",
+      "During sabotage, the Corp bot weighs which cards it can spare from HQ against how many it can afford to lose from R&D."
+    ]
   }
 ]

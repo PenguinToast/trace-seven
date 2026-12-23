@@ -1,3 +1,4 @@
+import { hostedCredits } from '../shared/hostedCredits.ts'
 import { def } from '../../pieces.ts'
 import { affordableSite } from '../../installPlan.ts'
 import { needUnused } from '../../activated.ts'
@@ -85,7 +86,7 @@ const take = ask(
   { card: 'ssl_endorsement', choose: 'take-credits' },
   ({ g, p }: CardContext) => g.yes(C, { prompt: cardName(p), yes: msg('Take {0}₡', 3) }, p),
   function* ({ g, p }, yes) {
-    if (yes) g.withdraw(p, 3)
+    if (yes) return yield* hostedCredits(g, p, { kind: 'reserve', amount: 3 })
   },
 )
 const mill = cardRule(

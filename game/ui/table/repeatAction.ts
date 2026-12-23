@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import { findCardCopy } from '../../decisionLabels.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -112,7 +113,7 @@ function activeCopy(v: View, uid: string) {
 export function canInspectAfter(v: View, a: Action) {
   return a.kind === 'ability' && !!a.card && !a.trigger && !a.playWarning && !a.replaces?.length &&
     !a.runTargets && !a.breakQuote && !a.gripPump && !a.serverInstall && !a.cardPick &&
-    !v.prompt && v.phase !== 'choice' && v.decision === v.side
+    !decisionPrompt(v) && v.phase !== 'choice' && v.decision === v.side
 }
 
 // Keeping an inspector visible never authorizes a second payment. Refresh
@@ -120,7 +121,7 @@ export function canInspectAfter(v: View, a: Action) {
 export function nextInspection(from: Snapshot, a: Action, to: Snapshot) {
   const v = to.view
   if (!a.card || !canInspectAfter(from.view, a) || !sameWindow(from, to) ||
-      v.prompt || v.funding || v.reaction || v.earlyChoice) return
+      decisionPrompt(v) || v.funding || v.reaction || v.earlyChoice) return
   const face = activeCopy(v, a.card)
   return face?.id && face.id === activeCopy(from.view, a.card)?.id ? face : undefined
 }

@@ -1,0 +1,1031 @@
+//! Work backwards from points the Runner has actually seen. Reserve the
+//! steal costs and the approach costs in the same budget. Only the first
+//! legal click is committed. Reassess the position at every new menu.
+use super::*;
+use economy::Income;
+mod bypass;
+pub(super) mod dig;
+mod earn;
+#[cfg(test)]
+mod grinder;
+pub(super) mod heap;
+mod install;
+mod pair;
+mod parameters;
+pub(super) mod recycle;
+mod replies;
+mod reserves;
+mod sequence;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Spend {
+    pub credits: i64,
+    pub clicks: i64,
+    pub cards: i64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Prize {
+    points: i64,
+    spend: Spend,
+}
+
+struct Run<'a> {
+    action: usize,
+    server: &'a Server,
+    prize: Prize,
+}
+
+impl Seat<'_> {
+    /// Compare the offered credit click with other immediate moves. Project
+    /// at most two basic credits and a plain run event already in the grip.
+    /// Re-evaluate the actual offer and board on every following click.
+    pub(super) fn fund_remote(&self) -> i64 {
+        use trace7_rules::cards::Target;
+        if self.level == APPRENTICE
+            || self.clicks < 2
+            || self.view.phase != "action"
+            || self.view.run.is_some()
+        {
+            return 0;
+        }
+        let mut best = 0;
+        // Treat a blind HQ attack as a preparation target only when one
+        // access is likely to end the game. Otherwise banking a credit
+        // before paying a one-credit break creates a spurious advantage
+        // over making the same, already funded breach immediately.
+        if self.level == ARCHITECT
+            && self.opponent.is_some()
+            && near_win(&self.view.runner, 3)
+            && let Some(run) =
+                self.view.offers.iter().find(|a| {
+                    a.kind == "run" && a.server.as_deref() == Some("hq") && !a.early_answer
+                })
+            && self.hq_win_density(self.server("hq")) >= 1. / 3.
+        {
+            let now = self.offered_route(run, "hq");
+            for n in 1..=2.min(self.clicks - run.click_cost) {
+                let line = self.route(
+                    "hq",
+                    None,
+                    cost(run),
+                    run.click_cost,
+                    None,
+                    Launch::AfterCredits(n),
+                ) - 10 * n;
+                if line > now {
+                    best = best.max(line);
+                }
+            }
+        }
+        for id in self.hand.iter().filter_map(|p| p.id) {
+            let card = id.card();
+            if card.kind != Kind::Event || card.has_subtype("priority") {
+                continue;
+            }
+            let fee = i64::from(card.cost.unwrap_or_default());
+            let setup = fee - self.credits;
+            let clicks = play_clicks(id);
+            if !(1..=1 + i64::from(self.level == ARCHITECT)).contains(&setup)
+                || self.clicks < setup + clicks
+            {
+                continue;
+            }
+            let Some(d) = definition(id) else { continue };
+            let Some(run) = d.play_runs().standalone() else {
+                continue;
+            };
+            if d.has_play_restrictions()
+                || (run.gain_after == 0 && run.credits == 0 && run.rez_tax == 0)
+            {
+                continue;
+            }
+            for site in &self.view.servers {
+                if matches!(site.id.as_str(), "hq" | "rd" | "archives")
+                    || !site.root.iter().any(|p| {
+                        agenda(p)
+                            || p.print().is_none()
+                                && self.memory.knowledge.known_root(&p.uid).is_none()
+                    })
+                    || !self.view.offers.iter().any(|o| {
+                        o.kind == "run"
+                            && o.server.as_deref() == Some(site.id.as_str())
+                            && !o.early_answer
+                    })
+                {
+                    continue;
+                }
+                match run.target {
+                    Target::Any | Target::Remote => (),
+                    Target::Protected if !site.ice.is_empty() => (),
+                    Target::WithUnrezzedIce if site.ice.iter().any(|p| !p.rezzed) => (),
+                    _ => continue,
+                }
+                let line = self.route(
+                    &site.id,
+                    Some(id),
+                    fee,
+                    clicks,
+                    Some(run),
+                    Launch::AfterCredits(setup),
+                );
+                // The TS planner charges 0.95 for setup and 1 for an extra
+                // basic click. Route priorities are in tenths of a point.
+                best = best.max(line - 10 * setup);
+            }
+        }
+        best
+    }
+
+    pub(super) fn future_steal(&self, site: &Server, id: PrintId) -> Option<(i64, i64, i64)> {
+        let p = self.steal_cost(site, Some(id));
+        (p.points > 0).then_some((p.spend.credits, p.spend.clicks, p.spend.cards))
+    }
+
+    pub(super) fn known_steal_cost(&self, site: &Server) -> Option<Spend> {
+        let prize = self.prize(site);
+        (prize.points > 0).then_some(prize.spend)
+    }
+
+    pub(super) fn visible_win(&self, site: &Server) -> bool {
+        let points = self.prize(site).points;
+        points > 0 && near_win(&self.view.runner, points)
+    }
+
+    fn prize(&self, site: &Server) -> Prize {
+        self.steal_cost(site, None)
+    }
+
+    /// The approach quote and the eventual payment share the same bank.
+    /// Reserve a known steal before preferring expiring run credits.
+    pub(crate) fn pay_approach_toll(
+        &self,
+        site: &Server,
+        price: i64,
+        spend: i64,
+        clicks: i64,
+        cash: i64,
+        hosted: i64,
+    ) -> bool {
+        if spend == 0 || clicks < spend {
+            return true;
+        }
+        let available = cash + hosted;
+        if available < price {
+            return false;
+        }
+        if self.opponent.is_none() {
+            return hosted >= price || cash > 8;
+        }
+        let steal = self.prize(site).spend;
+        if available >= steal.credits && available - price < steal.credits {
+            return false;
+        }
+        (0..spend).contains(&(clicks - steal.clicks)) || hosted >= 3 || cash > 8
+    }
+
+    /// The same visible taxes apply to a real steal and to the question
+    /// "could this breach score any of the remaining agendas?".
+    fn steal_cost(&self, site: &Server, candidate: Option<PrintId>) -> Prize {
+        let local = if self.view.run.is_some() {
+            prizes::SiteTax::active(site)
+        } else {
+            prizes::SiteTax::forecast(site, self.view.corp.credits)
+        };
+        self.priced_steal(site, candidate.map(|id| (id, 0)), local)
+    }
+
+    pub(super) fn return_steal(
+        &self,
+        site: &Server,
+        agenda: (PrintId, i64),
+        local: prizes::SiteTax,
+    ) -> Option<Spend> {
+        let p = self.priced_steal(site, Some(agenda), local);
+        (p.points > 0).then_some(p.spend)
+    }
+
+    fn priced_steal(
+        &self,
+        site: &Server,
+        candidate: Option<(PrintId, i64)>,
+        local: prizes::SiteTax,
+    ) -> Prize {
+        self.price_with_rig(site, candidate, local, false)
+    }
+
+    pub(crate) fn prevents_net_costs(&self) -> bool {
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(rules)
+            .any(|d| d.modifiers.contains(&Modifier::PreventNetDamageCosts))
+    }
+
+    fn price_with_rig(
+        &self,
+        site: &Server,
+        candidate: Option<(PrintId, i64)>,
+        local: prizes::SiteTax,
+        additional_program: bool,
+    ) -> Prize {
+        let mut prize = Prize::default();
+        let limits = &self.view.runner.steal_limits;
+        if limits.all || (site.id != "archives" && limits.outside_archives) {
+            return prize;
+        }
+        let mut count = 0;
+        let taxes = self.taxes_with_local(local);
+        let copy = local.copy;
+        let mut add = |id: PrintId, advancement: i64, active: bool, place: AccessSite| {
+            let card = id.card();
+            if card.kind != Kind::Agenda
+                || limits.denied.contains(&id)
+                || (copy && !self.view.runner.scored.iter().any(|p| p.id == Some(id)))
+            {
+                return;
+            }
+            let Some(d) = definition(id) else {
+                return;
+            };
+            if active && d.steal_net > 0 && self.prevents_net_costs() {
+                return;
+            }
+            // Preserve the hypothetical rig for a second run unless
+            // sacrificing a faceup program wins immediately.
+            if active
+                && (d.steal_shuffle.is_some()
+                    || d.steal_trash.is_some()
+                        && (!prizes::prize(id, false)
+                            .is_some_and(|points| near_win(&self.view.runner, points as i64))
+                            || !additional_program
+                                && !self
+                                    .rig()
+                                    .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Program))))
+            {
+                return;
+            }
+            count += 1;
+            prize.points += if active {
+                prizes::prize(id, site.id == "archives").unwrap_or_default() as i64
+            } else {
+                i64::from(card.points.unwrap_or(0))
+            };
+            prize.spend.credits += taxes.pool + advancement * taxes.advancement;
+            prize.spend.clicks += taxes.clicks;
+            prize.spend.cards += taxes.grip;
+            if active {
+                prize.spend.credits += i64::from(d.steal_fee);
+                prize.spend.clicks += i64::from(d.steal_clicks);
+                prize.spend.cards += i64::from(d.steal_net);
+                prize.spend.cards += d.access_damage(place, self.view.corp.credits, advancement);
+            }
+        };
+        if let Some((print, advances)) = candidate {
+            let origin = match site.id.as_str() {
+                "hq" | "rd" | "archives" => AccessSite::pile(&site.id),
+                _ => AccessSite::Installed,
+            };
+            add(print, advances, true, origin);
+            prize.spend.credits = prize.spend.credits.max(0);
+            return prize;
+        }
+        let k = &self.memory.knowledge;
+        for p in &site.root {
+            if let Some(id) = p.print().or_else(|| k.known_root(&p.uid)) {
+                add(
+                    id,
+                    p.counters.advancement,
+                    !p.suppressed,
+                    AccessSite::Installed,
+                );
+            }
+        }
+        match site.id.as_str() {
+            "archives" => {
+                for p in &self.view.corp.discard {
+                    if let Some(id) = p.id {
+                        add(id, 0, true, AccessSite::pile(&site.id));
+                    }
+                }
+            }
+            "rd" if self.view.corp.deck > 0 => {
+                if let Some(id) = k.top() {
+                    add(id, 0, true, AccessSite::pile(&site.id));
+                }
+            }
+            "hq" if self.view.corp.hand_size == 1 => {
+                if let Some(id) = k.known_hq().next() {
+                    add(id, 0, true, AccessSite::pile(&site.id));
+                }
+            }
+            _ => (),
+        }
+        if count == 0 {
+            return prize;
+        }
+        // The remaining costs are per agenda. Never budget the same
+        // credit for two steals when an Archives breach has several.
+        prize.spend.credits = prize.spend.credits.max(0);
+        prize
+    }
+
+    /// Once setup is out of the way, a fresh top card is more urgent
+    /// than a random HQ access: the Corp draws it on the next turn.
+    pub(super) fn fresh_central(
+        &self,
+        site: &Server,
+        access: Access,
+        after: &Approach,
+        via: Option<PrintId>,
+        investment: i64,
+    ) -> i64 {
+        let Some(list) = self.opponent else { return 0 };
+        let server = site.id.as_str();
+        let knowledge = &self.memory.knowledge;
+        if !matches!(server, "rd" | "hq")
+            || access == Access::Bottom
+            || self
+                .memory
+                .runs
+                .repeated(self.view, server, self.level, true, false)
+        {
+            return 0;
+        }
+        let rd = server == "rd";
+        let cards = self.access_width(rd, access, via);
+        let width = cards.min(if rd {
+            self.view.corp.deck
+        } else {
+            self.view.corp.hand_size as i64
+        });
+        if width <= 0 {
+            return 0;
+        }
+        // HQ samples without replacement. R&D goes through a known
+        // prefix in order. Only the fresh share buys urgency.
+        let size = if rd {
+            width as usize
+        } else {
+            self.view.corp.hand_size
+        };
+        let mut misses = 0;
+        for id in knowledge
+            .known_hq()
+            .filter(|_| !rd)
+            .chain(knowledge.prefix().filter(|_| rd))
+            .take(size)
+        {
+            if id.card().kind == Kind::Agenda {
+                return 0;
+            }
+            misses += 1;
+        }
+        let stale = misses as f64 / size as f64;
+        let all_miss = if rd {
+            f64::from(misses == size)
+        } else {
+            (0..width as usize)
+                .map(|i| misses.saturating_sub(i) as f64 / (size - i) as f64)
+                .product::<f64>()
+        };
+        let discount = -(220. * all_miss + 145. * cards.min(4) as f64 * stale).round() as i64;
+        if self.view.servers.iter().any(|other| {
+            !matches!(other.id.as_str(), "rd" | "hq" | "archives")
+                && other
+                    .root
+                    .iter()
+                    .any(|p| p.print().is_none() && knowledge.known_root(&p.uid).is_none())
+        }) {
+            return discount;
+        }
+        if width == 1
+            && self.view.offers.iter().any(|a| {
+                a.kind == "play"
+                    && self.credits - cost(a) >= 3
+                    && !a.play_warning
+                    && rules(a).is_some_and(|d| {
+                        if rd {
+                            d.ai.iter().any(|h| {
+                                matches!(
+                                    h,
+                                    Hint::Setup(trace7_rules::cards::ai::Setup::GrowingAccess)
+                                )
+                            })
+                        } else {
+                            d.modifiers
+                                .iter()
+                                .any(|m| matches!(m, Modifier::FirstBreachHq(_)))
+                        }
+                    })
+            })
+        {
+            return discount;
+        }
+        let urgency = if rd {
+            0.5 + 1.5 / self.clicks.max(1) as f64
+        } else {
+            0.45
+        };
+        let invest = investment + (self.clicks - after.clicks - 1).max(0);
+        let bonus = urgency - invest as f64 / width as f64;
+        if bonus <= 0.0 {
+            return discount;
+        }
+        // This premium never promotes a hypothetical agenda to a known
+        // prize. Require at least one affordable steal in the public list.
+        if !list.keys().any(|&id| {
+            if id.card().kind != Kind::Agenda || knowledge.copies(self.opponent, id) == 0 {
+                return false;
+            }
+            let prize = self.steal_cost(site, Some(id));
+            prize.points > 0
+                && prize.spend.credits <= after.credits
+                && prize.spend.cards <= after.grip
+                && prize.spend.clicks <= after.clicks.max(0)
+        }) {
+            return discount;
+        }
+        let blocked = if via.is_none()
+            && site
+                .ice
+                .iter()
+                .any(|ice| !ice.rezzed && ice.print().is_none())
+        {
+            self.uncovered_share(self.view.corp.credits, None, None)
+                .unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        discount + (bonus * (1. - all_miss) * (1.0 - blocked * blocked) * 100.).round() as i64
+    }
+
+    /// Use the same public fees and permanent rig as a known winning
+    /// route, reserving any steal cost later for each possible prize.
+    pub(super) fn repeat_cost(&self, server: &Server, action: usize) -> Option<Spend> {
+        self.route_cost(
+            &Run {
+                server,
+                action,
+                prize: Prize::default(),
+            },
+            None,
+            true,
+        )
+    }
+
+    /// If the credit line fails, price allowing an entire pure-damage
+    /// layer to fire on the last visit. Earlier plans must keep enough
+    /// cards to do so. A layer with a stop or trash effect isn't optional.
+    pub(super) fn absorbable<'a>(
+        &'a self,
+        server: &'a Server,
+    ) -> impl Iterator<Item = (i64, i64)> + 'a {
+        server.ice.iter().filter_map(|ice| {
+            if !ice.subs.iter().all(|row| {
+                row.effect.damage.is_some()
+                    && row.effect.end.is_none()
+                    && !row.effect.no_steal
+                    && !row.effect.core
+                    && !row.effect.credit
+                    && !row.effect.trash
+                    && !row.effect.tag
+            }) {
+                return None;
+            }
+            let cash = self.cross_layer(ice, None, true)?.credits;
+            let damage = self.unbroken_damage(ice);
+            (cash > 0 && damage > 0).then_some((cash, damage))
+        })
+    }
+
+    fn route_cost(&self, run: &Run<'_>, breaker: Option<&Seen>, combined: bool) -> Option<Spend> {
+        if !combined
+            && run.prize.points > 0
+            && let Some(mut spend) = self.defended_steal(run.server, breaker)
+        {
+            let offer = &self.view.offers[run.action];
+            spend.clicks += offer.click_cost.max(1);
+            spend.credits += cost(offer);
+            return Some(spend);
+        }
+        if self.level == ARCHITECT
+            && !combined
+            && breaker.is_none()
+            && let Some(trace) = self.trace_crossing(run.server)
+            && run
+                .server
+                .ice
+                .iter()
+                .all(|layer| self.route_price(layer).is_none())
+        {
+            let offer = &self.view.offers[run.action];
+            let mut spend = run.prize.spend;
+            spend.clicks += offer.click_cost.max(1);
+            spend.credits = cost(offer) + (trace + spend.credits - self.view.corp.bad_pub).max(0);
+            return Some(spend);
+        }
+        // Unpriced defenses are left to ordinary risk scoring or to the
+        // sequence planner, which must cover both Corp replies.
+        if self.view.corp.credits > 0
+            && run.server.ice.iter().any(|p| !p.rezzed)
+            && !self.open_after_bid(run.server, self.view.corp.credits, &self.available_guards())
+        {
+            return None;
+        }
+        let offer = &self.view.offers[run.action];
+        let mut spend = run.prize.spend;
+        spend.clicks += offer.click_cost.max(1);
+        self.price_layers(run.server, breaker, combined, &mut spend)?;
+        if run.prize.points > 0
+            && let Some((_, base)) = access_trace::guard(run.server)
+        {
+            spend.credits += (base + self.view.corp.credits + self.corp_trace_accounts()
+                - self.view.runner.link
+                - self.trace_accounts())
+            .max(0);
+        }
+        for (price, clicks) in site_tolls(run.server) {
+            let paid = spend.credits - run.prize.spend.credits;
+            let hosted = (self.view.corp.bad_pub - paid).max(0);
+            let cash = self.credits - cost(offer) - (paid - self.view.corp.bad_pub).max(0);
+            if self.pay_approach_toll(
+                run.server,
+                price,
+                clicks,
+                self.clicks - spend.clicks + run.prize.spend.clicks,
+                cash,
+                hosted,
+            ) {
+                spend.credits += price;
+            } else {
+                spend.clicks += clicks;
+            }
+        }
+        spend.credits = cost(offer) + (spend.credits - self.view.corp.bad_pub).max(0);
+        Some(spend)
+    }
+
+    pub(super) fn return_crossing(&self, site: &Server) -> Option<Spend> {
+        if site_tolls(site).next().is_some() || site.ice.iter().any(|p| !p.rezzed) {
+            return None;
+        }
+        let mut cost = Spend {
+            clicks: 1,
+            ..Spend::default()
+        };
+        self.price_layers(site, None, true, &mut cost)?;
+        Some(cost)
+    }
+
+    fn price_layers(
+        &self,
+        site: &Server,
+        breaker: Option<&Seen>,
+        combined: bool,
+        spend: &mut Spend,
+    ) -> Option<()> {
+        let mut uncovered = vec![];
+        for ice in site.ice.iter().rev().filter(|p| p.rezzed) {
+            let mut pass = self.cross_layer(ice, breaker, combined || site.ice.len() > 1);
+            if !combined
+                && pass.is_some_and(|fee| fee.clicks > 0 && spend.clicks + fee.clicks > self.clicks)
+                && self.power_bypass(site, &[ice])
+            {
+                pass = None;
+            }
+            let Some(pass) = pass else {
+                if combined {
+                    return None;
+                }
+                uncovered.push(ice);
+                continue;
+            };
+            spend.credits += pass.credits;
+            spend.clicks += pass.clicks;
+            spend.cards += pass.cards;
+        }
+        self.power_bypass(site, &uncovered).then_some(())
+    }
+
+    fn cross_layer(&self, ice: &Seen, breaker: Option<&Seen>, repeatable: bool) -> Option<Spend> {
+        self.cross_layer_at(ice, breaker, repeatable, None)
+    }
+
+    fn cross_layer_at(
+        &self,
+        ice: &Seen,
+        breaker: Option<&Seen>,
+        repeatable: bool,
+        strength: Option<i64>,
+    ) -> Option<Spend> {
+        let mut spend = Spend::default();
+        if ice.subs.iter().all(|row| self.threat(row) == 0) {
+            return Some(Spend::default());
+        }
+        let price = self
+            .rig()
+            .chain(breaker)
+            .filter(|p| {
+                if !repeatable {
+                    return true;
+                }
+                // Do not spend a single-use program or the same finite
+                // supply of counters on both halves of the line.
+                rules(*p).and_then(|d| d.breaker).is_some_and(|b| {
+                    !b.trash_after_run
+                        && b.pump.counter().is_none()
+                        && matches!(
+                            b.payment,
+                            BreakPayment::Credits | BreakPayment::OncePerEncounter
+                        )
+                })
+            })
+            .filter_map(|tool| match strength {
+                Some(n) => self.breaker_price_at(tool, ice, n, self.breaks_needed(ice)),
+                None => self.breaker_price(tool, ice),
+            })
+            .min();
+        if let Some(n) = price {
+            spend.credits += n;
+        } else if let Some((clicks, credits)) = printed_break(ice, &self.view.runner) {
+            spend.clicks += clicks;
+            spend.credits += credits;
+        } else if ice.subs.iter().all(|row| {
+            self.threat(row) == 0
+                || row.effect.damage.is_some() && row.effect.end.is_none() && !row.effect.no_steal
+        }) {
+            spend.cards += self.unbroken_damage(ice);
+        } else {
+            return None;
+        }
+        Some(spend)
+    }
+
+    fn setup(
+        &self,
+        first: usize,
+        spend: Spend,
+        breaker: Option<(usize, &Offer)>,
+    ) -> Option<(i64, usize)> {
+        let v = self.view;
+        let mut cash = self.credits;
+        let mut grip = self.hand.len() as i64;
+        let mut spare = self.clicks - spend.clicks;
+        let mut initial = first;
+        if let Some((index, a)) = breaker {
+            cash -= cost(a);
+            grip -= 1;
+            spare -= a.click_cost.max(1);
+            initial = index;
+        }
+        if spare < 0 {
+            return None;
+        }
+        let credit = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "credit" && !a.early_answer);
+        let draw = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && !a.early_answer);
+        let mut best = None;
+        let mut consider = |payment: Option<(usize, Income)>| {
+            let (mut money, mut hand, mut left) = (cash, grip, spare);
+            if let Some((_, e)) = payment {
+                money += e.credits - e.cost;
+                hand += e.draw.min(v.runner.deck) - 1;
+                left -= e.clicks;
+            }
+            if left < 0 || hand < spend.cards && draw.is_none() {
+                return;
+            }
+            let bank = (spend.credits - money).max(0);
+            if bank > left || bank > 0 && credit.is_none() {
+                return;
+            }
+            let draws = (0..=left - bank).find(|&n| hand + self.basic_cards(n) >= spend.cards);
+            let Some(draws) = draws else {
+                return;
+            };
+            let step = if let Some((index, _)) = payment {
+                index
+            } else if bank > 0 {
+                credit.unwrap()
+            } else if draws > 0 {
+                draw.unwrap()
+            } else {
+                initial
+            };
+            let clicks = self.clicks - left + bank + draws;
+            if best.is_none_or(|(old, _)| clicks < old) {
+                best = Some((clicks, step));
+            }
+        };
+        consider(None);
+        for (index, a) in v.offers.iter().enumerate() {
+            if let Some(e) = Income::from_offer(a) {
+                consider(Some((index, e)));
+            }
+        }
+        best.or_else(|| {
+            self.earn(Spend {
+                credits: spend.credits + self.credits - cash,
+                cards: spend.cards + self.hand.len() as i64 - grip,
+                clicks: self.clicks - spare,
+            })
+        })
+    }
+
+    fn prize_runs(&self) -> Vec<Run<'_>> {
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind == "run" && !a.early_answer)
+            .filter_map(|(action, a)| {
+                let server = self.server(a.server.as_deref()?);
+                let prize = self.prize(server);
+                (prize.points > 0).then_some(Run {
+                    action,
+                    server,
+                    prize,
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn winning_run(&self) -> Option<usize> {
+        let v = self.view;
+        let need = v.runner.goal - v.runner.points;
+        if need <= 0 || self.clicks == 0 {
+            return None;
+        }
+        let runs = self.prize_runs();
+        if runs.len() > 1
+            && let Some((action, _)) = self.trace_detour()
+        {
+            return Some(action);
+        }
+        if runs.iter().map(|r| r.prize.points).sum::<i64>() < need {
+            return None;
+        }
+        let mut best = None;
+        let mut plan = |install: Option<(usize, &Offer, &Seen)>| {
+            let breaker = install.map(|(_, _, p)| p);
+            for (index, a) in runs.iter().enumerate() {
+                let combined = a.prize.points < need;
+                let Some(spend) = self.route_cost(a, breaker, combined) else {
+                    continue;
+                };
+                let mut attempt = |cost| {
+                    if let Some((clicks, first)) =
+                        self.setup(a.action, cost, install.map(|(i, a, _)| (i, a)))
+                        && best.is_none_or(|(old, _)| clicks < old)
+                    {
+                        best = Some((clicks, first));
+                    }
+                };
+                if !combined {
+                    attempt(spend);
+                    continue;
+                }
+                for b in &runs[index + 1..] {
+                    if b.prize.points >= need
+                        || a.prize.points + b.prize.points < need
+                        || a.server.id == b.server.id
+                    {
+                        continue;
+                    }
+                    let Some(second) = self.route_cost(b, breaker, true) else {
+                        continue;
+                    };
+                    attempt(Spend {
+                        credits: spend.credits + second.credits,
+                        clicks: spend.clicks + second.clicks,
+                        cards: spend.cards + second.cards,
+                    });
+                }
+            }
+        };
+        plan(None);
+        for (index, a) in v.offers.iter().enumerate() {
+            if a.kind != "play" || a.secondary || a.play_warning || a.early_answer {
+                continue;
+            }
+            let Some(d) = rules(a) else {
+                continue;
+            };
+            if d.breaker.is_none() || !d.pay_extra.is_empty() {
+                continue;
+            }
+            let Some(p) = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref()) else {
+                continue;
+            };
+            if printed(p).is_none_or(|card| {
+                self.installed(&card.id)
+                    || v.runner.memory + i64::from(card.memory.unwrap_or(0)) > v.runner.max_memory
+            }) {
+                continue;
+            }
+            plan(Some((index, a, p)));
+        }
+        best.map(|(_, first)| first)
+            .or_else(|| self.sequence(&runs, need).map(|line| line.first))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::position;
+    use trace7_rules::{Side::Runner, id};
+
+    #[test]
+    fn fund_a_protected_run_before_the_last_click_but_check_fresh_rd_first() {
+        let mut v = position(Runner, "action");
+        v.corp.deck = 6;
+        v.corp.hand_size = 1;
+        v.corp.credits = 5;
+        v.corp.points = 2;
+        v.runner.clicks = 3;
+        v.runner.credits = 2;
+        v.runner.limit = 5;
+        let event = id("bravado").unwrap();
+        v.hand.push(Seen {
+            id: Some(event),
+            ..Default::default()
+        });
+        v.offers.push(Offer {
+            kind: "credit",
+            ..Default::default()
+        });
+        for server in ["hq", "rd", "remote1"] {
+            v.servers.push(Server {
+                id: server.into(),
+                ..Default::default()
+            });
+            v.offers.push(Offer {
+                kind: "run",
+                server: Some(server.into()),
+                click_cost: 1,
+                ..Default::default()
+            });
+        }
+        v.servers[2].root.push(Seen {
+            uid: "root".into(),
+            ..Default::default()
+        });
+        v.servers[2].ice.push(Seen {
+            uid: "ice".into(),
+            ..Default::default()
+        });
+        let pick = |v: &Observation| crate::choose(v, ARCHITECT).unwrap();
+        assert_eq!(pick(&v), 2);
+        v.central_runs.push("rd".into());
+        v.runner.clicks = 2;
+        assert_eq!(pick(&v), 0);
+        v.runner.clicks = 1;
+        assert_eq!(pick(&v), 1, "do not save for a run we cannot start");
+        v.runner.credits += 1;
+        v.offers.push(Offer {
+            kind: "play",
+            id: Some(event),
+            run_targets: vec!["remote1".into()],
+            credit_cost: 3,
+            click_cost: 1,
+            ..Default::default()
+        });
+        assert_eq!(pick(&v), 4);
+    }
+
+    #[test]
+    fn contest_the_mandatory_draw_only_when_a_remaining_steal_is_payable() {
+        let mut v = position(Runner, "action");
+        v.runner.clicks = 1;
+        v.runner.credits = 4;
+        v.runner.limit = 5;
+        v.runner.deck = 16;
+        v.hand.resize_with(4, Seen::default);
+        v.corp.deck = 22;
+        v.central_runs.push("hq".into());
+        v.servers.push(Server {
+            id: "rd".into(),
+            ..Default::default()
+        });
+        v.offers = vec![
+            Offer {
+                kind: "draw",
+                ..Default::default()
+            },
+            Offer {
+                kind: "run",
+                server: Some("rd".into()),
+                click_cost: 1,
+                ..Default::default()
+            },
+        ];
+        let list = List::from([(id("bellona").unwrap(), 2)]);
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            opponent: Some(&list),
+            ..Default::default()
+        };
+        let decide = |v: &Observation| crate::decide(v, &Memory::default(), ctx).unwrap().index;
+        assert_eq!(decide(&v), 0);
+        v.runner.credits = 5;
+        assert_eq!(decide(&v), 1);
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![Seen::default()],
+            ..Default::default()
+        });
+        assert_eq!(decide(&v), 0);
+    }
+
+    #[test]
+    fn winning_steals_spend_the_same_bank_but_regain_bad_publicity_each_run() {
+        let mut v = position(Runner, "action");
+        v.runner.points = 1;
+        v.runner.credits = 9;
+        v.runner.clicks = 3;
+        v.offers.push(Offer {
+            kind: "credit",
+            ..Default::default()
+        });
+        for name in ["remote1", "remote2"] {
+            v.servers.push(Server {
+                id: name.into(),
+                root: vec![Seen {
+                    id: Some(id("bellona").unwrap()),
+                    uid: name.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            v.offers.push(Offer {
+                kind: "run",
+                server: Some(name.into()),
+                click_cost: 1,
+                ..Default::default()
+            });
+        }
+        let memory = Memory::default();
+        let plan = |v: &Observation| {
+            Seat::new(
+                v,
+                &memory,
+                Context {
+                    level: ARCHITECT,
+                    practice: true,
+                    ..Default::default()
+                },
+            )
+            .winning_run()
+        };
+        assert_eq!(plan(&v), Some(0));
+        v.runner.clicks = 2;
+        assert_eq!(plan(&v), None);
+        v.runner.credits = 8;
+        v.corp.bad_pub = 1;
+        assert_eq!(plan(&v), Some(1));
+        v.servers[1].root[0].id = None;
+        assert_eq!(plan(&v), None);
+    }
+
+    #[test]
+    fn drawing_before_a_winning_steal_reserves_the_entire_damage_cost() {
+        let mut v = position(Runner, "action");
+        v.runner.points = 4;
+        v.runner.clicks = 2;
+        v.runner.deck = 5;
+        v.hand = (0..3).map(|_| Seen::default()).collect();
+        v.servers.push(Server {
+            id: "archives".into(),
+            ..Default::default()
+        });
+        v.corp.discard.push(Seen {
+            id: Some(id("obokata_protocol").unwrap()),
+            ..Default::default()
+        });
+        v.offers.push(Offer {
+            kind: "run",
+            server: Some("archives".into()),
+            click_cost: 1,
+            ..Default::default()
+        });
+        v.offers.push(Offer {
+            kind: "draw",
+            ..Default::default()
+        });
+        let ctx = Context {
+            level: ARCHITECT,
+            practice: true,
+            ..Default::default()
+        };
+        assert_eq!(crate::decide(&v, &Memory::default(), ctx).unwrap().index, 1);
+        v.hand.push(Seen::default());
+        assert_eq!(crate::decide(&v, &Memory::default(), ctx).unwrap().index, 0);
+    }
+}

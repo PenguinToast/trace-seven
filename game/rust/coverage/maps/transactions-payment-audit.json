@@ -1,0 +1,1041 @@
+[
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:7",
+    "title": "A priced play or install requires its own debit, even if it immediately pays out or loads credits",
+    "params": [
+      {
+        "id": "sure_gamble"
+      }
+    ],
+    "assertions": [
+      "21:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::plays_and_installs_cannot_borrow_a_payout_or_duplicate_a_pool_debit"
+    ],
+    "digest": "ecf5c9e3e9dc60bcdfad1bf4"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:7",
+    "title": "A priced play or install requires its own debit, even if it immediately pays out or loads credits",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31",
+      "tests/audit/paymentAudit.ts:88:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::plays_and_installs_cannot_borrow_a_payout_or_duplicate_a_pool_debit"
+    ],
+    "digest": "ecf5c9e3e9dc60bcdfad1bf4"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:7",
+    "title": "A priced play or install requires its own debit, even if it immediately pays out or loads credits",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:90:23"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::plays_and_installs_cannot_borrow_a_payout_or_duplicate_a_pool_debit"
+    ],
+    "digest": "ecf5c9e3e9dc60bcdfad1bf4"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:7",
+    "title": "A priced play or install requires its own debit, even if it immediately pays out or loads credits",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:163:5",
+      "tests/audit/paymentAudit.ts:165:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::plays_and_installs_cannot_borrow_a_payout_or_duplicate_a_pool_debit"
+    ],
+    "digest": "ecf5c9e3e9dc60bcdfad1bf4"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:7",
+    "title": "A priced play or install requires its own debit, even if it immediately pays out or loads credits",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 2
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 3
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 2
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 3
+      }
+    ],
+    "assertions": [
+      "24:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::plays_and_installs_cannot_borrow_a_payout_or_duplicate_a_pool_debit"
+    ],
+    "digest": "ecf5c9e3e9dc60bcdfad1bf4"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:7",
+    "title": "A priced play or install requires its own debit, even if it immediately pays out or loads credits",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 2,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:8:3": {
+          "index": 1,
+          "key": "telework_contract"
+        },
+        "@tests/engine/paymentAudit.test.ts:23:5": 2,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::plays_and_installs_cannot_borrow_a_payout_or_duplicate_a_pool_debit"
+    ],
+    "digest": "ecf5c9e3e9dc60bcdfad1bf4"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:7",
+    "title": "A priced play or install requires its own debit, even if it immediately pays out or loads credits",
+    "params": [
+      {
+        "id": "telework_contract"
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::plays_and_installs_cannot_borrow_a_payout_or_duplicate_a_pool_debit"
+    ],
+    "digest": "ecf5c9e3e9dc60bcdfad1bf4"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 1
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 2
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 3
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 2
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 3
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31",
+      "tests/audit/paymentAudit.ts:88:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:153:25"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 2,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 3,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 2,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 3,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 1,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 2,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:98:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 2,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 3,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 2,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 3,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 2,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:90:23"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 1
+      },
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 2
+      },
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:163:5",
+      "tests/audit/paymentAudit.ts:165:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 2
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3
+      }
+    ],
+    "assertions": [
+      "43:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:28",
+    "title": "Equal-price boosts and breaks cannot swap owners, combine or attach to a refund",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 2,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:41:3": 3,
+        "@tests/audit/paymentAudit.ts:76:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::equal_boosts_and_breaks_own_individual_debits_in_activation_order"
+    ],
+    "digest": "c4c7b725c129c52b1f159b27"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:46",
+    "title": "A manual break can pay before target selection but cannot detach its debit when it resolves immediately",
+    "assertions": [
+      "64:3",
+      "65:3",
+      "67:3",
+      "69:3",
+      "70:3",
+      "73:3",
+      "74:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::manual_break_suspends_its_own_charge_only_when_a_target_is_needed"
+    ],
+    "digest": "5cf232b5dcbaa4f381d9dcee"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:46",
+    "title": "A manual break can pay before target selection but cannot detach its debit when it resolves immediately",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31",
+      "tests/audit/paymentAudit.ts:88:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::manual_break_suspends_its_own_charge_only_when_a_target_is_needed"
+    ],
+    "digest": "5cf232b5dcbaa4f381d9dcee"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:46",
+    "title": "A manual break can pay before target selection but cannot detach its debit when it resolves immediately",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:153:25"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::manual_break_suspends_its_own_charge_only_when_a_target_is_needed"
+    ],
+    "digest": "5cf232b5dcbaa4f381d9dcee"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:46",
+    "title": "A manual break can pay before target selection but cannot detach its debit when it resolves immediately",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:98:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::manual_break_suspends_its_own_charge_only_when_a_target_is_needed"
+    ],
+    "digest": "5cf232b5dcbaa4f381d9dcee"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:46",
+    "title": "A manual break can pay before target selection but cannot detach its debit when it resolves immediately",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:163:5",
+      "tests/audit/paymentAudit.ts:165:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::manual_break_suspends_its_own_charge_only_when_a_target_is_needed"
+    ],
+    "digest": "5cf232b5dcbaa4f381d9dcee"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:46",
+    "title": "A manual break can pay before target selection but cannot detach its debit when it resolves immediately",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:89:7": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:90:23"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::manual_break_suspends_its_own_charge_only_when_a_target_is_needed"
+    ],
+    "digest": "5cf232b5dcbaa4f381d9dcee"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:77",
+    "title": "Both psi bids attach to the reveal, while the Corp pays for a trace before the Runner bids",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::sealed_bids_charge_together_but_trace_charges_before_the_runner_responds"
+    ],
+    "digest": "3b9793d91816deb009cb5f46"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:77",
+    "title": "Both psi bids attach to the reveal, while the Corp pays for a trace before the Runner bids",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:121:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:121:7": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/engine/paymentAudit.test.ts:100:7": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:121:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 1,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:121:7": 1
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31",
+      "tests/audit/paymentAudit.ts:88:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::sealed_bids_charge_together_but_trace_charges_before_the_runner_responds"
+    ],
+    "digest": "3b9793d91816deb009cb5f46"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:77",
+    "title": "Both psi bids attach to the reveal, while the Corp pays for a trace before the Runner bids",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/audit/paymentAudit.ts:162:3": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 1,
+        "@tests/engine/paymentAudit.test.ts:94:5": 0,
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 1,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:163:5",
+      "tests/audit/paymentAudit.ts:165:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::sealed_bids_charge_together_but_trace_charges_before_the_runner_responds"
+    ],
+    "digest": "3b9793d91816deb009cb5f46"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:77",
+    "title": "Both psi bids attach to the reveal, while the Corp pays for a trace before the Runner bids",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/engine/paymentAudit.test.ts:100:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/engine/paymentAudit.test.ts:100:7": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 1,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/engine/paymentAudit.test.ts:100:7": 0
+      }
+    ],
+    "assertions": [
+      "102:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::sealed_bids_charge_together_but_trace_charges_before_the_runner_responds"
+    ],
+    "digest": "3b9793d91816deb009cb5f46"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:77",
+    "title": "Both psi bids attach to the reveal, while the Corp pays for a trace before the Runner bids",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/engine/paymentAudit.test.ts:100:7": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:121:7": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 0,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/engine/paymentAudit.test.ts:100:7": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:121:7": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:78:3": 1,
+        "@tests/engine/paymentAudit.test.ts:94:5": 1,
+        "@tests/engine/paymentAudit.test.ts:100:7": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:121:7": 1
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::sealed_bids_charge_together_but_trace_charges_before_the_runner_responds"
+    ],
+    "digest": "3b9793d91816deb009cb5f46"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:108",
+    "title": "The payment audit checks every split account independently of the quoted total",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ],
+    "digest": "6ad4793ba6d1d595f729114c"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:108",
+    "title": "The payment audit checks every split account independently of the quoted total",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:84:31",
+      "tests/audit/paymentAudit.ts:88:7",
+      "tests/audit/paymentAudit.ts:157:9",
+      "tests/audit/paymentAudit.ts:57:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ],
+    "digest": "6ad4793ba6d1d595f729114c"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:108",
+    "title": "The payment audit checks every split account independently of the quoted total",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 1
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 2
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 0,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 2
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 1
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 1,
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:152:39": 2
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:153:25"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ],
+    "digest": "6ad4793ba6d1d595f729114c"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:108",
+    "title": "The payment audit checks every split account independently of the quoted total",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 1
+      },
+      {
+        "@tests/audit/paymentAudit.ts:76:3": 0,
+        "@tests/audit/paymentAudit.ts:96:7": 2
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:98:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ],
+    "digest": "6ad4793ba6d1d595f729114c"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:108",
+    "title": "The payment audit checks every split account independently of the quoted total",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 0
+      },
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 1
+      },
+      {
+        "@tests/audit/paymentAudit.ts:162:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:163:5",
+      "tests/audit/paymentAudit.ts:165:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ],
+    "digest": "6ad4793ba6d1d595f729114c"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:108",
+    "title": "The payment audit checks every split account independently of the quoted total",
+    "params": [
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 0
+      },
+      {
+        "@tests/engine/paymentAudit.test.ts:124:3": 1
+      }
+    ],
+    "assertions": [
+      "125:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::public_split_charge_checks_each_account_even_when_the_total_matches"
+    ],
+    "digest": "6ad4793ba6d1d595f729114c"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:128",
+    "title": "An included payment cannot silently become standalone when the resolving rule omits its claim",
+    "assertions": [
+      "134:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::completed_tag_removal_requires_its_own_result"
+    ],
+    "digest": "283c9282ffd23a74eb8aefcb"
+  },
+  {
+    "ts": "tests/engine/paymentAudit.test.ts:128",
+    "title": "An included payment cannot silently become standalone when the resolving rule omits its claim",
+    "params": [
+      {
+        "@tests/audit/paymentAudit.ts:15:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/audit/paymentAudit.ts:16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/payment_audit.rs::completed_tag_removal_requires_its_own_result"
+    ],
+    "digest": "283c9282ffd23a74eb8aefcb"
+  }
+]

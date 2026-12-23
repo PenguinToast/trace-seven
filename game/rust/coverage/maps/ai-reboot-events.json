@@ -1,0 +1,554 @@
+[
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:19",
+    "assertions": [
+      "38:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "822c71703cf2969a92019d88"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::four_funding_packages_enable_the_same_remote_steal_without_a_lucky_draw"
+    ],
+    "digest": "40971d0fb06a5c653cc2ae46"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:19",
+    "assertions": [
+      "39:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "0adba603f007d91465166f5c"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::four_funding_packages_enable_the_same_remote_steal_without_a_lucky_draw"
+    ],
+    "digest": "40971d0fb06a5c653cc2ae46"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:19",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "9fcda745475084e5ed655ed4"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::four_funding_packages_enable_the_same_remote_steal_without_a_lucky_draw"
+    ],
+    "digest": "40971d0fb06a5c653cc2ae46"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:19",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "c282926b90307493ef865f7b"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::four_funding_packages_enable_the_same_remote_steal_without_a_lucky_draw"
+    ],
+    "digest": "40971d0fb06a5c653cc2ae46"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:19",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "5cf83ec475fcb8e1f57dab6f"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::four_funding_packages_enable_the_same_remote_steal_without_a_lucky_draw"
+    ],
+    "digest": "40971d0fb06a5c653cc2ae46"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:19",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "318850453e49dce9bc80d154"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::four_funding_packages_enable_the_same_remote_steal_without_a_lucky_draw"
+    ],
+    "digest": "40971d0fb06a5c653cc2ae46"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:19",
+    "assertions": [
+      "45:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "0f60f9594b56e235fc4f8c26"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::four_funding_packages_enable_the_same_remote_steal_without_a_lucky_draw"
+    ],
+    "digest": "40971d0fb06a5c653cc2ae46"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:48",
+    "title": "Sell duplicate programs, stopping before the last answer to visible ice",
+    "assertions": [
+      "54:3",
+      "55:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::sell_spare_programs_without_selling_the_last_live_answer"
+    ],
+    "digest": "bc4fe7e2f948f3136fcc3872"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:48",
+    "title": "Sell duplicate programs, stopping before the last answer to visible ice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::sell_spare_programs_without_selling_the_last_live_answer"
+    ],
+    "digest": "bc4fe7e2f948f3136fcc3872"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:58",
+    "title": "Stakeout takes the free run and buys the missing breaker, saving credits on spare copies",
+    "assertions": [
+      "66:3",
+      "67:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::take_the_free_run_and_buy_one_missing_breaker_from_the_look"
+    ],
+    "digest": "b7bf35ce1e0b82e3d296956d"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:58",
+    "title": "Stakeout takes the free run and buys the missing breaker, saving credits on spare copies",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:63:3": {
+          "index": 0,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:63:3": {
+          "index": 1,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:63:3": {
+          "index": 2,
+          "key": "inside_job"
+        }
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:63:3": {
+          "index": 3,
+          "key": "corroder"
+        }
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:63:3": {
+          "index": 4,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::take_the_free_run_and_buy_one_missing_breaker_from_the_look"
+    ],
+    "digest": "b7bf35ce1e0b82e3d296956d"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:70",
+    "title": "Tinkering targets the ice blocking a winning steal even with other exposed servers",
+    "assertions": [
+      "81:3",
+      "83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::add_subtypes_to_the_layer_protecting_the_known_win_before_a_central"
+    ],
+    "digest": "95a341742609418b121a662c"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:70",
+    "title": "Tinkering targets the ice blocking a winning steal even with other exposed servers",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::add_subtypes_to_the_layer_protecting_the_known_win_before_a_central"
+    ],
+    "digest": "95a341742609418b121a662c"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:86",
+    "title": "Known top-card points cannot be stolen from the bottom or paid for with post-run income",
+    "assertions": [
+      "101:3",
+      "96:3",
+      "97:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::the_known_top_requires_a_top_access_and_payment_before_the_run_ends"
+    ],
+    "digest": "515f07c59873209cdda93eec"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:86",
+    "title": "Known top-card points cannot be stolen from the bottom or paid for with post-run income",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::the_known_top_requires_a_top_access_and_payment_before_the_run_ends"
+    ],
+    "digest": "515f07c59873209cdda93eec"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:104",
+    "title": "Replace a breach only when the exact print funds the missing program and tag removal",
+    "assertions": [
+      "114:3",
+      "116:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::a_replacement_install_reserves_tag_removal_and_the_exact_printed_discount"
+    ],
+    "digest": "ff061a6e661d0dc495e7d086"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:104",
+    "title": "Replace a breach only when the exact print funds the missing program and tag removal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::a_replacement_install_reserves_tag_removal_and_the_exact_printed_discount"
+    ],
+    "digest": "ff061a6e661d0dc495e7d086"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:119",
+    "title": "Replay Networking only while another tag needs clearing",
+    "assertions": [
+      "125:3",
+      "128:3",
+      "129:3",
+      "130:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::recover_the_tag_removal_event_only_while_still_tagged"
+    ],
+    "digest": "af553eb5610e1d9493201577"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:119",
+    "title": "Replay Networking only while another tag needs clearing",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::recover_the_tag_removal_event_only_while_still_tagged"
+    ],
+    "digest": "af553eb5610e1d9493201577"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:133",
+    "title": "A protest current needs bad publicity and a repeat-scoring tax needs unscored copies",
+    "assertions": [
+      "136:3",
+      "138:3",
+      "140:3",
+      "142:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::current_values_depend_on_bad_publicity_and_remaining_scoring_copies"
+    ],
+    "digest": "17bf1039de2b2dec22669a4f"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:133",
+    "title": "A protest current needs bad publicity and a repeat-scoring tax needs unscored copies",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::current_values_depend_on_bad_publicity_and_remaining_scoring_copies"
+    ],
+    "digest": "17bf1039de2b2dec22669a4f"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:145",
+    "title": "After an Argus steal avoid lethal damage, but do not float a tag into Scorched Earth with a full grip",
+    "params": [
+      {
+        "size": 1
+      },
+      {
+        "size": 5
+      }
+    ],
+    "assertions": [
+      "151:5",
+      "152:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::take_the_tag_only_to_avoid_flatline_against_a_published_tag_kill"
+    ],
+    "digest": "6629c082ae5a02d8559c3641"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:145",
+    "title": "After an Argus steal avoid lethal damage, but do not float a tag into Scorched Earth with a full grip",
+    "params": [
+      {
+        "@tests/ai/rebootEvents.test.ts:146:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:146:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:146:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/rebootEvents.test.ts:146:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::take_the_tag_only_to_avoid_flatline_against_a_published_tag_kill"
+    ],
+    "digest": "6629c082ae5a02d8559c3641"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:156",
+    "assertions": [
+      "168:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "5efc516f320f4fb794ca59e7"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::order_the_top_only_if_the_return_attack_is_still_payable"
+    ],
+    "digest": "ca4513492d48690d3fa1f22a"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:156",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "14db4ac8a0207b1f27bcb13e"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::order_the_top_only_if_the_return_attack_is_still_payable"
+    ],
+    "digest": "ca4513492d48690d3fa1f22a"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:156",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "d9d4b3e6d1fa1b17b6ade0ee"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::order_the_top_only_if_the_return_attack_is_still_payable"
+    ],
+    "digest": "ca4513492d48690d3fa1f22a"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:156",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "0fdca143fc8c94636d11afda"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::order_the_top_only_if_the_return_attack_is_still_payable"
+    ],
+    "digest": "ca4513492d48690d3fa1f22a"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:156",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "52ef10ba7cf99d58af6be004"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::order_the_top_only_if_the_return_attack_is_still_payable"
+    ],
+    "digest": "ca4513492d48690d3fa1f22a"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:156",
+    "assertions": [
+      "173:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "ceb1882e422e273f7020a7c7"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::order_the_top_only_if_the_return_attack_is_still_payable"
+    ],
+    "digest": "ca4513492d48690d3fa1f22a"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:178",
+    "title": "The ordering event cannot reuse a breaker counter on its projected return trip",
+    "assertions": [
+      "189:3",
+      "190:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::a_second_trip_must_reserve_a_second_breaker_counter"
+    ],
+    "digest": "dc7b783ce853f940faed8ff3"
+  },
+  {
+    "ts": "tests/ai/rebootEvents.test.ts:178",
+    "title": "The ordering event cannot reuse a breaker counter on its projected return trip",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/reboot/events.rs::a_second_trip_must_reserve_a_second_breaker_counter"
+    ],
+    "digest": "dc7b783ce853f940faed8ff3"
+  }
+]

@@ -1,0 +1,97 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 37–48",
+    "params": [
+      {
+        "index": 45
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/early.rs::encounter_interruptions_keep_the_paid_action_and_remaining_targets"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 181–192",
+    "params": [
+      {
+        "index": 190
+      },
+      {
+        "index": 191
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/early.rs::encounter_interruptions_keep_the_paid_action_and_remaining_targets"
+    ],
+    "note": "Current paid windows include expiring boosts. The reference engine supplies the additional paid offers without changing the recorded action or outcome.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 217–228",
+    "params": [
+      {
+        "index": 230
+      },
+      {
+        "index": 234
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/early.rs::encounter_interruptions_keep_the_paid_action_and_remaining_targets"
+    ],
+    "note": "Current paid windows include expiring boosts. The reference engine supplies the additional paid offers without changing the recorded action or outcome.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 253–264",
+    "params": [
+      {
+        "index": 262
+      },
+      {
+        "index": 267
+      },
+      {
+        "index": 268
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/early.rs::encounter_interruptions_keep_the_paid_action_and_remaining_targets"
+    ],
+    "note": "Current paid windows include expiring boosts. The reference engine supplies the additional paid offers without changing the recorded action or outcome.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 265–276",
+    "params": [
+      {
+        "index": 278
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/early.rs::encounter_interruptions_keep_the_paid_action_and_remaining_targets"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

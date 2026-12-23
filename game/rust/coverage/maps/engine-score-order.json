@@ -1,0 +1,150 @@
+[
+  {
+    "ts": "tests/engine/scoreOrder.test.ts:25",
+    "title": "No-target scores keep the optional recovery without asking for order",
+    "params": [
+      {
+        "id": "sds_drone_deployment"
+      },
+      {
+        "id": "above_the_law"
+      },
+      {
+        "id": "send_a_message"
+      },
+      {
+        "id": "megaprix_qualifier"
+      }
+    ],
+    "assertions": [
+      "31:7",
+      "34:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::no_target_leaves_an_optional_archives_recovery_without_ordering"
+    ],
+    "digest": "f66858967987568b3da5ff9f"
+  },
+  {
+    "ts": "tests/engine/scoreOrder.test.ts:38",
+    "title": "Ingatan with no excess leaves only the two meaningful choices when Salvo Testing also fires",
+    "assertions": [
+      "48:5",
+      "51:3",
+      "52:3",
+      "53:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::only_recovery_and_salvo_need_ordering_after_a_score_without_excess"
+    ],
+    "digest": "d8f8361eaae72592ffc6b92f"
+  },
+  {
+    "ts": "tests/engine/scoreOrder.test.ts:56",
+    "title": "Longevity Serum can supply a Precision Design target even when Archives starts empty",
+    "assertions": [
+      "61:3",
+      "64:5",
+      "66:7",
+      "71:7",
+      "76:3",
+      "77:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::a_score_can_supply_an_initially_missing_archives_target"
+    ],
+    "digest": "4729ca686fd7239161070e2b"
+  },
+  {
+    "ts": "tests/engine/scoreOrder.test.ts:80",
+    "title": "Hybrid Release order cannot disclose whether a facedown Archives card is installable",
+    "params": [
+      {
+        "id": "hedge_fund"
+      },
+      {
+        "id": "palisade"
+      }
+    ],
+    "assertions": [
+      "90:7",
+      "93:5",
+      "94:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::a_hidden_archive_slot_needs_the_same_order_even_if_not_installable"
+    ],
+    "digest": "19fe6b878f9e41978ab02f88"
+  },
+  {
+    "ts": "tests/engine/scoreOrder.test.ts:98",
+    "title": "Identical Cyberdex payouts skip ordering but still offer Zwicky’s draw after the first payout",
+    "params": [
+      {
+        "observer": "ready"
+      },
+      {
+        "observer": "manual"
+      }
+    ],
+    "assertions": [
+      "114:7",
+      "117:5",
+      "118:5",
+      "119:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::two_identical_purge_payments_allow_a_draw_only_after_the_first"
+    ],
+    "digest": "0f6168b8fd9960621c2fa807"
+  },
+  {
+    "ts": "tests/engine/scoreOrder.test.ts:98",
+    "title": "Identical Cyberdex payouts skip ordering but still offer Zwicky’s draw after the first payout",
+    "params": [
+      {
+        "observer": "none"
+      }
+    ],
+    "assertions": [
+      "117:5",
+      "118:5",
+      "119:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::two_identical_purge_payments_allow_a_draw_only_after_the_first"
+    ],
+    "digest": "0f6168b8fd9960621c2fa807"
+  },
+  {
+    "ts": "tests/engine/scoreOrder.test.ts:98",
+    "title": "Identical Cyberdex payouts skip ordering but still offer Zwicky’s draw after the first payout",
+    "params": [
+      {
+        "observer": "spent"
+      }
+    ],
+    "assertions": [
+      "117:5",
+      "118:5",
+      "119:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/ordered.rs::two_identical_purge_payments_allow_a_draw_only_after_the_first"
+    ],
+    "digest": "0f6168b8fd9960621c2fa807"
+  }
+]

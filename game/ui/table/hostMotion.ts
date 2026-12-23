@@ -1,4 +1,5 @@
 import { type Artwork } from '../cards/artwork.ts'
+import { eventPosition } from '../../engine/eventWindow.ts'
 import type { Face, InstallEvent, Side, View } from '../../types.ts'
 import { cardFlight } from './cardFlight.ts'
 import { hostedOwner, hostedRows, type hostChanges } from './hosted.ts'
@@ -72,7 +73,8 @@ export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Art
   const tabs: typeof moves = new Map()
   for (const move of moves.values()) {
     const prior = tabs.get(move.root.uid)
-    if (!prior || (move.event && prior.event ? move.event >= prior.event : (move.at ?? 0) >= (prior.at ?? 0)))
+    const next = eventPosition(view, move.event), previous = eventPosition(view, prior?.event)
+    if (!prior || (next && previous ? next >= previous : (move.at ?? 0) >= (prior.at ?? 0)))
       tabs.set(move.root.uid, move)
   }
   const stops: (() => void)[] = []

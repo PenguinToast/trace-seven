@@ -1,3 +1,4 @@
+import { decisionHint } from './prompts.ts'
 import { cards } from '../../catalog.ts'
 import type { Action } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -36,9 +37,10 @@ export function InstallPickActions({ board, action, close }: Props & { close: ()
     action.pickPurpose === 'install' && cards[action.id ?? '']?.type === 'program')
   if (!program && !action.fixedServer && !action.serverInstall && !action.replaces?.length) return null
   const { v } = board
+  const hint = decisionHint(v)
   const { install, move, dialog } = pickIntent(v, action, board.editInstall)
   return <div className="installPickActions">
-    {v.pickHint && <div className="pickHint">{richText(v.pickHintMessage ? translate(v.pickHintMessage) : v.pickHint)}</div>}
+    {hint && <div className="pickHint">{richText(translate(hint))}</div>}
     {action.fixedServer && install && <div className="pickHint">{richText(translate(install.hintMessage))}</div>}
     {!install && !!action.replaces?.length && <div className="pickHint">{t('Replaces a card')}</div>}
     <button className="primary" disabled={board.disabled} aria-haspopup={dialog ? 'dialog' : undefined}

@@ -1,0 +1,161 @@
+[
+  {
+    "ts": "tests/engine/creationRunner.test.ts:21",
+    "title": "Professor exempts one copy per imported program but still pays for hardware",
+    "assertions": [
+      24
+    ],
+    "rust": [
+      "formats/src/construction.rs::only_the_first_copy_of_each_imported_program_is_free"
+    ],
+    "digest": "307ba5f3f2a3b60034f2c816"
+  },
+  {
+    "ts": "tests/engine/creationRunner.test.ts:27",
+    "title": "Exile draws on Scavenge reinstall and Clone Chip, not initial install from hand",
+    "assertions": [
+      31,
+      33,
+      35,
+      36,
+      37,
+      40,
+      41,
+      42,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/creation.rs::exile_draws_twice_when_reinstalling_with_scavenge_and_clone_chip"
+    ],
+    "digest": "f1b7567ab882212f826eb777"
+  },
+  {
+    "ts": "tests/engine/creationRunner.test.ts:45",
+    "title": "Freelance sells two programs. Same Old Thing replays Levy and stays in the reshuffled stack",
+    "assertions": [
+      52,
+      54,
+      55,
+      56,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/creation.rs::freelance_sells_two_then_same_old_thing_returns_to_the_stack_with_levy"
+    ],
+    "digest": "58ef71845ea01a6b495f91c7"
+  },
+  {
+    "ts": "tests/engine/creationRunner.test.ts:45",
+    "title": "Freelance sells two programs. Same Old Thing replays Levy and stays in the reshuffled stack",
+    "params": [
+      {
+        "t": {
+          "expression": "a"
+        }
+      },
+      {
+        "t": {
+          "expression": "b"
+        }
+      },
+      {
+        "t": {
+          "expression": "thing"
+        }
+      },
+      {
+        "t": {
+          "expression": "contract"
+        }
+      }
+    ],
+    "assertions": [
+      57
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/creation.rs::freelance_sells_two_then_same_old_thing_returns_to_the_stack_with_levy"
+    ],
+    "digest": "58ef71845ea01a6b495f91c7"
+  },
+  {
+    "ts": "tests/engine/creationRunner.test.ts:60",
+    "title": "Monolith installs three at a discount. Omni-drive frees memory, and credits track each use",
+    "assertions": [
+      65,
+      66,
+      68,
+      69,
+      72,
+      73,
+      74,
+      78,
+      79,
+      80,
+      81,
+      83,
+      84,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/creation.rs::monolith_and_omni_drive_discounts_keep_each_funding_account_restricted"
+    ],
+    "digest": "4ff5884c88792f54a5761701"
+  },
+  {
+    "ts": "tests/engine/creationRunner.test.ts:87",
+    "title": "Sahasrara and Ice Analyzer pay only for programs. Kit affects the first ice for one run",
+    "assertions": [
+      94,
+      97,
+      98,
+      102,
+      106,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/creation.rs::analyzer_and_sahasrara_are_program_only_and_kit_changes_only_first_encounter"
+    ],
+    "digest": "e80efe154c27e15528b15bd7"
+  },
+  {
+    "ts": "tests/engine/creationRunner.test.ts:109",
+    "title": "Dirty Laundry pays out on success, Chakana and The Source stack then lose their modifiers independently",
+    "assertions": [
+      115,
+      117,
+      118,
+      119,
+      120,
+      122,
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/creation.rs::laundry_and_chakana_leave_the_bonus_after_the_source_sees_a_score"
+    ],
+    "digest": "9c56e5c5d77dca1296e87c10"
+  },
+  {
+    "ts": "tests/engine/creationRunner.test.ts:126",
+    "title": "Escher swaps across servers without changing rez state. Romp removes at most three counters from the attacked server",
+    "assertions": [
+      136,
+      137,
+      138,
+      146,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/cycles/creation.rs::escher_keeps_rez_state_and_exploratory_romp_removes_only_three_advancements"
+    ],
+    "digest": "c3966061d8f75dfb53261197"
+  }
+]

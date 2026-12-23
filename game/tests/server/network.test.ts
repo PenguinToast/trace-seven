@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { localServer, optOutOfReplaySharing, peerSeat, session } from './testServer.ts'
+import { localServer, nextPush, optOutOfReplaySharing, peerSeat, session } from './testServer.ts'
 import { accountNodes } from './publicServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { decks } from '../../catalog.ts'
@@ -201,12 +201,17 @@ test(
     assert.deepEqual(others[0].lobby().rooms, [{ ...listing, lastActiveAt: invite.lastActiveAt, status: 'open', identities: { corp: identities.corp } }])
     await assert.rejects(others[0].send('inspect', { room: id }))
     await assert.rejects(others[0].send('join', { room: id, side: 'runner' }))
+    // A reply to the winner cannot tell us when the other socket has
+    // received its redacted listing. Subscribe before racing for the seat.
+    const preparing = others.map(p => nextPush(p.ws, e =>
+      e.rooms?.find(r => r.title === title && r.status === 'preparing')))
     const races = await Promise.allSettled(others.map((p) => p.send('join', { room, side: 'runner' })))
     assert.equal(races.filter((x) => x.status === 'fulfilled').length, 1)
     const idx = races.findIndex((x) => x.status === 'fulfilled')
     let b = others[idx],
       stranger = others[1 - idx]
     const joined = await b.send('inspect', { room })
+    await preparing[1 - idx]
     assert.deepEqual(stranger.lobby().rooms, [{ ...listing, lastActiveAt: joined.lastActiveAt, status: 'preparing' }])
     const d = { room, deck: decks['starter-corp'] }
     await a.send('deck', d)
@@ -217,9 +222,11 @@ test(
     assert.equal((await a.send('inspect', { room })).seats.corp.ready, false)
     assert.deepEqual((await b.send('inspect', { room })).deck.cards, decks['starter-runner'].cards)
     const ready = () => Promise.all([a, b].map((p) => p.send('ready', { room, ready: true })))
+    const playing = nextPush(b.ws, e => e.rooms?.find(r => r.id === room && r.match))
     await ready()
     const match = (await b.send('inspect', { room })).match
     assert.ok(match)
+    await playing
     assert.equal(b.lobby().rooms.find((r: { id: string }) => r.id === room)?.match, match)
     await assert.rejects(stranger.send('inspect', { room }), /Table unavailable/)
     await assert.rejects(stranger.send('watch', { match }))

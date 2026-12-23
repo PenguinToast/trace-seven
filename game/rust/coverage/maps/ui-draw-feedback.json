@@ -1,0 +1,192 @@
+[
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:21",
+    "title": "Two redraws and the mandatory draw stay distinct even when both hands arrive in one update",
+    "digest": "4f535e592973cf164661f717",
+    "assertions": [
+      "30:5",
+      "31:5",
+      "32:5",
+      "34:5",
+      "42:5"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::two_redeals_and_the_first_mandatory_draw_have_independent_seat_scoped_records",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_mulligan_records_two_disjoint_hands_and_only_the_owner_receives_the_handles"
+    ]
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:21",
+    "title": "Two redraws and the mandatory draw stay distinct even when both hands arrive in one update",
+    "digest": "4f535e592973cf164661f717",
+    "assertions": [
+      "36:5",
+      "44:5",
+      "45:5"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps visible hand handles onto animations and handles old replay formats. The native journal preserves separate receipts and redacts private copies."
+    }
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:21",
+    "title": "Two redraws and the mandatory draw stay distinct even when both hands arrive in one update",
+    "digest": "4f535e592973cf164661f717",
+    "assertions": [
+      "48:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::two_redeals_and_the_first_mandatory_draw_have_independent_seat_scoped_records",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_mulligan_records_two_disjoint_hands_and_only_the_owner_receives_the_handles"
+    ]
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:21",
+    "title": "Two redraws and the mandatory draw stay distinct even when both hands arrive in one update",
+    "digest": "4f535e592973cf164661f717",
+    "assertions": [
+      "39:7",
+      "40:7"
+    ],
+    "params": [
+      {
+        "@tests/ui/drawFeedback.test.ts:27:3": 0,
+        "@tests/ui/drawFeedback.test.ts:38:5": 0
+      },
+      {
+        "@tests/ui/drawFeedback.test.ts:27:3": 0,
+        "@tests/ui/drawFeedback.test.ts:38:5": 1
+      },
+      {
+        "@tests/ui/drawFeedback.test.ts:27:3": 1,
+        "@tests/ui/drawFeedback.test.ts:38:5": 0
+      },
+      {
+        "@tests/ui/drawFeedback.test.ts:27:3": 1,
+        "@tests/ui/drawFeedback.test.ts:38:5": 1
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::two_redeals_and_the_first_mandatory_draw_have_independent_seat_scoped_records",
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::a_mulligan_records_two_disjoint_hands_and_only_the_owner_receives_the_handles"
+    ]
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:51",
+    "title": "Heist keeps the lead and pin even when a returned title appears again in the new grip",
+    "digest": "078d514eeb612cea8633bf17",
+    "assertions": [
+      "61:3",
+      "62:3",
+      "63:3",
+      "64:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/presets/opening.rs::all_four_mulligans_preserve_the_two_physical_anchors_and_change_only_the_three_shuffled_cards"
+    ]
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:67",
+    "title": "Umbrella deals to both seats, only turning up the hand on the mat, even when switching full-info sides",
+    "digest": "327ad05a6c10bfb0432f8d8b",
+    "assertions": [
+      "75:5",
+      "76:5"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::shared_draws_only_disclose_hand_handles_to_the_respective_seat_and_omni"
+    ]
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:67",
+    "title": "Umbrella deals to both seats, only turning up the hand on the mat, even when switching full-info sides",
+    "digest": "327ad05a6c10bfb0432f8d8b",
+    "assertions": [
+      "77:5"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps visible hand handles onto animations and handles old replay formats. The native journal preserves separate receipts and redacts private copies."
+    }
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:67",
+    "title": "Umbrella deals to both seats, only turning up the hand on the mat, even when switching full-info sides",
+    "digest": "327ad05a6c10bfb0432f8d8b",
+    "assertions": [
+      "80:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/metadata.rs::shared_draws_only_disclose_hand_handles_to_the_respective_seat_and_omni"
+    ]
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:83",
+    "title": "A damage follow-up only deals surviving draws after the hit, never the same title recovered from the heap",
+    "digest": "ac345362fd11454c1daf9aad",
+    "assertions": [
+      "99:3",
+      "100:3",
+      "103:3",
+      "104:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::a_lost_card_surviving_draw_and_recovery_of_the_same_title_have_distinct_private_handles"
+    ]
+  },
+  {
+    "ts": "tests/ui/drawFeedback.test.ts:83",
+    "title": "A damage follow-up only deals surviving draws after the hit, never the same title recovered from the heap",
+    "digest": "ac345362fd11454c1daf9aad",
+    "assertions": [
+      "107:5"
+    ],
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/receipts.rs::a_lost_card_surviving_draw_and_recovery_of_the_same_title_have_distinct_private_handles"
+    ]
+  }
+]

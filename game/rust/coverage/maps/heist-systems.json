@@ -1,0 +1,729 @@
+[
+  {
+    "ts": "tests/heist/effects.test.ts:96",
+    "title": "Ghost Probe patches the Relay loan and follows canonical equipment order into the finale",
+    "assertions": [
+      104,
+      108
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::the_probe_replaces_an_old_loan_with_the_current_breaker_and_uses_canonical_gear_order"
+    ],
+    "digest": "872d8381057d14094c842f08",
+    "change": "The latest kit requires an explicit breaker choice in place of the old Relay loan. Ghost Probe still follows the canonical installed breaker."
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:96",
+    "title": "Ghost Probe patches the Relay loan and follows canonical equipment order into the finale",
+    "params": [
+      {
+        "gear": [
+          "makler",
+          "carmen"
+        ]
+      },
+      {
+        "gear": [
+          "carmen",
+          "makler"
+        ]
+      }
+    ],
+    "assertions": [
+      107
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::the_probe_replaces_an_old_loan_with_the_current_breaker_and_uses_canonical_gear_order"
+    ],
+    "digest": "872d8381057d14094c842f08",
+    "change": "The latest kit requires an explicit breaker choice in place of the old Relay loan. Ghost Probe still follows the canonical installed breaker."
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:111",
+    "title": "Ghost Probe pays once for a stopped run with fresh ice and an installed patched breaker",
+    "assertions": [
+      117,
+      120,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::only_a_fresh_rez_that_stops_a_run_with_the_patched_breaker_pays_the_probe"
+    ],
+    "digest": "fcc28efffc1b540ab2dc8f20"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:111",
+    "title": "Ghost Probe pays once for a stopped run with fresh ice and an installed patched breaker",
+    "params": [
+      {},
+      {
+        "server": "rd"
+      },
+      {
+        "server": "archives"
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::only_a_fresh_rez_that_stops_a_run_with_the_patched_breaker_pays_the_probe"
+    ],
+    "digest": "fcc28efffc1b540ab2dc8f20"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:111",
+    "title": "Ghost Probe pays once for a stopped run with fresh ice and an installed patched breaker",
+    "params": [
+      {
+        "server": "rd"
+      },
+      {
+        "server": "archives"
+      }
+    ],
+    "assertions": [
+      125,
+      126,
+      127
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::only_a_fresh_rez_that_stops_a_run_with_the_patched_breaker_pays_the_probe"
+    ],
+    "digest": "fcc28efffc1b540ab2dc8f20"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:131",
+    "title": "Ghost Probe stays ready after success and pays when the Runner jacks out after a new rez",
+    "assertions": [
+      138,
+      139,
+      144,
+      149,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::a_successful_run_leaves_the_patched_breaker_ready_for_a_fresh_rez_and_jack_out"
+    ],
+    "digest": "5b75ec3f62fb4a8a78eccfd2"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:152",
+    "title": "Corp Ghost Probe pays for the first ice rezzed on a run each turn",
+    "assertions": [
+      157,
+      163,
+      166,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::the_first_rez_during_a_run_refunds_the_corp_only_once_per_turn"
+    ],
+    "digest": "bd37b266f7b20a4808e41d8c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:152",
+    "title": "Corp Ghost Probe pays for the first ice rezzed on a run each turn",
+    "params": [
+      {},
+      {
+        "server": "rd"
+      },
+      {
+        "server": "archives"
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::the_first_rez_during_a_run_refunds_the_corp_only_once_per_turn"
+    ],
+    "digest": "bd37b266f7b20a4808e41d8c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:152",
+    "title": "Corp Ghost Probe pays for the first ice rezzed on a run each turn",
+    "params": [
+      {
+        "server": "rd"
+      },
+      {
+        "server": "archives"
+      }
+    ],
+    "assertions": [
+      161,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::the_first_rez_during_a_run_refunds_the_corp_only_once_per_turn"
+    ],
+    "digest": "bd37b266f7b20a4808e41d8c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:178",
+    "title": "A stolen system works on the next raid, a safe exit disables its system and a skipped threat waits for the finale",
+    "assertions": [
+      182,
+      183,
+      185,
+      188,
+      189,
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::only_stolen_hardware_is_active_on_the_next_job_and_skipped_upgrades_wait_for_hq"
+    ],
+    "digest": "e50b2dbc97b45d936db2af7b"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:192",
+    "title": "Switchboard stacks with Docklands Pass and recharges independently of Index",
+    "assertions": [
+      197,
+      198,
+      199,
+      200,
+      201,
+      202,
+      203,
+      206,
+      208,
+      209,
+      210,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::switchboard_stacks_with_docklands_pass_and_index_recharges_independently"
+    ],
+    "digest": "ebf5dd503ef7b642a78b8ddf"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:213",
+    "title": "Echo Loop remembers breaches of each main central and pays for only one repeat",
+    "assertions": [
+      217,
+      218,
+      219,
+      220,
+      221,
+      222,
+      224,
+      225,
+      226,
+      227,
+      228,
+      231,
+      232,
+      233,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::afterimage_records_centrals_and_spends_its_bonus_on_one_repeat"
+    ],
+    "digest": "d14718af3b68632154fb8c5d"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:236",
+    "title": "Crosslink refunds one Archives breach, while Corp Echo Loop counts even failed runs",
+    "assertions": [
+      242,
+      243,
+      250,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::crosslink_refunds_one_archives_breach_afterimage_counts_a_failed_run"
+    ],
+    "digest": "69cbfadaf7d714934925ff8e"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:236",
+    "title": "Crosslink refunds one Archives breach, while Corp Echo Loop counts even failed runs",
+    "params": [
+      {},
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::crosslink_refunds_one_archives_breach_afterimage_counts_a_failed_run"
+    ],
+    "digest": "69cbfadaf7d714934925ff8e"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:236",
+    "title": "Crosslink refunds one Archives breach, while Corp Echo Loop counts even failed runs",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      246,
+      247,
+      248
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems.rs::crosslink_refunds_one_archives_breach_afterimage_counts_a_failed_run"
+    ],
+    "digest": "69cbfadaf7d714934925ff8e"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:43",
+    "title": "A finale separates the grid and the printed ability for each copy without identifying hidden ice",
+    "assertions": [
+      55,
+      56,
+      57,
+      58,
+      59,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::each_scatter_field_shows_only_its_local_modifier_and_the_grid_after_restore"
+    ],
+    "digest": "7e7dcac4f5f5888f3f8acb07"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:62",
+    "title": "The last bank diverts power only in the finale, including after a lost job",
+    "matrix": {
+      "count": 14,
+      "digest": "c9ff60a7ea97cffb5412f4d2"
+    },
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::a_lost_job_still_diverts_the_grid_only_after_the_last_raid"
+    ],
+    "digest": "70f8d56c4cad2e8ba432749c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:62",
+    "title": "The last bank diverts power only in the finale, including after a lost job",
+    "matrix": {
+      "count": 12,
+      "digest": "b715e094267535688703985b"
+    },
+    "assertions": [
+      85
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::a_lost_job_still_diverts_the_grid_only_after_the_last_raid"
+    ],
+    "digest": "70f8d56c4cad2e8ba432749c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:62",
+    "title": "The last bank diverts power only in the finale, including after a lost job",
+    "matrix": {
+      "count": 8,
+      "digest": "7ae016608761abb2e91457cf"
+    },
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::a_lost_job_still_diverts_the_grid_only_after_the_last_raid"
+    ],
+    "digest": "70f8d56c4cad2e8ba432749c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:62",
+    "title": "The last bank diverts power only in the finale, including after a lost job",
+    "assertions": [
+      63,
+      68,
+      69
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::a_lost_job_still_diverts_the_grid_only_after_the_last_raid"
+    ],
+    "digest": "70f8d56c4cad2e8ba432749c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:62",
+    "title": "The last bank diverts power only in the finale, including after a lost job",
+    "params": [
+      {
+        "@tests/heist/effects.test.ts:70:3": 0
+      },
+      {
+        "@tests/heist/effects.test.ts:70:3": 1
+      }
+    ],
+    "assertions": [
+      73,
+      76
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::a_lost_job_still_diverts_the_grid_only_after_the_last_raid"
+    ],
+    "digest": "70f8d56c4cad2e8ba432749c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:62",
+    "title": "The last bank diverts power only in the finale, including after a lost job",
+    "params": [
+      {
+        "@tests/heist/effects.test.ts:70:3": 0,
+        "@tests/heist/effects.test.ts:77:5": 0
+      },
+      {
+        "@tests/heist/effects.test.ts:70:3": 0,
+        "@tests/heist/effects.test.ts:77:5": 1
+      },
+      {
+        "@tests/heist/effects.test.ts:70:3": 1,
+        "@tests/heist/effects.test.ts:77:5": 0
+      },
+      {
+        "@tests/heist/effects.test.ts:70:3": 1,
+        "@tests/heist/effects.test.ts:77:5": 1
+      }
+    ],
+    "assertions": [
+      79,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::a_lost_job_still_diverts_the_grid_only_after_the_last_raid"
+    ],
+    "digest": "70f8d56c4cad2e8ba432749c"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:259",
+    "title": "Haven checks the final grip. Its upgrade and Crosslink expose independent prevention windows",
+    "assertions": [
+      262,
+      263,
+      270,
+      273,
+      275,
+      280,
+      282,
+      284,
+      287,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::haven_uses_final_grip_size_and_crosslink_checks_the_actual_archives_breach"
+    ],
+    "digest": "e76c7ebd7768b361e6aa1c4f"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:290",
+    "title": "Reserve Cell waits for a low pool, expires after one run and discounts only ice for the Corp",
+    "assertions": [
+      296,
+      299,
+      300,
+      301,
+      303,
+      310,
+      314,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::reserve_cell_checks_low_pool_then_expires_and_reduces_only_ice_rez_costs"
+    ],
+    "digest": "904bcf3fcec38150b8e7c722"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:317",
+    "title": "Reserve Cell checks the pool after the event cost and before Tailwind pays",
+    "params": [
+      {
+        "remaining": 2
+      },
+      {
+        "remaining": 3
+      }
+    ],
+    "assertions": [
+      326,
+      327,
+      331,
+      332,
+      333,
+      334,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::reserve_cell_checks_after_the_event_cost_before_tailwind_pays"
+    ],
+    "digest": "3c8b6748456b2141f6af9767"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:338",
+    "title": "Express pays before the second distinct breach resolves so the credits can trash the accessed card",
+    "assertions": [
+      344,
+      347,
+      348,
+      351,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::express_pays_on_the_second_distinct_breach_in_time_to_trash_the_accessed_card"
+    ],
+    "digest": "9aee901f28ad7116a5a5a78f"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:354",
+    "title": "A lost and a skipped central system charge independently for missing breaches",
+    "assertions": [
+      360,
+      363,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::missed_breaches_pay_independently_even_when_a_successful_run_changes_server"
+    ],
+    "digest": "6b53371ce9ea26e0be99e94e"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:374",
+    "title": "Only the first protected remote run gets Perimeter credits and unused credits expire",
+    "assertions": [
+      387,
+      388,
+      393,
+      394,
+      396,
+      401,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::perimeter_rewards_only_the_first_protected_remote_run_and_expires"
+    ],
+    "digest": "458a06b37ed517de4f94b5da"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:404",
+    "title": "Scrap Yard stacks with Demolisher on every access without discounting below zero",
+    "params": [
+      {
+        "id": "regolith_mining_license"
+      },
+      {
+        "id": "nico_campaign"
+      }
+    ],
+    "assertions": [
+      412,
+      413,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::scrap_yard_and_demolisher_stack_but_trash_costs_cannot_be_negative"
+    ],
+    "digest": "c6ff1c9869e3fa333c5d88ac"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:404",
+    "title": "Scrap Yard stacks with Demolisher on every access without discounting below zero",
+    "params": [
+      {
+        "id": "regolith_mining_license"
+      },
+      {
+        "id": "nico_campaign"
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::scrap_yard_and_demolisher_stack_but_trash_costs_cannot_be_negative"
+    ],
+    "digest": "c6ff1c9869e3fa333c5d88ac"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:404",
+    "title": "Scrap Yard stacks with Demolisher on every access without discounting below zero",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::scrap_yard_and_demolisher_stack_but_trash_costs_cannot_be_negative"
+    ],
+    "digest": "c6ff1c9869e3fa333c5d88ac"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:417",
+    "title": "Corp Perimeter and Voltage stack with Palisade on remotes while Runner Voltage boosts only breakers",
+    "assertions": [
+      419,
+      422,
+      423,
+      425,
+      427,
+      428,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::voltage_and_perimeter_stack_in_remote_strength_sources_and_runner_voltage_only_boosts_breakers"
+    ],
+    "digest": "0ebba1bf5a2363719cccf020"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:431",
+    "title": "Corp Express lets Offworld Office score with three advancements only in Server 1",
+    "assertions": [
+      436,
+      439,
+      441,
+      444,
+      445,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::express_reduces_only_server_one_and_offworld_office_still_awards_credits"
+    ],
+    "digest": "6d417701751b979da28bfd4a"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:485",
+    "title": "Corp Scrap Yard counts occupied remotes once each, excluding empty servers and centrals",
+    "assertions": [
+      494,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::scrap_yard_counts_occupied_remotes_once_each_and_skips_ice_only_servers"
+    ],
+    "digest": "ea70734e5dc8fba67c1f9c44"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:448",
+    "title": "Backup draws once for the batch Light the Fire trashes, then recharges for a steal next turn",
+    "assertions": [
+      456,
+      458,
+      459,
+      460,
+      463,
+      464,
+      469,
+      470,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::backup_draws_once_for_a_batch_then_recharges_for_a_steal_on_the_next_turn"
+    ],
+    "digest": "422c825921680de6c585d83b"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:473",
+    "title": "Pantograph can install a card drawn by Backup on the same steal",
+    "assertions": [
+      480,
+      481,
+      482,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::pantograph_can_install_a_card_drawn_from_backup_on_the_same_steal"
+    ],
+    "digest": "40e62e52d19f788c68a967bc"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:498",
+    "title": "Corp Backup deals preventable net damage on the first steal, never on a trash or second steal",
+    "assertions": [
+      503,
+      510,
+      521,
+      522,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::corp_backup_ignores_runner_trashes_hits_once_per_turn_and_can_be_prevented"
+    ],
+    "digest": "ff2c50bfe03f36c24f4d4f44"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:498",
+    "title": "Corp Backup deals preventable net damage on the first steal, never on a trash or second steal",
+    "params": [
+      {},
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::corp_backup_ignores_runner_trashes_hits_once_per_turn_and_can_be_prevented"
+    ],
+    "digest": "ff2c50bfe03f36c24f4d4f44"
+  },
+  {
+    "ts": "tests/heist/effects.test.ts:498",
+    "title": "Corp Backup deals preventable net damage on the first steal, never on a trash or second steal",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      507
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/systems/prices.rs::corp_backup_ignores_runner_trashes_hits_once_per_turn_and_can_be_prevented"
+    ],
+    "digest": "ff2c50bfe03f36c24f4d4f44"
+  }
+]

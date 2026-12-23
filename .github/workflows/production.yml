@@ -151,12 +151,14 @@ jobs:
             --allow "fs.write=$RUNNER_TEMP/media-handoff" \
             --set "integration-ci.args.GAME_RELEASE_NUMBER=$GITHUB_RUN_NUMBER" \
             --set "integration-ci.args.GAME_COMMIT_SHA=$GITHUB_SHA" \
-            integration-ci ${{ needs.media-inventory.result == 'success' && 'media-export' || '' }}
+            --set "native.args.GAME_RELEASE_NUMBER=$GITHUB_RUN_NUMBER" \
+            --set "native.args.GAME_COMMIT_SHA=$GITHUB_SHA" \
+            integration-ci native ${{ needs.media-inventory.result == 'success' && 'media-export' || '' }}
 
       - name: Stop the integration build monitor
         cancel: watch-build
 
-      - name: Test server with disposable PostgreSQL
+      - name: Test reference and release servers with disposable PostgreSQL
         shell: bash
         run: |
           set -euo pipefail
@@ -228,12 +230,69 @@ jobs:
             }
             const miss = await get("/historical/unknown.svg");
             if (miss.statusCode !== 404 || miss.headers.location) throw Error("Unpublished name must not redirect");'
-          test "$(docker exec game-db psql -U postgres -d game -Atc \
-            "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted AND mode='ShareLock' AND classid=hashtext('netrunner')::oid AND objid=hashtext('public')::oid AND objsubid=2")" = 2
+          check_leases() {
+            test "$(docker exec game-db psql -U postgres -d game -Atc \
+              "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted AND mode='ShareLock' AND classid=hashtext('netrunner')::oid AND objid=hashtext('public')::oid AND objsubid=2")" = 2
+          }
+          check_leases
           # The next pod runs this as the schema owner while the game still serves.
           docker run --rm --network game-tests --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
+
+          # Keep the external Node client and media manifest out of the game
+          # image. The synthetic cookie stays in this shell and stdin pipes.
+          probe() {
+            docker run --rm -i --network "container:$1" --read-only --cap-drop=ALL \
+              netrunner-integration:ci ./tests/server/node ./deploy/check-native.mjs "$2"
+          }
+          legacy=$(probe game-smoke-b legacy)
+
+          # Exercise both a clean installation and an upgrade of the actual
+          # reference database before admitting either release replica.
+          docker rm -fv game-smoke-a game-smoke-b >/dev/null
+          docker exec game-db createdb -U postgres -O game clean_install
+          init_native() {
+            docker run --rm --network game-tests --read-only --cap-drop=ALL \
+              -e "DATABASE_URL=postgresql://game@game-db/$1" -e GAME_RUNTIME_ROLE=player \
+              netrunner-native:ci /usr/local/bin/trace7-init
+          }
+          # The offline importer accepts a local database only. Join the
+          # disposable DB's namespace, with both old game writers stopped.
+          offline() {
+            docker run --rm --network container:game-db --read-only --cap-drop=ALL \
+              -e DATABASE_URL=postgresql://player@127.0.0.1/game \
+              netrunner-native:ci /usr/local/bin/trace7-server "$1"
+          }
+          offline --check-legacy
+          init_native clean_install
+          init_native game
+          offline --check-active
+          runtime=(--network game-tests --read-only --cap-drop=ALL
+            -e DATABASE_URL=postgresql://player@game-db/game
+            -e PUBLIC_ORIGIN=https://traceseven.net -e GAME_MULTI_ACTIVE=1
+            netrunner-native:ci)
+          # Preview must roll back, and a public writer must refuse this
+          # incomplete transfer. A crash or a timeout cannot pass this test.
+          status=0
+          guard=$(timeout -k 5 45 docker run --name game-smoke-a --rm "${runtime[@]}" 2>&1) || status=$?
+          if [[ $status != 1 || "$guard" != *"Pending TypeScript games."* || "$guard" == *"Netrunner • http://"* ]]; then
+            echo 'Expected public startup to reject pending TypeScript games after preview.' >&2
+            exit 1
+          fi
+          unset guard
+          offline --import-active
+          offline --check-saves
+          offline --check-legacy
+          for name in game-smoke-a game-smoke-b; do
+            docker run -d --name "$name" "${runtime[@]}" >/dev/null
+          done
+          printf '%s' "$legacy" | probe game-smoke-a transferred
+          unset legacy
+          probe game-smoke-a start | probe game-smoke-b resume
+          check_leases
+          init_native game
+          check_leases
 
       - name: Pass media checksums and generated files to the deployment runner
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only

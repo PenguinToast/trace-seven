@@ -1,0 +1,150 @@
+[
+  {
+    "ts": "tests/server/checkSaves.test.ts:15",
+    "lane": "postgres",
+    "title": "save preflight checks active branches, counts changed offers and leaves every recording intact",
+    "assertions": [
+      88,
+      89
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/workers.rs::a_replaced_first_offer_is_rejected_across_replicas_and_again_after_rewind",
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/workers/saves.rs::preflight_checks_every_rewindable_decision_but_only_on_the_selected_branch"
+    ],
+    "digest": "7134c852166931f137b579f0",
+    "change": "Native games store signed parent deltas and committed payment consent. Changes to menu order preserve semantic keys. Refresh tracks numbered releases for playable decisions under current rules. The native matrix checks six compatible lines, one refresh and four blocked games, including tampered branch and payment data."
+  },
+  {
+    "ts": "tests/server/checkSaves.test.ts:92",
+    "lane": "postgres",
+    "title": "a finished game protects its rewind line until play is permanently closed",
+    "assertions": [
+      104,
+      106
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/workers/saves.rs::unfinished_consent_keeps_a_terminal_parent_playable_until_the_rewind_closes"
+    ],
+    "digest": "83310ee5dffad89b74206b1a"
+  },
+  {
+    "ts": "tests/server/checkSaves.test.ts:92",
+    "lane": "postgres",
+    "title": "a finished game protects its rewind line until play is permanently closed",
+    "params": [
+      {
+        "engine": {
+          "expression": "deal(m)"
+        }
+      },
+      {
+        "engine": {
+          "expression": "undefined"
+        }
+      }
+    ],
+    "assertions": [
+      122,
+      123
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/workers/saves.rs::unfinished_consent_keeps_a_terminal_parent_playable_until_the_rewind_closes"
+    ],
+    "digest": "83310ee5dffad89b74206b1a"
+  },
+  {
+    "ts": "tests/server/checkSaves.test.ts:92",
+    "lane": "postgres",
+    "title": "a finished game protects its rewind line until play is permanently closed",
+    "params": [
+      {
+        "restriction": {
+          "shares": [
+            "corp",
+            "runner"
+          ]
+        }
+      },
+      {
+        "restriction": {
+          "votes": [
+            "corp",
+            "runner"
+          ]
+        }
+      },
+      {
+        "restriction": {
+          "replayRevealed": true
+        }
+      },
+      {
+        "restriction": {
+          "shares": [
+            "runner"
+          ],
+          "grantedView": "runner"
+        }
+      },
+      {
+        "restriction": {
+          "guestExpiresAt": 1
+        }
+      },
+      {
+        "restriction": {
+          "replayExpiresAt": 1
+        }
+      }
+    ],
+    "assertions": [
+      134
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/workers/saves.rs::unfinished_consent_keeps_a_terminal_parent_playable_until_the_rewind_closes"
+    ],
+    "digest": "83310ee5dffad89b74206b1a"
+  },
+  {
+    "ts": "tests/server/checkSaves.test.ts:141",
+    "lane": "postgres",
+    "title": "only permanently closed games can have no retained history",
+    "assertions": [
+      155
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/workers/saves.rs::missing_frames_block_an_open_game_and_a_reopenable_result_until_expiry"
+    ],
+    "digest": "ce88f964c36e911a8584f063"
+  },
+  {
+    "ts": "tests/server/checkSaves.test.ts:164",
+    "lane": "postgres",
+    "title": "a playback-only archive can be watched but cannot become a rewind target",
+    "assertions": [
+      178,
+      180,
+      182,
+      183
+    ],
+    "rust": [
+      "server/src/native/matches/legacy.rs::playback_only_boards_are_watchable_but_never_a_live_rewind_target"
+    ],
+    "digest": "72d4777864435d8b52964989",
+    "change": "Retained TypeScript boards without live state stay in the replay reader. Native preflight excludes them, while the replay test checks visibility and rejection of all rewind requests without mutating the recording."
+  },
+  {
+    "ts": "tests/server/checkSaves.test.ts:186",
+    "title": "a Heist keeps only its eligible rewind window plus the active decision",
+    "assertions": [
+      195,
+      196,
+      197,
+      198
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/storage/preflight.rs::heist_only_rebinds_the_runners_free_window_and_the_active_decision"
+    ],
+    "digest": "30a129e56e16ab937d42bda9"
+  }
+]

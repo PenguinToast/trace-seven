@@ -1,0 +1,260 @@
+[
+  {
+    "ts": "tests/ai/runBoundary.test.ts:18",
+    "title": "A voluntary jack earns Au Revoir and risks Ancestral Imager. A forced stop does neither",
+    "assertions": [
+      "24:3",
+      "27:3",
+      "28:3",
+      "29:3",
+      "32:3",
+      "33:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::only_a_voluntary_jack_earns_credits_or_takes_imager_damage"
+    ],
+    "digest": "ae9bd0f774b2956953bf4f36"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:18",
+    "title": "A voluntary jack earns Au Revoir and risks Ancestral Imager. A forced stop does neither",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::only_a_voluntary_jack_earns_credits_or_takes_imager_damage"
+    ],
+    "digest": "ae9bd0f774b2956953bf4f36"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:36",
+    "title": "First HQ success gives permanent income and unlocks a remote. Temporary funds expire",
+    "assertions": [
+      "45:3",
+      "47:3",
+      "48:3",
+      "49:3",
+      "50:3",
+      "52:3",
+      "54:3",
+      "55:3",
+      "56:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::first_hq_success_retires_the_remote_lock_and_retains_only_permanent_income"
+    ],
+    "digest": "72b4bafc93c324a13aedc4e7"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:36",
+    "title": "First HQ success gives permanent income and unlocks a remote. Temporary funds expire",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::first_hq_success_retires_the_remote_lock_and_retains_only_permanent_income"
+    ],
+    "digest": "72b4bafc93c324a13aedc4e7"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:59",
+    "title": "Optional approach defenses cannot promise either a successful access or a forced stop",
+    "assertions": [
+      "63:3",
+      "65:3",
+      "67:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::an_affordable_optional_stop_never_guarantees_a_specific_result"
+    ],
+    "digest": "2e6e15bf5ccedad96aedd79e"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:59",
+    "title": "Optional approach defenses cannot promise either a successful access or a forced stop",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::an_affordable_optional_stop_never_guarantees_a_specific_result"
+    ],
+    "digest": "2e6e15bf5ccedad96aedd79e"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:70",
+    "title": "The planned approach toll and subsequent choice to keep the HQ breach survive to their real prompts",
+    "assertions": [
+      "100:3",
+      "85:7",
+      "86:7",
+      "93:7",
+      "97:3",
+      "98:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::choose_clicks_then_keep_the_breach_after_restoring_each_real_prompt"
+    ],
+    "digest": "4e136b1eca21b87198272d93"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:70",
+    "title": "The planned approach toll and subsequent choice to keep the HQ breach survive to their real prompts",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::choose_clicks_then_keep_the_breach_after_restoring_each_real_prompt"
+    ],
+    "digest": "4e136b1eca21b87198272d93"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:103",
+    "title": "A failed test leaves the marked server ready. Only the next success replaces access",
+    "assertions": [
+      "114:3",
+      "116:3",
+      "117:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::jacking_preserves_the_mark_which_is_consumed_by_the_first_success"
+    ],
+    "digest": "2332f344ad10e78761193576"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:103",
+    "title": "A failed test leaves the marked server ready. Only the next success replaces access",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::jacking_preserves_the_mark_which_is_consumed_by_the_first_success"
+    ],
+    "digest": "2332f344ad10e78761193576"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:120",
+    "title": "A first central can release the current payout. Futureproofing funds only later breakers",
+    "assertions": [
+      "127:3",
+      "129:3",
+      "131:3",
+      "132:3",
+      "133:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::a_charged_current_pays_before_access_and_only_later_breakers_can_spend_the_new_bank"
+    ],
+    "digest": "8973ce7c71af400b220a2532"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:120",
+    "title": "A first central can release the current payout. Futureproofing funds only later breakers",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::a_charged_current_pays_before_access_and_only_later_breakers_can_spend_the_new_bank"
+    ],
+    "digest": "8973ce7c71af400b220a2532"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:136",
+    "title": "Finish a profitable run only when the advantage over jacking survives possible access costs",
+    "assertions": [
+      "145:3",
+      "146:3",
+      "147:3",
+      "148:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::a_known_access_cost_can_remove_the_advantage_of_finishing"
+    ],
+    "digest": "c0ae109bf603bcff2db492c4"
+  },
+  {
+    "ts": "tests/ai/runBoundary.test.ts:136",
+    "title": "Finish a profitable run only when the advantage over jacking survives possible access costs",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/passage/arrival/tests.rs::a_known_access_cost_can_remove_the_advantage_of_finishing"
+    ],
+    "digest": "c0ae109bf603bcff2db492c4"
+  }
+]

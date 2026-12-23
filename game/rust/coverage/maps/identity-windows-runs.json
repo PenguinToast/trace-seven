@@ -1,0 +1,1497 @@
+[
+  {
+    "ts": "tests/matches/identityRuns.test.ts:7",
+    "title": "Omar diverts his successful Archives run to either central",
+    "params": [
+      {
+        "site": "hq"
+      },
+      {
+        "site": "rd"
+      }
+    ],
+    "assertions": [
+      16,
+      17,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::omar_records_the_diversion_instead_of_an_archives_success"
+    ],
+    "digest": "e57b4dd65cffa270d3ec7a3f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:7",
+    "title": "Omar diverts his successful Archives run to either central",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:8:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:8:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::omar_records_the_diversion_instead_of_an_archives_success"
+    ],
+    "digest": "e57b4dd65cffa270d3ec7a3f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:7",
+    "title": "Omar diverts his successful Archives run to either central",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:8:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:8:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::omar_records_the_diversion_instead_of_an_archives_success"
+    ],
+    "digest": "e57b4dd65cffa270d3ec7a3f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "title": "barry_baz_wong_tri_maf_veteran resolves when Neural Katana is rezzed on a live run",
+    "params": [
+      {
+        "id": "barry_baz_wong_tri_maf_veteran",
+        "@tests/matches/identityRuns.test.ts:30:5": 0
+      },
+      {
+        "id": "barry_baz_wong_tri_maf_veteran",
+        "@tests/matches/identityRuns.test.ts:30:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      43,
+      44
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "variants": [
+      {
+        "title": "barry_baz_wong_tri_maf_veteran resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "barry_baz_wong_tri_maf_veteran",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "barry_baz_wong_tri_maf_veteran",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "akamatsu_mem_chip"
+            }
+          }
+        ]
+      },
+      {
+        "title": "the_foundry_refining_the_process resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "the_foundry_refining_the_process",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "the_foundry_refining_the_process",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "the_foundry_refining_the_process",
+            "@tests/matches/identityRuns.test.ts:30:5": 2,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "nero_severn_information_broker resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "nero_severn_information_broker",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "nero_severn_information_broker",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:8:3": 0
+          }
+        ]
+      },
+      {
+        "title": "null_whistleblower resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "null_whistleblower",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "null_whistleblower",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "akamatsu_mem_chip"
+            }
+          }
+        ]
+      },
+      {
+        "title": "thunderbolt_armaments_peace_through_power resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "thunderbolt_armaments_peace_through_power",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:8:3": 0
+          },
+          {
+            "id": "thunderbolt_armaments_peace_through_power",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "cleaver"
+            }
+          }
+        ]
+      },
+      {
+        "title": "ryo_phoenix_ono_out_of_the_ashes resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "ryo_phoenix_ono_out_of_the_ashes",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "offworld_office"
+            }
+          },
+          {
+            "id": "ryo_phoenix_ono_out_of_the_ashes",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "whitespace"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "title": "the_foundry_refining_the_process resolves when Neural Katana is rezzed on a live run",
+    "params": [
+      {
+        "id": "the_foundry_refining_the_process",
+        "@tests/matches/identityRuns.test.ts:30:5": 0
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      51,
+      52,
+      53
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "title": "the_foundry_refining_the_process resolves when Neural Katana is rezzed on a live run",
+    "params": [
+      {
+        "id": "the_foundry_refining_the_process",
+        "@tests/matches/identityRuns.test.ts:30:5": 1
+      },
+      {
+        "id": "the_foundry_refining_the_process",
+        "@tests/matches/identityRuns.test.ts:30:5": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      48,
+      51,
+      52,
+      53
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "title": "nero_severn_information_broker resolves when Neural Katana is rezzed on a live run",
+    "params": [
+      {
+        "id": "nero_severn_information_broker",
+        "@tests/matches/identityRuns.test.ts:30:5": 0
+      },
+      {
+        "id": "nero_severn_information_broker",
+        "@tests/matches/identityRuns.test.ts:30:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      56
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "title": "null_whistleblower resolves when Neural Katana is rezzed on a live run",
+    "params": [
+      {
+        "id": "null_whistleblower",
+        "@tests/matches/identityRuns.test.ts:30:5": 0
+      },
+      {
+        "id": "null_whistleblower",
+        "@tests/matches/identityRuns.test.ts:30:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      60,
+      61
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "title": "thunderbolt_armaments_peace_through_power resolves when Neural Katana is rezzed on a live run",
+    "params": [
+      {
+        "id": "thunderbolt_armaments_peace_through_power",
+        "@tests/matches/identityRuns.test.ts:30:5": 0
+      },
+      {
+        "id": "thunderbolt_armaments_peace_through_power",
+        "@tests/matches/identityRuns.test.ts:30:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      64,
+      65
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "variants": [
+      {
+        "title": "thunderbolt_armaments_peace_through_power resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "thunderbolt_armaments_peace_through_power",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "thunderbolt_armaments_peace_through_power",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      },
+      {
+        "title": "ryo_phoenix_ono_out_of_the_ashes resolves when Neural Katana is rezzed on a live run",
+        "params": [
+          {
+            "id": "ryo_phoenix_ono_out_of_the_ashes",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "ryo_phoenix_ono_out_of_the_ashes",
+            "@tests/matches/identityRuns.test.ts:30:5": 0,
+            "@tests/matches/choices.ts:28:3": 1
+          },
+          {
+            "id": "ryo_phoenix_ono_out_of_the_ashes",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:28:3": 0
+          },
+          {
+            "id": "ryo_phoenix_ono_out_of_the_ashes",
+            "@tests/matches/identityRuns.test.ts:30:5": 1,
+            "@tests/matches/choices.ts:28:3": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:29",
+    "title": "ryo_phoenix_ono_out_of_the_ashes resolves when Neural Katana is rezzed on a live run",
+    "params": [
+      {
+        "id": "ryo_phoenix_ono_out_of_the_ashes",
+        "@tests/matches/identityRuns.test.ts:30:5": 0
+      },
+      {
+        "id": "ryo_phoenix_ono_out_of_the_ashes",
+        "@tests/matches/identityRuns.test.ts:30:5": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      69,
+      70
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::rezzing_neural_katana_reaches_each_identity_at_its_own_window"
+    ],
+    "digest": "60bc866d304b92bc55ff1812"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:75",
+    "title": "MTI can pass, or install an extra ice which the Runner can choose to approach",
+    "params": [
+      {
+        "addIce": 1
+      }
+    ],
+    "assertions": [
+      86,
+      87,
+      90,
+      92,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::mti_can_pass_or_install_innermost_before_the_runner_decides_to_approach"
+    ],
+    "digest": "691cbd23f016c9c3cceca0dd"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:75",
+    "title": "MTI can pass, or install an extra ice which the Runner can choose to approach",
+    "params": [
+      {
+        "addIce": 2
+      }
+    ],
+    "assertions": [
+      86,
+      87,
+      90,
+      93,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::mti_can_pass_or_install_innermost_before_the_runner_decides_to_approach"
+    ],
+    "digest": "691cbd23f016c9c3cceca0dd"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:75",
+    "title": "MTI can pass, or install an extra ice which the Runner can choose to approach",
+    "params": [
+      {
+        "addIce": 0
+      }
+    ],
+    "assertions": [
+      90,
+      91,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::mti_can_pass_or_install_innermost_before_the_runner_decides_to_approach"
+    ],
+    "digest": "691cbd23f016c9c3cceca0dd"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:75",
+    "title": "MTI can pass, or install an extra ice which the Runner can choose to approach",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 0,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 1,
+        "@tests/matches/choices.ts:28:3": 1
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 2,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 2,
+        "@tests/matches/choices.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::mti_can_pass_or_install_innermost_before_the_runner_decides_to_approach"
+    ],
+    "digest": "691cbd23f016c9c3cceca0dd"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:75",
+    "title": "MTI can pass, or install an extra ice which the Runner can choose to approach",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 1,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 1,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 2,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:77:3": 2,
+        "@tests/matches/choices.ts:8:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::mti_can_pass_or_install_innermost_before_the_runner_decides_to_approach"
+    ],
+    "digest": "691cbd23f016c9c3cceca0dd"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:97",
+    "title": "Khan can discount a breaker after passing unrezzed ice",
+    "params": [
+      {
+        "take": true
+      },
+      {
+        "take": false
+      }
+    ],
+    "assertions": [
+      107,
+      108,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::khan_discounts_a_breaker_after_passing_unrezzed_ice"
+    ],
+    "digest": "419b8b0dce51c4a6ebd241e5"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:97",
+    "title": "Khan can discount a breaker after passing unrezzed ice",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:98:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:98:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::khan_discounts_a_breaker_after_passing_unrezzed_ice"
+    ],
+    "digest": "419b8b0dce51c4a6ebd241e5"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:97",
+    "title": "Khan can discount a breaker after passing unrezzed ice",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:98:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "cleaver"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:98:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::khan_discounts_a_breaker_after_passing_unrezzed_ice"
+    ],
+    "digest": "419b8b0dce51c4a6ebd241e5"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:112",
+    "title": "AgInfusion redirects the approach to any other server and trashes only the approached ice",
+    "params": [
+      {
+        "site": "archives"
+      },
+      {
+        "site": "hq"
+      },
+      {
+        "site": "rd"
+      },
+      {
+        "site": "remote1"
+      }
+    ],
+    "assertions": [
+      122,
+      123,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::aginfusion_trashes_the_approached_ice_and_redirects_to_each_other_server"
+    ],
+    "digest": "cd098102cdab4c79867878bc"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:112",
+    "title": "AgInfusion redirects the approach to any other server and trashes only the approached ice",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "aginfusion_new_miracles_for_a_new_world"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 0,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 1,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "aginfusion_new_miracles_for_a_new_world"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 1,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 2,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "aginfusion_new_miracles_for_a_new_world"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 2,
+        "@tests/matches/choices.ts:8:3": 1
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 3,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "aginfusion_new_miracles_for_a_new_world"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:113:3": 3,
+        "@tests/matches/choices.ts:8:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::aginfusion_trashes_the_approached_ice_and_redirects_to_each_other_server"
+    ],
+    "digest": "cd098102cdab4c79867878bc"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:127",
+    "title": "Leo ends the run by trashing just one of two defending bioroids",
+    "assertions": [
+      136,
+      137,
+      138,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::leo_trashes_only_the_selected_bioroid_to_end_a_run"
+    ],
+    "digest": "ad06487c545d55266fa03456"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:127",
+    "title": "Leo ends the run by trashing just one of two defending bioroids",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "leo_construction_labor_solutions"
+        }
+      },
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 1,
+          "key": "eli_1_0"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::leo_trashes_only_the_selected_bioroid_to_end_a_run"
+    ],
+    "digest": "ad06487c545d55266fa03456"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:141",
+    "title": "Seidr can recover after Enigma takes a click",
+    "params": [
+      {
+        "take": true
+      },
+      {
+        "take": false
+      }
+    ],
+    "assertions": [
+      151,
+      152,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::seidr_can_recover_from_archives_after_enigma_takes_a_click"
+    ],
+    "digest": "bee8f94793915144cfca2000"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:141",
+    "title": "Seidr can recover after Enigma takes a click",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:142:3": 0,
+        "@tests/matches/choices.ts:28:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:142:3": 1,
+        "@tests/matches/choices.ts:28:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::seidr_can_recover_from_archives_after_enigma_takes_a_click"
+    ],
+    "digest": "bee8f94793915144cfca2000"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:141",
+    "title": "Seidr can recover after Enigma takes a click",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:142:3": 0,
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "offworld_office"
+        }
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:142:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::seidr_can_recover_from_archives_after_enigma_takes_a_click"
+    ],
+    "digest": "bee8f94793915144cfca2000"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:156",
+    "title": "Architects of Tomorrow can rez Eli for free after a passed bioroid",
+    "params": [
+      {
+        "take": true
+      },
+      {
+        "take": false
+      }
+    ],
+    "assertions": [
+      171,
+      172,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::architects_can_rez_a_different_eli_for_free_after_a_bypass"
+    ],
+    "digest": "73686238ffe0f8c99f2c5e5f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:156",
+    "title": "Architects of Tomorrow can rez Eli for free after a passed bioroid",
+    "params": [
+      {
+        "@tests/matches/identityRuns.test.ts:158:3": 0,
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/identityRuns.test.ts:158:3": 1,
+        "@tests/matches/choices.ts:8:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::architects_can_rez_a_different_eli_for_free_after_a_bypass"
+    ],
+    "digest": "73686238ffe0f8c99f2c5e5f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:176",
+    "title": "Arissana installs from grip during the run, then loses the non-trojan",
+    "assertions": [
+      185,
+      187,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::arissana_installs_from_grip_and_loses_the_non_trojan_at_run_end"
+    ],
+    "digest": "9fe22d4b6cf3338e0b50873e"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:176",
+    "title": "Arissana installs from grip during the run, then loses the non-trojan",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "arissana_rocha_nahu_street_artist"
+        }
+      },
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 1,
+          "key": "cleaver"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::arissana_installs_from_grip_and_loses_the_non_trojan_at_run_end"
+    ],
+    "digest": "9fe22d4b6cf3338e0b50873e"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:176",
+    "title": "Arissana installs from grip during the run, then loses the non-trojan",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::arissana_installs_from_grip_and_loses_the_non_trojan_at_run_end"
+    ],
+    "digest": "9fe22d4b6cf3338e0b50873e"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:191",
+    "title": "au_co_the_gold_standard_in_clones reacts once to a single instance of three net damage",
+    "params": [
+      {
+        "id": "au_co_the_gold_standard_in_clones"
+      }
+    ],
+    "assertions": [
+      199,
+      201,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::three_net_damage_triggers_one_identity_reaction"
+    ],
+    "digest": "1b30199b2dc646d93f4c1028"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:191",
+    "variants": [
+      {
+        "title": "au_co_the_gold_standard_in_clones reacts once to a single instance of three net damage",
+        "params": [
+          {
+            "id": "au_co_the_gold_standard_in_clones",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      },
+      {
+        "title": "jinteki_potential_unleashed reacts once to a single instance of three net damage",
+        "params": [
+          {
+            "id": "jinteki_potential_unleashed",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::three_net_damage_triggers_one_identity_reaction"
+    ],
+    "digest": "1b30199b2dc646d93f4c1028"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:191",
+    "title": "jinteki_potential_unleashed reacts once to a single instance of three net damage",
+    "params": [
+      {
+        "id": "jinteki_potential_unleashed"
+      }
+    ],
+    "assertions": [
+      200,
+      201,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::three_net_damage_triggers_one_identity_reaction"
+    ],
+    "digest": "1b30199b2dc646d93f4c1028"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:205",
+    "title": "gabriel_santiago_consummate_professional gains a reward for a central success",
+    "params": [
+      {
+        "id": "gabriel_santiago_consummate_professional"
+      }
+    ],
+    "assertions": [
+      210,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::hq_success_pays_gabriel_or_gives_liza_two_cards_and_a_tag"
+    ],
+    "digest": "fa76445331d76dcf74d5761e"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:205",
+    "variants": [
+      {
+        "title": "gabriel_santiago_consummate_professional gains a reward for a central success",
+        "params": [
+          {
+            "id": "gabriel_santiago_consummate_professional",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      },
+      {
+        "title": "liza_talking_thunder_prominent_legislator gains a reward for a central success",
+        "params": [
+          {
+            "id": "liza_talking_thunder_prominent_legislator",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::hq_success_pays_gabriel_or_gives_liza_two_cards_and_a_tag"
+    ],
+    "digest": "fa76445331d76dcf74d5761e"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:205",
+    "title": "liza_talking_thunder_prominent_legislator gains a reward for a central success",
+    "params": [
+      {
+        "id": "liza_talking_thunder_prominent_legislator"
+      }
+    ],
+    "assertions": [
+      212,
+      213,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::hq_success_pays_gabriel_or_gives_liza_two_cards_and_a_tag"
+    ],
+    "digest": "fa76445331d76dcf74d5761e"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:217",
+    "title": "Padma charges an installed card on initiating a run against R&D",
+    "assertions": [
+      224,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::padma_charges_a_program_when_initiating_the_run"
+    ],
+    "digest": "efb802b8fd8ecff54659f69b"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:217",
+    "title": "Padma charges an installed card on initiating a run against R&D",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "unity"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::padma_charges_a_program_when_initiating_the_run"
+    ],
+    "digest": "efb802b8fd8ecff54659f69b"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:227",
+    "title": "Jesminder prevents the first tag on a winning Hunter trace during a run",
+    "assertions": [
+      235,
+      236,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::jesminder_prevents_the_first_tag_from_a_winning_hunter_trace"
+    ],
+    "digest": "b46b0b547349a52efc530e56"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:227",
+    "title": "Jesminder prevents the first tag on a winning Hunter trace during a run",
+    "params": [
+      {
+        "@tests/matches/choices.ts:28:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::jesminder_prevents_the_first_tag_from_a_winning_hunter_trace"
+    ],
+    "digest": "b46b0b547349a52efc530e56"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:227",
+    "title": "Jesminder prevents the first tag on a winning Hunter trace during a run",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": 0
+      },
+      {
+        "@tests/matches/choices.ts:8:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::jesminder_prevents_the_first_tag_from_a_winning_hunter_trace"
+    ],
+    "digest": "b46b0b547349a52efc530e56"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:245",
+    "title": "los_data_hijacker reacts to an advanced Ice Wall on approach or encounter",
+    "params": [
+      {
+        "id": "los_data_hijacker"
+      }
+    ],
+    "assertions": [
+      256,
+      265,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::advanced_ice_reactions_preserve_the_builder_of_nations_damage"
+    ],
+    "digest": "8e65f768c935bbb0d976d41f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:245",
+    "variants": [
+      {
+        "title": "los_data_hijacker reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "los_data_hijacker",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          }
+        ]
+      },
+      {
+        "title": "nasir_meidan_cyber_explorer reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "nasir_meidan_cyber_explorer",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          }
+        ]
+      },
+      {
+        "title": "rielle_kit_peddler_transhuman reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "rielle_kit_peddler_transhuman",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          }
+        ]
+      },
+      {
+        "title": "quetzal_free_spirit reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "quetzal_free_spirit",
+            "@tests/matches/choices.ts:8:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::advanced_ice_reactions_preserve_the_builder_of_nations_damage"
+    ],
+    "digest": "8e65f768c935bbb0d976d41f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:245",
+    "variants": [
+      {
+        "title": "los_data_hijacker reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "los_data_hijacker",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      },
+      {
+        "title": "nasir_meidan_cyber_explorer reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "nasir_meidan_cyber_explorer",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      },
+      {
+        "title": "rielle_kit_peddler_transhuman reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "rielle_kit_peddler_transhuman",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      },
+      {
+        "title": "quetzal_free_spirit reacts to an advanced Ice Wall on approach or encounter",
+        "params": [
+          {
+            "id": "quetzal_free_spirit",
+            "@tests/matches/choices.ts:28:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:30",
+      "tests/matches/choices.ts:35",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::advanced_ice_reactions_preserve_the_builder_of_nations_damage"
+    ],
+    "digest": "8e65f768c935bbb0d976d41f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:245",
+    "title": "nasir_meidan_cyber_explorer reacts to an advanced Ice Wall on approach or encounter",
+    "params": [
+      {
+        "id": "nasir_meidan_cyber_explorer"
+      }
+    ],
+    "assertions": [
+      257,
+      265,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::advanced_ice_reactions_preserve_the_builder_of_nations_damage"
+    ],
+    "digest": "8e65f768c935bbb0d976d41f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:245",
+    "title": "rielle_kit_peddler_transhuman reacts to an advanced Ice Wall on approach or encounter",
+    "params": [
+      {
+        "id": "rielle_kit_peddler_transhuman"
+      }
+    ],
+    "assertions": [
+      258,
+      265,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::advanced_ice_reactions_preserve_the_builder_of_nations_damage"
+    ],
+    "digest": "8e65f768c935bbb0d976d41f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:245",
+    "title": "quetzal_free_spirit reacts to an advanced Ice Wall on approach or encounter",
+    "params": [
+      {
+        "id": "quetzal_free_spirit"
+      }
+    ],
+    "assertions": [
+      262,
+      265,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::advanced_ice_reactions_preserve_the_builder_of_nations_damage"
+    ],
+    "digest": "8e65f768c935bbb0d976d41f"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:268",
+    "title": "Spark removes one Runner credit when the Corp rezzes an advertisement",
+    "assertions": [
+      275,
+      276,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::spark_removes_a_runner_credit_when_an_advertisement_is_rezzed"
+    ],
+    "digest": "e8fbe2f60f84f9490a54a8a6"
+  },
+  {
+    "ts": "tests/matches/identityRuns.test.ts:268",
+    "title": "Spark removes one Runner credit when the Corp rezzes an advertisement",
+    "params": [
+      {
+        "@tests/matches/choices.ts:8:3": {
+          "index": 0,
+          "key": "pop_up_window"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/choices.ts:21",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/identity/windows/runs.rs::spark_removes_a_runner_credit_when_an_advertisement_is_rezzed"
+    ],
+    "digest": "e8fbe2f60f84f9490a54a8a6"
+  }
+]

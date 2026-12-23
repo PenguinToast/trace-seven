@@ -1,0 +1,359 @@
+[
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["137:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"f930f2d968a85a071f992087"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["141:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"3d84e106e69b9addc1fc75c9"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["142:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"16d5917c8f4f38db6a18daf3"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["143:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"26763ce6383090c9efcdf3b5"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["146:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"3cf9c766da3c421da0bf058b"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["147:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"1fadec56fddca1c514b13ac7"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["148:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"51cda970deebf656fa033b2e"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"5b5bc94bb105b8ddc31fdda7"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:122",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"017f7a35f6ca6f26479e8847"},
+    "rust": ["rules/src/run/tests/movement.rs::losing_the_last_root_cancels_either_choice_but_not_the_paid_window"],
+    "digest": "b3b3fd9d1d37333846cb8d1c"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["27:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"aff62d274448a2a804ac6968"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["32:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e580f3639a9ed3c03782c56a"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["33:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"735b0b0f89099303f4b4813a"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["35:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ee79f5a9383fda3fc60ece3b"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["36:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c6738e7d83d93aecd104a2da"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["38:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ada1c8324a9ffcbec95a57b2"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"943cc76f9cd4d56a625e848a"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:25",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0e339a7a9695ad43632abc82"},
+    "rust": ["server/src/native/matches/timing/movement.rs::install_then_pump_before_committing_to_the_approach"],
+    "digest": "1fce69e440653b026e506521"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["46:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"eec93e49de09891c4dcdbb71"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["52:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"71444d94b7d0d4e840005ef1"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["53:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"156437b80b197e77245bb30a"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":5,"digest":"dd42bb659e4ebf1040179562"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"22f4aacbd80df5ac2a1fe390"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["56:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"bbea72d9c206da3d98ee00f9"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["58:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"4598e4bb0a70641a62611721"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["59:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"701c3d372c3c114415f83884"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["60:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"6171a6b2e5d5cad791653b9b"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["62:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"7d7cb32873bd7e554ebcc094"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["63:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"d6be5742accde67f5a6d366f"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["66:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"2c21881cfa1e634fdd2a95a4"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["67:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"281828e51f040861ba2d0890"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["69:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"f7dc680e4a8e0867cd02b6a8"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:41",
+    "assertions": ["70:14"],
+    "matrix": {"registrations":true,"count":2,"digest":"0fb1f21345d34e7fab4e4909"},
+    "rust": ["server/src/native/matches/timing/movement.rs::queued_answers_are_indistinguishable_to_the_corp_and_every_observer"],
+    "digest": "196ffee396894978242eb5f4"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:75",
+    "assertions": ["81:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"206c79e87ca445a9970294fe"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "b685821028e6e73aa1dc3ed3"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:75",
+    "assertions": ["83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6ddb2cf7a2654614ad3f5125"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "b685821028e6e73aa1dc3ed3"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:75",
+    "assertions": ["84:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"96d09e2552bde76b6a0534b8"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "b685821028e6e73aa1dc3ed3"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:75",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"be26fae9911acac11a94df67"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "b685821028e6e73aa1dc3ed3"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:75",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2d9dd1c112376c900b0068e9"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "b685821028e6e73aa1dc3ed3"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["93:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"cfc67fbe3cc1a5dae8266795"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["95:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"23190c85f4e3015ce8e1e93e"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["98:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"df6ddc0c4fb5d0bcbcf9bff4"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["99:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"34f9330db4c21ea2307b546d"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["102:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d285694cd92b135229956cd3"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["103:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"bf125dcb9a8e4c8a46d4a2fd"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"605edc1a648b0bfcccc4ba40"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:87",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"15adc0b98df236466e8bba0a"},
+    "rust": ["server/src/native/matches/timing/movement.rs::a_corp_ability_cancels_both_shortcuts_before_selecting_its_targets"],
+    "digest": "467845cc64dfff36dc86f6e6"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:107",
+    "assertions": ["111:7"],
+    "matrix": {"registrations":true,"count":2,"digest":"7a73fdc0c7c3c5b1a871223e"},
+    "rust": ["server/src/native/matches/timing/movement.rs::explicit_stops_preserve_a_separate_jack_out_after_both_passes"],
+    "digest": "25471e936498c2fe0a3c34f9"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:107",
+    "assertions": ["114:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"4d78fa51441ac2d7c0cf1738"},
+    "rust": ["server/src/native/matches/timing/movement.rs::explicit_stops_preserve_a_separate_jack_out_after_both_passes"],
+    "digest": "25471e936498c2fe0a3c34f9"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:107",
+    "assertions": ["117:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"5c6af676b0192696c3e7c82f"},
+    "rust": ["server/src/native/matches/timing/movement.rs::explicit_stops_preserve_a_separate_jack_out_after_both_passes"],
+    "digest": "25471e936498c2fe0a3c34f9"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:107",
+    "assertions": ["118:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"b8d35f4ab08cad175cc9d33b"},
+    "rust": ["server/src/native/matches/timing/movement.rs::explicit_stops_preserve_a_separate_jack_out_after_both_passes"],
+    "digest": "25471e936498c2fe0a3c34f9"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:107",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"49f92e5ed15fbba04ef3bd07"},
+    "rust": ["server/src/native/matches/timing/movement.rs::explicit_stops_preserve_a_separate_jack_out_after_both_passes"],
+    "digest": "25471e936498c2fe0a3c34f9"
+  },
+  {
+    "ts": "tests/engine/movementChoice.test.ts:107",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0850bd46f6692d5987bf1de7"},
+    "rust": ["server/src/native/matches/timing/movement.rs::explicit_stops_preserve_a_separate_jack_out_after_both_passes"],
+    "digest": "25471e936498c2fe0a3c34f9"
+  }
+]

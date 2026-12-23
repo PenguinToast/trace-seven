@@ -1,0 +1,91 @@
+[
+  {
+    "ts": "tests/ai/neuralView.test.ts:13",
+    "title": "The Runner can use an earlier disclosure but cannot detect a swapped agenda or hidden order",
+    "digest": "08154eb521b2e379a09b3769",
+    "assertions": [
+      "20:3",
+      "23:3",
+      "29:3",
+      "30:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "sampling/src/features/tests.rs::remembered_roots_require_the_same_public_handles_and_hide_swaps_and_deck_order"
+    ]
+  },
+  {
+    "ts": "tests/ai/neuralView.test.ts:33",
+    "title": "Install options refer to their copy and destination across key, handle and menu changes",
+    "digest": "da57e34b3f30699438cb84f5",
+    "assertions": [
+      "42:3",
+      "44:3",
+      "45:3",
+      "46:3",
+      "53:3",
+      "54:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "sampling/src/features/tests.rs::installs_point_to_their_copy_and_destination_after_handle_and_menu_rotation"
+    ]
+  },
+  {
+    "ts": "tests/ai/neuralView.test.ts:57",
+    "title": "Complete Image can name every Runner print offered, including those outside the two lists",
+    "digest": "08f747fec6e70a2bb8261ca1",
+    "assertions": [
+      "67:5",
+      "71:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "sampling/src/features/tests.rs::name_actions_use_the_full_catalog_even_for_unregistered_prints"
+    ]
+  },
+  {
+    "ts": "tests/ai/neuralView.test.ts:74",
+    "title": "The chosen ice remains linked to Boomerang and its server after the marking prompt",
+    "digest": "3765ee728f7673af76387921",
+    "assertions": [
+      "91:5",
+      "97:5",
+      "98:5",
+      "99:5",
+      "100:5",
+      "104:3",
+      "105:3",
+      "106:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "sampling/src/features/tests.rs::a_mark_retains_the_selected_copy_and_server_after_the_decision"
+    ]
+  },
+  {
+    "ts": "tests/ai/neuralView.test.ts:74",
+    "title": "The chosen ice remains linked to Boomerang and its server after the marking prompt",
+    "digest": "3765ee728f7673af76387921",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "sampling/src/features/tests.rs::a_mark_retains_the_selected_copy_and_server_after_the_decision"
+    ]
+  }
+]

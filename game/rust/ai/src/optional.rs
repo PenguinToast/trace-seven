@@ -1,0 +1,401 @@
+//! Prices and consequences for optional prompts. A decline ranks above an
+//! unknown answer. Only weigh benefits that are public on this decision.
+use super::*;
+use trace7_rules::{cards::ai::Optional, observation::Interaction};
+
+impl Seat<'_> {
+    fn bypass(&self, a: &Offer) -> bool {
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        let Some(ice) = &run.ice else { return false };
+        if self.ice_threat(ice) == 0 || self.needs_decoder(&run.server, ice) {
+            return false;
+        }
+        // Credits on this run can fund a conventional break. Losing a card
+        // or a power counter has an opportunity cost even at zero credits.
+        let spend = (a.credit_cost + a.click_cost).max(1);
+        self.route_price(ice)
+            .is_none_or(|normal| normal > spend || normal > self.credits + run.credits)
+    }
+
+    fn extra_break(&self, a: &Offer, eligible: &[usize]) -> bool {
+        let Some(ice) = self.view.run.as_ref().and_then(|r| r.ice.as_ref()) else {
+            return false;
+        };
+        eligible.iter().filter_map(|&i| ice.subs.get(i)).any(|row| {
+            let risk = self.threat(row);
+            risk > 0 && (risk >= 60 || risk >= a.credit_cost * 12)
+        })
+    }
+
+    /// This is the fallback for an otherwise unclassified, cost-free
+    /// offer. Focus alone does not make a prompt the card's upkeep.
+    pub(crate) fn generic_yes(&self, a: &Offer) -> bool {
+        a.answer == Some(true)
+            && self.view.phase == "choice"
+            && (a.pick_purpose == Some("optional") || a.pick_purpose.is_none() && a.mode.is_some())
+            && a.question.is_none()
+            && a.interaction.is_none()
+            && self.view.accessing.is_none()
+            && a.credit_cost == 0
+            && a.click_cost == 0
+            && (self.view.focus.is_none()
+                || !self.corp() && a.id.is_none() && self.runner_prompt(a).is_none())
+    }
+
+    fn prefers_tags(&self) -> bool {
+        let pays = |id| definition(id).is_some_and(|d| d.tagged_central_access().is_some());
+        self.own.is_some_and(|list| list.keys().copied().any(pays))
+            || self.rig().filter_map(|p| p.id).any(pays)
+    }
+
+    fn accept_extra_tag(&self) -> bool {
+        self.can_clear_extra_tag()
+            || self.prefers_tags()
+                && !self.memory.knowledge.tag_plan(self.opponent)
+                && self.tag_damage(self.view.runner.tags + 1) == 0
+    }
+
+    fn can_clear_extra_tag(&self) -> bool {
+        self.can_clear_tag_after(self.clicks, self.credits)
+    }
+
+    pub(super) fn can_clear_tag_after(&self, clicks: i64, credits: i64) -> bool {
+        let total = self.view.runner.tags + 1;
+        clicks >= self.clicks_to_clear_tags(total, credits)
+    }
+
+    /// Assume basic actions only, with no run credits after the run ends.
+    /// The Runner can take one credit for each missing credit.
+    pub(crate) fn clicks_to_clear_tags(&self, tags: i64, credits: i64) -> i64 {
+        tags + (self.view.runner.basic_remove_tag_cost() * tags - credits).max(0)
+    }
+
+    pub(super) fn runner_prompt(&self, a: &Offer) -> Option<i64> {
+        if let Some(priority) = self.sale_priority(a) {
+            return Some(priority);
+        }
+        let take = |accept| if accept { 121 } else { 0 };
+        if let Some(interaction) = &a.interaction {
+            return Some(match interaction {
+                Interaction::Sabotage(_)
+                | Interaction::ThreatPurchase(_)
+                | Interaction::IcePick(_)
+                | Interaction::CommitSelection { .. }
+                | Interaction::Alternatives { .. }
+                | Interaction::Search { .. }
+                | Interaction::SwapOnAccess { .. }
+                | Interaction::InstallSites(_)
+                | Interaction::ReleaseProgram(_)
+                | Interaction::MoveHost { .. }
+                | Interaction::PlaceAdvancement(_)
+                | Interaction::RecoverAgenda(_)
+                | Interaction::Recover { .. } => return None,
+                Interaction::EffectsGroup(mask) => self.partition_value(*mask)?,
+                Interaction::VirusPayment { on_source } => take(*on_source),
+                Interaction::CombinedPump { fee } => {
+                    let tool = self.view.focus.as_ref()?;
+                    let ice = self.view.run.as_ref()?.ice.as_ref()?;
+                    let total = self.breaker_price(tool, ice)?;
+                    -(total - a.amount? - i64::from(*fee)).abs()
+                }
+                Interaction::ExtraBreak { eligible } => take(self.extra_break(a, eligible)),
+                Interaction::Bypass => take(self.bypass(a)),
+                Interaction::Derez { effective } if a.answer.is_some() => {
+                    take(*effective && a.answer == Some(true))
+                }
+                Interaction::Derez { effective } => {
+                    // Spend the minimum amount that succeeds, otherwise zero.
+                    i64::from(*effective) * 100_000 - a.amount?
+                }
+                // The tag-based fee is already paid. Choosing fewer accesses
+                // cannot get it back, and the game caps the eligible cards.
+                Interaction::AccessCount => self.choose_additional(a.amount?),
+                Interaction::AccessFee => take(a.answer == Some(true)),
+                Interaction::PaidAccess { extra } => {
+                    if a.answer == Some(false) {
+                        return Some(50);
+                    }
+                    let run = self.view.run.as_ref()?;
+                    let site = self.server(&run.server);
+                    let cash = self.credits + run.credits + self.run_accounts(site, false);
+                    take(
+                        *extra > 0
+                            && self.view.corp.hand_size > 1
+                            && self.steal_taxes(site).pool + a.credit_cost <= cash,
+                    )
+                }
+                Interaction::GainCredits(n) => take(*n > 0),
+                Interaction::AddCounters(n) => take(*n > 0),
+                Interaction::Draw(n) => take(*n > 0 && self.view.runner.deck > 0),
+                Interaction::OptionalDraw(n) => {
+                    take(a.answer? == (*n > 0 && self.view.runner.deck > 0))
+                }
+                Interaction::OptionalSabotage(terms) => {
+                    let useful = terms.draw > 0 && self.view.runner.deck > 0
+                        || terms.amount > 0
+                            && (self.view.corp.deck > 0 || self.view.corp.hand_size > 0);
+                    take(a.answer? == useful)
+                }
+                Interaction::TrashForAccess { extra } => {
+                    let n = a.amount?;
+                    let grip = self.hand.len() as i64;
+                    // Extra accesses accrue in whole batches. Do not throw
+                    // away the last cards shielding the Runner from damage.
+                    extra * 4 - n - (2 + n - grip).max(0) * 8
+                }
+            });
+        }
+        if a.answer != Some(true) {
+            return None;
+        }
+        if let Some(trace7_rules::cards::TurnQuestion::RandomTrashToKeep) = a.question {
+            let grip = self.hand.len() as i64 - 1;
+            if grip
+                < 1.max(self.tag_damage(self.view.runner.tags))
+                    .max(self.score_exposure())
+                || self.response_risk(
+                    grip,
+                    self.credits,
+                    self.view.corp.points.max(self.view.runner.points),
+                )
+            {
+                return Some(take(false));
+            }
+            let paid_event = |id: PrintId| {
+                id.card().kind == Kind::Event && id.card().cost.is_some_and(|c| c > 0)
+            };
+            let uses = self
+                .hand
+                .iter()
+                .filter_map(|p| p.id)
+                .filter(|id| paid_event(*id))
+                .count();
+            return Some(take(
+                uses >= 2
+                    || self
+                        .remaining_stack()
+                        .is_none_or(|deck| deck.into_iter().any(|(id, n)| n > 0 && paid_event(id))),
+            ));
+        }
+        if a.pick_purpose == Some("run") {
+            // The earlier effect has resolved. Compare the remaining legal
+            // routes against stopping, without charging the play cost twice.
+            return Some(take(a.run_targets.iter().any(|site| self.run(site, 0) > 0)));
+        }
+        if a.pick_purpose == Some("includeInBreach") {
+            // Including a new root does not displace a prior access.
+            return Some(take(true));
+        }
+        if a.pick_purpose == Some("accessLimit") {
+            return Some(0);
+        }
+        let source = self.view.focus.as_ref().or(self.view.accessing.as_ref())?;
+        if rules(source)?.ai.iter().any(|h| {
+            matches!(
+                h,
+                Hint::Setup(trace7_rules::cards::ai::Setup::BreakerSearch)
+            )
+        }) && let Some(selected) = a.id
+            && (self.install_core(selected) > self.hand.len() as i64
+                || self.exposure_after_install(cost(a)))
+        {
+            return Some(take(false));
+        }
+        let rule = rules(source)?;
+        if let Some(required) = rule.root_install_draw_cost() {
+            return Some(take(self.view.runner.deck >= required));
+        }
+        if rule.first_success_look() {
+            return Some(take(true));
+        }
+        rule.ai.iter().find_map(|h| {
+            // Accept an offered installation immediately after the search,
+            // or take the free counter increasing the next breach.
+            if matches!(
+                h,
+                Hint::Setup(
+                    trace7_rules::cards::ai::Setup::BreakerSearch
+                        | trace7_rules::cards::ai::Setup::GrowingAccess
+                )
+            ) {
+                return Some(take(true));
+            }
+            let Hint::Optional(choice) = h else {
+                return None;
+            };
+            Some(take(match choice {
+                Optional::PayToBypass => self.bypass(a),
+                Optional::PayToAvoidTag => {
+                    let safe = self.prefers_tags()
+                        && !self.memory.knowledge.tag_plan(self.opponent)
+                        && self.tag_damage(self.view.runner.tags + 1) == 0
+                        && !self
+                            .rig()
+                            .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Resource));
+                    !(safe
+                        || a.credit_cost > self.view.runner.basic_remove_tag_cost()
+                            && self.can_clear_extra_tag())
+                }
+                Optional::TagToKeepBadPublicity => {
+                    self.view.corp.bad_pub > 0 && self.accept_extra_tag()
+                }
+                Optional::TagForAccess => {
+                    a.pick_purpose == Some("optional")
+                        && self.view.run.as_ref().is_some_and(|r| !r.no_access)
+                        && self.accept_extra_tag()
+                }
+            }))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use trace7_rules::{Action, Side, puzzle::Position, run::Choice};
+
+    #[test]
+    fn sabotage_uses_the_current_offer_even_when_its_source_is_not_focused() {
+        let mut pilot = crate::tests::pilot::Pilot::open(serde_json::json!({
+            "side":"runner", "clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle", "credits":5,
+                "hand":["offworld_office"], "deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker", "credits":10,
+                "hand":["sure_gamble"],"deck":["creative_commission"]},
+            "rig":[{"id":"nga","counters":{"power":1}}]
+        }));
+        pilot.until_action();
+        pilot.apply(Action::Run("rd".into()));
+        for _ in 0..24 {
+            if pilot.game.actions().contains(&Action::Answer(true)) {
+                break;
+            }
+            pilot.pass();
+        }
+        let menu = pilot.game.actions();
+        assert!(menu.contains(&Action::Answer(true)));
+        assert!(menu.contains(&Action::Answer(false)));
+        assert!(pilot.game.observe(Side::Corp, &menu).is_err());
+        let mut view = pilot.game.observe(Side::Runner, &menu).unwrap();
+        view.focus = None;
+        for offer in &view.offers {
+            let Some(Interaction::OptionalSabotage(terms)) = &offer.interaction else {
+                panic!("missing optional sabotage quote");
+            };
+            assert_eq!((terms.amount, terms.draw), (1, 0));
+        }
+        for _ in 0..2 {
+            let i = choose(&view, ARCHITECT).unwrap();
+            assert_eq!(view.offers[i].answer, Some(true));
+            view.offers.reverse();
+        }
+    }
+
+    #[test]
+    fn an_optional_draw_needs_a_card_left_after_the_stack_trash() {
+        for count in [1, 2] {
+            let position: Position = serde_json::from_value(serde_json::json!({
+                "id":"stack-cost", "side":"corp", "clicks":3,
+                "target":{"kind":"points"},
+                "corp":{"identity":"the_syndicate_profit_over_principle", "credits":5,
+                    "hand":["nico_campaign"], "deck":["hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker", "credits":5,
+                    "deck":vec!["sure_gamble";count]},
+                "rig":["lago_paranoa_shelter"]
+            }))
+            .unwrap();
+            let mut g = position.open().unwrap();
+            for _ in 0..8 {
+                let menu = g.actions();
+                if menu.contains(&Action::Answer(true)) {
+                    break;
+                }
+                let action = menu
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Install { .. }))
+                    .unwrap_or(Action::Continue);
+                g.apply(action).unwrap();
+            }
+            let menu = g.actions();
+            assert!(menu.contains(&Action::Answer(true)));
+            assert!(menu.contains(&Action::Answer(false)));
+            let view = g.observe(Side::Runner, &menu).unwrap();
+            let answer = menu[choose(&view, ARCHITECT).unwrap()].clone();
+            assert_eq!(answer, Action::Answer(count == 2));
+            g.apply(answer).unwrap();
+            assert_eq!(g.runner.hand.len(), count - 1);
+            assert_eq!(g.runner.discard.len(), count - 1);
+        }
+    }
+
+    #[test]
+    fn an_offered_counter_is_valuable_only_on_the_accepting_branch() {
+        for card in ["upya", "consume"] {
+            let position: Position = serde_json::from_value(serde_json::json!({
+                "id":"optional-counter", "side":"runner", "clicks":4,
+                "target":{"kind":"points"},
+                "corp":{"identity":"the_syndicate_profit_over_principle", "credits":5,
+                    "hand":["offworld_office"],"deck":["pad_campaign","hedge_fund"]},
+                "runner":{"identity":"the_catalyst_convention_breaker", "credits":10,
+                    "hand":["sure_gamble"],"deck":["creative_commission"]},
+                "rig":[card]
+            }))
+            .unwrap();
+            let mut g = position.open().unwrap();
+            let mut ran = false;
+            for _ in 0..32 {
+                let menu = g.actions();
+                if menu.contains(&Action::Answer(true)) {
+                    break;
+                }
+                let action = if let Some(trash) = menu
+                    .iter()
+                    .find(|a| matches!(a, Action::Encounter(Choice::Trash(_))))
+                {
+                    trash.clone()
+                } else if !ran && menu.contains(&Action::Run("rd".into())) {
+                    ran = true;
+                    Action::Run("rd".into())
+                } else {
+                    Action::Continue
+                };
+                g.apply(action).unwrap();
+            }
+            let menu = g.actions();
+            assert!(ran);
+            assert!(g.observe(Side::Corp, &menu).is_err());
+            let mut view = g.observe(Side::Runner, &menu).unwrap();
+            assert_eq!(view.offers.len(), 2);
+            for (action, offer) in menu.iter().zip(&view.offers) {
+                let Action::Answer(yes) = action else {
+                    panic!("missing counter choice: {action:?}")
+                };
+                assert_eq!(offer.answer, Some(*yes));
+                assert_eq!(
+                    offer.interaction,
+                    yes.then_some(Interaction::AddCounters(1))
+                );
+            }
+            // The preference belongs to the answer, independently of menu order.
+            for _ in 0..2 {
+                let i = choose(&view, ARCHITECT).unwrap();
+                assert_eq!(view.offers[i].answer, Some(true), "{card}");
+                view.offers.reverse();
+            }
+            let yes = view
+                .offers
+                .iter_mut()
+                .find(|o| o.answer == Some(true))
+                .unwrap();
+            yes.interaction = None;
+            let i = choose(&view, ARCHITECT).unwrap();
+            assert_eq!(
+                view.offers[i].answer,
+                Some(false),
+                "an unknown prompt still needs consent"
+            );
+        }
+    }
+}

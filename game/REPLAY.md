@@ -6,11 +6,15 @@
 - For a new ability or interaction, follow [the rule state checklist](#adding-rule-state) and test [record visibility](#evolving-replay-records).
 - For an old backup, check [conversion requirements](#upgrading-stored-recordings). The [portable file format](#portable-file-format) has a separate importer.
 
-PostgreSQL keeps one history for watching, resuming and rewinding a match. The opening contains the full position. Every later step stores the changes from its parent. Playback reads the recorded facts visible to the viewer. To keep playing, the server also restores active abilities and opens the outstanding decision. All stored recordings use v3. Playback and recovery never repeat historical inputs.
+PostgreSQL keeps one history for watching, resuming and rewinding a match. The opening contains the full position. Every later step stores the changes from its parent. Playback reads the recorded facts visible to the viewer. To keep playing, the server also restores active abilities and opens the outstanding decision. The logical position uses v3, including when a [Rust binary envelope](rust/README.md#local-play) carries the delta. Playback and recovery never repeat historical inputs.
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
-New boards link resource changes, board effects and fired ice instructions to events visible to that viewer. An action key identifies a single public invocation across seats. An event number distinguishes individual outcomes within it. Two identical payments can belong to different breaks during the same activation. Recovery preserves both links.
+New boards link resource changes, board effects and fired ice instructions to events visible to that viewer. An action key identifies a single public invocation across seats. An opaque `eventId` distinguishes each individual outcome within it. Two identical payments can belong to different breaks during the same activation. Recovery preserves both links.
+
+Native resource receipts also carry an opaque `transactionId` for each individual debit or credit. One event can spend several accounts. Match each receipt by this identifier when comparing authorized perspectives, even when two charges are equal. Older tapes retain their original receipt order. The source of a payment, its target and the account that funded it each have their own visibility. A caption alone cannot authorize a native receipt to reveal a card.
+
+The match log can show one activation cost when a click and credit charge share a public invocation and copy. A replay paused at target selection still shows just the click. Once payment completes, both receipts remain available under the combined caption. Effects, later activations and the recorded history retain their own identities.
 
 Each new event and resource receipt records its own `cause`. A cause identifies a card, several contributing cards, a game rule or a parent event. An event cause has the form `{ kind: 'event', event: n }`. A card can link to its particular play through `playEvent`. A link can reach beyond the current window. A source may be visible to only one seat while a cost resolves. The other views receive a single anonymous marker for concealed sources, with no card ID, copy handle or count. An authorized view gets the card design and a copy handle when safe. Later reveals leave earlier entries unchanged.
 
@@ -80,7 +84,9 @@ The optional `printings` header maps canonical card IDs to [printing codes](pool
 
 The optional `cardAnimations` header maps each seat to public choices from the [design catalog](cardAnimations.ts). For accounts, ready and solo requests accept only valid card and design pairs and omit unearned designs. New guest deals and rematches omit both personal card backs and animations. Matches already dealt retain their choices. Playback neither checks current ownership nor awards achievements. Private unlocks and pending goals stay out of recordings. A seat publishes its selections independently of its deck or hand. Every perspective uses the playing side and card ID from the public play event. Imported files discard unknown choices. Older recordings and cards without a choice keep the standard reveal. Neither header contains images or card instance IDs.
 
-[The writer](server/matchStore.ts) inserts the [v3 payload](server/boardStorage.ts) once at each decision boundary. Automatic actions can resolve within a step. Accepting the next move leaves its parent untouched. A branch after rewind points at the restored revision even when there is a gap in the database sequence.
+[The writer](server/matchStore.ts) inserts the [position delta](server/boardStorage.ts) once at each decision boundary. Automatic actions can resolve within a step. Accepting the next move leaves its parent untouched. A branch after rewind points at the restored revision even when there is a gap in the database sequence.
+
+**Rust games** use [authenticated binary frames](rust/README.md#native-checkpoint-format). An opening and parent-relative patches preserve the authoritative position, command and causal journal. Each seat’s view is projected from the facts available at that step. See the [storage comparison](rust/PERFORMANCE.md) for reproducible measurements. The v3 internals below describe the TypeScript reference format.
 
 A position contains two kinds of data, updated together in one delta.
 
@@ -121,9 +127,9 @@ The match keeps the action in the resolving scope, including runs, delayed plays
 
 The server evaluates the current input’s public `moveOutcomes` and the resulting game state. The [achievement evaluator](achievements.ts) keeps progress by revision and drops abandoned progress on rewind. It never awards achievements during replay or recovery. The board, log and replay receive projections of those facts. `moveOutcomes` is transient and excludes private looks.
 
-Resolve a parent number with [eventByNumber](engine/eventWindow.ts). Read earlier frames of the same branch and perspective if it has left the live window. A debit’s cause identifies the play, break, or payment it funds. A separate `fundingEvent` can identify a withdrawal. Board details and cascades use `event`. A reveal followed by a transfer uses `revealEvent`, and cleanup can name its resolution with `ownerEvent`. A standalone change retains the source or rule known at the time. An interrupted payment can precede the public disclosure of its target. Never backfill that receipt from a later reveal.
+Resolve an event reference with [eventByRef](engine/eventWindow.ts). Read earlier frames of the same branch and perspective if it has left the live window. A debit’s cause identifies the play, break, or payment it funds. A separate `fundingEvent` can identify a withdrawal. Board details and cascades use `event`. A reveal followed by a transfer uses `revealEvent`, and cleanup can name its resolution with `ownerEvent`. A standalone change retains the source or rule known at the time. An interrupted payment can precede the public disclosure of its target. Never backfill that receipt from a later reveal.
 
-For display, an `entry` cause points to a related caption. A card’s `playAt` and the winning agenda’s `at` also address captions in one viewer’s transcript. These numbers can differ between seats. Older recordings and plays that began before action keys existed can still use their [original links](engine/recordedLinks.ts). Read earlier frames from the same branch and perspective if a caption has scrolled out of view.
+A structured caption can point to a related `event` or name the original play with `playEvent`. The winning agenda also names the scoring event. An ID stays the same when an unrelated event is hidden or another line is translated. Display offsets such as `at` may differ by seat. Older recordings can contain numeric event links and caption references such as `entry` or `playAt`. The [recording reader](engine/recordedLinks.ts) keeps those links within the original branch and perspective.
 
 | Outcome | Link to follow |
 | --- | --- |
@@ -287,7 +293,7 @@ A helper refactor can split or inline a function without changing the position. 
 
 ### Checking an update
 
-From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games still eligible to reopen, and reports counts of unchanged, refreshed and blocked games. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
+For a database with binary rows, use the [Rust-backed check](rust/README.md#local-play). For a v3-only database, run `./with-bun npm run check:saves` from the game directory. The default is the checkout database. To check a restored copy, set `DATABASE_URL` instead of unsetting it. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games still eligible to reopen, and reports counts of unchanged, refreshed and blocked games. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
 
 Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the production codec at every decision and compare with uninterrupted play. The same check writes the actual play at each revision, including the terminal move. It exports and reopens the recorded board deltas, then compares every move and board against uninterrupted play. Seeds rotate through Corp, Runner and omniscient views. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
 
@@ -462,6 +468,12 @@ All 87 live games and 216 finished games with eligible rewinds passed preflight.
 ## Compression
 
 Each v3 payload has a three-byte prefix (`T7` and version 3) and a level-6 DEFLATE stream. Each change identifies its base revision, which must match the row’s parent. Only the opening omits this field.
+
+The [native server](rust/README.md#native-checkpoint-format) saves authenticated game state, choices and disclosure facts in `native_steps`. It derives boards from the state at each step. Each `T7R` delta uses its actual parent on the active branch. Normal games have one full opening. The writer starts a fresh full frame at the safety limit of 4,096 consecutive patches. Retain every ancestor when copying a recording. Rewinds authenticate branch links even across full frames.
+
+[Transferring an active TypeScript game](rust/README.md#existing-live-games) is a separate offline operation. The importer checks each retained parent and its private checkpoint before creating a native branch. A failed conversion leaves the source available for authorized read-only playback. Finished TypeScript recordings continue to use the archive reader.
+
+The [compatibility rules](rust/archive/README.md#format-compatibility) distinguish optional envelope metadata from logical state. The checksum covers the complete state, including unfamiliar fields. Mandatory extensions require explicit reader support.
 
 Browsers with native gzip decoding request `compression: 'gzip'`. After checking access, filtering the whole active path and closing the read transaction, the server compresses that perspective in one gzip stream at level 3. The JSON reply value is `{encoding: 'gzip', data: <base64>}`. A single stream can reuse repeated board data across positions. WebSocket compression remains off. Requests without gzip support, older servers and replies that would grow use the original JSON value.
 

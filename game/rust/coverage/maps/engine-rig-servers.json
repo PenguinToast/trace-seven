@@ -1,0 +1,315 @@
+[
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:8",
+    "title": "Counter Surveillance can pay to access an agenda in either HQ or Archives",
+    "params": [
+      {
+        "name": "HQ"
+      },
+      {
+        "name": "Archives"
+      }
+    ],
+    "assertions": [
+      "14:5",
+      "15:5",
+      "16:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::a_paid_single_access_steals_in_hq_or_archives"
+    ],
+    "digest": "7fe79bb6c6302ecbd1e6ff1f"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:20",
+    "title": "Patron and Security Testing replace only the first breach of their chosen central",
+    "params": [
+      {
+        "id": "patron",
+        "site": "archives"
+      },
+      {
+        "id": "patron",
+        "site": "rd"
+      },
+      {
+        "id": "security_testing",
+        "site": "archives"
+      },
+      {
+        "id": "security_testing",
+        "site": "rd"
+      }
+    ],
+    "assertions": [
+      "27:5",
+      "28:5",
+      "29:5",
+      "31:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::only_the_first_chosen_central_breach_is_replaced_by_income_or_draws"
+    ],
+    "digest": "9f16c8fd96356bdab6a8f59f"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:35",
+    "title": "Temüjin can pay on HQ and Archives, but only at the chosen server",
+    "params": [
+      {
+        "site": "hq"
+      },
+      {
+        "site": "archives"
+      }
+    ],
+    "assertions": [
+      "41:5",
+      "43:5",
+      "44:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::a_contract_pays_for_the_chosen_central_only"
+    ],
+    "digest": "e4bf71a401733786dd138bb9"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:48",
+    "title": "Severnius can trade two grip cards for a second HQ access",
+    "assertions": [
+      "54:3",
+      "55:3",
+      "56:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::severnius_trashes_both_selected_cards_to_access_both_hq_agendas"
+    ],
+    "digest": "e48524ad37c1eb44272b6213"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:59",
+    "assertions": [
+      "73:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "6a40cba918777ec41f6eebee"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::bankhar_replaces_only_the_selected_servers_end_the_run"
+    ],
+    "digest": "61ef1c63bf62717003c89a98"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:59",
+    "assertions": [
+      "74:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "067906882263746a58aaecdc"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::bankhar_replaces_only_the_selected_servers_end_the_run"
+    ],
+    "digest": "61ef1c63bf62717003c89a98"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:59",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "f6dcd72d56eb12f93893902b"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::bankhar_replaces_only_the_selected_servers_end_the_run"
+    ],
+    "digest": "61ef1c63bf62717003c89a98"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:59",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "ac5adf577e06f444ac27e565"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::bankhar_replaces_only_the_selected_servers_end_the_run"
+    ],
+    "digest": "61ef1c63bf62717003c89a98"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:59",
+    "assertions": [
+      "tests/engine/rigChoiceHelpers.ts:22:15"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "79acd0e8bce921d9a75ca6da"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::bankhar_replaces_only_the_selected_servers_end_the_run"
+    ],
+    "digest": "61ef1c63bf62717003c89a98"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:59",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "8a663df6cefc66401bcee064"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::bankhar_replaces_only_the_selected_servers_end_the_run"
+    ],
+    "digest": "61ef1c63bf62717003c89a98"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:78",
+    "title": "Declining Top Hat preserves the extra R&D Interface access",
+    "assertions": [
+      "84:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::declining_top_hat_keeps_the_extra_interface_access"
+    ],
+    "digest": "e4a782ab974c19825ce286aa"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:87",
+    "title": "Looking with Find the Truth is private, and declining Motivation reveals no stack card",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "94:5",
+      "95:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::declining_motivation_and_accepting_find_the_truth_only_names_rd_to_runner"
+    ],
+    "digest": "ee1e21e1b75dcda1aeaf7894"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:87",
+    "title": "Looking with Find the Truth is private, and declining Motivation reveals no stack card",
+    "assertions": [
+      "97:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::declining_motivation_and_accepting_find_the_truth_only_names_rd_to_runner"
+    ],
+    "digest": "ee1e21e1b75dcda1aeaf7894"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:101",
+    "title": "One No One Home can prevent the tag but still take Snare’s full net damage",
+    "assertions": [
+      "105:3",
+      "106:3",
+      "107:3",
+      "108:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::no_one_home_blocks_the_tag_and_leaves_all_three_snare_damage"
+    ],
+    "digest": "9356e67a869394c573d0a94d"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:111",
+    "title": "Rabbit Hole can fail to find a copy after opting to search",
+    "assertions": [
+      "114:3",
+      "115:3",
+      "116:3",
+      "117:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::a_rabbit_hole_search_can_fail_while_the_copy_stays_in_the_stack"
+    ],
+    "digest": "a1b02e2559d35affee24c896"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:120",
+    "title": "Declining Deep Red leaves the installed Rook unhosted and spends no click",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "128:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::declined_deep_red_leaves_rook_unhosted_and_preserves_the_click"
+    ],
+    "digest": "611a8341b7ab240f0b6830f7"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:131",
+    "title": "Declining GameDragon at turn start keeps the existing host and its strength bonus",
+    "assertions": [
+      "139:3",
+      "140:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::gamedragon_keeps_its_existing_host_and_only_that_strength_bonus"
+    ],
+    "digest": "1f9010047a5770167d3ba17e"
+  },
+  {
+    "ts": "tests/engine/auditRigServers.test.ts:143",
+    "title": "Declining Patchwork pays full cost and preserves the discount for a second install",
+    "assertions": [
+      "147:3",
+      "148:3",
+      "150:3",
+      "151:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::patchwork_preserves_a_declined_discount_for_another_install"
+    ],
+    "digest": "2e782948b82573c8d45d13e5"
+  }
+]

@@ -1,0 +1,233 @@
+[
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["19:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d16883ce26e4ee654a11199e"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["20:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"490374deba106f9e26a30e04"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["26:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8cc10f40a582a7de8c9d065e"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["27:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"42ed681085c12b2dc6d50736"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["30:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cd295cca175f854a2fd96eb2"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["31:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4a28e3794806bb17a49a2ae6"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["32:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d76dd042eea54c739756d08e"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:13",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"64e4849a0f97a1db581f1b69"},
+    "rust": ["ai/src/knowledge/conditions.rs::simultaneous_sightings_spend_influence_once_after_repeated_private_access"],
+    "digest": "1951f375f90a304499383fd0"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c04be3511748038fe231506a"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["44:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8b06912e35f0ad17a8407e38"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["46:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f584a0121409fabe2203ce55"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["47:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cbfb5f8ce3fb8451974986da"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["48:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"88d5758e41fc2a3b0bd5dcb7"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2d53098242d4e35b6f024c3b"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b241f5d74f72cdd90dd7603a"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["52:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f39b323073d9c3588b2c9af1"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:35",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"1559f0746c4a0629b64d1772"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent"],
+    "digest": "4ddb2bf228cdccb3f0dd175c"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:55",
+    "assertions": ["62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e5c96e68400babd2f0c68b8e"},
+    "rust": ["ai/src/knowledge/conditions.rs::remember_a_revealed_trap_without_reading_the_unknown_remote"],
+    "digest": "6ecca553b36428b08a5488b7"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:55",
+    "assertions": ["64:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1ee8de5a627c2a6210fc6d17"},
+    "rust": ["ai/src/knowledge/conditions.rs::remember_a_revealed_trap_without_reading_the_unknown_remote"],
+    "digest": "6ecca553b36428b08a5488b7"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:55",
+    "assertions": ["65:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3c19b69ef3ebbedd699411e7"},
+    "rust": ["ai/src/knowledge/conditions.rs::remember_a_revealed_trap_without_reading_the_unknown_remote"],
+    "digest": "6ecca553b36428b08a5488b7"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:55",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"80cb5b4579bb624d84c3d0c3"},
+    "rust": ["ai/src/knowledge/conditions.rs::remember_a_revealed_trap_without_reading_the_unknown_remote"],
+    "digest": "6ecca553b36428b08a5488b7"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:55",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"280ae6100a2f50ac71d08741"},
+    "rust": ["ai/src/knowledge/conditions.rs::remember_a_revealed_trap_without_reading_the_unknown_remote"],
+    "digest": "6ecca553b36428b08a5488b7"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:68",
+    "assertions": ["77:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e08af94bc43937bcd1a968bb"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_demonstrated_tag_strategy_calls_for_a_last_click_survival_draw"],
+    "digest": "50a0c730ad0a34ab4a7a871d"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:68",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"e37fe000cb17ffee947cbd79"},
+    "rust": ["ai/src/knowledge/conditions.rs::a_demonstrated_tag_strategy_calls_for_a_last_click_survival_draw"],
+    "digest": "50a0c730ad0a34ab4a7a871d"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["88:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eab4d0ef1fda6f9b7fc6476e"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["89:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"18dab688c370768a1e3a25f3"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["90:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2804d3eb161d6ebdb8f92027"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["93:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9a56aaa82c8f871cc53290d1"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["96:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ae6bc167bc878f47c46216e3"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["97:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3debf7a40cec5d6dc950804b"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["98:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8c818341aa9747887aaa7f1f"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["100:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"36d1969b5a2115227b12d4e5"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  },
+  {
+    "ts": "tests/ai/opponent.test.ts:80",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"6429ef3de33e594bb2b35262"},
+    "rust": ["ai/src/corp/breach/sightings.rs::recurred_run_events_do_not_inflate_the_current_breach"],
+    "digest": "d21c14c45375c9b24e2afeee"
+  }
+]

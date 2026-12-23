@@ -1,0 +1,105 @@
+[
+  {
+    "ts": "tests/ai/research.test.ts:34",
+    "title": "AU Co. keeps income through agenda flood only when Spin Doctor can cover a winning Archives steal",
+    "params": [
+      {
+        "safe": false
+      },
+      {
+        "safe": true
+      }
+    ],
+    "assertions": [
+      "17:5",
+      "49:5",
+      "50:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/research.rs::an_active_recycler_keeps_income_safe_during_an_agenda_flood"
+    ],
+    "digest": "21fef53cd5cccc08721f40fe"
+  },
+  {
+    "ts": "tests/ai/research.test.ts:54",
+    "title": "Federal Fundraising leaves a blank over an agenda unless the Runner can reach past it",
+    "params": [
+      {
+        "event": "eye_for_an_eye"
+      }
+    ],
+    "assertions": [
+      "17:5",
+      "69:7",
+      "70:7",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/research.rs::draw_past_an_agenda_only_when_the_runner_can_reach_through_the_cover"
+    ],
+    "digest": "f22b61ecefc7ffbbb4d3ed17"
+  },
+  {
+    "ts": "tests/ai/research.test.ts:54",
+    "title": "Federal Fundraising leaves a blank over an agenda unless the Runner can reach past it",
+    "params": [
+      {
+        "event": "trick_shot"
+      }
+    ],
+    "assertions": [
+      "17:5",
+      "72:7",
+      "73:7",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/research.rs::draw_past_an_agenda_only_when_the_runner_can_reach_through_the_cover"
+    ],
+    "digest": "f22b61ecefc7ffbbb4d3ed17"
+  },
+  {
+    "ts": "tests/ai/research.test.ts:78",
+    "title": "Knowledge Seeker puts both agendas below the two accesses on an R&D run",
+    "assertions": [
+      "17:5",
+      "88:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/research.rs::knowledge_seeker_covers_both_accesses_with_non_agendas"
+    ],
+    "digest": "8c7a6f2eacccb5bf783311d8"
+  },
+  {
+    "ts": "tests/ai/research.test.ts:91",
+    "title": "AU Co. keeps both damage operations over an exposed agenda only for a funded flatline",
+    "params": [
+      {
+        "tags": 1,
+        "bank": 6,
+        "lethal": false
+      },
+      {
+        "tags": 2,
+        "bank": 4,
+        "lethal": false
+      },
+      {
+        "tags": 2,
+        "bank": 6,
+        "lethal": true
+      }
+    ],
+    "assertions": [
+      "101:5",
+      "17:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/research.rs::keep_both_damage_operations_only_when_they_can_flatline_now"
+    ],
+    "digest": "6c5cf2341556879a1c25ed90"
+  }
+]

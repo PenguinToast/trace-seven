@@ -1,0 +1,94 @@
+[
+  {
+    "ts": "tests/ui/replayFile.test.ts:1199",
+    "title": "a retained event keeps its facts and a clipped play still identifies the original copy",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:1212:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1212:3": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1212:3": 2
+      }
+    ],
+    "assertions": [
+      "1214:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser imports the original play and its later draw from expanded, compact and delta files. Validation must not reinsert the clipped play into the second board."
+    },
+    "digest": "ea39a0a47002f3d15b103afe"
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1199",
+    "title": "a retained event keeps its facts and a clipped play still identifies the original copy",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:1218:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1218:3": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1218:3": 2
+      }
+    ],
+    "assertions": [
+      "1219:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "All three browser file formats can start with an incomplete event window. A clipped prior event may be unavailable without invalidating the visible draw."
+    },
+    "digest": "ea39a0a47002f3d15b103afe"
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1199",
+    "title": "a retained event keeps its facts and a clipped play still identifies the original copy",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:1222:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1222:5": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1222:5": 2
+      }
+    ],
+    "assertions": [
+      "1222:45"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "For each of the expanded, compact and delta file readers, the frontend rejects changed play facts, a different copy, an invented parent, a draw cited as a play, a decreasing log count, a future caption, a reused action key for a different copy and a clipped parent later introduced as a new event."
+    },
+    "digest": "ea39a0a47002f3d15b103afe"
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1199",
+    "title": "a retained event keeps its facts and a clipped play still identifies the original copy",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:1237:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1237:3": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:1237:3": 2
+      }
+    ],
+    "assertions": [
+      "1238:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Each file reader accepts a wider window that recovers the previously missing play at its original event position."
+    },
+    "digest": "ea39a0a47002f3d15b103afe"
+  }
+]

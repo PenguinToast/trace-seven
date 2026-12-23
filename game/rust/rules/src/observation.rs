@@ -1,0 +1,827 @@
+//! Narrow, seat-limited decision inputs. Observations contain visible handles,
+//! never engine UIDs or references back into hidden zones. Like a legal menu,
+//! each is valid only for the revision at which it was captured.
+use crate::{Action, Game, PrintId, Side};
+mod board;
+mod declarations;
+pub(crate) mod events;
+mod limits;
+pub use events::{HqChange, HqChanges, RunEvent};
+pub use limits::turn_limits;
+mod offers;
+pub mod row;
+#[cfg(test)]
+mod tests;
+pub use row::Consequence;
+pub mod simulation;
+pub use trace7_heist::{
+    Contact as HeistContact, Ice as HeistIce, Job as HeistJob, opponent::Plan as HeistPlan,
+};
+
+#[derive(Debug, Default, PartialEq)]
+pub struct InstalledSystems {
+    pub owned: [Vec<trace7_heist::System>; 2],
+    pub spent: Vec<trace7_heist::System>,
+    pub probe: Option<PrintId>,
+    pub tracks_centrals: bool,
+}
+
+/// Public objective of the current raid. This omits all hidden route and
+/// preparation data, including opponents' loadouts and deck registrations.
+#[derive(Debug, PartialEq)]
+pub struct Raid {
+    pub job: HeistJob,
+    pub progress: u8,
+    pub edition: u8,
+    pub targets: Vec<String>,
+    pub pushing: bool,
+    pub contract: Option<HeistContact>,
+    pub system_target: Option<crate::heist::SystemTarget>,
+    pub project: Option<crate::heist::Status>,
+    /// Earned R&D intel. Hidden guard assignments never enter the policy.
+    pub ice: Option<HeistIce>,
+    /// Only the plan known from a dossier or prior scouting.
+    pub plan: Option<HeistPlan>,
+    /// Installed systems with their allowance still available.
+    pub boons: Vec<trace7_cards::heist::Boon>,
+    /// Installed systems, including spent allowances.
+    pub systems: InstalledSystems,
+    pub express_server: Option<String>,
+    pub repeat_targets: Vec<&'static str>,
+    pub probe_installed: bool,
+}
+
+impl Raid {
+    fn observe(g: &Game, seat: Side) -> Option<Self> {
+        let view = g.heist_view(seat == Side::Runner)?;
+        let systems = view.systems;
+        let boons = systems
+            .runner
+            .iter()
+            .copied()
+            .filter(|key| !systems.used.contains(key))
+            .map(|key| trace7_cards::heist::design(key).boon)
+            .collect();
+        Some(Self {
+            job: view.job,
+            progress: view.progress,
+            edition: view.edition,
+            targets: view.targets.into_iter().map(str::to_owned).collect(),
+            pushing: view.pushing,
+            contract: view.contract,
+            system_target: view.system_target,
+            project: view.project,
+            ice: view.ice,
+            plan: view.plan,
+            boons,
+            systems: InstalledSystems {
+                owned: [systems.corp, systems.runner],
+                spent: systems.used,
+                probe: systems.probe.as_ref().map(|p| p.id),
+                tracks_centrals: view.central_runs.is_some(),
+            },
+            express_server: systems.express_server.map(str::to_owned),
+            repeat_targets: systems.repeat_targets.unwrap_or_default(),
+            probe_installed: systems.probe.is_some_and(|p| p.installed),
+        })
+    }
+}
+
+/// Only the shared scope is public. A solo match may combine two private
+/// registration formats into one larger naming and defense pool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicPool {
+    pub version: u8,
+    pub format: Option<String>,
+    /// Before identity modifiers and per-seat Heist victory conditions.
+    pub base_goal: i16,
+}
+
+impl PublicPool {
+    pub const fn current_solo() -> Self {
+        Self {
+            version: trace7_catalog::CURRENT_CARD_POOL,
+            format: None,
+            base_goal: 7,
+        }
+    }
+
+    fn observe(g: &Game) -> Self {
+        // The deal already validated the scope. Collect only its pin here,
+        // without acquiring the catalog cache lock on every decision.
+        let [corp, runner] = &g.formats;
+        Self {
+            version: g.pool_version,
+            format: if g.announced {
+                Some(corp.clone())
+            } else {
+                trace7_catalog::solo_card_format(corp, runner)
+            },
+            base_goal: g.goal,
+        }
+    }
+}
+
+#[derive(PartialEq)]
+pub struct Observation {
+    pub pool: PublicPool,
+    pub restrictions: Vec<simulation::Restriction>,
+    pub heist: Option<Raid>,
+    pub mission: Option<crate::mission::MissionView>,
+    pub ordering: bool,
+    pub access_server: Option<String>,
+    pub access_index: usize,
+    pub access_total: Option<usize>,
+    pub run_bottom_access: bool,
+    /// A destination or toll awaiting the Runner. The previous run may
+    /// still be visible when its result enables this follow-up.
+    pub pending_run: Option<trace7_cards::Run>,
+    pub run_events: Vec<RunEvent>,
+    pub run_event_count: u64,
+    pub corp_shuffles: u64,
+    /// Public total of cards drawn after setup, without names or order.
+    pub corp_draws: u64,
+    pub hq_changes: HqChanges,
+    pub stack: StackObservation,
+    pub psi_result: Option<(u32, PrintId, [u8; 2])>,
+    pub reveals: Vec<Card>,
+    pub side: Side,
+    pub active: Side,
+    pub turn: u32,
+    pub phase: &'static str,
+    pub window: Option<&'static str>,
+    pub corp: Player,
+    pub runner: Player,
+    /// Only the acting player's hand. Other hands contribute a count only.
+    pub hand: Vec<Card>,
+    pub servers: Vec<Server>,
+    pub rig: Vec<Card>,
+    pub central_runs: Vec<String>,
+    pub focus: Option<Card>,
+    pub accessing: Option<Card>,
+    /// Visible copy about to be accessed, before any replacement resolves.
+    pub before_archive: Option<PrintId>,
+    pub run: Option<Run>,
+    pub offers: Vec<Offer>,
+    pub trace: Option<Trace>,
+    pub psi: Option<Psi>,
+    pub suggested_funding: Option<i64>,
+}
+
+/// Owner-only summary of distinct click actions. The engine also counts
+/// physical abilities, but their private identity is not needed here.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
+pub struct DistinctActions {
+    pub count: usize,
+    pub credit: bool,
+    pub draw: bool,
+    pub install: bool,
+    pub advance: bool,
+    pub operation: bool,
+    pub restricted: bool,
+}
+
+/// A run in progress has already paid the appropriate start costs.
+/// Surcharges here are priced for the next run on each server.
+#[derive(Default, Debug, Hash, PartialEq)]
+pub struct Passage {
+    /// The first HQ breach is spent on access, independently of runs begun
+    /// or declared successful. Used for newly installed bonuses as well.
+    pub breached_hq: bool,
+    pub ice_rezzed: bool,
+    pub outer_ice_block: bool,
+    pub ice_modifiers: Vec<IceModifier>,
+    pub encounters: u16,
+    pub click_gains: u8,
+    pub charges: Vec<RunCharge>,
+}
+
+/// Quote a candidate print without exposing the actual defender.
+/// Only a public source and its current area of influence are retained.
+#[derive(Debug, Hash, PartialEq)]
+pub struct IceModifier {
+    pub source: String,
+    pub server: Option<String>,
+    pub term: trace7_cards::rez::IceAdjustment,
+}
+
+#[derive(Debug, Hash, PartialEq)]
+pub struct RunCharge {
+    pub server: String,
+    pub credits: i64,
+    pub clicks: i64,
+    pub first_run: i64,
+    pub first_basic: i64,
+}
+
+/// Public restrictions on future steals, independent of transcript retention.
+/// Denied titles were announced on reveal or on the Runner's own access.
+#[derive(Default, Debug, Hash, PartialEq)]
+pub struct StealLimits {
+    pub all: bool,
+    pub outside_archives: bool,
+    pub denied: Vec<PrintId>,
+}
+
+#[derive(Default, Debug, Hash, PartialEq)]
+pub struct Player {
+    /// Public terms that carry across layer projections and repeat runs.
+    pub passage: Passage,
+    /// The Runner can plan an action currently out of reach without
+    /// guessing at the identity's active face or earlier turn rewards.
+    pub remove_tag_price: Option<i64>,
+    pub basic_draw_rewards: [i64; 2],
+    /// Remaining turn allowance independent of the current stack size.
+    pub draw_limit: Option<usize>,
+    pub trashable_access: bool,
+    pub face: u8,
+    pub identity: Option<PrintId>,
+    /// Opaque physical copy. Identity offers use the same target key as
+    /// installed abilities and may refer to a different face on this copy.
+    pub identity_handle: String,
+    pub identity_held: Box<[Card]>,
+    /// Current public balances, including partially spent recurring credits.
+    pub identity_counters: Counters,
+    /// Visible per-turn uses in the order printed on the identity.
+    pub identity_used: Vec<bool>,
+    /// Has the Runner entered an encounter during this turn?
+    pub encountered: bool,
+    /// Extra copies received at setup, for the owner's card counts.
+    pub opening_extras: Vec<PrintId>,
+    pub distinct_actions: Option<DistinctActions>,
+    /// Public use of the identity's first-net selection this turn.
+    pub net_selection_used: bool,
+    /// The announced incoming damage while a replacement is offered.
+    pub pending_net: usize,
+    pub scored: Vec<Card>,
+    /// Active public replacements usable only for mandatory additional costs.
+    pub forfeit_substitutes: usize,
+    pub other: Vec<Card>,
+    pub visible_hand: Vec<Card>,
+    pub limit: i64,
+    pub link: i64,
+    pub core: u8,
+    pub scored_this_turn: i64,
+    /// Public prerequisite for responses to the previous Runner turn.
+    pub last_successful_run: bool,
+    /// At least one successful run so far, including remotes.
+    pub successful_run: bool,
+    /// Public continuous modifiers before a particular event's own discount.
+    pub event_adjustment: i16,
+    /// Corp-only turn history for advancement costs that depend on
+    /// any installation from HQ, including installations of other cards.
+    pub installed_hq: bool,
+    pub stolen_last_turn: i64,
+    /// Remote names announced on successful steals, without card or slot data.
+    pub stolen_from: Vec<String>,
+    pub steal_limits: StealLimits,
+    /// The public, active identity. Blanked text grants no printed benefits.
+    pub active_identity: Option<PrintId>,
+    /// Effective public Current, never a removed or set-aside copy.
+    pub active_current: Option<PrintId>,
+    pub credits: i64,
+    pub clicks: i64,
+    pub points: i64,
+    pub goal: i64,
+    /// Physical counters available for removal and costs.
+    pub tags: i64,
+    pub additional_tags: i64,
+    pub always_tagged: bool,
+    pub bad_pub: i64,
+    pub memory: i64,
+    pub max_memory: i64,
+    pub deck: i64,
+    pub hand_size: usize,
+    pub discard: Vec<Card>,
+}
+
+impl Observation {
+    /// Only public counters and point history enter printed damage and tag
+    /// instructions. A planned move changes physical tags, not modifiers.
+    pub fn combat_facts(&self, physical: i64) -> trace7_cards::combat::Facts {
+        let tags = self.runner.tags_with(physical);
+        trace7_cards::combat::Facts {
+            effective_tags: tags.effective,
+            tagged: tags.tagged,
+            scored: self.corp.scored_this_turn as i16,
+            stolen: self.runner.stolen_last_turn as i16,
+        }
+    }
+}
+
+impl Player {
+    pub fn stop_payment(&self) -> Option<trace7_cards::selection::SitePayment> {
+        crate::definition(self.active_identity?)?
+            .ai
+            .iter()
+            .find_map(|hint| match *hint {
+                trace7_cards::ai::Hint::TrashToStop(cost) => Some(cost),
+                _ => None,
+            })
+    }
+
+    pub fn forfeitable_agendas(&self) -> impl Iterator<Item = &Card> {
+        self.scored.iter().filter(|p| {
+            p.id.is_some_and(|id| trace7_cards::behavior::Scoring::for_print(id).forfeitable)
+        })
+    }
+
+    /// A discount or an effect that requires an actual forfeiture must use
+    /// `forfeitable_agendas` instead.
+    pub fn forfeit_cost_capacity(&self) -> usize {
+        self.forfeitable_agendas().count() + self.forfeit_substitutes
+    }
+}
+
+#[derive(Default, Debug, PartialEq)]
+pub struct Trace {
+    pub runner_first: bool,
+    /// The visible instruction stakes only one preventable tag.
+    pub single_tag: bool,
+    /// An extra effect fires at this paid strength even on a failed trace.
+    pub repeat_at: Option<i64>,
+    pub restrict_access: bool,
+    pub base: i64,
+    pub link: i64,
+    pub corp: Option<i64>,
+    pub runner: Option<i64>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Psi {
+    pub id: PrintId,
+    pub uid: String,
+    pub copied_from: Option<PrintId>,
+    pub pool_locked: bool,
+    pub available: [i64; 2],
+    pub limit: i64,
+}
+
+#[derive(Default, Debug, Hash, PartialEq)]
+pub struct Server {
+    /// Revealed upgrades whose effect survives access trash until this run ends.
+    pub lingering: Vec<PrintId>,
+    pub marked: bool,
+    pub id: String,
+    pub ice: Vec<Card>,
+    pub root: Vec<Card>,
+}
+
+/// A faceup card remains in play independently of whether this viewer
+/// knows the identity of its physical copy. Rezzed cards are faceup.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Orientation {
+    Faceup,
+    Facedown,
+}
+
+/// Active Corp only. Zero means this action already reached its threshold.
+#[derive(Clone, Copy, Debug, Hash, PartialEq)]
+pub struct RefundWindow {
+    pub advance: u8,
+    pub install: u8,
+}
+
+/// Corp-only terms for protecting Archives at a future paid window.
+/// The forecast must still account for R&D depletion and shared funds.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct ArchiveRecovery {
+    pub slots: u8,
+    pub rez: i16,
+    pub draws: usize,
+}
+
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
+pub struct Card {
+    pub archive_recovery: Option<ArchiveRecovery>,
+    pub refund: Option<RefundWindow>,
+    pub used: Vec<bool>,
+    pub rez_cost: Option<i64>,
+    pub cannot_score: bool,
+    /// The underlying override is needed to reconstruct a simulated copy.
+    pub score_value: Option<i16>,
+    /// Effective contribution to the current score, including active modifiers.
+    pub score_points: Option<i16>,
+    /// The sleeve of a hosted card, independent of control of its host.
+    pub hosted_side: Option<Side>,
+    pub hosted_condition: Option<crate::visibility::HostedCondition>,
+    pub id: Option<PrintId>,
+    /// Known from a previous exposure. Suppressed by a rotated handle.
+    pub seen_id: Option<PrintId>,
+    pub uid: String,
+    pub rezzed: bool,
+    /// Present on installed and held cards. An owner may inspect their own
+    /// facedown installs without gaining any of their printed abilities.
+    pub orientation: Option<Orientation>,
+    /// Archives eligibility depends on orientation. Its owner can see
+    /// both kinds of card, so knowledge of the print is insufficient.
+    pub facedown_in_archives: bool,
+    pub installed_this_turn: bool,
+    /// A live delayed effect returns this installation to the Runner stack.
+    pub returns_to_stack: bool,
+    /// Currently usable stealth credits, limited to this installed breaker.
+    pub stealth: i64,
+    /// Stealth available at the approach that this installation can initiate.
+    pub redirect_funding: crate::pay::RedirectFunding,
+    pub suppressed: bool,
+    /// Public assignment on a visible installed card, including when
+    /// there was only one legal target and no decision was needed.
+    pub marked_ice: Option<String>,
+    /// Public choice made when this physical program was installed.
+    pub declared: Option<trace7_cards::Class>,
+    /// Public server assignment made by a scored or installed card.
+    pub marked_server: Option<String>,
+    /// Server classes excluded by this revealed program's prior use.
+    pub blocked_servers: Vec<&'static str>,
+    /// Installed children and active operation conditions only.
+    pub hosted: Vec<Card>,
+    /// Cards placed on a host without being installed. A facedown back
+    /// preserves the slot, but only an authorized seat gets the print.
+    pub held: Box<[Card]>,
+    /// Runner-only, inactive faceup programs eligible to be installed
+    /// from this host and their quoted prices. These are not in the rig.
+    pub stored: Vec<(PrintId, i16)>,
+    /// Inactive cards on this host, visible only to the controlling Runner.
+    pub stored_count: usize,
+    pub strength: Option<i64>,
+    /// Change from public modifiers if this visible ice enters an encounter.
+    pub encounter_delta: i64,
+    /// Already included above, expires after this run or encounter.
+    pub temporary_strength: i64,
+    pub advancement: Option<i64>,
+    /// A visible agenda whose own text varies with the board, Corp only.
+    pub variable_requirement: Option<crate::corp::AdvancementRequirement>,
+    /// Public server effects on an ice slot. The slot can be facedown.
+    pub virtual_advancement: i16,
+    pub counters: Counters,
+    /// Primary classes supplied by an encounter or a hypothetical breaker route.
+    pub ice_types: Option<Vec<&'static str>>,
+    /// Complete current subtypes for visible ice whose printed list changed.
+    pub modified_ice_types: Option<Box<[String]>>,
+    pub subs: Vec<Row>,
+}
+
+impl Card {
+    pub fn current_ice_types(&self) -> impl Iterator<Item = &str> {
+        let current = self.modified_ice_types.as_deref().unwrap_or_else(|| {
+            self.id
+                .or(self.seen_id)
+                .map_or(&[], |id| id.card().subtypes.as_slice())
+        });
+        let primary: Option<&[&str]> = self.ice_types.as_deref();
+        current
+            .iter()
+            .map(String::as_str)
+            .filter(move |name| {
+                primary.is_none() || !matches!(*name, "barrier" | "code gate" | "sentry")
+            })
+            .chain(primary.into_iter().flatten().copied())
+    }
+
+    pub fn ice_has_type(&self, subtype: &str) -> bool {
+        self.current_ice_types().any(|name| name == subtype)
+    }
+
+    /// Ice text counts both kinds. Only counters.advancement can be spent.
+    pub fn ice_advancement(&self) -> i16 {
+        self.counters
+            .advancement
+            .clamp(0, i64::from(i16::MAX))
+            .saturating_add(i64::from(self.virtual_advancement))
+            .clamp(0, i64::from(i16::MAX)) as i16
+    }
+}
+
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
+pub struct Counters {
+    pub agenda: i64,
+    pub credit: i64,
+    pub power: i64,
+    pub virus: i64,
+    pub advancement: i64,
+}
+
+#[derive(Default, Debug, Hash, PartialEq)]
+pub struct Run {
+    /// The resolved instruction can identify its source. Both share visibility.
+    pub instruction: Option<trace7_cards::Run>,
+    /// The currently approached ice was rezzed on this approach.
+    pub rezzed_on_approach: bool,
+    pub source: Option<PrintId>,
+    pub source_handle: Option<String>,
+    pub phase: &'static str,
+    pub server: String,
+    pub position: usize,
+    pub temporary: bool,
+    pub ice_ahead: usize,
+    pub ice: Option<Card>,
+    pub no_access: bool,
+    pub no_steal: bool,
+    pub no_spend: bool,
+    pub credits: i64,
+}
+
+#[derive(Clone, Default, Debug, Hash, PartialEq)]
+pub struct Row {
+    /// Visible instruction after grants and replacements.
+    pub passage: row::Passage,
+    pub granted: bool,
+    /// Public preview, including conditional stops. In contrast, the
+    /// tactical estimate in `effect` can rule out a dormant stop.
+    pub displayed_end: bool,
+    /// A pure click loss has no cost after the Runner's last click.
+    pub loses_clicks: bool,
+    pub broken: bool,
+    pub fired: bool,
+    pub effect: Consequence,
+}
+
+/// A quote can only use cards that the acting Runner can identify.
+/// Legality and funding are checked again after paying any sacrifice.
+#[derive(Debug, PartialEq)]
+pub struct Recovery {
+    pub card: String,
+    pub credits: i64,
+    pub memory: i64,
+    pub hosts: Vec<String>,
+}
+
+/// The acting Corp can still identify the specific copies reserved for
+/// the current batch. The R&D remainder never identifies a deck card.
+#[derive(Debug, PartialEq)]
+pub enum Sabotage {
+    PickHq(crate::resource::Losses),
+    FinishFromRd {
+        terms: crate::resource::Losses,
+        picked: Vec<String>,
+    },
+}
+
+/// Additional rules terms belonging only to this legal choice. Row numbers
+/// always index the visible encounter. No engine handles cross this boundary.
+#[derive(Debug, PartialEq)]
+pub enum Interaction {
+    /// Offer visible to the seat paying for the additional effect.
+    ThreatPurchase(trace7_cards::orders::ThreatOffer),
+    /// Finish the current batch, keeping all existing picks. Zero means
+    /// submitting no cards. No card identity or future outcome is exposed.
+    CommitSelection {
+        selected: usize,
+    },
+    /// One further HQ selection or commitment of the remaining R&D losses.
+    Sabotage(Sabotage),
+    /// Two immediate consequences offered to this seat. Keep the selected
+    /// branch explicit so a mode name or its position cannot change the choice.
+    Alternatives {
+        selected: trace7_cards::combat::Impact,
+        other: trace7_cards::combat::Impact,
+    },
+    /// The acting Corp knows the card being put in the server. A fresh
+    /// access can present the same exchange again only for some choices.
+    SwapOnAccess {
+        can_repeat: bool,
+    },
+    /// Legal installation sites and quoted credit prices for this offered
+    /// print. Recomputed after each install in a sequence.
+    InstallSites(Vec<(String, i16)>),
+    /// This installation needs memory. Each listed legal replacement is
+    /// sufficient on its own, using the same calculation as the review.
+    ReleaseProgram(Vec<String>),
+    Recover {
+        trade: bool,
+        programs: Vec<Recovery>,
+    },
+    /// The active player's actual payment, including a possible waiver of
+    /// the additional cost when playing through another card.
+    RecoverAgenda(trace7_cards::orders::TagPayment),
+    /// Public targets of an installed program's rehosting instruction.
+    /// The initiating card can differ from the program being moved.
+    MoveHost {
+        program: PrintId,
+        targets: Vec<String>,
+    },
+    /// Membership in the printed clauses of a public partition.
+    EffectsGroup(u8),
+    /// The offered program pays a virus cost from its own counters or the
+    /// shared pool. Only the player choosing the physical payer sees this.
+    VirusPayment {
+        on_source: bool,
+    },
+    /// The held card is visible to this chooser only during the grouped search.
+    Search {
+        first: Option<PrintId>,
+    },
+    /// The number increases both strength and the maximum rows. Fees
+    /// increase the payment without increasing either benefit.
+    CombinedPump {
+        fee: i16,
+    },
+    ExtraBreak {
+        eligible: Vec<usize>,
+    },
+    Bypass,
+    Derez {
+        effective: bool,
+    },
+    AccessCount,
+    AccessFee,
+    PaidAccess {
+        extra: u8,
+    },
+    GainCredits(i16),
+    Draw(u8),
+    /// Both answers quote the amount at stake. Accepting it is a
+    /// separate choice, including outside a turn-start prompt.
+    OptionalDraw(u8),
+    OptionalSabotage(trace7_cards::economy::Sabotage),
+    /// The actual selection instruction, including when another ice
+    /// copied it. The public purpose alone does not distinguish costs.
+    IcePick(trace7_cards::ice::Pick),
+    /// Net counters placed on accepting a free optional reward.
+    AddCounters(i16),
+    /// Advancement is the effect even when the card's target menu
+    /// supplies no optional pick purpose.
+    PlaceAdvancement(u8),
+    TrashForAccess {
+        extra: i64,
+    },
+}
+
+/// What choosing this option would do, independent of its button label.
+/// Monetary and click amounts use the same fields as paid actions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Toll {
+    Pay,
+    Spend,
+    LoseCredits(i16),
+    Tags(u16),
+    Damage(u8),
+    MeatDamage(u16),
+    CoreDamage(u8),
+    Mill(u8),
+    TrashCard,
+    TrashProgram,
+    EndRun,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Steal {
+    pub points: i16,
+    /// Cards required from grip, including net damage paid as a cost.
+    pub cards: usize,
+    pub corp_copies: usize,
+    pub suppressed: bool,
+}
+
+/// Direct consequences and available follow-up choices of rezzing ice.
+/// Subject handles and pending effect payloads stay inside the engine.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum IceRez {
+    Tag(u16),
+    Damage(u16),
+    Gain(i16),
+    LoseClicks(u8),
+    Purge,
+    MayTrashRunnerCard,
+    MayTrashFromHq,
+}
+
+/// Terms of one offered rez, visible only to the acting Corp. No zone
+/// pointer, callback, or unfiltered copy crosses the observation boundary.
+#[derive(Debug, Default, PartialEq)]
+pub struct Rez {
+    /// Credits already available on other cards for this purchase.
+    pub funding: i16,
+    /// Eligible reaction in the imminent window if this card is active.
+    pub reaction: Option<trace7_cards::Event>,
+    /// Eligible effects on the ice itself, before any encounter or bypass.
+    pub ice: Vec<IceRez>,
+    /// A first click and a basic credit action are distinct triggers.
+    pub first_click_income: i16,
+    /// An installed access can happen at a redirected destination.
+    pub at_risk: bool,
+    pub can_steal: bool,
+    /// Printed damage that requires a rez, affordable after paying for it.
+    pub access_damage: Option<trace7_cards::combat::RezzedDamage>,
+    /// Total credit outlay for rezzing this support and the approached
+    /// ice, if strictly cheaper than paying for the ice by itself.
+    pub with_ice: Option<i64>,
+}
+
+/// A policy receives stable choice terms, independent of translated labels,
+/// display grouping, signed keys, playbacks, or guessed action positions.
+#[derive(Default, Debug, PartialEq)]
+pub struct Offer {
+    /// Public payment and follow-up for this accepted breach replacement.
+    pub breach: Option<trace7_cards::selection::breach::Quote>,
+    /// Typed public question of this exact card trigger. A focused face
+    /// can also be the target of an unrelated reveal, toll or payment.
+    pub question: Option<trace7_cards::TurnQuestion>,
+    /// Prior uses this turn, for private Corp action-refund planning only.
+    pub prior_actions: usize,
+    pub card_pick: bool,
+    /// The printed cost when ordering currently available preventions.
+    pub prevention_cost: Option<trace7_cards::prevention::Cost>,
+    /// This offer would retract a prior pick from the active batch.
+    pub unselect: bool,
+    pub trigger: bool,
+    pub deck_position: Option<usize>,
+    pub kind: &'static str,
+    pub id: Option<PrintId>,
+    pub card: Option<String>,
+    pub server: Option<String>,
+    pub mode: Option<String>,
+    pub amount: Option<i64>,
+    pub answer: Option<bool>,
+    pub interaction: Option<Interaction>,
+    pub pick_purpose: Option<&'static str>,
+    pub access: Option<&'static str>,
+    pub access_source: bool,
+    /// Optional tool activation versus the installed target's additional tax.
+    pub trash_grip: u8,
+    pub return_grip: u8,
+    /// Minimum paid from the Runner's pool after eligible temporary credits.
+    pub trash_pool_cost: Option<i64>,
+    pub rez: Rez,
+    pub trash_from_hq: usize,
+    pub steal: Option<Steal>,
+    pub toll: Option<Toll>,
+    pub early_answer: bool,
+    pub secondary: bool,
+    pub play_warning: bool,
+    pub empty_purge: bool,
+    pub run_targets: Vec<String>,
+    pub credit_cost: i64,
+    pub click_cost: i64,
+    /// Permanent print-scoped ID for a visible, directly offered ability.
+    /// A grant sourced from another card has no ID on this print.
+    pub ability_id: Option<usize>,
+    pub ability_mode: Option<&'static str>,
+    pub dynamic_ability: Option<crate::terms::DynamicAbility>,
+    pub ability_order: Option<u8>,
+    pub auto_break: bool,
+    pub break_quote: Option<Box<ObservedBreak>>,
+    pub pump_strength: i64,
+    pub counters_spent: i64,
+    /// Subtype mask offered when an ice may gain a set of subtypes.
+    pub ice_types: Option<u8>,
+    pub sub_index: Option<usize>,
+    pub row: Row,
+}
+
+/// A seat can reason about the exact same rows and payment as the caller.
+/// Only opaque encounter handles cross this boundary.
+/// The public source already belongs to the containing offer.
+pub type ObservedBreak = crate::terms::BreakQuote<(), String, String>;
+
+impl Offer {
+    /// Minimum ordinary pool spend, before any optional additional cost
+    /// (such as forfeiting a scored agenda for a different price).
+    pub fn rez_pool_cost(&self) -> i64 {
+        (self.credit_cost - i64::from(self.rez.funding)).max(0)
+    }
+
+    pub fn advances_target(&self) -> bool {
+        matches!(self.interaction, Some(Interaction::PlaceAdvancement(_)))
+            || self.pick_purpose == Some("advance")
+    }
+
+    pub fn direct_ability(&self) -> Option<&'static trace7_cards::Ability> {
+        crate::definition(self.id?)?.ability(self.ability_id?)
+    }
+
+    /// Resolve an initiating action by its printed ability identity. A
+    /// destination prompt instead uses the already resolved instruction.
+    pub fn run_start(&self) -> Option<trace7_cards::RunStep> {
+        match self.kind {
+            "play" => crate::definition(self.id?)?.play_runs().next(),
+            "ability" => self.direct_ability()?.runs().next(),
+            _ => None,
+        }
+    }
+
+    pub fn direct_break(&self) -> Option<&ObservedBreak> {
+        self.break_quote
+            .as_deref()
+            .filter(|q| q.pump.is_none() && q.max > 0)
+    }
+
+    /// Portable instructions use a printed mode first, then the role of
+    /// this activation. An ability with a follow-up break is still a pump.
+    pub fn playback_ability_mode(&self) -> Option<&'static str> {
+        use crate::terms::DynamicAbility;
+        self.ability_mode.or_else(|| match self.dynamic_ability {
+            Some(DynamicAbility::Pump) => Some("pump"),
+            Some(DynamicAbility::Break) => Some("break"),
+            None => self.direct_break().map(|_| "break"),
+        })
+    }
+}
+
+/// The ordered prefix that this seat actually learned. No physical handles,
+/// unknown values or private cursor for the opposing player leave the game.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StackObservation {
+    pub top: Vec<PrintId>,
+    pub cursor: u64,
+}

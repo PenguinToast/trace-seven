@@ -1,0 +1,30 @@
+[
+  {
+    "ts": "tests/ai/drawOdds.test.ts:9",
+    "assertions": ["20:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e0feb6d3711bb2767a17d525"},
+    "rust": ["ai/src/draw/tests.rs::stronger_pairs_supersede_singletons_and_consume_each_known_copy_once"],
+    "digest": "f5967ebd17db7b34450bdd2e"
+  },
+  {
+    "ts": "tests/ai/drawOdds.test.ts:9",
+    "assertions": ["24:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7b21fa9f6696618e0338187f"},
+    "rust": ["ai/src/draw/tests.rs::stronger_pairs_supersede_singletons_and_consume_each_known_copy_once"],
+    "digest": "f5967ebd17db7b34450bdd2e"
+  },
+  {
+    "ts": "tests/ai/drawOdds.test.ts:9",
+    "assertions": ["6:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8a2d9a747f2c2c025956b036"},
+    "rust": ["ai/src/draw/tests.rs::stronger_pairs_supersede_singletons_and_consume_each_known_copy_once"],
+    "digest": "f5967ebd17db7b34450bdd2e"
+  },
+  {
+    "ts": "tests/ai/drawOdds.test.ts:27",
+    "assertions": ["6:3"],
+    "matrix": {"registrations":true,"count":588,"digest":"b879f388e9d1bfbb0146f759"},
+    "rust": ["ai/src/draw/tests.rs::overlapping_plans_match_every_physical_hand_with_and_without_guaranteed_cards"],
+    "digest": "9d769962542543e365c8bef0"
+  }
+]

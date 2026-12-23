@@ -1,0 +1,420 @@
+[
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:21",
+    "title": "NRDB 9 · Negative points qualify Iain even at zero Corp points",
+    "assertions": [
+      24,
+      26,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::iain_collects_with_negative_runner_points_and_zero_corp_points"
+    ],
+    "digest": "48d6a77efce17e32160743fb"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:28",
+    "title": "NRDB 17 575 576 · Trashing Crisium during a normal breach does not enable Emergency Shutdown",
+    "assertions": [
+      34,
+      35,
+      36,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::trashing_crisium_during_breach_does_not_retroactively_enable_shutdown"
+    ],
+    "digest": "b32b9e3079f44621669d4ac9"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:38",
+    "title": "NRDB 495 · Crisium stops the Jailbreak access bonus",
+    "assertions": [
+      44,
+      45,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::crisium_suppresses_jailbreak_bonus_but_not_the_regular_breach"
+    ],
+    "digest": "31a6c3491ebc97fce879a770"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:47",
+    "title": "NRDB 578 579 · Sneakdoor checks Crisium both before redirection and at the destination",
+    "params": [
+      {
+        "server": "hq"
+      }
+    ],
+    "assertions": [
+      54,
+      55,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::sneakdoor_checks_crisium_before_and_after_redirection"
+    ],
+    "digest": "3a4596ac0c8fb934d8330697"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:47",
+    "title": "NRDB 578 579 · Sneakdoor checks Crisium both before redirection and at the destination",
+    "params": [
+      {
+        "server": "archives"
+      }
+    ],
+    "assertions": [
+      54,
+      55,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::sneakdoor_checks_crisium_before_and_after_redirection"
+    ],
+    "digest": "3a4596ac0c8fb934d8330697"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:58",
+    "title": "NRDB 20 · DZMZ adds memory to the value set by Ekomind",
+    "assertions": [
+      63,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::dzmz_increases_the_memory_base_set_by_ekomind"
+    ],
+    "digest": "4caa35569b73038bd5b7e2d5"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:65",
+    "title": "NRDB 22 · Glenn Station hosts only for a click and drops its cargo on forfeit",
+    "assertions": [
+      71,
+      73,
+      75,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::glenn_requires_a_click_to_host_and_forfeiting_drops_the_cargo"
+    ],
+    "digest": "c3b5fefbe8b85a68af9431af"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:77",
+    "title": "NRDB 26 · The Twins force Archer before any opportunity to jack out",
+    "assertions": [
+      86,
+      89,
+      90,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::twins_reencounters_archer_before_jack_out_and_consumes_the_copy"
+    ],
+    "digest": "8119ee9ffcdf29456e1bd131"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:92",
+    "title": "NRDB 27 · Edward Kim uses his first operation in Archives",
+    "assertions": [
+      97,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::edward_kim_consumes_his_first_operation_in_archives"
+    ],
+    "digest": "42a3b0bb833f02de4fab9ad5"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:99",
+    "title": "NRDB 32 · Turntable leaves counters and hosted cards on an inactive exchanged agenda",
+    "assertions": [
+      106,
+      107,
+      108,
+      109,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::exchanged_agenda_keeps_counters_and_hosted_cards_without_activating"
+    ],
+    "digest": "2e4a5bb18fdf52749333f194"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:111",
+    "title": "NRDB 36 · Salsette Slums removes the access, leaving Maw eligible",
+    "assertions": [
+      118,
+      119,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::slums_removes_instead_of_trashing_and_maw_still_trashes_hq"
+    ],
+    "digest": "0f00828a6d7c44094b76592f"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:121",
+    "title": "NRDB 38 · Both Bifrost and 24/7 repeat NEXT Wave damage",
+    "assertions": [
+      129,
+      131,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::bifrost_and_news_cycle_each_repeat_next_wave_damage"
+    ],
+    "digest": "6fd2a7e6aaf890fd2b5e6c9e"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:133",
+    "title": "NRDB 56 · Preventing the expose still allows the GPI jack out",
+    "assertions": [
+      139,
+      140,
+      141,
+      142,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::preventing_the_expose_still_allows_gpi_to_jack_out"
+    ],
+    "digest": "33e808587bc673debb1e7d93"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:144",
+    "title": "NRDB 58 978 · Mirror respects both actual spending and the current capacity of Pheromones",
+    "assertions": [
+      154,
+      160,
+      163,
+      166,
+      168,
+      171,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::mirror_restores_only_spent_credits_within_the_current_capacity"
+    ],
+    "digest": "b4dc675c3a71b82bf01108e8"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:173",
+    "title": "NRDB 62 · Georgia moves only to existing servers",
+    "assertions": [
+      177,
+      180,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::georgia_may_only_relocate_to_an_existing_server"
+    ],
+    "digest": "ba9126b5aec6e6d562b03e2f"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:182",
+    "title": "NRDB 89 · Obelus counts repeated accesses and accesses outside the attacked server",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      192,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::obelus_counts_repeated_hq_and_other_server_accesses_during_one_run"
+    ],
+    "digest": "013931ab30881a6fb1a3e04f"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:182",
+    "title": "NRDB 89 · Obelus counts repeated accesses and accesses outside the attacked server",
+    "params": [
+      {
+        "@tests/rulings/legacyBoard.test.ts:190:3": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::obelus_counts_repeated_hq_and_other_server_accesses_during_one_run"
+    ],
+    "digest": "013931ab30881a6fb1a3e04f"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:182",
+    "title": "NRDB 89 · Obelus counts repeated accesses and accesses outside the attacked server",
+    "params": [
+      {
+        "@tests/rulings/legacyBoard.test.ts:190:3": {
+          "index": 1,
+          "key": "hedge_fund"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::obelus_counts_repeated_hq_and_other_server_accesses_during_one_run"
+    ],
+    "digest": "013931ab30881a6fb1a3e04f"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:182",
+    "title": "NRDB 89 · Obelus counts repeated accesses and accesses outside the attacked server",
+    "params": [
+      {
+        "@tests/rulings/legacyBoard.test.ts:190:3": {
+          "index": 2,
+          "key": "hedge_fund"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::obelus_counts_repeated_hq_and_other_server_accesses_during_one_run"
+    ],
+    "digest": "013931ab30881a6fb1a3e04f"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:194",
+    "title": "NRDB 96 · Kusanagi can spend on unrezzed ice even without a rezzed alternative",
+    "assertions": [
+      199,
+      201,
+      202,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::kusanagi_may_spend_on_unrezzed_ice_without_granting_a_row"
+    ],
+    "digest": "7e40dd0496eccbe704d1eadc"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:204",
+    "title": "NRDB 103 · Gauntlet counts derezzed broken ice still protecting HQ",
+    "assertions": [
+      212,
+      214,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::the_gauntlet_counts_derezzed_broken_ice_still_protecting_hq"
+    ],
+    "digest": "8439f038a322353a4dfce596"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:216",
+    "title": "NRDB 114 · Şifr never raises strength or lowers Lotus Field. Losing Wraparound’s bonus leaves zero",
+    "params": [
+      {
+        "id": "wraparound"
+      }
+    ],
+    "assertions": [
+      227,
+      229,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::sifr_preserves_negative_and_immutable_strength_and_cannot_undercut_wraparound"
+    ],
+    "digest": "559bfb0d373c96c414c745d5"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:216",
+    "title": "NRDB 114 · Şifr never raises strength or lowers Lotus Field. Losing Wraparound’s bonus leaves zero",
+    "params": [
+      {
+        "id": "lotus_field"
+      }
+    ],
+    "assertions": [
+      231,
+      232,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::sifr_preserves_negative_and_immutable_strength_and_cannot_undercut_wraparound"
+    ],
+    "digest": "559bfb0d373c96c414c745d5"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:216",
+    "title": "NRDB 114 · Şifr never raises strength or lowers Lotus Field. Losing Wraparound’s bonus leaves zero",
+    "params": [
+      {
+        "id": "architect"
+      }
+    ],
+    "assertions": [
+      231,
+      232,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::sifr_preserves_negative_and_immutable_strength_and_cannot_undercut_wraparound"
+    ],
+    "digest": "559bfb0d373c96c414c745d5"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:216",
+    "title": "NRDB 114 · Şifr never raises strength or lowers Lotus Field. Losing Wraparound’s bonus leaves zero",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::sifr_preserves_negative_and_immutable_strength_and_cannot_undercut_wraparound"
+    ],
+    "digest": "559bfb0d373c96c414c745d5"
+  },
+  {
+    "ts": "tests/rulings/legacyBoard.test.ts:236",
+    "title": "NRDB 971 · Sandburg modifies Bulwark after Şifr sets its strength",
+    "assertions": [
+      245,
+      247,
+      248,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/legacy_board.rs::sandburg_reapplies_after_sifr_sets_bulwark_strength"
+    ],
+    "digest": "ffc37df4fe5da0f745dff214"
+  }
+]

@@ -1,0 +1,19 @@
+[package]
+name = "trace7-catalog"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1.2", default-features = false }
+trace7-formats = { path = "../formats" }
+
+[build-dependencies]
+postcard = { version = "1.2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+serde_json = "1"
+sha2 = "0.10"

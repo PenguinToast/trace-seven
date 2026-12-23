@@ -1,0 +1,1248 @@
+[
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:7",
+    "assertions": ["13:7"],
+    "matrix": {"registrations":true,"count":3,"digest":"5fbe3b7b290d02dbdc5027d9"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::award_bait_advances_only_the_selected_ice_by_the_selected_amount"],
+    "digest": "da13a3b6533c59d80fb05722"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:7",
+    "assertions": ["16:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"acd350d8b462c55f3d795d61"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::award_bait_advances_only_the_selected_ice_by_the_selected_amount"],
+    "digest": "da13a3b6533c59d80fb05722"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:7",
+    "assertions": ["18:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"3d908c614d1843e502031ec0"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::award_bait_advances_only_the_selected_ice_by_the_selected_amount"],
+    "digest": "da13a3b6533c59d80fb05722"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:7",
+    "assertions": ["19:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"ed537d41557121514009ffb2"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::award_bait_advances_only_the_selected_ice_by_the_selected_amount"],
+    "digest": "da13a3b6533c59d80fb05722"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:7",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":8,"digest":"fc92c8b7030d5791ac918d8a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::award_bait_advances_only_the_selected_ice_by_the_selected_amount"],
+    "digest": "da13a3b6533c59d80fb05722"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:7",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":8,"digest":"6e95e342477780d2b87839f9"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::award_bait_advances_only_the_selected_ice_by_the_selected_amount"],
+    "digest": "da13a3b6533c59d80fb05722"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:7",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":8,"digest":"088a2bfc0107cf209ccd0208"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::award_bait_advances_only_the_selected_ice_by_the_selected_amount"],
+    "digest": "da13a3b6533c59d80fb05722"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:177",
+    "assertions": ["179:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1b9e95a5f914d9fc5c445559"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::reboot_award_bait_can_place_three_advancement_counters"],
+    "digest": "0aba0c3f6407664b98ed8dd5"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:177",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"372a22c73c02968e90965dbf"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::reboot_award_bait_can_place_three_advancement_counters"],
+    "digest": "0aba0c3f6407664b98ed8dd5"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:177",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"b594d7ed923b6c2f3720fe53"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::reboot_award_bait_can_place_three_advancement_counters"],
+    "digest": "0aba0c3f6407664b98ed8dd5"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:177",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"1c87504563b92cfcb655882c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::reboot_award_bait_can_place_three_advancement_counters"],
+    "digest": "0aba0c3f6407664b98ed8dd5"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["25:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f9fcc08927097e1a422d778a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["26:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"2bd19dcf228500ad63be2926"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["28:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"7ccfb93c0a85552c6270d88b"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"944ba4940d1e7481690dc977"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"52292bfc0dc93b91dae2dacf"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"dea5c034f3038241ec3bb3bb"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"41e249af1e540fa726552f77"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:22",
+    "assertions": ["30:10"],
+    "matrix": {"registrations":true,"count":1,"digest":"d03ae9128c0e6fe8e42a5e11"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_income_and_protection_resolve_before_the_steal"],
+    "digest": "69bbc31eebd661085ee697fd"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["36:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b9b52d6a76bf623f5a4f4719"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["38:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7a53238467eacf798e79a03a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["39:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7fd4b28204ae8e487217dd07"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["41:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6b7e403f9ca7e2af14533c58"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3d4e00d60e89dfca9ffc68ee"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"dc299be6361953da06898bff"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"eb5977dacf95463600b6db49"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:34",
+    "assertions": ["42:42"],
+    "matrix": {"registrations":true,"count":3,"digest":"a596e8b0a23272981db21c73"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stealing_pays_with_the_chosen_program_installed_pair_or_grip_card"],
+    "digest": "ff7908b6c3cfcde06b3054a4"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["47:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"342a5c120733dc90378d65f3"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["49:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"c9df1e622035bcf3bced2f30"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["50:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fa55693baf6e25a2428458c2"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["51:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"c6c4b2d31d8d5441560cbffd"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["52:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"8a572d341d02e47c952963cf"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["53:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"1c359c5f8349c758207d51d5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"41b4ba093160fb9e5ee13871"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"05cb0be59d67efeb37144a5c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:44",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"7c6e0cc34424cc6b725cd811"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_archives_recovery_returns_priority_after_a_steal"],
+    "digest": "a5186de6b7eac12e808ae95d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["66:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"0e37dc9215aaa357e4681074"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["67:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"29bd016489a46a615b148d7e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["68:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"fdfb02de443ee4a188c7119e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"2bc313d9bdd832952ec6f85a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"1cc9f23c22d9834aec49d917"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"a2c756003cc45c9c40f7b7ca"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"1f691320248608855fefa9cf"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:56",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"6489bf8017ef578db186af3f"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::divested_trust_can_forfeit_decline_or_skip_both_copies"],
+    "digest": "c869506ec324b55ca9811a6d"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["82:7"],
+    "matrix": {"registrations":true,"count":18,"digest":"9d75da98ca084b58739a40be"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["84:7"],
+    "matrix": {"registrations":true,"count":18,"digest":"4a0e392e9016f1453ab3cbab"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["85:7"],
+    "matrix": {"registrations":true,"count":18,"digest":"f8dcd6986b9b30735dfe1244"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["86:7"],
+    "matrix": {"registrations":true,"count":18,"digest":"0c0d469abcca263080e77dc3"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["87:7"],
+    "matrix": {"registrations":true,"count":18,"digest":"b2725da042d98c888bf44fab"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":36,"digest":"cc88467134f3e7eed73480dc"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":36,"digest":"cf1e2cea98ef27578c314ca5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:72",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":36,"digest":"837a942f7db5ae8a002b0c64"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_confirmed_steals_pay_credits_clicks_and_damage"],
+    "digest": "d33404e2a8f29cad86d628f9"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["95:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"ce6772d1e147b90c91b1be3f"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["96:22"],
+    "matrix": {"registrations":true,"count":2,"digest":"ba55ec0060c774ede8c3c9bd"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":18,"digest":"ba3b7dc84206a1365509bc26"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":18,"digest":"71bf80e7bfdcdb6d0e138507"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":18,"digest":"db203701715003e6252b01d3"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["99:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f6c8e00964db1c0b4e37bda5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["100:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"383efb41cf0df316258a0d70"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:91",
+    "assertions": ["101:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ec6bcac6c6bcb08afc4b9f11"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::matching_secret_bids_allow_the_steal_and_prevent_core_damage"],
+    "digest": "6b351b8cfcac9bc232ac286f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:104",
+    "assertions": ["110:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"29182359db080d86603d9c28"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::mismatched_bids_give_the_corp_control_of_hq_access"],
+    "digest": "5afe3a0aade4e2288d295976"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:104",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"c554638e37865506648c0696"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::mismatched_bids_give_the_corp_control_of_hq_access"],
+    "digest": "5afe3a0aade4e2288d295976"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:104",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"5c3d8f551d5ae7d11060832c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::mismatched_bids_give_the_corp_control_of_hq_access"],
+    "digest": "5afe3a0aade4e2288d295976"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:104",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"3aaafbf109e2a57743bcaf0b"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::mismatched_bids_give_the_corp_control_of_hq_access"],
+    "digest": "5afe3a0aade4e2288d295976"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:104",
+    "assertions": ["111:12"],
+    "matrix": {"registrations":true,"count":1,"digest":"679540669024c191e15c3b13"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::mismatched_bids_give_the_corp_control_of_hq_access"],
+    "digest": "5afe3a0aade4e2288d295976"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:114",
+    "assertions": ["118:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"9a367313b68b2eb50d15d2fc"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_successful_agenda_traces_trash_connections_or_give_tags"],
+    "digest": "aa949d8608581b270e5a948f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:114",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":14,"digest":"966160609739616b90170d2a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_successful_agenda_traces_trash_connections_or_give_tags"],
+    "digest": "aa949d8608581b270e5a948f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:114",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":14,"digest":"bb1f0f4cce2f973d0dbabacd"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_successful_agenda_traces_trash_connections_or_give_tags"],
+    "digest": "aa949d8608581b270e5a948f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:114",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":14,"digest":"e32dfdc1b3d5355b6d09d26c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_successful_agenda_traces_trash_connections_or_give_tags"],
+    "digest": "aa949d8608581b270e5a948f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:114",
+    "assertions": ["122:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"6b496460eeab44420dbcbd31"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::only_successful_agenda_traces_trash_connections_or_give_tags"],
+    "digest": "aa949d8608581b270e5a948f"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["131:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ac175335821b8afbbc368f1f"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["132:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"497708592a9c8c2d04d776f8"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["139:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"262522248b181984e03e7bb9"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["140:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6042ff76d1ab4cab9c7459fa"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"75e8d926ba80630f9fb6c854"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"6e5aa6930b0e02c714b0bfa1"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"90ad43905a72d44cf52e5ab1"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["135:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4505c32ccbbd4da8c8718759"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:127",
+    "assertions": ["136:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"c05e5238692abd0f126e0a86"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::access_damage_tags_and_scoring_precede_stealing"],
+    "digest": "3e835e0529d0aadf9d2668c6"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["158:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"ce66d216d63895822661286d"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":28,"digest":"be54fa43d4a85fa39bed2690"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":28,"digest":"507f89676949f85613cc79c2"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":28,"digest":"68c53a2df2db2c8dfd8ce4a3"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["160:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb9a45b13f23932ffd38b3e3"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["163:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"c5ed8448e31ed596cf03c22e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["167:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3095b54abac6f58448df2455"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["168:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fe460977ff3e74408dc26784"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["169:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f29ae2f17b0469fae7b9c128"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["174:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"67dae069ba8c5dfadf16efa5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:143",
+    "assertions": ["152:5"],
+    "matrix": {"registrations":true,"count":10,"digest":"d4c3458ec974d79209eba8b7"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::stolen_agendas_apply_their_printed_changes_and_counters"],
+    "digest": "deaee70d241c0bed640e8077"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:182",
+    "assertions": ["185:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fba3039eb3ae54ee3cf7c656"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::run_events_and_prevention_interrupt_the_agenda"],
+    "digest": "df7f8901902516312176e636"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:182",
+    "assertions": ["189:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f413ac41eb4187ad63e32cee"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::run_events_and_prevention_interrupt_the_agenda"],
+    "digest": "df7f8901902516312176e636"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:182",
+    "assertions": ["190:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3478d36d593fae769d3bd0e3"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::run_events_and_prevention_interrupt_the_agenda"],
+    "digest": "df7f8901902516312176e636"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:182",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"5b17704ea259187fd6f73540"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::run_events_and_prevention_interrupt_the_agenda"],
+    "digest": "df7f8901902516312176e636"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:182",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3b1247b177372a98735ee2e5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::run_events_and_prevention_interrupt_the_agenda"],
+    "digest": "df7f8901902516312176e636"
+  },
+  {
+    "ts": "tests/matches/agendaAccess.test.ts:182",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0d07b8a5b4c1eeb2067d6dda"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::run_events_and_prevention_interrupt_the_agenda"],
+    "digest": "df7f8901902516312176e636"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:6",
+    "assertions": ["9:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"d7f33fda773c7bd5e786056a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::first_run_income_can_draw_pay_or_decline"],
+    "digest": "57a45127bc948ab74dee3f85"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:6",
+    "assertions": ["10:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"95273b254117999e54a2d431"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::first_run_income_can_draw_pay_or_decline"],
+    "digest": "57a45127bc948ab74dee3f85"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:6",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"bf271709cc296783f1f6b9d5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::first_run_income_can_draw_pay_or_decline"],
+    "digest": "57a45127bc948ab74dee3f85"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:6",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"1b505ac5246ad2a34bfa195e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::first_run_income_can_draw_pay_or_decline"],
+    "digest": "57a45127bc948ab74dee3f85"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:6",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"be0cdbcb1c3fe13148357a39"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::first_run_income_can_draw_pay_or_decline"],
+    "digest": "57a45127bc948ab74dee3f85"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["17:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"1fc33a39ef0d46057a2b4661"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["18:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"e936210456713340c7bf59b1"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["25:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b664408a2e03abebfa5f0c6e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["26:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ab8f1be1495e6ebc9ea91b32"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["27:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"0a388bb14875379c431fdac1"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["30:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"d2bd44f3b36fd8694ad5b732"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"fe59a24700b247041740f27c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"d76ff7fa87442462f1315dbc"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"08b5c928ee00a7d7477af01f"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:13",
+    "assertions": ["22:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"e305e024197198dd832b2cd9"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::optional_run_triggers_derez_transfer_or_place_counters"],
+    "digest": "7ff671b1a90a4d3806c6f6aa"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["42:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"9df4d6feb27a949ea00d3bb7"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["43:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"b6ad62a323de7051a4b38dae"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["47:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"b90cba6e8f92188a80980dc8"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["48:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"3cccbd8872eed41ab8060dd7"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["49:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"d4febfd68e0376b9777c3233"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"f94e30fd3127b38b3d378388"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"fd6a2ca21c0938bfca5de180"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:34",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"fccc889da82ee25099c8ad21"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::repeat_encounter_requires_one_credit_or_one_selected_hq_card"],
+    "digest": "211af2807044162974af5f42"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["62:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"b01675f850eb703e8a5e2642"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_decline_one_or_skip_all_copies"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["63:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ab534e3313a5b015b3002f8a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_decline_one_or_skip_all_copies"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"ee262a01a24a29293a1ff733"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_decline_one_or_skip_all_copies"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"8640d1ded446264a07fe883d"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_decline_one_or_skip_all_copies"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["70:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"61a56fcbd8e51c8a0e15706e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["74:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f0c1e377c9074bc74133c7b7"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["75:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a51e2db6d3035edafafb5af9"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["77:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c9e059d44497d99bbc7cc90c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["78:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a53c11d25dffc2b9af93f5b4"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["79:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fbe44dada1d36631c2423e82"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":5,"digest":"721048fb515c379c711b5fb2"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_decline_one_or_skip_all_copies","rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":5,"digest":"952d8dfe329c565fb0f72b95"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_decline_one_or_skip_all_copies","rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:53",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":5,"digest":"2aea1e667dd63f147b0b226d"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_decline_one_or_skip_all_copies","rules/src/test_support/board/agenda/access.rs::lightning_laboratory_can_rez_fewer_and_derez_other_ice"],
+    "digest": "ac3c1b3cddfc7e9ed0073633"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:82",
+    "assertions": ["85:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"301e612ce2d58ac3b8f01811"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::extra_net_damage_subroutine_fires_on_the_selected_sentry"],
+    "digest": "3905518985e1e233dcecff10"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:82",
+    "assertions": ["86:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"303b335024bd5e00d49c63f4"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::extra_net_damage_subroutine_fires_on_the_selected_sentry"],
+    "digest": "3905518985e1e233dcecff10"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4105ddef8455c6d388de21ae"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::extra_net_damage_subroutine_fires_on_the_selected_sentry"],
+    "digest": "3905518985e1e233dcecff10"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"64ae1ec29614f90ac5a3af8d"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::extra_net_damage_subroutine_fires_on_the_selected_sentry"],
+    "digest": "3905518985e1e233dcecff10"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:82",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"08014d067d42715f58dc004f"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::extra_net_damage_subroutine_fires_on_the_selected_sentry"],
+    "digest": "3905518985e1e233dcecff10"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:88",
+    "assertions": ["90:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"82e79d6c61a9f29eff0b0aee"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::swapping_outermost_ice_allows_jacking_out_before_damage"],
+    "digest": "7f00f22cec8cbe22bb859c21"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:88",
+    "assertions": ["91:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e6b677caeedcf9d6cb4a15e1"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::swapping_outermost_ice_allows_jacking_out_before_damage"],
+    "digest": "7f00f22cec8cbe22bb859c21"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:88",
+    "assertions": ["92:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"19bd766086d687504fff6980"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::swapping_outermost_ice_allows_jacking_out_before_damage"],
+    "digest": "7f00f22cec8cbe22bb859c21"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:88",
+    "assertions": ["93:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fe7ba794363be1397235334d"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::swapping_outermost_ice_allows_jacking_out_before_damage"],
+    "digest": "7f00f22cec8cbe22bb859c21"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:88",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"5db51162787db47ad6a804cf"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::swapping_outermost_ice_allows_jacking_out_before_damage"],
+    "digest": "7f00f22cec8cbe22bb859c21"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:88",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"af5301025a78d9ce5846ce3e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::swapping_outermost_ice_allows_jacking_out_before_damage"],
+    "digest": "7f00f22cec8cbe22bb859c21"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:88",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"ec46604745e6fd0834e137a5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::swapping_outermost_ice_allows_jacking_out_before_damage"],
+    "digest": "7f00f22cec8cbe22bb859c21"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:95",
+    "assertions": ["99:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"68c326539a097e13110e0520"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_charges_one_grip_card_to_jack_out"],
+    "digest": "c3cb4341636c4121cf512a4b"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:95",
+    "assertions": ["100:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3488ab443665c75e74ab6bc2"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_charges_one_grip_card_to_jack_out"],
+    "digest": "c3cb4341636c4121cf512a4b"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:95",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dcefcf1eaffafefc97dbe588"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_charges_one_grip_card_to_jack_out"],
+    "digest": "c3cb4341636c4121cf512a4b"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:95",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2412c8249e40138ebac0d410"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_charges_one_grip_card_to_jack_out"],
+    "digest": "c3cb4341636c4121cf512a4b"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:95",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5c68e707cb4fab4a14d68ca4"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_charges_one_grip_card_to_jack_out"],
+    "digest": "c3cb4341636c4121cf512a4b"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:102",
+    "assertions": ["107:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"63ea7def951a424349a19f85"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::labyrinthine_servers_only_spends_power_when_preventing_jack_out"],
+    "digest": "f538ee207ac8a0e6c943d04a"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:102",
+    "assertions": ["108:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"249506ab0ab686bf9d110140"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::labyrinthine_servers_only_spends_power_when_preventing_jack_out"],
+    "digest": "f538ee207ac8a0e6c943d04a"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:102",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"7a0b36b63ea0ff30388d3a76"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::labyrinthine_servers_only_spends_power_when_preventing_jack_out"],
+    "digest": "f538ee207ac8a0e6c943d04a"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:102",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"8073cdcdeebded3a79c6f977"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::labyrinthine_servers_only_spends_power_when_preventing_jack_out"],
+    "digest": "f538ee207ac8a0e6c943d04a"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:102",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"83c1b05170b4d5436582ea56"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::labyrinthine_servers_only_spends_power_when_preventing_jack_out"],
+    "digest": "f538ee207ac8a0e6c943d04a"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["114:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"09a210ff3e7cc1bd1bf49eaf"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["115:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"209c633b7ec5caa3931c831f"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["116:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"71a69acc4fbbae260d28324a"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["117:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"aa7ae7755843c72b95f0bb91"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["119:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"db0a477f93db325f44239b0b"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["120:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"44a2ac68485306503f79c09f"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ed253ead4ea7760ec79a7f18"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d3f603ed644e829d1a4619e8"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:112",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a906f6b91597785d4fda7c98"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks"],
+    "digest": "144110a7fffd2ebdebd5efcf"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:122",
+    "assertions": ["129:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"5eb21ac5b593da4f177c20ed"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::wotan_adds_one_end_the_run_to_the_approached_bioroid"],
+    "digest": "842d4f2816c00474389e7687"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:122",
+    "assertions": ["130:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"9a75eb46121dac5ea8ed4184"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::wotan_adds_one_end_the_run_to_the_approached_bioroid"],
+    "digest": "842d4f2816c00474389e7687"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:122",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"d93d8e438bc5ef94e379f6b8"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::wotan_adds_one_end_the_run_to_the_approached_bioroid"],
+    "digest": "842d4f2816c00474389e7687"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:122",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c39fee2ef5809fd10447def9"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::wotan_adds_one_end_the_run_to_the_approached_bioroid"],
+    "digest": "842d4f2816c00474389e7687"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:122",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"9358cd41e304c44927577043"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::wotan_adds_one_end_the_run_to_the_approached_bioroid"],
+    "digest": "842d4f2816c00474389e7687"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:133",
+    "assertions": ["138:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ca88f6bf983acebb9c661b4c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::ancestral_imager_damages_the_runner_after_jacking_out"],
+    "digest": "75f7f6078e4e41d74ab41767"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:133",
+    "assertions": ["139:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"c1d8f1feef0450be38943f08"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::ancestral_imager_damages_the_runner_after_jacking_out"],
+    "digest": "75f7f6078e4e41d74ab41767"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:133",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"2f60b4b915b93095249e822d"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::ancestral_imager_damages_the_runner_after_jacking_out"],
+    "digest": "75f7f6078e4e41d74ab41767"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:133",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"abc21d748b2031dfa584df8e"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::ancestral_imager_damages_the_runner_after_jacking_out"],
+    "digest": "75f7f6078e4e41d74ab41767"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:133",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"1996842de7963f0b856bd19b"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::ancestral_imager_damages_the_runner_after_jacking_out"],
+    "digest": "75f7f6078e4e41d74ab41767"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:143",
+    "assertions": ["147:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4b3b05e68edad65274919422"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_requires_a_grip_card_before_the_break"],
+    "digest": "09d838ab8eda8c144bfbb216"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:143",
+    "assertions": ["148:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"acd7a1f4d4acc4ff603b897c"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_requires_a_grip_card_before_the_break"],
+    "digest": "09d838ab8eda8c144bfbb216"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:143",
+    "assertions": ["tests/matches/driver.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"542364472cf835c4c7cc42ec"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_requires_a_grip_card_before_the_break"],
+    "digest": "09d838ab8eda8c144bfbb216"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:143",
+    "assertions": ["tests/matches/driver.ts:45:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0ec9bfe964a47eab35db26d5"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_requires_a_grip_card_before_the_break"],
+    "digest": "09d838ab8eda8c144bfbb216"
+  },
+  {
+    "ts": "tests/matches/agendaRun.test.ts:143",
+    "assertions": ["tests/matches/driver.ts:62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ad457583a9fe692c5aa99b00"},
+    "rust": ["rules/src/test_support/board/agenda/access.rs::armored_servers_requires_a_grip_card_before_the_break"],
+    "digest": "09d838ab8eda8c144bfbb216"
+  }
+]

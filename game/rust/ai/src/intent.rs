@@ -1,0 +1,912 @@
+//! Carry an immediate objective across payment and nested decisions. Only the
+//! same visible physical source can consume it, always from a fresh legal menu.
+use crate::{
+    APPRENTICE, ARCHITECT, Effect, Kind, Modifier, Observation, Offer, PrintId, Seat, Seen, rules,
+};
+use serde::{Deserialize, Serialize};
+use trace7_rules::cards::{
+    Event, RunnerEffect, definition, effects,
+    ice::{Budget, Defense},
+};
+use trace7_rules::observation::{RunEvent, Toll};
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Intent {
+    turn: u32,
+    goal: Option<Goal>,
+    boundary: Option<Boundary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reinstall: Option<Reinstall>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Goal {
+    source: String,
+    want: Want,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) enum Want {
+    Advance(String),
+    Run(String),
+    Install(Install),
+    Tutor(PrintId),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct Install {
+    pub(super) sacrifice: Option<String>,
+    pub(super) target: Option<String>,
+    pub(super) title: Option<PrintId>,
+    pub(super) finish: Option<Parameter>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Parameter {
+    Ice(String),
+    Server(String),
+    Power(i64),
+}
+
+/// An accessed upgrade can spend itself to force an encounter. Its
+/// handle changes on leaving play. Only the Corp can follow the resulting
+/// recovery and install, from the targets offered by that same encounter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Reinstall {
+    ice: String,
+    at: u64,
+    title: PrintId,
+    server: String,
+    placing: bool,
+}
+
+impl Reinstall {
+    fn plan(v: &Observation, a: &Offer) -> Option<Self> {
+        if !crate::visits::access_ice(v, a) {
+            return None;
+        }
+        Some(Self {
+            ice: a.card.clone()?,
+            at: v.run_event_count,
+            title: v.accessing.as_ref()?.id?,
+            server: v.access_server.clone()?,
+            placing: false,
+        })
+    }
+
+    fn current(&self, v: &Observation) -> bool {
+        v.side.is_corp()
+            && v.run_event_count == self.at
+            && v.run
+                .as_ref()
+                .and_then(|r| r.ice.as_ref())
+                .is_some_and(|p| p.uid == self.ice)
+    }
+
+    fn matches(&self, a: &Offer) -> bool {
+        if self.placing {
+            a.pick_purpose == Some("install") && a.server.as_ref() == Some(&self.server)
+        } else {
+            a.kind == "select"
+                && a.id == Some(self.title)
+                && matches!(a.pick_purpose, Some("recover" | "install"))
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Boundary {
+    server: String,
+    via: Option<String>,
+    at: u64,
+    choices: Vec<(String, Payment)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Payment {
+    Credits(i64),
+    Clicks(i64),
+    Breach,
+}
+
+fn focus(v: &Observation) -> Option<&str> {
+    if v.phase != "choice"
+        || v.ordering
+        || v.suggested_funding.is_some()
+        || v.trace.is_some()
+        || v.psi.is_some()
+        || v.window.is_some() && v.offers.iter().any(|o| o.early_answer)
+    {
+        return None;
+    }
+    Some(&v.focus.as_ref()?.uid)
+}
+
+fn server<'a>(v: &Observation, a: &'a Offer) -> Option<&'a str> {
+    a.mode
+        .as_deref()
+        .or(a.server.as_deref())
+        .filter(|s| v.servers.iter().any(|t| t.id == *s))
+}
+
+impl Want {
+    // None means an intermediate question. Some(false) on every legal
+    // option means the original plan is stale and must be abandoned.
+    fn matches(&self, v: &Observation, a: &Offer) -> Option<bool> {
+        if a.trigger || a.early_answer {
+            return None;
+        }
+        let target = |uid: &String| a.card.as_ref() == Some(uid);
+        match self {
+            Self::Advance(card) if a.advances_target() => Some(target(card)),
+            Self::Tutor(print) if a.card_pick && a.kind == "select" => Some(a.id == Some(*print)),
+            Self::Run(site) if a.pick_purpose == Some("run") => server(v, a).map(|s| s == site),
+            Self::Install(w) if !v.side.is_corp() => {
+                if let Some(uid) = &w.sacrifice
+                    && a.pick_purpose == Some("trash")
+                {
+                    return Some(target(uid));
+                }
+                if w.target.is_some() || w.title.is_some() {
+                    return matches!(a.pick_purpose, Some("install" | "search"))
+                        .then(|| w.target.as_ref().map_or_else(|| a.id == w.title, target));
+                }
+                match w.finish.as_ref()? {
+                    Parameter::Ice(card)
+                        if matches!(a.pick_purpose, Some("hostOnIce" | "markIce")) =>
+                    {
+                        Some(target(card))
+                    }
+                    Parameter::Server(site) => server(v, a).map(|s| s == site),
+                    Parameter::Power(n) => a.amount.map(|x| x == *n),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+impl Boundary {
+    fn current(&self, v: &Observation) -> bool {
+        let Some(r) = &v.run else { return false };
+        if self.server != r.server
+            || self.via != r.source_handle
+            || v.accessing.is_some()
+            || v.phase == "movement"
+        {
+            return false;
+        }
+        let Some(n) = v
+            .run_event_count
+            .checked_sub(self.at)
+            .and_then(|n| usize::try_from(n).ok())
+        else {
+            return false;
+        };
+        let Some(first) = v.run_events.len().checked_sub(n) else {
+            return false;
+        };
+        !v.run_events[first..]
+            .iter()
+            .any(|e| matches!(e, RunEvent::Start { .. } | RunEvent::Redirect))
+    }
+    fn answer(&self, v: &Observation) -> Option<(usize, Option<usize>)> {
+        let source = focus(v)?;
+        let i = self.choices.iter().position(|(uid, _)| uid == source)?;
+        let wanted = self.choices[i].1;
+        let toll = v.offers.iter().any(|o| o.toll == Some(Toll::EndRun));
+        let replaces = v
+            .offers
+            .iter()
+            .any(|o| o.pick_purpose == Some("replace") && o.amount.is_some());
+        if !toll && !replaces {
+            return None;
+        }
+        Some((
+            i,
+            v.offers.iter().position(|a| {
+                !a.trigger
+                    && match wanted {
+                        Payment::Credits(n) => {
+                            toll && a.toll == Some(Toll::Pay) && a.credit_cost == n
+                        }
+                        Payment::Clicks(n) => {
+                            toll && a.toll == Some(Toll::Spend) && a.click_cost == n
+                        }
+                        Payment::Breach => {
+                            replaces
+                                && a.pick_purpose == Some("replace")
+                                && a.amount.is_none()
+                                && (a.mode.as_deref() == Some("decline") || a.answer == Some(false))
+                        }
+                    }
+            }),
+        ))
+    }
+}
+
+impl Seat<'_> {
+    // A stale server choice is replanned from the current menu. Exclude
+    // this unassigned copy when finding holes in the existing rig.
+    fn best_designation(&self, id: PrintId, unassigned: Option<&str>) -> Option<String> {
+        let tool = Seen {
+            id: Some(id),
+            ..Default::default()
+        };
+        self.view
+            .servers
+            .iter()
+            .rev()
+            .filter(|site| {
+                unassigned.is_none()
+                    || self
+                        .view
+                        .offers
+                        .iter()
+                        .any(|a| server(self.view, a) == Some(site.id.as_str()))
+            })
+            .max_by_key(|site| {
+                let uncovered = site
+                    .ice
+                    .iter()
+                    .filter(|ice| {
+                        ice.rezzed
+                            && self.breaker_price(&tool, ice).is_some()
+                            && if let Some(source) = unassigned {
+                                self.rig()
+                                    .filter(|p| p.uid != source)
+                                    .all(|p| self.breaker_price(p, ice).is_none())
+                            } else {
+                                self.route_price(ice).is_none()
+                            }
+                    })
+                    .count();
+                (
+                    self.view.run.as_ref().is_some_and(|r| r.server == site.id),
+                    uncovered,
+                    self.coverage_gain(site, &tool, unassigned),
+                    self.run(&site.id, 0),
+                )
+            })
+            .map(|s| s.id.clone())
+    }
+    pub(super) fn choose_designation(&self) -> Option<usize> {
+        let v = self.view;
+        let source = v.focus.as_ref()?;
+        let id = source.id?;
+        if !v
+            .offers
+            .iter()
+            .any(|a| a.pick_purpose == Some("targetServer"))
+            || !definition(id)?
+                .modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::BreakAtDesignation(_)))
+        {
+            return None;
+        }
+        let target = self.best_designation(id, Some(&source.uid))?;
+        v.offers
+            .iter()
+            .position(|a| server(v, a) == Some(target.as_str()))
+    }
+}
+
+fn prepare(s: &Seat<'_>, id: PrintId, credits: i64) -> Option<Parameter> {
+    let definition = definition(id)?;
+    let v = s.view;
+    let current = v.run.as_ref().and_then(|r| r.ice.as_ref());
+    let triggers = || effects(id, Event::Installed);
+    if current.is_none()
+        && definition.modifiers.contains(&Modifier::HostIce)
+        && let Some(target) = s.choose_host(id, credits)
+    {
+        return Some(Parameter::Ice(target));
+    }
+    if definition.modifiers.contains(&Modifier::HostIce)
+        || triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::MarkIce)))
+    {
+        return v
+            .servers
+            .iter()
+            .flat_map(|site| &site.ice)
+            .rev()
+            .max_by_key(|ice| {
+                (
+                    current.is_some_and(|p| p.uid == ice.uid),
+                    ice.rezzed,
+                    s.route_price(ice).is_none(),
+                    s.ice_threat(ice),
+                    ice.strength,
+                )
+            })
+            .map(|p| Parameter::Ice(p.uid.clone()));
+    }
+    if triggers().any(|e| matches!(e, Effect::Runner(RunnerEffect::DesignateServer(_)))) {
+        return s.best_designation(id, None).map(Parameter::Server);
+    }
+    installation_power(v, id, credits).map(Parameter::Power)
+}
+
+/// Share the purchasable strength with initial install pricing. The target
+/// selection and the later purchase use the same visible defenses and cash.
+pub(crate) fn installation_power(v: &Observation, id: PrintId, credits: i64) -> Option<i64> {
+    let terms = definition(id)?.power_purchase?;
+    if !effects(id, Event::Installed).any(|e| matches!(e, Effect::Runner(RunnerEffect::BuyPower))) {
+        return None;
+    }
+    let current = v.run.as_ref().and_then(|r| r.ice.as_ref());
+    let budget = Budget {
+        credits: credits.max(0).try_into().ok()?,
+        strength: id.card().strength.unwrap_or_default(),
+        power: 0,
+    };
+    let mut ice = v
+        .servers
+        .iter()
+        .flat_map(|site| &site.ice)
+        .filter(|p| p.rezzed)
+        .filter_map(|p| {
+            Some(Defense {
+                rows: p.subs.len(),
+                strength: p.strength?.try_into().ok()?,
+                current: current.is_some_and(|ice| ice.uid == p.uid),
+            })
+        });
+    (terms.suggest)(&budget, &mut ice).map(i64::from)
+}
+
+fn program(s: &Seat<'_>, id: PrintId, bank: i64) -> Option<(i64, i64)> {
+    if id.card().kind != Kind::Program {
+        return None;
+    }
+    let price = i64::from(id.card().cost?);
+    if price > bank {
+        return None;
+    }
+    let offer = Offer {
+        kind: "play",
+        id: Some(id),
+        credit_cost: price,
+        ..Default::default()
+    };
+    let mut value = s.runner_play(&offer, id.card(), definition(id)?);
+    if let Some(run) = s.view.run.as_ref()
+        && let Some(ice) = run.ice.as_ref()
+        && s.installed_passage(id, ice, s.server(&run.server), None)
+            .is_some_and(|cost| cost + price <= bank)
+    {
+        value += 200;
+    }
+    (value > 0).then_some((value, bank - price))
+}
+
+impl Install {
+    fn from_heap(install: crate::runner::HeapInstall<'_>, host: &Seen) -> Self {
+        Self {
+            sacrifice: install.sacrifice.map(|p| p.uid.clone()),
+            target: Some(install.target.uid.clone()),
+            finish: Some(Parameter::Ice(host.uid.clone())),
+            title: None,
+        }
+    }
+}
+
+fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
+    let id = a.id?;
+    let d = definition(id)?;
+    let bank = s.credits + s.view.run.as_ref().map_or(0, |r| r.credits) - a.credit_cost;
+    if a.kind == "play" {
+        return Some(Install {
+            finish: Some(
+                s.bound_install()
+                    .filter(|binding| std::ptr::eq(&s.view.offers[binding.action], a))
+                    .map(|binding| binding.choice)
+                    .or_else(|| prepare(s, id, bank))?,
+            ),
+            ..Default::default()
+        });
+    }
+    if let Some(heap) = d.heap_install {
+        if let Some((binding, host)) = s.heap_preparation()
+            && std::ptr::eq(a, &s.view.offers[binding.action])
+        {
+            return Some(Install::from_heap(binding, host));
+        }
+        let (target, print, _, credits) = s
+            .view
+            .runner
+            .discard
+            .iter()
+            .rev()
+            .filter_map(|p| {
+                let print = p.id.filter(|&id| (heap.accepts)(id))?;
+                let (value, credits) = program(s, print, bank + i64::from(heap.discount))?;
+                Some((p, print, value, credits.min(bank)))
+            })
+            .max_by_key(|item| item.2)?;
+        let sacrifice = heap.trade_hint.and_then(|_| {
+            s.rig()
+                .filter(|p| p.id.is_some_and(|i| i.card().kind == Kind::Program))
+                .min_by_key(|p| {
+                    (
+                        rules(p).is_some_and(|d| d.breaker.is_some()),
+                        p.counters.virus + p.counters.power,
+                        p.id.and_then(|i| i.card().cost),
+                    )
+                })
+                .map(|p| p.uid.clone())
+        });
+        return Some(Install {
+            sacrifice,
+            target: Some(target.uid.clone()),
+            title: None,
+            finish: prepare(s, print, credits),
+        });
+    }
+    if s.level == ARCHITECT && a.direct_ability()?.program_search_fee().is_some() {
+        // A registered list is unordered. Select a title, never a hypothetical stack handle.
+        let (title, _, credits) = s
+            .own?
+            .iter()
+            .filter_map(|(&title, &copies)| {
+                let visible = s
+                    .rig()
+                    .chain(&s.view.hand)
+                    .chain(&s.view.runner.discard)
+                    .filter(|p| p.id == Some(title))
+                    .count();
+                if visible >= usize::from(copies) {
+                    return None;
+                }
+                let (value, credits) = program(s, title, bank)?;
+                Some((title, value, credits))
+            })
+            .max_by_key(|item| item.1)?;
+        return Some(Install {
+            title: Some(title),
+            finish: prepare(s, title, credits),
+            ..Default::default()
+        });
+    }
+    None
+}
+
+impl Seat<'_> {
+    /// Select an install from the Runner's own registered multiset. At
+    /// encounter time a necessary breaker is worth searching for only if
+    /// the search, installation and actual passage can all be funded.
+    pub(super) fn search_during_encounter(&self, offer: &Offer) -> bool {
+        if self.level != ARCHITECT || offer.kind != "ability" || self.view.phase != "encounter-ice"
+        {
+            return false;
+        }
+        let Some(run) = self.view.run.as_ref() else {
+            return false;
+        };
+        let Some(ice) = &run.ice else {
+            return false;
+        };
+        let available = self.credits + run.credits;
+        if self.ice_threat(ice) == 0
+            || self
+                .route_price(ice)
+                .is_some_and(|price| price <= available)
+        {
+            return false;
+        }
+        let Some(plan) = install(self, offer) else {
+            return false;
+        };
+        let (id, discount) = if let Some(id) = plan.title {
+            (id, 0)
+        } else if let Some(handle) = plan.target
+            && let Some(id) = self
+                .view
+                .runner
+                .discard
+                .iter()
+                .find(|p| p.uid == handle)
+                .and_then(|p| p.id)
+            && let Some(heap) = rules(offer).and_then(|d| d.heap_install)
+        {
+            (id, i64::from(heap.discount))
+        } else {
+            return false;
+        };
+        let retired = self
+            .rig()
+            .find(|p| Some(&p.uid) == plan.sacrifice.as_ref().or(offer.card.as_ref()));
+        self.installed_passage(id, ice, self.server(&run.server), retired)
+            .is_some_and(|price| {
+                price
+                    + offer.credit_cost
+                    + (i64::from(id.card().cost.unwrap_or_default()) - discount).max(0)
+                    <= available
+            })
+    }
+}
+
+impl Goal {
+    fn plan(s: &Seat<'_>, a: &Offer) -> Option<Self> {
+        if !matches!(a.kind, "play" | "ability") {
+            return None;
+        }
+        let source = a.card.as_ref()?;
+        let want = if s.corp() {
+            if let Some(target) = s.tutor_goal(a) {
+                Want::Tutor(target)
+            } else {
+                Want::Advance(s.corp_target(a)?)
+            }
+        } else if let Some(id) = s.breaker_tutor(a) {
+            Want::Tutor(id)
+        } else if !a.run_targets.is_empty()
+            && rules(a).is_some_and(|d| d.run_notes.automatic.is_some())
+            && let Some((slot, site)) = s.finish_hand()
+            && s.view.offers[slot].card.as_ref() == Some(source)
+            && a.run_targets.contains(&site)
+        {
+            Want::Run(site)
+        } else if !a.run_targets.is_empty() {
+            // In open-list play a new destination menu is a fresh plan.
+            // The event is already paid and the top of R&D may now be
+            // one click away from the mandatory draw.
+            if s.opponent.is_some() {
+                return None;
+            }
+            let (site, _) = a
+                .run_targets
+                .iter()
+                .rev()
+                .map(|site| (site, s.offered_route(a, site)))
+                .filter(|(_, score)| *score > 0)
+                .max_by_key(|(_, score)| *score)?;
+            Want::Run(site.clone())
+        } else {
+            Want::Install(install(s, a)?)
+        };
+        Some(Self {
+            source: source.clone(),
+            want,
+        })
+    }
+}
+
+impl Intent {
+    pub(super) fn from_checkpoint(turn: u32, source: String, want: Want) -> Self {
+        Self {
+            turn,
+            goal: Some(Goal { source, want }),
+            ..Self::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_tutor_goal(&self) -> bool {
+        self.goal
+            .as_ref()
+            .is_some_and(|g| matches!(g.want, Want::Tutor(_)))
+    }
+
+    pub(super) fn observe(&mut self, v: &Observation, level: u8) {
+        if self.turn != v.turn || level == APPRENTICE || v.phase == "action" {
+            *self = Self {
+                turn: v.turn,
+                ..Self::default()
+            };
+        }
+        if self.boundary.as_ref().is_some_and(|b| !b.current(v)) {
+            self.boundary = None;
+        }
+        if self.reinstall.as_ref().is_some_and(|p| !p.current(v)) {
+            self.reinstall = None;
+        }
+    }
+
+    pub(super) fn follow(&self, v: &Observation, level: u8) -> Option<usize> {
+        if level == APPRENTICE || self.turn != v.turn {
+            return None;
+        }
+        if let Some(plan) = &self.reinstall
+            && plan.current(v)
+            && let Some(index) = v.offers.iter().position(|a| plan.matches(a))
+        {
+            return Some(index);
+        }
+        let source = focus(v)?;
+        if let Some(b) = &self.boundary
+            && b.current(v)
+            && let Some((_, Some(i))) = b.answer(v)
+        {
+            return Some(i);
+        }
+        let g = self.goal.as_ref().filter(|g| g.source == source)?;
+        v.offers
+            .iter()
+            .position(|a| g.want.matches(v, a) == Some(true))
+    }
+
+    /// Bind an evaluated approach to the actual run and physical source.
+    /// A new run on the same server must not consume these payments.
+    pub(crate) fn plan_exit(&mut self, v: &Observation, choices: Vec<(String, Payment)>) {
+        self.turn = v.turn;
+        self.boundary = v
+            .run
+            .as_ref()
+            .filter(|r| {
+                !choices.is_empty() && !v.side.is_corp() && !r.no_access && r.ice_ahead == 0
+            })
+            .map(|r| Boundary {
+                server: r.server.clone(),
+                via: r.source_handle.clone(),
+                at: v.run_event_count,
+                choices,
+            });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn choose_heap(
+        &mut self,
+        v: &Observation,
+        binding: crate::runner::HeapInstall<'_>,
+        host: &Seen,
+    ) {
+        assert!(binding.hosts.contains(&host.uid));
+        self.turn = v.turn;
+        self.goal = Some(Goal {
+            source: v.offers[binding.action].card.clone().unwrap(),
+            want: Want::Install(Install::from_heap(binding, host)),
+        });
+    }
+
+    pub(super) fn remember_for(&mut self, s: &Seat<'_>, a: &Offer) {
+        if s.level == APPRENTICE {
+            return;
+        }
+        let v = s.view;
+        self.turn = v.turn;
+        if let Some(next) = Reinstall::plan(v, a) {
+            self.reinstall = Some(next);
+        } else if let Some(plan) = &mut self.reinstall {
+            // A different selection, a decline or the destination itself
+            // consumes the plan. Do not retarget a later install prompt.
+            if plan.matches(a) && !plan.placing {
+                plan.placing = a.pick_purpose == Some("install");
+            } else if v.offers.iter().any(|o| o.pick_purpose == Some("install")) {
+                self.reinstall = None;
+            }
+        }
+        if v.phase == "movement" && a.kind == "continue" {
+            self.plan_exit(v, s.completion_choices().unwrap_or_default());
+        } else if let Some(b) = &mut self.boundary
+            && let Some((i, _)) = b.answer(v)
+        {
+            b.choices.remove(i);
+            if b.choices.is_empty() {
+                self.boundary = None;
+            }
+        }
+        if let Some(new) = Goal::plan(s, a) {
+            self.goal = Some(new);
+            return;
+        }
+        let Some(mut g) = self.goal.take() else {
+            return;
+        };
+        if focus(v) != Some(&g.source) {
+            if v.phase == "choice" || v.suggested_funding.is_some() {
+                self.goal = Some(g);
+            }
+            return;
+        }
+        if matches!(g.want, Want::Install(_))
+            && !v.offers.iter().any(|o| g.want.matches(v, o).is_some())
+        {
+            self.goal = Some(g);
+            return;
+        }
+        if let Want::Install(w) = &mut g.want {
+            if a.pick_purpose == Some("trash") && w.sacrifice.is_some() && a.card == w.sacrifice {
+                w.sacrifice = None;
+                self.goal = Some(g);
+            } else if matches!(a.pick_purpose, Some("install" | "search"))
+                && w.finish.is_some()
+                && let Some(card) = &a.card
+                && (w.target.as_ref() == Some(card) || w.title.is_some() && a.id == w.title)
+            {
+                g.source = card.clone();
+                w.target = None;
+                w.title = None;
+                w.sacrifice = None;
+                self.goal = Some(g);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Context, Memory, tests::position};
+    use trace7_rules::{Side, id, observation::Run};
+
+    fn remember(intent: &mut Intent, v: &Observation, i: usize) {
+        let memory = Memory::default();
+        let seat = Seat::new(
+            v,
+            &memory,
+            Context {
+                level: ARCHITECT,
+                ..Default::default()
+            },
+        );
+        intent.remember_for(&seat, &v.offers[i]);
+    }
+
+    #[test]
+    fn prepared_install_follows_only_the_chosen_copy_across_funding_and_ownership_change() {
+        let mut v = position(Side::Runner, "choice");
+        let mut intent = Intent {
+            turn: v.turn,
+            goal: Some(Goal {
+                source: "chip".into(),
+                want: Want::Install(Install {
+                    sacrifice: Some("spent".into()),
+                    target: Some("second".into()),
+                    title: None,
+                    finish: Some(Parameter::Ice("wall".into())),
+                }),
+            }),
+            ..Default::default()
+        };
+        let card = |uid: &str| Seen {
+            uid: uid.into(),
+            ..Default::default()
+        };
+        let select = |uid: &str, purpose| Offer {
+            kind: "select",
+            pick_purpose: Some(purpose),
+            id: Some(id("parasite").unwrap()),
+            card: Some(uid.into()),
+            ..Default::default()
+        };
+        v.focus = Some(card("chip"));
+        v.offers = vec![select("spent", "trash")];
+        assert_eq!(intent.follow(&v, 2), Some(0));
+        remember(&mut intent, &v, 0);
+        v.offers = vec![select("first", "install"), select("second", "install")];
+        v.suggested_funding = Some(1);
+        assert_eq!(intent.follow(&v, 2), None);
+        remember(&mut intent, &v, 0);
+        v.suggested_funding = None;
+        assert_eq!(intent.follow(&v, 2), Some(1));
+        remember(&mut intent, &v, 1);
+        v.offers = vec![select("wall", "hostOnIce")];
+        assert_eq!(intent.follow(&v, 2), None);
+        v.focus = Some(card("second"));
+        assert_eq!(intent.follow(&v, 2), Some(0));
+        v.offers = vec![select("different", "hostOnIce")];
+        assert_eq!(intent.follow(&v, 2), None);
+        remember(&mut intent, &v, 0);
+        assert!(intent.goal.is_none());
+    }
+
+    #[test]
+    fn spending_clicks_at_approach_preserves_the_plan_for_the_breach_prompt() {
+        let mut v = position(Side::Runner, "movement");
+        v.corp.hand_size = 1;
+        v.runner.clicks = 3;
+        v.runner.credits = 5;
+        v.run = Some(Run {
+            server: "hq".into(),
+            source: Some(id("account_siphon").unwrap()),
+            source_handle: Some("event".into()),
+            ..Default::default()
+        });
+        v.servers.push(trace7_rules::observation::Server {
+            id: "hq".into(),
+            root: vec![Seen {
+                uid: "toll".into(),
+                id: Some(id("manegarm_skunkworks").unwrap()),
+                rezzed: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        v.offers.push(Offer {
+            kind: "continue",
+            ..Default::default()
+        });
+        let mut intent = Intent::default();
+        remember(&mut intent, &v, 0);
+        v.phase = "choice";
+        v.focus = Some(Seen {
+            uid: "toll".into(),
+            ..Default::default()
+        });
+        v.offers = vec![
+            Offer {
+                toll: Some(Toll::EndRun),
+                ..Default::default()
+            },
+            Offer {
+                toll: Some(Toll::Spend),
+                click_cost: 2,
+                ..Default::default()
+            },
+        ];
+        assert_eq!(intent.follow(&v, ARCHITECT), Some(1));
+        remember(&mut intent, &v, 1);
+        v.runner.clicks -= 2;
+        v.focus.as_mut().unwrap().uid = "event".into();
+        v.offers = vec![
+            Offer {
+                pick_purpose: Some("replace"),
+                amount: Some(0),
+                ..Default::default()
+            },
+            Offer {
+                pick_purpose: Some("replace"),
+                answer: Some(false),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(intent.follow(&v, ARCHITECT), Some(1));
+    }
+
+    #[test]
+    fn redirected_run_may_not_spend_a_previous_runs_toll_even_back_at_the_same_site() {
+        let mut v = position(Side::Runner, "choice");
+        v.run = Some(Run {
+            server: "hq".into(),
+            source_handle: Some("event".into()),
+            ..Default::default()
+        });
+        v.focus = Some(Seen {
+            uid: "toll".into(),
+            ..Default::default()
+        });
+        v.offers = vec![
+            Offer {
+                toll: Some(Toll::EndRun),
+                ..Default::default()
+            },
+            Offer {
+                toll: Some(Toll::Spend),
+                click_cost: 2,
+                ..Default::default()
+            },
+        ];
+        let mut intent = Intent {
+            turn: v.turn,
+            boundary: Some(Boundary {
+                server: "hq".into(),
+                via: Some("event".into()),
+                at: 3,
+                choices: vec![("toll".into(), Payment::Clicks(2))],
+            }),
+            ..Default::default()
+        };
+        v.run_event_count = 4;
+        v.run_events = vec![RunEvent::Bid];
+        assert_eq!(intent.follow(&v, 2), Some(1));
+        v.run.as_mut().unwrap().source_handle = Some("different".into());
+        assert_eq!(intent.follow(&v, 2), None);
+        v.run.as_mut().unwrap().source_handle = Some("event".into());
+        v.run_events[0] = RunEvent::Redirect;
+        intent.observe(&v, 2);
+        assert!(intent.boundary.is_none());
+    }
+}
+
+#[cfg(test)]
+mod installs;
+
+#[cfg(test)]
+mod coverage;
+
+#[cfg(test)]
+mod tutor;

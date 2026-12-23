@@ -1,0 +1,59 @@
+[
+  {
+    "ts": "tests/server/livePointers.test.ts:17",
+    "title": "live pointers require both seats and relay only current public targets to subscribed players and viewers",
+    "assertions": [
+      "22:3",
+      "24:9",
+      "29:9",
+      "34:3",
+      "38:3",
+      "55:3",
+      "56:3",
+      "57:3",
+      "58:3",
+      "59:3",
+      "65:3",
+      "66:3",
+      "75:3",
+      "77:3",
+      "78:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/live_pointers.rs::both_seats_must_consent_and_only_authorized_current_targets_reach_granted_viewers"
+    ],
+    "digest": "906bf44c8ea816d094cb29d3"
+  },
+  {
+    "ts": "tests/server/livePointers.test.ts:81",
+    "title": "with spectators off, only an explicitly enabled room relays pointers between seats",
+    "params": [
+      {
+        "@tests/server/livePointers.test.ts:84:3": {
+          "expression": "undefined"
+        }
+      },
+      {
+        "@tests/server/livePointers.test.ts:84:3": {
+          "expression": "false"
+        }
+      },
+      {
+        "@tests/server/livePointers.test.ts:84:3": {
+          "expression": "true"
+        }
+      }
+    ],
+    "assertions": [
+      "91:5",
+      "92:5",
+      "100:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/live_pointers.rs::spectator_policy_alone_does_not_enable_or_prohibit_seat_pointers"
+    ],
+    "digest": "f439a2565327fbb260127174"
+  }
+]

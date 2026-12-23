@@ -4,6 +4,7 @@ import { def, isHostedCondition, runnerScoreActive, sub } from './pieces.ts'
 import { describeSub, displayedIce, displayedSubs, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
 import { pointValue, winGoal } from './playerStats.ts'
+import { cardVisibility, playerRights, remembered, visible } from './visibility.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
 import { choiceValue, grantedAbility, publicDesign, registry, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
@@ -37,14 +38,7 @@ type Board = Game & {
 }
 
 export function isVisible(viewer: Viewer, p: Piece) {
-  return (
-    viewer === 'omni' ||
-    p.owner === viewer ||
-    p.faceup ||
-    p.rezzed ||
-    p.zone === 'identity' ||
-    p.zone === 'scored'
-  )
+  return cardVisibility(viewer, p) === visible
 }
 
 export function publicCard(p?: Piece): p is Piece {
@@ -126,12 +120,14 @@ export function suppressionBy(g: Board, p: Piece, blanking?: Piece):
 // Never expose a stable handle for a hidden hand card. A revealed HQ
 // card is only visible to the Runner for the breach that exposed it.
 export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
+  const rights = playerRights[viewer]
   const r = g.run
   const running = duringRun(g)
   const blanking = identityBlanker(g, active)
   const replacement = r?.phase === 'encounter-ice' && r.subs.length ? replacementSub(g) : undefined
   const suppressed = new Map<Piece, Message>()
   const face = (p: Piece, force = false): Face => {
+    const visibility = cardVisibility(viewer, p)
     const f: Face = { uid: p.uid }
     if (p.zone === 'other' || p.zone === 'aside')
       f.otherZone = p.marks.removed ? 'removed' : p.marks.resolving || p.marks.playing ? 'resolving' : 'aside'
@@ -143,14 +139,14 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
     const hosted = p.zone === 'installed' || p.zone === 'identity' || p.zone === 'scored' ? g.hosted(p) : undefined
     if (hosted) {
-      if (p.zone === 'installed' && viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
+      if (p.zone === 'installed' && rights[p.owner].owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
       if (hosted.length) f.hosted = hosted.map((q) => face(q))
-      if (p.marks.suppressHost && isVisible(viewer, p)) {
+      if (p.marks.suppressHost && visibility === visible) {
         const source = hosted.find(q => def(q).suppressHost && isVisible(viewer, q))
         if (source) suppressed.set(p, attachmentSuppression(cardName(source)))
       }
     }
-    if (force || isVisible(viewer, p)) {
+    if (force || visibility === visible) {
       f.id = p.id
       describeCreditSource(f, p, hosted)
       if (isHostedCondition(p)) f.hostedCondition = true
@@ -184,7 +180,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       }
       if (p.card.type === 'agenda') {
         f.advancement = g.advancement(p)
-        if (p.zone === 'installed' && (viewer === 'corp' || viewer === 'omni') &&
+        if (p.zone === 'installed' && rights[p.owner].advancementHints &&
             (p.counters.advancement ?? 0) >= f.advancement) {
           // Use the printed rule so the shortcut stays predictable regardless
           // of available targets, other active cards or temporary suppression.
@@ -200,11 +196,11 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
           ...((row ?? s).native === false && { granted: true }),
         }))
       }
-    } else if (viewer === 'runner' && p.owner === 'corp' && p.zone === 'installed' && p.server && p.marks.runnerSeen) {
+    } else if (visibility === remembered) {
       f.seenId = p.id
     }
     if (f.hostedState && !f.id) f.hostedSide = p.owner
-    if (p.owner === viewer && f.suppressed) suppressed.set(p, suppressionMessage(f.suppressed))
+    if (f.suppressed && rights[p.owner].owner) suppressed.set(p, suppressionMessage(f.suppressed))
     return f
   }
   const pile = (cards: Piece[]) => cards.map((p) => face(p))
@@ -242,21 +238,21 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     const maxMemory = s === 'runner' ? g.maxMemory((source, amount) => {
       if (publicCard(source)) (memorySources ??= []).push({ uid: source.uid, amount })
     }) : undefined
-    const identityAbility = viewer === s ? def(p.identity).identityAbility?.(g, p.identity) : undefined
-    const seesHand = viewer === s || viewer === 'omni'
-    const openGrip = !seesHand && s === 'runner' && p.hand.length > 0 && g.mod('openGrip')
+    const access = rights[s]
+    const identityAbility = access.owner ? def(p.identity).identityAbility?.(g, p.identity) : undefined
+    const openGrip = access.openGrip && p.hand.length > 0 && g.mod('openGrip')
     const tagAdjustment = s === 'runner' ? g.mod('removeTagCredits') : 0
     return {
       identity: face(p.identity),
       ...(identityAbility && { identityAbility }),
       hand:
-        seesHand
+        access.hand
           ? pile(p.hand)
-          : p.hand.map((t, index) => openGrip || viewer === 'runner' && hqVisible(g, t)
+          : p.hand.map((t, index) => openGrip || access.breachedHQ && hqVisible(g, t)
               ? face(t, true)
-              : { uid: viewer === 'spectator' ? 'hidden-' + s + '-' + index : 'hidden-' + index }),
+              : { uid: access.hidden + index }),
       deck: p.deck.length,
-      ...(viewer === 'omni' ? { deckOrder: p.deck.map((q) => q.id) } : {}),
+      ...(access.deckOrder ? { deckOrder: p.deck.map((q) => q.id) } : {}),
       discard: pile(p.discard),
       scored: p.scored.map(t => scoredFace(t, s)),
       other: pile(p.other.filter(q => !q.host)),
@@ -270,8 +266,8 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
         ? { badPub: p.badPub, playedDouble: g.active === 'corp' && !!g.flags.double }
         : {
             tags: p.tags, ...(tagAdjustment && { tagPrice: 2 + tagAdjustment }), memory: g.memory(), maxMemory, ...(memorySources && { memorySources }),
-            ...(viewer === s && g.active === s && g.flags.playedRunEvent ? { playedRunEvent: true } : {}),
-            ...(viewer === s && g.active === s && g.flags.trashableAccess ? { trashableAccess: true } : {}),
+            ...(access.owner && g.active === s && g.flags.playedRunEvent ? { playedRunEvent: true } : {}),
+            ...(access.owner && g.active === s && g.flags.trashableAccess ? { trashableAccess: true } : {}),
           }),
     }
   }

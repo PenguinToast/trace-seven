@@ -1,0 +1,355 @@
+use super::*;
+use crate::manual::Action;
+use ciborium::Value;
+
+fn field<'a>(node: &'a mut Value, key: &str) -> &'a mut Value {
+    &mut node
+        .as_map_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|(k, _)| k.as_text() == Some(key))
+        .unwrap()
+        .1
+}
+
+fn add(node: &mut Value, key: &str, value: Value) {
+    node.as_map_mut().unwrap().push((key.into(), value));
+}
+
+fn same(left: &ManualMatch, right: &ManualMatch) {
+    assert_eq!(left.revision(), right.revision());
+    for seat in [Side::Corp, Side::Runner] {
+        assert_eq!(board(left, seat), board(right, seat));
+        assert_eq!(left.menu(seat), right.menu(seat));
+    }
+}
+
+fn apply(game: &mut ManualMatch, action: Action) {
+    game.begin_recording();
+    let side = game.trusted_game().side;
+    let menu = game.menu(side);
+    let index = menu
+        .iter()
+        .position(|a| *a == action)
+        .unwrap_or_else(|| panic!("{action:?} in {menu:?}"));
+    game.apply(side, game.revision(), index).unwrap();
+}
+
+fn key(saved: &Value) -> Frame {
+    let (bytes, _) = at(0).seal(cbor(saved).unwrap(), None, MAX_DELTAS).unwrap();
+    at(0).open_step(&bytes, None).unwrap()
+}
+
+#[test]
+fn private_future_fields_remain_authenticated_in_ancestors_only() {
+    let game = starter("test");
+    let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
+    let position = field(&mut stored, "game");
+    let secret = Value::serialized(&serde_json::json!({"hidden":"corp only"})).unwrap();
+    add(position, "future", secret.clone());
+    add(field(position, "corp"), "future", secret.clone());
+    add(
+        field(field(position, "corp"), "identity"),
+        "future",
+        secret.clone(),
+    );
+    add(
+        &mut field(position, "servers").as_array_mut().unwrap()[0],
+        "future",
+        secret,
+    );
+    let base = key(&stored);
+    let (mut live, ()) = at(0).resume_step(&base).unwrap();
+    same(&live, &game);
+    for seat in [Side::Corp, Side::Runner] {
+        assert!(!board(&live, seat).to_string().contains("corp only"));
+    }
+    apply(&mut live, Action::Keep);
+    let (bytes, _) = at(2).save_step(&live, &(), Some(&base)).unwrap();
+    let child = at(2).open_step(&bytes, Some(&base)).unwrap();
+    assert!(!child.0.raw.windows(9).any(|b| b == b"corp only"));
+    let (resumed, ()) = at(2).resume_step(&child).unwrap();
+    same(&live, &resumed);
+    assert_eq!(base.0.raw, cbor(&stored).unwrap());
+    let (rewound, ()) = at(0).resume_step(&base).unwrap();
+    same(&rewound, &game);
+
+    // Erasing an extension changes the parent signature even if its current
+    // seat views were identical to the original deal.
+    let (_, older) = at(0).save_step(&game, &(), None).unwrap();
+    assert!(at(2).open_step(&bytes, Some(&older)).is_err());
+}
+
+#[test]
+fn a_prior_timing_marker_never_changes_forward_play_or_the_rewind_parent() {
+    let mut game = starter("test");
+    for _ in 0..2 {
+        apply(&mut game, Action::Keep);
+    }
+    while !game.menu(Side::Corp).contains(&Action::Credit) {
+        assert!(game.revision() < 8);
+        apply(&mut game, Action::Continue);
+    }
+    let mut expected = game.clone();
+    apply(&mut expected, Action::Credit);
+    for edition in [0, 11, trace7_rules::CURRENT_TIMING] {
+        let mut old = Value::serialized(&snapshot(&game, &())).unwrap();
+        add(field(&mut old, "game"), "timingVersion", edition.into());
+        let base = key(&old);
+        let (mut live, ()) = at(0).resume_step(&base).unwrap();
+        same(&live, &game);
+        apply(&mut live, Action::Credit);
+        same(&expected, &live);
+        let (bytes, _) = at(1).save_step(&live, &(), Some(&base)).unwrap();
+        let child = at(1).open_step(&bytes, Some(&base)).unwrap();
+        assert_eq!(child.0.raw, cbor(&snapshot(&expected, &())).unwrap());
+        let (resumed, ()) = at(1).resume_step(&child).unwrap();
+        let (mut rewound, ()) = at(0).resume_step(&base).unwrap();
+        assert_eq!(base.0.raw, cbor(&old).unwrap());
+        apply(&mut rewound, Action::Credit);
+        same(&rewound, &resumed);
+    }
+}
+
+#[test]
+fn an_offered_start_window_cannot_resume_with_two_recorded_passes() {
+    let mut game = starter("test");
+    game.set_priority([true; 2], false, false);
+    game.set_start_smart([false; 2]);
+    for _ in 0..2 {
+        apply(&mut game, Action::Keep);
+    }
+    assert_eq!(game.trusted_game().window(), Some("start-window"));
+    let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
+    *field(field(&mut stored, "game"), "passed") = 2u8.into();
+    assert!(at(0).resume_step::<()>(&key(&stored)).is_err());
+}
+
+fn reconnect(game: &ManualMatch) -> ManualMatch {
+    let (_, frame) = at(0).save_step(game, &(), None).unwrap();
+    let (cold, ()) = at(0).resume_step(&frame).unwrap();
+    same(game, &cold);
+    cold
+}
+
+#[test]
+fn the_last_click_preview_tracks_both_timing_controls_across_reconnect() {
+    use crate::manual::Phase;
+    use Side::{Corp, Runner};
+    let mut g = starter("test").game;
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    g.runner.clicks = 1;
+    let mut source = g.runner.deck.pop().unwrap();
+    source.id = trace7_rules::id("cacophony").unwrap();
+    source.faceup = true;
+    source.power = 2;
+    g.rig.push(source);
+    let mut game = ManualMatch::interactive(g);
+    for action in [Action::Credit, Action::Continue, Action::Continue] {
+        apply(&mut game, action);
+    }
+    assert!(game.menu(Runner).contains(&Action::Answer(true)));
+    let revision = game.revision();
+    for direct in [false, true] {
+        for smart in [false, true] {
+            if direct {
+                game.set_start_smart([true, smart]);
+            } else {
+                game.set_priority([false, !smart], false, false);
+            }
+            assert_eq!(game.revision(), revision);
+            assert_eq!(game.trusted_game().legal_actions(), [Action::EndTurn]);
+            assert!(game.menu(Corp).is_empty());
+            for answer in [true, false] {
+                assert_eq!(game.menu(Runner).contains(&Action::Answer(answer)), smart);
+            }
+            game = reconnect(&game);
+        }
+    }
+    for (spend, remaining) in [(true, 0), (false, 2)] {
+        let mut branch = game.clone();
+        apply(&mut branch, Action::Answer(spend));
+        assert_eq!(branch.trusted_game().rig[0].power, remaining);
+    }
+}
+
+#[test]
+fn forgetting_a_kept_pass_reopens_the_same_draw_offer_before_and_after_reconnect() {
+    use Side::{Corp, Runner};
+    let mut game = starter("test");
+    for _ in 0..2 {
+        apply(&mut game, Action::Keep);
+    }
+    let mut g = game.game;
+    for (site, print, rezzed) in [
+        ("remote1", "csr_campaign", true),
+        ("remote2", "nico_campaign", false),
+    ] {
+        let mut root = g.corp.deck.pop().unwrap();
+        root.id = trace7_rules::id(print).unwrap();
+        root.rezzed = rezzed;
+        let mut server = trace7_rules::Server::new(site.into());
+        server.root.push(root);
+        g.servers.push(server);
+    }
+    g.keep_turn_pass().unwrap();
+    let mut game = reconnect(&ManualMatch::interactive(g));
+    let legal = game.trusted_game().legal_actions();
+    assert!(!game.menu(Corp).contains(&Action::Answer(true)));
+    game.forget_turn_pass(Corp, Corp).unwrap();
+    assert!(game.menu(Corp).contains(&Action::Answer(true)));
+    assert_eq!(game.trusted_game().legal_actions(), legal);
+    let hand = game.trusted_game().corp.hand.len();
+    for (accept, draws) in [(true, 2), (false, 1)] {
+        let mut branch = reconnect(&game);
+        apply(&mut branch, Action::Answer(accept));
+        assert_eq!(branch.trusted_game().side, Runner);
+        assert_eq!(branch.trusted_game().corp.hand.len(), hand);
+        apply(&mut branch, Action::Continue);
+        assert_eq!(branch.trusted_game().corp.hand.len(), hand + draws);
+    }
+}
+
+#[test]
+fn multilingual_deltas_authenticate_the_exact_encoded_length_and_content() {
+    let game = starter("test");
+    let mut parent: Option<Frame> = None;
+    let mut shared = serde_json::json!({"language":"雪😀\t\"\\\u{0001}","hand":[{"id":{"$v":[5,"project_atlas"]}}]});
+    for step in 0..4 {
+        let (mask, card) = match step {
+            1 => (7, "project_atlas"),
+            2 => (5, "hedge_fund"),
+            _ => (5, "project_atlas"),
+        };
+        shared["hand"][0]["id"]["$v"] = serde_json::json!([mask, card]);
+        let mut value = serde_json::json!({"rev":step,"state":shared});
+        match step {
+            1 => (),
+            2 => value["caption"] = "é".repeat(150_000).into(),
+            _ => value["keys"] = serde_json::json!({"__proto__":1,"10":2,"2":3,"01":4,"":5}),
+        }
+        let raw = cbor(&snapshot(&game, &value)).unwrap();
+        let (mut bytes, _) = at(step).save_step(&game, &value, parent.as_ref()).unwrap();
+        assert_eq!(
+            u32::from_be_bytes(bytes[4..8].try_into().unwrap()) as usize,
+            raw.len()
+        );
+        let current = at(step).open_step(&bytes, parent.as_ref()).unwrap();
+        assert_eq!(current.0.raw, raw);
+        let (_, recorded) = at(step).read_step::<serde_json::Value>(&current).unwrap();
+        assert_eq!(recorded, value);
+        bytes[7] ^= 1;
+        assert!(at(step).open_step(&bytes, parent.as_ref()).is_err());
+        parent = Some(current);
+    }
+}
+
+#[test]
+fn an_invalid_funding_source_cannot_be_sealed_or_restored_for_spending() {
+    let mut game=ManualMatch::from_puzzle(&serde_json::json!({
+        "id":"funding", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":8},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":3,"deck":["mantle"]},
+        "rig":[{"id":"mantle","counters":{"credit":1}},{"id":"mantle","counters":{"credit":1}},"self_modifying_code"]
+    })).unwrap();
+    game.set_manual_funding([true; 2]);
+    let code = game.trusted_game().rig[2].uid;
+    let action = Action::Ability {
+        uid: code,
+        index: 0,
+    };
+    for _ in 0..8 {
+        if game.menu(Side::Runner).contains(&action) {
+            break;
+        }
+        apply(&mut game, Action::Continue);
+    }
+    apply(&mut game, action);
+    apply(&mut game, Action::Funding(0));
+    let binding = Binding {
+        seed: "puzzle/funding",
+        formats: ["puzzle"; 2],
+        ..at(0)
+    };
+    let (bytes, _) = binding.save_step(&game, &(), None).unwrap();
+    let valid = binding.open_step(&bytes, None).unwrap();
+    let (_, _): (ManualMatch, ()) = binding.resume_step(&valid).unwrap();
+    game.game.funding.as_mut().unwrap().sources.remove(1);
+    assert!(binding.save_step(&game, &(), None).is_err());
+    let (bytes, _) = binding
+        .seal(cbor(&snapshot(&game, &())).unwrap(), None, MAX_DELTAS)
+        .unwrap();
+    let invalid = binding.open_step(&bytes, None).unwrap();
+    assert!(binding.resume_step::<()>(&invalid).is_err());
+    assert_eq!(game.trusted_game().runner.credits, 3);
+}
+
+#[test]
+fn owned_play_and_live_recovery_agree_on_entropy_passes_and_recorded_effects() {
+    use trace7_rules::{
+        DecisionPoint,
+        priority::{self, Decision, Mode},
+    };
+
+    let mut live = starter("test");
+    live.set_priority([false; 2], false, false);
+    live.set_manual_funding([false; 2]);
+    live.set_smart(true, [true; 2]);
+    let mut branch = DecisionPoint::new(live.trusted_game().clone());
+    assert!(branch.clone().play(branch.menu().len()).is_err());
+    let mut automatic = 0;
+    let mut random = 123u64;
+    for step in 1..=120 {
+        let actor = live.trusted_game().side;
+        let menu = live.menu(actor);
+        assert_eq!(branch.menu(), menu);
+        if live.trusted_game().is_finished() {
+            break;
+        }
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        // Force a redraw, then exercise paid windows and interruptions.
+        let index = if step == 1 {
+            1
+        } else {
+            (random >> 32) as usize % menu.len()
+        };
+        live.begin_revision(step);
+        branch.begin_revision(step);
+        live.apply(actor, live.revision(), index).unwrap();
+        let (next, counts) = branch.play(index).unwrap().settle_smart().unwrap();
+        branch = next;
+        let mut expected = [0; 2];
+        loop {
+            let g = live.trusted_game();
+            let seat = g.side;
+            match priority::policy(g, live.menu(seat), Mode::Smart, true) {
+                Decision::Stop => break,
+                Decision::Combine => {
+                    live.combine().unwrap();
+                    break;
+                }
+                Decision::Pass(i) => {
+                    expected[seat as usize] += 1;
+                    automatic += 1;
+                    live.apply_automatic(seat, live.revision(), i).unwrap();
+                }
+            }
+        }
+        assert_eq!(counts, expected);
+        let g = live.trusted_game();
+        assert_eq!(g.side, branch.game().side);
+        assert_eq!(g.random_index, branch.game().random_index);
+        assert_eq!(g.activity(), branch.game().activity());
+        assert!(
+            cbor(g).unwrap() == cbor(branch.game()).unwrap(),
+            "state drift at step {step}"
+        );
+        if step == 31 {
+            let (_, frame) = at(step).save_step(&live, &(), None).unwrap();
+            (live, ()) = at(step).resume_step(&frame).unwrap();
+        }
+    }
+    assert!(automatic > 0);
+}

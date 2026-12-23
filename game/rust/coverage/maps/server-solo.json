@@ -1,0 +1,530 @@
+[
+  {
+    "ts": "tests/server/botMemory.test.ts:13",
+    "title": "Only the fixed Hard practice opponent gets the other registered list",
+    "matrix": {
+      "count": 6,
+      "digest": "ee9f598cd8c59e8ba0e358d2"
+    },
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests/saved.rs::only_a_fixed_hard_practice_bot_may_inspect_the_other_registration"
+    ],
+    "digest": "3dc79e3d90217a03edc9494e"
+  },
+  {
+    "ts": "tests/server/botMemory.test.ts:13",
+    "title": "Only the fixed Hard practice opponent gets the other registered list",
+    "assertions": [
+      21,
+      22,
+      23
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests/saved.rs::only_a_fixed_hard_practice_bot_may_inspect_the_other_registration"
+    ],
+    "digest": "3dc79e3d90217a03edc9494e"
+  },
+  {
+    "ts": "tests/server/botMemory.test.ts:13",
+    "title": "Only the fixed Hard practice opponent gets the other registered list",
+    "params": [
+      {
+        "other": {
+          "chapter": 1
+        }
+      },
+      {
+        "other": {
+          "lesson": "firstRun"
+        }
+      },
+      {
+        "other": {
+          "puzzle": "p"
+        }
+      },
+      {
+        "other": {
+          "room": "r"
+        }
+      }
+    ],
+    "assertions": [
+      25
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests/saved.rs::only_a_fixed_hard_practice_bot_may_inspect_the_other_registration"
+    ],
+    "digest": "3dc79e3d90217a03edc9494e"
+  },
+  {
+    "ts": "tests/server/botMemory.test.ts:30",
+    "title": "legacy games resume on Medium and a rewind unwraps the old bot checkpoint",
+    "assertions": [
+      48,
+      49,
+      50,
+      51,
+      57,
+      58,
+      59,
+      60,
+      61,
+      63,
+      64,
+      66,
+      68
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests/saved.rs::retired_live_and_reopened_games_keep_the_bot_memory_without_observer_knowledge"
+    ],
+    "digest": "78f6c683d9f04f217b0ea493",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/botMemory.test.ts:30",
+    "title": "legacy games resume on Medium and a rewind unwraps the old bot checkpoint",
+    "assertions": [
+      65
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests/saved.rs::retired_live_and_reopened_games_keep_the_bot_memory_without_observer_knowledge"
+    ],
+    "digest": "78f6c683d9f04f217b0ea493",
+    "change": "The native checkpoint stores typed private bot memory directly. Reopening a retired Adaptive result discards its separate observer state and restores only the actual bot's knowledge.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/botMemory.test.ts:71",
+    "title": "unchanged AI checkpoints use one direct reference on the current branch, including after a restart",
+    "assertions": [
+      95,
+      102
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests/saved.rs::unchanged_memory_tracks_the_saved_parent_across_restart_and_multiple_forks"
+    ],
+    "digest": "d5099d9bf846be3579cdf176",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/botMemory.test.ts:71",
+    "title": "unchanged AI checkpoints use one direct reference on the current branch, including after a restart",
+    "assertions": [
+      86,
+      97,
+      104
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests/saved.rs::unchanged_memory_tracks_the_saved_parent_across_restart_and_multiple_forks"
+    ],
+    "digest": "d5099d9bf846be3579cdf176",
+    "change": "The immutable parent-delta journal replaces decisions.memory_rev. Each restored frame identifies its signed parent and private knowledge, including the discarded sibling and the new branch that must never inherit its changes.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 194,
+      "digest": "6cbc4048be62eb814f68d112"
+    },
+    "assertions": [
+      30
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's practiceSeats implements side switching and the selection labels in ui/practiceRules.ts. The native test submits both frozen selections under each edition and checks both resulting registrations."
+    },
+    "digest": "c4d2431c788e1b3cf6b9bc0d"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 194,
+      "digest": "6cbc4048be62eb814f68d112"
+    },
+    "assertions": [
+      31
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's practiceSeats implements side switching and the selection labels in ui/practiceRules.ts. The native test submits both frozen selections under each edition and checks both resulting registrations."
+    },
+    "digest": "c4d2431c788e1b3cf6b9bc0d"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 194,
+      "digest": "6cbc4048be62eb814f68d112"
+    },
+    "assertions": [
+      32
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's practiceSeats implements side switching and the selection labels in ui/practiceRules.ts. The native test submits both frozen selections under each edition and checks both resulting registrations."
+    },
+    "digest": "c4d2431c788e1b3cf6b9bc0d"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 388,
+      "digest": "69a441f1eb88c3f4316175c9"
+    },
+    "assertions": [
+      37
+    ],
+    "rust": [
+      "server/src/native/rooms/deck/presets.rs::both_guest_seats_can_deal_the_registered_presets_for_every_skirmish_edition"
+    ],
+    "digest": "c4d2431c788e1b3cf6b9bc0d",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 388,
+      "digest": "69a441f1eb88c3f4316175c9"
+    },
+    "assertions": [
+      38
+    ],
+    "rust": [
+      "server/src/native/rooms/deck/presets.rs::both_guest_seats_can_deal_the_registered_presets_for_every_skirmish_edition"
+    ],
+    "digest": "c4d2431c788e1b3cf6b9bc0d",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 388,
+      "digest": "69a441f1eb88c3f4316175c9"
+    },
+    "assertions": [
+      39
+    ],
+    "rust": [
+      "server/src/native/rooms/deck/presets.rs::both_guest_seats_can_deal_the_registered_presets_for_every_skirmish_edition"
+    ],
+    "digest": "c4d2431c788e1b3cf6b9bc0d",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 388,
+      "digest": "69a441f1eb88c3f4316175c9"
+    },
+    "assertions": [
+      43
+    ],
+    "rust": [
+      "server/src/native/rooms/deck/presets.rs::both_guest_seats_can_deal_the_registered_presets_for_every_skirmish_edition"
+    ],
+    "digest": "c4d2431c788e1b3cf6b9bc0d",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 388,
+      "digest": "69a441f1eb88c3f4316175c9"
+    },
+    "assertions": [
+      44
+    ],
+    "rust": [
+      "server/src/native/rooms/deck/presets.rs::both_guest_seats_can_deal_the_registered_presets_for_every_skirmish_edition"
+    ],
+    "digest": "c4d2431c788e1b3cf6b9bc0d",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 388,
+      "digest": "69a441f1eb88c3f4316175c9"
+    },
+    "assertions": [
+      45
+    ],
+    "rust": [
+      "server/src/native/rooms/deck/presets.rs::both_guest_seats_can_deal_the_registered_presets_for_every_skirmish_edition"
+    ],
+    "digest": "c4d2431c788e1b3cf6b9bc0d",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/skirmishPresets.test.ts:14",
+    "title": "a new player can start Skirmish on either side under every selectable ruleset",
+    "matrix": {
+      "count": 388,
+      "digest": "69a441f1eb88c3f4316175c9"
+    },
+    "assertions": [
+      46
+    ],
+    "rust": [
+      "server/src/native/rooms/deck/presets.rs::both_guest_seats_can_deal_the_registered_presets_for_every_skirmish_edition"
+    ],
+    "digest": "c4d2431c788e1b3cf6b9bc0d",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/turnOrder.test.ts:10",
+    "title": "A queued turn survives a server restart and rewinds to the original order decision",
+    "assertions": [
+      35,
+      37,
+      38,
+      44,
+      45,
+      47,
+      48,
+      51,
+      53,
+      54,
+      55,
+      60,
+      61,
+      65,
+      67,
+      70
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/turn_order.rs::a_private_turn_order_can_be_cancelled_after_a_restart_and_rechosen_on_a_fork"
+    ],
+    "digest": "d7eff8a8d6ac6fe0feafbbf5",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:16",
+    "title": "Pace changes publish the same revision to both replicas and replay safely after reconnect",
+    "assertions": [
+      28,
+      34,
+      35,
+      38,
+      39,
+      40,
+      41,
+      54,
+      56,
+      58
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::a_same_revision_pace_notification_crosses_replicas_and_retries_check_the_session"
+    ],
+    "digest": "77f49e4030b72932cfdc40c7",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:16",
+    "title": "Pace changes publish the same revision to both replicas and replay safely after reconnect",
+    "params": [
+      {
+        "snap": "local"
+      },
+      {
+        "snap": "remote"
+      }
+    ],
+    "assertions": [
+      30,
+      31
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::a_same_revision_pace_notification_crosses_replicas_and_retries_check_the_session"
+    ],
+    "digest": "77f49e4030b72932cfdc40c7",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:16",
+    "title": "Pace changes publish the same revision to both replicas and replay safely after reconnect",
+    "assertions": [
+      43
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::a_same_revision_pace_notification_crosses_replicas_and_retries_check_the_session"
+    ],
+    "digest": "77f49e4030b72932cfdc40c7",
+    "change": "The native receipt additionally records its storage generation. Replaying a different operation with the same request ID remains invalid.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:61",
+    "title": "An older tab cannot erase an explicit solo pace or claim its hint",
+    "matrix": {
+      "count": 6,
+      "digest": "2b25859c33a2a85aec1cfae8"
+    },
+    "assertions": [
+      65
+    ],
+    "rust": [
+      "server/src/native/account/profile/opponent_pace.rs::an_old_profile_save_cannot_reset_solo_pace_or_claim_its_hint"
+    ],
+    "digest": "e7e88d495b18abee942e65f6",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:61",
+    "title": "An older tab cannot erase an explicit solo pace or claim its hint",
+    "params": [
+      {
+        "enabled": false
+      },
+      {
+        "enabled": true
+      }
+    ],
+    "assertions": [
+      66
+    ],
+    "rust": [
+      "server/src/native/account/profile/opponent_pace.rs::an_old_profile_save_cannot_reset_solo_pace_or_claim_its_hint"
+    ],
+    "digest": "e7e88d495b18abee942e65f6",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:81",
+    "title": "A lesson pauses after each visible play; a stale or duplicate Next cannot release another play",
+    "assertions": [
+      90,
+      91,
+      92,
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      102,
+      105,
+      109,
+      111,
+      112,
+      113,
+      114,
+      117,
+      118,
+      119,
+      122,
+      123,
+      124,
+      129,
+      130,
+      132
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::the_lesson_pauses_once_per_visible_play_and_next_cannot_cross_a_rewind"
+    ],
+    "digest": "f4413911edcc608a9332874f",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:135",
+    "title": "Skirmish, campaign, rematches and heists take the requested pace without changing the deal",
+    "assertions": [
+      141,
+      143,
+      146,
+      150,
+      151,
+      152,
+      153,
+      155,
+      158,
+      163,
+      164,
+      165,
+      166,
+      167
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::explicit_pace_survives_practice_and_campaign_rematches_and_the_heist_opening"
+    ],
+    "digest": "439a6b0deac8d73358e2191f",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:170",
+    "title": "Stepped puzzle replies retain the authored line when a solver reopens the puzzle",
+    "assertions": [
+      176,
+      178,
+      182,
+      183,
+      184,
+      185,
+      186,
+      187,
+      188,
+      191,
+      192,
+      193,
+      196,
+      197,
+      198
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::reopening_a_stepped_puzzle_preserves_the_pending_script_and_its_pace"
+    ],
+    "digest": "b3de57a95fd7c5e8d16fd401",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:216",
+    "title": "Private looks never pause play and nested choices retain the whole public move until resolution or handoff",
+    "assertions": [
+      236,
+      238,
+      239,
+      240,
+      241,
+      242,
+      243,
+      244
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::only_a_finished_visible_play_pauses_and_nested_looks_keep_the_original_boundary"
+    ],
+    "digest": "82f3030de988971c5ef51b9e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/opponentSteps.test.ts:247",
+    "title": "Switching modes invalidates a scheduled offer without spending an extra action or locking during planning",
+    "assertions": [
+      256,
+      260,
+      261,
+      262,
+      265,
+      270,
+      271
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo/pace.rs::changing_pace_during_unlocked_planning_invalidates_the_timer_and_the_next_action"
+    ],
+    "digest": "5e509d1da199a3b3b761c64f",
+    "lane": "postgres"
+  }
+]

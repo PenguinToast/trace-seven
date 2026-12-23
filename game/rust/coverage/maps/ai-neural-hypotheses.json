@@ -1,0 +1,227 @@
+[
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:30",
+    "title": "Both seats condition on registrations and exclude known hand and deck copies from joint targets",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "41:5",
+      "42:5",
+      "43:5",
+      "44:5",
+      "50:5",
+      "54:5",
+      "56:5",
+      "63:5",
+      "66:5",
+      "69:5"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::conditioning_both_seats_excludes_remembered_cards_and_validates_top_order"
+    ],
+    "digest": "fb6fda89f2e3d5532f943a4a"
+  },
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:30",
+    "title": "Both seats condition on registrations and exclude known hand and deck copies from joint targets",
+    "params": [
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:45:5": 0
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:45:5": 1
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:45:5": 0
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:45:5": 1
+      }
+    ],
+    "assertions": [
+      "47:7"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::conditioning_both_seats_excludes_remembered_cards_and_validates_top_order"
+    ],
+    "digest": "fb6fda89f2e3d5532f943a4a"
+  },
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:30",
+    "title": "Both seats condition on registrations and exclude known hand and deck copies from joint targets",
+    "params": [
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:51:5": 0
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:51:5": 1
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:51:5": 2
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:51:5": 3
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:51:5": 0
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:51:5": 1
+      }
+    ],
+    "assertions": [
+      "51:30"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::conditioning_both_seats_excludes_remembered_cards_and_validates_top_order"
+    ],
+    "digest": "fb6fda89f2e3d5532f943a4a"
+  },
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:30",
+    "title": "Both seats condition on registrations and exclude known hand and deck copies from joint targets",
+    "params": [
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 0
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 1
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 2
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 0,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 3
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 0
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 1
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 2
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:31:3": 1,
+        "@tests/ai/neuralHypotheses.test.ts:57:5": 3
+      }
+    ],
+    "assertions": [
+      "60:7"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::conditioning_both_seats_excludes_remembered_cards_and_validates_top_order"
+    ],
+    "digest": "fb6fda89f2e3d5532f943a4a"
+  },
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:73",
+    "title": "Unknown installations and tops share the same addresses across real and sampled assignments",
+    "params": [
+      {
+        "i": {
+          "expression": "iceSlot"
+        }
+      },
+      {
+        "i": {
+          "expression": "rootSlot"
+        }
+      }
+    ],
+    "assertions": [
+      "87:5",
+      "88:5",
+      "89:5"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::hidden_installations_and_deck_tops_have_the_same_addresses_across_targets_and_samples"
+    ],
+    "digest": "943fe3beafe3118473f9a1a7"
+  },
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:73",
+    "title": "Unknown installations and tops share the same addresses across real and sampled assignments",
+    "assertions": [
+      "91:3",
+      "93:3",
+      "94:3",
+      "95:3",
+      "97:3",
+      "109:3",
+      "110:3",
+      "112:3",
+      "116:3"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::hidden_installations_and_deck_tops_have_the_same_addresses_across_targets_and_samples"
+    ],
+    "digest": "943fe3beafe3118473f9a1a7"
+  },
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:73",
+    "title": "Unknown installations and tops share the same addresses across real and sampled assignments",
+    "params": [
+      {
+        "@tests/ai/neuralHypotheses.test.ts:98:3": 0
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:98:3": 1
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:98:3": 2
+      },
+      {
+        "@tests/ai/neuralHypotheses.test.ts:98:3": 3
+      }
+    ],
+    "assertions": [
+      "100:5",
+      "101:5",
+      "102:5"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::hidden_installations_and_deck_tops_have_the_same_addresses_across_targets_and_samples"
+    ],
+    "digest": "943fe3beafe3118473f9a1a7"
+  },
+  {
+    "ts": "tests/ai/neuralHypotheses.test.ts:119",
+    "title": "Observed age survives repeat decisions but resets when a card moves or disappears",
+    "assertions": [
+      "130:3",
+      "131:3",
+      "134:3",
+      "139:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "sampling/src/hypotheses/tests.rs::installation_age_survives_repeated_decisions_and_resets_on_move_or_removal"
+    ],
+    "digest": "61a9585cc74528c50f405d73"
+  }
+]

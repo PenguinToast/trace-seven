@@ -1,0 +1,55 @@
+[package]
+name = "trace7-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+replay-audit = ["trace7-archive/replay-audit", "trace7-live/replay-audit", "trace7-rules/replay-audit"]
+default = ["native-push"]
+native-push = ["dep:p256"]
+native-metrics = ["dep:trace7-catalog", "dep:opentelemetry-proto", "dep:prost"]
+
+[dependencies]
+trace7-ai = { path = "../ai" }
+trace7-catalog = { path = "../catalog", optional = true }
+opentelemetry-proto = { version="0.32", default-features=false, features=["gen-tonic-messages", "metrics"], optional=true }
+prost = { version="0.14", optional=true }
+trace7-heist = { path = "../heist" }
+p256 = { version = "0.13", default-features = false, features = ["arithmetic"], optional = true }
+trace7-archive = { path = "../archive" }
+trace7-command = { path = "../command" }
+base64 = "0.22"
+bytes = "1"
+futures-util = { version = "0.3", features = ["sink"] }
+getrandom = "0.4"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+trace7-assets = { path = "../assets" }
+trace7-network = { path = "../network" }
+trace7-database = { path = "../database" }
+trace7-entropy = { path = "../entropy" }
+trace7-live = { path = "../live", features = ["checkpoint"] }
+trace7-formats = { path = "../formats" }
+tokio-postgres = { version = "0.7", features = ["with-serde_json-1"] }
+scrypt = { version = "0.11", default-features = false }
+unicode-normalization = { version = "0.1" }
+subtle = { version = "2" }
+hmac = { version = "0.12" }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+unicode-properties = {version="0.1", default-features=false, features=["general-category"]}
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls","json"] }
+ring = { version = "0.17" }
+url = { version = "2.5" }
+
+[dev-dependencies]
+trace7-catalog = { path = "../catalog" }
+trace7-rules = { path = "../rules" }

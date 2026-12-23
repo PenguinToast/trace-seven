@@ -1,0 +1,16 @@
+[
+  {
+    "ts": "tests/engine/orderCorp.test.ts:64",
+    "title": "Local technicians fund new ice and Patch and Sub Boost modify only their host",
+    "assertions": [
+      78,
+      79,
+      80,
+      81
+    ],
+    "rust": [
+      "rules/src/corp_extra/conditions.rs::condition_moves_and_granted_rows_belong_to_the_selected_ice"
+    ],
+    "digest": "2b8658dde3c067a6248d4369"
+  }
+]

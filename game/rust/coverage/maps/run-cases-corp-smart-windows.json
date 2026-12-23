@@ -1,0 +1,383 @@
+[
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "37:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "7bcdd2f7ef4d424204fdb30d"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "40:11"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "7042fda2a2184949a06e9f8a"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "50:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "ac4fb88c3dd64025ce88a44a"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "51:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "0e8c2528522045b043d84ca5"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "52:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "276f8de35d5efc6aeaeb5fad"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "1e5e122fd844132e634c425d"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "eb0b581ab44c9c4a4da88bd2"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "efcec3f7e2ba0f73a4ea033f"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:15",
+    "assertions": [
+      "43:36"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "dac5010a77e0ab0c403009ad"
+    },
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run"
+    ],
+    "digest": "8078f0d079cd69d84f11f08e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:56",
+    "title": "False Lead can take the last two clicks before a Manegarm toll or the pass of Vertigo",
+    "params": [
+      {
+        "id": "manegarm_skunkworks"
+      },
+      {
+        "id": "vertigo"
+      },
+      {
+        "id": "tithe"
+      }
+    ],
+    "assertions": [
+      "64:5",
+      "65:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::only_an_imminent_click_toll_warrants_forfeiting_the_agenda"
+    ],
+    "digest": "575e3484e8423ec28917d513"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:69",
+    "title": "Mavirus can purge before Tranquilizer derezzes its host or Fermenter pays out",
+    "params": [
+      {
+        "id": "tranquilizer"
+      }
+    ],
+    "assertions": [
+      "77:5",
+      "80:5",
+      "81:5",
+      "84:7",
+      "85:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::an_urgent_purge_preempts_a_virus_cashout_or_a_host_derez"
+    ],
+    "digest": "ec09fd138a51c813bf955f19"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:69",
+    "title": "Mavirus can purge before Tranquilizer derezzes its host or Fermenter pays out",
+    "params": [
+      {
+        "id": "fermenter"
+      }
+    ],
+    "assertions": [
+      "77:5",
+      "80:5",
+      "81:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::an_urgent_purge_preempts_a_virus_cashout_or_a_host_derez"
+    ],
+    "digest": "ec09fd138a51c813bf955f19"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:90",
+    "title": "Vladisibirsk can rez and move advancements before the Runner turn expires",
+    "assertions": [
+      "96:3",
+      "97:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::the_last_window_allows_rez_and_advancement_transfer"
+    ],
+    "digest": "76039085a318a31e0082d56e"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:100",
+    "title": "Prāna can intercept tagged Vicsek damage and Remastered Edition can turn on Isaac’s boost",
+    "params": [
+      {
+        "tags": 0
+      },
+      {
+        "tags": 1
+      }
+    ],
+    "assertions": [
+      "107:5",
+      "108:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::intercepting_damage_or_boosting_ice_requires_a_public_payoff"
+    ],
+    "digest": "16a1608651b0cbcf6c197b1b"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:100",
+    "title": "Prāna can intercept tagged Vicsek damage and Remastered Edition can turn on Isaac’s boost",
+    "params": [
+      {
+        "boost": false
+      },
+      {
+        "boost": true
+      }
+    ],
+    "assertions": [
+      "123:5",
+      "124:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::intercepting_damage_or_boosting_ice_requires_a_public_payoff"
+    ],
+    "digest": "16a1608651b0cbcf6c197b1b"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:128",
+    "title": "A facedown Spin Doctor or Moon Pool can move a threatened agenda without checking its identity",
+    "params": [
+      {
+        "id": "spin_doctor",
+        "card": "offworld_office"
+      },
+      {
+        "id": "spin_doctor",
+        "card": "hedge_fund"
+      },
+      {
+        "id": "moon_pool",
+        "card": "offworld_office"
+      },
+      {
+        "id": "moon_pool",
+        "card": "hedge_fund"
+      }
+    ],
+    "assertions": [
+      "141:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::the_central_defense_stop_is_independent_of_the_hidden_card_type"
+    ],
+    "digest": "ac6e14ad9a62a6b38b2ddd18"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:146",
+    "title": "Off-site steal defenses apply to a faceup agenda, but skip empty or replaced accesses",
+    "params": [
+      {
+        "id": "magistrate_revontulet"
+      },
+      {
+        "id": "vera_ivanovna_shuyskaya"
+      },
+      {
+        "id": "phat_gioan_baotixita"
+      },
+      {
+        "id": "the_red_room"
+      },
+      {
+        "id": "perfect_recall"
+      }
+    ],
+    "assertions": [
+      "151:42",
+      "159:5",
+      "160:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::visible_agendas_enable_off_site_defense_but_empty_and_replaced_access_do_not"
+    ],
+    "digest": "37162f9965015ef04a58bb78"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:164",
+    "title": "Anoetic Void can be supplied from another server before its approach trigger",
+    "params": [
+      {
+        "id": "charlotte_cacador"
+      },
+      {
+        "id": "cybersand_harvester"
+      },
+      {
+        "id": "spin_doctor"
+      }
+    ],
+    "assertions": [
+      "179:5",
+      "180:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::an_imminent_shortfall_can_be_supplied_by_another_server"
+    ],
+    "digest": "22be2932b18c4b9896e86125"
+  },
+  {
+    "ts": "tests/engine/corpSmartWindows.test.ts:184",
+    "title": "Shackleton Grid distinguishes spendable credits from credits waiting to pay out",
+    "params": [
+      {
+        "id": "daily_casts"
+      },
+      {
+        "id": "red_team"
+      },
+      {
+        "id": "side_hustle"
+      },
+      {
+        "id": "telework_contract"
+      },
+      {
+        "id": "cezve"
+      },
+      {
+        "id": "mantle"
+      }
+    ],
+    "assertions": [
+      "191:5",
+      "193:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/approach/corp.rs::only_spendable_credits_need_to_be_disabled_before_the_encounter"
+    ],
+    "digest": "b266a38621b075898493b1dc"
+  }
+]

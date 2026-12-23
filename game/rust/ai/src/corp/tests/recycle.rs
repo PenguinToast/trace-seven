@@ -1,0 +1,141 @@
+//! Recycling decisions are projected onto specific physical copies. This
+//! covers both forecast pricing and actual multi-step payment selection.
+use super::office::{Office, pool};
+use crate::Seat;
+
+fn discard(t: &mut Office, name: &str, faceup: bool) {
+    let mut piece = t.copy(name);
+    piece.faceup = faceup;
+    t.game.corp.discard.push(piece);
+}
+
+#[test]
+fn a_free_shuffle_refills_empty_rd_before_sacrificing_hq_cover() {
+    use trace7_rules::{cards::ice::Pick, observation::Interaction};
+    for (archives, left_in_rd, keep_hq) in [(true, 0, true), (false, 0, false), (false, 1, true)] {
+        let mut t = Office::standard();
+        t.live("sleipnir", "hq");
+        t.game.corp.deck.truncate(left_in_rd);
+        let cover = t.add("hedge_fund");
+        if archives {
+            discard(&mut t, "tyr", true);
+        }
+        for _ in 0..4 {
+            t.add("sure_gamble");
+        }
+        let mut picked = false;
+        super::secure::run_with(&mut t, "hq", |t| {
+            let offer = t.step();
+            if let Some(Interaction::IcePick(Pick::ShuffleIntoDeck)) = offer.interaction {
+                assert_eq!(offer.pick_purpose, Some("recycle"));
+                picked = true;
+            }
+        });
+        assert_eq!(picked, left_in_rd == 0);
+        assert_eq!(t.game.corp.deck.len(), 1);
+        assert_eq!(t.game.corp.hand.iter().any(|p| p.uid == cover), keep_hq);
+        assert!(t.game.corp.discard.is_empty());
+    }
+}
+
+#[test]
+fn an_accelerator_needing_one_counter_uses_the_smallest_facedown_agenda_first() {
+    let mut t = Office::standard();
+    let target = t.put("false_lead", "new");
+    t.game.piece_mut(target).unwrap().advancement = 2;
+    discard(&mut t, "greenmail", true);
+    discard(&mut t, "offworld_office", false);
+    discard(&mut t, "send_a_message", false);
+    t.add("greenmail");
+    let v = t.observe();
+    let x = Seat::new(&v, &t.memory, t.context());
+    let p = x.recycling_plan(v.servers.iter().flat_map(|s| &s.root).next().unwrap(), 2);
+    assert_eq!(
+        p.from_archives
+            .iter()
+            .map(|p| p.id.unwrap().name())
+            .collect::<Vec<_>>(),
+        ["offworld_office"]
+    );
+    assert!(p.from_hand.is_empty());
+}
+
+#[test]
+fn the_target_cannot_pay_for_itself_and_kingmaking_keeps_a_reveal_in_hq() {
+    let mut t = Office::standard();
+    for name in ["kingmaking", "false_lead", "offworld_office", "greenmail"] {
+        t.add(name);
+    }
+    let v = t.observe();
+    let x = Seat::new(&v, &t.memory, t.context());
+    let target = v
+        .hand
+        .iter()
+        .find(|p| p.id.unwrap().name() == "kingmaking")
+        .unwrap();
+    let p = x.recycling_plan(target, 2);
+    assert_eq!(p.from_hand.len(), 2);
+    assert!(
+        p.from_hand
+            .iter()
+            .any(|p| p.id.unwrap().name() == "offworld_office")
+    );
+    assert!(p.from_hand.iter().all(|p| p.uid != target.uid));
+}
+
+#[test]
+fn the_more_guarded_pile_keeps_the_deciding_prize_after_accounting_for_extra_accesses() {
+    for guard in [Some("hq"), Some("rd"), None] {
+        let mut t = Office::new();
+        t.game.corp.deck.truncate(3);
+        let scored = t.copy("send_a_message");
+        t.game.runner.points = 3;
+        t.game.runner.scored.push(scored);
+        if let Some(server) = guard {
+            t.live("palisade", server);
+        }
+        let target = t.put("false_lead", "new");
+        t.game.piece_mut(target).unwrap().advancement = 2;
+        t.add("send_a_message");
+        t.add("greenmail");
+        for _ in 0..3 {
+            t.add("hedge_fund");
+        }
+        t.add("sure_gamble");
+        for event in ["eye_for_an_eye", "trick_shot"] {
+            t.opponent = pool(&[(event, 3)]);
+            let v = t.observe();
+            let x = Seat::new(&v, &t.memory, t.context());
+            let p = x.recycling_plan(v.servers.iter().flat_map(|s| &s.root).next().unwrap(), 2);
+            let hide = guard == Some("rd") || (guard.is_none() && event == "eye_for_an_eye");
+            assert_eq!(
+                p.from_hand
+                    .iter()
+                    .map(|p| p.id.unwrap().name())
+                    .collect::<Vec<_>>(),
+                [if hide { "send_a_message" } else { "greenmail" }],
+                "{guard:?} {event}"
+            );
+        }
+    }
+}
+
+#[test]
+fn both_payment_questions_agree_and_leave_no_excess_facedown_agenda() {
+    for waiting in 0..=2 {
+        let mut t = Office::standard();
+        let target = t.put("see_how_they_run", "new");
+        t.live("moon_pool", "new");
+        t.add("false_lead");
+        t.add("fujii_asset_retrieval");
+        discard(&mut t, "false_lead", true);
+        for _ in 0..waiting {
+            discard(&mut t, "fujii_asset_retrieval", false);
+        }
+        t.choose(|a| a.kind == "ability" && a.id.is_some_and(|i| i.name() == "moon_pool"));
+        t.settle();
+        assert_eq!(t.piece(target).advancement, 2, "{waiting}");
+        assert_eq!(t.game.corp.hand.len(), waiting);
+        assert_eq!(t.game.corp.discard.len(), 1);
+    }
+}

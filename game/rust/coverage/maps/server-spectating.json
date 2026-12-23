@@ -1,0 +1,1040 @@
+[
+  {
+    "ts": "tests/server/spectating.test.ts:14",
+    "title": "only physical disclosures carry pins across transfers, access and return to hiding",
+    "assertions": [
+      "22:3",
+      "23:3",
+      "28:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::only_physical_disclosures_can_select_an_edition_including_a_transient_reveal"
+    ],
+    "digest": "be01da5e6c378666f76f0625"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:43",
+    "title": "a move reaches both tabs of a seat and respects each spectator tab’s perspective",
+    "assertions": [
+      "57:3",
+      "58:3",
+      "59:3",
+      "60:3",
+      "61:3",
+      "62:3",
+      "70:3",
+      "72:3",
+      "73:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::two_seat_tabs_get_the_same_actions_but_coaching_is_specific_to_each_socket"
+    ],
+    "lane": "postgres",
+    "digest": "e2262bc53955a695dc5c4f77"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:43",
+    "title": "a move reaches both tabs of a seat and respects each spectator tab’s perspective",
+    "params": [
+      {
+        "board": {
+          "expression": "publicBoard"
+        }
+      },
+      {
+        "board": {
+          "expression": "coach"
+        }
+      }
+    ],
+    "assertions": [
+      "64:5",
+      "65:5",
+      "66:5",
+      "67:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::two_seat_tabs_get_the_same_actions_but_coaching_is_specific_to_each_socket"
+    ],
+    "lane": "postgres",
+    "digest": "e2262bc53955a695dc5c4f77"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:76",
+    "title": "local publication checks sessions and a changed invitation before sending private hands",
+    "assertions": [
+      "94:3",
+      "109:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::session_loss_and_same_transaction_invitation_revocation_block_future_private_pushes"
+    ],
+    "lane": "postgres",
+    "digest": "4e785a5dfe25120011f45876"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:112",
+    "title": "Each player locks in public card designs at ready. Swapping sides changes only the new deal.",
+    "assertions": [
+      "119:9",
+      "132:9",
+      "133:9",
+      "135:3",
+      "137:9",
+      "138:3",
+      "139:3",
+      "140:3",
+      "141:3",
+      "147:3",
+      "148:3",
+      "153:3",
+      "154:3",
+      "155:3",
+      "156:3",
+      "169:3",
+      "170:3",
+      "171:3",
+      "174:3",
+      "179:3",
+      "180:3",
+      "181:3",
+      "183:3",
+      "184:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::ready_art_is_authorized_once_and_a_seat_swap_changes_only_the_new_deal"
+    ],
+    "lane": "postgres",
+    "digest": "e9ef117b65eace38beead720"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:112",
+    "title": "Each player locks in public card designs at ready. Swapping sides changes only the new deal.",
+    "assertions": [
+      "151:3",
+      "152:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::ready_art_is_authorized_once_and_a_seat_swap_changes_only_the_new_deal"
+    ],
+    "change": "Edition selections remain with the registering seat. Each observer receives the authorized union of applicable editions. Seat swaps never mutate the prior deal or its replay.",
+    "lane": "postgres",
+    "digest": "e9ef117b65eace38beead720"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:112",
+    "title": "Each player locks in public card designs at ready. Swapping sides changes only the new deal.",
+    "params": [
+      {
+        "perspective": "public"
+      },
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "159:5",
+      "160:5",
+      "161:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::ready_art_is_authorized_once_and_a_seat_swap_changes_only_the_new_deal"
+    ],
+    "lane": "postgres",
+    "digest": "e9ef117b65eace38beead720"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:187",
+    "title": "legacy public rooms offer public viewing with consent and follow only the current branch",
+    "assertions": [
+      "193:3",
+      "194:3",
+      "195:3",
+      "196:3",
+      "197:9",
+      "201:3",
+      "202:3",
+      "203:3",
+      "204:3",
+      "205:3",
+      "206:3",
+      "207:3",
+      "212:9",
+      "213:9",
+      "214:3",
+      "221:3",
+      "226:3",
+      "233:9",
+      "234:9",
+      "238:3",
+      "239:3",
+      "240:9",
+      "241:9",
+      "243:3",
+      "244:3",
+      "246:9",
+      "247:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::a_public_seat_requires_consent_and_public_logs_follow_only_the_current_branch"
+    ],
+    "lane": "postgres",
+    "digest": "fe5a5bbe53f8b5b2c1ec9779"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:187",
+    "title": "legacy public rooms offer public viewing with consent and follow only the current branch",
+    "assertions": [
+      "223:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::a_public_seat_requires_consent_and_public_logs_follow_only_the_current_branch"
+    ],
+    "change": "Each native live update carries the latest decision and a cumulative count. The detailed authorized log contains the entire branch including that suffix. Rewind discards later rows.",
+    "lane": "postgres",
+    "digest": "fe5a5bbe53f8b5b2c1ec9779"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:187",
+    "title": "legacy public rooms offer public viewing with consent and follow only the current branch",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "208:51"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::a_public_seat_requires_consent_and_public_logs_follow_only_the_current_branch"
+    ],
+    "lane": "postgres",
+    "digest": "fe5a5bbe53f8b5b2c1ec9779"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:187",
+    "title": "legacy public rooms offer public viewing with consent and follow only the current branch",
+    "params": [
+      {
+        "op": "watch"
+      },
+      {
+        "op": "move"
+      },
+      {
+        "op": "history"
+      },
+      {
+        "op": "replay"
+      },
+      {
+        "op": "log"
+      },
+      {
+        "op": "chat"
+      },
+      {
+        "op": "closeViewing"
+      }
+    ],
+    "assertions": [
+      "211:11"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::a_public_seat_requires_consent_and_public_logs_follow_only_the_current_branch"
+    ],
+    "lane": "postgres",
+    "digest": "fe5a5bbe53f8b5b2c1ec9779"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:187",
+    "title": "legacy public rooms offer public viewing with consent and follow only the current branch",
+    "params": [
+      {
+        "traversal": "for (const step of page.steps)"
+      }
+    ],
+    "assertions": [
+      "230:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::a_public_seat_requires_consent_and_public_logs_follow_only_the_current_branch"
+    ],
+    "lane": "postgres",
+    "digest": "fe5a5bbe53f8b5b2c1ec9779"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:187",
+    "title": "legacy public rooms offer public viewing with consent and follow only the current branch",
+    "params": [
+      {
+        "side": "corp",
+        "traversal": "for (const step of page.steps)"
+      },
+      {
+        "side": "runner",
+        "traversal": "for (const step of page.steps)"
+      }
+    ],
+    "assertions": [
+      "231:44"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::a_public_seat_requires_consent_and_public_logs_follow_only_the_current_branch"
+    ],
+    "lane": "postgres",
+    "digest": "fe5a5bbe53f8b5b2c1ec9779"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:250",
+    "title": "public viewing chosen independently of public seats can be closed without closing the seats",
+    "assertions": [
+      "257:3",
+      "262:9",
+      "266:3",
+      "267:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::closing_public_viewing_keeps_the_seats_open_across_rematch"
+    ],
+    "lane": "postgres",
+    "digest": "e15ad6ef31f0b8ecc8783778"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:270",
+    "title": "invite-only seats can publish a redacted board by consent, renew it and revoke it",
+    "assertions": [
+      "275:9",
+      "276:9",
+      "285:3",
+      "286:9",
+      "287:3",
+      "290:9",
+      "291:9",
+      "298:9",
+      "302:3",
+      "303:3",
+      "304:3",
+      "305:3",
+      "307:9",
+      "309:3",
+      "311:3",
+      "313:3",
+      "315:9",
+      "317:3",
+      "321:9",
+      "322:3",
+      "330:9",
+      "332:3",
+      "333:3",
+      "335:3",
+      "340:9",
+      "341:3",
+      "344:9",
+      "345:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_public_board_with_invite_only_seats_requires_consent_again_on_renewal"
+    ],
+    "lane": "postgres",
+    "digest": "5c4e24ade5bdb1e68759d9f1"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:270",
+    "title": "invite-only seats can publish a redacted board by consent, renew it and revoke it",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "312:51"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_public_board_with_invite_only_seats_requires_consent_again_on_renewal"
+    ],
+    "lane": "postgres",
+    "digest": "5c4e24ade5bdb1e68759d9f1"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:270",
+    "title": "invite-only seats can publish a redacted board by consent, renew it and revoke it",
+    "params": [
+      {
+        "@tests/server/spectating.test.ts:314:3": {
+          "expression": "room"
+        }
+      },
+      {
+        "@tests/server/spectating.test.ts:314:3": {
+          "expression": "seat.fullKey"
+        }
+      }
+    ],
+    "assertions": [
+      "314:46"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_public_board_with_invite_only_seats_requires_consent_again_on_renewal"
+    ],
+    "lane": "postgres",
+    "digest": "5c4e24ade5bdb1e68759d9f1"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "assertions": [
+      "354:11",
+      "355:11",
+      "367:11",
+      "371:5",
+      "375:5",
+      "376:5",
+      "383:5",
+      "402:5",
+      "408:11",
+      "411:5",
+      "414:5",
+      "417:5",
+      "418:11",
+      "419:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "359:13",
+      "360:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "info": {
+          "expression": "listed"
+        }
+      },
+      {
+        "info": {
+          "expression": "seat"
+        }
+      },
+      {
+        "info": {
+          "expression": "standard"
+        }
+      }
+    ],
+    "assertions": [
+      "378:7",
+      "379:7",
+      "380:7",
+      "381:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "384:53"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "@tests/server/spectating.test.ts:385:5": {
+          "expression": "room"
+        }
+      },
+      {
+        "@tests/server/spectating.test.ts:385:5": {
+          "expression": "seat.fullKey"
+        }
+      }
+    ],
+    "assertions": [
+      "385:48"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "perspective": "public"
+      },
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "388:7",
+      "389:7",
+      "395:35"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "perspective": "public",
+        "side": "corp"
+      },
+      {
+        "perspective": "public",
+        "side": "runner"
+      },
+      {
+        "perspective": "corp",
+        "side": "corp"
+      },
+      {
+        "perspective": "corp",
+        "side": "runner"
+      },
+      {
+        "perspective": "runner",
+        "side": "corp"
+      },
+      {
+        "perspective": "runner",
+        "side": "runner"
+      },
+      {
+        "perspective": "omni",
+        "side": "corp"
+      },
+      {
+        "perspective": "omni",
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "391:9",
+      "392:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "perspective": "public",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "public",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "seat.fullKey"
+        }
+      },
+      {
+        "perspective": "corp",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "corp",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "seat.fullKey"
+        }
+      },
+      {
+        "perspective": "runner",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "runner",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "seat.fullKey"
+        }
+      },
+      {
+        "perspective": "omni",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "omni",
+        "@tests/server/spectating.test.ts:394:7": {
+          "expression": "seat.fullKey"
+        }
+      }
+    ],
+    "assertions": [
+      "394:50"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "@tests/server/spectating.test.ts:403:5": {
+          "expression": "redacted"
+        }
+      },
+      {
+        "@tests/server/spectating.test.ts:403:5": {
+          "expression": "viewer.lobby().rooms[0]"
+        }
+      }
+    ],
+    "assertions": [
+      "404:7",
+      "405:7",
+      "406:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:348",
+    "title": "public full information requires both seats and can be revoked without interrupting redacted viewers",
+    "params": [
+      {
+        "@tests/server/spectating.test.ts:409:5": {
+          "expression": "undefined"
+        }
+      },
+      {
+        "@tests/server/spectating.test.ts:409:5": {
+          "expression": "seat.fullKey"
+        }
+      }
+    ],
+    "assertions": [
+      "410:13"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::public_full_info_is_separate_from_redacted_access_on_the_observer_replica"
+    ],
+    "lane": "postgres",
+    "digest": "94edb3df6ff3a655e6783275"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:422",
+    "title": "private watch access is independent of the match ID and replay link",
+    "assertions": [
+      "430:3",
+      "431:3",
+      "432:3",
+      "433:3",
+      "434:3",
+      "435:3",
+      "438:9",
+      "440:3",
+      "442:3",
+      "445:9",
+      "446:9",
+      "453:9",
+      "456:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::watch_key_is_checked_again_at_read_time_and_is_distinct_from_the_replay_link"
+    ],
+    "lane": "postgres",
+    "digest": "da5be1be52d7138d37176ad0"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:422",
+    "title": "private watch access is independent of the match ID and replay link",
+    "params": [
+      {
+        "key": {
+          "expression": "undefined"
+        }
+      },
+      {
+        "key": {
+          "expression": "match"
+        }
+      },
+      {
+        "key": {
+          "expression": "room"
+        }
+      }
+    ],
+    "assertions": [
+      "437:11"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::watch_key_is_checked_again_at_read_time_and_is_distinct_from_the_replay_link"
+    ],
+    "lane": "postgres",
+    "digest": "da5be1be52d7138d37176ad0"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:459",
+    "title": "a private full-information link authorizes each perspective of one match only",
+    "assertions": [
+      "464:9",
+      "468:3",
+      "469:3",
+      "470:3",
+      "471:9",
+      "474:3",
+      "475:3",
+      "477:3",
+      "499:3",
+      "500:3",
+      "501:3",
+      "505:9",
+      "508:3",
+      "510:9",
+      "511:3",
+      "516:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_full_information_invitation_expires_on_rematch_and_cannot_authorize_the_next_board"
+    ],
+    "lane": "postgres",
+    "digest": "74ec57206233f3d5facbfd0b"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:459",
+    "title": "a private full-information link authorizes each perspective of one match only",
+    "assertions": [
+      "509:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_full_information_invitation_expires_on_rematch_and_cannot_authorize_the_next_board"
+    ],
+    "change": "A rematch refreshes lastActiveAt. The same masked room information appears independently of the replacement watch keys.",
+    "lane": "postgres",
+    "digest": "74ec57206233f3d5facbfd0b"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:459",
+    "title": "a private full-information link authorizes each perspective of one match only",
+    "params": [
+      {
+        "key": {
+          "expression": "undefined"
+        }
+      },
+      {
+        "key": {
+          "expression": "room"
+        }
+      },
+      {
+        "key": {
+          "expression": "match"
+        }
+      },
+      {
+        "key": {
+          "expression": "watchKey"
+        }
+      }
+    ],
+    "assertions": [
+      "483:11"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_full_information_invitation_expires_on_rematch_and_cannot_authorize_the_next_board"
+    ],
+    "lane": "postgres",
+    "digest": "74ec57206233f3d5facbfd0b"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:459",
+    "title": "a private full-information link authorizes each perspective of one match only",
+    "params": [
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      },
+      {
+        "perspective": "public"
+      }
+    ],
+    "assertions": [
+      "486:5",
+      "487:5",
+      "492:5",
+      "494:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_full_information_invitation_expires_on_rematch_and_cannot_authorize_the_next_board"
+    ],
+    "lane": "postgres",
+    "digest": "74ec57206233f3d5facbfd0b"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:459",
+    "title": "a private full-information link authorizes each perspective of one match only",
+    "params": [
+      {
+        "perspective": "corp",
+        "side": "corp"
+      },
+      {
+        "perspective": "corp",
+        "side": "runner"
+      },
+      {
+        "perspective": "runner",
+        "side": "corp"
+      },
+      {
+        "perspective": "runner",
+        "side": "runner"
+      },
+      {
+        "perspective": "omni",
+        "side": "corp"
+      },
+      {
+        "perspective": "omni",
+        "side": "runner"
+      },
+      {
+        "perspective": "public",
+        "side": "corp"
+      },
+      {
+        "perspective": "public",
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "489:7",
+      "490:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_full_information_invitation_expires_on_rematch_and_cannot_authorize_the_next_board"
+    ],
+    "lane": "postgres",
+    "digest": "74ec57206233f3d5facbfd0b"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:459",
+    "title": "a private full-information link authorizes each perspective of one match only",
+    "params": [
+      {
+        "perspective": "corp",
+        "secret": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "corp",
+        "secret": {
+          "expression": "fullKey"
+        }
+      },
+      {
+        "perspective": "corp",
+        "secret": {
+          "expression": "watchKey"
+        }
+      },
+      {
+        "perspective": "runner",
+        "secret": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "runner",
+        "secret": {
+          "expression": "fullKey"
+        }
+      },
+      {
+        "perspective": "runner",
+        "secret": {
+          "expression": "watchKey"
+        }
+      },
+      {
+        "perspective": "omni",
+        "secret": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "omni",
+        "secret": {
+          "expression": "fullKey"
+        }
+      },
+      {
+        "perspective": "omni",
+        "secret": {
+          "expression": "watchKey"
+        }
+      },
+      {
+        "perspective": "public",
+        "secret": {
+          "expression": "room"
+        }
+      },
+      {
+        "perspective": "public",
+        "secret": {
+          "expression": "fullKey"
+        }
+      },
+      {
+        "perspective": "public",
+        "secret": {
+          "expression": "watchKey"
+        }
+      }
+    ],
+    "assertions": [
+      "493:53"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::a_full_information_invitation_expires_on_rematch_and_cannot_authorize_the_next_board"
+    ],
+    "lane": "postgres",
+    "digest": "74ec57206233f3d5facbfd0b"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:519",
+    "title": "a spectator-only replica isolates per-socket views and honors revocation by either seat",
+    "assertions": [
+      "527:9",
+      "538:3",
+      "539:3",
+      "544:9",
+      "549:3",
+      "550:9",
+      "551:9",
+      "554:3",
+      "556:9",
+      "557:3",
+      "560:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::one_account_on_two_sockets_receives_different_views_from_the_remote_replica"
+    ],
+    "lane": "postgres",
+    "digest": "d1bf1b80bf535a116eeb6ca5"
+  },
+  {
+    "ts": "tests/server/spectating.test.ts:519",
+    "title": "a spectator-only replica isolates per-socket views and honors revocation by either seat",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "541:5",
+      "542:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating/invitations.rs::one_account_on_two_sockets_receives_different_views_from_the_remote_replica"
+    ],
+    "lane": "postgres",
+    "digest": "d1bf1b80bf535a116eeb6ca5"
+  }
+]

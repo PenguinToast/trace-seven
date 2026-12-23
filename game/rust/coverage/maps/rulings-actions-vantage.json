@@ -1,0 +1,398 @@
+[
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:19",
+    "title": "NRDB 1287 · Moon Pool reveals facedown agendas without flipping Archives for Nurse Hạnh",
+    "assertions": [
+      "26:3",
+      "27:3",
+      "30:3",
+      "tests/rulings/actionCases.ts:76:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::selecting_facedown_agendas_is_not_turning_archives_faceup"
+    ],
+    "digest": "455d75167633ad6525103f91"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:32",
+    "title": "NRDB 1288 · Bankhar replaces both Stick and Poke and Palisade, without a draw or an end-run effect",
+    "assertions": [
+      "41:3",
+      "42:3",
+      "43:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::replacement_covers_the_added_row_and_the_printed_stop"
+    ],
+    "digest": "3cfa7d580d04cc9084efc231"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:45",
+    "title": "NRDB 1289 1291 1292 · Kompromat remembers initial ice and whether a disappearing remote was successfully attacked",
+    "params": [
+      {
+        "mode": "central"
+      },
+      {
+        "mode": "late"
+      }
+    ],
+    "assertions": [
+      "62:5",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::kompromat_uses_the_defense_at_declaration_and_success_before_a_remote_disappears"
+    ],
+    "digest": "801a21fb9686d4c95b391747"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:45",
+    "title": "NRDB 1289 1291 1292 · Kompromat remembers initial ice and whether a disappearing remote was successfully attacked",
+    "params": [
+      {
+        "mode": "early"
+      }
+    ],
+    "assertions": [
+      "62:5",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::kompromat_uses_the_defense_at_declaration_and_success_before_a_remote_disappears"
+    ],
+    "digest": "801a21fb9686d4c95b391747"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:65",
+    "title": "NRDB 1290 1386 · Proprionegation redirects the Kompromat derez and does not cancel the Aircheck follow-up",
+    "params": [
+      {
+        "event": "kompromat"
+      }
+    ],
+    "assertions": [
+      "76:9",
+      "81:5",
+      "82:5",
+      "84:7",
+      "85:7",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::redirect_limits_the_derez_to_archives_without_cancelling_the_follow_up"
+    ],
+    "digest": "3abe5288436641f614d6d9f7"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:65",
+    "title": "NRDB 1290 1386 · Proprionegation redirects the Kompromat derez and does not cancel the Aircheck follow-up",
+    "params": [
+      {
+        "event": "aircheck"
+      }
+    ],
+    "assertions": [
+      "81:5",
+      "82:5",
+      "86:12",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::redirect_limits_the_derez_to_archives_without_cancelling_the_follow_up"
+    ],
+    "digest": "3abe5288436641f614d6d9f7"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:89",
+    "title": "NRDB 1298 1299 · Underdome installed after an ice rez still draws before the real discard step",
+    "assertions": [
+      "102:3",
+      "103:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::installing_underdome_after_the_rez_still_draws_before_discard"
+    ],
+    "digest": "de4ccc00e381d8b9d4725996"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:89",
+    "title": "NRDB 1298 1299 · Underdome installed after an ice rez still draws before the real discard step",
+    "params": [
+      {
+        "@tests/rulings/actionCases.ts:110:3": 0
+      },
+      {
+        "@tests/rulings/actionCases.ts:110:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/actionCases.ts:112:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::installing_underdome_after_the_rez_still_draws_before_discard"
+    ],
+    "digest": "de4ccc00e381d8b9d4725996"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:105",
+    "title": "NRDB 1325 1326 · Two scored Word copies coexist and do not displace a third installed copy",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      "112:5",
+      "113:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::scored_penalties_are_independent_and_do_not_replace_a_new_installed_copy"
+    ],
+    "digest": "ec54ab62bf371cc7318dd82a"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:105",
+    "title": "NRDB 1325 1326 · Two scored Word copies coexist and do not displace a third installed copy",
+    "assertions": [
+      "116:3",
+      "117:3",
+      "118:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::scored_penalties_are_independent_and_do_not_replace_a_new_installed_copy"
+    ],
+    "digest": "ec54ab62bf371cc7318dd82a"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:120",
+    "title": "NRDB 1327 · Baz installs Word from Ob during Azef costs too late to charge, but in time to trigger on an older score",
+    "params": [
+      {
+        "older": true
+      },
+      {
+        "older": false
+      }
+    ],
+    "assertions": [
+      "134:5",
+      "135:5",
+      "136:5",
+      "137:5",
+      "138:5",
+      "139:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::a_resource_installed_during_the_score_cost_can_react_only_to_an_older_agenda"
+    ],
+    "digest": "61fa22dc01b0304b74ca5953"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:142",
+    "title": "NRDB 1341 · Méliès checks HQ after Maintenance Access redirects the approach",
+    "assertions": [
+      "148:3",
+      "149:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::maintenance_redirect_uses_the_hq_campus"
+    ],
+    "digest": "2ec854f2563bd01500b388f4"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:151",
+    "title": "NRDB 1356 · Cultivate logs the deck choices only to the Corp",
+    "assertions": [
+      "156:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/action_rulings.rs::cultivate_keeps_both_rd_choices_out_of_the_runner_log"
+    ],
+    "digest": "f8a3494e04a4d22f42b48637"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:151",
+    "title": "NRDB 1356 · Cultivate logs the deck choices only to the Corp",
+    "params": [
+      {
+        "q": {
+          "expression": "a"
+        }
+      },
+      {
+        "q": {
+          "expression": "b"
+        }
+      }
+    ],
+    "assertions": [
+      "157:27"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/action_rulings.rs::cultivate_keeps_both_rd_choices_out_of_the_runner_log"
+    ],
+    "digest": "f8a3494e04a4d22f42b48637"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:159",
+    "title": "NRDB 1357 1358 · Unleash can rez the ice Synapse installed during cost payment and cannot target rezzed ice",
+    "assertions": [
+      "169:7",
+      "170:7",
+      "174:3",
+      "175:3",
+      "176:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::the_tag_cost_can_install_a_new_rez_target_but_never_retargets_a_rezzed_copy"
+    ],
+    "digest": "72baed9e84b3c8efa4566e15"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:178",
+    "title": "NRDB 1363 · Scapegoat can remove less than two bad publicity",
+    "assertions": [
+      "183:5",
+      "186:3",
+      "187:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::the_runner_can_choose_partial_bad_publicity_removal"
+    ],
+    "digest": "c571f504d8fc5b4ad6f349da"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:189",
+    "title": "NRDB 1376 · Baker can redirect to Flagship HQ but loses success and extra accesses",
+    "assertions": [
+      "201:3",
+      "202:3",
+      "203:3",
+      "tests/rulings/actionCases.ts:76:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::flagship_at_the_destination_blocks_success_and_the_extra_access"
+    ],
+    "digest": "71318d15ae058d3483bcf7a9"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:205",
+    "title": "NRDB 1377 · Flagship in R&D does not limit an Archives attack with Eru",
+    "assertions": [
+      "216:3",
+      "217:3",
+      "tests/rulings/actionCases.ts:76:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::flagship_outside_the_attacked_server_does_not_limit_eru"
+    ],
+    "digest": "b953f68e8326640ffe09aa1b"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:219",
+    "title": "NRDB 1378 · Flagship rezzed mid-breach remembers the ongoing access and prevents all others except itself",
+    "assertions": [
+      "233:3",
+      "234:3",
+      "235:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::a_late_access_limit_includes_the_current_card_and_exempts_its_source"
+    ],
+    "digest": "c33e0c75b89db0917ab4bfe3"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:237",
+    "title": "NRDB 1382 1384 · Cold Site and Reduced Service run fees are due before bad publicity funding",
+    "params": [
+      {
+        "id": "cold_site_server"
+      },
+      {
+        "id": "reduced_service"
+      }
+    ],
+    "assertions": [
+      "245:5",
+      "248:5",
+      "249:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::bad_publicity_cannot_pay_the_toll_to_declare_the_run"
+    ],
+    "digest": "4dd7f5f03308cc07ba1b436c"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:252",
+    "title": "NRDB 1396 · Transfer of Wealth locks in Corp loss before Reality Plus and the Runner payout",
+    "assertions": [
+      "257:3",
+      "258:3",
+      "259:3",
+      "tests/rulings/actionCases.ts:51:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::the_transfer_amount_is_frozen_before_the_tag_gives_the_corp_income"
+    ],
+    "digest": "35d9de75c7935809cc9308b1"
+  },
+  {
+    "ts": "tests/rulings/actionRulingsVantage.test.ts:261",
+    "title": "NRDB 1380 · A second trash using hosted credits is safe after paying from the pool for Shackleton on the same run",
+    "assertions": [
+      "268:43",
+      "272:3",
+      "273:3",
+      "274:3",
+      "275:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/vantage.rs::after_a_pool_paid_trash_the_departed_grid_no_longer_punishes_hosted_payment"
+    ],
+    "digest": "f7015c4040fd50ac311da04b"
+  }
+]

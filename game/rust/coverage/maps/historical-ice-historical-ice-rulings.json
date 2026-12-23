@@ -1,0 +1,1025 @@
+[
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:8",
+    "title": "NRDB 12 18 1109 · a tied strength-five trace still gives exactly one zodiac effect",
+    "params": [
+      {
+        "id": "sagittarius"
+      },
+      {
+        "id": "taurus"
+      },
+      {
+        "id": "virgo"
+      }
+    ],
+    "assertions": [
+      "14:5",
+      "15:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::a_tied_strength_five_trace_applies_only_the_zodiac_bonus"
+    ],
+    "digest": "3c0d9edadd442e35150f57a1"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:8",
+    "title": "NRDB 12 18 1109 · a tied strength-five trace still gives exactly one zodiac effect",
+    "params": [
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:9:3": {
+          "index": 0,
+          "key": "sagittarius"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:9:3": {
+          "index": 0,
+          "key": "sagittarius"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:9:3": {
+          "index": 1,
+          "key": "taurus"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:9:3": {
+          "index": 1,
+          "key": "taurus"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:9:3": {
+          "index": 2,
+          "key": "virgo"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:9:3": {
+          "index": 2,
+          "key": "virgo"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::a_tied_strength_five_trace_applies_only_the_zodiac_bonus"
+    ],
+    "digest": "3c0d9edadd442e35150f57a1"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:19",
+    "title": "NRDB 39 · Hippo removes Kakugo during the encounter before it can cause pass damage",
+    "assertions": [
+      "25:3",
+      "26:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::hippo_trashes_kakugo_before_the_pass_can_deal_net_damage"
+    ],
+    "digest": "7977766fe9254e1d4f649119"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:19",
+    "title": "NRDB 39 · Hippo removes Kakugo during the encounter before it can cause pass damage",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::hippo_trashes_kakugo_before_the_pass_can_deal_net_damage"
+    ],
+    "digest": "7977766fe9254e1d4f649119"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:29",
+    "title": "NRDB 48 · Seidr Adaptive Barrier counts itself and unrezzed ice at its own server",
+    "assertions": [
+      "31:3",
+      "33:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::seidr_counts_itself_and_only_its_own_servers_unrezzed_ice"
+    ],
+    "digest": "0f27b40a224eb1b012189047"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:29",
+    "title": "NRDB 48 · Seidr Adaptive Barrier counts itself and unrezzed ice at its own server",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::seidr_counts_itself_and_only_its_own_servers_unrezzed_ice"
+    ],
+    "digest": "0f27b40a224eb1b012189047"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:36",
+    "title": "NRDB 60 82 · Fairchild forces a payable alternative and never takes a partial payment",
+    "params": [
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      "42:5",
+      "46:5",
+      "48:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::fairchild_never_consumes_partial_credits_when_only_trashing_is_affordable"
+    ],
+    "digest": "e0a2fa304849d3f0a6aa140d"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:36",
+    "title": "NRDB 60 82 · Fairchild forces a payable alternative and never takes a partial payment",
+    "params": [
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:37:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:37:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:37:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:37:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::fairchild_never_consumes_partial_credits_when_only_trashing_is_affordable"
+    ],
+    "digest": "e0a2fa304849d3f0a6aa140d"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:52",
+    "title": "NRDB 61 · Political Operative pays the printed trash cost of rezzed Chrysalis",
+    "assertions": [
+      "57:3",
+      "58:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::political_operative_pays_the_printed_trash_cost_for_rezzed_ice"
+    ],
+    "digest": "fb3ef65ecaa4aca37624eea1"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:52",
+    "title": "NRDB 61 · Political Operative pays the printed trash cost of rezzed Chrysalis",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::political_operative_pays_the_printed_trash_cost_for_rezzed_ice"
+    ],
+    "digest": "fb3ef65ecaa4aca37624eea1"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:61",
+    "title": "NRDB 74 · Nfr gains power before The Twins repeats the encounter and gains it again",
+    "assertions": [
+      "67:7",
+      "73:3",
+      "74:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::nfr_gains_power_for_each_encounter_before_the_twins_spends_its_copy"
+    ],
+    "digest": "d41c57294a0a6cffe80433a2"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:61",
+    "title": "NRDB 74 · Nfr gains power before The Twins repeats the encounter and gains it again",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::nfr_gains_power_for_each_encounter_before_the_twins_spends_its_copy"
+    ],
+    "digest": "d41c57294a0a6cffe80433a2"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:77",
+    "title": "NRDB 76 · the Runner can fully break an empty Troll but Golden cannot derez it",
+    "assertions": [
+      "81:38",
+      "84:3",
+      "85:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::troll_is_fully_broken_without_any_individual_break_by_golden"
+    ],
+    "digest": "8f593876e3651f5d60f94907"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:77",
+    "title": "NRDB 76 · the Runner can fully break an empty Troll but Golden cannot derez it",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::troll_is_fully_broken_without_any_individual_break_by_golden"
+    ],
+    "digest": "8f593876e3651f5d60f94907"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:88",
+    "assertions": [
+      "94:20"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "fc8a82b57230b52ed4947e80"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy"
+    ],
+    "digest": "6233bd5f31cd8b24704305fb"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:88",
+    "assertions": [
+      "95:12"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "de6b3d109348e4c879575dfc"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy"
+    ],
+    "digest": "6233bd5f31cd8b24704305fb"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:88",
+    "assertions": [
+      "95:47"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "4deafbe68417ad873bf17038"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy"
+    ],
+    "digest": "6233bd5f31cd8b24704305fb"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:88",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "6cacc1093dc4f98f36fc5008"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy"
+    ],
+    "digest": "6233bd5f31cd8b24704305fb"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:88",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "e4ec28fcaa54b5141939bed4"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy"
+    ],
+    "digest": "6233bd5f31cd8b24704305fb"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:88",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "e62632955d4fd95b4a279d92"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy"
+    ],
+    "digest": "6233bd5f31cd8b24704305fb"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:88",
+    "assertions": [
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "ac72d441c1641ff2ceb80a42"
+    },
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mongoose_may_revisit_its_first_sentry_but_cannot_break_another_copy"
+    ],
+    "digest": "6233bd5f31cd8b24704305fb"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:99",
+    "title": "NRDB 171 · Bailiff pays for each arrow when Breach breaks Sub Boost and its printed arrow together",
+    "assertions": [
+      "103:3",
+      "107:3",
+      "108:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::bailiff_pays_for_both_rows_of_a_single_breach_activation"
+    ],
+    "digest": "7ae3a4afe5139bf471c183ce"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:99",
+    "title": "NRDB 171 · Bailiff pays for each arrow when Breach breaks Sub Boost and its printed arrow together",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::bailiff_pays_for_both_rows_of_a_single_breach_activation"
+    ],
+    "digest": "7ae3a4afe5139bf471c183ce"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:111",
+    "title": "NRDB 177 · Upayoga can copy its own psi arrow and take the last credit in the pool",
+    "assertions": [
+      "117:3",
+      "119:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::copying_its_own_psi_row_removes_only_the_last_pool_credit"
+    ],
+    "digest": "52444e28c351cc76d3543fab"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:111",
+    "title": "NRDB 177 · Upayoga can copy its own psi arrow and take the last credit in the pool",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::copying_its_own_psi_row_removes_only_the_last_pool_credit"
+    ],
+    "digest": "52444e28c351cc76d3543fab"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:122",
+    "title": "NRDB 188 · Waiver counts X-cost cards as zero when the trace succeeds by one",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::waiver_treats_x_as_zero_on_a_trace_by_one"
+    ],
+    "digest": "6817903476740b9d7049da30"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:122",
+    "title": "NRDB 188 · Waiver counts X-cost cards as zero when the trace succeeds by one",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::waiver_treats_x_as_zero_on_a_trace_by_one"
+    ],
+    "digest": "6817903476740b9d7049da30"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:130",
+    "title": "NRDB 191 · the active side resolves Ankusa or Paper Wall first",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "136:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::active_side_orders_ankusa_and_paper_wall"
+    ],
+    "digest": "fbd70bacaa6ab13e01916111"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:130",
+    "title": "NRDB 191 · the active side resolves Ankusa or Paper Wall first",
+    "params": [
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:131:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:131:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:131:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/historicalIceRulings.test.ts:131:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::active_side_orders_ankusa_and_paper_wall"
+    ],
+    "digest": "fbd70bacaa6ab13e01916111"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:140",
+    "title": "NRDB 207 · Savant breaks a lone code gate subroutine for the batch price",
+    "assertions": [
+      "145:3",
+      "146:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::savant_pays_the_batch_price_even_for_one_row"
+    ],
+    "digest": "119fceb853a75b872e748894"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:140",
+    "title": "NRDB 207 · Savant breaks a lone code gate subroutine for the batch price",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::savant_pays_the_batch_price_even_for_one_row"
+    ],
+    "digest": "119fceb853a75b872e748894"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:149",
+    "title": "NRDB 216 · only a successful Executive Functioning trace does core damage",
+    "assertions": [
+      "153:3",
+      "155:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::executive_functioning_only_deals_core_after_winning"
+    ],
+    "digest": "48a9535d94fb8428d319d646"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:149",
+    "title": "NRDB 216 · only a successful Executive Functioning trace does core damage",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::executive_functioning_only_deals_core_after_winning"
+    ],
+    "digest": "48a9535d94fb8428d319d646"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:158",
+    "title": "NRDB 281 · Nightdancer grants the Corp clicks even when the Runner has none left",
+    "assertions": [
+      "162:3",
+      "163:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::nightdancer_grants_next_turn_clicks_even_against_zero_clicks"
+    ],
+    "digest": "0eb0e2e7b6bd5d5ad4050328"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:158",
+    "title": "NRDB 281 · Nightdancer grants the Corp clicks even when the Runner has none left",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::nightdancer_grants_next_turn_clicks_even_against_zero_clicks"
+    ],
+    "digest": "0eb0e2e7b6bd5d5ad4050328"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:166",
+    "title": "NRDB 469 · four advancements offset the full Asteroid Belt price under Tread Lightly",
+    "assertions": [
+      "174:3",
+      "175:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::four_advancements_cover_asteroid_belt_even_with_a_run_tax"
+    ],
+    "digest": "9c3dc1d3b2504738a4a77ce2"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:166",
+    "title": "NRDB 469 · four advancements offset the full Asteroid Belt price under Tread Lightly",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::four_advancements_cover_asteroid_belt_even_with_a_run_tax"
+    ],
+    "digest": "9c3dc1d3b2504738a4a77ce2"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:178",
+    "title": "NRDB 573 · a mandatory loop between otherwise empty Ravana copies resolves without effect",
+    "assertions": [
+      "183:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::a_pair_of_otherwise_empty_ravanas_cannot_force_a_loop"
+    ],
+    "digest": "a77e16624859b3099d8b3e9a"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:178",
+    "title": "NRDB 573 · a mandatory loop between otherwise empty Ravana copies resolves without effect",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::a_pair_of_otherwise_empty_ravanas_cannot_force_a_loop"
+    ],
+    "digest": "a77e16624859b3099d8b3e9a"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:186",
+    "title": "NRDB 1118 · Overmind counts its own memory when installed by Iain Stirling",
+    "assertions": [
+      "188:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::overmind_immediately_counts_its_own_memory_against_iains_limit"
+    ],
+    "digest": "d8cc0feec72ece1fd55082aa"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:186",
+    "title": "NRDB 1118 · Overmind counts its own memory when installed by Iain Stirling",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::overmind_immediately_counts_its_own_memory_against_iains_limit"
+    ],
+    "digest": "d8cc0feec72ece1fd55082aa"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:191",
+    "title": "NRDB 1256 · RSVP permits trashing Byte! for zero and bidding zero in a psi game",
+    "assertions": [
+      "196:30",
+      "201:3",
+      "202:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::blocked_spending_still_allows_zero_psi_and_zero_trash_costs"
+    ],
+    "digest": "3e8e2d4c8fbbecbfb4bb9323"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:191",
+    "title": "NRDB 1256 · RSVP permits trashing Byte! for zero and bidding zero in a psi game",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::blocked_spending_still_allows_zero_psi_and_zero_trash_costs"
+    ],
+    "digest": "3e8e2d4c8fbbecbfb4bb9323"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:205",
+    "title": "NRDB 334 · Mind’s Eye allows eXer to extend its breach but skips R&D root upgrades",
+    "assertions": [
+      "211:5",
+      "214:3",
+      "215:3",
+      "216:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::minds_eye_can_use_exer_but_does_not_access_the_rd_root"
+    ],
+    "digest": "a2192cf28244ffe6173253a4"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:205",
+    "title": "NRDB 334 · Mind’s Eye allows eXer to extend its breach but skips R&D root upgrades",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::minds_eye_can_use_exer_but_does_not_access_the_rd_root"
+    ],
+    "digest": "a2192cf28244ffe6173253a4"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:219",
+    "title": "NRDB 335 · trashing a previously accessed card with Political Operative does not charge Mâché",
+    "assertions": [
+      "225:3",
+      "226:3",
+      "229:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mache_only_gains_power_for_access_trash_in_the_current_access"
+    ],
+    "digest": "28e61b21daa4cb42ac1c5e7d"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:219",
+    "title": "NRDB 335 · trashing a previously accessed card with Political Operative does not charge Mâché",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::mache_only_gains_power_for_access_trash_in_the_current_access"
+    ],
+    "digest": "28e61b21daa4cb42ac1c5e7d"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:232",
+    "title": "NRDB 337 · Psych Mike pays for central R&D accesses only, even with a root upgrade",
+    "assertions": [
+      "237:3",
+      "239:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::psych_mike_only_rewards_first_central_rd_accesses_and_excludes_the_root"
+    ],
+    "digest": "db747ebbe2f5dfbc5e41bbbd"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:232",
+    "title": "NRDB 337 · Psych Mike pays for central R&D accesses only, even with a root upgrade",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::psych_mike_only_rewards_first_central_rd_accesses_and_excludes_the_root"
+    ],
+    "digest": "db747ebbe2f5dfbc5e41bbbd"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:242",
+    "title": "NRDB 488 · Pantograph installing eXer after a steal cannot extend that breach",
+    "assertions": [
+      "248:3",
+      "249:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::pantograph_installation_during_a_steal_cannot_extend_the_current_breach"
+    ],
+    "digest": "58b256294c47846ed2973cfd"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:242",
+    "title": "NRDB 488 · Pantograph installing eXer after a steal cannot extend that breach",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::pantograph_installation_during_a_steal_cannot_extend_the_current_breach"
+    ],
+    "digest": "58b256294c47846ed2973cfd"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:252",
+    "title": "IQ charges for HQ and NEXT Diamond discounts other rezzed NEXT ice at payment",
+    "assertions": [
+      "258:3",
+      "264:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::iq_prices_hq_and_next_diamond_counts_only_rezzed_next_at_payment"
+    ],
+    "digest": "8e2023866000d4befff69260"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:252",
+    "title": "IQ charges for HQ and NEXT Diamond discounts other rezzed NEXT ice at payment",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::iq_prices_hq_and_next_diamond_counts_only_rezzed_next_at_payment"
+    ],
+    "digest": "8e2023866000d4befff69260"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:267",
+    "title": "NRDB 191 · resolving Ankusa first consumes Knifed without trashing the ice from HQ",
+    "assertions": [
+      "277:3",
+      "278:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::resolving_ankusa_consumes_knifed_and_neither_wall_is_trashed"
+    ],
+    "digest": "5c0953cb7cc1113798119d6c"
+  },
+  {
+    "ts": "tests/rulings/historicalIceRulings.test.ts:267",
+    "title": "NRDB 191 · resolving Ankusa first consumes Knifed without trashing the ice from HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/historical/rulings.rs::resolving_ankusa_consumes_knifed_and_neither_wall_is_trashed"
+    ],
+    "digest": "5c0953cb7cc1113798119d6c"
+  }
+]

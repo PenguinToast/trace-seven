@@ -1,0 +1,947 @@
+[
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:32",
+    "assertions": ["35:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"260bb041ae5be38b230a33fb"},
+    "rust": ["ai/src/corp/tests/practice.rs::opening_clicks_are_worth_a_ritual_only_with_a_sustainable_stack"],
+    "digest": "20e52a5f19ef48dde08f9a82"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:32",
+    "assertions": ["37:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"29d2f45275f8e12144cdbf0b"},
+    "rust": ["ai/src/corp/tests/practice.rs::opening_clicks_are_worth_a_ritual_only_with_a_sustainable_stack"],
+    "digest": "20e52a5f19ef48dde08f9a82"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:32",
+    "assertions": ["40:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c19d7a7a877ee03d0d70ff4b"},
+    "rust": ["ai/src/corp/tests/practice.rs::opening_clicks_are_worth_a_ritual_only_with_a_sustainable_stack"],
+    "digest": "20e52a5f19ef48dde08f9a82"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:32",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"6bf3858a225fac783cdd928e"},
+    "rust": ["ai/src/corp/tests/practice.rs::opening_clicks_are_worth_a_ritual_only_with_a_sustainable_stack"],
+    "digest": "20e52a5f19ef48dde08f9a82"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:43",
+    "assertions": ["48:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c3fd1195ee60ea8ae3816dc3"},
+    "rust": ["ai/src/corp/tests/practice.rs::use_installed_income_before_paying_for_a_second_copy"],
+    "digest": "c2bf40ef4a35cbba1f846938"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:43",
+    "assertions": ["50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fe2402468fb5fad3076ea288"},
+    "rust": ["ai/src/corp/tests/practice.rs::use_installed_income_before_paying_for_a_second_copy"],
+    "digest": "c2bf40ef4a35cbba1f846938"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:43",
+    "assertions": ["53:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8b3a0059c395db4ae1e68fea"},
+    "rust": ["ai/src/corp/tests/practice.rs::use_installed_income_before_paying_for_a_second_copy"],
+    "digest": "c2bf40ef4a35cbba1f846938"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:43",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"ec54ff169fa45c6212f004e8"},
+    "rust": ["ai/src/corp/tests/practice.rs::use_installed_income_before_paying_for_a_second_copy"],
+    "digest": "c2bf40ef4a35cbba1f846938"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:43",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8a8d76ab0e9b7b694288287d"},
+    "rust": ["ai/src/corp/tests/practice.rs::use_installed_income_before_paying_for_a_second_copy"],
+    "digest": "c2bf40ef4a35cbba1f846938"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:56",
+    "assertions": ["64:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"c3058e902bdad96107c63920"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_missing_breaker_is_discarded_for_install_only_if_affordable"],
+    "digest": "8a1bc9e6187c5687cfcbe3d7"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:56",
+    "assertions": ["65:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"e97400c33ad0ee336096f5c3"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_missing_breaker_is_discarded_for_install_only_if_affordable"],
+    "digest": "8a1bc9e6187c5687cfcbe3d7"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:56",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"d63103d92f864403b9980b11"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_missing_breaker_is_discarded_for_install_only_if_affordable"],
+    "digest": "8a1bc9e6187c5687cfcbe3d7"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:56",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"a9514ce7055010d4ffc9667f"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_missing_breaker_is_discarded_for_install_only_if_affordable"],
+    "digest": "8a1bc9e6187c5687cfcbe3d7"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:69",
+    "assertions": ["77:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"95737d539c317c8de7ca9bf0"},
+    "rust": ["ai/src/corp/tests/practice.rs::the_discarded_copy_can_be_installed_even_with_one_left_in_grip"],
+    "digest": "21436893f1886f4db46ce2d2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:69",
+    "assertions": ["78:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b52aa43eb132c5c36e8c9f3b"},
+    "rust": ["ai/src/corp/tests/practice.rs::the_discarded_copy_can_be_installed_even_with_one_left_in_grip"],
+    "digest": "21436893f1886f4db46ce2d2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:69",
+    "assertions": ["79:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8df5c8058f51b4aa94856c2d"},
+    "rust": ["ai/src/corp/tests/practice.rs::the_discarded_copy_can_be_installed_even_with_one_left_in_grip"],
+    "digest": "21436893f1886f4db46ce2d2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:69",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"a8197fd265599ce35a490bd0"},
+    "rust": ["ai/src/corp/tests/practice.rs::the_discarded_copy_can_be_installed_even_with_one_left_in_grip"],
+    "digest": "21436893f1886f4db46ce2d2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:69",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"59d567180d6420d6404a8be8"},
+    "rust": ["ai/src/corp/tests/practice.rs::the_discarded_copy_can_be_installed_even_with_one_left_in_grip"],
+    "digest": "21436893f1886f4db46ce2d2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:82",
+    "assertions": ["95:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b16ade11d22028e611fb05a4"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_first_program_discount_replaces_spent_income_in_full_memory"],
+    "digest": "8af47b619007af5e94905163"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:82",
+    "assertions": ["96:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"24f1fb9e6b8920517f50e919"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_first_program_discount_replaces_spent_income_in_full_memory"],
+    "digest": "8af47b619007af5e94905163"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:82",
+    "assertions": ["97:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"27273f3ff072f7ae711f1bc4"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_first_program_discount_replaces_spent_income_in_full_memory"],
+    "digest": "8af47b619007af5e94905163"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:82",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"6003720294f235122d6bd493"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_first_program_discount_replaces_spent_income_in_full_memory"],
+    "digest": "8af47b619007af5e94905163"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:82",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"de9a6b06d2504c2319c7591e"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_first_program_discount_replaces_spent_income_in_full_memory"],
+    "digest": "8af47b619007af5e94905163"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:82",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"037b998b0ffe46ffb0e55a7d"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_first_program_discount_replaces_spent_income_in_full_memory"],
+    "digest": "8af47b619007af5e94905163"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:100",
+    "assertions": ["112:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"98fd129af991f8f5fbd88046"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_second_discount_needs_enough_remaining_programs_it_can_make_cheaper"],
+    "digest": "866915bb7ea81ea1051b784e"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:100",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"863367b743d0a16caea3bfe2"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_second_discount_needs_enough_remaining_programs_it_can_make_cheaper"],
+    "digest": "866915bb7ea81ea1051b784e"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:100",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"06de0cfc21b1b635dc8db0c7"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_second_discount_needs_enough_remaining_programs_it_can_make_cheaper"],
+    "digest": "866915bb7ea81ea1051b784e"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:100",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"3229f80716569e1f04437260"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_second_discount_needs_enough_remaining_programs_it_can_make_cheaper"],
+    "digest": "866915bb7ea81ea1051b784e"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:116",
+    "assertions": ["121:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"155c3a60bc45ccc5d791c9e4"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_bonus_click_can_cost_core_damage_only_with_sustainable_grip_and_no_tag_threat"],
+    "digest": "51fba734eb6769ff259b1b25"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:116",
+    "assertions": ["122:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"31cb1a9525b7d7ded4a458c7"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_bonus_click_can_cost_core_damage_only_with_sustainable_grip_and_no_tag_threat"],
+    "digest": "51fba734eb6769ff259b1b25"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:116",
+    "assertions": ["124:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"04a46ef3e1282ce78619bcae"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_bonus_click_can_cost_core_damage_only_with_sustainable_grip_and_no_tag_threat"],
+    "digest": "51fba734eb6769ff259b1b25"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:116",
+    "assertions": ["127:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4e5a469df3098459dd8b496c"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_bonus_click_can_cost_core_damage_only_with_sustainable_grip_and_no_tag_threat"],
+    "digest": "51fba734eb6769ff259b1b25"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:116",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"db61547f12cdf8339fafb4a8"},
+    "rust": ["ai/src/corp/tests/practice.rs::a_bonus_click_can_cost_core_damage_only_with_sustainable_grip_and_no_tag_threat"],
+    "digest": "51fba734eb6769ff259b1b25"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["140:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"72b079c1cff7548a511ee3b7"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["142:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7a9c6e85e37575a8a5aa1979"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["144:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ea3d7d8542b193fa7b0b69f7"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["145:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2b2b634a3813bfbae52891bc"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["147:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"12919c97f0a82885e7c657a6"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["148:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"91605b8acabda52559b9fe26"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["149:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e0f3c2085877edf3f140bb01"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["155:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"82c7a52951645448758c0c2a"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["156:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"37ac949a56490adbebada68f"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"aab9fdccc5fabab101c18675"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ac7ac04895e6381f2e7bf013"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ce4fa74c29f26b986e68e7c6"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:130",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"4a93cea7c39ee1c2a5b07b60"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::batch_storage_installs_income_before_bringing_the_breaker_online_at_the_wall"],
+    "digest": "52867d6c75b9631cc6097495"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["168:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"63b2775ff6c9d15fc0060780"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["170:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dbf31b2045a24c8a880f031e"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["178:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"581b711727d32da46a92d154"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["180:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0f9fa0a068bf083541ef455c"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["184:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3a10ad6c13fd435032a745c7"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["185:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9e774646e600ff3384e5217d"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["186:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3139d95b07846130057fcf96"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3ca4d5329b4076dcd6c53b02"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"19e29bdca1ec6133456416de"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:159",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"4d58188f77ca1c5077aa7d28"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::an_installed_hosted_breaker_counts_for_khusyuk_and_survives_the_program_trade"],
+    "digest": "dec84104da1ec3546ede2f18"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:189",
+    "assertions": ["194:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0df52b24925f05e02cf0cbde"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::a_grip_filter_keeps_the_only_payoff_for_a_central_sweep"],
+    "digest": "b48fac544e8a95d593b110d9"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:189",
+    "assertions": ["195:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bbfc2496e03b379508bc7fde"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::a_grip_filter_keeps_the_only_payoff_for_a_central_sweep"],
+    "digest": "b48fac544e8a95d593b110d9"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:189",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"4afcfab179d5e062d9c835fb"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::a_grip_filter_keeps_the_only_payoff_for_a_central_sweep"],
+    "digest": "b48fac544e8a95d593b110d9"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:189",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"abf61949776c2101764d6731"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::a_grip_filter_keeps_the_only_payoff_for_a_central_sweep"],
+    "digest": "b48fac544e8a95d593b110d9"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:189",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0a99bd95ee5dc7eeba76d43d"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::a_grip_filter_keeps_the_only_payoff_for_a_central_sweep"],
+    "digest": "b48fac544e8a95d593b110d9"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["218:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"def87f73cac36feb89b33cc0"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["225:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dee687c3677710b9de2e1491"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["227:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"22084b677eb7913b773d4d83"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["229:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3156f2664321eecec93238b5"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["230:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0a6c4c66fc559038c1e992ff"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"48c78d2295505a049a1acf64"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a7f89cf0f146c98a9fed6840"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f93adaa6a8f6b4d6d294f0a0"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"a868edaadb7d7c43569ed6a1"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:198",
+    "assertions": ["222:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"02d6dbba3374e9bb13f839a5"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_fifth_click_funds_two_deep_dive_accesses_after_installing_a_stored_breaker"],
+    "digest": "dbe6dc1540fa7cebdfc6507c"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:430",
+    "assertions": ["436:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2fd48bdd8f13b10842b0eb09"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_central_sweep_payoff_outlasts_replaceable_income_at_discard"],
+    "digest": "43e96b38fb6ad35fee5daead"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:430",
+    "assertions": ["437:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3358cadba5d0b678a626f96a"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_central_sweep_payoff_outlasts_replaceable_income_at_discard"],
+    "digest": "43e96b38fb6ad35fee5daead"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:430",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"22885005d340ab2b9a67f1b6"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_central_sweep_payoff_outlasts_replaceable_income_at_discard"],
+    "digest": "43e96b38fb6ad35fee5daead"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:430",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"dd671c94743875d79a5d3ddf"},
+    "rust": ["ai/src/corp/tests/practice/rigs.rs::the_central_sweep_payoff_outlasts_replaceable_income_at_discard"],
+    "digest": "43e96b38fb6ad35fee5daead"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:233",
+    "assertions": ["243:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9359d7f6a656db28c272c0e7"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::automatic_archives_success_can_expose_a_last_click_install_or_income_event_to_damage"],
+    "digest": "c7ac8482f79ba0a113362744"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:233",
+    "assertions": ["244:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c83cd598b3e2e037c40191a3"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::automatic_archives_success_can_expose_a_last_click_install_or_income_event_to_damage"],
+    "digest": "c7ac8482f79ba0a113362744"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:233",
+    "assertions": ["246:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d4cf73ab8444dbd9bc35259e"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::automatic_archives_success_can_expose_a_last_click_install_or_income_event_to_damage"],
+    "digest": "c7ac8482f79ba0a113362744"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:233",
+    "assertions": ["248:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d297823de3d7754d5e786569"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::automatic_archives_success_can_expose_a_last_click_install_or_income_event_to_damage"],
+    "digest": "c7ac8482f79ba0a113362744"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:233",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"df2508249b74cdf53a2c5487"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::automatic_archives_success_can_expose_a_last_click_install_or_income_event_to_damage"],
+    "digest": "c7ac8482f79ba0a113362744"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:233",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"12fa363f8879106eb92c9811"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::automatic_archives_success_can_expose_a_last_click_install_or_income_event_to_damage"],
+    "digest": "c7ac8482f79ba0a113362744"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:251",
+    "assertions": ["260:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ccf8419149d03c77e71a5740"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::two_credit_clicks_cover_prevention_when_the_stack_cannot_refill_the_grip"],
+    "digest": "1672725bc97045bc9119821a"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:251",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"af5f88518315a25c3f5ccbf1"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::two_credit_clicks_cover_prevention_when_the_stack_cannot_refill_the_grip"],
+    "digest": "1672725bc97045bc9119821a"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:251",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"16fc1d90cc93c3a846dc78fb"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::two_credit_clicks_cover_prevention_when_the_stack_cannot_refill_the_grip"],
+    "digest": "1672725bc97045bc9119821a"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:263",
+    "assertions": ["273:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0d00fe443c8d8f6c5d542fdd"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::last_click_steal_risk_gives_way_to_immediate_match_points"],
+    "digest": "02b3551e3a2c609cf68effdd"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:263",
+    "assertions": ["274:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4fd3caf4eea565ad82138a61"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::last_click_steal_risk_gives_way_to_immediate_match_points"],
+    "digest": "02b3551e3a2c609cf68effdd"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:263",
+    "assertions": ["277:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"52443000dc8d4a644158201d"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::last_click_steal_risk_gives_way_to_immediate_match_points"],
+    "digest": "02b3551e3a2c609cf68effdd"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:263",
+    "assertions": ["281:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"954046a7c7847340ee88c07b"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::last_click_steal_risk_gives_way_to_immediate_match_points"],
+    "digest": "02b3551e3a2c609cf68effdd"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:263",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"a33510f44967f865f7e9141e"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::last_click_steal_risk_gives_way_to_immediate_match_points"],
+    "digest": "02b3551e3a2c609cf68effdd"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:263",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"14eda99ff904f4bb219bbe74"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::last_click_steal_risk_gives_way_to_immediate_match_points"],
+    "digest": "02b3551e3a2c609cf68effdd"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:284",
+    "assertions": ["292:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"24953afd4b4fcf2f2747c9fd"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_charged_spire_can_recover_one_affordable_hit_even_from_archives"],
+    "digest": "005b0a62731e56f8dbe686c2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:284",
+    "assertions": ["293:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c08fae5449654c960112fd38"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_charged_spire_can_recover_one_affordable_hit_even_from_archives"],
+    "digest": "005b0a62731e56f8dbe686c2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:284",
+    "assertions": ["294:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f1587c49ad5a0356ec6dd808"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_charged_spire_can_recover_one_affordable_hit_even_from_archives"],
+    "digest": "005b0a62731e56f8dbe686c2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:284",
+    "assertions": ["296:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f16b5148e0d00887ed58de4d"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_charged_spire_can_recover_one_affordable_hit_even_from_archives"],
+    "digest": "005b0a62731e56f8dbe686c2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:284",
+    "assertions": ["298:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2ad60b37e834e90d865ee84f"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_charged_spire_can_recover_one_affordable_hit_even_from_archives"],
+    "digest": "005b0a62731e56f8dbe686c2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:284",
+    "assertions": ["300:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cdd6a0f78c31abad29eabf62"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_charged_spire_can_recover_one_affordable_hit_even_from_archives"],
+    "digest": "005b0a62731e56f8dbe686c2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:284",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"36d6d153f7a9e8a1ad4f19e6"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_charged_spire_can_recover_one_affordable_hit_even_from_archives"],
+    "digest": "005b0a62731e56f8dbe686c2"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:303",
+    "assertions": ["316:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f42c6636210ed8926ae9c96a"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_last_click_can_cover_two_possible_hits_and_one_recovery"],
+    "digest": "5fecd7f4503f3c36be238932"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:303",
+    "assertions": ["317:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4d03d566d7c38bfd7df76dd4"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_last_click_can_cover_two_possible_hits_and_one_recovery"],
+    "digest": "5fecd7f4503f3c36be238932"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:303",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"269c88b16a41c41ad1223fbc"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_last_click_can_cover_two_possible_hits_and_one_recovery"],
+    "digest": "5fecd7f4503f3c36be238932"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:303",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"317be9e0f99c2fa7f94cebd4"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_last_click_can_cover_two_possible_hits_and_one_recovery"],
+    "digest": "5fecd7f4503f3c36be238932"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:303",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"902ae04103142789f3fcaeed"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_last_click_can_cover_two_possible_hits_and_one_recovery"],
+    "digest": "5fecd7f4503f3c36be238932"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:320",
+    "assertions": ["334:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"76d668e503323f03bbc25924"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_fourth_card_stays_in_grip_when_a_last_click_breach_can_enable_damage"],
+    "digest": "35e9783c19f9d10537ba3707"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:320",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"1e46c23d24b3c0a46da2946c"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_fourth_card_stays_in_grip_when_a_last_click_breach_can_enable_damage"],
+    "digest": "35e9783c19f9d10537ba3707"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:320",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"9180691fe6021b24d166eafb"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_fourth_card_stays_in_grip_when_a_last_click_breach_can_enable_damage"],
+    "digest": "35e9783c19f9d10537ba3707"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:320",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"89c7d8973da347a1a9b987c3"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::the_fourth_card_stays_in_grip_when_a_last_click_breach_can_enable_damage"],
+    "digest": "35e9783c19f9d10537ba3707"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:338",
+    "assertions": ["348:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"59211ffb2bdfb3b716d5c030"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::khusyuk_must_leave_time_to_clear_a_lethal_pass_tag"],
+    "digest": "b7cd828baa31dc571e53be68"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:338",
+    "assertions": ["349:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b7ed558846dbac6b28848a4e"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::khusyuk_must_leave_time_to_clear_a_lethal_pass_tag"],
+    "digest": "b7cd828baa31dc571e53be68"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:338",
+    "assertions": ["351:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ffb130c6d13c1f46d816e9d5"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::khusyuk_must_leave_time_to_clear_a_lethal_pass_tag"],
+    "digest": "b7cd828baa31dc571e53be68"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:338",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"e61cc8155a4c53c3ca430b9e"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::khusyuk_must_leave_time_to_clear_a_lethal_pass_tag"],
+    "digest": "b7cd828baa31dc571e53be68"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:338",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"82572667989690e6ca3897f6"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::khusyuk_must_leave_time_to_clear_a_lethal_pass_tag"],
+    "digest": "b7cd828baa31dc571e53be68"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:338",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2e4b8720c63f9263fc0f5c87"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::khusyuk_must_leave_time_to_clear_a_lethal_pass_tag"],
+    "digest": "b7cd828baa31dc571e53be68"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["360:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c940d3b47d24502adbae8722"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["362:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e866a695e343e7c7551c850c"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["363:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ac36e045edf2f2ba6e42f403"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["364:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"47c81bbe56da146e8c710935"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["365:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"620b8002ac24e59990948450"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["366:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fe2614e46d323108f1d83637"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["369:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8bc2a70cf65e950fe2a0bc8e"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:354",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"ce9fef5851cba232290cda49"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::public_trail_requires_a_live_affordable_damage_operation"],
+    "digest": "85f68f065f71a3db4e7042df"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:372",
+    "assertions": ["385:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"27d3e31da3d8fef6fd980eac"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::pay_for_a_tag_escape_only_while_the_corp_can_follow_up"],
+    "digest": "9e4d3c88a870faceeed3e7b0"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:372",
+    "assertions": ["386:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"7baff68ee55f509751677a0e"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::pay_for_a_tag_escape_only_while_the_corp_can_follow_up"],
+    "digest": "9e4d3c88a870faceeed3e7b0"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:372",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"c8c9d27e41d7731b7b384455"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::pay_for_a_tag_escape_only_while_the_corp_can_follow_up"],
+    "digest": "9e4d3c88a870faceeed3e7b0"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:372",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"0ce2e72894b4b91ef0f37ccd"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::pay_for_a_tag_escape_only_while_the_corp_can_follow_up"],
+    "digest": "9e4d3c88a870faceeed3e7b0"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:390",
+    "assertions": ["401:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"968bd3099c6c98da9ed1d2af"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::precision_design_recovers_the_missing_ice_and_retains_a_scoring_operation"],
+    "digest": "b778333cf571b78512f32517"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:390",
+    "assertions": ["406:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d2fbc9c1d49bc37a9cf5798f"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::precision_design_recovers_the_missing_ice_and_retains_a_scoring_operation"],
+    "digest": "b778333cf571b78512f32517"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:390",
+    "assertions": ["407:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"50d4768b7d2d7c5a4d5bd146"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::precision_design_recovers_the_missing_ice_and_retains_a_scoring_operation"],
+    "digest": "b778333cf571b78512f32517"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:390",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"fa351582238cf825cb8669fc"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::precision_design_recovers_the_missing_ice_and_retains_a_scoring_operation"],
+    "digest": "b778333cf571b78512f32517"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:390",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a0a4a31f7975c3fd87488b83"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::precision_design_recovers_the_missing_ice_and_retains_a_scoring_operation"],
+    "digest": "b778333cf571b78512f32517"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:390",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"83841292bb0f41d493846c1a"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::precision_design_recovers_the_missing_ice_and_retains_a_scoring_operation"],
+    "digest": "b778333cf571b78512f32517"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:410",
+    "assertions": ["424:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e496250870c2fb13df775eb2"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_tag_can_remove_a_repeatable_route_to_an_agenda_in_rd"],
+    "digest": "3307cc2372211d1a84d4e168"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:410",
+    "assertions": ["425:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f13a5d87183e6a883f78341e"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_tag_can_remove_a_repeatable_route_to_an_agenda_in_rd"],
+    "digest": "3307cc2372211d1a84d4e168"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:410",
+    "assertions": ["427:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cccd39f98fdf0dafb27db116"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_tag_can_remove_a_repeatable_route_to_an_agenda_in_rd"],
+    "digest": "3307cc2372211d1a84d4e168"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:410",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"c987f84d26d1e28630b4944f"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_tag_can_remove_a_repeatable_route_to_an_agenda_in_rd"],
+    "digest": "3307cc2372211d1a84d4e168"
+  },
+  {
+    "ts": "tests/ai/worldsPractice.test.ts:410",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"56810972d056f2a2ae796620"},
+    "rust": ["ai/src/corp/tests/practice/responses.rs::a_tag_can_remove_a_repeatable_route_to_an_agenda_in_rd"],
+    "digest": "3307cc2372211d1a84d4e168"
+  }
+]

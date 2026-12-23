@@ -1,0 +1,305 @@
+//! Plan from an uninterrupted prefix of R&D already inspected by the Runner.
+//! The breach and turn forecasts use the same steal, retaliation and trash fees.
+use super::access::{Breach, Funding, Outcome};
+use super::*;
+use trace7_rules::cards::{AlternativeBreach, Central};
+
+impl Seat<'_> {
+    /// Only the contiguous prefix observed by this seat is reliable. The
+    /// bottom of R&D is a different access even on a fully known deck.
+    pub(super) fn known_rd_width(&self, access: Access, via: Option<PrintId>) -> Option<usize> {
+        if access == Access::Bottom {
+            return None;
+        }
+        self.memory.knowledge.top()?;
+        let width = self
+            .access_width(true, access, via)
+            .min(self.view.corp.deck)
+            .max(0) as usize;
+        self.memory
+            .knowledge
+            .prefix()
+            .take(width)
+            .any(|id| id.card().kind == Kind::Agenda)
+            .then_some(width)
+    }
+
+    pub(super) fn rd_line(
+        &self,
+        known: impl IntoIterator<Item = PrintId>,
+        funds: Funding,
+        clicks: i64,
+        width: usize,
+    ) -> i64 {
+        let rd = self.server("rd");
+        let mut plan = Breach::start(self, funds, clicks);
+        let mut remaining = width;
+        let mut trips = 0;
+        let mut clear = true;
+        for id in known {
+            if remaining == 0 {
+                if !clear
+                    || !rd.ice.is_empty()
+                    || !rd.root.is_empty()
+                    || trips >= 3
+                    || plan.clicks == 0
+                {
+                    break;
+                }
+                trips += 1;
+                plan.clicks -= 1;
+                plan.funds.temporary = 0;
+                remaining = 1;
+            }
+            remaining -= 1;
+            let card = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            match plan.inspect_rd(self, &card) {
+                None => break,
+                Some(Outcome::Leave) => {
+                    // Optional purchases are worthwhile only to uncover the next
+                    // known card. A single multi-access skips blockers for free.
+                    if remaining == 0
+                        && let Some(funds) = self.purchase(&card, false, true, plan.funds)
+                    {
+                        plan.funds = funds;
+                    } else {
+                        clear = false;
+                    }
+                }
+                Some(_) => {}
+            }
+            if plan.points >= self.view.runner.goal {
+                break;
+            }
+        }
+        plan.points - self.view.runner.points
+    }
+
+    fn for_rd(&self, temporary: i64) -> Funding {
+        Funding {
+            cash: self.credits,
+            cards: self.hand.len() as i64,
+            temporary,
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn ordered_choice(&self) -> Option<usize> {
+        let v = self.view;
+        if self.level != ARCHITECT || v.phase != "choice" {
+            return None;
+        }
+        let source = v.focus.as_ref()?;
+        let d = rules(source)?;
+        let rd = self.server("rd");
+        if d.modifiers
+            .iter()
+            .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
+            && self.clicks > 0
+        {
+            let known = || self.memory.knowledge.prefix();
+            return v
+                .offers
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    let at = a.deck_position?.checked_sub(1)?;
+                    let points = self.rd_line(
+                        known()
+                            .enumerate()
+                            .filter_map(|(j, p)| (j != at).then_some(p)),
+                        self.for_rd(0),
+                        self.clicks - 1,
+                        1,
+                    );
+                    let archive = self.server("archives");
+                    let recover = (archive.ice.is_empty() && archive.root.is_empty() && agenda(a))
+                        .then(|| self.future_steal(archive, a.id?))
+                        .flatten()
+                        .filter(|&(cash, clicks, cards)| {
+                            cash <= self.credits
+                                && clicks < self.clicks
+                                && cards <= self.hand.len() as i64
+                        })
+                        .and_then(|_| prizes::prize(a.id?, true))
+                        .unwrap_or_default() as i64;
+                    let value = points.max(recover);
+                    (value > 0).then_some((value, std::cmp::Reverse(i)))
+                })
+                .max()
+                .map(|(_, i)| i.0);
+        }
+        self.opponent?;
+        let Some(AlternativeBreach::OrderTop { power, .. }) = d.alternative_breach else {
+            return None;
+        };
+        if v.offers.iter().any(|a| a.answer.is_some()) {
+            let follow =
+                self.clicks > 0 && (source.counters.power > i64::from(power) || rd.ice.is_empty());
+            let temporary = v.run.as_ref().map_or(0, |r| r.credits);
+            let now = self.rd_line(
+                self.memory.knowledge.prefix(),
+                self.for_rd(temporary),
+                self.clicks,
+                1,
+            );
+            let replace = follow && now == 0;
+            return v.offers.iter().position(|a| a.answer == Some(replace));
+        }
+        v.offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if a.unselect || a.deck_position.is_none() || !agenda(a) {
+                    return None;
+                }
+                let points = self.rd_line([a.id?], self.for_rd(0), (self.clicks - 1).max(0), 1);
+                (points > 0).then_some((points, std::cmp::Reverse(i)))
+            })
+            .max()
+            .map(|(_, i)| i.0)
+    }
+
+    pub(super) fn known_rd_finish(&self) -> Option<usize> {
+        self.opponent?;
+        let known = || self.memory.knowledge.prefix();
+        let width = self.known_rd_width(Access::None, None)?;
+        if self.clicks == 0 {
+            return None;
+        }
+        let rd = self.server("rd");
+        let direct = self.view.offers.iter().position(|a| {
+            if a.kind != "ability" || a.early_answer {
+                return false;
+            }
+            rules(a).is_some_and(|d| {
+                d.abilities.iter().any(|ability| {
+                    ability.mode.and_then(|m| m.id) == a.ability_mode
+                        && matches!(
+                            ability.effects(),
+                            [Effect::Breach {
+                                server: Central::Rd,
+                                ..
+                            }]
+                        )
+                })
+            })
+        });
+        let run = || {
+            self.view.offers.iter().position(|a| {
+                !a.early_answer && a.kind == "run" && a.server.as_deref() == Some("rd")
+            })
+        };
+        let action = direct.or_else(run)?;
+        let crossing = if direct.is_none() {
+            // repeat_cost includes the basic run click.
+            self.repeat_cost(rd, action)?
+        } else {
+            let offer = &self.view.offers[action];
+            planning::Spend {
+                credits: cost(offer),
+                clicks: offer.click_cost.max(1),
+                cards: 0,
+            }
+        };
+        let wins = |cash: i64, grip: i64, clicks: i64| {
+            let funds = Funding {
+                cash: cash - crossing.credits,
+                cards: grip - crossing.cards,
+                ..Default::default()
+            };
+            let left = clicks - crossing.clicks;
+            funds.cash >= 0
+                && funds.cards >= 0
+                && left >= 0
+                && near_win(&self.view.runner, self.rd_line(known(), funds, left, width))
+        };
+        if wins(self.credits, self.hand.len() as i64, self.clicks) {
+            return Some(action);
+        }
+        // A later known agenda can require preparation even when the first
+        // card is free. Reprice the ordered accesses after one real offer.
+        // The ordinary single-prize planner handles longer setup lines.
+        if width < 2 || self.clicks <= crossing.clicks {
+            return None;
+        }
+        let (sources, bank) = self.setup_actions();
+        sources.iter().enumerate().find_map(|(slot, source)| {
+            let mut next = bank.clone();
+            next.pay(self, source, slot)?;
+            wins(next.credits, next.grip, next.clicks).then_some(source.action)
+        })
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::pilot::Pilot;
+    use trace7_rules::{Side::Runner, id};
+
+    #[test]
+    fn access_damage_is_paid_once_even_when_the_steal_is_unaffordable() {
+        let pilot = Pilot::rig(Runner);
+        let v = pilot.observe();
+        let seat = Seat::new(&v, &pilot.memory, pilot.context());
+        let points = |first, cash, cards| {
+            let known = [first, "project_atlas"].map(|name| id(name).unwrap());
+            seat.rd_line(
+                known,
+                Funding {
+                    cash,
+                    cards,
+                    ..Default::default()
+                },
+                0,
+                2,
+            )
+        };
+        assert_eq!(
+            points("fetal_ai", 0, 1),
+            0,
+            "flatline before the next access"
+        );
+        assert_eq!(
+            points("fetal_ai", 0, 2),
+            2,
+            "survive and leave the first agenda"
+        );
+        assert_eq!(points("fetal_ai", 2, 2), 4, "pay the fee and take both");
+        assert_eq!(
+            points("city_works_project", 0, 0),
+            5,
+            "installation-only damage"
+        );
+    }
+
+    #[test]
+    fn known_blockers_and_each_steal_consume_a_separate_payment() {
+        let mut pilot = Pilot::rig(Runner);
+        pilot.game.runner.points = 1;
+        pilot.opponent = List::from([(id("bellona").unwrap(), 2), (id("spin_doctor").unwrap(), 1)]);
+        let v = pilot.observe();
+        let seat = Seat::new(&v, &pilot.memory, pilot.context());
+        let rd = ["bellona", "spin_doctor", "bellona"].map(|card| id(card).unwrap());
+        let price = |cash, clicks, temporary| {
+            seat.rd_line(
+                rd,
+                Funding {
+                    cash,
+                    temporary,
+                    cards: 3,
+                    ..Default::default()
+                },
+                clicks,
+                1,
+            )
+        };
+        assert_eq!(price(12, 2, 0), 6);
+        assert_eq!(price(11, 2, 0), 3);
+        assert_eq!(price(12, 1, 0), 3);
+        assert_eq!(price(0, 2, 12), 3);
+    }
+}

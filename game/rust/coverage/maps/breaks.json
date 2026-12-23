@@ -1,0 +1,1413 @@
+[
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:323",
+    "title": "An earlier pool keeps its mandatory Wormhole targets for existing action histories",
+    "assertions": [
+      330,
+      331,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/run/tests/fired.rs::closed_wormhole_loops_terminate_even_when_the_original_pool_is_pinned"
+    ],
+    "change": "Both the old pinned game and a new one suppress a closed Wormhole copy loop that has no valid resolution.",
+    "digest": "39a15a6a2726bda034ed65b5"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:323",
+    "title": "An earlier pool keeps its mandatory Wormhole targets for existing action histories",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/run/tests/fired.rs::closed_wormhole_loops_terminate_even_when_the_original_pool_is_pinned"
+    ],
+    "change": "Both the old pinned game and a new one suppress a closed Wormhole copy loop that has no valid resolution.",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "digest": "39a15a6a2726bda034ed65b5"
+  },
+  {
+    "ts": "tests/engine/auditIceTriggers.test.ts:509",
+    "title": "Seraph keeps the quoted tag choice across a reload even when prevention removes the middle option",
+    "assertions": [
+      521,
+      526,
+      527,
+      528,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/run/tests/fired.rs::seraph_preserves_the_tag_decision_and_checks_prevention_for_every_pool"
+    ],
+    "change": "A restored game uses current damage prevention, including on a pool-five recording. The saved tag decision stays valid.",
+    "params": [
+      {
+        "version": 5
+      },
+      {
+        "version": 6
+      }
+    ],
+    "digest": "c0e0768d08f3a578fef2672c"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:36",
+    "title": "Midway quotes one credit per Revolver activation and preserves each payment through reopening",
+    "assertions": [
+      20,
+      41,
+      42,
+      43
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice"
+    ],
+    "digest": "0e0206cac4f24ac2325b0c16"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:36",
+    "title": "Midway quotes one credit per Revolver activation and preserves each payment through reopening",
+    "assertions": [
+      20,
+      49
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice"
+    ],
+    "params": [
+      {
+        "automatic": false,
+        "mode": 0
+      },
+      {
+        "automatic": false,
+        "mode": 1
+      },
+      {
+        "automatic": true,
+        "mode": 0
+      },
+      {
+        "automatic": true,
+        "mode": 1
+      }
+    ],
+    "digest": "0e0206cac4f24ac2325b0c16"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:36",
+    "title": "Midway quotes one credit per Revolver activation and preserves each payment through reopening",
+    "assertions": [
+      53,
+      54,
+      55,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::counter_payment_reopens_for_each_selected_or_automatic_break",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice"
+    ],
+    "params": [
+      {
+        "automatic": false
+      },
+      {
+        "automatic": true
+      }
+    ],
+    "digest": "0e0206cac4f24ac2325b0c16"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:60",
+    "title": "A counter quote cannot spend beyond available credits or hide a third payment in the strength boost",
+    "assertions": [
+      20,
+      62,
+      66,
+      67,
+      68,
+      70,
+      71,
+      72
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::surcharge_requires_a_separate_pump_and_limits_the_selected_rows"
+    ],
+    "digest": "4f77a164844c8ebe7fd3fc26"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:75",
+    "title": "Spending the remaining fee on E3 stops the original plan before spending another counter",
+    "assertions": [
+      20,
+      81,
+      84,
+      85,
+      86,
+      87
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::extra_break_payment_stops_the_unaffordable_counter_plan",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::the_previous_power_key_expires_after_e3_spends_the_last_credit"
+    ],
+    "digest": "67bfad8117c3c9b01138039a"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:90",
+    "title": "Audrey boosts explicitly under Midway, then chooses the virus source for each paid pair",
+    "assertions": [
+      102,
+      108,
+      109,
+      110,
+      111,
+      20,
+      92,
+      96,
+      97
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::audited_virus_batches_reopen_with_distinct_targets",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::audrey_projects_one_break_batch_per_selected_virus_payment_after_restore"
+    ],
+    "digest": "433f3a42f37088efdfe37835"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:90",
+    "title": "Audrey boosts explicitly under Midway, then chooses the virus source for each paid pair",
+    "assertions": [
+      104,
+      20
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::audited_virus_batches_reopen_with_distinct_targets",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::audrey_projects_one_break_batch_per_selected_virus_payment_after_restore"
+    ],
+    "params": [
+      {
+        "id": "audrey_v2"
+      },
+      {
+        "id": "hivemind"
+      }
+    ],
+    "digest": "433f3a42f37088efdfe37835"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:114",
+    "title": "Interrupt 0 and Midway charge together even when the base cost is a counter",
+    "assertions": [
+      120,
+      121,
+      124,
+      125,
+      20
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::stacked_fees_are_charged_before_spending_the_counter"
+    ],
+    "params": [
+      {
+        "credits": 2
+      }
+    ],
+    "digest": "d3e002f6e7287be84a6ce13e"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:114",
+    "title": "Interrupt 0 and Midway charge together even when the base cost is a counter",
+    "assertions": [
+      120,
+      121,
+      127,
+      130,
+      134,
+      135,
+      136,
+      137,
+      20
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::stacked_fees_are_charged_before_spending_the_counter"
+    ],
+    "params": [
+      {
+        "credits": 3
+      }
+    ],
+    "digest": "d3e002f6e7287be84a6ce13e"
+  },
+  {
+    "ts": "tests/engine/counterBreakFees.test.ts:142",
+    "title": "Archived Midway offers retain their signed pool-eight prices and actual costs",
+    "assertions": [
+      145,
+      148,
+      149,
+      20
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/fees.rs::archived_full_break_quotes_the_actual_cost_after_resume",
+      "server/src/native/matches/board/keys/tests/counter_break_fees.rs::an_older_pool_signs_and_resumes_the_current_total_price"
+    ],
+    "change": "New activations on an earlier pool now quote both Midway charges up front and pay each charge once.",
+    "digest": "03331087147a81409b1bf969"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:76",
+    "title": "An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction",
+    "assertions": [
+      108,
+      110,
+      50,
+      56,
+      89,
+      93,
+      94
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::reaching_strength_can_decline_or_break_and_trigger_hippo_after_restore"
+    ],
+    "params": [
+      {
+        "id": "mkultra",
+        "ice": "neural_katana"
+      },
+      {
+        "id": "black_orchestra",
+        "ice": "lotus_field"
+      },
+      {
+        "id": "paperclip",
+        "ice": "wall_of_static"
+      }
+    ],
+    "digest": "6f9a4d6859c98225f3753985"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:76",
+    "title": "An icebreaker that gains enough strength mid-activation can resume its optional break and full-break reaction",
+    "assertions": [
+      100,
+      101,
+      102
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::reaching_strength_can_decline_or_break_and_trigger_hippo_after_restore"
+    ],
+    "params": [
+      {
+        "id": "mkultra",
+        "ice": "neural_katana",
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "id": "mkultra",
+        "ice": "neural_katana",
+        "game": {
+          "expression": "restored"
+        }
+      },
+      {
+        "id": "black_orchestra",
+        "ice": "lotus_field",
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "id": "black_orchestra",
+        "ice": "lotus_field",
+        "game": {
+          "expression": "restored"
+        }
+      },
+      {
+        "id": "paperclip",
+        "ice": "wall_of_static",
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "id": "paperclip",
+        "ice": "wall_of_static",
+        "game": {
+          "expression": "restored"
+        }
+      }
+    ],
+    "digest": "6f9a4d6859c98225f3753985"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:114",
+    "title": "A combined breaker already at strength can spend its last credits once and resume the break",
+    "assertions": [
+      123,
+      128,
+      129,
+      47,
+      48,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::combined_break_does_not_require_a_second_payment"
+    ],
+    "params": [
+      {
+        "id": "mkultra",
+        "ice": "rototurret"
+      },
+      {
+        "id": "black_orchestra",
+        "ice": "yagura"
+      },
+      {
+        "id": "paperclip",
+        "ice": "vanilla"
+      }
+    ],
+    "digest": "081ec4ea9a0c7f01fb8d6707"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:133",
+    "title": "MKUltra pays Interrupt 0 at either strength in one funding decision before breaking",
+    "assertions": [
+      139,
+      144,
+      148,
+      150,
+      152,
+      47,
+      48,
+      50,
+      56,
+      66
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::combined_boost_pays_one_surcharge_before_the_interruption"
+    ],
+    "digest": "3ad664c7a324b689d5391731"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:155",
+    "title": "Paperclip quotes X separately from stacked break costs and restores the amount at the saved price",
+    "assertions": [
+      162,
+      163,
+      164,
+      170,
+      171,
+      174,
+      47,
+      48,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::paperclip_distinguishes_the_boost_amount_from_the_total_debit"
+    ],
+    "change": "New activations after a reload use the full price, even with a pool-eight pin. The boost X and total debit are quoted separately.",
+    "params": [
+      {
+        "archived": false
+      },
+      {
+        "archived": true
+      }
+    ],
+    "digest": "caf19a289028be2cbc2c9b0d"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:178",
+    "title": "Black Orchestra owes both taxes even if the boost falls short or the Runner declines every row",
+    "assertions": [
+      183,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_short_or_declined_boost_still_pays_both_taxes",
+      "server/src/native/matches/hints/tests.rs::a_declined_combined_break_retains_the_fully_taxed_price"
+    ],
+    "params": [
+      {
+        "strength": 4
+      },
+      {
+        "strength": 6
+      }
+    ],
+    "digest": "d6f71fef01dde32660b9472a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:178",
+    "title": "Black Orchestra owes both taxes even if the boost falls short or the Runner declines every row",
+    "assertions": [
+      186,
+      187,
+      189,
+      190,
+      47,
+      48,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_short_or_declined_boost_still_pays_both_taxes",
+      "server/src/native/matches/hints/tests.rs::a_declined_combined_break_retains_the_fully_taxed_price"
+    ],
+    "digest": "d6f71fef01dde32660b9472a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:193",
+    "title": "Dai V and Switchblade must pay the entire stacked break cost from stealth cards",
+    "assertions": [
+      198,
+      199,
+      204,
+      211,
+      212,
+      214,
+      215,
+      216,
+      47,
+      48,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_stealth_break_cannot_mix_pool_credits_into_its_surcharge"
+    ],
+    "params": [
+      {
+        "id": "dai_v",
+        "ice": "cobra",
+        "price": 5
+      }
+    ],
+    "digest": "dc862553e3ee8da311368480"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:193",
+    "title": "Dai V and Switchblade must pay the entire stacked break cost from stealth cards",
+    "assertions": [
+      198,
+      199,
+      204,
+      206,
+      211,
+      212,
+      214,
+      215,
+      216,
+      47,
+      48,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_stealth_break_cannot_mix_pool_credits_into_its_surcharge"
+    ],
+    "params": [
+      {
+        "id": "switchblade",
+        "ice": "rototurret",
+        "price": 4
+      }
+    ],
+    "digest": "dc862553e3ee8da311368480"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:220",
+    "title": "Blackat counts stealth spent anywhere in the combined cost without taxing its strength boost",
+    "assertions": [
+      223,
+      47,
+      48,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::blackat_reads_the_actual_split_of_the_combined_break_payment"
+    ],
+    "digest": "29f7eed90db515d9e8759a09"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:220",
+    "title": "Blackat counts stealth spent anywhere in the combined cost without taxing its strength boost",
+    "assertions": [
+      227,
+      231,
+      232,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::blackat_reads_the_actual_split_of_the_combined_break_payment"
+    ],
+    "params": [
+      {
+        "stealth": 0
+      },
+      {
+        "stealth": 1
+      }
+    ],
+    "digest": "29f7eed90db515d9e8759a09"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:220",
+    "title": "Blackat counts stealth spent anywhere in the combined cost without taxing its strength boost",
+    "assertions": [
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::blackat_reads_the_actual_split_of_the_combined_break_payment"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:225:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:230:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:225:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:230:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:225:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:230:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:225:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:230:5": 2
+      }
+    ],
+    "digest": "29f7eed90db515d9e8759a09"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:236",
+    "title": "Endless Hunger can spend the last credits on its trash target and rejects a forged target on reload",
+    "assertions": [
+      239,
+      247,
+      250,
+      251,
+      254,
+      47,
+      48,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_trash_target_remains_installed_through_its_own_payment"
+    ],
+    "digest": "ebc485168ab2bfd957bb022e"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:279",
+    "title": "Selecting the only subroutine costs the same as the immediate break, including strength",
+    "assertions": [
+      285,
+      286,
+      287,
+      292,
+      293,
+      294,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_single_selected_row_charges_the_entire_strength_gap"
+    ],
+    "params": [
+      {
+        "selected": false
+      }
+    ],
+    "digest": "b835e72f989728e27fa8a0a9"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:279",
+    "title": "Selecting the only subroutine costs the same as the immediate break, including strength",
+    "assertions": [
+      285,
+      286,
+      287,
+      289,
+      292,
+      293,
+      294,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_single_selected_row_charges_the_entire_strength_gap"
+    ],
+    "params": [
+      {
+        "selected": true
+      }
+    ],
+    "digest": "b835e72f989728e27fa8a0a9"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:298",
+    "title": "Arissana’s Euler quotes only the boost on its install turn, even with no credits left to break",
+    "assertions": [
+      304,
+      305,
+      307,
+      308,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::install_turn_quotes_zero_even_after_the_last_credit_pays_for_strength"
+    ],
+    "params": [
+      {
+        "manual": false
+      },
+      {
+        "manual": true
+      }
+    ],
+    "digest": "00220b5614141f1c64cc5b9b"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:298",
+    "title": "Arissana’s Euler quotes only the boost on its install turn, even with no credits left to break",
+    "assertions": [
+      311,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::install_turn_quotes_zero_even_after_the_last_credit_pays_for_strength"
+    ],
+    "digest": "00220b5614141f1c64cc5b9b"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:314",
+    "title": "Euler repeats its free break on the selected rows, respecting Afshar and preserving the paid batch",
+    "assertions": [
+      317,
+      319,
+      320,
+      321,
+      323,
+      324,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::printed_limits_and_install_turn_prices_follow_the_selected_rows"
+    ],
+    "digest": "01537ccdcb0a82acfb272651"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:329",
+    "title": "Odore resumes a paid boost into separate free breaks and stops if a virtual resource leaves play",
+    "assertions": [
+      332,
+      335,
+      343,
+      50,
+      56,
+      66
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_paid_boost_does_not_freeze_later_eligibility"
+    ],
+    "digest": "16665e8e274696aae7690bd9"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:329",
+    "title": "Odore resumes a paid boost into separate free breaks and stops if a virtual resource leaves play",
+    "assertions": [
+      340,
+      341,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::a_paid_boost_does_not_freeze_later_eligibility"
+    ],
+    "params": [
+      {
+        "game": {
+          "expression": "reopen(g)"
+        }
+      },
+      {
+        "game": {
+          "expression": "changed"
+        }
+      }
+    ],
+    "digest": "16665e8e274696aae7690bd9"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:346",
+    "title": "Utae can repeat its virtual break without spending its once-per-run ability and Penrose checks the install turn",
+    "assertions": [
+      350,
+      352,
+      353,
+      354,
+      358,
+      359,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::alternate_breaks_pay_by_row_without_spending_the_once_per_run_mode"
+    ],
+    "digest": "0ced8081ad49b0a5e718546e"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:362",
+    "title": "A boost can overshoot ice, but only a compatible breaker crosses its threshold",
+    "assertions": [
+      367,
+      368,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::matching_strength_is_recorded_only_for_compatible_ice"
+    ],
+    "params": [
+      {
+        "ice": "karuna"
+      },
+      {
+        "ice": "pharos"
+      }
+    ],
+    "digest": "fcdce53b4b6156bbc34f8136"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:372",
+    "title": "Partial break spends each boost separately and preserves duplicate targets across Corp reactions",
+    "assertions": [
+      276,
+      376,
+      378,
+      379,
+      382,
+      383,
+      394,
+      395,
+      405,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::each_pump_waits_for_the_previous_reaction_before_spending_again",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "digest": "c92aa7403702a722283f543a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:372",
+    "title": "Partial break spends each boost separately and preserves duplicate targets across Corp reactions",
+    "assertions": [
+      381
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::each_pump_waits_for_the_previous_reaction_before_spending_again",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "invalid": []
+      },
+      {
+        "invalid": [
+          3
+        ]
+      },
+      {
+        "invalid": [
+          1,
+          1
+        ]
+      },
+      {
+        "invalid": [
+          0,
+          1,
+          2
+        ]
+      }
+    ],
+    "digest": "c92aa7403702a722283f543a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:372",
+    "title": "Partial break spends each boost separately and preserves duplicate targets across Corp reactions",
+    "assertions": [
+      398
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::each_pump_waits_for_the_previous_reaction_before_spending_again",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "digest": "c92aa7403702a722283f543a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:372",
+    "title": "Partial break spends each boost separately and preserves duplicate targets across Corp reactions",
+    "assertions": [
+      387,
+      388,
+      389,
+      390
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::each_pump_waits_for_the_previous_reaction_before_spending_again",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 2
+      }
+    ],
+    "digest": "c92aa7403702a722283f543a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:372",
+    "title": "Partial break spends each boost separately and preserves duplicate targets across Corp reactions",
+    "assertions": [
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::each_pump_waits_for_the_previous_reaction_before_spending_again",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:391:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:391:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:391:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:391:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 2,
+        "@tests/engine/selectiveBreak.test.ts:391:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:386:3": 2,
+        "@tests/engine/selectiveBreak.test.ts:391:5": 1
+      }
+    ],
+    "digest": "c92aa7403702a722283f543a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:372",
+    "title": "Partial break spends each boost separately and preserves duplicate targets across Corp reactions",
+    "assertions": [
+      264,
+      273
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::each_pump_waits_for_the_previous_reaction_before_spending_again",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1
+      }
+    ],
+    "digest": "c92aa7403702a722283f543a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:372",
+    "title": "Partial break spends each boost separately and preserves duplicate targets across Corp reactions",
+    "assertions": [
+      267,
+      268,
+      269,
+      271
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::each_pump_waits_for_the_previous_reaction_before_spending_again",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 2
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 2
+      }
+    ],
+    "digest": "c92aa7403702a722283f543a"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:408",
+    "title": "Gold Farmer can interrupt a full break. Both seats see only the subroutine Marjanah broke",
+    "assertions": [
+      411,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::gold_farmer_interrupts_a_full_break_before_the_second_charge"
+    ],
+    "digest": "682859a8a9cf9bfc27421993"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:408",
+    "title": "Gold Farmer can interrupt a full break. Both seats see only the subroutine Marjanah broke",
+    "assertions": [
+      413
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::gold_farmer_interrupts_a_full_break_before_the_second_charge"
+    ],
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "digest": "682859a8a9cf9bfc27421993"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:417",
+    "title": "Afshar on HQ allows one printed subroutine and one granted by Stick and Poke",
+    "assertions": [
+      419,
+      421,
+      422,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::printed_limits_and_install_turn_prices_follow_the_selected_rows",
+      "server/src/native/matches/hints/tests.rs::a_spent_printed_limit_names_the_restricting_ice"
+    ],
+    "digest": "513fb901ce1aaa41af075098"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:417",
+    "title": "Afshar on HQ allows one printed subroutine and one granted by Stick and Poke",
+    "assertions": [
+      425,
+      428
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::printed_limits_and_install_turn_prices_follow_the_selected_rows",
+      "server/src/native/matches/hints/tests.rs::a_spent_printed_limit_names_the_restricting_ice"
+    ],
+    "params": [
+      {
+        "match": {
+          "expression": "g"
+        }
+      },
+      {
+        "match": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "digest": "513fb901ce1aaa41af075098"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:432",
+    "title": "Týr costs a click and grants the Corp a click for every selected subroutine",
+    "assertions": [
+      276,
+      434,
+      436,
+      437,
+      438,
+      441,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::selected_bioroid_clicks_are_separate_charges_and_grants",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "digest": "ccea96a1b43b32898845757e"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:432",
+    "title": "Týr costs a click and grants the Corp a click for every selected subroutine",
+    "assertions": [
+      264,
+      273
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::selected_bioroid_clicks_are_separate_charges_and_grants",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1
+      }
+    ],
+    "digest": "ccea96a1b43b32898845757e"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:432",
+    "title": "Týr costs a click and grants the Corp a click for every selected subroutine",
+    "assertions": [
+      267,
+      268,
+      269,
+      271
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::selected_bioroid_clicks_are_separate_charges_and_grants",
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      }
+    ],
+    "digest": "ccea96a1b43b32898845757e"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:447",
+    "title": "N-Pot keeps its Overclock payment and break linked through both funding and target selection",
+    "assertions": [
+      461,
+      462,
+      464,
+      465
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::the_origin_survives_overclock_payment_and_targeting",
+      "server/src/native/matches/transcript/tests/selective.rs::saved_funding_and_targeting_keep_the_original_ice_as_the_source"
+    ],
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "digest": "aef0670aa35c5a3937a94f09"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:447",
+    "title": "N-Pot keeps its Overclock payment and break linked through both funding and target selection",
+    "assertions": [
+      50,
+      56,
+      66
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::the_origin_survives_overclock_payment_and_targeting",
+      "server/src/native/matches/transcript/tests/selective.rs::saved_funding_and_targeting_keep_the_original_ice_as_the_source"
+    ],
+    "digest": "aef0670aa35c5a3937a94f09"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:469",
+    "title": "One Endurance activation enables Poison Vial, which trashes itself when empty",
+    "assertions": [
+      474,
+      475,
+      477,
+      479,
+      480,
+      481,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::the_first_power_break_enables_a_different_installed_tool"
+    ],
+    "digest": "9b34205f85578757bc4562f0"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:487",
+    "title": "Lobisomem must pay the selected credit amount plus one power counter for the whole batch",
+    "assertions": [
+      492,
+      494,
+      495,
+      496,
+      50,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::the_exact_credit_batch_spends_power_only_after_validating_all_rows"
+    ],
+    "digest": "f016da4f66d7ba9efd555de7"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:499",
+    "title": "Boomerang trashes once and still offers to shuffle a copy back after the run",
+    "assertions": [
+      50,
+      503,
+      504,
+      509,
+      510,
+      511,
+      56
+    ],
+    "rust": [
+      "rules/src/run/tests/programs/selective.rs::the_break_keeps_its_historical_source_after_the_copy_is_shuffled_back"
+    ],
+    "digest": "8d2ce5708cf9fd720eacf05b"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:569",
+    "title": "Counter boosts stay paid across a restored credit reaction",
+    "assertions": [
+      276
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "digest": "fbe558357313628346751332"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:569",
+    "title": "Counter boosts stay paid across a restored credit reaction",
+    "assertions": [
+      264,
+      273
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1
+      }
+    ],
+    "digest": "fbe558357313628346751332"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:569",
+    "title": "Counter boosts stay paid across a restored credit reaction",
+    "assertions": [
+      267,
+      268,
+      269,
+      271
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 2
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 3
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 4
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 2
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 3
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 4
+      }
+    ],
+    "digest": "fbe558357313628346751332"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:615",
+    "title": "A saved Revolver boost resumes into counter payments and preserves the separate trash ability",
+    "assertions": [
+      276
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "digest": "ff3c924b4d441441037616f2"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:615",
+    "title": "A saved Revolver boost resumes into counter payments and preserves the separate trash ability",
+    "assertions": [
+      264,
+      273
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1
+      }
+    ],
+    "digest": "ff3c924b4d441441037616f2"
+  },
+  {
+    "ts": "tests/engine/selectiveBreak.test.ts:615",
+    "title": "A saved Revolver boost resumes into counter payments and preserves the separate trash ability",
+    "assertions": [
+      267,
+      268,
+      269,
+      271
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/selective.rs::both_seats_link_each_boost_and_break_to_the_same_distinct_activation"
+    ],
+    "params": [
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 0,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 2
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 0
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 1
+      },
+      {
+        "@tests/engine/selectiveBreak.test.ts:261:3": 1,
+        "@tests/engine/selectiveBreak.test.ts:266:5": 2
+      }
+    ],
+    "digest": "ff3c924b4d441441037616f2"
+  },
+  {
+    "ts": "tests/server/cardPoolRewind.test.ts:10",
+    "title": "Rewind before the first move on a new build pins the original pool across restarts",
+    "assertions": [
+      46,
+      49
+    ],
+    "rust": [
+      "live/src/manual/import.rs::an_unpinned_room_starts_in_the_original_pool_before_its_first_decision",
+      "live/src/manual/import.rs::a_cold_rewind_and_the_replacement_credit_keep_the_unpinned_rooms_pool"
+    ],
+    "digest": "1eb45a31b5d107010b187f85"
+  }
+]

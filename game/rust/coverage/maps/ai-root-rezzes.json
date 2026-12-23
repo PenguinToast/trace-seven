@@ -1,0 +1,278 @@
+[
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:32",
+    "title": "Rez costs, the access trace and the steal tax all share the same defending bank",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::a_trace_and_steal_fee_draw_from_one_corp_bank"
+    ],
+    "digest": "f2d7632adbf1c28117f75a7d",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:32",
+    "title": "Rez costs, the access trace and the steal tax all share the same defending bank",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      26,
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::a_trace_and_steal_fee_draw_from_one_corp_bank"
+    ],
+    "digest": "f2d7632adbf1c28117f75a7d"
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:32",
+    "title": "Rez costs, the access trace and the steal tax all share the same defending bank",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::a_trace_and_steal_fee_draw_from_one_corp_bank"
+    ],
+    "digest": "f2d7632adbf1c28117f75a7d",
+    "params": [
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 0,
+          "key": "ash_2x3zb9cy"
+        }
+      },
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 1,
+          "key": "red_herrings"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:41",
+    "title": "Copies stack only if both are funded and a last-click lock needs its full rez cost",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::charge_only_funded_copies_and_the_full_rez_cost_of_a_click_lock"
+    ],
+    "digest": "d7a093bf05526f53764bcb89",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:41",
+    "title": "Copies stack only if both are funded and a last-click lock needs its full rez cost",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      26,
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::charge_only_funded_copies_and_the_full_rez_cost_of_a_click_lock"
+    ],
+    "digest": "d7a093bf05526f53764bcb89"
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:41",
+    "title": "Copies stack only if both are funded and a last-click lock needs its full rez cost",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::charge_only_funded_copies_and_the_full_rez_cost_of_a_click_lock"
+    ],
+    "digest": "d7a093bf05526f53764bcb89",
+    "params": [
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 0,
+          "key": "red_herrings"
+        }
+      },
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 1,
+          "key": "red_herrings"
+        }
+      },
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 2,
+          "key": "strongbox"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:49",
+    "title": "Declining one of two known ice can fund a stronger defense than rezzing both",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::declining_a_known_ice_rez_can_fund_a_better_upgrade"
+    ],
+    "digest": "5d303f6f15c30315d0e8e368",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:49",
+    "title": "Declining one of two known ice can fund a stronger defense than rezzing both",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      26,
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::declining_a_known_ice_rez_can_fund_a_better_upgrade"
+    ],
+    "digest": "5d303f6f15c30315d0e8e368"
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:49",
+    "title": "Declining one of two known ice can fund a stronger defense than rezzing both",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::declining_a_known_ice_rez_can_fund_a_better_upgrade"
+    ],
+    "digest": "5d303f6f15c30315d0e8e368",
+    "params": [
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:49",
+    "title": "Declining one of two known ice can fund a stronger defense than rezzing both",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::declining_a_known_ice_rez_can_fund_a_better_upgrade"
+    ],
+    "digest": "5d303f6f15c30315d0e8e368",
+    "params": [
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 1,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 2,
+          "key": "red_herrings"
+        }
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:56",
+    "title": "Rezzing a known grid first can discount the other upgrades or strengthen their trace",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::rez_discount_and_trace_bonus_affect_only_the_funded_defense"
+    ],
+    "digest": "e42882d5f4a74b659a7f8718",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:56",
+    "title": "Rezzing a known grid first can discount the other upgrades or strengthen their trace",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      26,
+      27,
+      28
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::rez_discount_and_trace_bonus_affect_only_the_funded_defense"
+    ],
+    "digest": "e42882d5f4a74b659a7f8718"
+  },
+  {
+    "ts": "tests/ai/rootRezzes.test.ts:56",
+    "title": "Rezzing a known grid first can discount the other upgrades or strengthen their trace",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/root_rezzes.rs::rez_discount_and_trace_bonus_affect_only_the_funded_defense"
+    ],
+    "digest": "e42882d5f4a74b659a7f8718",
+    "params": [
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 0,
+          "key": "ash_2x3zb9cy"
+        }
+      },
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 1,
+          "key": "red_herrings"
+        }
+      },
+      {
+        "@tests/ai/rootRezzes.test.ts:13:3": {
+          "index": 2,
+          "key": "breaker_bay_grid"
+        }
+      }
+    ]
+  }
+]

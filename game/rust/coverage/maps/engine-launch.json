@@ -1,0 +1,168 @@
+[
+  {
+    "ts": "tests/engine/engine.test.ts:321",
+    "title": "NRDB 506 507 508 541 · Seamless Launch targets either side and bypasses Built to Last",
+    "params": [
+      {
+        "id": "cleaver"
+      },
+      {
+        "id": "nico_campaign"
+      }
+    ],
+    "assertions": [
+      "330:5",
+      "331:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::placing_counters_on_either_side_does_not_count_as_advancing"
+    ],
+    "digest": "954329463e1d5d66daf53f40"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:334",
+    "title": "NRDB 504 505 · Brân can trash itself while installing ice inward, encounter stops before further subs",
+    "assertions": [
+      "345:9",
+      "348:7",
+      "349:7",
+      "354:3",
+      "355:3",
+      "356:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::inward_replacement_keeps_the_empty_movement_position_then_approaches_the_new_ice"
+    ],
+    "digest": "95b84080fc469401ee98a075"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:358",
+    "title": "NRDB 501 · trashing Nico Campaign through access draws no card",
+    "assertions": [
+      "364:3",
+      "365:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::trashing_a_campaign_on_access_does_not_pay_its_final_draw"
+    ],
+    "digest": "a7c016fe75b0793de15cacd1"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:367",
+    "title": "NRDB 482 483 · Creative Commission and VRcation are legal as the last click",
+    "params": [
+      {
+        "id": "creative_commission"
+      },
+      {
+        "id": "vrcation"
+      }
+    ],
+    "assertions": [
+      "372:5",
+      "374:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::an_effect_that_loses_a_click_can_still_be_played_on_the_last_click"
+    ],
+    "digest": "852ba1433bbe0fcd00123601"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:377",
+    "title": "NRDB 657 · Captain Padma charges a card with two power counters",
+    "assertions": [
+      "385:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::initiating_rd_can_charge_hardware_with_two_power_counters"
+    ],
+    "digest": "9d293c205158e736a1b2a9af"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:387",
+    "title": "NRDB 913 914 · Balanced Coverage allows wrong-side types, credits require public reveal",
+    "params": [
+      {
+        "reveal": false
+      },
+      {
+        "reveal": true
+      }
+    ],
+    "assertions": [
+      "396:7",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::a_correct_prediction_pays_only_after_the_public_reveal"
+    ],
+    "digest": "5961997e72fca2b303f7a9b4"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:387",
+    "title": "NRDB 913 914 · Balanced Coverage allows wrong-side types, credits require public reveal",
+    "assertions": [
+      "399:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::a_correct_prediction_pays_only_after_the_public_reveal"
+    ],
+    "digest": "5961997e72fca2b303f7a9b4"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:401",
+    "title": "nested encounters preserve the suspended encounter and its temporary strength",
+    "assertions": [
+      "414:3",
+      "415:3",
+      "416:3",
+      "417:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::a_nested_encounter_restores_the_outer_penalty_and_broken_row"
+    ],
+    "digest": "1d7487032f41531138836a61"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:419",
+    "title": "remote limit applies to paid installs and changes when Earth Station flips",
+    "assertions": [
+      "423:3",
+      "424:3",
+      "426:3",
+      "427:3",
+      "428:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::the_active_identity_face_sets_both_the_public_toll_and_the_remote_limit"
+    ],
+    "digest": "ead577f4c1bcdd9ed54ebc64"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:430",
+    "title": "access costs from the grip must be affordable together",
+    "assertions": [
+      "437:5",
+      "442:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/launch.rs::a_grip_payment_and_the_installation_trash_surcharge_must_fit_together"
+    ],
+    "digest": "7a663309dc63e111ef51fdb3"
+  }
+]

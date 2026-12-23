@@ -1,0 +1,88 @@
+[
+  {
+    "ts": "tests/story/lessonCorp.test.ts:40",
+    "digest": "97bdf417dc3af982c019a2ac",
+    "assertions": ["22:5"],
+    "matrix": {"registrations":true,"count":19,"digest":"16900a2463cffd7d1a0a4952"},
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::remote_lesson_scores_behind_the_rezzed_barrier_and_finishes_the_payout"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:40",
+    "digest": "97bdf417dc3af982c019a2ac",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":19,"digest":"b7e116837e4335dad45ef4c8"},
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::remote_lesson_scores_behind_the_rezzed_barrier_and_finishes_the_payout"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:40",
+    "digest": "97bdf417dc3af982c019a2ac",
+    "title": "The Corp builds the remote from hand, stops the opening run and scores behind ice",
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::remote_lesson_scores_behind_the_rezzed_barrier_and_finishes_the_payout"],
+    "assertions": ["43:3","44:3","45:3","46:3","47:3","48:3","49:3","50:3","51:3"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:40",
+    "digest": "97bdf417dc3af982c019a2ac",
+    "title": "The Corp builds the remote from hand, stops the opening run and scores behind ice",
+    "params": [{"@tests/story/lessonCorp.test.ts:17:3":3}],
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::remote_lesson_scores_behind_the_rezzed_barrier_and_finishes_the_payout"],
+    "assertions": ["25:7","26:7","27:7"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:40",
+    "digest": "97bdf417dc3af982c019a2ac",
+    "title": "The Corp builds the remote from hand, stops the opening run and scores behind ice",
+    "params": [{"@tests/story/lessonCorp.test.ts:17:3":4}],
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::remote_lesson_scores_behind_the_rezzed_barrier_and_finishes_the_payout"],
+    "assertions": ["31:7","32:7","33:7"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:54",
+    "digest": "040100adf27c0fcafcbf0186",
+    "assertions": ["66:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"d07b033e96cf19d44a360d09"},
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::starter_can_finish_the_agenda_with_three_clicks_and_keep_playing"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:54",
+    "digest": "040100adf27c0fcafcbf0186",
+    "assertions": ["22:5"],
+    "matrix": {"registrations":true,"count":27,"digest":"65c00f443c86762875d36750"},
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::starter_can_finish_the_agenda_with_three_clicks_and_keep_playing"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:54",
+    "digest": "040100adf27c0fcafcbf0186",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":27,"digest":"7704a04eb92b438cdb0f8ba5"},
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::starter_can_finish_the_agenda_with_three_clicks_and_keep_playing"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:54",
+    "digest": "040100adf27c0fcafcbf0186",
+    "title": "After the full Corp tutorial the player can afford the suggested score and play on",
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::starter_can_finish_the_agenda_with_three_clicks_and_keep_playing"],
+    "assertions": ["57:3","58:3","59:3","60:3","61:3","62:3","63:3","70:3","71:3","72:3"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:75",
+    "digest": "02388900555bac40dbe01c78",
+    "assertions": ["22:5"],
+    "matrix": {"registrations":true,"count":27,"digest":"dfcb967195e9f7967600f53c"},
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::taking_the_extra_credit_delays_scoring_by_a_turn"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:75",
+    "digest": "02388900555bac40dbe01c78",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":27,"digest":"f09ae679f0fb71726766e6dc"},
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::taking_the_extra_credit_delays_scoring_by_a_turn"]
+  },
+  {
+    "ts": "tests/story/lessonCorp.test.ts:75",
+    "digest": "02388900555bac40dbe01c78",
+    "title": "Leaving the agenda unmarked keeps two extra credits but delays the score",
+    "rust": ["server/src/native/matches/lessons/tests/corp.rs::taking_the_extra_credit_delays_scoring_by_a_turn"],
+    "assertions": ["79:3","80:3","81:3","82:3","85:3","86:3"]
+  }
+]

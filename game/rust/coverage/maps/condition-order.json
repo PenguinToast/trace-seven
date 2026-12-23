@@ -1,0 +1,302 @@
+[
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:7",
+    "title": "Borehole can enable Luana during turn start, but Luana can go first with existing bad publicity",
+    "params": [
+      {
+        "initial": 0
+      },
+      {
+        "initial": 1
+      }
+    ],
+    "assertions": [
+      20,
+      21,
+      24,
+      25,
+      26,
+      27,
+      28,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::borehole_can_supply_luanas_bad_publicity_in_the_same_window"
+    ],
+    "digest": "0ce051d592303bc85decca0a"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:32",
+    "title": "Alarm Clock waits for Rezeki to pay the HQ fee and still asks whether to run",
+    "assertions": [
+      39,
+      40,
+      44,
+      45,
+      46,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::alarm_clock_waits_for_rezeki_and_still_requires_consent"
+    ],
+    "digest": "0f79cba1cd5b49b7ad899405"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:32",
+    "title": "Alarm Clock waits for Rezeki to pay the HQ fee and still asks whether to run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::alarm_clock_waits_for_rezeki_and_still_requires_consent"
+    ],
+    "digest": "0f79cba1cd5b49b7ad899405"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:49",
+    "title": "Alarm Clock needs the HQ click toll but charges no activation click",
+    "assertions": [
+      55,
+      59,
+      63,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::optional_run_uses_the_hq_click_toll_without_an_activation_click"
+    ],
+    "digest": "a7156df2fd5b7b6334a5e6b4"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:49",
+    "title": "Alarm Clock needs the HQ click toll but charges no activation click",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::optional_run_uses_the_hq_click_toll_without_an_activation_click"
+    ],
+    "digest": "a7156df2fd5b7b6334a5e6b4"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:66",
+    "title": "The first advancement from La Costa turns on Charlotte within the same window",
+    "assertions": [
+      73,
+      74,
+      77,
+      78,
+      79,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::the_first_advancement_enables_charlotte_before_the_mandatory_draw"
+    ],
+    "digest": "b9f875dca9d7d13717fda105"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:82",
+    "title": "A queued order stops when La Costa makes a new choice available, including after resume",
+    "assertions": [
+      96,
+      100,
+      103,
+      104,
+      105,
+      106,
+      107,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::a_new_target_invalidates_the_queued_order_on_both_sides_of_a_restart"
+    ],
+    "digest": "e5d9fb9fdaa3ac040b96683d"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:110",
+    "title": "Sericulture waits for an Ingatan install and preserves its counter without a target",
+    "params": [
+      {
+        "use": false
+      }
+    ],
+    "assertions": [
+      117,
+      126,
+      127,
+      128,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::sericulture_waits_for_an_install_and_saves_the_counter_if_it_never_happens"
+    ],
+    "digest": "af2d0bcf4d08028c8cb8704e"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:110",
+    "title": "Sericulture waits for an Ingatan install and preserves its counter without a target",
+    "params": [
+      {
+        "use": true
+      }
+    ],
+    "assertions": [
+      117,
+      120,
+      121,
+      126,
+      127,
+      128,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::sericulture_waits_for_an_install_and_saves_the_counter_if_it_never_happens"
+    ],
+    "digest": "af2d0bcf4d08028c8cb8704e"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:132",
+    "title": "Plutus waits for a payout when the only faceup transaction is unaffordable",
+    "assertions": [
+      140,
+      141,
+      144,
+      145,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::plutus_can_use_the_payout_for_a_previously_unaffordable_transaction"
+    ],
+    "digest": "d4a07a282c45ac6181a73592"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:148",
+    "title": "A faceup operation is no Ingatan target, but manual timing still allows spending the counter",
+    "params": [
+      {
+        "manual": true
+      }
+    ],
+    "assertions": [
+      155,
+      158,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::an_empty_install_can_be_declined_automatically_but_still_spent_manually"
+    ],
+    "digest": "32405303ca4e7f89740b1fdd"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:148",
+    "title": "A faceup operation is no Ingatan target, but manual timing still allows spending the counter",
+    "params": [
+      {
+        "manual": false
+      }
+    ],
+    "assertions": [
+      158,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::an_empty_install_can_be_declined_automatically_but_still_spent_manually"
+    ],
+    "digest": "32405303ca4e7f89740b1fdd"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:162",
+    "title": "Hearts and Minds only moves counters from cards with a different legal destination",
+    "assertions": [
+      170,
+      175,
+      176,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::hearts_moves_only_from_a_source_with_a_different_legal_destination"
+    ],
+    "digest": "781149d2b74ec819da8b0955"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:179",
+    "title": "Valentina keeps Decline distinct from removing an existing tag",
+    "params": [
+      {
+        "tags": 0
+      },
+      {
+        "tags": 1
+      }
+    ],
+    "assertions": [
+      186,
+      189,
+      190,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::valentina_only_offers_tag_removal_while_tagged_and_decline_stays_distinct"
+    ],
+    "digest": "588e0cb9ba107f8cd6d02bc2"
+  },
+  {
+    "ts": "tests/engine/conditionOrder.test.ts:179",
+    "title": "Valentina keeps Decline distinct from removing an existing tag",
+    "params": [
+      {
+        "@tests/engine/conditionOrder.test.ts:180:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/conditionOrder.test.ts:180:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/conditionOrder.test.ts:180:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/conditionOrder.test.ts:180:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/condition_order.rs::valentina_only_offers_tag_removal_while_tagged_and_decline_stays_distinct"
+    ],
+    "digest": "588e0cb9ba107f8cd6d02bc2"
+  }
+]

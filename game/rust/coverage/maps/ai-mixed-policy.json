@@ -1,0 +1,618 @@
+[
+  {
+    "ts": "tests/ai/policy.test.ts:20",
+    "assertions": ["28:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"6b6c3e0e002a5d1583de1461"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::a_flooded_short_deck_still_waits_for_a_funded_scoring_room"],
+    "digest": "7e6ca844e7034fd859927d4e"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:20",
+    "assertions": ["30:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"cf43985c30102a11e719a354"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::a_flooded_short_deck_still_waits_for_a_funded_scoring_room"],
+    "digest": "7e6ca844e7034fd859927d4e"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:20",
+    "assertions": ["32:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"3942684adea82b4d8f0345b6"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::a_flooded_short_deck_still_waits_for_a_funded_scoring_room"],
+    "digest": "7e6ca844e7034fd859927d4e"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:20",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"4b268cf8f9f0684dcb675e79"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::a_flooded_short_deck_still_waits_for_a_funded_scoring_room"],
+    "digest": "7e6ca844e7034fd859927d4e"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:20",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"780edd4e279cc4a6d333ee36"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::a_flooded_short_deck_still_waits_for_a_funded_scoring_room"],
+    "digest": "7e6ca844e7034fd859927d4e"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:35",
+    "assertions": ["44:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"23cabaaf439e75f111d2f3ce"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::reserve_the_rez_credits_and_do_not_advance_an_already_scorable_copy"],
+    "digest": "bb420c131f6b6f48736bf8df"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:35",
+    "assertions": ["46:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3c984960b03640ccd229863e"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::reserve_the_rez_credits_and_do_not_advance_an_already_scorable_copy"],
+    "digest": "bb420c131f6b6f48736bf8df"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:35",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"48851ec2e6746b520f0f666a"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::reserve_the_rez_credits_and_do_not_advance_an_already_scorable_copy"],
+    "digest": "bb420c131f6b6f48736bf8df"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:35",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"166794ffe92c9506b6ede9a8"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::reserve_the_rez_credits_and_do_not_advance_an_already_scorable_copy"],
+    "digest": "bb420c131f6b6f48736bf8df"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:48",
+    "assertions": ["53:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9d5122372ef5f548ebea27ee"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::prefer_a_score_from_a_two_advance_agenda_even_without_defense"],
+    "digest": "80e50eae3430a1c2b81a400f"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:48",
+    "assertions": ["56:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ea51b24c47ae78006765e7da"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::prefer_a_score_from_a_two_advance_agenda_even_without_defense"],
+    "digest": "80e50eae3430a1c2b81a400f"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:48",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"42d96f845d4007c344f673b8"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::prefer_a_score_from_a_two_advance_agenda_even_without_defense"],
+    "digest": "80e50eae3430a1c2b81a400f"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:48",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"77c08cc1c640913435e15333"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::prefer_a_score_from_a_two_advance_agenda_even_without_defense"],
+    "digest": "80e50eae3430a1c2b81a400f"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:58",
+    "assertions": ["64:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"403406587ddd405db2383e99"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::only_the_new_copy_has_the_first_turn_scoring_lock"],
+    "digest": "75b20838fac08bf8305c8733"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:58",
+    "assertions": ["68:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7d79b3f2f571f9f50c3281a5"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::only_the_new_copy_has_the_first_turn_scoring_lock"],
+    "digest": "75b20838fac08bf8305c8733"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:58",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"080f4c0a3b5243085dd24bd7"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::only_the_new_copy_has_the_first_turn_scoring_lock"],
+    "digest": "75b20838fac08bf8305c8733"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:58",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b9262c7aba0d8d657071937d"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::only_the_new_copy_has_the_first_turn_scoring_lock"],
+    "digest": "75b20838fac08bf8305c8733"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:70",
+    "assertions": ["75:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"008acf550ffbccb2a2db4fe4"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::draw_to_survive_the_possible_advanced_ambush_then_attack"],
+    "digest": "0f7a05352b87e1268a9642c4"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:70",
+    "assertions": ["77:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"76c54fe4173bf786c43109ea"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::draw_to_survive_the_possible_advanced_ambush_then_attack"],
+    "digest": "0f7a05352b87e1268a9642c4"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:70",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9e1b1b7775cd8c4e9ee4ade2"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::draw_to_survive_the_possible_advanced_ambush_then_attack"],
+    "digest": "0f7a05352b87e1268a9642c4"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:70",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a8b6485deea68802f34d5f01"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::draw_to_survive_the_possible_advanced_ambush_then_attack"],
+    "digest": "0f7a05352b87e1268a9642c4"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:79",
+    "assertions": ["88:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b271ad25f11eb64aeb5556f4"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::install_a_temporary_answer_then_retry_the_failed_remote"],
+    "digest": "050e6b6689fae9251881b0bd"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:79",
+    "assertions": ["91:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a04cdbefadc18a92e88b91e4"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::install_a_temporary_answer_then_retry_the_failed_remote"],
+    "digest": "050e6b6689fae9251881b0bd"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:79",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"48899b4ef1adca9eda425620"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::install_a_temporary_answer_then_retry_the_failed_remote"],
+    "digest": "050e6b6689fae9251881b0bd"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:79",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4feabe9a6664144cc6386e1e"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::install_a_temporary_answer_then_retry_the_failed_remote"],
+    "digest": "050e6b6689fae9251881b0bd"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:79",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"157c2513defa3cf50561383e"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::install_a_temporary_answer_then_retry_the_failed_remote"],
+    "digest": "050e6b6689fae9251881b0bd"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:94",
+    "assertions": ["104:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"83deb0233359c278438ad344"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::do_not_sell_the_last_breaker_of_a_class_for_income"],
+    "digest": "51da32b83726d75b76fa1665"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:94",
+    "assertions": ["106:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dc03edc5eee2d47971cf305f"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::do_not_sell_the_last_breaker_of_a_class_for_income"],
+    "digest": "51da32b83726d75b76fa1665"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:94",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2ba1de93da05ccf4f0ca4f83"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::do_not_sell_the_last_breaker_of_a_class_for_income"],
+    "digest": "51da32b83726d75b76fa1665"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:94",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d457c26918cdbb71aed0d7f9"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::do_not_sell_the_last_breaker_of_a_class_for_income"],
+    "digest": "51da32b83726d75b76fa1665"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:109",
+    "assertions": ["120:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"79c21fb945804bb916cada32"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_all_installed_programs_before_budgeting_for_the_last_breaker"],
+    "digest": "680a2e285472f0248a80c558"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:109",
+    "assertions": ["121:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"99cb6d4f0a02b2bd294f0e38"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_all_installed_programs_before_budgeting_for_the_last_breaker"],
+    "digest": "680a2e285472f0248a80c558"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:109",
+    "assertions": ["126:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"59221709b75ad7cf286029a3"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_all_installed_programs_before_budgeting_for_the_last_breaker"],
+    "digest": "680a2e285472f0248a80c558"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:109",
+    "assertions": ["127:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"41b9ad3b13b9ca853f8c4702"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_all_installed_programs_before_budgeting_for_the_last_breaker"],
+    "digest": "680a2e285472f0248a80c558"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:109",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"af268ce84a1facffc0566a4e"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_all_installed_programs_before_budgeting_for_the_last_breaker"],
+    "digest": "680a2e285472f0248a80c558"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:109",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5c862f834246cd7ff9cdbf3f"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_all_installed_programs_before_budgeting_for_the_last_breaker"],
+    "digest": "680a2e285472f0248a80c558"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:130",
+    "assertions": ["145:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"36772751eb6f3828faa353c7"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_the_live_rez_surcharge_in_the_remote_reserve"],
+    "digest": "926750b9f42138f0dde6610c"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:130",
+    "assertions": ["149:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e49a6a42cbb110131052c993"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_the_live_rez_surcharge_in_the_remote_reserve"],
+    "digest": "926750b9f42138f0dde6610c"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:130",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0fc36d8c69265045027de097"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_the_live_rez_surcharge_in_the_remote_reserve"],
+    "digest": "926750b9f42138f0dde6610c"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:130",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c817707d3d17b48e819fcf55"},
+    "rust": ["ai/src/corp/tests/basic_policy.rs::include_the_live_rez_surcharge_in_the_remote_reserve"],
+    "digest": "926750b9f42138f0dde6610c"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["180:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"14684ce8b5e27cf09ca8f31f"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["181:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"31561fb2b5fc76ddaf66d0c8"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["182:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"51d356ff9dc015355256dd0c"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["183:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ad9e42d1936bafce767453cb"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"059d8f2c41fb5fc665d7c792"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c37f9c5dcbc3f68ebb148e3b"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eed16cbefd35d99a202c3605"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:172",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"d26d68343e43b78678fd79aa"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_the_install_bonus_instead_of_paying_to_pump_another_breaker"],
+    "digest": "58c67bfeef5e8349b28da8fa"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["193:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4ed69ce031e60222e38690a5"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["194:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dec6a918a5584cb75632b100"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["195:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"342d21c8934f27e0ba71adac"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["196:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ff109c92493b9dd5840dcdd2"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9f361d634c1d6359411600bd"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"38214298f765fba860d7f5f0"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb111e4408a9a30ac5102c7b"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:186",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"0e5c63b99e063e5145ae10c6"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::leave_the_self_trash_instruction_unbroken"],
+    "digest": "31c6dcc79b89246d27aa3078"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:199",
+    "assertions": ["210:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"9264e78b8abd30d1be149de6"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::price_both_stops_but_collect_the_last_row_payout"],
+    "digest": "6e509b76383010949f05cef9"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:199",
+    "assertions": ["211:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"51c347fd12fde2cb9d18c6c3"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::price_both_stops_but_collect_the_last_row_payout"],
+    "digest": "6e509b76383010949f05cef9"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:199",
+    "assertions": ["212:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"9045b55eeae4e1cc9647430d"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::price_both_stops_but_collect_the_last_row_payout"],
+    "digest": "6e509b76383010949f05cef9"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:199",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"79615b479f4b32c29a77dbad"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::price_both_stops_but_collect_the_last_row_payout"],
+    "digest": "6e509b76383010949f05cef9"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:199",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"7da55925cfcd7ff2bfdd547c"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::price_both_stops_but_collect_the_last_row_payout"],
+    "digest": "6e509b76383010949f05cef9"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:199",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"8e59a03305c33895254eabb5"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::price_both_stops_but_collect_the_last_row_payout"],
+    "digest": "6e509b76383010949f05cef9"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:199",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"27a1cd11c5d7b7aaca65c3ba"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::price_both_stops_but_collect_the_last_row_payout"],
+    "digest": "6e509b76383010949f05cef9"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:216",
+    "assertions": ["225:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"43b391997abd812000e9dc16"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::no_second_payment_for_a_prevented_stop"],
+    "digest": "808aa1a45c7a42d2ca06efa7"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:216",
+    "assertions": ["226:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"800455de6b2bdc902d43dadc"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::no_second_payment_for_a_prevented_stop"],
+    "digest": "808aa1a45c7a42d2ca06efa7"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:216",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"08385b7dbf94e945e2407feb"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::no_second_payment_for_a_prevented_stop"],
+    "digest": "808aa1a45c7a42d2ca06efa7"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:216",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c1455d5a824682a99d6d5268"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::no_second_payment_for_a_prevented_stop"],
+    "digest": "808aa1a45c7a42d2ca06efa7"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:216",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0dd3284d89b4c3ece8f19937"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::no_second_payment_for_a_prevented_stop"],
+    "digest": "808aa1a45c7a42d2ca06efa7"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:216",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"6ac1c0be0efc0eef749aab7b"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::no_second_payment_for_a_prevented_stop"],
+    "digest": "808aa1a45c7a42d2ca06efa7"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:229",
+    "assertions": ["235:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8965630f6011a843156f9f02"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::count_unknown_grants_and_replacements_even_in_a_shifted_layout"],
+    "digest": "cd35defe3fdc875cd7e1cf79"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:229",
+    "assertions": ["237:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5b1aacc7d5a3f78e62f5379c"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::count_unknown_grants_and_replacements_even_in_a_shifted_layout"],
+    "digest": "cd35defe3fdc875cd7e1cf79"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:229",
+    "assertions": ["240:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f8cfe28f89dc75a1cd3ca626"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::count_unknown_grants_and_replacements_even_in_a_shifted_layout"],
+    "digest": "cd35defe3fdc875cd7e1cf79"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:229",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"0b29011452c762b1d2755b4f"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::count_unknown_grants_and_replacements_even_in_a_shifted_layout"],
+    "digest": "cd35defe3fdc875cd7e1cf79"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:229",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"60c437320414687a9a908311"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::count_unknown_grants_and_replacements_even_in_a_shifted_layout"],
+    "digest": "cd35defe3fdc875cd7e1cf79"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:229",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ba9a368a94cdb5334ef36f64"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::count_unknown_grants_and_replacements_even_in_a_shifted_layout"],
+    "digest": "cd35defe3fdc875cd7e1cf79"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["251:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1bd0a9cad5a34c2ee7be5225"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["252:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d7822c5579b27afb9a6ff77a"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["253:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a234fba16316d95fe441cbbb"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["254:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6b93f3699255340cca39d9c3"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"7d5faab5bc6c04be49a0ca7c"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cff1aa213f25e6952138ceca"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4a9b931af49a4c6282c36bec"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:243",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"e15dc427836ae1c2b275558b"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::use_two_clicks_for_the_critical_rows_after_a_prefix_grant"],
+    "digest": "807e896108668d7101c4825a"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:257",
+    "assertions": ["265:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"db40a7b4da645d8b9c2ee924"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::damage_per_tag_is_visible_only_after_rez"],
+    "digest": "a0dde73d69248a9f80c7da38"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:257",
+    "assertions": ["267:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"71c226f2c630ce17c971f51c"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::damage_per_tag_is_visible_only_after_rez"],
+    "digest": "a0dde73d69248a9f80c7da38"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:257",
+    "assertions": ["269:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6d0ad369ad3d3553b62583ba"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::damage_per_tag_is_visible_only_after_rez"],
+    "digest": "a0dde73d69248a9f80c7da38"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:257",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"91462170b58bcd8d0961fd86"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::damage_per_tag_is_visible_only_after_rez"],
+    "digest": "a0dde73d69248a9f80c7da38"
+  },
+  {
+    "ts": "tests/ai/policy.test.ts:257",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fcc39e2145c124337c3b66a2"},
+    "rust": ["ai/src/corp/tests/basic_policy/encounters.rs::damage_per_tag_is_visible_only_after_rez"],
+    "digest": "a0dde73d69248a9f80c7da38"
+  }
+]

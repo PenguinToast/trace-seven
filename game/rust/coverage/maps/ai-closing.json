@@ -1,0 +1,334 @@
+[
+  {
+    "ts": "tests/ai/closing.test.ts:22",
+    "title": "Deep Dive takes the winning agenda over an equal printed value worth less when stolen",
+    "assertions": [
+      "29:3",
+      "30:3",
+      "31:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::a_dive_prefers_the_points_an_agenda_yields_when_stolen"
+    ],
+    "digest": "16e561664b8beb1ce7a5d66c"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:22",
+    "title": "Deep Dive takes the winning agenda over an equal printed value worth less when stolen",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::a_dive_prefers_the_points_an_agenda_yields_when_stolen"
+    ],
+    "digest": "16e561664b8beb1ce7a5d66c"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:34",
+    "assertions": [
+      "41:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "d2fa8a147a125816adb18155"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::the_immediate_archives_win_takes_precedence_only_when_funded"
+    ],
+    "digest": "24619622240ca6fb5f107203"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:34",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "8bef15a49782ea375145456b"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::the_immediate_archives_win_takes_precedence_only_when_funded"
+    ],
+    "digest": "24619622240ca6fb5f107203"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:34",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "a5cfe8b9db849a2b60d49d01"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::the_immediate_archives_win_takes_precedence_only_when_funded"
+    ],
+    "digest": "24619622240ca6fb5f107203"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:45",
+    "title": "When only one Archives steal is affordable, access the winning agenda first",
+    "assertions": [
+      "51:3",
+      "52:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::reserve_the_single_tax_payment_for_the_winning_agenda_in_archives"
+    ],
+    "digest": "4c022a74589ec9bfc39990d5"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:45",
+    "title": "When only one Archives steal is affordable, access the winning agenda first",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::reserve_the_single_tax_payment_for_the_winning_agenda_in_archives"
+    ],
+    "digest": "4c022a74589ec9bfc39990d5"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:55",
+    "title": "Reserve the public steal fee on an unfinished breach, spending only surplus credits on the upgrade",
+    "params": [
+      {
+        "credits": 4
+      },
+      {
+        "credits": 5
+      }
+    ],
+    "assertions": [
+      "62:5",
+      "63:5",
+      "64:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::a_still_hidden_agenda_needs_the_public_steal_tax_after_the_upgrade"
+    ],
+    "digest": "e96fe54d1cbb1725a63d8e86"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:55",
+    "title": "Reserve the public steal fee on an unfinished breach, spending only surplus credits on the upgrade",
+    "params": [
+      {
+        "@tests/ai/closing.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/closing.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/closing.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/closing.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::a_still_hidden_agenda_needs_the_public_steal_tax_after_the_upgrade"
+    ],
+    "digest": "e96fe54d1cbb1725a63d8e86"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:68",
+    "title": "A high concentration of possible winning steals warrants funding a run on HQ",
+    "assertions": [
+      "81:3",
+      "84:3",
+      "85:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::bank_the_last_credit_before_the_high_density_hq_breach"
+    ],
+    "digest": "802d450b6e549161db4cf37d"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:68",
+    "title": "A high concentration of possible winning steals warrants funding a run on HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::bank_the_last_credit_before_the_high_density_hq_breach"
+    ],
+    "digest": "802d450b6e549161db4cf37d"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:88",
+    "title": "Known R&D prizes, hidden discards and printed steal values constrain the HQ estimate",
+    "assertions": [
+      "101:3",
+      "97:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::hq_density_only_counts_eligible_copies_after_hidden_assignments"
+    ],
+    "digest": "9c9b4b54dd39f9b5c1e4f3ce"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:88",
+    "title": "Known R&D prizes, hidden discards and printed steal values constrain the HQ estimate",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::hq_density_only_counts_eligible_copies_after_hidden_assignments"
+    ],
+    "digest": "9c9b4b54dd39f9b5c1e4f3ce"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:104",
+    "title": "One payable prize in forty unseen cards, even when either side could win with it",
+    "assertions": [
+      "120:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::a_known_miss_but_not_a_hidden_reversal_changes_the_winning_estimate"
+    ],
+    "digest": "5dda5cf16923582541f17115"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:104",
+    "title": "One payable prize in forty unseen cards, even when either side could win with it",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::a_known_miss_but_not_a_hidden_reversal_changes_the_winning_estimate"
+    ],
+    "digest": "5dda5cf16923582541f17115"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:132",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "450d78193d2f7b5a3a45c4cd"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::declining_density_after_two_known_hq_misses_is_priced_in_the_live_menu"
+    ],
+    "digest": "e9ad3c825f12f7fb4218ba43"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:132",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "a21c202deef9d612345d608d"
+    },
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::declining_density_after_two_known_hq_misses_is_priced_in_the_live_menu"
+    ],
+    "digest": "e9ad3c825f12f7fb4218ba43"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:158",
+    "title": "Include the worlds where the ice stops the run or leaves the steal unfunded",
+    "assertions": [
+      "174:3",
+      "176:3",
+      "177:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::an_ice_assignment_must_leave_enough_money_for_the_winning_steal"
+    ],
+    "digest": "706c607f18b3319de4e8b2ff"
+  },
+  {
+    "ts": "tests/ai/closing.test.ts:158",
+    "title": "Include the worlds where the ice stops the run or leaves the steal unfunded",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/last_access.rs::an_ice_assignment_must_leave_enough_money_for_the_winning_steal"
+    ],
+    "digest": "706c607f18b3319de4e8b2ff"
+  }
+]

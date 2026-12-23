@@ -1,0 +1,1333 @@
+[
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "28:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "33:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "36:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "38:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "41:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "45:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "46:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:22",
+    "title": "multiplayer moves and accepted rewinds renew the deadline, while finishing starts replay retention",
+    "assertions": [
+      "47:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::only_moves_and_accepted_rewinds_renew_a_room_and_the_final_result_gets_replay_retention"
+    ],
+    "digest": "41359bc98bd4fd1d49bf6783"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "params": [
+      {
+        "m": {
+          "expression": "lesson"
+        }
+      },
+      {
+        "m": {
+          "expression": "practice"
+        }
+      },
+      {
+        "m": {
+          "expression": "attempt"
+        }
+      }
+    ],
+    "assertions": [
+      "68:48"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "69:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "70:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "71:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "81:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "82:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "83:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "91:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "92:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "93:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "94:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "95:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "99:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "102:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "104:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "106:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "107:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "109:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "110:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "111:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "113:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "114:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "115:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "117:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "assertions": [
+      "118:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "params": [
+      {
+        "@tests/server/openExpiry.test.ts:97:3": {
+          "expression": "await active()"
+        }
+      },
+      {
+        "@tests/server/openExpiry.test.ts:97:3": {
+          "expression": "await lobby()"
+        }
+      }
+    ],
+    "assertions": [
+      "98:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:50",
+    "title": "legacy games get one full window and cached lists and attempts expire before the next sweep",
+    "params": [
+      {
+        "m": {
+          "expression": "lesson"
+        }
+      },
+      {
+        "m": {
+          "expression": "practice"
+        }
+      },
+      {
+        "m": {
+          "expression": "attempt"
+        }
+      }
+    ],
+    "assertions": [
+      "101:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::missing_deadlines_get_exactly_one_window_and_lobby_history_and_retries_observe_expiry_before_sweeps"
+    ],
+    "digest": "9362af43c51ff0561ac3ae63"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:121",
+    "title": "an expired unsolved puzzle stays in history without reviving the attempt or changing public totals",
+    "assertions": [
+      "132:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::expired_unsolved_puzzle_records_history_without_reusing_the_attempt_or_changing_public_totals"
+    ],
+    "digest": "8ec9ada6b1cd61bf7c76f986"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:121",
+    "title": "an expired unsolved puzzle stays in history without reviving the attempt or changing public totals",
+    "assertions": [
+      "136:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::expired_unsolved_puzzle_records_history_without_reusing_the_attempt_or_changing_public_totals"
+    ],
+    "digest": "8ec9ada6b1cd61bf7c76f986"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:121",
+    "title": "an expired unsolved puzzle stays in history without reviving the attempt or changing public totals",
+    "assertions": [
+      "137:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::expired_unsolved_puzzle_records_history_without_reusing_the_attempt_or_changing_public_totals"
+    ],
+    "digest": "8ec9ada6b1cd61bf7c76f986"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:121",
+    "title": "an expired unsolved puzzle stays in history without reviving the attempt or changing public totals",
+    "assertions": [
+      "138:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::expired_unsolved_puzzle_records_history_without_reusing_the_attempt_or_changing_public_totals"
+    ],
+    "digest": "8ec9ada6b1cd61bf7c76f986"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:121",
+    "title": "an expired unsolved puzzle stays in history without reviving the attempt or changing public totals",
+    "assertions": [
+      "139:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::expired_unsolved_puzzle_records_history_without_reusing_the_attempt_or_changing_public_totals"
+    ],
+    "digest": "8ec9ada6b1cd61bf7c76f986"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:121",
+    "title": "an expired unsolved puzzle stays in history without reviving the attempt or changing public totals",
+    "assertions": [
+      "140:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::expired_unsolved_puzzle_records_history_without_reusing_the_attempt_or_changing_public_totals"
+    ],
+    "digest": "8ec9ada6b1cd61bf7c76f986"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:121",
+    "title": "an expired unsolved puzzle stays in history without reviving the attempt or changing public totals",
+    "assertions": [
+      "141:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::expired_unsolved_puzzle_records_history_without_reusing_the_attempt_or_changing_public_totals"
+    ],
+    "digest": "8ec9ada6b1cd61bf7c76f986"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "166:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "167:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "170:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "172:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "177:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "178:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "179:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "180:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "181:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "182:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "184:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "185:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "188:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "192:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "193:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "194:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "195:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "196:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "197:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54",
+    "change": "Native expiry prunes deck lists while retaining only format and identity for the public result, with decisions contained in the retired frames."
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "198:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54",
+    "change": "Native expiry prunes deck lists while retaining only format and identity for the public result, with decisions contained in the retired frames."
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "199:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "assertions": [
+      "207:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "params": [
+      {
+        "table": "steps"
+      },
+      {
+        "table": "decisions"
+      }
+    ],
+    "assertions": [
+      "190:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54",
+    "change": "Native expiry prunes deck lists while retaining only format and identity for the public result, with decisions contained in the retired frames."
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "params": [
+      {
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "202:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "params": [
+      {
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "203:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "params": [
+      {
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "204:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:144",
+    "title": "the 16-game cap identifies the full player and one expired table frees both seats before cleanup",
+    "params": [
+      {
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "205:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::the_sixteen_game_limit_releases_each_seat_before_archival_and_strips_both_deck_lists"
+    ],
+    "digest": "46923b33f322f69bcb99cd54"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        }
+      }
+    ],
+    "assertions": [
+      "227:13"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        }
+      }
+    ],
+    "assertions": [
+      "233:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        }
+      }
+    ],
+    "assertions": [
+      "234:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        }
+      }
+    ],
+    "assertions": [
+      "235:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        }
+      }
+    ],
+    "assertions": [
+      "236:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        }
+      }
+    ],
+    "assertions": [
+      "237:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        }
+      }
+    ],
+    "assertions": [
+      "239:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "242:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "243:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "244:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "245:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  },
+  {
+    "ts": "tests/server/openExpiry.test.ts:210",
+    "title": "either waiting seat can concede across moves and pending votes, but never across a rewind",
+    "params": [
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "runner"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "waiting": {
+          "expression": "corp"
+        },
+        "p": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "246:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/matches/retention/tests/open.rs::waiting_seats_can_concede_after_other_moves_and_votes_but_not_across_a_fork"
+    ],
+    "digest": "1adc47f0d55c115902286740"
+  }
+]

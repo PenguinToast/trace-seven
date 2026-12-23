@@ -1,0 +1,285 @@
+[
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:20",
+    "title": "Starting trojans belong to the Runner and a recorded break spends the chosen copy’s counter",
+    "assertions": [
+      "29:3",
+      "30:3",
+      "31:3",
+      "36:3",
+      "37:3",
+      "38:3",
+      "39:3",
+      "41:3",
+      "42:3",
+      "51:3",
+      "54:3",
+      "55:3",
+      "56:3",
+      "57:3",
+      "59:3",
+      "60:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::trojans_remain_runner_owned_and_the_recorded_break_spends_only_the_chosen_copy"
+    ],
+    "digest": "1d13333b1d4c7affef3b270f"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:20",
+    "title": "Starting trojans belong to the Runner and a recorded break spends the chosen copy’s counter",
+    "params": [
+      {
+        "kind": "run"
+      },
+      {
+        "kind": "break"
+      },
+      {
+        "kind": "approach"
+      },
+      {
+        "kind": "steal"
+      }
+    ],
+    "assertions": [
+      "47:5",
+      "49:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::trojans_remain_runner_owned_and_the_recorded_break_spends_only_the_chosen_copy"
+    ],
+    "digest": "1d13333b1d4c7affef3b270f"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:63",
+    "title": "Nested programs are active while held copies stay out of memory and respect face visibility",
+    "assertions": [
+      "72:3",
+      "73:3",
+      "74:3",
+      "77:3",
+      "78:3",
+      "79:3",
+      "80:3",
+      "92:3",
+      "93:3",
+      "95:3",
+      "98:3",
+      "99:3",
+      "100:3",
+      "101:3",
+      "102:3",
+      "103:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::nested_program_breaks_with_its_held_copies_but_only_the_program_consumes_memory"
+    ],
+    "digest": "3b7b0dbcfae2d3b3b1ec4106"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:106",
+    "title": "Starting hosts enforce their card choices, state and limits",
+    "params": [
+      {
+        "hosted": [
+          "cleaver"
+        ]
+      },
+      {
+        "hosted": [
+          "palisade"
+        ]
+      },
+      {
+        "hosted": [
+          {
+            "id": "botulus",
+            "hosted": [
+              "hush"
+            ]
+          }
+        ]
+      },
+      {
+        "hosted": [
+          {
+            "id": "botulus",
+            "counters": {
+              "virus": -1
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "110:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::drafts_enforce_host_constraints_and_independent_installed_and_inventory_limits"
+    ],
+    "digest": "7a41f35c63ba4f8fff935d7b"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:106",
+    "title": "Starting hosts enforce their card choices, state and limits",
+    "assertions": [
+      "111:3",
+      "122:3",
+      "124:3",
+      "129:3",
+      "131:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::drafts_enforce_host_constraints_and_independent_installed_and_inventory_limits"
+    ],
+    "digest": "7a41f35c63ba4f8fff935d7b"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:106",
+    "title": "Starting hosts enforce their card choices, state and limits",
+    "params": [
+      {
+        "host": {
+          "id": "muse",
+          "hosted": [
+            "botulus"
+          ]
+        }
+      },
+      {
+        "host": {
+          "id": "muse",
+          "hosted": [
+            "cleaver",
+            "unity"
+          ]
+        }
+      },
+      {
+        "host": {
+          "id": "asmund_pudlat",
+          "hosted": [
+            "botulus",
+            "botulus"
+          ]
+        }
+      },
+      {
+        "host": {
+          "id": "read_write_share",
+          "hosted": [
+            {
+              "id": "cleaver",
+              "faceup": true
+            }
+          ]
+        }
+      },
+      {
+        "host": {
+          "id": "paules_cafe",
+          "hosted": [
+            {
+              "id": "botulus",
+              "counters": {
+                "virus": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "host": {
+          "id": "detente",
+          "hosted": [
+            {
+              "id": "palisade",
+              "hosted": [
+                "botulus"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "host": {
+          "id": "detente",
+          "hosted": [
+            {
+              "id": "palisade",
+              "rezzed": true
+            }
+          ]
+        }
+      }
+    ],
+    "assertions": [
+      "120:6"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::drafts_enforce_host_constraints_and_independent_installed_and_inventory_limits"
+    ],
+    "digest": "7a41f35c63ba4f8fff935d7b"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:134",
+    "title": "Hosted intel reveals only the specified names and counters, and stale clues remain editable",
+    "assertions": [
+      "146:3",
+      "147:3"
+    ],
+    "digest": "e998e668645f0957f0680dbb",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser formats the localized intel row. Native tests verify the card names, host path and positions supplied to that formatter."
+    }
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:134",
+    "title": "Hosted intel reveals only the specified names and counters, and stale clues remain editable",
+    "assertions": [
+      "143:3",
+      "144:3",
+      "149:3",
+      "150:3",
+      "151:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::nested_counter_intel_masks_unnamed_hosts_and_allows_editing_but_not_publishing_stale_paths"
+    ],
+    "digest": "e998e668645f0957f0680dbb"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:154",
+    "title": "A reply measures the selected child slots within each matching host",
+    "assertions": [
+      "165:3",
+      "167:3",
+      "168:3",
+      "169:3",
+      "170:3",
+      "172:3",
+      "173:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::reply_conditions_measure_each_hosts_selected_slots_and_distinguish_missing_from_empty"
+    ],
+    "digest": "a284b2c1e084f38000a98d44"
+  },
+  {
+    "ts": "tests/server/puzzleHosting.test.ts:176",
+    "title": "Intel, live conditions and a recorded break address the same duplicate copies after restoring an encounter",
+    "assertions": [
+      "187:3",
+      "203:3",
+      "207:3",
+      "210:3",
+      "211:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/hosting.rs::duplicate_trojans_keep_their_portable_paths_and_independent_counters_across_resume"
+    ],
+    "digest": "ba7681ed5cca0d9e406acd97"
+  }
+]

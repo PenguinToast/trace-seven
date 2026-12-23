@@ -1,0 +1,379 @@
+[
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:10",
+    "title": "Use an installed payout to unlock an income event with the last two clicks",
+    "params": [
+      {
+        "id": "armitage_codebusting"
+      },
+      {
+        "id": "reboot_armitage_codebusting"
+      },
+      {
+        "id": "magnum_opus"
+      }
+    ],
+    "assertions": [
+      "19:5",
+      "20:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::installed_payout_unlocks_a_held_income_event_with_two_clicks"
+    ],
+    "digest": "cbdcf00833a24f86320b502c"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:10",
+    "title": "Use an installed payout to unlock an income event with the last two clicks",
+    "params": [
+      {
+        "@tests/ai/efficientIncome.test.ts:11:3": {
+          "index": 0,
+          "key": "armitage_codebusting"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:11:3": {
+          "index": 0,
+          "key": "armitage_codebusting"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:11:3": {
+          "index": 1,
+          "key": "reboot_armitage_codebusting"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:11:3": {
+          "index": 1,
+          "key": "reboot_armitage_codebusting"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:11:3": {
+          "index": 2,
+          "key": "magnum_opus"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:11:3": {
+          "index": 2,
+          "key": "magnum_opus"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::installed_payout_unlocks_a_held_income_event_with_two_clicks"
+    ],
+    "digest": "cbdcf00833a24f86320b502c"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:24",
+    "title": "A draw for protection can earn the credit from Professional Contacts",
+    "assertions": [
+      "30:3",
+      "31:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::protection_draw_also_earns_income"
+    ],
+    "digest": "6fc4d109d60b95df2f832577"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:24",
+    "title": "A draw for protection can earn the credit from Professional Contacts",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::protection_draw_also_earns_income"
+    ],
+    "digest": "6fc4d109d60b95df2f832577"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:34",
+    "title": "Bank with a draw at a full grip, reserving the last cards of a short stack",
+    "params": [
+      {
+        "size": 8
+      },
+      {
+        "size": 5
+      }
+    ],
+    "assertions": [
+      "45:5",
+      "46:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::a_full_grip_can_bank_with_a_draw_until_the_stack_is_short"
+    ],
+    "digest": "79201584f1354dc43244e227"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:34",
+    "title": "Bank with a draw at a full grip, reserving the last cards of a short stack",
+    "params": [
+      {
+        "@tests/ai/efficientIncome.test.ts:35:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:35:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:35:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/efficientIncome.test.ts:35:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::a_full_grip_can_bank_with_a_draw_until_the_stack_is_short"
+    ],
+    "digest": "79201584f1354dc43244e227"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:50",
+    "title": "Install draw with income before taking a basic draw",
+    "params": [
+      {
+        "kind": "play"
+      },
+      {
+        "kind": "ability"
+      }
+    ],
+    "assertions": [
+      "64:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::install_a_draw_engine_before_taking_a_basic_draw"
+    ],
+    "digest": "004ee3b4b9404c9116611985"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:50",
+    "title": "Install draw with income before taking a basic draw",
+    "assertions": [
+      "67:3",
+      "68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::install_a_draw_engine_before_taking_a_basic_draw"
+    ],
+    "digest": "004ee3b4b9404c9116611985"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:50",
+    "title": "Install draw with income before taking a basic draw",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::install_a_draw_engine_before_taking_a_basic_draw"
+    ],
+    "digest": "004ee3b4b9404c9116611985"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:71",
+    "title": "Keep the last credits for a priced steal and buy extra accesses with surplus cash",
+    "assertions": [
+      "81:3",
+      "82:3",
+      "86:3",
+      "87:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::extra_breaches_only_spend_the_surplus_above_a_priced_steal"
+    ],
+    "digest": "52cd399b74ff7c16b1af8505"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:71",
+    "title": "Keep the last credits for a priced steal and buy extra accesses with surplus cash",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::extra_breaches_only_spend_the_surplus_above_a_priced_steal"
+    ],
+    "digest": "52cd399b74ff7c16b1af8505"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:90",
+    "title": "Free memory for a breaker without selling the income program to buy it right back",
+    "assertions": [
+      "98:3",
+      "99:3",
+      "100:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::retain_the_income_program_and_release_a_search_instead"
+    ],
+    "digest": "a5986f03273bb5d41e7e1ed5"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:90",
+    "title": "Free memory for a breaker without selling the income program to buy it right back",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::retain_the_income_program_and_release_a_search_instead"
+    ],
+    "digest": "a5986f03273bb5d41e7e1ed5"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:103",
+    "title": "Avoid repeated visits to a known campaign until the access is worth paying for",
+    "params": [
+      {
+        "cash": 3
+      },
+      {
+        "cash": 14
+      }
+    ],
+    "assertions": [
+      "112:5",
+      "114:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::only_revisit_a_known_campaign_when_the_trash_is_worth_paying"
+    ],
+    "digest": "6b567fb1f309c4cc3a7a9028"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:103",
+    "title": "Avoid repeated visits to a known campaign until the access is worth paying for",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::only_revisit_a_known_campaign_when_the_trash_is_worth_paying"
+    ],
+    "digest": "6b567fb1f309c4cc3a7a9028"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:103",
+    "title": "Avoid repeated visits to a known campaign until the access is worth paying for",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::only_revisit_a_known_campaign_when_the_trash_is_worth_paying"
+    ],
+    "digest": "6b567fb1f309c4cc3a7a9028"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:118",
+    "title": "Checking for a scoring discount depends on the points it can score from hand",
+    "assertions": [
+      "127:3",
+      "128:3",
+      "129:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::the_grid_threat_is_weighted_by_points_that_can_be_scored_from_hq"
+    ],
+    "digest": "be221c62663070395c5383a3"
+  },
+  {
+    "ts": "tests/ai/efficientIncome.test.ts:118",
+    "title": "Checking for a scoring discount depends on the points it can score from hand",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/income.rs::the_grid_threat_is_weighted_by_points_that_can_be_scored_from_hq"
+    ],
+    "digest": "be221c62663070395c5383a3"
+  }
+]

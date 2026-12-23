@@ -1,0 +1,413 @@
+[
+  {
+    "ts": "tests/server/network.test.ts:17",
+    "lane": "postgres",
+    "title": "room defaults follow the account across replicas and reflect only successful creations",
+    "assertions": [
+      20,
+      25,
+      27,
+      33,
+      34,
+      35,
+      36,
+      38,
+      39,
+      40,
+      41,
+      44,
+      48,
+      49,
+      55,
+      56,
+      57,
+      59
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::room_preferences_follow_the_account_and_only_change_after_a_successful_creation"
+    ],
+    "digest": "b6002d839adf239ab490c06f"
+  },
+  {
+    "ts": "tests/server/network.test.ts:62",
+    "lane": "postgres",
+    "title": "room identities track deck changes and departing seats without publishing private lists",
+    "assertions": [
+      72,
+      74,
+      81,
+      82,
+      83,
+      84,
+      91,
+      92,
+      94,
+      96
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::lobby_tracks_identity_changes_and_departures_without_leaking_private_lists"
+    ],
+    "digest": "f4255ca354cd2a667a509a46"
+  },
+  {
+    "ts": "tests/server/network.test.ts:62",
+    "lane": "postgres",
+    "title": "room identities track deck changes and departing seats without publishing private lists",
+    "params": [
+      {
+        "info": {
+          "expression": "listing"
+        }
+      },
+      {
+        "info": {
+          "expression": "guest"
+        }
+      }
+    ],
+    "assertions": [
+      86,
+      87,
+      88
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::lobby_tracks_identity_changes_and_departures_without_leaking_private_lists"
+    ],
+    "digest": "f4255ca354cd2a667a509a46"
+  },
+  {
+    "ts": "tests/server/network.test.ts:99",
+    "lane": "postgres",
+    "title": "open decklists require both seats and share only starting counts at the deal",
+    "assertions": [
+      104,
+      115,
+      122,
+      125,
+      126,
+      131,
+      132,
+      133,
+      134,
+      146,
+      148,
+      150,
+      151,
+      155,
+      156
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::open_list_consent_applies_to_starting_counts_and_must_be_renewed_for_each_deal"
+    ],
+    "digest": "eaf0214eac48fe1b90114086"
+  },
+  {
+    "ts": "tests/server/network.test.ts:99",
+    "lane": "postgres",
+    "title": "open decklists require both seats and share only starting counts at the deal",
+    "params": [
+      {
+        "@tests/server/network.test.ts:108:3": {
+          "expression": "invite"
+        }
+      },
+      {
+        "@tests/server/network.test.ts:108:3": {
+          "expression": "runner.lobby().rooms[0]"
+        }
+      }
+    ],
+    "assertions": [
+      109,
+      110
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::open_list_consent_applies_to_starting_counts_and_must_be_renewed_for_each_deal"
+    ],
+    "digest": "eaf0214eac48fe1b90114086"
+  },
+  {
+    "ts": "tests/server/network.test.ts:99",
+    "lane": "postgres",
+    "title": "open decklists require both seats and share only starting counts at the deal",
+    "params": [
+      {
+        "snap": {
+          "expression": "north"
+        }
+      },
+      {
+        "snap": {
+          "expression": "south"
+        }
+      }
+    ],
+    "assertions": [
+      137,
+      138,
+      139
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::open_list_consent_applies_to_starting_counts_and_must_be_renewed_for_each_deal"
+    ],
+    "digest": "eaf0214eac48fe1b90114086"
+  },
+  {
+    "ts": "tests/server/network.test.ts:99",
+    "lane": "postgres",
+    "title": "open decklists require both seats and share only starting counts at the deal",
+    "params": [
+      {
+        "perspective": "public"
+      },
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      143
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::open_list_consent_applies_to_starting_counts_and_must_be_renewed_for_each_deal"
+    ],
+    "digest": "eaf0214eac48fe1b90114086"
+  },
+  {
+    "ts": "tests/server/network.test.ts:159",
+    "lane": "postgres",
+    "title": "A waiting Standard table rechecks both decks without revealing private cards",
+    "assertions": [
+      167,
+      173,
+      176,
+      179
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::waiting_standard_rooms_revalidate_private_lists_on_both_ready_votes"
+    ],
+    "digest": "4a9a2901af418f52ae03ad53"
+  },
+  {
+    "ts": "tests/server/network.test.ts:182",
+    "lane": "postgres",
+    "title": "private table, seat race, stale branch, restart at private access, scoped replays and rematch",
+    "assertions": [
+      193,
+      200,
+      201,
+      202,
+      203,
+      209,
+      215,
+      219,
+      220,
+      222,
+      223,
+      228,
+      230,
+      231,
+      232,
+      235,
+      237,
+      251,
+      252,
+      253,
+      254,
+      256,
+      257,
+      258,
+      259,
+      267,
+      268,
+      269,
+      270,
+      272,
+      273,
+      278,
+      280,
+      282,
+      283,
+      284,
+      285,
+      287,
+      288,
+      289,
+      290,
+      291,
+      292,
+      299,
+      300,
+      302,
+      303,
+      305,
+      306,
+      307,
+      308,
+      310,
+      314,
+      315,
+      316,
+      317,
+      318,
+      319,
+      320,
+      321,
+      322,
+      324,
+      325,
+      326,
+      327,
+      328,
+      329,
+      330,
+      331,
+      332,
+      333,
+      334,
+      335,
+      336,
+      339,
+      340
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/playback/roundtrip/private_room.rs::private_table_seat_race_stale_branch_cold_private_access_scoped_replays_and_rematch"
+    ],
+    "digest": "70670151f231e6efbf0847cb"
+  },
+  {
+    "ts": "tests/server/network.test.ts:344",
+    "lane": "postgres",
+    "title": "rematch offers require agreement on sides and never hand over the opponent’s deck",
+    "assertions": [
+      361,
+      363,
+      364,
+      366,
+      367,
+      369,
+      370,
+      374,
+      375,
+      376,
+      377,
+      378,
+      379,
+      380,
+      381,
+      384,
+      385
+    ],
+    "rust": [
+      "server/src/native/testdb/network.rs::switching_sides_requires_agreement_and_never_hands_over_private_lists"
+    ],
+    "digest": "fed6b8700dbded044c55d1a3"
+  },
+  {
+    "ts": "tests/server/network.test.ts:388",
+    "lane": "postgres",
+    "title": "rewinding past a response survives reconnect, masks private decisions, and requires both seats",
+    "assertions": [
+      411,
+      415,
+      416,
+      418,
+      419,
+      420,
+      421,
+      422,
+      423,
+      424,
+      431,
+      432,
+      440,
+      441,
+      443,
+      444,
+      445,
+      446,
+      449,
+      452,
+      453,
+      455,
+      456,
+      457,
+      458,
+      459,
+      463,
+      466,
+      468,
+      470,
+      471,
+      472,
+      473,
+      474,
+      478,
+      490,
+      492,
+      496,
+      499,
+      501
+    ],
+    "rust": [
+      "server/src/native/testdb/network/rewind.rs::rewind_after_a_response_keeps_discards_private_and_requires_a_fresh_second_seat_confirmation"
+    ],
+    "digest": "0439859cda8520e0c9bfd833"
+  },
+  {
+    "ts": "tests/server/network.test.ts:388",
+    "lane": "postgres",
+    "title": "rewinding past a response survives reconnect, masks private decisions, and requires both seats",
+    "params": [
+      {
+        "op": "chat"
+      },
+      {
+        "op": "history"
+      },
+      {
+        "op": "rewind"
+      },
+      {
+        "op": "answer"
+      }
+    ],
+    "assertions": [
+      430
+    ],
+    "rust": [
+      "server/src/native/testdb/network/rewind.rs::rewind_after_a_response_keeps_discards_private_and_requires_a_fresh_second_seat_confirmation"
+    ],
+    "digest": "0439859cda8520e0c9bfd833"
+  },
+  {
+    "ts": "tests/server/network.test.ts:388",
+    "lane": "postgres",
+    "title": "rewinding past a response survives reconnect, masks private decisions, and requires both seats",
+    "params": [
+      {
+        "p": {
+          "expression": "b"
+        }
+      },
+      {
+        "p": {
+          "expression": "a"
+        }
+      }
+    ],
+    "assertions": [
+      482,
+      484
+    ],
+    "rust": [
+      "server/src/native/testdb/network/rewind.rs::rewind_after_a_response_keeps_discards_private_and_requires_a_fresh_second_seat_confirmation"
+    ],
+    "digest": "0439859cda8520e0c9bfd833"
+  }
+]

@@ -1,0 +1,797 @@
+[
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:23",
+    "title": "Earlier puzzle actions limit first and repeated actions independently of remaining clicks",
+    "assertions": [
+      "29:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::earlier_actions_disallow_first_click_plays_without_spending_clicks_again",
+      "rules/src/puzzle/tests.rs::prior_basic_actions_have_independent_total_distinct_and_repeat_counts"
+    ],
+    "digest": "e412fa6a3191ae55bd8d4713"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:23",
+    "title": "Earlier puzzle actions limit first and repeated actions independently of remaining clicks",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "33:5",
+      "34:5",
+      "35:5",
+      "36:5",
+      "37:5",
+      "39:5",
+      "40:5",
+      "41:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::earlier_actions_disallow_first_click_plays_without_spending_clicks_again",
+      "rules/src/puzzle/tests.rs::prior_basic_actions_have_independent_total_distinct_and_repeat_counts"
+    ],
+    "digest": "e412fa6a3191ae55bd8d4713"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:45",
+    "title": "Wage Workers and MirrorMorph distinguish earlier actions on identical copies after reseeding or restore",
+    "params": [
+      {
+        "split": true
+      }
+    ],
+    "assertions": [
+      "60:7",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::wage_workers_and_mirrormorph_count_each_source_across_reseeding_and_resume"
+    ],
+    "digest": "55ecbf12fa3e3a51c5ae3f11"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:45",
+    "title": "Wage Workers and MirrorMorph distinguish earlier actions on identical copies after reseeding or restore",
+    "params": [
+      {
+        "split": false,
+        "g": {
+          "expression": "opening"
+        }
+      },
+      {
+        "split": false,
+        "g": {
+          "expression": "reopen(start({ ...p, id: 'another-seed' }))"
+        }
+      },
+      {
+        "split": true,
+        "g": {
+          "expression": "opening"
+        }
+      },
+      {
+        "split": true,
+        "g": {
+          "expression": "reopen(start({ ...p, id: 'another-seed' }))"
+        }
+      }
+    ],
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7",
+      "69:7",
+      "70:7",
+      "71:7",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::wage_workers_and_mirrormorph_count_each_source_across_reseeding_and_resume"
+    ],
+    "digest": "55ecbf12fa3e3a51c5ae3f11"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:76",
+    "title": "MirrorMorph counts each Working Prototype mode separately and excludes only a used mode from its bonus",
+    "assertions": [
+      "84:3",
+      "89:3",
+      "93:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::distinct_printed_modes_are_counted_and_only_used_modes_are_excluded_from_the_bonus"
+    ],
+    "digest": "c4f99256845ecdb68a793dbf"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:96",
+    "title": "MirrorMorph remembers two different actions even after both sources leave the game",
+    "params": [
+      {
+        "original": {
+          "expression": "live"
+        },
+        "g": {
+          "expression": "original"
+        },
+        "side": "corp"
+      },
+      {
+        "original": {
+          "expression": "live"
+        },
+        "g": {
+          "expression": "original"
+        },
+        "side": "runner"
+      },
+      {
+        "original": {
+          "expression": "live"
+        },
+        "g": {
+          "expression": "reopen(original)"
+        },
+        "side": "corp"
+      },
+      {
+        "original": {
+          "expression": "live"
+        },
+        "g": {
+          "expression": "reopen(original)"
+        },
+        "side": "runner"
+      },
+      {
+        "original": {
+          "expression": "opening"
+        },
+        "g": {
+          "expression": "original"
+        },
+        "side": "corp"
+      },
+      {
+        "original": {
+          "expression": "opening"
+        },
+        "g": {
+          "expression": "original"
+        },
+        "side": "runner"
+      },
+      {
+        "original": {
+          "expression": "opening"
+        },
+        "g": {
+          "expression": "reopen(original)"
+        },
+        "side": "corp"
+      },
+      {
+        "original": {
+          "expression": "opening"
+        },
+        "g": {
+          "expression": "reopen(original)"
+        },
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "136:7",
+      "141:7"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::removed_sources_retain_their_distinct_action_history_and_are_never_playable"
+    ],
+    "digest": "e922fba118019d83cb1aa348"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:96",
+    "title": "MirrorMorph remembers two different actions even after both sources leave the game",
+    "params": [
+      {
+        "original": {
+          "expression": "live"
+        },
+        "g": {
+          "expression": "original"
+        }
+      },
+      {
+        "original": {
+          "expression": "live"
+        },
+        "g": {
+          "expression": "reopen(original)"
+        }
+      },
+      {
+        "original": {
+          "expression": "opening"
+        },
+        "g": {
+          "expression": "original"
+        }
+      },
+      {
+        "original": {
+          "expression": "opening"
+        },
+        "g": {
+          "expression": "reopen(original)"
+        }
+      }
+    ],
+    "assertions": [
+      "143:5",
+      "145:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::removed_sources_retain_their_distinct_action_history_and_are_never_playable",
+      "rules/src/puzzle/tests.rs::removed_copies_keep_their_separate_archives_and_ability_uses_after_restore"
+    ],
+    "digest": "e922fba118019d83cb1aa348"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:96",
+    "title": "MirrorMorph remembers two different actions even after both sources leave the game",
+    "params": [
+      {},
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:118:3": {
+          "index": 0,
+          "key": "overclock"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:118:3": {
+          "index": 1,
+          "key": "overclock"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:118:3": {
+          "index": 2,
+          "key": "overclock"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::removed_sources_retain_their_distinct_action_history_and_are_never_playable"
+    ],
+    "digest": "e922fba118019d83cb1aa348"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:96",
+    "title": "MirrorMorph remembers two different actions even after both sources leave the game",
+    "params": [
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 0
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 1
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 0
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 1
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 0
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 1
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 0
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:132:5": 1
+      }
+    ],
+    "assertions": [
+      "132:58"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::removed_sources_retain_their_distinct_action_history_and_are_never_playable",
+      "rules/src/puzzle/tests.rs::removed_copies_keep_their_separate_archives_and_ability_uses_after_restore"
+    ],
+    "digest": "e922fba118019d83cb1aa348"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:96",
+    "title": "MirrorMorph remembers two different actions even after both sources leave the game",
+    "params": [
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 0,
+          "key": "petty_cash"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:130:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:130:43": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:133:5": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:137:7": {
+          "index": 1,
+          "key": "rotary"
+        }
+      }
+    ],
+    "assertions": [
+      "138:9",
+      "139:9"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::removed_sources_retain_their_distinct_action_history_and_are_never_playable"
+    ],
+    "digest": "e922fba118019d83cb1aa348"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:149",
+    "title": "Removed cards remain separate from playable, hosted and resolving copies in both seats’ views",
+    "assertions": [
+      "157:3",
+      "158:3",
+      "160:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::removed_cards_stay_separate_from_playable_held_and_resolving_copies"
+    ],
+    "digest": "c7584ef200102205b8c736d8"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:149",
+    "title": "Removed cards remain separate from playable, hosted and resolving copies in both seats’ views",
+    "params": [
+      {
+        "g": {
+          "expression": "opening"
+        },
+        "side": "corp"
+      },
+      {
+        "g": {
+          "expression": "opening"
+        },
+        "side": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(opening)"
+        },
+        "side": "corp"
+      },
+      {
+        "g": {
+          "expression": "reopen(opening)"
+        },
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "165:5",
+      "166:5",
+      "167:5",
+      "168:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::removed_cards_stay_separate_from_playable_held_and_resolving_copies"
+    ],
+    "digest": "c7584ef200102205b8c736d8"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:172",
+    "title": "A recorded resource action spends Juli Moreira Lee’s first-action refund without taking another counter",
+    "params": [
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:176:3": 0
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:176:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "179:5",
+      "180:5",
+      "181:5",
+      "182:5",
+      "183:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::prior_resource_action_spends_the_first_action_bonus_without_repeating_it",
+      "rules/src/puzzle/tests.rs::a_resource_click_already_in_the_aggregate_is_counted_once_then_incremented_for_new_activations"
+    ],
+    "digest": "1df8f8e83aad56a6442fd7ed"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:187",
+    "title": "Juli needs power to refund a click and still refunds it when spending her last counter",
+    "params": [
+      {
+        "power": 0
+      }
+    ],
+    "assertions": [
+      "194:5",
+      "196:10",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::the_final_power_counter_still_refunds_the_click_and_trashes_the_source"
+    ],
+    "digest": "0c85d7451566ac7c850cdecc"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:187",
+    "title": "Juli needs power to refund a click and still refunds it when spending her last counter",
+    "params": [
+      {
+        "power": 1
+      }
+    ],
+    "assertions": [
+      "194:5",
+      "195:16",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::the_final_power_counter_still_refunds_the_click_and_trashes_the_source"
+    ],
+    "digest": "0c85d7451566ac7c850cdecc"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:200",
+    "title": "A restored server picker rebuilds restrictions and tolls without recording live controls",
+    "assertions": [
+      "209:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::server_picker_restores_live_restrictions_and_affordability_without_disclosing_controls"
+    ],
+    "digest": "eeb6aeb82e7034b302eb23da"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:200",
+    "title": "A restored server picker rebuilds restrictions and tolls without recording live controls",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "213:5",
+      "214:5",
+      "215:5",
+      "217:5",
+      "218:5",
+      "219:5",
+      "221:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::server_picker_restores_live_restrictions_and_affordability_without_disclosing_controls"
+    ],
+    "digest": "eeb6aeb82e7034b302eb23da"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:225",
+    "title": "Installed payments and companion bonuses stay spent across puzzle restore",
+    "params": [
+      {
+        "spent": false,
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "spent": false,
+        "g": {
+          "expression": "reopen(game)"
+        }
+      },
+      {
+        "spent": true,
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "spent": true,
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "235:7",
+      "236:7",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::installed_credit_and_companion_observers_are_spent_even_after_resume"
+    ],
+    "digest": "58807a77e79079508d9cce1a"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:241",
+    "title": "Opening stamps stay on the selected hosted copy and expire on the next turn",
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      "250:5",
+      "255:5",
+      "256:5",
+      "257:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::opening_stamps_follow_one_hosted_copy_and_expire_after_the_turn"
+    ],
+    "digest": "36bcab69304a380c1381f023"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:241",
+    "title": "Opening stamps stay on the selected hosted copy and expire on the next turn",
+    "assertions": [
+      "260:3",
+      "262:3",
+      "263:3",
+      "264:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::opening_stamps_follow_one_hosted_copy_and_expire_after_the_turn"
+    ],
+    "digest": "36bcab69304a380c1381f023",
+    "change": "The flipped board adds one memory unit so Muse and both Stargates stay installed across the turn change. The prior turn’s stamp is inert on both restored copies."
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:241",
+    "title": "Opening stamps stay on the selected hosted copy and expire on the next turn",
+    "params": [
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:247:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:251:5": {
+          "index": 0,
+          "key": "stargate"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:247:3": 0,
+        "@tests/server/puzzleTurnHistory.test.ts:251:5": {
+          "index": 1,
+          "key": "stargate"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:247:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:251:5": {
+          "index": 0,
+          "key": "stargate"
+        }
+      },
+      {
+        "@tests/server/puzzleTurnHistory.test.ts:247:3": 1,
+        "@tests/server/puzzleTurnHistory.test.ts:251:5": {
+          "index": 1,
+          "key": "stargate"
+        }
+      }
+    ],
+    "assertions": [
+      "252:7",
+      "253:7"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/turn_history.rs::opening_stamps_follow_one_hosted_copy_and_expire_after_the_turn"
+    ],
+    "digest": "36bcab69304a380c1381f023"
+  },
+  {
+    "ts": "tests/server/puzzleTurnHistory.test.ts:267",
+    "title": "A later trash cannot share the batch that spent an opening bonus",
+    "params": [
+      {
+        "spent": false
+      },
+      {
+        "spent": true
+      }
+    ],
+    "assertions": [
+      "275:5"
+    ],
+    "rust": [
+      "rules/src/puzzle/tests.rs::a_later_trash_batch_cannot_reuse_the_opening_bonus"
+    ],
+    "digest": "b1e39a3428f2928aa2be363d"
+  }
+]

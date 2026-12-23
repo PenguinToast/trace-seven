@@ -1,0 +1,325 @@
+//! Native equivalents of tests/engine/counterBreakFees.test.ts.
+use super::*;
+use crate::Occurrence;
+use runner::Choice::Pick;
+
+fn midway(ice: &str, credits: i16) -> (Game, Uid, Uid) {
+    let mut g = table();
+    g.manual_funding[Runner as usize] = true;
+    g.runner.credits = credits;
+    let ice = install(&mut g, ice);
+    install(&mut g, "midway_station_grid");
+    let revolver = install(&mut g, "revolver");
+    g.piece_mut(revolver).unwrap().power = 3;
+    (g, ice, revolver)
+}
+
+fn bank(g: &mut Game) -> Uid {
+    let uid = install(g, "ghost_runner");
+    g.piece_mut(uid).unwrap().credits = 1;
+    uid
+}
+
+fn power(g: &Game, uid: Uid) -> Option<Action> {
+    g.actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Break { uid: p, .. }) if *p == uid))
+}
+
+fn boost(g: &mut Game, uid: Uid) {
+    g.apply(Encounter(Choice::Pump {
+        uid,
+        amount: 3,
+        cost: 2,
+    }))
+    .unwrap();
+}
+
+fn breaks(g: &Game) -> Vec<Vec<usize>> {
+    g.activity()
+        .events
+        .iter()
+        .filter_map(|entry| match &entry.fact {
+            Occurrence::Broken { indices, .. } => Some(indices.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
+    use crate::{Cause, PaymentReason, Source};
+    let mut g = table();
+    g.manual_funding[Runner as usize] = true;
+    g.runner.credits = 2;
+    let ice = install(&mut g, "enigma");
+    install(&mut g, "midway_station_grid");
+    let host = install(&mut g, "baba_yaga");
+    let from = install(&mut g, "gordian_blade");
+    g.piece_mut(from).unwrap().host = Some(host);
+    let account = bank(&mut g);
+    encounter(&mut g, "hq");
+    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    let activation = Encounter(Choice::Granted {
+        uid: host,
+        from,
+        grant: Grant::Break {
+            cost: 2,
+            count: BreakLimit::Fixed(1),
+        },
+    });
+    let target = g.uid(ice);
+    let recipient = Source::from(g.piece(host).unwrap());
+    let mut exact = restore(&g);
+    exact.runner.credits = 1;
+    exact.begin_recording();
+    exact
+        .apply_break(activation.clone(), &target, vec![1])
+        .unwrap();
+    g.begin_recording();
+    g.apply_break(activation, &target, vec![1]).unwrap();
+    assert_eq!(g.funding.as_ref().unwrap().cost, 1);
+
+    // A saved allocation that already quotes the complete two credits
+    // settles as a single purchase, without reopening a second charge.
+    let mut combined = g.clone();
+    combined.funding.as_mut().unwrap().cost = 2;
+    let mut combined = restore(&combined);
+    combined.begin_recording();
+    combined.apply(Action::Funding(0)).unwrap();
+    assert_eq!(combined.runner.credits, 0);
+    assert_eq!(combined.piece(account).unwrap().credits, 1);
+    assert_eq!(breaks(&combined), [vec![1]]);
+
+    // With exact funds there is still a choice of which bank to spend
+    // first. Emptying the installed bank resolves before the fee.
+    exact.apply(Action::Funding(1)).unwrap();
+    assert!(exact.runner.discard.iter().any(|p| p.uid == account));
+    assert_eq!(exact.runner.credits, 0);
+    assert_eq!(breaks(&exact), [vec![1]]);
+
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Funding(0)).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    assert!(breaks(&g).is_empty());
+    assert_eq!(g.funding.as_ref().unwrap().cost, 1);
+    let origin = g
+        .activity()
+        .events
+        .iter()
+        .find_map(|e| {
+            matches!(e.fact, Occurrence::Credits(t) if t.delta == -1
+            && t.purpose == Some(PaymentReason::Ability {source: host, stealth:false}))
+            .then_some(e.origin)
+        })
+        .unwrap();
+    assert_eq!(origin.cause, Cause::Card(recipient));
+    let mut changed = g.clone();
+    changed.piece_mut(from).unwrap().host = None;
+    assert!(changed.apply(Action::Funding(1)).is_err());
+    assert_eq!(changed.piece(account).unwrap().credits, 1);
+
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    assert!(g.runner.discard.iter().any(|p| p.uid == account));
+    assert_eq!(breaks(&g), [vec![1]]);
+    assert!(g.activity().events.iter().any(|e| e.origin == origin &&
+        matches!(e.fact, Occurrence::Credits(t) if t.delta == -1 && t.purpose == Some(PaymentReason::Break))));
+    assert!(g.activity().events.iter().any(|e| e.origin == origin
+        && matches!(e.fact, Occurrence::Broken{source,paid:1,..} if source == recipient)));
+}
+
+/// Midway quotes one credit per Revolver activation and preserves each payment through reopening.
+#[test]
+fn counter_payment_reopens_for_each_selected_or_automatic_break() {
+    let (mut start, ice, uid) = midway("rototurret", 2);
+    let account = bank(&mut start);
+    encounter(&mut start, "hq");
+    let all = full(&start, uid).unwrap();
+    let one = power(&start, uid).unwrap();
+    let offer = action(&start, &one);
+    assert_eq!(action(&start, &all)["creditCost"], 2);
+    assert_eq!(offer["creditCost"], 1);
+    let q = &offer["breakQuote"];
+    assert_eq!(q["per"], 1);
+    assert_eq!(q["max"], 2);
+    assert_eq!(q["price"], 1);
+    assert_eq!(
+        q["breakCounter"],
+        serde_json::json!({"type":"power","count":1})
+    );
+    for automatic in [false, true] {
+        let mut g = restore(&start);
+        if automatic {
+            g.apply(all.clone()).unwrap();
+        } else {
+            g.apply_break(one.clone(), &g.uid(ice), vec![0, 1]).unwrap();
+        }
+        let mut rows = Vec::new();
+        for amount in [0, 1] {
+            assert_eq!(g.funding.as_ref().unwrap().cost, 1);
+            g = restore(&g);
+            g.begin_recording();
+            g.apply(Action::Funding(amount)).unwrap();
+            rows.extend(breaks(&g));
+        }
+        assert_eq!(g.runner.credits, 1);
+        assert_eq!(g.piece(uid).unwrap().power, 1);
+        assert!(g.runner.discard.iter().any(|p| p.uid == account));
+        assert_eq!(rows, [vec![0], vec![1]]);
+    }
+}
+
+/// A counter quote cannot spend beyond available credits or hide a third payment in the strength boost.
+#[test]
+fn surcharge_requires_a_separate_pump_and_limits_the_selected_rows() {
+    let (mut g, ice, uid) = midway("tsurugi", 3);
+    encounter(&mut g, "hq");
+    assert!(full(&g, uid).is_none());
+    assert!(
+        !g.actions()
+            .iter()
+            .any(|a| !action(&g, a)["breakQuote"].is_null())
+    );
+    boost(&mut g, uid);
+    let one = power(&g, uid).unwrap();
+    assert_eq!(action(&g, &one)["breakQuote"]["max"], 1);
+    assert!(full(&g, uid).is_none());
+    assert!(g.apply_break(one.clone(), &g.uid(ice), vec![1, 2]).is_err());
+    g.apply_break(one, &g.uid(ice), vec![2]).unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.piece(uid).unwrap().power, 2);
+    let g = restore(&g);
+    assert!(full(&g, uid).is_none());
+    assert!(!g.actions().iter().any(|a| {
+        let v = action(&g, a);
+        !v["breakQuote"].is_null() || !v["breakCount"].is_null()
+    }));
+}
+
+/// Spending the remaining fee on E3 stops the original plan before spending another counter.
+#[test]
+fn extra_break_payment_stops_the_unaffordable_counter_plan() {
+    let (mut g, ice, uid) = midway("tsurugi", 4);
+    let extra = install(&mut g, "e3_feedback_implants");
+    encounter(&mut g, "hq");
+    boost(&mut g, uid);
+    let one = power(&g, uid).unwrap();
+    let target = g.uid(ice);
+    g.apply_break(one.clone(), &target, vec![0, 2]).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    let mut g = restore(&g);
+    g.apply_break(Action::Answer(true), &target, vec![1])
+        .unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.piece(uid).unwrap().power, 2);
+    assert_eq!(
+        active(&g)
+            .unwrap()
+            .subs
+            .iter()
+            .map(|s| s.by)
+            .collect::<Vec<_>>(),
+        [Some(uid), Some(extra), None, None]
+    );
+    assert!(g.apply_break(one, &target, vec![2]).is_err());
+}
+
+/// Audrey boosts explicitly under Midway, then chooses the virus source for each paid pair.
+#[test]
+fn audited_virus_batches_reopen_with_distinct_targets() {
+    let mut g = table();
+    g.runner.credits = 2;
+    install(&mut g, "spiderweb");
+    install(&mut g, "midway_station_grid");
+    let uid = install(&mut g, "audrey_v2");
+    let shared = install(&mut g, "hivemind");
+    g.piece_mut(uid).unwrap().virus = 2;
+    g.piece_mut(shared).unwrap().virus = 1;
+    encounter(&mut g, "hq");
+    let pump = Action::Ability { uid, index: 0 };
+    assert_eq!(action(&g, &pump)["gripPump"], 3);
+    assert!(action(&g, &pump)["gripBreak"].is_null());
+    g.apply(pump).unwrap();
+    g.apply(Action::Runner(Pick(g.runner.hand[0].uid))).unwrap();
+    let all = full(&g, uid).unwrap();
+    assert_eq!(action(&g, &all)["creditCost"], 2);
+    assert_eq!(action(&g, &all)["breakCounter"]["count"], 2);
+    g.apply(all).unwrap();
+    let mut invalid = serde_json::to_value(&g).unwrap();
+    let batch = &mut invalid["runner_pending"]["SpendVirus"]["batch"]["rows"];
+    assert_eq!(batch.as_array().unwrap().len(), 3);
+    batch[1] = batch[0].clone();
+    assert!(serde_json::from_value::<Game>(invalid).is_err());
+    let mut rows = Vec::new();
+    for source in [uid, shared] {
+        assert!(matches!(
+            g.runner_pending,
+            Some(runner::Pending::SpendVirus(_))
+        ));
+        g = restore(&g);
+        g.begin_recording();
+        g.apply(Action::Runner(Pick(source))).unwrap();
+        rows.extend(breaks(&g));
+    }
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.piece(uid).unwrap().virus, 1);
+    assert_eq!(g.piece(shared).unwrap().virus, 0);
+    assert_eq!(
+        restore(&g)
+            .piece(shared)
+            .unwrap()
+            .counter(crate::CounterKind::Virus),
+        Some(0)
+    );
+    assert_eq!(rows, [vec![0, 1], vec![2]]);
+}
+
+/// Interrupt 0 and Midway charge together even when the base cost is a counter.
+#[test]
+fn stacked_fees_are_charged_before_spending_the_counter() {
+    for credits in [2, 3] {
+        let (mut g, _, uid) = midway("rototurret", credits);
+        let account = (credits == 3).then(|| bank(&mut g));
+        install(&mut g, "interrupt_0");
+        encounter(&mut g, "hq");
+        pass(&mut g, Window::Movement);
+        pass(&mut g, Window::EncounterIce);
+        assert_eq!(active(&g).unwrap().breaker_tax, 2);
+        assert!(full(&g, uid).is_none());
+        if let Some(account) = account {
+            let one = power(&g, uid).unwrap();
+            assert_eq!(action(&g, &one)["creditCost"], 3);
+            g.apply(one).unwrap();
+            let mut g = restore(&g);
+            assert_eq!(g.funding.as_ref().unwrap().cost, 3);
+            g.apply(Action::Funding(0)).unwrap();
+            let mut g = restore(&g);
+            g.apply(Encounter(Choice::Sub(1))).unwrap();
+            assert_eq!(g.runner.credits, 0);
+            assert_eq!(g.piece(account).unwrap().credits, 1);
+            assert_eq!(g.piece(uid).unwrap().power, 2);
+            assert!(active(&g).unwrap().subs[1].broken);
+        } else {
+            assert!(power(&g, uid).is_none());
+            assert_eq!(g.piece(uid).unwrap().power, 3);
+        }
+    }
+}
+
+/// A pool-eight recording resumes with the actual activation price in the new quote.
+#[test]
+fn archived_full_break_quotes_the_actual_cost_after_resume() {
+    let (mut g, _, uid) = midway("rototurret", 2);
+    g.pool_version = 8;
+    encounter(&mut g, "hq");
+    let all = full(&g, uid).unwrap();
+    assert_eq!(action(&g, &all)["creditCost"], 2);
+    let mut saved = restore(&g);
+    saved.apply(all).unwrap();
+    assert_eq!(saved.runner.credits, 0);
+    assert_eq!(saved.piece(uid).unwrap().power, 1);
+}

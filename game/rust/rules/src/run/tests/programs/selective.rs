@@ -1,0 +1,784 @@
+//! Native counterparts to tests/engine/selectiveBreak.test.ts. The fixture
+//! installs use real physical cards, including both copies of identical rows.
+use super::plans::{broken, check_activations, decline_damage, quote};
+use super::*;
+use crate::Occurrence;
+use runner::Choice::{Amount, Pick};
+use serde_json::Value;
+
+fn position(ice: &str, rig: &[&str], credits: i16) -> (Game, Uid, Vec<Uid>) {
+    let mut g = table();
+    g.runner.credits = credits;
+    g.runner.clicks = 3;
+    let ice = install(&mut g, ice);
+    let rig = rig.iter().map(|print| install(&mut g, print)).collect();
+    (g, ice, rig)
+}
+
+pub(super) fn begin(g: &mut Game, interrupt: bool, shackleton: bool) {
+    if interrupt {
+        install(g, "interrupt_0");
+    }
+    if shackleton {
+        install(g, "shackleton_grid");
+        g.manual_funding[Runner as usize] = true;
+        let print = &mut g.runner.hand[0];
+        print.id = id("overclock").unwrap();
+        let uid = print.uid;
+        g.apply(Action::Play { uid, cost: 1 }).unwrap();
+        if g.run.is_none() {
+            g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+                .unwrap();
+        }
+        pass(g, Window::EncounterIce);
+    } else {
+        if interrupt {
+            install(g, "midway_station_grid");
+        }
+        encounter(g, "hq");
+    }
+    if interrupt {
+        pass(g, Window::Movement);
+        pass(g, Window::EncounterIce);
+        assert_eq!(active(g).unwrap().breaker_tax, 2);
+    }
+    g.begin_recording();
+}
+
+fn offered(g: &Game, predicate: impl Fn(&Value) -> bool) -> Action {
+    g.actions()
+        .into_iter()
+        .find(|a| predicate(&action(g, a)))
+        .unwrap_or_else(|| panic!("Missing choice in {:?}", g.actions()))
+}
+
+fn pump(g: &Game, source: Uid) -> Action {
+    g.actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::Pump{uid,..}) if *uid == source))
+        .unwrap_or_else(|| panic!("No pump for {source} in {:?}", g.actions()))
+}
+
+fn history(g: &Game) -> Vec<(&'static str, Vec<usize>, usize, bool)> {
+    g.activity()
+        .events
+        .iter()
+        .filter_map(|e| match &e.fact {
+            Occurrence::Broken {
+                source,
+                indices,
+                live,
+                full,
+                ..
+            } => Some((source.print.name(), indices.clone(), *live, *full)),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(super) fn spend_overclock(g: &mut Game, cost: i16, amount: i16) {
+    let funding = g.funding.as_ref().unwrap();
+    assert_eq!(funding.cost, cost);
+    assert_eq!(
+        funding.advice(g).warning,
+        Some(id("shackleton_grid").unwrap())
+    );
+    g.apply(Action::Funding(amount)).unwrap();
+}
+
+/// :76 · A mid-activation strength gain allows either a decline or a break and Hippo reaction.
+#[test]
+fn reaching_strength_can_decline_or_break_and_trigger_hippo_after_restore() {
+    for (print, wall) in [
+        ("mkultra", "neural_katana"),
+        ("black_orchestra", "lotus_field"),
+        ("paperclip", "wall_of_static"),
+    ] {
+        let (mut g, ice, pieces) = position(wall, &[print, "hippo"], 10);
+        begin(&mut g, false, false);
+        g.apply(pump(&g, pieces[0])).unwrap();
+        let paid = if print == "paperclip" {
+            g = restore(&g);
+            g.apply(Action::Runner(Amount(2))).unwrap();
+            2
+        } else {
+            3
+        };
+        let mut skip = restore(&g);
+        skip.begin_recording();
+        skip.apply(Encounter(Choice::Done)).unwrap();
+        assert_eq!(skip.runner.credits, 10 - paid);
+        assert!(history(&skip).is_empty());
+        let mut copy = restore(&g);
+        copy.begin_recording();
+        for game in [&mut g, &mut copy] {
+            game.begin_recording();
+            game.apply(Encounter(Choice::Sub(0))).unwrap();
+            assert_eq!(game.runner.credits, 10 - paid);
+            assert_eq!(active(game).unwrap().subs[0].by, Some(pieces[0]));
+            assert_eq!(history(game), [(print, vec![0], 0, true)]);
+        }
+        let yes = offered(&g, |v| v["answer"] == true);
+        let mut resumed = restore(&copy);
+        resumed.begin_recording();
+        for game in [&mut g, &mut resumed] {
+            game.apply(yes.clone()).unwrap();
+            assert!(game.corp.discard.iter().any(|p| p.uid == ice));
+        }
+        assert_eq!(
+            serde_json::to_value(g).unwrap(),
+            serde_json::to_value(resumed).unwrap()
+        );
+    }
+}
+
+/// :114 · A combined activation can spend the last credits before choosing a row.
+#[test]
+fn combined_break_does_not_require_a_second_payment() {
+    for (print, wall, cost) in [
+        ("mkultra", "rototurret", 6),
+        ("black_orchestra", "yagura", 6),
+        ("paperclip", "vanilla", 4),
+    ] {
+        let (mut g, _, pieces) = position(wall, &[print], cost);
+        begin(&mut g, true, false);
+        let activation = pump(&g, pieces[0]);
+        let row = action(&g, &activation);
+        assert!(row["breakCount"].as_i64().unwrap() > 0);
+        assert_eq!(row["creditCost"], cost);
+        g.apply(activation).unwrap();
+        if print == "paperclip" {
+            g = restore(&g);
+            g.apply(Action::Runner(Amount(1))).unwrap();
+        }
+        assert_eq!(g.runner.credits, 0);
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(Encounter(Choice::Sub(0))).unwrap();
+        if g.actions().contains(&Encounter(Choice::Done)) {
+            g.apply(Encounter(Choice::Done)).unwrap();
+        }
+        assert_eq!(history(&g)[0].1, [0]);
+        assert_eq!(g.runner.credits, 0);
+    }
+}
+
+/// :133 · MKUltra pays Interrupt 0 once before Shackleton and the break.
+#[test]
+fn combined_boost_pays_one_surcharge_before_the_interruption() {
+    let (mut g, _, pieces) = position("kamali_1_0", &["mkultra"], 10);
+    begin(&mut g, true, true);
+    let source = pieces[0];
+    let start = g.runner.credits;
+    let first = pump(&g, source);
+    assert_eq!(action(&g, &first)["creditCost"], 5);
+    g.apply(first).unwrap();
+    g = restore(&g);
+    spend_overclock(&mut g, 5, 2);
+    g = restore(&g);
+    assert_eq!(g.side, Corp);
+    decline_damage(&mut g);
+    assert_eq!(g.runner.credits, start - 3);
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    g = restore(&g);
+    assert!(g.apply(Encounter(Choice::Sub(1))).is_err());
+    g.begin_recording();
+    g.apply(Encounter(Choice::Done)).unwrap();
+    assert_eq!(history(&g)[0].1, [1]);
+    let next = action(&g, &pump(&g, source));
+    assert_eq!(next["creditCost"], 5);
+    assert_eq!(next["breakCount"], 2);
+}
+
+/// :155 · Older pools resume with the same X offer and stacked fee as new games.
+#[test]
+fn paperclip_distinguishes_the_boost_amount_from_the_total_debit() {
+    for version in [8, crate::CURRENT_CARD_POOL] {
+        let (mut g, _, pieces) = position("eli_1_0", &["paperclip"], 10);
+        g.pool_version = version;
+        begin(&mut g, true, false);
+        let source = pieces[0];
+        let open = pump(&g, source);
+        assert_eq!(action(&g, &open)["creditCost"], 4);
+        g.apply(open).unwrap();
+        let amount = Action::Runner(Amount(3));
+        assert_eq!(g.actions().len(), 7);
+        let row = action(&g, &amount);
+        assert_eq!(row["amountOffer"]["pay"], 6);
+        assert_eq!(row["amountOffer"]["preferred"], true);
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(amount).unwrap();
+        assert_eq!(g.runner.credits, 4);
+        assert_eq!(strength(&g, source), Some(4));
+        for i in [1, 0] {
+            g.apply(Encounter(Choice::Sub(i))).unwrap();
+        }
+        assert_eq!(history(&g), [("paperclip", vec![1, 0], 0, true)]);
+    }
+}
+
+/// :178 · Black Orchestra pays both taxes even when the boost misses or is declined.
+#[test]
+fn a_short_or_declined_boost_still_pays_both_taxes() {
+    let (mut g, _, pieces) = position("viktor_2_0", &["black_orchestra"], 17);
+    begin(&mut g, true, false);
+    let uid = pieces[0];
+    for value in [4, 6] {
+        let activation = pump(&g, uid);
+        assert_eq!(action(&g, &activation)["creditCost"], 6);
+        g.apply(activation).unwrap();
+        assert_eq!(strength(&g, uid), Some(value));
+    }
+    g.apply(Encounter(Choice::Done)).unwrap();
+    assert_eq!(g.runner.credits, 5);
+    assert!(history(&g).is_empty());
+    assert!(
+        !g.actions()
+            .iter()
+            .any(|a| action(&g, a)["card"] == g.uid(uid))
+    );
+    assert_eq!(
+        crate::view::combined_pump_offer(&g, g.piece(uid).unwrap(), Some((3, 2))).1,
+        6
+    );
+}
+
+#[test]
+fn encounter_strength_persists_while_the_runner_selects_breaks() {
+    let (mut g, ice, pieces) = position("viktor_2_0", &["black_orchestra", "ice_carver"], 3);
+    begin(&mut g, false, false);
+    assert_eq!(strength(&g, ice), Some(4));
+    g.apply(pump(&g, pieces[0])).unwrap();
+    assert_eq!(active(&g).unwrap().phase, Window::Break);
+    let mut copy = restore(&g);
+    for game in [&mut g, &mut copy] {
+        assert_eq!(strength(game, ice), Some(4));
+        assert_eq!(strength(game, pieces[0]), Some(4));
+        game.apply(Encounter(Choice::Sub(1))).unwrap();
+        assert_eq!(active(game).unwrap().subs[1].by, Some(pieces[0]));
+        assert_eq!(game.runner.credits, 0);
+    }
+}
+
+/// :193 · Dai V and Switchblade require the whole debit in stealth credits.
+#[test]
+fn a_stealth_break_cannot_mix_pool_credits_into_its_surcharge() {
+    for (print, ice, price) in [("dai_v", "cobra", 5), ("switchblade", "rototurret", 4)] {
+        for enough in [false, true] {
+            let (mut g, wall, pieces) = position(ice, &[print, "ghost_runner", "cloak"], 10);
+            let source = pieces[0];
+            g.piece_mut(pieces[1]).unwrap().credits = if enough { price } else { price - 2 };
+            g.piece_mut(pieces[2]).unwrap().credits = 1;
+            g.manual_funding[Runner as usize] = true;
+            begin(&mut g, true, false);
+            let activation = Action::Ability {
+                uid: source,
+                index: 0,
+            };
+            if !enough {
+                assert!(!g.actions().contains(&activation));
+                assert_eq!(action(&g, &pump(&g, source))["creditCost"], 1);
+                continue;
+            }
+            let row = action(&g, &activation);
+            assert_eq!(row["creditCost"], price);
+            if print == "switchblade" {
+                assert_eq!(row["breakQuote"]["price"], price);
+                g.apply_break(activation, &g.uid(wall), vec![1]).unwrap();
+            } else {
+                g.apply(activation).unwrap();
+            }
+            let mut g = restore(&g);
+            let bill = g.funding.as_ref().unwrap();
+            assert_eq!(bill.cost, price);
+            assert_eq!(bill.sources.len(), 2);
+            assert!(bill.sources.iter().all(|a| a.stealth));
+            g.begin_recording();
+            g.apply(Action::Funding(price - 1)).unwrap();
+            assert_eq!(g.runner.credits, 10);
+            assert_eq!(g.piece(pieces[1]).unwrap().credits, 1);
+            assert_eq!(
+                history(&g)[0].1,
+                if print == "switchblade" {
+                    vec![1]
+                } else {
+                    vec![0, 1]
+                }
+            );
+        }
+    }
+}
+
+/// :220 · Blackat counts any stealth in the cost, without taxing its pump.
+#[test]
+fn blackat_reads_the_actual_split_of_the_combined_break_payment() {
+    let (mut g, _, pieces) = position("hive", &["blackat", "ghost_runner"], 10);
+    g.piece_mut(pieces[1]).unwrap().credits = 2;
+    g.manual_funding[Runner as usize] = true;
+    begin(&mut g, true, false);
+    assert_eq!(action(&g, &pump(&g, pieces[0]))["creditCost"], 2);
+    let buy = Encounter(Choice::Interface(pieces[0]));
+    assert_eq!(action(&g, &buy)["creditCost"], 4);
+    g.apply(buy).unwrap();
+    for (n, rows) in [(0, vec![1]), (1, vec![0, 2, 3])] {
+        let mut h = restore(&g);
+        assert_eq!(h.funding.as_ref().unwrap().cost, 4);
+        h.begin_recording();
+        h.apply(Action::Funding(n)).unwrap();
+        for &i in &rows {
+            h.apply(Encounter(Choice::Sub(i))).unwrap();
+        }
+        assert_eq!(history(&h)[0].1, rows);
+        assert_eq!(h.runner.credits, 6 + n);
+    }
+}
+
+/// :236 · Endless Hunger can spend credits on its target and refuses forged trash costs.
+#[test]
+fn a_trash_target_remains_installed_through_its_own_payment() {
+    for credits in [1, 3] {
+        let (mut g, ice, pieces) = position("eli_1_0", &["endless_hunger", "ghost_runner"], 1);
+        let [source, bank] = [pieces[0], pieces[1]];
+        g.piece_mut(bank).unwrap().credits = credits;
+        g.manual_funding[Runner as usize] = true;
+        begin(&mut g, true, false);
+        let buy = Encounter(Choice::Interface(source));
+        if credits == 1 {
+            assert!(!g.actions().contains(&buy));
+            continue;
+        }
+        assert_eq!(action(&g, &buy)["creditCost"], 3);
+        g.apply(buy).unwrap();
+        g.apply(Action::Runner(Pick(bank))).unwrap();
+        let mut forged = g.clone();
+        for task in forged.queue.iter_mut() {
+            if let crate::effects::Task::ResolveInterface(cost) = task {
+                cost.picked = vec![ice];
+            }
+        }
+        assert!(forged.bind("production-rules", ["starter"; 2]).is_err());
+        let mut g = restore(&g);
+        g.apply(Action::Funding(3)).unwrap();
+        assert_eq!(g.runner.credits, 1);
+        assert!(g.runner.discard.iter().any(|p| p.uid == bank));
+        g = restore(&g);
+        g.apply(Encounter(Choice::Sub(1))).unwrap();
+        assert_eq!(broken(&g), [1]);
+        assert_eq!(active(&g).unwrap().subs[1].by, Some(source));
+    }
+}
+
+fn same_turn(wall: &str, print: &str, grant: bool, credits: i16) -> (Game, Uid, Uid) {
+    let (mut g, ice, _) = position(wall, &[], credits);
+    if grant {
+        install(&mut g, "stick_and_poke");
+    }
+    g.runner.identity.id = id("arissana_rocha_nahu_street_artist").unwrap();
+    g.runner.hand[0].id = id(print).unwrap();
+    let source = g.runner.hand[0].uid;
+    let ability = Action::Ability {
+        uid: g.runner.identity.uid,
+        index: 0,
+    };
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..6 {
+        if g.actions().contains(&ability) {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    g.apply(ability).unwrap();
+    g.apply(Action::Runner(Pick(source))).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(g.piece(source).unwrap().installed, g.serial);
+    g.begin_recording();
+    (g, ice, source)
+}
+
+/// :279 · A one-row plan charges the same pumps as an automatic break.
+#[test]
+fn a_single_selected_row_charges_the_entire_strength_gap() {
+    for selected in [false, true] {
+        let (mut g, ice, rig) = position("palisade", &["gauss"], 10);
+        begin(&mut g, false, false);
+        let all = full(&g, rig[0]).unwrap();
+        let choose = quote(&g, rig[0]);
+        let row = action(&g, &choose);
+        let terms = &row["breakQuote"];
+        assert_eq!(terms["eligible"], serde_json::json!([0]));
+        assert_eq!(terms["boost"], 2);
+        assert_eq!(
+            action(&g, &all)["creditCost"],
+            terms["price"].as_i64().unwrap() + 2
+        );
+        if selected {
+            assert!(g.apply_break(choose.clone(), &g.uid(ice), vec![1]).is_err());
+            g.apply_break(choose, &g.uid(ice), vec![0]).unwrap();
+        } else {
+            g.apply(all).unwrap();
+        }
+        assert_eq!(g.runner.credits, 7);
+        assert_eq!(history(&g), [("gauss", vec![0], 0, true)]);
+        pass(&mut g, Window::Movement);
+    }
+}
+
+/// :298 · Arissana's Euler pays only its boost on the install turn.
+#[test]
+fn install_turn_quotes_zero_even_after_the_last_credit_pays_for_strength() {
+    for manual in [false, true] {
+        let (mut g, _, uid) = same_turn("hafrun", "euler", false, 3);
+        if manual {
+            g.apply(pump(&g, uid)).unwrap();
+        }
+        let buy = full(&g, uid).unwrap();
+        let row = action(&g, &buy);
+        assert_eq!(row["creditCost"], i16::from(!manual));
+        assert_eq!(
+            row["boostCredits"].as_i64().unwrap_or(0),
+            i64::from(!manual)
+        );
+        g.apply(buy).unwrap();
+        assert_eq!(g.runner.credits, 0);
+        pass(&mut g, Window::Movement);
+    }
+    let (mut g, _, rig) = position("hafrun", &["euler"], 10);
+    begin(&mut g, false, false);
+    assert_eq!(action(&g, &full(&g, rig[0]).unwrap())["creditCost"], 3);
+}
+
+/// :314, :417 · One printed Afshar row and one grant can be selected.
+#[test]
+fn printed_limits_and_install_turn_prices_follow_the_selected_rows() {
+    for euler in [false, true] {
+        let (mut g, ice, uid) = if euler {
+            same_turn("afshar", "euler", true, 10)
+        } else {
+            let (mut g, ice, rig) = position("afshar", &["unity", "stick_and_poke"], 10);
+            begin(&mut g, false, false);
+            (g, ice, rig[0])
+        };
+        let buy = quote(&g, uid);
+        if euler {
+            assert!(
+                g.actions()
+                    .iter()
+                    .map(|a| action(&g, a))
+                    .any(|a| a["breakCount"] == 2 && a["creditCost"] == 2)
+            );
+            assert_eq!(
+                g.actions()
+                    .iter()
+                    .map(|a| action(&g, a))
+                    .filter(|a| a["breakQuote"].is_object() && a["card"] == g.uid(uid))
+                    .count(),
+                1
+            );
+            assert_eq!(action(&g, &buy)["breakQuote"]["price"], 0);
+        }
+        assert!(g.apply_break(buy.clone(), &g.uid(ice), vec![1, 2]).is_err());
+        g.apply_break(buy, &g.uid(ice), vec![0, 2]).unwrap();
+        assert_eq!(broken(&g), [0, 2]);
+        assert_eq!(g.runner.credits, 8);
+        assert_eq!(
+            history(&g)
+                .iter()
+                .map(|(_, rows, _, _)| rows.clone())
+                .collect::<Vec<_>>(),
+            [vec![0], vec![2]]
+        );
+        let copy = restore(&g);
+        for game in [&g, &copy] {
+            assert!(
+                !game
+                    .actions()
+                    .iter()
+                    .any(|a| action(game, a)["breakQuote"].is_object())
+            );
+        }
+    }
+}
+
+const VIRTUALS: [&str; 3] = ["amelia_earhart", "trickster_taka", "fencer_fueno"];
+
+/// :329 · Losing a virtual resource while Odore is interrupted cancels the free breaks.
+#[test]
+fn a_paid_boost_does_not_freeze_later_eligibility() {
+    let (mut g, _, rig) = position("karuna", &["odore"], 10);
+    let virtuals = VIRTUALS.map(|s| install(&mut g, s));
+    begin(&mut g, false, true);
+    let buy = full(&g, rig[0]).unwrap();
+    assert_eq!(action(&g, &buy)["creditCost"], 3);
+    g.apply(buy).unwrap();
+    spend_overclock(&mut g, 3, 3);
+    for changed in [false, true] {
+        let mut copy = restore(&g);
+        copy.begin_recording();
+        if changed {
+            copy.trash_by(Corp, virtuals[0]).unwrap();
+        }
+        copy.begin_recording();
+        decline_damage(&mut copy);
+        assert_eq!(crate::view::recorded(&copy, Runner)["run"]["credits"], 2);
+        if changed {
+            assert!(history(&copy).is_empty());
+            assert_eq!(
+                action(&copy, &full(&copy, rig[0]).unwrap())["creditCost"],
+                2
+            );
+        } else {
+            assert_eq!(
+                history(&copy),
+                [("odore", vec![0], 1, false), ("odore", vec![1], 0, true)]
+            );
+        }
+    }
+}
+
+/// :346 · Repeating Utae's virtual and Penrose's install-turn break.
+#[test]
+fn alternate_breaks_pay_by_row_without_spending_the_once_per_run_mode() {
+    let (mut g, _, rig) = position("whitespace", &["utae"], 10);
+    for id in VIRTUALS {
+        install(&mut g, id);
+    }
+    begin(&mut g, false, false);
+    let row = action(&g, &offered(&g, |v| v["abilityMode"] == "virtual"));
+    assert_eq!(row["breakQuote"]["price"], 1);
+    g.apply(full(&g, rig[0]).unwrap()).unwrap();
+    assert_eq!(g.runner.credits, 8);
+    assert_eq!(
+        history(&g),
+        [("utae", vec![0], 1, false), ("utae", vec![1], 0, true)]
+    );
+    assert!(!active(&g).unwrap().activated.contains(&rig[0]));
+    let (mut g, ice, uid) = same_turn("palisade", "penrose", true, 10);
+    g.apply_break(quote(&g, uid), &g.uid(ice), vec![0, 1])
+        .unwrap();
+    assert_eq!(
+        history(&g),
+        [
+            ("penrose", vec![0], 1, false),
+            ("penrose", vec![1], 0, true)
+        ]
+    );
+    assert_eq!(g.runner.credits, 5);
+}
+
+/// :362 · A boost can overshoot. Only matching ICE crosses its threshold.
+#[test]
+fn matching_strength_is_recorded_only_for_compatible_ice() {
+    for wall in ["karuna", "pharos"] {
+        let (mut g, _, rig) = position(wall, &["carmen", "cleaver"], 10);
+        begin(&mut g, false, false);
+        g.apply(pump(&g, rig[0])).unwrap();
+        let (from, to, matched) = g
+            .activity()
+            .events
+            .iter()
+            .find_map(|e| match e.fact {
+                Occurrence::Boost {
+                    from, to, matched, ..
+                } => Some((from, to, matched)),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!((from, to, matched), (2, 5, (wall == "karuna").then_some(3)));
+    }
+}
+
+/// :372 · Partial breaks preserve duplicate labels and pay each activation separately.
+#[test]
+fn each_pump_waits_for_the_previous_reaction_before_spending_again() {
+    let (mut g, ice, rig) = position("pharos", &["cleaver"], 1);
+    begin(&mut g, false, true);
+    assert!(full(&g, rig[0]).is_none());
+    let source = quote(&g, rig[0]);
+    let q = action(&g, &source);
+    assert_eq!(q["breakQuote"]["max"], 2);
+    assert_eq!(
+        q["breakQuote"]["boost"].as_i64().unwrap() + q["breakQuote"]["price"].as_i64().unwrap(),
+        5
+    );
+    let prior = serde_json::to_value(&g).unwrap();
+    for bad in [vec![], vec![3], vec![1, 1], vec![0, 1, 2]] {
+        assert!(g.apply_break(source.clone(), &g.uid(ice), bad).is_err());
+    }
+    assert!(g.apply_break(source.clone(), "other", vec![0]).is_err());
+    assert_eq!(serde_json::to_value(&g).unwrap(), prior);
+    g.apply_break(source, &g.uid(ice), vec![1, 2]).unwrap();
+    let mut copy = restore(&g);
+    copy.begin_recording();
+    for (resolved, remaining) in [3, 1, 0].into_iter().enumerate() {
+        assert_eq!(
+            crate::view::recorded(&g, Runner)["run"]["credits"],
+            remaining
+        );
+        let boosts = g
+            .activity()
+            .events
+            .iter()
+            .filter_map(|e| match e.fact {
+                Occurrence::Boost { to, .. } => Some(to),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(boosts, [4, 5][..resolved]);
+        assert!(history(&g).is_empty());
+        decline_damage(&mut g);
+        decline_damage(&mut copy);
+        copy = restore(&copy);
+        copy.begin_recording();
+    }
+    assert_eq!(
+        serde_json::to_value(&g).unwrap(),
+        serde_json::to_value(copy).unwrap()
+    );
+    assert_eq!(broken(&g), [1, 2]);
+    check_activations(&g, "cleaver", 3);
+    assert_eq!(history(&g), [("cleaver", vec![1, 2], 1, false)]);
+    pass(&mut g, Window::Movement);
+    assert_eq!(g.runner.tags, 1);
+}
+
+/// :408 · Gold Farmer can remove the credits for the next row.
+#[test]
+fn gold_farmer_interrupts_a_full_break_before_the_second_charge() {
+    let (mut g, _, rig) = position("gold_farmer", &["marjanah"], 4);
+    begin(&mut g, false, false);
+    g.apply(full(&g, rig[0]).unwrap()).unwrap();
+    assert_eq!(g.runner.credits, 1);
+    assert_eq!(history(&g), [("marjanah", vec![0], 1, false)]);
+}
+
+/// :432 · Týr charges one click per row and grants the Corp the same number.
+#[test]
+fn selected_bioroid_clicks_are_separate_charges_and_grants() {
+    let (mut g, ice, _) = position("tyr", &[], 10);
+    begin(&mut g, false, false);
+    let click = offered(&g, |v| v["breakQuote"].is_object());
+    assert!(
+        g.apply_break(click.clone(), &g.uid(ice), vec![0, 1, 2])
+            .is_err()
+    );
+    g.apply_break(click, &g.uid(ice), vec![0, 2]).unwrap();
+    assert_eq!(broken(&g), [0, 2]);
+    assert_eq!(g.runner.clicks, 0);
+    assert_eq!(g.next_clicks, 2);
+    check_activations(&g, "tyr", 2);
+    assert_eq!(
+        history(&g),
+        [("tyr", vec![0], 2, false), ("tyr", vec![2], 1, false)]
+    );
+}
+
+/// :447 · N-Pot keeps the original credit activation through both reloads.
+#[test]
+fn the_origin_survives_overclock_payment_and_targeting() {
+    let (mut g, ice, _) = position("n_pot", &[], 10);
+    begin(&mut g, false, true);
+    let pay = offered(&g, |v| v["kind"] == "runner-ability");
+    g.apply(pay).unwrap();
+    let mut g = restore(&g);
+    g.begin_recording();
+    spend_overclock(&mut g, 3, 3);
+    let origin = g
+        .activity()
+        .events
+        .iter()
+        .find_map(|e| matches!(e.fact,Occurrence::Credits(t) if t.delta<0).then_some(e.origin))
+        .unwrap();
+    assert!(matches!(origin.cause,crate::Cause::Card(card) if card.uid==ice));
+    decline_damage(&mut g);
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Encounter(Choice::Sub(0))).unwrap();
+    let broken = g
+        .activity()
+        .events
+        .iter()
+        .find(|e| matches!(e.fact, Occurrence::Broken { .. }))
+        .unwrap();
+    assert_eq!(broken.origin, origin);
+}
+
+/// :469 · Endurance enables Poison Vial and the last charge trashes it.
+#[test]
+fn the_first_power_break_enables_a_different_installed_tool() {
+    let (mut g, ice, rig) = position("pharos", &["endurance", "poison_vial"], 10);
+    g.piece_mut(rig[0]).unwrap().power = 2;
+    g.piece_mut(rig[1]).unwrap().power = 1;
+    begin(&mut g, false, false);
+    assert!(
+        !g.actions()
+            .iter()
+            .any(|a| action(&g, a)["card"] == g.uid(rig[1]))
+    );
+    let all = quote(&g, rig[0]);
+    assert!(
+        g.apply_break(all.clone(), &g.uid(ice), vec![0, 1, 2])
+            .is_err()
+    );
+    g.apply_break(all, &g.uid(ice), vec![0, 2]).unwrap();
+    assert_eq!(g.piece(rig[0]).unwrap().power, 0);
+    g.apply_break(quote(&g, rig[1]), &g.uid(ice), vec![1])
+        .unwrap();
+    assert_eq!(g.runner.discard[0].uid, rig[1]);
+    assert_eq!(broken(&g).len(), 3);
+    assert_eq!(
+        history(&g),
+        [
+            ("endurance", vec![0, 2], 1, false),
+            ("poison_vial", vec![1], 0, true)
+        ]
+    );
+}
+
+/// :487 · Lobisomem spends one power and an exact credit amount for the entire batch.
+#[test]
+fn the_exact_credit_batch_spends_power_only_after_validating_all_rows() {
+    let (mut g, ice, rig) = position("pharos", &["lobisomem"], 10);
+    g.piece_mut(rig[0]).unwrap().power = 1;
+    begin(&mut g, false, false);
+    for _ in 0..2 {
+        g.apply(pump(&g, rig[0])).unwrap();
+    }
+    let two = offered(&g, |v| v["breakQuote"]["exact"] == 2);
+    assert!(g.apply_break(two.clone(), &g.uid(ice), vec![2]).is_err());
+    g.apply_break(two, &g.uid(ice), vec![1, 2]).unwrap();
+    assert_eq!(broken(&g), [1, 2]);
+    assert_eq!(g.piece(rig[0]).unwrap().power, 0);
+    assert_eq!(g.runner.credits, 6);
+}
+
+/// :499 · The discarded Boomerang can be shuffled back under a fresh handle.
+#[test]
+fn the_break_keeps_its_historical_source_after_the_copy_is_shuffled_back() {
+    let (mut g, ice, rig) = position("pharos", &["boomerang"], 10);
+    let uid = rig[0];
+    g.trigger(uid, Event::Installed).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Runner(Pick(ice))).unwrap();
+    begin(&mut g, false, false);
+    let handle = g.piece(uid).unwrap().handle;
+    g.apply_break(quote(&g, uid), &g.uid(ice), vec![1, 2])
+        .unwrap();
+    assert_eq!(g.runner.discard[0].uid, uid);
+    assert_eq!(broken(&g), [1, 2]);
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    g.apply(Action::Runner(Pick(uid))).unwrap();
+    let returned = g.runner.deck.iter().find(|p| p.uid == uid).unwrap();
+    assert_ne!(returned.handle, handle);
+    let source = g
+        .activity()
+        .events
+        .iter()
+        .find_map(|e| match e.fact {
+            Occurrence::Broken { source, .. } => Some(source),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!((source.uid, source.handle), (uid, handle));
+}

@@ -1,0 +1,249 @@
+[
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:11",
+    "title": "Keyhole puts an inspected agenda in Archives without revealing the other titles or copy IDs",
+    "assertions": [
+      "23:3",
+      "24:3",
+      "25:3",
+      "33:3",
+      "34:3",
+      "35:3",
+      "36:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/keyhole.rs::keyhole_chooses_the_agenda_without_disclosing_siblings_or_handles"
+    ],
+    "digest": "29367e4316812d3c25490ea0"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:11",
+    "title": "Keyhole puts an inspected agenda in Archives without revealing the other titles or copy IDs",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "spectator"
+      }
+    ],
+    "assertions": [
+      "28:5",
+      "29:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path/keyhole.rs::keyhole_chooses_the_agenda_without_disclosing_siblings_or_handles"
+    ],
+    "digest": "29367e4316812d3c25490ea0"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:39",
+    "title": "AU Co. saves its filter with a full HQ or a short R&D, but can still refill a depleted HQ",
+    "assertions": [
+      "50:3",
+      "51:3",
+      "52:3",
+      "53:3",
+      "54:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::optional_filter_keeps_room_for_a_mandatory_draw_at_low_deck_counts"
+    ],
+    "digest": "df4529097045c98860ac0bc5"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:39",
+    "title": "AU Co. saves its filter with a full HQ or a short R&D, but can still refill a depleted HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::optional_filter_keeps_room_for_a_mandatory_draw_at_low_deck_counts"
+    ],
+    "digest": "df4529097045c98860ac0bc5"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:57",
+    "title": "Successive Cohort payouts leave room for compulsory draws",
+    "assertions": [
+      "66:3",
+      "67:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::second_payout_rechecks_deck_space_after_first_payment"
+    ],
+    "digest": "fc2b4329a392bb8825b59258"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:57",
+    "title": "Successive Cohort payouts leave room for compulsory draws",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::second_payout_rechecks_deck_space_after_first_payment"
+    ],
+    "digest": "fc2b4329a392bb8825b59258"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:70",
+    "title": "Cohort can advance without revealing the agenda reserved for recycling",
+    "assertions": [
+      "78:3",
+      "79:3",
+      "80:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::place_the_advancement_without_turning_a_recyclable_agenda_faceup"
+    ],
+    "digest": "1dd4645570e6a4d84b7ae401"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:70",
+    "title": "Cohort can advance without revealing the agenda reserved for recycling",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::place_the_advancement_without_turning_a_recyclable_agenda_faceup"
+    ],
+    "digest": "1dd4645570e6a4d84b7ae401"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:83",
+    "title": "Cohort keeps both halves of a finish that needs the last tag and one basic credit",
+    "assertions": [
+      "93:3",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::an_upkeep_payout_keeps_both_halves_of_a_finish_requiring_one_basic_credit"
+    ],
+    "digest": "d80343b2314e781125116747"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:83",
+    "title": "Cohort keeps both halves of a finish that needs the last tag and one basic credit",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/archives.rs::an_upkeep_payout_keeps_both_halves_of_a_finish_requiring_one_basic_credit"
+    ],
+    "digest": "d80343b2314e781125116747"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:97",
+    "title": "Moon Pool fills both advancement slots without stranding an extra agenda in Archives",
+    "params": [
+      {
+        "waiting": 0
+      },
+      {
+        "waiting": 1
+      },
+      {
+        "waiting": 2
+      }
+    ],
+    "assertions": [
+      "108:5",
+      "109:5",
+      "110:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/recycle.rs::both_payment_questions_agree_and_leave_no_excess_facedown_agenda"
+    ],
+    "digest": "3bc1e885f6c4d528cd222d3e"
+  },
+  {
+    "ts": "tests/ai/archivesPlan.test.ts:97",
+    "title": "Moon Pool fills both advancement slots without stranding an extra agenda in Archives",
+    "params": [
+      {
+        "@tests/ai/archivesPlan.test.ts:98:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/archivesPlan.test.ts:98:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/archivesPlan.test.ts:98:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/archivesPlan.test.ts:98:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/archivesPlan.test.ts:98:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/archivesPlan.test.ts:98:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/recycle.rs::both_payment_questions_agree_and_leave_no_excess_facedown_agenda"
+    ],
+    "digest": "3bc1e885f6c4d528cd222d3e"
+  }
+]

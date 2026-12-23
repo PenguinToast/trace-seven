@@ -1,0 +1,331 @@
+//! Last-click pairs from tests/ai/accessPairs.test.ts. Run the full sequence
+//! against a public Corp list. Alternative deals must start indistinguishably.
+use super::*;
+use trace7_rules::Side::Corp;
+
+const RP: &str = "jinteki_replicating_perfection";
+const KATE: &str = "kate_mac_mccaffrey_digital_tinker";
+const BW: &str = "weyland_consortium_building_a_better_world";
+
+struct ResultLine {
+    first: &'static str,
+    start: Observation,
+    runs: Vec<String>,
+}
+
+fn position(mut setup: Value, cards: Value) -> Pilot {
+    let corp = setup["corp"]["deck"].as_array().map(Vec::len);
+    let runner = setup["runner"]["deck"].as_array().map(Vec::len);
+    if setup["clicks"].is_null() {
+        setup["clicks"] = json!(2);
+    }
+    let mut p = pilot("spar-shaper", setup);
+    p.own.clear();
+    p.opponent = serde_json::from_value(cards).unwrap();
+    for (pile, n) in [
+        (&mut p.game.corp.deck, corp),
+        (&mut p.game.runner.deck, runner),
+    ] {
+        if let Some(len) = n {
+            pile.truncate(len);
+        }
+    }
+    p
+}
+
+fn seen(p: &mut Pilot, server: &str) {
+    p.game.server_mut(server).unwrap().root[0].runner_seen = true;
+}
+
+fn last_clicks(p: &mut Pilot, open: Option<&str>, defend: bool) -> ResultLine {
+    if let Some(server) = open {
+        p.apply(Action::Run(server.into()));
+    }
+    let mut runs = vec![];
+    let mut first = None;
+    let mut resolving = 0;
+    let mut available = p.game.runner.clicks;
+    loop {
+        if p.game.winner.is_some()
+            || p.game.active != Runner
+            || (p.game.phase == Phase::Action && p.game.runner.clicks == 0)
+        {
+            break;
+        }
+        if p.game.phase == Phase::Action {
+            assert!(available > 0, "no click left for {:?}", p.game.phase);
+            available -= 1;
+            resolving = 0;
+        } else {
+            assert!(resolving < 100, "stalled at {:?}", p.game.phase);
+            resolving += 1;
+        }
+        if p.game.side == Corp {
+            if defend && p.observe().offers.iter().any(|a| a.kind == "rez") {
+                p.choose(|a| a.kind == "rez");
+            } else if p.game.actions().contains(&Action::Continue) {
+                p.pass();
+            } else {
+                p.apply(p.game.actions().remove(0));
+            }
+            continue;
+        }
+        let v = p.observe();
+        let a = p.step();
+        if a.kind == "run" {
+            runs.push(a.server.as_deref().unwrap().to_owned());
+        }
+        // An explicit Runner pass without a decision is silent in the TS harness.
+        if first.is_none()
+            && (a.kind != "continue" || v.offers.iter().any(|x| x.kind == "jack-out"))
+        {
+            first = Some((a.id.map_or(a.kind, PrintId::name), v));
+        }
+    }
+    let (first, start) = first.expect("a Runner decision");
+    ResultLine { first, start, runs }
+}
+
+#[test]
+fn run_income_after_the_first_paid_steal_funds_the_second() {
+    for credits in [3, 4] {
+        let mut p = position(
+            json!({
+                "corp":{"identity":"nbn_making_news","deck":["napd_contract","hedge_fund","hedge_fund",
+                    "hedge_fund","hedge_fund","hedge_fund","hedge_fund","hedge_fund","hedge_fund"]},
+                "runner":{"identity":"gabriel_santiago_consummate_professional","credits":credits,
+                    "hand":["dirty_laundry"],"deck":[]},
+                "servers":[{"id":"remote1","root":[{"id":"napd_contract","counters":{"advancement":2}}]}]
+            }),
+            json!({"napd_contract":2,"hedge_fund":8}),
+        );
+        seen(&mut p, "remote1");
+        p.game.corp.points = 4;
+        p.game.runner.points = 2;
+        // The Runner saw the top card before the Corp drew it.
+        let mut prior = p.observe();
+        prior.phase = "choice";
+        prior.offers.truncate(1);
+        prior.offers[0].id = Some(id("napd_contract").unwrap());
+        prior.offers[0].deck_position = Some(1);
+        p.memory.knowledge.observe(&prior, ARCHITECT, true);
+        p.game.draw(Corp, 1).unwrap();
+        assert_eq!(p.game.corp.hand[0].id, id("napd_contract").unwrap());
+        let result = last_clicks(&mut p, None, false);
+        assert_eq!(
+            p.game.winner == Some(Runner),
+            credits == 4,
+            "{credits} {} {:?}",
+            result.first,
+            result.runs
+        );
+        if credits == 4 {
+            assert_eq!(result.first, "dirty_laundry");
+            assert_eq!(p.game.runner.credits, 1);
+        }
+    }
+}
+
+fn blind(protect: bool) {
+    let deck = [
+        if protect {
+            "shock"
+        } else {
+            "priority_requisition"
+        },
+        "napd_contract",
+        "hedge_fund",
+    ];
+    let prize = if protect { "fetal_ai" } else { "project_atlas" };
+    let mut seat = None;
+    for top in deck {
+        let mut order = vec![top];
+        order.extend(deck.into_iter().filter(|c| *c != top));
+        let mut p = position(
+            json!({
+                "corp":{"identity":RP,"deck":order},
+                "runner":{"identity":KATE,"credits":4,"hand":["sure_gamble","sure_gamble"],"deck":[]},
+                "servers":[{"id":"remote1","root":[{"id":prize,"counters":{"advancement":2}}]}]
+            }),
+            json!({(deck[0]):1,"napd_contract":1,"hedge_fund":1,(prize):1}),
+        );
+        seen(&mut p, "remote1");
+        p.game.corp.points = 4;
+        p.game.runner.points = if protect { 4 } else { 3 };
+        let result = last_clicks(&mut p, Some("rd"), false);
+        if let Some(initial) = seat {
+            assert!(result.start == initial);
+        }
+        seat = Some(result.start);
+        assert_eq!(
+            result.first,
+            if protect { "jack-out" } else { "continue" },
+            "{top}"
+        );
+        assert_eq!(
+            p.game.winner == Some(Runner),
+            protect || top != "hedge_fund",
+            "{top} {:?}",
+            result.runs
+        );
+    }
+}
+
+#[test]
+fn access_a_safe_blind_single_before_a_known_remote() {
+    blind(false)
+}
+#[test]
+fn leave_before_a_blind_single_can_spoil_a_certain_winning_steal() {
+    blind(true)
+}
+
+#[test]
+fn compulsory_trash_can_make_more_cash_worse() {
+    for credits in [2, 4] {
+        let mut p = position(
+            json!({
+                "corp":{"identity":RP},
+                "runner":{"identity":KATE,"credits":credits},
+                "rig":["desperado"],
+                "servers":[{"id":"rd","root":["mumbad_virtual_tour"]},{"id":"remote1","root":["napd_contract"]}]
+            }),
+            json!({"mumbad_virtual_tour":1,"napd_contract":1,"hedge_fund":8}),
+        );
+        seen(&mut p, "rd");
+        seen(&mut p, "remote1");
+        p.game.runner.points = 4;
+        let result = last_clicks(&mut p, Some("rd"), false);
+        assert_eq!(
+            result.first,
+            if credits == 2 { "continue" } else { "jack-out" },
+            "{credits}"
+        );
+        assert_eq!(p.game.winner, Some(Runner), "{credits} {:?}", result.runs);
+    }
+}
+
+#[test]
+fn leave_a_costly_archives_but_take_a_blind_access_before_hq() {
+    for opening in ["rd", "archives"] {
+        let mut p = position(
+            json!({
+                "corp":{"identity":BW,"deck":["napd_contract","hedge_fund","news_team"],
+                    "hand":["hedge_fund","hedge_fund","napd_contract"]},
+                "runner":{"identity":KATE,"credits":8,"deck":[]},
+                "rig":["hq_interface","hq_interface"],
+                "servers":[{"id":"archives","root":["mumbad_virtual_tour"]}]
+            }),
+            json!({"mumbad_virtual_tour":1,"news_team":1,"hedge_fund":3,"napd_contract":2}),
+        );
+        seen(&mut p, "archives");
+        let result = last_clicks(&mut p, Some(opening), false);
+        assert_eq!(
+            result.first,
+            if opening == "rd" {
+                "continue"
+            } else {
+                "jack-out"
+            },
+            "{opening}"
+        );
+        assert_eq!(result.runs, ["hq"], "{opening}");
+        assert_eq!(
+            p.game.runner.scored.len(),
+            if opening == "rd" { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn replan_the_second_steal_from_the_cost_and_points_of_the_first() {
+    for credits in [3, 4, 5] {
+        let mut seat = None;
+        for paid in [true, false] {
+            let mut deck = ["napd_contract", "breaking_news"];
+            if !paid {
+                deck.reverse();
+            }
+            let mut p = position(
+                json!({
+                    "corp":{"identity":RP,"deck":deck},
+                    "runner":{"identity":KATE,"credits":credits,"deck":[]},
+                    "clicks":if credits==3 {3} else {2},
+                    "servers":[{"id":"remote1","root":[{"id":"bellona","counters":{"advancement":3}}]},
+                               {"id":"remote2","root":["project_atlas"]}]
+                }),
+                json!({"bellona":1,"project_atlas":1,"breaking_news":1,"napd_contract":1}),
+            );
+            seen(&mut p, "remote1");
+            seen(&mut p, "remote2");
+            p.game.corp.points = 3;
+            p.game.runner.points = 2;
+            let result = last_clicks(&mut p, None, false);
+            if let Some(initial) = seat {
+                assert!(result.start == initial);
+            }
+            seat = Some(result.start);
+            assert_eq!(
+                result.first,
+                if credits == 3 { "credit" } else { "run" },
+                "{credits}"
+            );
+            assert_eq!(result.runs[0], "rd");
+            let can_win = paid || credits == 5;
+            assert_eq!(
+                p.game.winner == Some(Runner),
+                can_win,
+                "{credits} {paid} {:?}",
+                result.runs
+            );
+            if can_win {
+                assert_eq!(result.runs[1], if paid { "remote2" } else { "remote1" });
+            }
+        }
+    }
+}
+
+#[test]
+fn stay_on_a_match_point_remote_through_one_unknown_ice() {
+    let mut p = position(
+        json!({
+            "corp":{"identity":BW,"deck":["ice_wall","enigma","project_atlas","hedge_fund","hedge_fund","hedge_fund"]},
+            "runner":{"identity":KATE,"credits":2},
+            "rig":["corroder"],
+            "servers":[{"id":"remote1","root":[{"id":"project_atlas","counters":{"advancement":1}}],
+                "ice":[{"id":"ice_wall","rezzed":false},"ice_wall"]}]
+        }),
+        json!({"project_atlas":2,"hedge_fund":3,"ice_wall":3,"enigma":1}),
+    );
+    p.game.corp.points = 4;
+    p.game.runner.points = 4;
+    let result = last_clicks(&mut p, Some("remote1"), true);
+    assert_eq!(p.game.winner, Some(Runner));
+    assert!(result.runs.is_empty());
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn empty_breach_reveals_which_of_two_paid_centrals_wins() {
+    let mut seat = None;
+    for site in ["rd", "hq"] {
+        let mut p = position(
+            json!({
+                "corp":{"deck":[if site=="rd" {"project_atlas"}else{"hedge_fund"}],
+                       "hand":[if site=="hq" {"project_atlas"}else{"hedge_fund"}]},
+                "runner":{"identity":"adam_compulsive_hacker","credits":1},
+                "rig":["find_the_truth","corroder"],
+                "servers":[{"id":"rd","ice":["ice_wall"]},{"id":"hq","ice":["ice_wall"]}]
+            }),
+            json!({"project_atlas":1,"hedge_fund":1,"ice_wall":2}),
+        );
+        p.game.runner.points = 4;
+        let result = last_clicks(&mut p, None, false);
+        if let Some(initial) = seat {
+            assert!(result.start == initial);
+        }
+        seat = Some(result.start);
+        assert_eq!(result.runs, ["archives", site]);
+        assert_eq!(p.game.winner, Some(Runner));
+    }
+}

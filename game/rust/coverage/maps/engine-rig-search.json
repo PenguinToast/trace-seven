@@ -1,0 +1,404 @@
+[
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:7",
+    "title": "Reclaim must install a valid heap target after paying both trash costs",
+    "params": [
+      {
+        "legacy": false
+      }
+    ],
+    "assertions": [
+      "17:7",
+      "18:7",
+      "19:7",
+      "22:5",
+      "23:5",
+      "24:5",
+      "25:5",
+      "26:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::reclaim_must_install_a_legal_target_in_current_and_resumed_older_pools"
+    ],
+    "digest": "224d219a3524f9b551dd87ea"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:7",
+    "title": "Reclaim must install a valid heap target after paying both trash costs",
+    "params": [
+      {
+        "legacy": true
+      }
+    ],
+    "assertions": [
+      "17:7",
+      "18:7",
+      "24:5",
+      "25:5",
+      "26:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::reclaim_must_install_a_legal_target_in_current_and_resumed_older_pools"
+    ],
+    "digest": "224d219a3524f9b551dd87ea"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:7",
+    "title": "Reclaim must install a valid heap target after paying both trash costs",
+    "params": [
+      {
+        "legacy": true
+      }
+    ],
+    "change": "Pool five previously let the Runner decline a legal Reclaim install. After restoring the paid costs the Runner must now install a legal heap card and pay its install cost once.",
+    "assertions": [
+      "19:7",
+      "22:5",
+      "23:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::reclaim_must_install_a_legal_target_in_current_and_resumed_older_pools"
+    ],
+    "digest": "224d219a3524f9b551dd87ea"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:30",
+    "title": "Reclaim can pay its costs even if no eligible card remains affordable",
+    "assertions": [
+      "34:3",
+      "35:3",
+      "36:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::reclaim_still_pays_both_costs_with_an_unaffordable_heap"
+    ],
+    "digest": "520ec4f47cbf8321c752860d"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:39",
+    "title": "Failing a qualified stack search shuffles without undoing its cost",
+    "params": [
+      {
+        "id": "artist_colony"
+      }
+    ],
+    "assertions": [
+      "53:5",
+      "54:5",
+      "55:5",
+      "56:5",
+      "58:33",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::refusing_the_found_card_shuffles_without_refunding_the_source_cost"
+    ],
+    "digest": "62b6d37b211483c912b1e477"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:39",
+    "title": "Failing a qualified stack search shuffles without undoing its cost",
+    "params": [
+      {
+        "id": "crypt"
+      }
+    ],
+    "assertions": [
+      "53:5",
+      "54:5",
+      "55:5",
+      "56:5",
+      "57:25",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::refusing_the_found_card_shuffles_without_refunding_the_source_cost"
+    ],
+    "digest": "62b6d37b211483c912b1e477"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:39",
+    "title": "Failing a qualified stack search shuffles without undoing its cost",
+    "params": [
+      {
+        "id": "rosetta_2_0"
+      }
+    ],
+    "assertions": [
+      "53:5",
+      "54:5",
+      "55:5",
+      "56:5",
+      "59:31",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::refusing_the_found_card_shuffles_without_refunding_the_source_cost"
+    ],
+    "digest": "62b6d37b211483c912b1e477"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:39",
+    "title": "Failing a qualified stack search shuffles without undoing its cost",
+    "params": [
+      {
+        "id": "tyson_observatory"
+      }
+    ],
+    "assertions": [
+      "53:5",
+      "54:5",
+      "55:5",
+      "56:5",
+      "60:37",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::refusing_the_found_card_shuffles_without_refunding_the_source_cost"
+    ],
+    "digest": "62b6d37b211483c912b1e477"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:64",
+    "title": "A Replicator or Paige Piper search can shuffle without moving even a matching copy",
+    "params": [
+      {
+        "id": "paige_piper"
+      }
+    ],
+    "assertions": [
+      "75:5",
+      "76:5",
+      "77:5",
+      "78:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/engine/rigChoiceHelpers.ts:28:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::taking_no_matching_copy_after_choosing_to_search_still_shuffles"
+    ],
+    "digest": "0c98b605d8892b07fa28dd32"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:64",
+    "title": "A Replicator or Paige Piper search can shuffle without moving even a matching copy",
+    "params": [
+      {
+        "id": "replicator"
+      }
+    ],
+    "assertions": [
+      "75:5",
+      "76:5",
+      "77:5",
+      "78:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::taking_no_matching_copy_after_choosing_to_search_still_shuffles"
+    ],
+    "digest": "0c98b605d8892b07fa28dd32"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:82",
+    "title": "Refusing the Logos, Paige Piper or Rabbit Hole search preserves the stack order",
+    "params": [
+      {
+        "id": "logos"
+      },
+      {
+        "id": "paige_piper"
+      },
+      {
+        "id": "rabbit_hole"
+      }
+    ],
+    "assertions": [
+      "90:5",
+      "91:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::declining_before_search_keeps_the_complete_stack_and_its_handles"
+    ],
+    "digest": "4c6bca2216e4804fe0dc1f8f"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:95",
+    "title": "The Supplier and Ásmund can keep a hosted card at turn start",
+    "params": [
+      {
+        "id": "the_supplier"
+      }
+    ],
+    "assertions": [
+      "101:5",
+      "102:5",
+      "106:5",
+      "107:5",
+      "108:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::declining_at_turn_start_keeps_the_same_noninstalled_hosted_card"
+    ],
+    "digest": "95390d599455d4f66d475744"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:95",
+    "title": "The Supplier and Ásmund can keep a hosted card at turn start",
+    "params": [
+      {
+        "id": "asmund_pudlat"
+      }
+    ],
+    "assertions": [
+      "101:5",
+      "102:5",
+      "106:5",
+      "107:5",
+      "108:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::declining_at_turn_start_keeps_the_same_noninstalled_hosted_card"
+    ],
+    "digest": "95390d599455d4f66d475744"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:112",
+    "title": "Madani may host no programs when spending its click",
+    "assertions": [
+      "116:3",
+      "117:3",
+      "118:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::madani_spends_the_click_even_when_hosting_nothing"
+    ],
+    "digest": "175397544b31b65835a83c9e"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:121",
+    "title": "Prognostic Q-Loop can leave a revealed, affordable program atop the stack",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "128:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::declining_q_loop_keeps_the_revealed_top_but_consumes_its_use"
+    ],
+    "digest": "c81d52de144a928d19d6f617"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:131",
+    "title": "Gachapon still removes the remaining three cards when no card is installed",
+    "assertions": [
+      "135:3",
+      "136:3",
+      "137:3",
+      "138:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::declining_gachapon_still_removes_three_of_the_six_set_aside"
+    ],
+    "digest": "d7140cf1495f369586a80ddf"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:141",
+    "title": "The Back may recover zero cards but still removes itself",
+    "assertions": [
+      "147:3",
+      "148:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::declining_recovery_keeps_clone_chip_in_heap_and_removes_the_back"
+    ],
+    "digest": "234c35d1b0030601d394baa8"
+  },
+  {
+    "ts": "tests/engine/auditRigSearch.test.ts:151",
+    "title": "The Wizard’s Chest can install either a program or a resource or shuffle everything back",
+    "params": [
+      {
+        "id": "corroder",
+        "take": false
+      },
+      {
+        "id": "corroder",
+        "take": true
+      },
+      {
+        "id": "wyldside",
+        "take": false
+      },
+      {
+        "id": "wyldside",
+        "take": true
+      }
+    ],
+    "assertions": [
+      "160:5",
+      "161:5",
+      "162:5",
+      "163:5",
+      "164:5",
+      "165:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/search.rs::wizard_chest_installs_the_named_copy_or_shuffles_every_card_back"
+    ],
+    "digest": "5109c79281a161370e091528"
+  }
+]

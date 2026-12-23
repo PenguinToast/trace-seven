@@ -1,0 +1,581 @@
+//! Compare protected scoring lanes only in practice games where deck
+//! composition is public. Card order is never a policy input.
+mod answers;
+mod finish;
+mod next;
+mod reply;
+use super::*;
+use defense::{Guard, Layer, Tools};
+use schedule::{Bank, regular};
+
+#[derive(Default, Clone, Copy)]
+struct Risk {
+    hit: f64,
+    win: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Start<'a> {
+    index: usize,
+    room: &'a Server,
+    first: Option<&'a Seen>,
+    layer: Option<&'a Seen>,
+    bank: Bank,
+}
+
+/// Cash available after reserving the run. A bioroid can consume
+/// clicks that would otherwise pay an approach toll or fund an install.
+struct Attack {
+    grip: i64,
+    reserve: i64,
+    draws: usize,
+    install_during_run: bool,
+    bank: [i64; 4],
+    spare: i64,
+    funding: i64,
+}
+
+impl Attack {
+    fn affordable(&self, mut wall: Guard, setup: i64, price: i64, grip: i64) -> bool {
+        let available = grip - self.reserve - wall.grip;
+        if wall.stop || available < 0 {
+            return false;
+        }
+        if available >= wall.damage {
+            wall.tax = (wall.tax - wall.damage_tax).max(wall.toll as f64);
+        }
+        let (gate, clicks) = wall.gate.unwrap_or_default();
+        for (spent, charge) in wall.passages() {
+            let pays = |n: i64, credits: i64| {
+                let spare = self.spare - setup - spent - n;
+                self.bank.get(spare as usize).is_some_and(|&bank| {
+                    bank >= price && (bank - price + self.funding - credits) as f64 >= charge
+                })
+            };
+            if pays(0, gate) || (clicks > 0 && pays(clicks, 0)) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Sampling without replacement. A fractional last access is a mixture
+/// of two adjacent sample sizes, as an extra-access event may be unknown.
+pub(super) fn sample(size: usize, good: usize, draws: f64) -> f64 {
+    if size == 0 || good == 0 {
+        return 0.;
+    }
+    let mut miss = 1.;
+    for i in 0..size.min(draws.ceil() as usize) {
+        let chance = (good as f64 / (size - i) as f64).min(1.);
+        miss *= 1. - chance * (draws - i as f64).clamp(0., 1.);
+    }
+    1. - miss
+}
+
+/// A contest can use a card already held. Longer forecasts also
+/// budget draws before and during the prospective attack turn.
+enum Search {
+    Grip,
+    Draw { turns: i64, extra: i64 },
+}
+
+impl Seat<'_> {
+    /// Installing a defender removes one non-agenda from HQ.
+    pub(super) fn hq_after_install(&self) -> (f64, f64) {
+        self.hq_risk(
+            self.hand.iter().find(|p| !agenda(*p)),
+            self.installed_accesses("hq") as usize,
+        )
+    }
+
+    fn central_risk(&self, bank: i64, removed: Option<&Seen>, drawn: bool) -> Risk {
+        let visible = self
+            .hand
+            .iter()
+            .filter(|p| !removed.is_some_and(|r| r.uid == p.uid));
+        let top = self.memory.knowledge.top();
+        let draws = self.view.runner.credits + 3 + self.view.corp.bad_pub;
+        let mut exposure = Risk::default();
+        for name in ["hq", "rd"] {
+            let wall = self.guard(self.server(name), bank);
+            if wall.stop || wall.tax > draws as f64 {
+                continue;
+            }
+            let accesses = self.installed_accesses(name)
+                + self
+                    .memory
+                    .knowledge
+                    .expected_extra_accesses(self.view, self.opponent, name);
+            let win = |id: PrintId| {
+                id.card().kind == Kind::Agenda
+                    && near_win(
+                        &self.view.runner,
+                        i64::from(id.card().points.unwrap_or_default()),
+                    )
+            };
+            if name == "hq" {
+                let hq = visible
+                    .clone()
+                    .filter_map(|p| p.id)
+                    .chain(top.filter(|_| drawn));
+                let total = hq.clone().count();
+                exposure.hit = sample(
+                    total,
+                    hq.clone()
+                        .filter(|id| id.card().kind == Kind::Agenda)
+                        .count(),
+                    accesses,
+                );
+                exposure.win = sample(total, hq.filter(|id| win(*id)).count(), accesses);
+            } else if let Some(id) = top.filter(|_| !drawn) {
+                if id.card().kind == Kind::Agenda {
+                    exposure.hit = 1.
+                }
+                if win(id) {
+                    exposure.win = 1.
+                }
+            }
+        }
+        exposure
+    }
+
+    /// A hard stop can still be answered by a single affordable install.
+    /// Sample eligible copies from the *same* unknown grip and stack.
+    pub(super) fn reveal_risk(
+        &self,
+        room: &Server,
+        change: Layer<'_>,
+        rez: i64,
+        turns: i64,
+        agenda: &Seen,
+    ) -> f64 {
+        self.funded_reveal_risk(room, change, rez, turns, agenda, 0)
+    }
+
+    pub(super) fn funded_reveal_risk(
+        &self,
+        room: &Server,
+        change: Layer<'_>,
+        rez: i64,
+        turns: i64,
+        agenda: &Seen,
+        extra: i64,
+    ) -> f64 {
+        self.reply_risk(room, change, rez, agenda, Search::Draw { turns, extra })
+    }
+
+    pub(super) fn contest_risk(
+        &self,
+        room: &Server,
+        change: Layer<'_>,
+        rez: i64,
+        agenda: &Seen,
+    ) -> f64 {
+        self.reply_risk(room, change, rez, agenda, Search::Grip)
+    }
+
+    fn reply_risk(
+        &self,
+        room: &Server,
+        change: Layer<'_>,
+        rez: i64,
+        agenda: &Seen,
+        search: Search,
+    ) -> f64 {
+        let Some(list) = self.opponent else { return 0. };
+        let runner = &self.view.runner;
+        let (turns, extra) = match search {
+            Search::Grip => (0, 0),
+            Search::Draw { turns, extra } => (turns, extra),
+        };
+        // In each intervening turn budget two clicks for money and two
+        // for cards. Preparation fills the grip, never draws past its
+        // limit, and moves unknown cards out of the same stack we sample.
+        let saved = 2 * turns;
+        let stack = runner.deck.max(0) as usize;
+        let space = (runner.limit.max(0) as usize).saturating_sub(runner.hand_size);
+        let drawn = (saved as usize).min(space).min(stack);
+        let unknown = runner.hand_size.saturating_sub(runner.visible_hand.len());
+        let pool = unknown + stack;
+        let text = rules(agenda);
+        let buffer = if agenda
+            .id
+            .and_then(|id| crate::prizes::prize(id, false))
+            .is_some_and(|n| near_win(runner, n as i64))
+        {
+            0
+        } else {
+            let copies = self
+                .view
+                .corp
+                .scored
+                .iter()
+                .filter(|p| p.id == agenda.id)
+                .count();
+            crate::tolls::retaliation(agenda.id, copies) as i64
+                + self.first_agenda_damage()
+                + self.after_steal(&mut 0, &mut 0)
+        };
+        let draws = if matches!(search, Search::Grip) {
+            0
+        } else {
+            (stack - drawn).min(3)
+        };
+        let attack = Attack {
+            grip: (runner.hand_size+drawn) as i64,
+            reserve: buffer+text.map_or(0,|d|i64::from(d.steal_net)),
+            draws,
+            install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
+                d.abilities.iter().any(|a|matches!(a.effects(),[Effect::Runner(trace7_rules::cards::RunnerEffect::DiscountInstall{
+                    cards:trace7_rules::cards::selection::GripInstall::ProgramsDuringRun,..})]))),
+            bank: [0, 1, 2, 3].map(|n| self.contest_bank(n) + saved + extra),
+            spare: 3 - text.map_or(0, |d| i64::from(d.steal_clicks)),
+            funding: self.run_funding(room) - text.map_or(0, |d| i64::from(d.steal_fee)),
+        };
+        let launch = defense::Launch {
+            grip: attack.grip + draws as i64,
+            event: false,
+        };
+        let mut public = self.defense_for_attack(room, rez, change, Tools::Current, saved, launch);
+        // An already installed search can find an answer during the
+        // run. Do not charge the probability or click of drawing it too.
+        if public.stop || public.tax > 0. {
+            self.stack_breaker(room, rez, change, &mut public);
+        }
+        let mut answers = answers::Answers::new(self, list, room);
+        if answers.consider(&attack, public, 0, None) {
+            return 1.;
+        }
+
+        // Reserve a click for the run and a click for the install. Each
+        // additional draw on the attack turn competes with a credit action.
+        let discount = self.program_discount(true);
+        let mut targets = Vec::new();
+        for &id in list.keys() {
+            let hosted = matches!(change, Layer::Current)
+                && definition(id).is_some_and(|d| {
+                    d.modifiers.contains(&Modifier::HostIce)
+                        && d.modifiers
+                            .iter()
+                            .any(|m| matches!(m, Modifier::HostGrantsSubtype(_)))
+                });
+            if definition(id).and_then(|d| d.breaker).is_none()
+                && defense::marked_break(id).is_none()
+                && self.host_break_capacity(id).is_none()
+                && !hosted
+            {
+                continue;
+            };
+            let card = id.card();
+            if (card.unique && self.installed(id.name()))
+                || i64::from(card.memory.unwrap_or(0)) > runner.max_memory - runner.memory
+            {
+                continue;
+            }
+            let copies = self.memory.knowledge.possible(self.opponent, id.name()) as usize;
+            let held = self.memory.knowledge.held(id.name());
+            if copies == 0 && !held {
+                continue;
+            }
+            let price = (i64::from(card.cost.unwrap_or(0))
+                - if card.kind == Kind::Program {
+                    discount
+                } else {
+                    0
+                })
+            .max(0);
+            if hosted {
+                // One prospective card can be attached to only one layer.
+                // Its host and subtype changes must enable the *same* route.
+                let Some(d) = definition(id) else {
+                    continue;
+                };
+                let mut routes = Vec::new();
+                for slot in room.ice.iter().filter(|p| p.rezzed && p.hosted.is_empty()) {
+                    let mut types = slot.ice_types.clone().unwrap_or_else(|| {
+                        [Class::Barrier, Class::CodeGate, Class::Sentry]
+                            .into_iter()
+                            .filter(|&class| crate::runner::matches_class(slot, class))
+                            .filter_map(|class| class.subtype())
+                            .collect()
+                    });
+                    for modifier in d.modifiers {
+                        if let Modifier::HostGrantsSubtype(class) = modifier
+                            && let Some(name) = class.subtype()
+                            && !types.contains(&name)
+                        {
+                            types.push(name);
+                        }
+                    }
+                    let alternative = Seen {
+                        uid: slot.uid.clone(),
+                        id: slot.id,
+                        modified_ice_types: slot.modified_ice_types.clone(),
+                        rezzed: true,
+                        strength: slot.strength,
+                        suppressed: slot.suppressed,
+                        hosted: vec![Seen {
+                            id: Some(id),
+                            ..Default::default()
+                        }],
+                        ice_types: Some(types),
+                        ..Default::default()
+                    };
+                    let layer = Layer::Substitute {
+                        slot,
+                        alternative: &alternative,
+                    };
+                    routes.push((
+                        self.prepared_defense(room, rez, layer, Tools::Current, saved),
+                        price,
+                    ));
+                }
+                if answers.consider_any(&attack, &routes, Some(if held { 0 } else { copies })) {
+                    return 1.;
+                }
+                continue;
+            }
+            // Include one-time installation bonuses when this answer has
+            // to be installed on the same turn as the attack.
+            let tool = self.project_install(id, room, None);
+            // Include the proposed layer, even if its stop depends on the
+            // Runner's credits. A tool for a different class cannot answer
+            // it simply because it has no unconditional end-run row.
+            let guard =
+                self.defense_for_attack(room, rez, change, Tools::Install(&tool), saved, launch);
+            let event_guard = definition(id)
+                .filter(|d| {
+                    d.modifiers
+                        .iter()
+                        .any(|m| matches!(m, Modifier::RunEventPumpDiscount(_)))
+                })
+                .map(|_| {
+                    self.defense_for_attack(
+                        room,
+                        rez,
+                        change,
+                        Tools::Install(&tool),
+                        saved,
+                        defense::Launch {
+                            event: true,
+                            ..launch
+                        },
+                    )
+                });
+            if !guard.stop && card.kind == Kind::Program && copies > usize::from(held) {
+                targets.push((guard, i64::from(card.cost.unwrap_or_default())));
+            }
+            if answers.consider_install(
+                &attack,
+                guard,
+                event_guard,
+                price,
+                if held { 0 } else { copies },
+                card.kind == Kind::Program,
+            ) {
+                return 1.;
+            }
+        }
+        if answers.program_search(self, &attack, &targets, discount) {
+            return 1.;
+        }
+        match search {
+            Search::Grip => answers.grip_risk(pool, unknown),
+            Search::Draw { .. } => answers.risk(pool, unknown + drawn),
+        }
+    }
+
+    fn forecast(&self, start: Start<'_>, agendas: &[&Seen], current: bool) -> Option<(f64, f64)> {
+        let change = start.layer.map_or(Layer::Current, Layer::Outside);
+        let guard = self.coverage_with(start.room, i64::MAX / 2, change);
+        if !guard.stop && guard.tax < 1.3 {
+            return None;
+        }
+        let mut best = None;
+        for &first in agendas {
+            if start.first.is_some_and(|f| f.uid != first.uid) {
+                continue;
+            }
+            let [Some(w)] = start.bank.schedule([first], guard.paid) else {
+                continue;
+            };
+            if w.install > if start.first.is_some() { 0 } else { 2 } {
+                continue;
+            }
+            let risk = self.reveal_risk(start.room, change, guard.paid, w.install, first);
+            if risk >= 0.99 {
+                continue;
+            }
+            let cash = if w.install > 0 {
+                start.bank.credits + start.bank.clicks
+            } else {
+                w.at_install - guard.paid
+            };
+            let central = self.central_risk(cash, (w.install == 0).then_some(first), false);
+            let reply = if w.points >= start.bank.goal {
+                0.
+            } else {
+                self.central_risk(w.after_score, Some(first), true).win
+            };
+            for &second in agendas {
+                if first.uid == second.uid {
+                    continue;
+                }
+                let windows = start.bank.schedule([first, second], guard.paid);
+                let needed =
+                    guard.paid + windows.iter().flatten().map(|w| 3 + w.exposed).sum::<i64>();
+                if !current
+                    && self.view.offers[start.index].kind == "credit"
+                    && self.credits >= needed
+                {
+                    continue;
+                }
+                let later = windows[1].map_or(0., |w| {
+                    self.reveal_risk(start.room, change, guard.paid, w.install, second)
+                });
+                let reward = schedule::reward(
+                    start.bank,
+                    windows,
+                    [risk, later],
+                    central.win,
+                    central.hit,
+                    reply,
+                );
+                if best.is_none_or(|(r, _)| reward > r) {
+                    best = Some((reward, central.win))
+                }
+            }
+        }
+        best
+    }
+
+    pub(super) fn scoring_schedule(&self) -> Option<usize> {
+        if self.opponent.is_none()
+            || self.memory.knowledge.flood_turns() < 2
+            || self.clicks <= 0
+            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
+            return None;
+        }
+        let agendas: Vec<_> = self.hand.iter().filter(|p| regular(p)).collect();
+        if agendas.len() < 2 {
+            return None;
+        }
+        let acts = &self.view.offers;
+        let mut order: Vec<_> = acts
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| legal(a))
+            .map(|(i, a)| (i, self.rank(a)))
+            .collect();
+        order.sort_by_key(|&(_, rank)| std::cmp::Reverse(rank));
+        let (current, rank) = *order.first()?;
+        let a = &acts[current];
+        let routine = match a.kind {
+            "credit" => true,
+            "draw" => rank < 60,
+            "play" => match printed(a)?.kind {
+                // A variable requirement has no comparable two-score
+                // schedule. Keep its evaluated priority instead of ranking
+                // ordinary challengers against an empty incumbent.
+                Kind::Agenda => agendas.iter().any(|p| Some(&p.uid) == a.card.as_ref()),
+                Kind::Ice => a
+                    .server
+                    .as_deref()
+                    .is_some_and(|name| name == "new" || name.starts_with("remote")),
+                _ => false,
+            },
+            _ => false,
+        };
+        if rank >= 150 || !routine {
+            return None;
+        }
+        let mut best = None;
+        let mut incumbent = None;
+        let mut seen = Vec::new();
+        for (i, rank) in order {
+            if rank <= 0 || seen.len() >= 8 {
+                break;
+            }
+            let a = &acts[i];
+            for start in self.starts(i) {
+                let s = start.room;
+                let key = (a.kind, a.id, &s.id);
+                if seen.contains(&key) || seen.len() >= 8 {
+                    continue;
+                }
+                seen.push(key);
+                let Some((value, loss)) = self.forecast(start, &agendas, i == current) else {
+                    continue;
+                };
+                if i == current && incumbent.is_none_or(|(v, _)| value > v) {
+                    incumbent = Some((value, loss))
+                }
+                if best.is_none_or(|(v, _, _)| value > v) {
+                    best = Some((value, loss, i))
+                }
+            }
+        }
+        let (value, loss, i) = best?;
+        let (prior, base) =
+            incumbent.unwrap_or_else(|| (0., self.central_risk(self.credits, None, false).win));
+        (i != current && value > prior + 0.15 && loss <= base + 0.05).then_some(i)
+    }
+}
+
+impl Seat<'_> {
+    /// Each lane begins with a legal, visible action. A preparation
+    /// spends its cost now. Installing the target is priced by the
+    /// shared schedule, which decides when it can be exposed.
+    fn starts(&self, index: usize) -> impl Iterator<Item = Start<'_>> {
+        let action = &self.view.offers[index];
+        let gain = self.cash_gain(action);
+        let card = self
+            .hand
+            .iter()
+            .find(|p| Some(&p.uid) == action.card.as_ref());
+        let rooms = {
+            self.view.servers.iter().filter(|s| {
+                remote(s)
+                    && !s.ice.is_empty()
+                    && s.root
+                        .iter()
+                        .all(|p| printed(p).is_some_and(|c| c.kind == Kind::Upgrade))
+            })
+        };
+
+        rooms
+            .chain(std::iter::once(&self.new_server))
+            .filter_map(move |room| {
+                let new = std::ptr::eq(room, &self.new_server);
+                let name = if new { "new" } else { room.id.as_str() };
+                let mut start = Start {
+                    index,
+                    room,
+                    first: None,
+                    layer: None,
+                    bank: self.bank(),
+                };
+                if gain > 0 && !new {
+                    start.bank.credits += gain;
+                    start.bank.clicks -= action.click_cost.max(1);
+                } else {
+                    let p = card.filter(|_| {
+                        action.kind == "play" && action.server.as_deref() == Some(name)
+                    })?;
+                    if regular(p) && !new {
+                        start.first = Some(p);
+                    } else if printed(p)?.kind == Kind::Ice && self.payable_layer(p, 0) {
+                        start.bank.credits -= cost(action);
+                        start.bank.clicks -= 1;
+                        start.layer = Some(p);
+                    } else {
+                        return None;
+                    }
+                }
+                Some(start)
+            })
+    }
+}

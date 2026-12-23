@@ -38,3 +38,4 @@ __pycache__/
 /game/public/site.webmanifest
 /game/media-manifest.json
 /game/media-manifest.sha256
+/game/rust/target/

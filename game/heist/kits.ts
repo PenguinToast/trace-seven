@@ -2,6 +2,7 @@ import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.t
 
 import { factionOf, guestGoals, mastery, type Faction } from './roster.ts'
 import { network } from './contacts.ts'
+import runnerDefinitions from './runners.json' with { type: 'json' }
 
 export { runnerIds } from './model.ts'
 export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers' | 'kitCount' | 'guests'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
@@ -19,59 +20,43 @@ const runnerKit = {
   tools: ['dreamnet', 'cacophony', 'k2cp_turbine'],
   defaultGear: ['cleaver', 'unity'],
 }
-function faction(title: string, name: string, identity: string, summary: string,
-  breakers: [string, string, string], personal: string[], engine?: string) {
+// The browser and native engine use the same printed kit data. Older
+// collection editions still apply their overrides in runnerFor.
+function faction(id: RunnerKey, title: string, summary: string) {
+  const kit = runnerDefinitions[id]
+  const { engine, breakers } = kit
   const core: Record<string, number> = {
-    sure_gamble: 3, clean_getaway: 3, mutual_favor: 2, daily_casts: 3, dzmz_optimizer: 1,
-  }
-  if (engine) {
-    core.clean_getaway--
-    core.daily_casts--
-    core[engine] = 2
+    sure_gamble: 3, clean_getaway: 2, mutual_favor: 2, daily_casts: 2, dzmz_optimizer: 1, [engine]: 2,
   }
   for (const id of breakers) core[id] = 2
-  return { ...runnerKit, core, title, name, identity, summary, breakers, personal, engine, defaultGear: breakers.slice(0, 2) }
+  return { ...runnerKit, ...kit, title, summary, core, defaultGear: breakers.slice(0, 2) }
 }
 
-// The same 30 slots support very different engines. The two copies of the
-// personal card stay in the deck through all three pickups and the finale.
 const runners = {
-  criminal: faction('Zahya', 'Smuggler’s kit', runnerKit.identity,
-    'Once a turn, after a run on HQ or R&D, gain 1₡ for each card you accessed.',
-    ['makler', 'sang_kancil', 'carmen'], ['pinhole_threading', 'kompromat', 'carpe_diem'], 'penumbral_toolkit'),
-  sable: faction('Sable', 'Marked for delivery', 'nyusha_sable_sintashta_symphonic_prodigy',
-    'A random central server is your mark each turn. Your first successful run there refunds a click.',
-    ['marjanah', 'sang_kancil', 'carmen'], ['backstitching', 'red_team', 'no_free_lunch'], 'carpe_diem'),
-  mercury: faction('Mercury', 'Slipstream', 'mercury_chrome_libertador',
-    'Once a turn, access an extra card on HQ or R&D if you broke no subroutines during the run.',
-    ['makler', 'shibboleth', 'bukhgalter'], ['capybara', 'lucky_charm', 'baklan_bochkin'], 'backstitching'),
-  muslihat: faction('MuslihaT', 'Top of the stack', 'muslihat_multifarious_marketeer',
-    'Look at your top card each turn. Take it for free if it’s a run event or icebreaker.',
-    ['marjanah', 'shibboleth', 'bukhgalter'], ['kompromat', 'carpe_diem', 'blueberry_diesel'], 'pinhole_threading'),
-  anarch: faction('Esâ', 'Saboteur’s kit', 'esa_afontov_eco_insurrectionist',
-    'The first core damage each turn lets you draw a card and makes the Corp trash two cards from HQ or R&D.',
-    ['cleaver', 'buzzsaw', 'boi_tata'], ['marrow', 'finality', 'chastushka', 'ghosttongue'], 'running_hot'),
-  loup: faction('Loup', 'Scrap dealer', 'rene_loup_arcemont_party_animal',
-    'The first time each turn you trash a card you’re accessing, gain 1₡ and draw a card.',
-    ['cleaver', 'buzzsaw', 'boi_tata'], ['demolisher', 'cookbook', 'fermenter'], 'audrey_v2'),
-  hoshiko: faction('Hoshiko', 'Night shift', 'hoshiko_shiro_untold_protagonist',
-    'End a turn with an access to gain 2₡ and flip. Then draw a card and lose 1₡ each turn until you skip an access.',
-    ['cleaver', 'buzzsaw', 'odore'], ['mystic_maemi', 'keiko', 'trickster_taka'], 'fencer_fueno'),
-  topan: faction('Topan', 'Crash rig', 'topan_ormas_leader',
-    'Once a turn, install a card for 2₡ less and take 1 meat damage. Damage trashes random cards from your hand.',
-    ['cleaver', 'buzzsaw', 'boi_tata'], ['moshing', 'gachapon', 'paladin_poemu'], 'strike_fund'),
-  shaper: faction('Padma', 'Explorer’s kit', 'captain_padma_isbister_intrepid_explorer',
-    'The first run on R&D each turn can add a power counter to a card that already has one.',
-    ['pressure_spike', 'unity', 'orca'], ['flux_capacitor', 'dr_nuka_vrolyck', 'daeg_first_net_cat', 'coalescence'], 'devadatta_drone'),
-  tao: faction('Tāo', 'Misdirection', 'tao_salonga_telepresence_magician',
-    'Whenever either side scores or steals an agenda, you can swap two pieces of installed ice.',
-    ['pressure_spike', 'unity', 'echelon'], ['pelangi', 'daeg_first_net_cat', 'the_artist'], 'pantograph'),
-  arissana: faction('Arissana', 'Street art', 'arissana_rocha_nahu_street_artist',
-    'Once a turn, install a program during a run. Pay its cost. Only trojans stay installed after the run.',
-    ['gauss', 'euler', 'echelon'], ['simulchip', 'living_mural', 'stowaway'], 'slap_vandal'),
-  lat: faction('Lat', 'Freelance lab', 'lat_ethical_freelancer',
-    'At the end of your discard phase, draw a card if your hand and HQ contain the same number of cards.',
-    ['gauss', 'unity', 'orca'], ['environmental_testing', 'simulchip', 'telework_contract'], 'self_modifying_code'),
+  criminal: faction('criminal', 'Zahya',
+    'Once a turn, after a run on HQ or R&D, gain 1₡ for each card you accessed.'),
+  sable: faction('sable', 'Sable',
+    'A random central server is your mark each turn. Your first successful run there refunds a click.'),
+  muslihat: faction('muslihat', 'MuslihaT',
+    'Look at your top card each turn. Take it for free if it’s a run event or icebreaker.'),
+  mercury: faction('mercury', 'Mercury',
+    'Once a turn, access an extra card on HQ or R&D if you broke no subroutines during the run.'),
+  loup: faction('loup', 'Loup',
+    'The first time each turn you trash a card you’re accessing, gain 1₡ and draw a card.'),
+  hoshiko: faction('hoshiko', 'Hoshiko',
+    'End a turn with an access to gain 2₡ and flip. Then draw a card and lose 1₡ each turn until you skip an access.'),
+  anarch: faction('anarch', 'Esâ',
+    'The first core damage each turn lets you draw a card and makes the Corp trash two cards from HQ or R&D.'),
+  topan: faction('topan', 'Topan',
+    'Once a turn, install a card for 2₡ less and take 1 meat damage. Damage trashes random cards from your hand.'),
+  shaper: faction('shaper', 'Padma',
+    'The first run on R&D each turn can add a power counter to a card that already has one.'),
+  lat: faction('lat', 'Lat',
+    'At the end of your discard phase, draw a card if your hand and HQ contain the same number of cards.'),
+  tao: faction('tao', 'Tāo',
+    'Whenever either side scores or steals an agenda, you can swap two pieces of installed ice.'),
+  arissana: faction('arissana', 'Arissana',
+    'Once a turn, install a program during a run. Pay its cost. Only trojans stay installed after the run.'),
 } satisfies Record<RunnerKey, ReturnType<typeof faction>>
 
 // Edition 6 adds one exclusive tactic per Runner, including a Shaper

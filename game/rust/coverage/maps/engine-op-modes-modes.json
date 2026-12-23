@@ -1,0 +1,445 @@
+[
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:97",
+    "title": "Trashing a grip card to O₂ Shortage denies both clicks. With an empty grip the Corp gains both",
+    "assertions": [
+      103,
+      104,
+      107,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::oxygen_shortage_only_returns_clicks_if_no_grip_card_is_surrendered"
+    ],
+    "digest": "5437384d9f1ca4080cc01c14"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:110",
+    "title": "Kill Switch reveals an agenda in R&D even if the Runner cannot steal it and evades the trace",
+    "assertions": [
+      118,
+      119,
+      120,
+      121,
+      122,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::kill_switch_publicly_reveals_even_when_the_trace_misses_and_stealing_is_impossible"
+    ],
+    "digest": "09ac3257162f592993f408ac"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:125",
+    "title": "Lockdowns block one another until the beginning of the next Corp turn",
+    "params": [
+      {
+        "@tests/engine/auditOperationModes.test.ts:127:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      137,
+      138,
+      141,
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      143
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::lockdowns_exclude_each_other_until_the_next_corp_turn_begins"
+    ],
+    "digest": "ccf0a1b2fe0562edbc7ad8d8"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:125",
+    "title": "Lockdowns block one another until the beginning of the next Corp turn",
+    "params": [
+      {
+        "@tests/engine/auditOperationModes.test.ts:127:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      137,
+      138,
+      141,
+      143
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::lockdowns_exclude_each_other_until_the_next_corp_turn_begins"
+    ],
+    "digest": "ccf0a1b2fe0562edbc7ad8d8"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:125",
+    "title": "Lockdowns block one another until the beginning of the next Corp turn",
+    "params": [
+      {
+        "@tests/engine/auditOperationModes.test.ts:127:3": 2
+      },
+      {
+        "@tests/engine/auditOperationModes.test.ts:127:3": 3
+      },
+      {
+        "@tests/engine/auditOperationModes.test.ts:127:3": 4
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      137,
+      138,
+      141,
+      143
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::lockdowns_exclude_each_other_until_the_next_corp_turn_begins"
+    ],
+    "digest": "ccf0a1b2fe0562edbc7ad8d8"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:151",
+    "assertions": [
+      157
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 19,
+      "digest": "54f4543efb02fb3a6fc36c73"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::replacing_a_current_discards_the_first_copy_and_stealing_an_agenda_discards_the_next"
+    ],
+    "digest": "f4ab2e35dbe1c421412e9318"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:151",
+    "assertions": [
+      160
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 19,
+      "digest": "ca18ecd06902f100d74040c6"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::replacing_a_current_discards_the_first_copy_and_stealing_an_agenda_discards_the_next"
+    ],
+    "digest": "f4ab2e35dbe1c421412e9318"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:151",
+    "assertions": [
+      161
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 19,
+      "digest": "1e711c0509fecfba1d9f4386"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::replacing_a_current_discards_the_first_copy_and_stealing_an_agenda_discards_the_next"
+    ],
+    "digest": "f4ab2e35dbe1c421412e9318"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:151",
+    "assertions": [
+      164
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 19,
+      "digest": "6969a8924a2fbb0e3e9a3d9c"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::replacing_a_current_discards_the_first_copy_and_stealing_an_agenda_discards_the_next"
+    ],
+    "digest": "f4ab2e35dbe1c421412e9318"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:151",
+    "assertions": [
+      165
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 19,
+      "digest": "0dffbb207ff602051799ed99"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::replacing_a_current_discards_the_first_copy_and_stealing_an_agenda_discards_the_next"
+    ],
+    "digest": "f4ab2e35dbe1c421412e9318"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:151",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 19,
+      "digest": "cd517695fe9aa6fd3537ea1f"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::replacing_a_current_discards_the_first_copy_and_stealing_an_agenda_discards_the_next"
+    ],
+    "digest": "f4ab2e35dbe1c421412e9318"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:151",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 19,
+      "digest": "66a1a001f29eddde2eca9d1e"
+    },
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::replacing_a_current_discards_the_first_copy_and_stealing_an_agenda_discards_the_next"
+    ],
+    "digest": "f4ab2e35dbe1c421412e9318"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:198",
+    "title": "Pivot can search for an agenda and then install a different card from HQ only at threat three",
+    "params": [
+      {
+        "points": 2
+      },
+      {
+        "points": 3
+      }
+    ],
+    "assertions": [
+      206,
+      207,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::pivot_can_install_another_card_only_at_threat_three"
+    ],
+    "digest": "6194a4f13807c1ec98059fbb"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:211",
+    "title": "Mindscaping pays its income, draws two and can return an earlier HQ card instead of either draw",
+    "assertions": [
+      218,
+      219,
+      220,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::mindscaping_can_return_an_older_hq_card_and_keep_both_draws"
+    ],
+    "digest": "e4fc55dd588deb4ced53fe0c"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:223",
+    "title": "Biased Reporting never pays the Runner for a prevented trash",
+    "params": [
+      {
+        "second": false,
+        "legacy": false
+      }
+    ],
+    "assertions": [
+      234,
+      235,
+      237,
+      238,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::biased_reporting_pays_only_for_unprevented_targets_regardless_of_pool"
+    ],
+    "digest": "ea1a6a477160d39e0eba564e"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:223",
+    "title": "Biased Reporting never pays the Runner for a prevented trash",
+    "params": [
+      {
+        "second": true,
+        "legacy": false
+      }
+    ],
+    "assertions": [
+      234,
+      235,
+      236,
+      237,
+      238,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::biased_reporting_pays_only_for_unprevented_targets_regardless_of_pool"
+    ],
+    "digest": "ea1a6a477160d39e0eba564e"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:223",
+    "title": "Biased Reporting never pays the Runner for a prevented trash",
+    "params": [
+      {
+        "second": true,
+        "legacy": true
+      }
+    ],
+    "assertions": [
+      234,
+      235,
+      236,
+      237,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::biased_reporting_pays_only_for_unprevented_targets_regardless_of_pool"
+    ],
+    "digest": "ea1a6a477160d39e0eba564e"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:223",
+    "title": "Biased Reporting never pays the Runner for a prevented trash",
+    "params": [
+      {
+        "second": true,
+        "legacy": true
+      }
+    ],
+    "assertions": [
+      238
+    ],
+    "rust": [
+      "rules/src/test_support/board/operation_modes/modes.rs::biased_reporting_pays_only_for_unprevented_targets_regardless_of_pool"
+    ],
+    "digest": "ea1a6a477160d39e0eba564e",
+    "change": "Pool 4 still pins the available cards. A resumed Biased Reporting now pays for the one program actually trashed, excluding the prevented trash and the cost of prevention."
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:5",
+    "title": "The Corp can choose both resource gains on Red Level Clearance or gain and advance with KPI",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::red_level_and_kpi_allow_two_distinct_choices_at_the_printed_cost"
+    ],
+    "digest": "ea2278bd87f84cf25388d842"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:20",
+    "title": "Fully Operational can repeat the gain, but counts neither undefended roots nor empty defended remotes",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::fully_operational_counts_only_a_protected_occupied_remote_and_allows_repeat_income"
+    ],
+    "digest": "ea5ae4238d7d2d710b88f796"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:34",
+    "title": "Scapegoat lets the Runner preserve bad publicity but the Corp selects the card for the stack",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::scapegoat_leaves_publicity_and_rotates_only_the_chosen_public_handle"
+    ],
+    "digest": "40358bbc5120d451dcb0475f"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:47",
+    "title": "Taking the income from Reverse Infection leaves virus counters and the stack untouched",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::reverse_infection_income_does_not_purge_or_mill"
+    ],
+    "digest": "983dd07be894136621890e30"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:60",
+    "title": "Matching Cerebral Cast bids avoid both consequences. Different bids also let the Runner choose core damage",
+    "params": [
+      {
+        "equal": true
+      },
+      {
+        "equal": false
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::cerebral_cast_preserves_each_bid_and_offers_core_damage_only_on_a_mismatch"
+    ],
+    "digest": "58f6e6df22d15c3f574a4bc5"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:73",
+    "title": "Paying eight for Public Trail avoids a tag. Threat Level Alpha gives the untagged Runner their first tag",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::public_trail_uses_the_quoted_alternatives_and_requires_funds_to_avoid_the_tag"
+    ],
+    "digest": "2223c758777b594ccc31803c"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:86",
+    "title": "The Runner can lose a connection to Snatch and Grab instead of taking a tag",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::snatch_and_grab_declining_the_tag_trashes_only_the_selected_connection"
+    ],
+    "digest": "1efe1160761e1a09f6366f1b"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:169",
+    "title": "Matching Voter Intimidation bids leave resources installed",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::matching_voter_intimidation_bids_leave_the_resource_installed"
+    ],
+    "digest": "ca560f984c8eccafe792dc2a"
+  },
+  {
+    "ts": "tests/engine/auditOperationModes.test.ts:181",
+    "title": "Below threat, Business as Usual removes all viruses on one card or advances two distinct cards",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/tests/operation_modes.rs::business_as_usual_keeps_removal_and_advancement_targets_separate"
+    ],
+    "digest": "cb7203208d9cbcf5dea20bb7"
+  }
+]

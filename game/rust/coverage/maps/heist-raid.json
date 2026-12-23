@@ -1,0 +1,971 @@
+[
+  {
+    "ts": "tests/heist/audit.test.ts:43",
+    "title": "Audit only accepts its original agenda, including after a facedown trip to Archives",
+    "assertions": [
+      46,
+      47,
+      50,
+      51,
+      53,
+      54,
+      57,
+      60,
+      61,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      27,
+      39
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::only_the_original_audit_agenda_can_be_recovered_after_a_facedown_move"
+    ],
+    "digest": "3f90c9e6b09ccefdba7a5a6c",
+    "change": "Current physical raids close on a completed central goal. Recover the original project from Archives before the final report to exercise the publish decision."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:43",
+    "title": "Audit only accepts its original agenda, including after a facedown trip to Archives",
+    "params": [
+      {
+        "@tests/heist/audit.test.ts:29:3": 0
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 1
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 2
+      }
+    ],
+    "assertions": [
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::only_the_original_audit_agenda_can_be_recovered_after_a_facedown_move"
+    ],
+    "digest": "3f90c9e6b09ccefdba7a5a6c",
+    "change": "Current physical raids close on a completed central goal. Recover the original project from Archives before the final report to exercise the publish decision."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:64",
+    "title": "Audit pays exactly one finale reward and suppresses the normal stolen system",
+    "matrix": {
+      "count": 8,
+      "digest": "2c77ac68d27a9ef5bef3ea29"
+    },
+    "assertions": [
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::completing_both_reports_allows_exactly_one_payout_and_no_free_hardware"
+    ],
+    "digest": "d297c77f3d81e7fc453c6e9b"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:64",
+    "title": "Audit pays exactly one finale reward and suppresses the normal stolen system",
+    "params": [
+      {
+        "mode": "sell"
+      },
+      {
+        "mode": "publish"
+      }
+    ],
+    "assertions": [
+      68,
+      71,
+      73,
+      75,
+      79,
+      80,
+      81,
+      "tests/heist/finish.ts:9",
+      27,
+      39
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::completing_both_reports_allows_exactly_one_payout_and_no_free_hardware"
+    ],
+    "digest": "d297c77f3d81e7fc453c6e9b"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:85",
+    "title": "Scored Audit agendas close the bonus without denying an uncommitted safe exit",
+    "assertions": [
+      89,
+      92,
+      93,
+      94,
+      "tests/heist/finish.ts:9",
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::scoring_the_project_blocks_a_bonus_but_cannot_block_a_central_victory"
+    ],
+    "digest": "1ca19ea57a2b1c02488604a3"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:85",
+    "title": "Scored Audit agendas close the bonus without denying an uncommitted safe exit",
+    "params": [
+      {
+        "@tests/heist/audit.test.ts:29:3": 0
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 1
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 2
+      }
+    ],
+    "assertions": [
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::scoring_the_project_blocks_a_bonus_but_cannot_block_a_central_victory"
+    ],
+    "digest": "1ca19ea57a2b1c02488604a3"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:97",
+    "title": "Taking the safe exit secures no Audit payout, even after a central agenda steal",
+    "assertions": [
+      103,
+      104,
+      105,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      27,
+      39
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_central_theft_completes_the_job_safely_without_paying_the_unstolen_project"
+    ],
+    "digest": "8ed086013567a4d7423eb11f",
+    "change": "Safe extraction is immediate once the central job closes without a stolen project. There is no separate legacy push or extract prompt."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:97",
+    "title": "Taking the safe exit secures no Audit payout, even after a central agenda steal",
+    "params": [
+      {
+        "@tests/heist/audit.test.ts:29:3": 0
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 1
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 2
+      }
+    ],
+    "assertions": [
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_central_theft_completes_the_job_safely_without_paying_the_unstolen_project"
+    ],
+    "digest": "8ed086013567a4d7423eb11f",
+    "change": "Safe extraction is immediate once the central job closes without a stolen project. There is no separate legacy push or extract prompt."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:108",
+    "title": "A winning steal automatically publishes only a completed Audit",
+    "matrix": {
+      "count": 6,
+      "digest": "bcf87e830d26fd4c71abca09"
+    },
+    "assertions": [
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_points_win_auto_publishes_only_when_both_reports_and_the_project_are_secured"
+    ],
+    "digest": "1b0a010b32b9bed21489e5c1"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:108",
+    "title": "A winning steal automatically publishes only a completed Audit",
+    "params": [
+      {
+        "central": false
+      },
+      {
+        "central": true
+      }
+    ],
+    "assertions": [
+      118,
+      119,
+      120,
+      "tests/heist/finish.ts:9",
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_points_win_auto_publishes_only_when_both_reports_and_the_project_are_secured"
+    ],
+    "digest": "1b0a010b32b9bed21489e5c1"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:108",
+    "title": "A winning steal automatically publishes only a completed Audit",
+    "params": [
+      {
+        "central": true
+      }
+    ],
+    "assertions": [
+      39
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_points_win_auto_publishes_only_when_both_reports_and_the_project_are_secured"
+    ],
+    "digest": "1b0a010b32b9bed21489e5c1"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:124",
+    "title": "Losing the Audit agenda after committing forfeits both loot and payout",
+    "assertions": [
+      138,
+      139,
+      142,
+      143,
+      144,
+      145,
+      146,
+      "tests/heist/finish.ts:9",
+      27,
+      39,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_resolved_safe_exit_cannot_be_reopened_by_a_later_project_score",
+      "rules/src/test_support/board/heist/raid/audit.rs::scoring_the_project_blocks_a_bonus_but_cannot_block_a_central_victory"
+    ],
+    "digest": "4e45177b16dc298099b372ad",
+    "change": "The former push let the Corp score after meeting the central objective. Current raids end there. Exercise both the rejection of a late score and the legal two-point score before the goal."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:124",
+    "title": "Losing the Audit agenda after committing forfeits both loot and payout",
+    "params": [
+      {
+        "@tests/heist/audit.test.ts:29:3": 0
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 1
+      },
+      {
+        "@tests/heist/audit.test.ts:29:3": 2
+      }
+    ],
+    "assertions": [
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_resolved_safe_exit_cannot_be_reopened_by_a_later_project_score",
+      "rules/src/test_support/board/heist/raid/audit.rs::scoring_the_project_blocks_a_bonus_but_cannot_block_a_central_victory"
+    ],
+    "digest": "4e45177b16dc298099b372ad",
+    "change": "The former push let the Corp score after meeting the central objective. Current raids end there. Exercise both the rejection of a late score and the legal two-point score before the goal."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:124",
+    "title": "Losing the Audit agenda after committing forfeits both loot and payout",
+    "params": [
+      {
+        "@tests/heist/audit.test.ts:132:3": 0
+      }
+    ],
+    "assertions": [
+      133
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::a_resolved_safe_exit_cannot_be_reopened_by_a_later_project_score",
+      "rules/src/test_support/board/heist/raid/audit.rs::scoring_the_project_blocks_a_bonus_but_cannot_block_a_central_victory"
+    ],
+    "digest": "4e45177b16dc298099b372ad",
+    "change": "The former push let the Corp score after meeting the central objective. Current raids end there. Exercise both the rejection of a late score and the legal two-point score before the goal."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:149",
+    "title": "Urgent Audit fronts the agenda race without granting a private scout report",
+    "params": [
+      {
+        "h": {
+          "expression": "urgent"
+        }
+      },
+      {
+        "h": {
+          "expression": "fresh(6, true)"
+        }
+      },
+      {
+        "h": {
+          "expression": "fresh(7, true)"
+        }
+      }
+    ],
+    "assertions": [
+      161,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      178,
+      179,
+      182,
+      183
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::urgent_advance_tokens_do_not_report_the_hidden_ice_or_agenda"
+    ],
+    "digest": "4e0fbf6bc3b6161e1f3fe376"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:149",
+    "title": "Urgent Audit fronts the agenda race without granting a private scout report",
+    "assertions": [
+      195,
+      197,
+      198,
+      199,
+      "tests/heist/finish.ts:9"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::urgent_advance_tokens_do_not_report_the_hidden_ice_or_agenda"
+    ],
+    "digest": "4e0fbf6bc3b6161e1f3fe376"
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:149",
+    "title": "Urgent Audit fronts the agenda race without granting a private scout report",
+    "params": [
+      {
+        "@tests/heist/audit.test.ts:185:3": 0
+      },
+      {
+        "@tests/heist/audit.test.ts:185:3": 1
+      },
+      {
+        "@tests/heist/audit.test.ts:185:3": 2
+      }
+    ],
+    "assertions": [
+      188,
+      189,
+      190,
+      191
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/audit.rs::urgent_advance_tokens_do_not_report_the_hidden_ice_or_agenda"
+    ],
+    "digest": "4e0fbf6bc3b6161e1f3fe376",
+    "change": "Urgency follows the route and contact now, independent of a prior metadata edition. Cover both urgent and regular deals on the same seed."
+  },
+  {
+    "ts": "tests/heist/audit.test.ts:149",
+    "title": "Urgent Audit fronts the agenda race without granting a private scout report",
+    "params": [
+      {
+        "h": {
+          "expression": "urgent"
+        }
+      },
+      {
+        "h": {
+          "expression": "fresh(6, true)"
+        }
+      },
+      {
+        "h": {
+          "expression": "fresh(7, true)"
+        }
+      }
+    ],
+    "assertions": [
+      177
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's recommend(position) in ui/table/useTableControls.ts owns hint copy. Native tests exercise the Runner observation before and after Keep, including the private guard and reports."
+    },
+    "digest": "4e0fbf6bc3b6161e1f3fe376"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:80",
+    "title": "Exchange counts each actual HQ or R&D access, including multiple cards and repeat breaches",
+    "matrix": {
+      "count": 6,
+      "digest": "e2d05a5932a198b858925eaa"
+    },
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::exchange_counts_actual_central_accesses_including_repeats_but_not_unrelated_looks"
+    ],
+    "digest": "79eaba0b91ed2731c18d4242"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:80",
+    "title": "Exchange counts each actual HQ or R&D access, including multiple cards and repeat breaches",
+    "assertions": [
+      85,
+      88,
+      89,
+      90,
+      92,
+      93,
+      96,
+      97,
+      98,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::exchange_counts_actual_central_accesses_including_repeats_but_not_unrelated_looks"
+    ],
+    "digest": "79eaba0b91ed2731c18d4242"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:101",
+    "title": "An empty HQ gives Exchange intel but no progress, even with extra access permission",
+    "assertions": [
+      106,
+      107,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::an_empty_hq_reveals_a_report_but_supplies_no_exchange_accesses"
+    ],
+    "digest": "8b409e4579e2b1a7d323c175"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:101",
+    "title": "An empty HQ gives Exchange intel but no progress, even with extra access permission",
+    "params": [
+      {
+        "@tests/heist/jobs.test.ts:26:3": 0
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 1
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 2
+      }
+    ],
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::an_empty_hq_reveals_a_report_but_supplies_no_exchange_accesses"
+    ],
+    "digest": "8b409e4579e2b1a7d323c175"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:110",
+    "title": "Vault remembers breached remotes through steals, repeats and the last server disappearing",
+    "matrix": {
+      "count": 7,
+      "digest": "968e053876380c661508ecf5"
+    },
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::vault_counts_a_taken_server_once_and_finishes_even_if_the_final_server_disappears"
+    ],
+    "digest": "48be04eadccf190ef566512c"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:110",
+    "title": "Vault remembers breached remotes through steals, repeats and the last server disappearing",
+    "assertions": [
+      113,
+      114,
+      115,
+      119,
+      120,
+      123,
+      124,
+      126,
+      127,
+      128,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::vault_counts_a_taken_server_once_and_finishes_even_if_the_final_server_disappears"
+    ],
+    "digest": "48be04eadccf190ef566512c"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:131",
+    "title": "Vault can close without the guarded system or either central report",
+    "assertions": [
+      135,
+      136,
+      137,
+      138,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::vault_can_be_completed_without_stealing_hardware_or_scouting_a_central"
+    ],
+    "digest": "4bf4f94136bcb24319e23e2f"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:131",
+    "title": "Vault can close without the guarded system or either central report",
+    "params": [
+      {
+        "@tests/heist/jobs.test.ts:26:3": 0
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 1
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 2
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 3
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 4
+      }
+    ],
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::vault_can_be_completed_without_stealing_hardware_or_scouting_a_central"
+    ],
+    "digest": "4bf4f94136bcb24319e23e2f"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:180",
+    "title": "Switchyard counts each central once, with Archives allowed first",
+    "assertions": [
+      184,
+      185,
+      187,
+      189,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::switchyard_requires_three_distinct_centrals_in_any_order"
+    ],
+    "digest": "0608ef30eef8f11e7459eb31"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:180",
+    "title": "Switchyard counts each central once, with Archives allowed first",
+    "params": [
+      {
+        "@tests/heist/jobs.test.ts:26:3": 0
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 1
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 2
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 3
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 4
+      }
+    ],
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::switchyard_requires_three_distinct_centrals_in_any_order"
+    ],
+    "digest": "0608ef30eef8f11e7459eb31"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:192",
+    "title": "Skyhook ignores breaches out of order and needs a return trip to R&D",
+    "assertions": [
+      195,
+      197,
+      199,
+      201,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::skyhook_requires_a_return_to_rd_after_hq"
+    ],
+    "digest": "51b65964d9db7c7b866b230d"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:192",
+    "title": "Skyhook ignores breaches out of order and needs a return trip to R&D",
+    "params": [
+      {
+        "@tests/heist/jobs.test.ts:26:3": 0
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 1
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 2
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 3
+      },
+      {
+        "@tests/heist/jobs.test.ts:26:3": 4
+      }
+    ],
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::skyhook_requires_a_return_to_rd_after_hq"
+    ],
+    "digest": "51b65964d9db7c7b866b230d"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:204",
+    "title": "Sluice opens Archives after either remote, including a stolen system",
+    "matrix": {
+      "count": 12,
+      "digest": "f61a2d2d2310df208944dc85"
+    },
+    "assertions": [
+      27
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::sluice_opens_archives_after_either_remote_but_only_the_prize_awards_hardware"
+    ],
+    "digest": "4ad0798af377b436d4b88cd6"
+  },
+  {
+    "ts": "tests/heist/jobs.test.ts:204",
+    "title": "Sluice opens Archives after either remote, including a stolen system",
+    "params": [
+      {
+        "remote": "remote1"
+      },
+      {
+        "remote": "remote2"
+      }
+    ],
+    "assertions": [
+      208,
+      209,
+      211,
+      213,
+      215,
+      216,
+      "tests/heist/finish.ts:9",
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      24
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/jobs.rs::sluice_opens_archives_after_either_remote_but_only_the_prize_awards_hardware"
+    ],
+    "digest": "4ad0798af377b436d4b88cd6"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:25",
+    "title": "A guard that starts rezzed at Headquarters turns facedown on derez",
+    "assertions": [
+      29,
+      31,
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::the_initial_rezzed_guard_hides_its_face_after_derez"
+    ],
+    "digest": "b74a9b8dc446b7891f90d5dd"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:72",
+    "title": "Taking the actual agenda earns hardware. An overwritten copy can be recovered from Archives",
+    "assertions": [
+      76,
+      77,
+      78,
+      79,
+      81,
+      82,
+      83,
+      86,
+      87,
+      91,
+      92,
+      94,
+      99,
+      102,
+      104,
+      40
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::the_actual_prize_is_public_but_outside_constructed_play_and_recoverable_from_archives"
+    ],
+    "digest": "558fc76baeed4c26352fde50"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:72",
+    "title": "Taking the actual agenda earns hardware. An overwritten copy can be recovered from Archives",
+    "params": [
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 0
+      },
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 1
+      },
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 2
+      },
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 3
+      }
+    ],
+    "assertions": [
+      43,
+      45
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::the_actual_prize_is_public_but_outside_constructed_play_and_recoverable_from_archives"
+    ],
+    "digest": "558fc76baeed4c26352fde50"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:107",
+    "title": "Haven accounts for the extra hand space only while the stolen hardware is installed",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      114,
+      115
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::both_seats_see_the_extra_grip_size_only_while_the_hardware_is_installed"
+    ],
+    "digest": "70102c98f2c23d205a3626aa"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:107",
+    "title": "Haven accounts for the extra hand space only while the stolen hardware is installed",
+    "assertions": [
+      118,
+      119
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::both_seats_see_the_extra_grip_size_only_while_the_hardware_is_installed"
+    ],
+    "digest": "70102c98f2c23d205a3626aa"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:122",
+    "title": "A Corp score gives a real trashable upgrade even if the Runner completes the raid for cash",
+    "assertions": [
+      128,
+      129,
+      132,
+      133,
+      137,
+      138,
+      141,
+      142,
+      146,
+      148,
+      150,
+      152,
+      153,
+      155,
+      157,
+      40
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::a_scored_system_still_pays_cash_but_the_finale_upgrade_requires_its_own_active_copy"
+    ],
+    "digest": "fd08da36f410764dedf5c7f4"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:122",
+    "title": "A Corp score gives a real trashable upgrade even if the Runner completes the raid for cash",
+    "params": [
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 0
+      },
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 1
+      },
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 2
+      },
+      {
+        "@tests/heist/boardSystems.test.ts:42:3": 3
+      }
+    ],
+    "assertions": [
+      43,
+      45
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::a_scored_system_still_pays_cash_but_the_finale_upgrade_requires_its_own_active_copy"
+    ],
+    "digest": "fd08da36f410764dedf5c7f4"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:160",
+    "title": "Three misses leave four distinct upgrades in play, including the one sharing the scoring remote",
+    "assertions": [
+      165,
+      170,
+      171,
+      173
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::four_upgrades_share_the_table_with_the_scoring_remote_after_three_misses"
+    ],
+    "digest": "20854c173574fba724986b84"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:176",
+    "title": "A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing",
+    "matrix": {
+      "count": 15,
+      "digest": "b61971d3fcc27098a3dffeeb"
+    },
+    "assertions": [
+      43
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::a_contract_requires_the_runner_to_trash_the_designated_rezzed_upgrade"
+    ],
+    "digest": "46d7225b07c7504273a614d4"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:176",
+    "title": "A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing",
+    "matrix": {
+      "count": 15,
+      "digest": "b61971d3fcc27098a3dffeeb"
+    },
+    "assertions": [
+      45
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::a_contract_requires_the_runner_to_trash_the_designated_rezzed_upgrade"
+    ],
+    "digest": "46d7225b07c7504273a614d4"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:176",
+    "title": "A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing",
+    "assertions": [
+      180,
+      183,
+      184,
+      "tests/heist/finish.ts:9"
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::a_contract_requires_the_runner_to_trash_the_designated_rezzed_upgrade"
+    ],
+    "digest": "46d7225b07c7504273a614d4"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:176",
+    "title": "A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing",
+    "params": [
+      {},
+      {
+        "by": "corp"
+      },
+      {
+        "by": "runner"
+      }
+    ],
+    "assertions": [
+      40
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::a_contract_requires_the_runner_to_trash_the_designated_rezzed_upgrade"
+    ],
+    "digest": "46d7225b07c7504273a614d4"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:176",
+    "title": "A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing",
+    "params": [
+      {
+        "by": "corp"
+      },
+      {
+        "by": "runner"
+      }
+    ],
+    "assertions": [
+      189,
+      190,
+      192,
+      195,
+      196
+    ],
+    "rust": [
+      "rules/src/test_support/board/heist/raid/physical.rs::a_contract_requires_the_runner_to_trash_the_designated_rezzed_upgrade"
+    ],
+    "digest": "46d7225b07c7504273a614d4"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:53",
+    "title": "A reachable board prize is part of the Runner’s route even when the job ends on a different server",
+    "matrix": {
+      "count": 34,
+      "digest": "ce1648e1a7b69836d02aebc1"
+    },
+    "assertions": [
+      59
+    ],
+    "rust": [
+      "ai/src/tests/heist.rs::a_reachable_warehouse_prize_is_taken_before_the_runner_finishes_at_hq"
+    ],
+    "digest": "25f290c3a3bc0385df9efdb8"
+  },
+  {
+    "ts": "tests/heist/boardSystems.test.ts:53",
+    "title": "A reachable board prize is part of the Runner’s route even when the job ends on a different server",
+    "assertions": [
+      66,
+      67,
+      68,
+      69
+    ],
+    "rust": [
+      "ai/src/tests/heist.rs::a_reachable_warehouse_prize_is_taken_before_the_runner_finishes_at_hq"
+    ],
+    "digest": "25f290c3a3bc0385df9efdb8"
+  }
+]

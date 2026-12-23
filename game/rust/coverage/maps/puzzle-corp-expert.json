@@ -1,0 +1,89 @@
+[
+  {
+    "ts": "tests/puzzles/corpExpert.test.ts:25",
+    "title": "Closing Bell scores both agendas at zero clicks, then wins with Myōshu through the scoring lock",
+    "params": [
+      {
+        "ice": "ansel_1_0"
+      }
+    ],
+    "assertions": [
+      "33:5",
+      "35:5",
+      "38:5",
+      "40:7",
+      "41:7",
+      "20:3",
+      "21:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expert.rs::closing_bell_scores_twice_at_zero_but_needs_the_costlier_ansel_for_myoshu"
+    ],
+    "digest": "790da71382ebacd2dbcff618"
+  },
+  {
+    "ts": "tests/puzzles/corpExpert.test.ts:25",
+    "title": "Closing Bell scores both agendas at zero clicks, then wins with Myōshu through the scoring lock",
+    "params": [
+      {
+        "ice": "ansel_2_0"
+      }
+    ],
+    "assertions": [
+      "33:5",
+      "35:5",
+      "38:5",
+      "43:7",
+      "45:7",
+      "46:7",
+      "20:3",
+      "21:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expert.rs::closing_bell_scores_twice_at_zero_but_needs_the_costlier_ansel_for_myoshu"
+    ],
+    "digest": "790da71382ebacd2dbcff618"
+  },
+  {
+    "ts": "tests/puzzles/corpExpert.test.ts:51",
+    "title": "Scoring Luminal first locks out even a fully advanced Send a Message",
+    "assertions": [
+      "54:3",
+      "56:3",
+      "20:3",
+      "21:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expert.rs::closing_bell_scoring_luminal_first_prevents_scoring_the_fully_advanced_agenda"
+    ],
+    "digest": "46103fcccf45f8f3e5044fc1"
+  },
+  {
+    "ts": "tests/puzzles/corpExpert.test.ts:80",
+    "title": "Geometric Series installs the second Vicsek while paying for Unleash, then deals 3 and 5 net damage",
+    "assertions": [
+      "88:3",
+      "89:3",
+      "91:3",
+      "93:3",
+      "70:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expert.rs::geometric_series_fetches_vicsek_before_unleash_deals_three_then_five"
+    ],
+    "digest": "98044f4c2bec730317699c95"
+  },
+  {
+    "ts": "tests/puzzles/corpExpert.test.ts:96",
+    "title": "Firing the first Vicsek before scoring wastes the only free install",
+    "assertions": [
+      "102:3",
+      "104:3",
+      "70:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/corp_expert.rs::geometric_series_using_unleash_before_vicsek_wastes_the_install"
+    ],
+    "digest": "4ebd93126dcae8203552be8b"
+  }
+]

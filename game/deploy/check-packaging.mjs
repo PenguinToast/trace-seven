@@ -8,7 +8,9 @@ const read = file => readFileSync(file, 'utf8')
 function* sources(dir = '.') {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name)
-    if (entry.name.startsWith('.') || entry.name === 'node_modules' || file === 'public') continue
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || file === 'public' ||
+        file === 'rust/recurrent' || (file.startsWith('rust/') && entry.name === 'target') ||
+        file === 'bench/rust/target') continue
     if (entry.isDirectory()) yield* sources(file)
     else if (entry.isFile()) yield file
   }
@@ -49,6 +51,21 @@ function dependencies(file) {
     ts.forEachChild(node, visit)
   }
   if (script.test(file)) visit(ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest))
+  if (file.endsWith('.rs')) {
+    // Generated OUT_DIR files have no source path. Cargo build scripts
+    // declare their JSON inputs relative to the manifest directory.
+    const source = read(file)
+    for (const [, ref] of source.matchAll(/include_(?:bytes|str)!\(\s*"([^"]+)"/g))
+      edges.add(path.join(path.dirname(file), ref))
+    if (file === 'rust/database/src/native/schema/sql.rs') {
+      for (const [, name] of source.matchAll(/\bddl!\(\s*"([^"]+)"/g))
+        edges.add('rust/database/sql/' + name + '.sql')
+    }
+    if (file.endsWith('/build.rs')) {
+      for (const [, ref] of source.matchAll(/\b(?:input|emit)\(\s*"([^"]+\.json)"/g))
+        edges.add(path.join(path.dirname(file), ref))
+    }
+  }
   imports.set(file, edges)
   return edges
 }
@@ -56,6 +73,12 @@ function dependencies(file) {
 const files = [...sources()]
 const recipe = 'deploy/Dockerfile'
 const ignore = recipe + '.dockerignore'
+const includes = contextFilter(read(ignore))
+// CI has no training checkout. Still catch accidental widening of the
+// release context by exercising every wildcard used for a Rust crate.
+for (const file of ['Cargo.toml', 'build.rs', 'src/main.rs', 'src/catalog.json', 'src/query.sql']) {
+  if (includes('game/rust/recurrent/' + file)) throw Error('Local training workspace admitted to build context')
+}
 const { stages, context } = stageFiles(files, read(recipe), read(ignore))
 const { scripts } = JSON.parse(read('package.json'))
 const programPaths = command => command.split(/\s+/).filter(arg => /\.(mjs|tsx?)$/.test(arg))
@@ -95,24 +118,42 @@ const redirects = at('redirects', 'node ')
 check('Media redirects', redirects, programPaths(redirects.command))
 check('Delta decoder', at('handoff', 'media_handoff.py'), ['deploy/stream-media.mjs'])
 check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
+const browserTrust = ['rust/asset-config.ts', 'rust/assets/browser.json']
 check('Source checks', at('checked', 'npm run check'), [
+  ...browserTrust,
   ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'tests/recovery/installation.mjs', 'deploy/test-stage-media.mjs',
   ...files.filter(f => /^tests\/ai\/.*\.test\.ts$/.test(f)),
 ])
-check('Browser build', at('build', 'npm run build'), [
+check('Browser build', at('browser', 'npm run build'), [
+  ...browserTrust,
   ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),
 ])
+const reference = stages.get('reference')
+check('Reference server', reference, [...programPaths(reference.cmd.join(' ')), 'server/initDatabase.ts'])
+check('Native release probe', stages.get('integration-ci'), ['deploy/check-native.mjs', 'data/decks.json'])
+const compiler = at('native-compiler', 'cargo build')
+// The checked stage contains only the reviewed browser inputs under rust/.
+// From a checkout also follow every Cargo source, SQL and embedded catalog.
+check('Native compiler', compiler, ['rust/assets/browser.json',
+  ...files.filter(file => /^rust\/(?:Cargo\.lock|(?:.*\/)?(?:Cargo\.toml|build\.rs|src\/.*\.rs))$/.test(file)),
+])
+if ([...compiler.files].some(file => script.test(file)) || /\b(?:bun|node)\b/.test(compiler.command))
+  throw Error('The native compiler must build independently of JavaScript and TypeScript')
+check('Native version stamp', stages.get('native-site'), ['version.ts'])
 const runtime = stages.get('runtime')
-check('Production', runtime, [...programPaths(runtime.cmd.join(' ')), 'server/initDatabase.ts'])
+check('Production', runtime, ['server/releaseNotes.json', ...files.filter(f => f.startsWith('data/languages/'))])
+if (runtime.cmd.join(' ') !== '/usr/local/bin/trace7-server' || [...runtime.files].some(f => script.test(f) || f.startsWith('rust/')))
+  throw Error('Production must start the compiled Rust server without server sources')
 const mounted = at('integration-ci', 'bun test ')
 check('Bun integration tests', mounted, programPaths(mounted.command).filter(f => f !== './tests/media/*.test.ts'))
 check('Offline media tests', mounted, files.filter(f => /^tests\/media\/[^/]+\.test\.ts$/.test(f)))
 check('Server integration tests', stages.get('integration-ci'), files.filter(f => /^tests\/server\/[^/]+\.test\.ts$/.test(f)))
 if (!process.exitCode) {
+  const { verifyBrowser } = await import('../rust/asset-config.ts')
+  verifyBrowser()
   // The checked stage has the catalog but only mounts voice clips. Validate
   // the paths the exporter will need without copying the media into it.
   const { mediaPaths } = await import('./media-paths.mjs')
-  const includes = contextFilter(read(ignore))
   for (const route of mediaPaths()) {
     if (route.startsWith('/historical/')) continue // generated from the face archive
     const file = (route.startsWith('/art/') ? 'library' : 'game/public') + route

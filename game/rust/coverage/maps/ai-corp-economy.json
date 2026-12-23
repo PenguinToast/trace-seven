@@ -1,0 +1,309 @@
+[
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:9",
+    "title": "Keep a last-click mine in HQ against free trash when funded, but still build needed income",
+    "params": [
+      {
+        "credits": 6
+      }
+    ],
+    "assertions": [
+      "19:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::a_free_trash_discourages_a_last_click_mine_only_after_funding_the_reserve"
+    ],
+    "digest": "3c512b45e004292f8e4053a6"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:9",
+    "title": "Keep a last-click mine in HQ against free trash when funded, but still build needed income",
+    "params": [
+      {
+        "credits": 15
+      }
+    ],
+    "assertions": [
+      "19:5",
+      "20:25",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::a_free_trash_discourages_a_last_click_mine_only_after_funding_the_reserve"
+    ],
+    "digest": "3c512b45e004292f8e4053a6"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:9",
+    "title": "Keep a last-click mine in HQ against free trash when funded, but still build needed income",
+    "params": [
+      {
+        "@tests/ai/corpEconomy.test.ts:10:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:10:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:10:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:10:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::a_free_trash_discourages_a_last_click_mine_only_after_funding_the_reserve"
+    ],
+    "digest": "3c512b45e004292f8e4053a6"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:24",
+    "title": "Precision Design recovers a refill or a useful defense ahead of surplus income",
+    "params": [
+      {
+        "target": "predictive_planogram"
+      },
+      {
+        "target": "manegarm_skunkworks"
+      },
+      {
+        "target": "hedge_fund"
+      },
+      {
+        "target": "flood_the_market"
+      }
+    ],
+    "assertions": [
+      "42:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::recover_a_scoring_tool_or_a_safe_refill_before_surplus_economy"
+    ],
+    "digest": "12668f61fec965dd4140951f"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:24",
+    "title": "Precision Design recovers a refill or a useful defense ahead of surplus income",
+    "params": [
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 0,
+          "key": "predictive_planogram"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 0,
+          "key": "predictive_planogram"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 1,
+          "key": "manegarm_skunkworks"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 1,
+          "key": "manegarm_skunkworks"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 2,
+          "key": "hedge_fund"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 2,
+          "key": "hedge_fund"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 3,
+          "key": "flood_the_market"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:25:3": {
+          "index": 3,
+          "key": "flood_the_market"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::recover_a_scoring_tool_or_a_safe_refill_before_surplus_economy"
+    ],
+    "digest": "12668f61fec965dd4140951f"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:46",
+    "title": "Save the Manegarm toll when Tread Lightly would spend the bank on breakable ice",
+    "params": [
+      {
+        "variant": "toll"
+      }
+    ],
+    "assertions": [
+      "60:5",
+      "62:7",
+      "63:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::reserve_a_toll_instead_of_paying_the_rez_surcharge_for_a_breakable_layer"
+    ],
+    "digest": "d72fe3ac8aadf3d2c0bbb29d"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:46",
+    "title": "Save the Manegarm toll when Tread Lightly would spend the bank on breakable ice",
+    "params": [
+      {
+        "variant": "agenda"
+      },
+      {
+        "variant": "no killer"
+      },
+      {
+        "variant": "can afford both"
+      }
+    ],
+    "assertions": [
+      "60:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::reserve_a_toll_instead_of_paying_the_rez_surcharge_for_a_breakable_layer"
+    ],
+    "digest": "d72fe3ac8aadf3d2c0bbb29d"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:46",
+    "title": "Save the Manegarm toll when Tread Lightly would spend the bank on breakable ice",
+    "params": [
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/corpEconomy.test.ts:47:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::reserve_a_toll_instead_of_paying_the_rez_surcharge_for_a_breakable_layer"
+    ],
+    "digest": "d72fe3ac8aadf3d2c0bbb29d"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:68",
+    "title": "A third layer on a vacant remote must be affordable after paying the install cost",
+    "params": [
+      {
+        "spare": 0
+      },
+      {
+        "spare": 1
+      }
+    ],
+    "assertions": [
+      "80:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::include_the_install_tax_and_one_spare_click_before_adding_the_third_layer"
+    ],
+    "digest": "7ef8eb8678ea3eebd44a14fc"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:68",
+    "title": "A third layer on a vacant remote must be affordable after paying the install cost",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::include_the_install_tax_and_one_spare_click_before_adding_the_third_layer"
+    ],
+    "digest": "7ef8eb8678ea3eebd44a14fc"
+  },
+  {
+    "ts": "tests/ai/corpEconomy.test.ts:68",
+    "title": "A third layer on a vacant remote must be affordable after paying the install cost",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/corp_economy.rs::include_the_install_tax_and_one_spare_click_before_adding_the_third_layer"
+    ],
+    "digest": "7ef8eb8678ea3eebd44a14fc"
+  }
+]

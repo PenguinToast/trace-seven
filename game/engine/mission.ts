@@ -80,6 +80,11 @@ export class Mission {
     this.id = id
   }
 
+  private breachLoss(g: Game): never {
+    const site = g.servers.find(s => s.id === this.protectedSite())!
+    g.finish('runner', 'missionBreach', L.text('{server} breached {n} times', { server: L.server(site), n: goal.breaches }))
+  }
+
   // Scoring and tags may generate reactions (including further breaches).
   // Defer scenario results until the outermost instruction has resolved.
   begin() {
@@ -159,10 +164,7 @@ export class Mission {
       case 'vault':
       case 'clinic':
       case 'seal':
-        if (this.breaches >= goal.breaches) {
-          const site = g.servers.find((s) => s.id === this.protectedSite())!
-          g.finish('runner', 'missionBreach', L.text('{server} breached {n} times', { server: L.server(site), n: goal.breaches }))
-        }
+        if (this.breaches >= goal.breaches) this.breachLoss(g)
         if (this.id === 'seal') {
           if (g.corp.points >= goal.seal) won('corp')
           if (endTurn === 'corp' && g.turn >= goal.sealTurns)

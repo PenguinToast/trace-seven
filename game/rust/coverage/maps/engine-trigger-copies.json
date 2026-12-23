@@ -1,0 +1,60 @@
+[
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:22",
+    "digest": "49fc80468a2b731cf94afbe2",
+    "assertions": ["37:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"df9f6a54f837943a31bb7d57"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/suspended.rs::replaying_a_score_ability_after_scoring_and_forfeiting_never_scores_a_second_copy"]
+  },
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:22",
+    "digest": "49fc80468a2b731cf94afbe2",
+    "assertions": ["38:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"44462985c2b5ff1d279df011"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/suspended.rs::replaying_a_score_ability_after_scoring_and_forfeiting_never_scores_a_second_copy"]
+  },
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:22",
+    "digest": "49fc80468a2b731cf94afbe2",
+    "assertions": ["43:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"ae72f524d0c54161109ba608"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/suspended.rs::replaying_a_score_ability_after_scoring_and_forfeiting_never_scores_a_second_copy"]
+  },
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:22",
+    "digest": "49fc80468a2b731cf94afbe2",
+    "assertions": ["44:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fe05267b9b0362e40a2c4dc6"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/suspended.rs::replaying_a_score_ability_after_scoring_and_forfeiting_never_scores_a_second_copy"]
+  },
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:22",
+    "digest": "49fc80468a2b731cf94afbe2",
+    "assertions": ["45:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"85c8b862eee0d25c9c32a65c"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/suspended.rs::replaying_a_score_ability_after_scoring_and_forfeiting_never_scores_a_second_copy"]
+  },
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:49",
+    "digest": "5de275d3df745efcd14935a9",
+    "title": "Bazaar resumes each hardware install separately when Replicator finds a fresh copy",
+    "params": [{"copies":2}],
+    "rust": ["rules/src/test_support/board/rig_audit/rulings/legacy/charges.rs::a_nested_install_rejects_the_same_bound_instruction_twice"],
+    "assertions": ["63:7"]
+  },
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:49",
+    "digest": "5de275d3df745efcd14935a9",
+    "title": "Bazaar resumes each hardware install separately when Replicator finds a fresh copy",
+    "params": [{"copies":2}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/suspended.rs::nested_installs_resume_each_replication_and_can_stop_before_the_third_copy"],
+    "assertions": ["66:7","67:7","68:7"]
+  },
+  {
+    "ts": "tests/engine/triggerCopies.test.ts:49",
+    "digest": "5de275d3df745efcd14935a9",
+    "title": "Bazaar resumes each hardware install separately when Replicator finds a fresh copy",
+    "rust": ["server/src/native/matches/timeline/tests/printed/suspended.rs::nested_installs_resume_each_replication_and_can_stop_before_the_third_copy"],
+    "assertions": ["76:3","77:3"]
+  }
+]

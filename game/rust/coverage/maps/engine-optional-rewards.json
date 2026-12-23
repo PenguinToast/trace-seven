@@ -1,0 +1,258 @@
+[
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:27",
+    "title": "One choice can take none, some or all identical virus rewards from a simultaneous trash",
+    "params": [
+      {
+        "id": "consume",
+        "amount": 0
+      },
+      {
+        "id": "consume",
+        "amount": 1
+      },
+      {
+        "id": "consume",
+        "amount": 2
+      },
+      {
+        "id": "consume",
+        "amount": 3
+      },
+      {
+        "id": "friday_chip",
+        "amount": 0
+      },
+      {
+        "id": "friday_chip",
+        "amount": 1
+      },
+      {
+        "id": "friday_chip",
+        "amount": 2
+      },
+      {
+        "id": "friday_chip",
+        "amount": 3
+      }
+    ],
+    "assertions": [
+      "37:9",
+      "38:9",
+      "44:7",
+      "45:7",
+      "46:7",
+      "48:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::one_amount_covers_each_partial_virus_reward_then_a_single_trash_asks_again"
+    ],
+    "digest": "ff25977c5577a983f60984f4"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:52",
+    "assertions": [
+      "70:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "e7eee20bc56eb86838c04f6b"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::order_each_reward_by_source_and_answer_individually_or_in_bulk"
+    ],
+    "digest": "8257454dce0f8aac511db204"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:52",
+    "assertions": [
+      "75:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "b4eb280dca5356e93005fe8d"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::order_each_reward_by_source_and_answer_individually_or_in_bulk"
+    ],
+    "digest": "8257454dce0f8aac511db204"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:52",
+    "assertions": [
+      "76:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "424f7da9d37d05237e4b6f91"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::order_each_reward_by_source_and_answer_individually_or_in_bulk"
+    ],
+    "digest": "8257454dce0f8aac511db204"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:52",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "ac93ab2bf7bed8a900e3766a"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::order_each_reward_by_source_and_answer_individually_or_in_bulk"
+    ],
+    "digest": "8257454dce0f8aac511db204"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:52",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "06944878cd20f8aba364c3e6"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::order_each_reward_by_source_and_answer_individually_or_in_bulk"
+    ],
+    "digest": "8257454dce0f8aac511db204"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:52",
+    "assertions": [
+      "77:29"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::order_each_reward_by_source_and_answer_individually_or_in_bulk"
+    ],
+    "digest": "8257454dce0f8aac511db204",
+    "title": "Independent copies retain their own rewards and manual timing preserves each trash",
+    "params": [
+      {
+        "policy": "manual"
+      }
+    ]
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:52",
+    "assertions": [
+      "77:29"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::order_each_reward_by_source_and_answer_individually_or_in_bulk"
+    ],
+    "digest": "8257454dce0f8aac511db204",
+    "title": "Independent copies retain their own rewards and manual timing preserves each trash",
+    "params": [
+      {
+        "policy": "old"
+      }
+    ],
+    "change": "Manual still asks separately for all six rewards. Pool 5 constrains available cards, while its resumed Smart decisions now group interchangeable payouts just like a new game. Both modes preserve the exact counters on each copy."
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:101",
+    "assertions": [
+      "110:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 60,
+      "digest": "76417081d7374ff1a875e61b"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::each_optional_income_or_counter_award_applies_only_the_named_delta_on_acceptance"
+    ],
+    "digest": "8c7634bc2f4c766daa13cc83"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:101",
+    "assertions": [
+      "112:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 60,
+      "digest": "17dec2d4c36efc25529a2939"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::each_optional_income_or_counter_award_applies_only_the_named_delta_on_acceptance"
+    ],
+    "digest": "8c7634bc2f4c766daa13cc83"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:101",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "c3f48c9486134a9f2f99ee9e"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::each_optional_income_or_counter_award_applies_only_the_named_delta_on_acceptance"
+    ],
+    "digest": "8c7634bc2f4c766daa13cc83"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:101",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "99db86dca86706edefd2a834"
+    },
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::each_optional_income_or_counter_award_applies_only_the_named_delta_on_acceptance"
+    ],
+    "digest": "8c7634bc2f4c766daa13cc83"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:129",
+    "title": "Apocalypse resumes inside the counter picker and flips the rig only after rewards",
+    "assertions": [
+      "140:3",
+      "144:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::reopen_the_amount_prompt_before_apocalypse_turns_the_rig_facedown"
+    ],
+    "digest": "67d0e56d86feee82742a0017"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:129",
+    "title": "Apocalypse resumes inside the counter picker and flips the rig only after rewards",
+    "params": [
+      {
+        "@tests/engine/optionalRewards.test.ts:145:3": 0
+      },
+      {
+        "@tests/engine/optionalRewards.test.ts:145:3": 1
+      }
+    ],
+    "assertions": [
+      "146:5",
+      "149:5",
+      "150:5",
+      "151:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/rewards.rs::reopen_the_amount_prompt_before_apocalypse_turns_the_rig_facedown"
+    ],
+    "digest": "67d0e56d86feee82742a0017"
+  }
+]

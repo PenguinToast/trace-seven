@@ -1,0 +1,11 @@
+[package]
+name = "trace7-entropy"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+hmac = "0.13"
+sha2 = "0.11"
+base64 = "0.22"
+itoa = "1"

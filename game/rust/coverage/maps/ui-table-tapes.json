@@ -1,0 +1,2025 @@
+[
+  {
+    "ts": "tests/ui/replayFile.test.ts:40",
+    "title": "Replays retain each of The Artist’s limits independently and accept older boards without them",
+    "digest": "327c2a80c9bf7456c7ec43e6",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "50:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::an_artist_activation_uses_only_the_first_public_limit"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:40",
+    "title": "Replays retain each of The Artist’s limits independently and accept older boards without them",
+    "digest": "327c2a80c9bf7456c7ec43e6",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "53:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Older documents can omit these limits. The client import fallback is checked with the fields deleted by hand."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:40",
+    "title": "Replays retain each of The Artist’s limits independently and accept older boards without them",
+    "digest": "327c2a80c9bf7456c7ec43e6",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::an_artist_activation_uses_only_the_first_public_limit"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:57",
+    "title": "Direct Access disables both identities from server selection through the final shuffle choice in either replay",
+    "digest": "90266d9ebbf15230ff2b933e",
+    "assertions": [
+      "71:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_temporary_identity_suppression_remains_during_the_optional_shuffle_after_the_run"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:57",
+    "title": "Direct Access disables both identities from server selection through the final shuffle choice in either replay",
+    "digest": "90266d9ebbf15230ff2b933e",
+    "params": [
+      {
+        "seat": "runner",
+        "side": "runner"
+      },
+      {
+        "seat": "runner",
+        "side": "corp"
+      },
+      {
+        "seat": "corp",
+        "side": "runner"
+      },
+      {
+        "seat": "corp",
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "80:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_temporary_identity_suppression_remains_during_the_optional_shuffle_after_the_run"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:57",
+    "title": "Direct Access disables both identities from server selection through the final shuffle choice in either replay",
+    "digest": "90266d9ebbf15230ff2b933e",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "84:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser compares activation and suppression across pairs of frames and decides whether to draw an identity change or a hand limit transition."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:57",
+    "title": "Direct Access disables both identities from server selection through the final shuffle choice in either replay",
+    "digest": "90266d9ebbf15230ff2b933e",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "87:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_temporary_identity_suppression_remains_during_the_optional_shuffle_after_the_run"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:91",
+    "title": "Word on the Street offsets a score without becoming a second scored agenda in either replay",
+    "digest": "f0a882d6a830b7e7e6650874",
+    "assertions": [
+      "98:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::an_offset_addition_to_score_does_not_change_the_actual_score_count_or_points_awarded"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:91",
+    "title": "Word on the Street offsets a score without becoming a second scored agenda in either replay",
+    "digest": "f0a882d6a830b7e7e6650874",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "103:5",
+      "105:5",
+      "108:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::an_offset_addition_to_score_does_not_change_the_actual_score_count_or_points_awarded"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:112",
+    "title": "A negative score from R&D publishes the chosen card without counting it as a steal",
+    "digest": "0708aaa02793a62efdb04635",
+    "assertions": [
+      "117:3",
+      "122:3",
+      "125:3",
+      "126:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::a_negative_award_exposes_its_original_rd_location_without_recording_a_steal"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:129",
+    "title": "Nihilo Agent gives and clears both statuses with one public source, including in replay",
+    "digest": "1eba1e1d94b7110b6c1b1b77",
+    "assertions": [
+      "141:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "2efc5bdcd11a1f232123a7f1"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_asset_gives_and_clears_both_statuses_under_one_public_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:129",
+    "title": "Nihilo Agent gives and clears both statuses with one public source, including in replay",
+    "digest": "1eba1e1d94b7110b6c1b1b77",
+    "assertions": [
+      "142:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "2efc5bdcd11a1f232123a7f1"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_asset_gives_and_clears_both_statuses_under_one_public_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:129",
+    "title": "Nihilo Agent gives and clears both statuses with one public source, including in replay",
+    "digest": "1eba1e1d94b7110b6c1b1b77",
+    "assertions": [
+      "143:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "2efc5bdcd11a1f232123a7f1"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_asset_gives_and_clears_both_statuses_under_one_public_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:129",
+    "title": "Nihilo Agent gives and clears both statuses with one public source, including in replay",
+    "digest": "1eba1e1d94b7110b6c1b1b77",
+    "assertions": [
+      "144:9"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "2efc5bdcd11a1f232123a7f1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "Removing the incoming receipts on purpose exercises the browser fallback for source attribution in older files."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:129",
+    "title": "Nihilo Agent gives and clears both statuses with one public source, including in replay",
+    "digest": "1eba1e1d94b7110b6c1b1b77",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:130:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:130:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_asset_gives_and_clears_both_statuses_under_one_public_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:150",
+    "title": "A Running Hot replay separates the action cost from three new clicks, even for the Corp",
+    "digest": "79616fffbcab8364dde2c414",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "160:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_action_click_precedes_the_three_new_clicks_even_from_the_other_seat"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:150",
+    "title": "A Running Hot replay separates the action cost from three new clicks, even for the Corp",
+    "digest": "79616fffbcab8364dde2c414",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "166:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser assembles the target label and handles historical records that omit per-click sources."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:150",
+    "title": "A Running Hot replay separates the action cost from three new clicks, even for the Corp",
+    "digest": "79616fffbcab8364dde2c414",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_action_click_precedes_the_three_new_clicks_even_from_the_other_seat"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:150",
+    "title": "A Running Hot replay separates the action cost from three new clicks, even for the Corp",
+    "digest": "79616fffbcab8364dde2c414",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:157:3": 0,
+        "@tests/ui/replayFile.test.ts:169:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:157:3": 0,
+        "@tests/ui/replayFile.test.ts:169:5": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:157:3": 1,
+        "@tests/ui/replayFile.test.ts:169:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:157:3": 1,
+        "@tests/ui/replayFile.test.ts:169:5": 1
+      }
+    ],
+    "assertions": [
+      "171:7",
+      "172:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser assembles the target label and handles historical records that omit per-click sources."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:177",
+    "title": "Both replay seats keep the right copy’s temporary strength after Fully break passes the ice",
+    "digest": "c8b4bfbf2a29627abd695484",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "189:5",
+      "191:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_boosts_name_the_second_copy_and_last_only_through_the_encounter"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:177",
+    "title": "Both replay seats keep the right copy’s temporary strength after Fully break passes the ice",
+    "digest": "c8b4bfbf2a29627abd695484",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "195:5",
+      "196:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser groups the pump and break movements into a single row and renders the strength range."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:177",
+    "title": "Both replay seats keep the right copy’s temporary strength after Fully break passes the ice",
+    "digest": "c8b4bfbf2a29627abd695484",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_boosts_name_the_second_copy_and_last_only_through_the_encounter"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:200",
+    "title": "HQ discards depart anonymously even when replaying with open hands on the Runner side",
+    "digest": "63933b8a4e6a8807e461eb4b",
+    "assertions": [
+      "212:3",
+      "213:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/turn_discard.rs::an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_hand"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:216",
+    "title": "Magdalene’s discard resolves in pick order before the install, once per replay perspective",
+    "digest": "c9a2c14c7dc8dc586ebd22ec",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "241:5",
+      "242:5",
+      "243:5",
+      "245:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::picking_two_identical_grip_copies_keeps_their_order_without_a_second_discard_on_install"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:216",
+    "title": "Magdalene’s discard resolves in pick order before the install, once per replay perspective",
+    "digest": "c9a2c14c7dc8dc586ebd22ec",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "246:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser deduplicates summary discards and rejects mangled event lists while restoring manually edited files."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:216",
+    "title": "Magdalene’s discard resolves in pick order before the install, once per replay perspective",
+    "digest": "c9a2c14c7dc8dc586ebd22ec",
+    "assertions": [
+      "252:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser deduplicates summary discards and rejects mangled event lists while restoring manually edited files."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:216",
+    "title": "Magdalene’s discard resolves in pick order before the install, once per replay perspective",
+    "digest": "c9a2c14c7dc8dc586ebd22ec",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::picking_two_identical_grip_copies_keeps_their_order_without_a_second_discard_on_install"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:216",
+    "title": "Magdalene’s discard resolves in pick order before the install, once per replay perspective",
+    "digest": "c9a2c14c7dc8dc586ebd22ec",
+    "params": [
+      {
+        "invalid": {
+          "side": "corp"
+        }
+      },
+      {
+        "invalid": {
+          "from": "deck"
+        }
+      },
+      {
+        "invalid": {
+          "destination": "hand"
+        }
+      },
+      {
+        "invalid": {
+          "id": "invalid"
+        }
+      }
+    ],
+    "assertions": [
+      "257:11"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser deduplicates summary discards and rejects mangled event lists while restoring manually edited files."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:261",
+    "title": "Sabotage records the actual split once and keeps the trashed cards private even after replay export",
+    "digest": "220631b9ec324aa508bca663",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "272:5",
+      "276:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::sabotage_projects_the_actual_hq_rd_split_once_and_keeps_both_duplicate_prints_private"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:261",
+    "title": "Sabotage records the actual split once and keeps the trashed cards private even after replay export",
+    "digest": "220631b9ec324aa508bca663",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "277:5",
+      "279:5",
+      "281:5",
+      "282:5",
+      "283:5",
+      "284:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser allocates HQ losses and R&D thumbnails to change-summary rows from the authoritative sabotage split."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:261",
+    "title": "Sabotage records the actual split once and keeps the trashed cards private even after replay export",
+    "digest": "220631b9ec324aa508bca663",
+    "assertions": [
+      "286:3",
+      "287:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::sabotage_projects_the_actual_hq_rd_split_once_and_keeps_both_duplicate_prints_private"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:290",
+    "title": "R&D trash receipts retain the original Archives visibility without exposing a private printing or deck handle",
+    "digest": "3d3cb9d76b780b9ccbd72386",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "303:5",
+      "304:5",
+      "308:5",
+      "309:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::hidden_and_faceup_rd_losses_retain_their_original_orientation_after_another_reveal"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:290",
+    "title": "R&D trash receipts retain the original Archives visibility without exposing a private printing or deck handle",
+    "digest": "3d3cb9d76b780b9ccbd72386",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "305:5",
+      "311:5",
+      "313:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client can show a source or facedown thumbnail only with enough event data, including when a flag is explicitly deleted."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:290",
+    "title": "R&D trash receipts retain the original Archives visibility without exposing a private printing or deck handle",
+    "digest": "3d3cb9d76b780b9ccbd72386",
+    "assertions": [
+      "315:3",
+      "316:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::hidden_and_faceup_rd_losses_retain_their_original_orientation_after_another_reveal"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:319",
+    "title": "Sabotage follows the chosen duplicate, never a same-title loss from R&D or another trash",
+    "digest": "0967d4a108108c8b96ba9a99",
+    "assertions": [
+      "323:3",
+      "324:3",
+      "325:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client resolves duplicate losses in a synthetic batch and fails closed on missing private identities."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:328",
+    "title": "Runner replays preserve Sprint’s HQ shuffle without linking either card to R&D",
+    "digest": "30d08e493e24d299554ab9be",
+    "assertions": [
+      "344:3",
+      "345:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::a_shuffle_from_hq_links_the_original_play_but_never_identifies_either_hidden_card"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:328",
+    "title": "Runner replays preserve Sprint’s HQ shuffle without linking either card to R&D",
+    "digest": "30d08e493e24d299554ab9be",
+    "assertions": [
+      "348:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "A client replay reader can read an older shuffle without an action link."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:351",
+    "title": "F2P replays follow the bounced program to its new grip slot even with an identical copy in hand",
+    "digest": "a8f268b3480021a4986dc01a",
+    "assertions": [
+      "361:3",
+      "362:3",
+      "363:3",
+      "364:3",
+      "365:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::returning_a_program_after_the_first_f2p_subroutine_names_only_its_new_private_copy"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:368",
+    "title": "Mutual Favor replays separate the search shuffle from the card added to the grip",
+    "digest": "f75d35c3f135815d6029881f",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "379:5",
+      "381:5",
+      "383:5",
+      "384:5",
+      "385:5",
+      "386:5",
+      "387:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_search_reveals_the_new_copy_and_never_links_its_twin_in_hand"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:368",
+    "title": "Mutual Favor replays separate the search shuffle from the card added to the grip",
+    "digest": "f75d35c3f135815d6029881f",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "382:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table groups a reveal together with its transfer for the local movement animation."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:368",
+    "title": "Mutual Favor replays separate the search shuffle from the card added to the grip",
+    "digest": "f75d35c3f135815d6029881f",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_search_reveals_the_new_copy_and_never_links_its_twin_in_hand"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:391",
+    "title": "Earlier reveal logs remain readable without synthesizing public cards from a private peek",
+    "digest": "b40d8bb89c073f619aae572c",
+    "assertions": [
+      "397:3",
+      "398:3",
+      "400:9",
+      "402:9",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client imports legacy reveal captions and rejects impossible lengths while reading an edited file."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:391",
+    "title": "Earlier reveal logs remain readable without synthesizing public cards from a private peek",
+    "digest": "b40d8bb89c073f619aae572c",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:405",
+    "title": "Ezam swaps two slots on the same server without revealing the other ice in a Runner replay",
+    "digest": "9a18586f3e80b0d267449b8e",
+    "assertions": [
+      "414:3",
+      "415:3",
+      "416:3",
+      "417:3",
+      "418:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::ezam_reorders_two_same_server_slots_without_disclosing_the_advanced_inner_face"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:424",
+    "title": "AirbladeX replays distinguish an interrupted encounter from later damage prevention on the same ice",
+    "digest": "52ca8e6c1b4ff2ee3c33c2ae",
+    "assertions": [
+      "436:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::preventing_the_encounter_ability_precedes_two_separate_damage_shields"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:424",
+    "title": "AirbladeX replays distinguish an interrupted encounter from later damage prevention on the same ice",
+    "digest": "52ca8e6c1b4ff2ee3c33c2ae",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "442:5",
+      "443:5",
+      "444:5",
+      "445:5",
+      "449:5",
+      "451:5",
+      "452:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::preventing_the_encounter_ability_precedes_two_separate_damage_shields"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:456",
+    "title": "Replay receipts retain event owners in that perspective without caption links",
+    "digest": "8fc46a07b4a8ed8d066122c1",
+    "assertions": [
+      "468:3",
+      "469:3",
+      "470:3",
+      "482:3",
+      "483:3",
+      "484:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/journal.rs::two_identical_tithes_keep_distinct_cascade_parents_and_seat_local_offsets"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:456",
+    "title": "Replay receipts retain event owners in that perspective without caption links",
+    "digest": "8fc46a07b4a8ed8d066122c1",
+    "assertions": [
+      "487:9",
+      "489:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client checks the bounds and legacy fallback for manually altered receipt owners and dropped captions."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:456",
+    "title": "Replay receipts retain event owners in that perspective without caption links",
+    "digest": "8fc46a07b4a8ed8d066122c1",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:471:3": 0,
+        "@tests/ui/replayFile.test.ts:473:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:471:3": 0,
+        "@tests/ui/replayFile.test.ts:473:5": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:471:3": 1,
+        "@tests/ui/replayFile.test.ts:473:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:471:3": 1,
+        "@tests/ui/replayFile.test.ts:473:5": 1
+      }
+    ],
+    "assertions": [
+      "475:13"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client checks the bounds and legacy fallback for manually altered receipt owners and dropped captions."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:492",
+    "title": "Beatriz replays keep the HQ success and publish the R&D total only once WAKE resolves",
+    "digest": "b9c22e1631472f2b0a0dad6d",
+    "params": [
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "corp"
+      }
+    ],
+    "assertions": [
+      "516:5",
+      "517:5",
+      "518:5",
+      "524:5",
+      "529:5",
+      "530:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::switching_a_breach_discloses_the_total_only_after_the_bonus_was_chosen"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:492",
+    "title": "Beatriz replays keep the HQ success and publish the R&D total only once WAKE resolves",
+    "digest": "b9c22e1631472f2b0a0dad6d",
+    "params": [
+      {
+        "seat": "runner",
+        "view": {
+          "expression": "one"
+        }
+      },
+      {
+        "seat": "runner",
+        "view": {
+          "expression": "two"
+        }
+      },
+      {
+        "seat": "corp",
+        "view": {
+          "expression": "one"
+        }
+      },
+      {
+        "seat": "corp",
+        "view": {
+          "expression": "two"
+        }
+      }
+    ],
+    "assertions": [
+      "520:7",
+      "521:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::switching_a_breach_discloses_the_total_only_after_the_bonus_was_chosen"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:492",
+    "title": "Beatriz replays keep the HQ success and publish the R&D total only once WAKE resolves",
+    "digest": "b9c22e1631472f2b0a0dad6d",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::switching_a_breach_discloses_the_total_only_after_the_bonus_was_chosen"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:534",
+    "title": "Maintenance Access replays retain the redirect past ice even when the empty HQ breach ends immediately",
+    "digest": "75d3db91d6edb34755c1d7a6",
+    "assertions": [
+      "546:3",
+      "547:3",
+      "549:3",
+      "551:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::immediate_completion_of_an_empty_breach_preserves_the_redirect_inside_ice"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:554",
+    "title": "S-Dobrado replays show the bypass even when the run starts and passes ice in one decision",
+    "digest": "a24b09030be6639a56c32d1b",
+    "assertions": [
+      "567:3",
+      "568:3",
+      "569:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::the_event_bypassing_the_first_encounter_marks_only_its_own_first_run_limit"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:554",
+    "title": "S-Dobrado replays show the bypass even when the run starts and passes ice in one decision",
+    "digest": "a24b09030be6639a56c32d1b",
+    "assertions": [
+      "571:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The localized bypass label belongs to the client change summary."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:574",
+    "title": "Replays attribute purge losses separately to ice and its hosted program, even on a shared socket",
+    "digest": "7d1cdc972cca6439d9148dac",
+    "assertions": [
+      "590:3",
+      "592:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::purge_keeps_ice_and_installed_virus_as_distinct_sources_and_leaves_power_intact"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:574",
+    "title": "Replays attribute purge losses separately to ice and its hosted program, even on a shared socket",
+    "digest": "7d1cdc972cca6439d9148dac",
+    "assertions": [
+      "591:3",
+      "596:3",
+      "597:3",
+      "598:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client chooses which swept markers to animate and falls back for legacy views without purge allocations."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:601",
+    "title": "Replay receipts follow the played card across title changes without guessing a legacy payment source",
+    "digest": "da7c4c2266822d24be6f7056",
+    "assertions": [
+      "617:3",
+      "618:3",
+      "619:3",
+      "620:3",
+      "633:3",
+      "634:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client preserves captions across printing title changes and distinguishes incomplete legacy rows during local playback."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:637",
+    "title": "A replay preserves an identity return from Archives without linking the facedown card to its new HQ handle",
+    "digest": "a6572795632cd9f2bf003ab7",
+    "assertions": [
+      "650:3",
+      "651:3",
+      "653:3",
+      "654:3",
+      "655:3",
+      "656:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/identities.rs::precision_design_recovery_links_only_the_authorized_archive_face_and_private_new_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:659",
+    "title": "JSON and gzip downloads preserve the recorded perspective, damage and both seats’ card cosmetics across rules changes",
+    "digest": "cd279ce63367c0c0acfcb507",
+    "assertions": [
+      "660:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:659",
+    "title": "JSON and gzip downloads preserve the recorded perspective, damage and both seats’ card cosmetics across rules changes",
+    "digest": "cd279ce63367c0c0acfcb507",
+    "params": [
+      {
+        "p": "corp"
+      },
+      {
+        "p": "runner"
+      },
+      {
+        "p": "omni"
+      }
+    ],
+    "assertions": [
+      "667:5",
+      "670:5",
+      "671:5",
+      "674:5",
+      "675:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:659",
+    "title": "JSON and gzip downloads preserve the recorded perspective, damage and both seats’ card cosmetics across rules changes",
+    "digest": "cd279ce63367c0c0acfcb507",
+    "params": [
+      {
+        "p": "corp"
+      },
+      {
+        "p": "runner"
+      },
+      {
+        "p": "omni"
+      }
+    ],
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:659",
+    "title": "JSON and gzip downloads preserve the recorded perspective, damage and both seats’ card cosmetics across rules changes",
+    "digest": "cd279ce63367c0c0acfcb507",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:661:3": 0,
+        "@tests/ui/replayFile.test.ts:676:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:661:3": 0,
+        "@tests/ui/replayFile.test.ts:676:5": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:661:3": 1,
+        "@tests/ui/replayFile.test.ts:676:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:661:3": 1,
+        "@tests/ui/replayFile.test.ts:676:5": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:661:3": 2,
+        "@tests/ui/replayFile.test.ts:676:5": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:661:3": 2,
+        "@tests/ui/replayFile.test.ts:676:5": 1
+      }
+    ],
+    "assertions": [
+      "678:7",
+      "679:7",
+      "680:7",
+      "681:7",
+      "682:7",
+      "683:7",
+      "684:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:689",
+    "title": "Replay printings follow revealed cards across the branch without publishing either hidden hand",
+    "digest": "6c775b7352d3a03a6be034fc",
+    "assertions": [
+      "711:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "52a72110a35b1606bae368c4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:689",
+    "title": "Replay printings follow revealed cards across the branch without publishing either hidden hand",
+    "digest": "6c775b7352d3a03a6be034fc",
+    "assertions": [
+      "712:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "52a72110a35b1606bae368c4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:689",
+    "title": "Replay printings follow revealed cards across the branch without publishing either hidden hand",
+    "digest": "6c775b7352d3a03a6be034fc",
+    "assertions": [
+      "715:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "52a72110a35b1606bae368c4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:689",
+    "title": "Replay printings follow revealed cards across the branch without publishing either hidden hand",
+    "digest": "6c775b7352d3a03a6be034fc",
+    "params": [
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "703:5",
+      "708:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::only_physical_disclosures_can_select_an_edition_including_a_transient_reveal"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:689",
+    "title": "Replay printings follow revealed cards across the branch without publishing either hidden hand",
+    "digest": "6c775b7352d3a03a6be034fc",
+    "params": [
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "706:5",
+      "718:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:689",
+    "title": "Replay printings follow revealed cards across the branch without publishing either hidden hand",
+    "digest": "6c775b7352d3a03a6be034fc",
+    "params": [
+      {
+        "perspective": "runner"
+      }
+    ],
+    "assertions": [
+      "721:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:689",
+    "title": "Replay printings follow revealed cards across the branch without publishing either hidden hand",
+    "digest": "6c775b7352d3a03a6be034fc",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/spectating.rs::only_physical_disclosures_can_select_an_edition_including_a_transient_reveal"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:726",
+    "title": "Imported raid replays preserve the edition and the moment a push starts the deadline",
+    "digest": "fad886f97c4b381780a18ae2",
+    "assertions": [
+      "732:3",
+      "733:3",
+      "734:3",
+      "736:9",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:726",
+    "title": "Imported raid replays preserve the edition and the moment a push starts the deadline",
+    "digest": "fad886f97c4b381780a18ae2",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:739",
+    "title": "Legacy files upgrade without re-exporting extra data or the original compressed bytes",
+    "digest": "f2ded87e1b6e6e316136983d",
+    "assertions": [
+      "743:3",
+      "744:3",
+      "745:3",
+      "746:3",
+      "747:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:739",
+    "title": "Legacy files upgrade without re-exporting extra data or the original compressed bytes",
+    "digest": "f2ded87e1b6e6e316136983d",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:750",
+    "title": "An install preview preserves the printed name of the card being replaced",
+    "digest": "a6e8587b112ac2e818fe3266",
+    "assertions": [
+      "760:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/timeline/tests/printed/metadata.rs::the_double_operation_quotes_the_installed_agenda_only_at_its_actual_site"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:763",
+    "title": "Reject unsupported versions, mislabeled perspectives and invalid board data before playback",
+    "digest": "773a00636b21f8e8cb2191bf",
+    "assertions": [
+      "765:9",
+      "766:9",
+      "767:9",
+      "770:9",
+      "773:9",
+      "776:9",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:763",
+    "title": "Reject unsupported versions, mislabeled perspectives and invalid board data before playback",
+    "digest": "773a00636b21f8e8cb2191bf",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:779",
+    "title": "Bound both file size and expanded gzip size before parsing boards",
+    "digest": "9ad48adc2153c6fa466d62a4",
+    "assertions": [
+      "781:9",
+      "782:9",
+      "783:9"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:786",
+    "title": "A small replay cannot expand into an unbounded series of large positions",
+    "digest": "5c97c174a29acff9ccffbc1e",
+    "assertions": [
+      "795:3",
+      "796:9",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:786",
+    "title": "A small replay cannot expand into an unbounded series of large positions",
+    "digest": "5c97c174a29acff9ccffbc1e",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:799",
+    "title": "old replies and files promote only visible text and cannot re-export stale bytes or forged captions",
+    "digest": "2bc334f9edc8b966a66cdb6a",
+    "assertions": [
+      "813:3",
+      "815:3",
+      "816:3",
+      "817:3",
+      "819:3",
+      "820:3",
+      "821:3",
+      "822:3",
+      "823:3",
+      "826:3",
+      "827:3",
+      "829:3",
+      "830:3",
+      "831:3",
+      "832:3",
+      "834:3",
+      "835:3",
+      "836:3",
+      "841:11",
+      "850:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:799",
+    "title": "old replies and files promote only visible text and cannot re-export stale bytes or forged captions",
+    "digest": "2bc334f9edc8b966a66cdb6a",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:853",
+    "title": "Compact imports bound the board before regeneration and validate each restored caption",
+    "digest": "abfc432c3d8efb294c2c8c2a",
+    "assertions": [
+      "856:3",
+      "858:35",
+      "869:9",
+      "870:9",
+      "871:9",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:853",
+    "title": "Compact imports bound the board before regeneration and validate each restored caption",
+    "digest": "abfc432c3d8efb294c2c8c2a",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:874",
+    "title": "future replay metadata is ignored by both readers and absent from JSON and gzip downloads",
+    "digest": "d5a7ef6780b8ef34f2992419",
+    "assertions": [
+      "893:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:874",
+    "title": "future replay metadata is ignored by both readers and absent from JSON and gzip downloads",
+    "digest": "d5a7ef6780b8ef34f2992419",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:874",
+    "title": "future replay metadata is ignored by both readers and absent from JSON and gzip downloads",
+    "digest": "d5a7ef6780b8ef34f2992419",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:894:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:894:3": 1
+      }
+    ],
+    "assertions": [
+      "895:5",
+      "896:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:874",
+    "title": "future replay metadata is ignored by both readers and absent from JSON and gzip downloads",
+    "digest": "d5a7ef6780b8ef34f2992419",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:898:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:898:3": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:898:3": 2
+      }
+    ],
+    "assertions": [
+      "902:12"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:874",
+    "title": "future replay metadata is ignored by both readers and absent from JSON and gzip downloads",
+    "digest": "d5a7ef6780b8ef34f2992419",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:903:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:903:3": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:903:3": 2
+      }
+    ],
+    "assertions": [
+      "909:11"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:913",
+    "title": "Playback files validate semantic moves, private perspectives and bounded boards before re-export",
+    "digest": "cd0dad57d1cb8cbea882577a",
+    "assertions": [
+      "917:3",
+      "920:3",
+      "921:3",
+      "928:3",
+      "929:3",
+      "931:3",
+      "934:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:913",
+    "title": "Playback files validate semantic moves, private perspectives and bounded boards before re-export",
+    "digest": "cd0dad57d1cb8cbea882577a",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:913",
+    "title": "Playback files validate semantic moves, private perspectives and bounded boards before re-export",
+    "digest": "cd0dad57d1cb8cbea882577a",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:930:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:930:3": 1
+      }
+    ],
+    "assertions": [
+      "930:43"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:913",
+    "title": "Playback files validate semantic moves, private perspectives and bounded boards before re-export",
+    "digest": "cd0dad57d1cb8cbea882577a",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:943:3": 0
+      },
+      {
+        "@tests/ui/replayFile.test.ts:943:3": 1
+      },
+      {
+        "@tests/ui/replayFile.test.ts:943:3": 2
+      }
+    ],
+    "assertions": [
+      "946:11"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:957",
+    "title": "A semantic selection survives changed display wording and menu order in a downloaded replay",
+    "digest": "4339f0ce667f7a5fb1d55349",
+    "assertions": [
+      "972:3",
+      "974:3",
+      "975:3",
+      "976:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:957",
+    "title": "A semantic selection survives changed display wording and menu order in a downloaded replay",
+    "digest": "4339f0ce667f7a5fb1d55349",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:979",
+    "title": "a resumed recording counts identical events even if no caption changes",
+    "digest": "ab3db6add600218d10d23e22",
+    "assertions": [
+      "988:9",
+      "991:3",
+      "992:3",
+      "993:3",
+      "994:3",
+      "997:3",
+      "998:3",
+      "999:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:979",
+    "title": "a resumed recording counts identical events even if no caption changes",
+    "digest": "ab3db6add600218d10d23e22",
+    "params": [
+      {
+        "eventCount": null
+      },
+      {
+        "eventCount": 2
+      },
+      {
+        "eventCount": 3
+      },
+      {
+        "eventCount": 5
+      },
+      {
+        "eventCount": 1.5
+      }
+    ],
+    "assertions": [
+      "1003:11"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1007",
+    "title": "replay import rejects renaming an event or reusing its ID after it leaves the window",
+    "digest": "55d22c2ee396684d0cbbbd2b",
+    "assertions": [
+      "1013:9",
+      "1017:3",
+      "1019:9"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1022",
+    "title": "Playback patches preserve earlier boards while rolling the visible log forward",
+    "digest": "2bbff1f06db266a21f66ad62",
+    "assertions": [
+      "1051:3",
+      "1052:3",
+      "1053:3",
+      "1054:3",
+      "1055:3",
+      "1056:3",
+      "1057:3",
+      "1058:3",
+      "1059:3",
+      "1060:3",
+      "1062:3",
+      "1063:3",
+      "1064:3",
+      "1065:3",
+      "1066:3",
+      "1067:3",
+      "1068:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1022",
+    "title": "Playback patches preserve earlier boards while rolling the visible log forward",
+    "digest": "2bbff1f06db266a21f66ad62",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1022",
+    "title": "Playback patches preserve earlier boards while rolling the visible log forward",
+    "digest": "2bbff1f06db266a21f66ad62",
+    "params": [
+      {
+        "change": {
+          "eventDrop": 3
+        }
+      },
+      {
+        "change": {
+          "serverChanges": {
+            "0": {
+              "id": "rd"
+            }
+          }
+        }
+      },
+      {
+        "change": {
+          "serverChanges": {
+            "500": {}
+          }
+        }
+      }
+    ],
+    "assertions": [
+      "1072:11"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1022",
+    "title": "Playback patches preserve earlier boards while rolling the visible log forward",
+    "digest": "2bbff1f06db266a21f66ad62",
+    "params": [
+      {
+        "invalid": -1
+      },
+      {
+        "invalid": 1.5
+      },
+      {
+        "invalid": 3
+      }
+    ],
+    "assertions": [
+      "1076:11"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1080",
+    "title": "reopening a promoted replay upgrades reviewed historical captions and logs while keeping literal arguments",
+    "digest": "68c1a21428f1915786cb6eda",
+    "assertions": [
+      "1093:3",
+      "1095:3",
+      "1097:3",
+      "1098:3",
+      "1099:3",
+      "1100:3",
+      "1101:3",
+      "1104:3",
+      "1105:3",
+      "1106:3",
+      "1108:3",
+      "1109:3",
+      "1110:3",
+      "1114:9",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1080",
+    "title": "reopening a promoted replay upgrades reviewed historical captions and logs while keeping literal arguments",
+    "digest": "68c1a21428f1915786cb6eda",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1117",
+    "title": "v3 reads recover marked historical plays and logs without rewriting literal slots or changing the actor",
+    "digest": "a6f1165e7001991bc7163b52",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      "1133:5",
+      "1134:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1117",
+    "title": "v3 reads recover marked historical plays and logs without rewriting literal slots or changing the actor",
+    "digest": "a6f1165e7001991bc7163b52",
+    "assertions": [
+      "1136:3",
+      "1137:3",
+      "1139:3",
+      "1140:3",
+      "1141:3",
+      "1142:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1117",
+    "title": "v3 reads recover marked historical plays and logs without rewriting literal slots or changing the actor",
+    "digest": "a6f1165e7001991bc7163b52",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1145",
+    "title": "old multi-pick captions use only uniquely named options shown to the acting seat",
+    "digest": "6e42af7bc35a6f3e561c859e",
+    "assertions": [
+      "1194:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "1e249f88c9b38646033da6ef"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1145",
+    "title": "old multi-pick captions use only uniquely named options shown to the acting seat",
+    "digest": "6e42af7bc35a6f3e561c859e",
+    "assertions": [
+      "1158:3",
+      "1160:3",
+      "1161:3",
+      "1163:3",
+      "1170:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1145",
+    "title": "old multi-pick captions use only uniquely named options shown to the acting seat",
+    "digest": "6e42af7bc35a6f3e561c859e",
+    "assertions": [
+      "30:3",
+      "31:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/replay.rs::restored_lethal_damage_and_its_cause_remain_visible_across_audience_changes"
+    ]
+  },
+  {
+    "ts": "tests/ui/replayFile.test.ts:1145",
+    "title": "old multi-pick captions use only uniquely named options shown to the acting seat",
+    "digest": "6e42af7bc35a6f3e561c859e",
+    "params": [
+      {
+        "@tests/ui/replayFile.test.ts:1172:3": 11
+      }
+    ],
+    "assertions": [
+      "1189:13"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "This browser file test calls importReplay, openReplay or the local playback writer, including legacy and deliberately changed files. Its JSON and gzip readers, display recovery, capacity limits and export sanitization are client code."
+    }
+  }
+]

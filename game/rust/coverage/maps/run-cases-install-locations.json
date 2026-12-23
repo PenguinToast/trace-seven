@@ -1,0 +1,167 @@
+[
+  {
+    "ts": "tests/engine/installLocations.test.ts:9",
+    "title": "a hosted install from Archives keeps its optional reveal after a restart",
+    "assertions": [
+      "19:3",
+      "21:3",
+      "22:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path.rs::a_hosted_archive_install_reveals_only_if_the_corp_chooses_after_resume"
+    ],
+    "digest": "42cecaa5c5234782d308d6be"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:9",
+    "title": "a hosted install from Archives keeps its optional reveal after a restart",
+    "params": [
+      {
+        "reveal": false
+      }
+    ],
+    "assertions": [
+      "27:5",
+      "31:5",
+      "32:5",
+      "33:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path.rs::a_hosted_archive_install_reveals_only_if_the_corp_chooses_after_resume"
+    ],
+    "digest": "42cecaa5c5234782d308d6be"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:9",
+    "title": "a hosted install from Archives keeps its optional reveal after a restart",
+    "params": [
+      {
+        "reveal": true
+      }
+    ],
+    "assertions": [
+      "27:5",
+      "31:5",
+      "32:5",
+      "33:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/run_path.rs::a_hosted_archive_install_reveals_only_if_the_corp_chooses_after_resume"
+    ],
+    "digest": "42cecaa5c5234782d308d6be"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:37",
+    "title": "Bloom excludes a host even when the ice could ordinarily install on it",
+    "assertions": [
+      "43:3",
+      "62:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/locations.rs::ice_protecting_another_server_cannot_be_hosted_on_either_server"
+    ],
+    "digest": "3d6980ec8db75698e7d47065"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:37",
+    "title": "Bloom excludes a host even when the ice could ordinarily install on it",
+    "params": [
+      {
+        "i": 8
+      }
+    ],
+    "assertions": [
+      "51:7",
+      "52:7",
+      "54:7"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/locations.rs::ice_protecting_another_server_cannot_be_hosted_on_either_server"
+    ],
+    "digest": "3d6980ec8db75698e7d47065"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:65",
+    "title": "an install protecting another server cannot go on a host at either server",
+    "params": [
+      {
+        "id": "tributary"
+      }
+    ],
+    "assertions": [
+      "78:9",
+      "81:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/locations.rs::ice_protecting_another_server_cannot_be_hosted_on_either_server"
+    ],
+    "digest": "9836fb033d8536522b85430a"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:65",
+    "title": "an install protecting another server cannot go on a host at either server",
+    "params": [
+      {
+        "id": "ablative_barrier"
+      }
+    ],
+    "assertions": [
+      "78:9",
+      "81:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/locations.rs::ice_protecting_another_server_cannot_be_hosted_on_either_server"
+    ],
+    "digest": "9836fb033d8536522b85430a"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:85",
+    "title": "each ice position is offered once even when the server can host that ice",
+    "assertions": [
+      "91:27",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/locations.rs::a_legal_host_does_not_duplicate_positions_on_the_same_server"
+    ],
+    "digest": "e02534a1e96baa99ed5cd58e"
+  },
+  {
+    "ts": "tests/engine/installLocations.test.ts:97",
+    "title": "installing in a remote root excludes hosts but retains new remotes",
+    "params": [
+      {
+        "id": "peer_review"
+      },
+      {
+        "id": "kakurenbo"
+      },
+      {
+        "id": "digital_rights_management"
+      }
+    ],
+    "assertions": [
+      "105:9",
+      "108:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/run_cases/locations.rs::a_remote_root_requirement_keeps_new_remotes_but_excludes_hosts"
+    ],
+    "digest": "1fd55465b9a0a55e832029ff"
+  }
+]

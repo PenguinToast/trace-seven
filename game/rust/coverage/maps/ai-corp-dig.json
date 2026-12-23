@@ -1,0 +1,334 @@
+[
+  {
+    "ts": "tests/ai/corpDig.test.ts:19",
+    "title": "Count distinct lethal draws without replacement and honor a known R&D prefix",
+    "assertions": [
+      "33:3",
+      "35:3",
+      "36:3",
+      "37:3",
+      "11:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::count_distinct_lethal_draws_and_respect_the_known_rd_prefix"
+    ],
+    "digest": "eae51e315fdc96982bf35246"
+  },
+  {
+    "ts": "tests/ai/corpDig.test.ts:19",
+    "title": "Count distinct lethal draws without replacement and honor a known R&D prefix",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpDig.test.ts:26:3": {
+          "index": 0,
+          "key": "anonymous_tip"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:26:3": {
+          "index": 1,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:26:3": {
+          "index": 2,
+          "key": "scorched_earth"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:27:3": {
+          "index": 0,
+          "key": "scorched_earth"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:27:3": {
+          "index": 1,
+          "key": "high_profile_target"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::count_distinct_lethal_draws_and_respect_the_known_rd_prefix"
+    ],
+    "digest": "eae51e315fdc96982bf35246"
+  },
+  {
+    "ts": "tests/ai/corpDig.test.ts:61",
+    "title": "Count overlapping lethal pairs once, including two copies of the same operation",
+    "assertions": [
+      "67:3",
+      "68:3",
+      "69:3",
+      "73:3",
+      "76:3",
+      "77:3",
+      "79:3",
+      "80:3",
+      "85:3",
+      "86:3",
+      "90:3",
+      "11:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::overlapping_pairs_count_the_triple_once_even_if_one_pair_needs_two_copies"
+    ],
+    "digest": "9df7a97b96bcbc914b9f6a19"
+  },
+  {
+    "ts": "tests/ai/corpDig.test.ts:61",
+    "title": "Count overlapping lethal pairs once, including two copies of the same operation",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 0,
+          "key": "anonymous_tip"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 1,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 2,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 3,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 1,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 2,
+          "key": "scorched_earth"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 3,
+          "key": "scorched_earth"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 4,
+          "key": "high_profile_target"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::overlapping_pairs_count_the_triple_once_even_if_one_pair_needs_two_copies"
+    ],
+    "digest": "9df7a97b96bcbc914b9f6a19"
+  },
+  {
+    "ts": "tests/ai/corpDig.test.ts:94",
+    "title": "Drawing two hits on the penultimate click also requires a funded click source",
+    "assertions": [
+      "100:3",
+      "103:3",
+      "106:3",
+      "107:3",
+      "108:3",
+      "11:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::digging_for_two_hits_requires_a_funded_extra_click_source"
+    ],
+    "digest": "e316df9bb2835beebdeb77e4"
+  },
+  {
+    "ts": "tests/ai/corpDig.test.ts:94",
+    "title": "Drawing two hits on the penultimate click also requires a funded click source",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 0,
+          "key": "anonymous_tip"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 1,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 2,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 3,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 1,
+          "key": "biotic_labor"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 2,
+          "key": "scorched_earth"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 3,
+          "key": "scorched_earth"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::digging_for_two_hits_requires_a_funded_extra_click_source"
+    ],
+    "digest": "e316df9bb2835beebdeb77e4"
+  },
+  {
+    "ts": "tests/ai/corpDig.test.ts:112",
+    "title": "Find a winning agenda and its extra click even when neither is in HQ",
+    "assertions": [
+      "118:3",
+      "119:3",
+      "120:3",
+      "121:3",
+      "123:3",
+      "11:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::draw_both_the_winning_agenda_and_its_accelerator"
+    ],
+    "digest": "f137fb13bcba4108b906be4a"
+  },
+  {
+    "ts": "tests/ai/corpDig.test.ts:112",
+    "title": "Find a winning agenda and its extra click even when neither is in HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 0,
+          "key": "anonymous_tip"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 1,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 2,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:47:3": {
+          "index": 3,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 0,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 1,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 2,
+          "key": "clone_retirement"
+        }
+      },
+      {
+        "@tests/ai/corpDig.test.ts:48:3": {
+          "index": 3,
+          "key": "biotic_labor"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/dig.rs::draw_both_the_winning_agenda_and_its_accelerator"
+    ],
+    "digest": "f137fb13bcba4108b906be4a"
+  }
+]

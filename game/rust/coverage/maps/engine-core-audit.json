@@ -1,0 +1,217 @@
+[
+  {
+    "ts": "tests/engine/coreAudit.test.ts:18",
+    "title": "CR 8.5.6-8 · replacing a root combines mandatory and optional trashes and preserves Archives visibility",
+    "assertions": [
+      "25:5",
+      "26:5",
+      "29:3",
+      "30:3",
+      "31:3",
+      "32:3",
+      "33:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::replacing_a_root_reserves_the_mandatory_and_optional_trash_then_preserves_each_face"
+    ],
+    "digest": "30d9639de401d127b1d2da7a"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:36",
+    "title": "CR 8.5.6b · removing several ice together reduces the cost and preserves the declared position",
+    "assertions": [
+      "44:3",
+      "45:3",
+      "46:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/corp/install/tests.rs::removing_two_ice_together_lowers_the_price_without_moving_the_declared_gap"
+    ],
+    "digest": "5cbdc19ed74b9e05470fdfd5"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:49",
+    "title": "CR 8.5.6c · making room for a program trashes the Runner’s choices together",
+    "assertions": [
+      "57:3",
+      "58:3",
+      "59:3",
+      "60:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::choosing_programs_for_room_trashes_both_together_by_runner"
+    ],
+    "digest": "9690b15425f3dc4678bc6110"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:63",
+    "title": "CR 10.3.1d-e · a new console provides its memory when the old console leaves",
+    "assertions": [
+      "68:3",
+      "69:3",
+      "70:3",
+      "71:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::swapping_consoles_keeps_all_six_units_online_and_the_rule_removes_the_old_console"
+    ],
+    "digest": "d092387694ca68b97fc3cc33"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:74",
+    "title": "CR 10.3.1e · Ansel 2.0 removes memory before its heap subroutine and only permits minimal sets",
+    "assertions": [
+      "84:7",
+      "85:7",
+      "90:7",
+      "91:7",
+      "92:7",
+      "93:7",
+      "94:7",
+      "100:3",
+      "101:3",
+      "102:3",
+      "103:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::ansel_forces_a_minimal_memory_set_before_removing_one_of_those_programs"
+    ],
+    "digest": "786938e3ec2f1d3d0b9d70c3"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:106",
+    "title": "CR 5.4.3 · declining Big Deal’s score goes straight to discard without another scoring window",
+    "assertions": [
+      "114:3",
+      "117:3",
+      "118:3",
+      "119:3",
+      "120:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::declining_big_deals_optional_score_does_not_open_another_scoring_window"
+    ],
+    "digest": "b87466722eb4d79e699f8731"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:123",
+    "title": "CR 1.10.5b · Cezve has its recurring credits before Lilypad reacts to the install",
+    "assertions": [
+      "129:5",
+      "130:5",
+      "134:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::cezve_loads_credits_before_lilypad_offers_its_single_draw"
+    ],
+    "digest": "d7c421b5d7a9bc5c5ce528b4"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:137",
+    "title": "CR 9.2.8d · manual timing distinguishes two Nico Campaigns even on a routine payout",
+    "assertions": [
+      "147:7",
+      "148:7",
+      "153:3",
+      "154:3",
+      "155:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::manual_payouts_identify_same_title_by_remote_and_only_trash_the_empty_copy"
+    ],
+    "digest": "455c5de69feb9dab5294e9f2"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:158",
+    "title": "CR 8.5.16, 9.2.8, 10.3.4 · on a Baz install the Runner orders payment reactions before Shackleton Grid damages the grip",
+    "params": [
+      {
+        "emptyFirst": true
+      },
+      {
+        "emptyFirst": false
+      }
+    ],
+    "assertions": [
+      "173:9",
+      "174:9",
+      "180:9",
+      "181:9",
+      "182:9",
+      "183:9",
+      "190:5",
+      "191:5",
+      "192:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::baz_orders_both_payment_reactions_before_shackleton_and_install"
+    ],
+    "digest": "d195de1891d46f27a78685fb"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:196",
+    "title": "CR 1.16, 10.3.4 · spending from two companions for one install rewards Keiko once",
+    "assertions": [
+      "209:3",
+      "210:3",
+      "211:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::two_companions_pay_for_one_install_and_keiko_pays_only_once"
+    ],
+    "digest": "a04762f8ebcc16ede6bff1d8"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:214",
+    "title": "CR 9.2.4e, 10.3.1 · Aniccam sees Bling’s lost event before Environmental Testing resolves its install trigger",
+    "assertions": [
+      "222:3",
+      "229:7",
+      "230:7",
+      "231:7",
+      "232:7",
+      "236:3",
+      "237:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::aniccam_draws_on_lost_hosted_event_before_environmental_testing_counts_its_install"
+    ],
+    "digest": "d783d9b394d0d4301b7f7fd1"
+  },
+  {
+    "ts": "tests/engine/coreAudit.test.ts:240",
+    "title": "Padma and Into the Depths charge Environmental Testing in time to pay for Bellona on the same run",
+    "assertions": [
+      "247:3",
+      "254:3",
+      "255:3",
+      "256:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/agenda_audit/core.rs::padma_and_depths_charge_environmental_testing_before_the_bellona_payment"
+    ],
+    "digest": "01d8e6ebcaaf8c16b0c7db04"
+  }
+]

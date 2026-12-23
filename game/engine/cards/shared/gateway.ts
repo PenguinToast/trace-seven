@@ -1,3 +1,4 @@
+import { hostedCredits } from './hostedCredits.ts'
 import { gainCredits, payCredits, type ActionTerms } from '../../actionTerms.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask } from '../../effects.ts'
@@ -71,10 +72,8 @@ export const click = (
 ) => clickAction(label, badge, fx, need, { markUsed: true, ...cost })
 
 export const take = (n: number, empty = false): Effect =>
-  orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {
-    const left = g.withdraw(p, n)
-    if (empty && !left) return yield* g.trash(p)
-  })
+  orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p),
+    (g, p) => hostedCredits(g, p, { kind: empty ? 'installment' : 'reserve', amount: n }))
 
 export function takeByClick(n: number, need?: Requirement) {
   const payout = (amount: number): ActionTerms => ({

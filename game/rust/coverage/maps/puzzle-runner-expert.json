@@ -1,0 +1,113 @@
+[
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:43",
+    "title": "Wet Paint passes one wall four times, paying for Daniela with the returned Pichação",
+    "assertions": [
+      "49:3",
+      "50:3",
+      "26:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::wet_paint_passes_four_times_and_pays_daniela_with_the_returned_card"
+    ],
+    "digest": "fbd2d4331fb83e98e3ad869c"
+  },
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:53",
+    "title": "Wet Paint falls short on strength if SDS takes the spent Sipa instead of a fracter",
+    "assertions": [
+      "55:3",
+      "58:3",
+      "59:3",
+      "26:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::wet_paint_sacrificing_sipa_to_sds_leaves_no_full_break"
+    ],
+    "digest": "149e9adfecfa26085229dd20"
+  },
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:98",
+    "title": "Service Entrance switches runs to hit the mark, then switches breaches to evade Flagship",
+    "assertions": [
+      "101:3",
+      "103:3",
+      "104:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::service_entrance_redirects_both_the_run_and_breach_to_escape_flagship"
+    ],
+    "digest": "6a7bfff550f1a3e516527039"
+  },
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:107",
+    "title": "Service Entrance needs the failed run to fund Bellona before Eru takes the last click",
+    "assertions": [
+      "109:3",
+      "114:3",
+      "115:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::service_entrance_needs_the_failed_run_funding_for_bellona"
+    ],
+    "digest": "2e0113918ab4e4d851638c85"
+  },
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:133",
+    "title": "Scar Tissue draws a third time from two copies of Steelskin and funds four steals through Thule",
+    "assertions": [
+      "143:3",
+      "144:3",
+      "149:3",
+      "151:3",
+      "152:3",
+      "127:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::scar_tissue_recycles_steelskin_for_a_third_draw_and_four_steals"
+    ],
+    "digest": "3869b0d19d3d14519fa82ac5"
+  },
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:155",
+    "title": "Scar Tissue can afford every steal by feeding Strike Fund to Audrey, but flatlines one steal early",
+    "assertions": [
+      "164:3",
+      "166:3",
+      "167:3",
+      "127:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::scar_tissue_using_strike_fund_on_audrey_flatlines_before_the_last_steal"
+    ],
+    "digest": "ac9b0f762d8f30c924411f00"
+  },
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:184",
+    "title": "Leapfrog chains two full breaks into a bypass, three rewards and a fourth access",
+    "assertions": [
+      "195:3",
+      "201:3",
+      "202:3",
+      "206:3",
+      "207:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::leapfrog_chains_two_breaks_a_bypass_three_rewards_and_a_fourth_access"
+    ],
+    "digest": "95264c89df234bfdaef4aaa6"
+  },
+  {
+    "ts": "tests/puzzles/runnerExpert.test.ts:210",
+    "title": "Leapfrog loses the bypass when Flux Capacitor triggers a subroutine too early",
+    "assertions": [
+      "212:3",
+      "217:3",
+      "220:3"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/runner_expert.rs::leapfrog_installing_flux_on_tithe_loses_the_bypass"
+    ],
+    "digest": "d4d8a10393298e23ec339e32"
+  }
+]

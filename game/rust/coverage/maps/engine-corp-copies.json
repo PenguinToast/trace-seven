@@ -1,0 +1,212 @@
+[
+  {
+    "ts": "tests/engine/corpCopies.test.ts:11",
+    "title": "A Divested Trust decline covers one steal. The Corp can still forfeit a copy on the next steal.",
+    "assertions": [
+      "25:3",
+      "26:3",
+      "27:3",
+      "30:3",
+      "31:3",
+      "32:3",
+      "33:3",
+      "7:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::a_joint_divested_decline_covers_only_that_theft_and_the_next_can_restore_the_second_stolen_card"
+    ],
+    "digest": "14dc11c8e7436f0b774f2e0d"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:36",
+    "title": "Same-title agenda counters must match, even with another pending run-start effect",
+    "params": [
+      {
+        "extra": 0
+      },
+      {
+        "extra": 1
+      }
+    ],
+    "assertions": [
+      "48:5",
+      "49:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::run_start_groups_only_equal_agenda_copies_and_only_for_the_acting_corp",
+      "server/src/native/matches/perspective.rs::identical_trigger_groups_are_private_to_the_acting_player"
+    ],
+    "digest": "7af4f5a32f7aec1644a78cec"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:36",
+    "title": "Same-title agenda counters must match, even with another pending run-start effect",
+    "params": [
+      {
+        "extra": 0,
+        "seat": "runner"
+      },
+      {
+        "extra": 0,
+        "seat": "omni"
+      },
+      {
+        "extra": 0,
+        "seat": "spectator"
+      },
+      {
+        "extra": 1,
+        "seat": "runner"
+      },
+      {
+        "extra": 1,
+        "seat": "omni"
+      },
+      {
+        "extra": 1,
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "50:66"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::run_start_groups_only_equal_agenda_copies_and_only_for_the_acting_corp",
+      "server/src/native/matches/perspective.rs::identical_trigger_groups_are_private_to_the_acting_player"
+    ],
+    "digest": "7af4f5a32f7aec1644a78cec"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:54",
+    "title": "The Corp chooses which remote loses its Nihilo Agent first",
+    "assertions": [
+      "65:3",
+      "66:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::different_remotes_preserve_the_corps_choice_of_which_nihilo_expires_first"
+    ],
+    "digest": "0de77e89e84c0742215bcb4c"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:69",
+    "title": "Only rezzed copies in the same root share an order button, and both still gain power",
+    "assertions": [
+      "79:3",
+      "81:3",
+      "82:3",
+      "85:3",
+      "86:3",
+      "87:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::perfect_recall_groups_the_two_rezzed_copies_and_keeps_the_unrezzed_one_private_and_inactive"
+    ],
+    "digest": "b080ad781b3d271f59254a83"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:90",
+    "title": "On scoring a second Salvo the Corp can do zero, one or two core damage",
+    "params": [
+      {
+        "damage": 0
+      }
+    ],
+    "assertions": [
+      "102:5",
+      "103:5",
+      "104:5",
+      "7:3",
+      "97:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::two_salvos_can_skip_both_or_use_one_or_both_core_damage_triggers"
+    ],
+    "digest": "2b9f4c5dac1b1cb3180a9925"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:90",
+    "title": "On scoring a second Salvo the Corp can do zero, one or two core damage",
+    "params": [
+      {
+        "damage": 1
+      },
+      {
+        "damage": 2
+      }
+    ],
+    "assertions": [
+      "102:5",
+      "103:5",
+      "104:5",
+      "7:3",
+      "97:7",
+      "99:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::two_salvos_can_skip_both_or_use_one_or_both_core_damage_triggers"
+    ],
+    "digest": "2b9f4c5dac1b1cb3180a9925"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:108",
+    "title": "Declining repeated Laboratory and dividend offers preserves every agenda counter",
+    "params": [
+      {
+        "name": "lightning_laboratory"
+      },
+      {
+        "name": "project_ingatan"
+      },
+      {
+        "name": "sericulture_expansion"
+      },
+      {
+        "name": "embedded_reporting"
+      },
+      {
+        "name": "off_the_books"
+      }
+    ],
+    "assertions": [
+      "122:5",
+      "123:5",
+      "7:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::one_decline_preserves_both_agenda_counters_at_run_start_and_end_turn"
+    ],
+    "digest": "0e4339599740161d7008048e"
+  },
+  {
+    "ts": "tests/engine/corpCopies.test.ts:127",
+    "title": "Spending one dividend leaves both remaining copies available to skip after choosing a target",
+    "assertions": [
+      "138:3",
+      "139:3",
+      "140:3",
+      "7:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/copies.rs::spending_one_dividend_then_selecting_an_ice_reoffers_a_joint_decline_for_the_other_two"
+    ],
+    "digest": "e99ced3dc4fcbc75eceade3d"
+  }
+]

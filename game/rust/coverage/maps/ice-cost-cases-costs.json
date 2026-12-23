@@ -1,0 +1,2047 @@
+[
+  {
+    "ts": "tests/matches/iceCosts.test.ts:7",
+    "assertions": [
+      13
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 30,
+      "digest": "389f1bb0e0770416bffaded3"
+    },
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::chosen_subtypes_link_to_exactly_the_matching_instructions"
+    ],
+    "digest": "dad73859c8bc8a73a609a213"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:7",
+    "assertions": [
+      "tests/matches/driver.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 20,
+      "digest": "49f8c4b391fd2509f75b2c8a"
+    },
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::chosen_subtypes_link_to_exactly_the_matching_instructions"
+    ],
+    "digest": "dad73859c8bc8a73a609a213"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:7",
+    "assertions": [
+      "tests/matches/driver.ts:45"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 20,
+      "digest": "bcd8ec3ae92313c839bb1ae8"
+    },
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::chosen_subtypes_link_to_exactly_the_matching_instructions"
+    ],
+    "digest": "dad73859c8bc8a73a609a213"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:7",
+    "assertions": [
+      "tests/matches/driver.ts:62"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 20,
+      "digest": "1901f2251f8babe8107375be"
+    },
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::chosen_subtypes_link_to_exactly_the_matching_instructions"
+    ],
+    "digest": "dad73859c8bc8a73a609a213"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:7",
+    "variants": [
+      {
+        "title": "Chimera applies precisely the chosen subtypes and effects",
+        "params": [
+          {
+            "id": "chimera",
+            "pick": "barrier"
+          },
+          {
+            "id": "chimera",
+            "pick": "sentry"
+          },
+          {
+            "id": "chimera",
+            "pick": "code gate"
+          }
+        ]
+      },
+      {
+        "title": "Lycian Multi-Munition applies precisely the chosen subtypes and effects",
+        "params": [
+          {
+            "id": "lycian_multi_munition",
+            "pick": "barrier"
+          },
+          {
+            "id": "lycian_multi_munition",
+            "pick": "sentry"
+          },
+          {
+            "id": "lycian_multi_munition",
+            "pick": "code gate"
+          },
+          {
+            "id": "lycian_multi_munition",
+            "pick": "barrier/sentry"
+          },
+          {
+            "id": "lycian_multi_munition",
+            "pick": "barrier/code gate"
+          },
+          {
+            "id": "lycian_multi_munition",
+            "pick": "code gate/sentry"
+          },
+          {
+            "id": "lycian_multi_munition",
+            "pick": "barrier/code gate/sentry"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      15
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::chosen_subtypes_link_to_exactly_the_matching_instructions"
+    ],
+    "digest": "dad73859c8bc8a73a609a213"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:7",
+    "variants": [
+      {
+        "title": "Chimera applies precisely the chosen subtypes and effects",
+        "params": [
+          {
+            "id": "chimera",
+            "@tests/matches/iceCosts.test.ts:10:3": 0,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "chimera",
+            "@tests/matches/iceCosts.test.ts:10:3": 1,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "chimera",
+            "@tests/matches/iceCosts.test.ts:10:3": 2,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          }
+        ]
+      },
+      {
+        "title": "Lycian Multi-Munition applies precisely the chosen subtypes and effects",
+        "params": [
+          {
+            "id": "lycian_multi_munition",
+            "@tests/matches/iceCosts.test.ts:10:3": 0,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "lycian_multi_munition",
+            "@tests/matches/iceCosts.test.ts:10:3": 1,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "lycian_multi_munition",
+            "@tests/matches/iceCosts.test.ts:10:3": 2,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "lycian_multi_munition",
+            "@tests/matches/iceCosts.test.ts:10:3": 3,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "lycian_multi_munition",
+            "@tests/matches/iceCosts.test.ts:10:3": 4,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "lycian_multi_munition",
+            "@tests/matches/iceCosts.test.ts:10:3": 5,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "id": "lycian_multi_munition",
+            "@tests/matches/iceCosts.test.ts:10:3": 6,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::chosen_subtypes_link_to_exactly_the_matching_instructions"
+    ],
+    "digest": "dad73859c8bc8a73a609a213"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:7",
+    "title": "Lycian Multi-Munition applies precisely the chosen subtypes and effects",
+    "params": [
+      {
+        "id": "lycian_multi_munition",
+        "pick": "barrier"
+      },
+      {
+        "id": "lycian_multi_munition",
+        "pick": "sentry"
+      },
+      {
+        "id": "lycian_multi_munition",
+        "pick": "code gate"
+      },
+      {
+        "id": "lycian_multi_munition",
+        "pick": "barrier/sentry"
+      },
+      {
+        "id": "lycian_multi_munition",
+        "pick": "barrier/code gate"
+      },
+      {
+        "id": "lycian_multi_munition",
+        "pick": "code gate/sentry"
+      },
+      {
+        "id": "lycian_multi_munition",
+        "pick": "barrier/code gate/sentry"
+      }
+    ],
+    "assertions": [
+      17,
+      18,
+      19,
+      20
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::chosen_subtypes_link_to_exactly_the_matching_instructions"
+    ],
+    "digest": "dad73859c8bc8a73a609a213"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:25",
+    "variants": [
+      {
+        "title": "Archer forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "archer",
+            "cost": 4
+          }
+        ]
+      },
+      {
+        "title": "Enforcer 1.0 forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "enforcer_1_0",
+            "cost": 1
+          }
+        ]
+      },
+      {
+        "title": "Tithonium forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "tithonium",
+            "cost": 0
+          }
+        ]
+      },
+      {
+        "title": "Biawak forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "biawak",
+            "cost": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      28,
+      29,
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_forfeits_the_selected_agenda"
+    ],
+    "digest": "5e4d9d3f5737c58825ca5ec3"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:25",
+    "variants": [
+      {
+        "title": "Archer forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "archer",
+            "cost": 4
+          },
+          {
+            "id": "archer",
+            "cost": 4,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Enforcer 1.0 forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "enforcer_1_0",
+            "cost": 1
+          },
+          {
+            "id": "enforcer_1_0",
+            "cost": 1,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Tithonium forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "tithonium",
+            "cost": 0
+          },
+          {
+            "id": "tithonium",
+            "cost": 0,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Biawak forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "biawak",
+            "cost": 4
+          },
+          {
+            "id": "biawak",
+            "cost": 4,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_forfeits_the_selected_agenda"
+    ],
+    "digest": "5e4d9d3f5737c58825ca5ec3"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:25",
+    "variants": [
+      {
+        "title": "Archer forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "archer",
+            "cost": 4,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Enforcer 1.0 forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "enforcer_1_0",
+            "cost": 1,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Tithonium forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "tithonium",
+            "cost": 0,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Biawak forfeits the selected agenda on rez",
+        "params": [
+          {
+            "id": "biawak",
+            "cost": 4,
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "hostile_takeover"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_forfeits_the_selected_agenda"
+    ],
+    "digest": "5e4d9d3f5737c58825ca5ec3"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:33",
+    "title": "Biawak can end immediately or choose the empty program trash and proceed to a resource",
+    "params": [
+      {
+        "pick": "end"
+      },
+      {
+        "pick": "trash"
+      }
+    ],
+    "assertions": [
+      37,
+      38
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::biawak_can_continue_past_an_empty_program_trash"
+    ],
+    "digest": "74977cac222892ca8e167437"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:33",
+    "title": "Biawak can end immediately or choose the empty program trash and proceed to a resource",
+    "params": [
+      {
+        "pick": "end"
+      },
+      {
+        "pick": "trash"
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:34:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:34:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::biawak_can_continue_past_an_empty_program_trash"
+    ],
+    "digest": "74977cac222892ca8e167437"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:33",
+    "title": "Biawak can end immediately or choose the empty program trash and proceed to a resource",
+    "params": [
+      {
+        "@tests/matches/iceCosts.test.ts:34:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:34:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::biawak_can_continue_past_an_empty_program_trash"
+    ],
+    "digest": "74977cac222892ca8e167437"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:42",
+    "variants": [
+      {
+        "title": "Draco pays and gains exactly 0 strength on rez",
+        "params": [
+          {
+            "value": 0
+          }
+        ]
+      },
+      {
+        "title": "Draco pays and gains exactly 4 strength on rez",
+        "params": [
+          {
+            "value": 4
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      45,
+      46
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::draco_gains_exactly_the_strength_paid_for"
+    ],
+    "digest": "b7aa90bf62e8c20192e53af3"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:42",
+    "variants": [
+      {
+        "title": "Draco pays and gains exactly 0 strength on rez",
+        "params": [
+          {
+            "value": 0
+          },
+          {
+            "value": 0,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          }
+        ]
+      },
+      {
+        "title": "Draco pays and gains exactly 4 strength on rez",
+        "params": [
+          {
+            "value": 4
+          },
+          {
+            "value": 4,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::draco_gains_exactly_the_strength_paid_for"
+    ],
+    "digest": "b7aa90bf62e8c20192e53af3"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:42",
+    "variants": [
+      {
+        "title": "Draco pays and gains exactly 0 strength on rez",
+        "params": [
+          {
+            "value": 0,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          }
+        ]
+      },
+      {
+        "title": "Draco pays and gains exactly 4 strength on rez",
+        "params": [
+          {
+            "value": 4,
+            "@tests/matches/iceFixture.ts:57:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::draco_gains_exactly_the_strength_paid_for"
+    ],
+    "digest": "b7aa90bf62e8c20192e53af3"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "assertions": [
+      "tests/matches/driver.ts:43"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 24,
+      "digest": "658481fc03f1ef947343a30a"
+    },
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "assertions": [
+      "tests/matches/driver.ts:45"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 24,
+      "digest": "6f9ba947a528170c20d700da"
+    },
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "assertions": [
+      "tests/matches/driver.ts:62"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 24,
+      "digest": "6c09e3a74213ac27da4e52f8"
+    },
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "title": "Optional on-rez effects are accepted",
+    "params": [
+      {
+        "use": true,
+        "id": "hafrun"
+      }
+    ],
+    "assertions": [
+      55
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "id": "hafrun"
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "id": "hafrun"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      63
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "id": "hafrun"
+          },
+          {
+            "use": true,
+            "id": "anemone"
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "id": "hafrun"
+          },
+          {
+            "use": false,
+            "id": "anemone"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      65
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "id": "stavka"
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "id": "stavka"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      59,
+      60
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "id": "hakarl_1_0"
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "id": "hakarl_1_0"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      62
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "id": "anemone"
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "id": "anemone"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      64
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "id": "unsmiling_tsarevna"
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "id": "unsmiling_tsarevna"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      66
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "id": "unsmiling_tsarevna"
+          },
+          {
+            "use": true,
+            "id": "klevetnik"
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "id": "unsmiling_tsarevna"
+          },
+          {
+            "use": false,
+            "id": "klevetnik"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      67
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:49",
+    "variants": [
+      {
+        "title": "Optional on-rez effects are accepted",
+        "params": [
+          {
+            "use": true,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 0,
+              "key": "stavka"
+            },
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "use": true,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 1,
+              "key": "hakarl_1_0"
+            },
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "use": true,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 2,
+              "key": "hafrun"
+            },
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "use": true,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 3,
+              "key": "anemone"
+            },
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "ice_wall"
+            }
+          },
+          {
+            "use": true,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 4,
+              "key": "unsmiling_tsarevna"
+            },
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "use": true,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 5,
+              "key": "klevetnik"
+            },
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "daily_casts"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Optional on-rez effects are declined",
+        "params": [
+          {
+            "use": false,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 0,
+              "key": "stavka"
+            },
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "use": false,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 1,
+              "key": "hakarl_1_0"
+            },
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "use": false,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 2,
+              "key": "hafrun"
+            },
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "use": false,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 3,
+              "key": "anemone"
+            },
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "use": false,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 4,
+              "key": "unsmiling_tsarevna"
+            },
+            "@tests/matches/iceFixture.ts:57:3": 0
+          },
+          {
+            "use": false,
+            "@tests/matches/iceCosts.test.ts:50:3": {
+              "index": 5,
+              "key": "klevetnik"
+            },
+            "@tests/matches/iceFixture.ts:57:3": 0
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::optional_rez_abilities_can_be_accepted_and_declined"
+    ],
+    "digest": "2baab4d1a7a4c2632caa8b9a"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:71",
+    "variants": [
+      {
+        "title": "Cloud Eater adds tags after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "tags"
+          }
+        ]
+      },
+      {
+        "title": "Cloud Eater adds trash after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "trash"
+          }
+        ]
+      },
+      {
+        "title": "Cloud Eater adds net after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "net"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      75,
+      76,
+      77
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::cloud_eater_applies_the_chosen_cost_after_its_printed_rows"
+    ],
+    "digest": "f6875442d7346f983a8dadda"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:71",
+    "variants": [
+      {
+        "title": "Cloud Eater adds tags after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "tags"
+          },
+          {
+            "cost": "tags",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "desperado"
+            }
+          },
+          {
+            "cost": "tags",
+            "@tests/matches/iceFixture.ts:57:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Cloud Eater adds trash after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "trash"
+          },
+          {
+            "cost": "trash",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "desperado"
+            }
+          },
+          {
+            "cost": "trash",
+            "@tests/matches/iceFixture.ts:57:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Cloud Eater adds net after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "net"
+          },
+          {
+            "cost": "net",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "desperado"
+            }
+          },
+          {
+            "cost": "net",
+            "@tests/matches/iceFixture.ts:57:3": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::cloud_eater_applies_the_chosen_cost_after_its_printed_rows"
+    ],
+    "digest": "f6875442d7346f983a8dadda"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:71",
+    "variants": [
+      {
+        "title": "Cloud Eater adds tags after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "tags",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "desperado"
+            }
+          },
+          {
+            "cost": "tags",
+            "@tests/matches/iceFixture.ts:57:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Cloud Eater adds trash after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "trash",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "desperado"
+            }
+          },
+          {
+            "cost": "trash",
+            "@tests/matches/iceFixture.ts:57:3": 1
+          }
+        ]
+      },
+      {
+        "title": "Cloud Eater adds net after its printed subroutines on the rez turn",
+        "params": [
+          {
+            "cost": "net",
+            "@tests/matches/iceFixture.ts:57:3": {
+              "index": 0,
+              "key": "desperado"
+            }
+          },
+          {
+            "cost": "net",
+            "@tests/matches/iceFixture.ts:57:3": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::cloud_eater_applies_the_chosen_cost_after_its_printed_rows"
+    ],
+    "digest": "f6875442d7346f983a8dadda"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:80",
+    "title": "Kyuudoka forfeits the chosen agenda and damages the grip after its optional draw",
+    "assertions": [
+      83,
+      84,
+      85,
+      86
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::kyuudoka_forfeits_then_allows_declining_the_draw_before_damage"
+    ],
+    "digest": "16d83dff23b5def2868ff2e1"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:80",
+    "title": "Kyuudoka forfeits the chosen agenda and damages the grip after its optional draw",
+    "params": [
+      {},
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "hostile_takeover"
+        }
+      },
+      {
+        "@tests/matches/iceFixture.ts:57:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::kyuudoka_forfeits_then_allows_declining_the_draw_before_damage"
+    ],
+    "digest": "16d83dff23b5def2868ff2e1"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:80",
+    "title": "Kyuudoka forfeits the chosen agenda and damages the grip after its optional draw",
+    "params": [
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "hostile_takeover"
+        }
+      },
+      {
+        "@tests/matches/iceFixture.ts:57:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::kyuudoka_forfeits_then_allows_declining_the_draw_before_damage"
+    ],
+    "digest": "16d83dff23b5def2868ff2e1"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:89",
+    "title": "Corp click abilities move ice to precise positions",
+    "params": [
+      {
+        "dest": "hq"
+      },
+      {
+        "dest": "rd"
+      },
+      {
+        "dest": "archives"
+      }
+    ],
+    "assertions": [
+      94,
+      95
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::click_abilities_move_ice_to_the_selected_positions"
+    ],
+    "digest": "16e7ccaa39567ce8d3172a84"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:89",
+    "title": "Corp click abilities move ice to precise positions",
+    "params": [
+      {
+        "dest": "hq"
+      },
+      {
+        "dest": "rd"
+      },
+      {
+        "dest": "archives"
+      },
+      {},
+      {
+        "@tests/matches/iceCosts.test.ts:90:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:90:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:90:3": 2,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::click_abilities_move_ice_to_the_selected_positions"
+    ],
+    "digest": "16e7ccaa39567ce8d3172a84"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:89",
+    "title": "Corp click abilities move ice to precise positions",
+    "assertions": [
+      100
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::click_abilities_move_ice_to_the_selected_positions"
+    ],
+    "digest": "16e7ccaa39567ce8d3172a84"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:89",
+    "title": "Corp click abilities move ice to precise positions",
+    "params": [
+      {
+        "@tests/matches/iceCosts.test.ts:90:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:90:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:90:3": 2,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::click_abilities_move_ice_to_the_selected_positions"
+    ],
+    "digest": "16e7ccaa39567ce8d3172a84"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:103",
+    "title": "Trashing ice from HQ pays the cost and resolves only the selected effects",
+    "params": [
+      {
+        "id": "tree_line"
+      }
+    ],
+    "assertions": [
+      110
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::trashing_ice_from_hq_pays_once_and_resolves_only_selected_effects"
+    ],
+    "digest": "7b73c88effaefa34c3e85fe2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:103",
+    "title": "Trashing ice from HQ pays the cost and resolves only the selected effects",
+    "params": [
+      {
+        "id": "tree_line"
+      },
+      {
+        "id": "descent"
+      },
+      {
+        "id": "tocsin"
+      }
+    ],
+    "assertions": [
+      118,
+      119,
+      120
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::trashing_ice_from_hq_pays_once_and_resolves_only_selected_effects"
+    ],
+    "digest": "7b73c88effaefa34c3e85fe2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:103",
+    "title": "Trashing ice from HQ pays the cost and resolves only the selected effects",
+    "params": [
+      {
+        "id": "tree_line"
+      },
+      {
+        "id": "descent"
+      },
+      {
+        "id": "tocsin"
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:104:3": {
+          "index": 0,
+          "key": "descent"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "hostile_takeover"
+        }
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:104:3": {
+          "index": 1,
+          "key": "tocsin"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "palisade"
+        }
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:104:3": {
+          "index": 2,
+          "key": "tree_line"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::trashing_ice_from_hq_pays_once_and_resolves_only_selected_effects"
+    ],
+    "digest": "7b73c88effaefa34c3e85fe2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:103",
+    "title": "Trashing ice from HQ pays the cost and resolves only the selected effects",
+    "params": [
+      {
+        "id": "descent"
+      }
+    ],
+    "assertions": [
+      113
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::trashing_ice_from_hq_pays_once_and_resolves_only_selected_effects"
+    ],
+    "digest": "7b73c88effaefa34c3e85fe2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:103",
+    "title": "Trashing ice from HQ pays the cost and resolves only the selected effects",
+    "params": [
+      {
+        "id": "descent"
+      },
+      {
+        "id": "tocsin"
+      }
+    ],
+    "assertions": [
+      116
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::trashing_ice_from_hq_pays_once_and_resolves_only_selected_effects"
+    ],
+    "digest": "7b73c88effaefa34c3e85fe2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:103",
+    "title": "Trashing ice from HQ pays the cost and resolves only the selected effects",
+    "params": [
+      {
+        "@tests/matches/iceCosts.test.ts:104:3": {
+          "index": 0,
+          "key": "descent"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "hostile_takeover"
+        }
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:104:3": {
+          "index": 1,
+          "key": "tocsin"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "palisade"
+        }
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:104:3": {
+          "index": 2,
+          "key": "tree_line"
+        },
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::trashing_ice_from_hq_pays_once_and_resolves_only_selected_effects"
+    ],
+    "digest": "7b73c88effaefa34c3e85fe2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:124",
+    "title": "Thicket trashes exactly one selected grip card per broken subroutine",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 0
+      }
+    ],
+    "assertions": [
+      130
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::thicket_trashes_one_selected_grip_card_per_broken_subroutine"
+    ],
+    "digest": "49a056598f652d4138d78f51"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:124",
+    "title": "Thicket trashes exactly one selected grip card per broken subroutine",
+    "params": [
+      {
+        "i": 1
+      },
+      {
+        "i": 0
+      },
+      {},
+      {
+        "@tests/matches/iceCosts.test.ts:126:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "diesel"
+        }
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:126:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::thicket_trashes_one_selected_grip_card_per_broken_subroutine"
+    ],
+    "digest": "49a056598f652d4138d78f51"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:124",
+    "title": "Thicket trashes exactly one selected grip card per broken subroutine",
+    "assertions": [
+      133,
+      134
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::thicket_trashes_one_selected_grip_card_per_broken_subroutine"
+    ],
+    "digest": "49a056598f652d4138d78f51"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:124",
+    "title": "Thicket trashes exactly one selected grip card per broken subroutine",
+    "params": [
+      {
+        "@tests/matches/iceCosts.test.ts:126:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "diesel"
+        }
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:126:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "sure_gamble"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::thicket_trashes_one_selected_grip_card_per_broken_subroutine"
+    ],
+    "digest": "49a056598f652d4138d78f51"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:137",
+    "title": "Snoop spends a counter to select one card after revealing the grip",
+    "assertions": [
+      142,
+      143
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::snoop_spends_power_to_trash_the_selected_copy"
+    ],
+    "digest": "72610489e0a792d322338d51"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:137",
+    "title": "Snoop spends a counter to select one card after revealing the grip",
+    "params": [
+      {},
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::snoop_spends_power_to_trash_the_selected_copy"
+    ],
+    "digest": "72610489e0a792d322338d51"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:137",
+    "title": "Snoop spends a counter to select one card after revealing the grip",
+    "params": [
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "corroder"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::snoop_spends_power_to_trash_the_selected_copy"
+    ],
+    "digest": "72610489e0a792d322338d51"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:146",
+    "title": "M.I.C. leaves play even if the Runner spends a click to continue",
+    "params": [
+      {
+        "pay": true
+      },
+      {
+        "pay": false
+      }
+    ],
+    "assertions": [
+      154,
+      155,
+      156
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::mic_leaves_play_even_when_the_runner_spends_a_click"
+    ],
+    "digest": "cb6f72cabe25c87f42ef2523"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:146",
+    "title": "M.I.C. leaves play even if the Runner spends a click to continue",
+    "params": [
+      {
+        "pay": true
+      },
+      {
+        "pay": false
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:147:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:147:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::mic_leaves_play_even_when_the_runner_spends_a_click"
+    ],
+    "digest": "cb6f72cabe25c87f42ef2523"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:146",
+    "title": "M.I.C. leaves play even if the Runner spends a click to continue",
+    "params": [
+      {
+        "@tests/matches/iceCosts.test.ts:147:3": 0,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      },
+      {
+        "@tests/matches/iceCosts.test.ts:147:3": 1,
+        "@tests/matches/iceFixture.ts:57:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::mic_leaves_play_even_when_the_runner_spends_a_click"
+    ],
+    "digest": "cb6f72cabe25c87f42ef2523"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:160",
+    "title": "Rez penalties charge bad publicity only once and Flyswatter purges the installed viruses",
+    "params": [
+      {
+        "id": "bulwark"
+      },
+      {
+        "id": "checkpoint"
+      },
+      {
+        "id": "fenris"
+      },
+      {
+        "id": "grim"
+      },
+      {
+        "id": "grubber"
+      },
+      {
+        "id": "muckraker"
+      },
+      {
+        "id": "shinobi"
+      },
+      {
+        "id": "swarm"
+      },
+      {
+        "id": "trebuchet"
+      }
+    ],
+    "assertions": [
+      163,
+      164
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_penalties_apply_once_and_flyswatter_purges_installed_viruses"
+    ],
+    "digest": "ad7206c1000f8c67416112d6"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:160",
+    "title": "Rez penalties charge bad publicity only once and Flyswatter purges the installed viruses",
+    "params": [
+      {
+        "id": "bulwark"
+      },
+      {
+        "id": "checkpoint"
+      },
+      {
+        "id": "fenris"
+      },
+      {
+        "id": "grim"
+      },
+      {
+        "id": "grubber"
+      },
+      {
+        "id": "muckraker"
+      },
+      {
+        "id": "shinobi"
+      },
+      {
+        "id": "swarm"
+      },
+      {
+        "id": "trebuchet"
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_penalties_apply_once_and_flyswatter_purges_installed_viruses"
+    ],
+    "digest": "ad7206c1000f8c67416112d6"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:160",
+    "title": "Rez penalties charge bad publicity only once and Flyswatter purges the installed viruses",
+    "assertions": [
+      167
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_penalties_apply_once_and_flyswatter_purges_installed_viruses"
+    ],
+    "digest": "ad7206c1000f8c67416112d6"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:170",
+    "title": "On-rez counters, strength and encounter effects apply during a live run",
+    "assertions": [
+      173,
+      174,
+      176,
+      178,
+      180,
+      183,
+      184,
+      185,
+      188,
+      189
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_counters_strength_and_encounter_effects_apply_during_a_run"
+    ],
+    "digest": "51d1f64df8b20784195f1ba2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:170",
+    "title": "On-rez counters, strength and encounter effects apply during a live run",
+    "params": [
+      {},
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "pulse"
+        }
+      },
+      {
+        "@tests/matches/iceFixture.ts:57:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_counters_strength_and_encounter_effects_apply_during_a_run"
+    ],
+    "digest": "51d1f64df8b20784195f1ba2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:170",
+    "title": "On-rez counters, strength and encounter effects apply during a live run",
+    "params": [
+      {
+        "@tests/matches/iceFixture.ts:57:3": {
+          "index": 0,
+          "key": "pulse"
+        }
+      },
+      {
+        "@tests/matches/iceFixture.ts:57:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/matches/iceFixture.ts:63"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::rez_counters_strength_and_encounter_effects_apply_during_a_run"
+    ],
+    "digest": "51d1f64df8b20784195f1ba2"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:192",
+    "title": "Corp paid abilities on ice spend the power counters or return the ice to HQ",
+    "params": [
+      {
+        "id": "himitsu_bako"
+      }
+    ],
+    "assertions": [
+      198,
+      199
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::corp_abilities_spend_power_or_return_the_ice_to_hq"
+    ],
+    "digest": "92e640bb7be0e1b48de77e6f"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:192",
+    "title": "Corp paid abilities on ice spend the power counters or return the ice to HQ",
+    "params": [
+      {
+        "id": "himitsu_bako"
+      },
+      {
+        "id": "free_lunch"
+      },
+      {
+        "id": "data_raven"
+      },
+      {
+        "id": "viktor_2_0"
+      }
+    ],
+    "assertions": [
+      201,
+      202,
+      203
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::corp_abilities_spend_power_or_return_the_ice_to_hq"
+    ],
+    "digest": "92e640bb7be0e1b48de77e6f"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:192",
+    "title": "Corp paid abilities on ice spend the power counters or return the ice to HQ",
+    "params": [
+      {
+        "id": "himitsu_bako"
+      },
+      {
+        "id": "free_lunch"
+      },
+      {
+        "id": "data_raven"
+      },
+      {
+        "id": "viktor_2_0"
+      },
+      {}
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::corp_abilities_spend_power_or_return_the_ice_to_hq"
+    ],
+    "digest": "92e640bb7be0e1b48de77e6f"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:192",
+    "title": "Corp paid abilities on ice spend the power counters or return the ice to HQ",
+    "params": [
+      {
+        "id": "free_lunch"
+      },
+      {
+        "id": "data_raven"
+      },
+      {
+        "id": "viktor_2_0"
+      }
+    ],
+    "assertions": [
+      200
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::corp_abilities_spend_power_or_return_the_ice_to_hq"
+    ],
+    "digest": "92e640bb7be0e1b48de77e6f"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:192",
+    "title": "Corp paid abilities on ice spend the power counters or return the ice to HQ",
+    "assertions": [
+      207
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::corp_abilities_spend_power_or_return_the_ice_to_hq"
+    ],
+    "digest": "92e640bb7be0e1b48de77e6f"
+  },
+  {
+    "ts": "tests/matches/iceCosts.test.ts:210",
+    "title": "Run-only activations on approach can end the run or damage the Runner without firing subroutines",
+    "params": [
+      {
+        "id": "border_control"
+      },
+      {
+        "id": "event_horizon"
+      },
+      {
+        "id": "mamba"
+      }
+    ],
+    "assertions": [
+      217,
+      218,
+      219,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::approach_activations_end_the_run_or_damage_without_firing"
+    ],
+    "digest": "7974027cd70987505a32af39"
+  }
+]

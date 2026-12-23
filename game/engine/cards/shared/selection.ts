@@ -2,6 +2,7 @@ import { reply, ask, publish } from '../../effects.ts'
 import { catalogKey, msg, type Message } from '../../messages.ts'
 import type { Side } from '../../../types.ts'
 import type { CardContext, Flow, Game, PickDetails, Piece } from '../../api.ts'
+import { targetPlan } from './selectionPlan.ts'
 
 type Selection = Pick<PickDetails, 'purpose' | 'gain' | 'hint' | 'declineLabel'> & {
   side: Side
@@ -43,30 +44,22 @@ export function selectCards<D extends { g: Game }, T>(
   const chosen = reply(function* (data: Targets, next?: Piece): Flow<T> {
     if (!next) return yield* finish(data, data.picked)
     data.picked.push(next)
-    return yield* selectNext(data)
+    return yield* choose(data)
   })
 
-  function limit({ count, pieces, distinctTitles }: Selection) {
-    return Math.min(count, distinctTitles ? new Set(pieces.map(p => p.id)).size : pieces.length)
-  }
-
-  const choose = ask({ card: id, choose: purpose }, (data: Targets) => {
+  const choose = ask<Targets, Piece | undefined, T>({ card: id, choose: purpose }, data => {
     const selection = build(data)
     const { side, prompt, pieces, count, focus, optional = false, minimum = 0, distinctTitles = false, remainder, ...details } = selection
     const { g, picked } = data
-    const remaining = pieces.filter(p => !picked.some(q => distinctTitles ? p.id === q.id : p === q))
-    return g.pick(side, prompt, remaining, optional && picked.length >= minimum, focus, {
+    const plan = targetPlan(pieces, picked, { kind: 'select', count, minimum, optional, distinct: distinctTitles })
+    // An empty pick finishes synchronously through the same answer as Done.
+    return g.pick(side, prompt, plan.complete ? [] : plan.remaining, plan.mayStop, focus, {
       ...details, group: pickGroup(data, details.verb, distinctTitles, remainder, optional ? minimum : undefined),
-      progress: { limit: limit(selection), picked: picked.map(p => p.uid) },
+      progress: { limit: plan.limit, picked: picked.map(p => p.uid) },
     })
   }, chosen)
 
-  function* selectNext(data: Targets): Flow<T> {
-    if (data.picked.length >= limit(build(data))) return yield* finish(data, data.picked)
-    return yield* choose(data)
-  }
-
-  return (data: D) => selectNext({ ...data, picked: [] })
+  return (data: D) => choose({ ...data, picked: [] })
 }
 
 type PileChoice = Pick<Selection, 'count' | 'optional' | 'hint'>

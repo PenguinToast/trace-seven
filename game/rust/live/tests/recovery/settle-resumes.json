@@ -1,0 +1,6 @@
+[
+  {"index":488,"openingDraw":"IQPmyaXhjwXNKX","owner":"@opening","resume":{"step":"ResumeDeal","passStart":true},"receipt":"-6cr7OskBs1LydrN6gQ72T","initial":"O1P3MqL9NqAavQ_oq3n-neqeX8z-g_soNeyzzsdpjaQ","delta":{"turn":1,"serial":3,"corp.deck":"Tc26LhH33JbvCzA3K14Q6lOPa40Vie2qrc2z-nAKN2s","corp.hand":["hedge_fund"]},"next":["corp","action",[{"kind":"credit"},{"kind":"draw"},{"kind":"play","id":"hedge_fund","card":"IQPmyaXhjwXNKX"},{"kind":"play","id":"petty_cash","card":"rXlesrv3VkOIM4"},{"kind":"purge"}]]},
+  {"index":1032,"owner":"false_echo","resume":{"step":"RezOrReturn"},"receipt":"QM6GCpaT_EEMqJ7BjaFDA2","initial":"Hs88Pgin70E_1stQ7BRtT7vrqrk_8JlI06wIJNaqOoA","delta":{},"next":["corp","choice",[{"kind":"choice","answer":true},{"kind":"choice","answer":false}]]},
+  {"index":1053,"owner":"toshiyuki_sakai","resume":{"step":"AccessReplacement"},"receipt":"c24b2ZysbOE1hqoNjv-KnZ","initial":"qDv3Ev9SB4V8s0TexnC2KHBQqXfTmSiLQQkHSHqffa0","delta":{},"next":["runner","choice",[{"kind":"choice","answer":true},{"kind":"choice","answer":false}]]},
+  {"index":1086,"owner":"copycat","resume":{"step":"FollowCopy"},"receipt":"C04IDbaX5v04_Z6GMA6-oD","initial":"4nRnW7-JdcAIjovxJe3VPuMeRCgZKuUci2r05AlVY9c","delta":{},"next":["runner","choice",[{"kind":"select","id":"ice_wall","card":"_7zQq8BHxKa96r"}]]}
+]

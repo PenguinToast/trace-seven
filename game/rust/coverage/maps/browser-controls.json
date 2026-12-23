@@ -1,0 +1,1324 @@
+[
+  {
+    "ts": "tests/ui/fundingSplit.test.ts:6",
+    "title": "clearing preserves earlier commitments and lets each source contribute independently up to the unpaid amount",
+    "digest": "a4574e8666d303f5e41f8ad6",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser adjusts unsent funding sliders against a supplied quote. This covers clearing and editing the local allocation before the server receives a move."
+    },
+    "assertions": [
+      "13:3",
+      "15:3",
+      "17:3",
+      "19:3",
+      "20:3",
+      "22:3",
+      "23:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/fundingSplit.test.ts:26",
+    "title": "every legal split is reachable without disturbing earlier edits or a saved assignment",
+    "digest": "54b7b66a00c767958ea19a98",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser edits an unsent funding choice. The test exercises 52 legal allocations under three edit orders, skipping impossible pool balances."
+    },
+    "assertions": [
+      "42:9"
+    ],
+    "matrix": {
+      "count": 468,
+      "digest": "f9ac8bfceebce2b966142066"
+    }
+  },
+  {
+    "ts": "tests/ui/fundingSplit.test.ts:26",
+    "title": "every legal split is reachable without disturbing earlier edits or a saved assignment",
+    "digest": "54b7b66a00c767958ea19a98",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser edits an unsent funding choice. The test exercises 52 legal allocations under three edit orders, skipping impossible pool balances."
+    },
+    "assertions": [
+      "44:7"
+    ],
+    "matrix": {
+      "count": 156,
+      "digest": "79ffcfd88b6c3e7ab96f16ce"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:12",
+    "title": "An HQ steal or paid trash takes the previously focused copy or the matching visible handle, never a title alone",
+    "digest": "7f50fc5cc98f78fb1ea728b4",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "17:3",
+      "18:3",
+      "19:3",
+      "20:3",
+      "21:3",
+      "22:3",
+      "23:3",
+      "24:3",
+      "26:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "42:5"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "79f42eea616a46ad1a3027ff"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "43:5"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "79f42eea616a46ad1a3027ff"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "44:5"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "79f42eea616a46ad1a3027ff"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "45:5"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "79f42eea616a46ad1a3027ff"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "47:5"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "79f42eea616a46ad1a3027ff"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "48:5"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "79f42eea616a46ad1a3027ff"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "49:5"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "79f42eea616a46ad1a3027ff"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:29",
+    "title": "HQ reveals use distinct anonymous slots that survive alias changes and replay seeks",
+    "digest": "c120c1543756e3ba2cd06c96",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "51:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/hqOrder.test.ts:54",
+    "title": "The newly accessed duplicate gets the pulse and a steal removes only its slot",
+    "digest": "63baf4e5c6cb5e289a72c2ee",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table arranges anonymous sleeve positions and selects the departing visual slot from supplied access events. Server disclosure and access identity are separate checks."
+    },
+    "assertions": [
+      "59:3",
+      "63:3",
+      "64:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:9",
+    "title": "room and spectator links from either configured host open on the current game connection",
+    "digest": "5f02ef614f09374aea08a133",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "11:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "ce50ca7a8ea12001b951bd3d"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:9",
+    "title": "room and spectator links from either configured host open on the current game connection",
+    "digest": "5f02ef614f09374aea08a133",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "12:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "ce50ca7a8ea12001b951bd3d"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:9",
+    "title": "room and spectator links from either configured host open on the current game connection",
+    "digest": "5f02ef614f09374aea08a133",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "13:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "ce50ca7a8ea12001b951bd3d"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:9",
+    "title": "room and spectator links from either configured host open on the current game connection",
+    "digest": "5f02ef614f09374aea08a133",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "15:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "ce50ca7a8ea12001b951bd3d"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:20",
+    "title": "self-hosted and older lobbies accept local links and plain codes without trusting other servers",
+    "digest": "67746df03b98ca1c96b975db",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "22:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:20",
+    "title": "self-hosted and older lobbies accept local links and plain codes without trusting other servers",
+    "digest": "67746df03b98ca1c96b975db",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "23:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:20",
+    "title": "self-hosted and older lobbies accept local links and plain codes without trusting other servers",
+    "digest": "67746df03b98ca1c96b975db",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "24:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:20",
+    "title": "self-hosted and older lobbies accept local links and plain codes without trusting other servers",
+    "digest": "67746df03b98ca1c96b975db",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "27:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "aaaefb04c67d81c617187652"
+    }
+  },
+  {
+    "ts": "tests/ui/lobbyLinks.test.ts:20",
+    "title": "self-hosted and older lobbies accept local links and plain codes without trusting other servers",
+    "digest": "67746df03b98ca1c96b975db",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser parses pasted invitations relative to its current origin. The test never redeems a grant or opens a server connection."
+    },
+    "assertions": [
+      "30:7"
+    ],
+    "matrix": {
+      "count": 12,
+      "digest": "fc3421c08e56bc6c67689b31"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:9",
+    "title": "a shared profile link never opens an owner panel or inherits private return context",
+    "digest": "b8fe58306e5a53c242159d8d",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "12:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "c873932344034fb93e61efef"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:9",
+    "title": "a shared profile link never opens an owner panel or inherits private return context",
+    "digest": "b8fe58306e5a53c242159d8d",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "14:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "c873932344034fb93e61efef"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:9",
+    "title": "a shared profile link never opens an owner panel or inherits private return context",
+    "digest": "b8fe58306e5a53c242159d8d",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "15:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "c873932344034fb93e61efef"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:9",
+    "title": "a shared profile link never opens an owner panel or inherits private return context",
+    "digest": "b8fe58306e5a53c242159d8d",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "18:7"
+    ],
+    "matrix": {
+      "count": 6,
+      "digest": "fbeb5a0ebd329c5a79bef59b"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:9",
+    "title": "a shared profile link never opens an owner panel or inherits private return context",
+    "digest": "b8fe58306e5a53c242159d8d",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "19:7"
+    ],
+    "matrix": {
+      "count": 6,
+      "digest": "fbeb5a0ebd329c5a79bef59b"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:9",
+    "title": "a shared profile link never opens an owner panel or inherits private return context",
+    "digest": "b8fe58306e5a53c242159d8d",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "23:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:26",
+    "title": "only puzzle play links carry a grant, and only in the fragment",
+    "digest": "b870368c5724b754d767e7fa",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "28:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:26",
+    "title": "only puzzle play links carry a grant, and only in the fragment",
+    "digest": "b870368c5724b754d767e7fa",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "29:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:26",
+    "title": "only puzzle play links carry a grant, and only in the fragment",
+    "digest": "b870368c5724b754d767e7fa",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "30:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:26",
+    "title": "only puzzle play links carry a grant, and only in the fragment",
+    "digest": "b870368c5724b754d767e7fa",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "32:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "28390236f880f13bc85fb9b2"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:35",
+    "title": "shared replay links keep keys out of HTTP requests and never take a perspective from the URL",
+    "digest": "b73ccd425c8ceea317095a27",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "37:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:35",
+    "title": "shared replay links keep keys out of HTTP requests and never take a perspective from the URL",
+    "digest": "b73ccd425c8ceea317095a27",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "39:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:35",
+    "title": "shared replay links keep keys out of HTTP requests and never take a perspective from the URL",
+    "digest": "b73ccd425c8ceea317095a27",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "40:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:35",
+    "title": "shared replay links keep keys out of HTTP requests and never take a perspective from the URL",
+    "digest": "b73ccd425c8ceea317095a27",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "42:5"
+    ],
+    "matrix": {
+      "count": 5,
+      "digest": "2d777084044f27689ce5d7e5"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:47",
+    "title": "seat bookmarks recover a replay position without carrying history filters or granting a view on a live board",
+    "digest": "f920a5f35874bd3e9e830ff5",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "51:3",
+      "53:3",
+      "54:3",
+      "55:3",
+      "56:3",
+      "57:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:60",
+    "title": "refreshing before the result replay loads keeps the requested final or previous move",
+    "digest": "18a9426c3dcce67f283b1d28",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "64:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "29ba9dedfd042424a96304c3"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:60",
+    "title": "refreshing before the result replay loads keeps the requested final or previous move",
+    "digest": "18a9426c3dcce67f283b1d28",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "65:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "29ba9dedfd042424a96304c3"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:60",
+    "title": "refreshing before the result replay loads keeps the requested final or previous move",
+    "digest": "18a9426c3dcce67f283b1d28",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "67:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "29ba9dedfd042424a96304c3"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:72",
+    "title": "legacy bookmarks retain their original cursor until the server resolves it",
+    "digest": "b7ae506f660f4bdb4cf34c4b",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "79:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "47338fffefc1b4f0ef8f216c"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:72",
+    "title": "legacy bookmarks retain their original cursor until the server resolves it",
+    "digest": "b7ae506f660f4bdb4cf34c4b",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "80:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "47338fffefc1b4f0ef8f216c"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:72",
+    "title": "legacy bookmarks retain their original cursor until the server resolves it",
+    "digest": "b7ae506f660f4bdb4cf34c4b",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "81:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "47338fffefc1b4f0ef8f216c"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:72",
+    "title": "legacy bookmarks retain their original cursor until the server resolves it",
+    "digest": "b7ae506f660f4bdb4cf34c4b",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "83:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "47338fffefc1b4f0ef8f216c"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:72",
+    "title": "legacy bookmarks retain their original cursor until the server resolves it",
+    "digest": "b7ae506f660f4bdb4cf34c4b",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "85:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:88",
+    "title": "admin bookmarks keep the search and applicable filters in the fragment without sharing the page cutoff",
+    "digest": "d6361edbab475fae9ae80ca2",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "91:3",
+      "92:3",
+      "93:3",
+      "94:3",
+      "95:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "100:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "7720f992cc4889a0a07d3513"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "103:5"
+    ],
+    "matrix": {
+      "count": 4,
+      "digest": "33be2e3ee1bc3ca3fcba6346"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "104:5"
+    ],
+    "matrix": {
+      "count": 4,
+      "digest": "33be2e3ee1bc3ca3fcba6346"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "105:5"
+    ],
+    "matrix": {
+      "count": 4,
+      "digest": "33be2e3ee1bc3ca3fcba6346"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "108:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "110:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "111:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "118:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "115:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "52bf812d46f472fc2388bc8b"
+    }
+  },
+  {
+    "ts": "tests/ui/routeUrl.test.ts:98",
+    "title": "public rooms, private invites and watch links still work when pasted or bookmarked",
+    "digest": "af9d9025b782fbfc5bfc5fdd",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser decodes and writes locations, fragments and bookmark state. Replay authorization and game routing are tested separately."
+    },
+    "assertions": [
+      "116:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "52bf812d46f472fc2388bc8b"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:7",
+    "title": "Table shortcuts follow the typed character and leave browser and navigation keys alone",
+    "digest": "c3837c4743e750dd1a5a803f",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "9:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:7",
+    "title": "Table shortcuts follow the typed character and leave browser and navigation keys alone",
+    "digest": "c3837c4743e750dd1a5a803f",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "10:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:7",
+    "title": "Table shortcuts follow the typed character and leave browser and navigation keys alone",
+    "digest": "c3837c4743e750dd1a5a803f",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "11:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:7",
+    "title": "Table shortcuts follow the typed character and leave browser and navigation keys alone",
+    "digest": "c3837c4743e750dd1a5a803f",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "13:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "d49d34eda87d85d18c5f30ed"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:7",
+    "title": "Table shortcuts follow the typed character and leave browser and navigation keys alone",
+    "digest": "c3837c4743e750dd1a5a803f",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "14:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "d49d34eda87d85d18c5f30ed"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:7",
+    "title": "Table shortcuts follow the typed character and leave browser and navigation keys alone",
+    "digest": "c3837c4743e750dd1a5a803f",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "17:5"
+    ],
+    "matrix": {
+      "count": 3,
+      "digest": "f3c9fa83631685bd09408368"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:7",
+    "title": "Table shortcuts follow the typed character and leave browser and navigation keys alone",
+    "digest": "c3837c4743e750dd1a5a803f",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "19:5"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "c41a3433d06f0dfd9fe77ec2"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:22",
+    "title": "Saved shortcuts support swaps and clears without ever dispatching ambiguous or reserved keys",
+    "digest": "0f18b9a325b82950b140eaeb",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "24:3",
+      "25:3",
+      "26:3",
+      "27:3",
+      "28:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "33:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "34:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "35:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "36:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "37:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "38:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "43:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "40:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "cb1969e55688f4c9b69f2f08"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "41:5"
+    ],
+    "matrix": {
+      "count": 2,
+      "digest": "cb1969e55688f4c9b69f2f08"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:31",
+    "title": "Server prefixes isolate destination keys and preserve remote numbers across gaps",
+    "digest": "4fc9cdb8a5b8f04649f045bc",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "46:5"
+    ],
+    "matrix": {
+      "count": 5,
+      "digest": "0154b474e0585b55b607c066"
+    }
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:49",
+    "title": "Rebinding offers a swap only when both keys stay unambiguous in both scopes",
+    "digest": "4b85bcd3c859b2f78049f938",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "52:3",
+      "53:3",
+      "55:3",
+      "56:3",
+      "57:3",
+      "58:3",
+      "59:3",
+      "60:3",
+      "61:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/shortcuts.test.ts:64",
+    "title": "New shortcuts yield to saved keys without displacing swaps or resurrecting cleared bindings",
+    "digest": "99f349320bd8e683875c4393",
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks exercise browser keyboard events, user bindings and reserved keys before command submission."
+    },
+    "assertions": [
+      "67:3",
+      "68:3",
+      "69:3",
+      "70:3",
+      "71:3",
+      "72:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/sleeveMotion.test.ts:5",
+    "title": "Hidden losses sample distinct backs and close exactly those gaps on replay",
+    "digest": "2b326ac5047706a6dad1cb55",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table animates the arrival and departure of hidden card backs from supplied hand sizes and a display key. No draw or game randomness runs here."
+    },
+    "assertions": [
+      "10:5"
+    ],
+    "matrix": {
+      "count": 500,
+      "digest": "e3c0fa6cee0c3170494c7911"
+    }
+  },
+  {
+    "ts": "tests/ui/sleeveMotion.test.ts:5",
+    "title": "Hidden losses sample distinct backs and close exactly those gaps on replay",
+    "digest": "2b326ac5047706a6dad1cb55",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table animates the arrival and departure of hidden card backs from supplied hand sizes and a display key. No draw or game randomness runs here."
+    },
+    "assertions": [
+      "11:5"
+    ],
+    "matrix": {
+      "count": 500,
+      "digest": "e3c0fa6cee0c3170494c7911"
+    }
+  },
+  {
+    "ts": "tests/ui/sleeveMotion.test.ts:5",
+    "title": "Hidden losses sample distinct backs and close exactly those gaps on replay",
+    "digest": "2b326ac5047706a6dad1cb55",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table animates the arrival and departure of hidden card backs from supplied hand sizes and a display key. No draw or game randomness runs here."
+    },
+    "assertions": [
+      "12:5"
+    ],
+    "matrix": {
+      "count": 500,
+      "digest": "e3c0fa6cee0c3170494c7911"
+    }
+  },
+  {
+    "ts": "tests/ui/sleeveMotion.test.ts:5",
+    "title": "Hidden losses sample distinct backs and close exactly those gaps on replay",
+    "digest": "2b326ac5047706a6dad1cb55",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table animates the arrival and departure of hidden card backs from supplied hand sizes and a display key. No draw or game randomness runs here."
+    },
+    "assertions": [
+      "15:3"
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    }
+  },
+  {
+    "ts": "tests/ui/sleeveMotion.test.ts:18",
+    "title": "Draws and returns replace departures even at unchanged hand size, without lifting +N",
+    "digest": "4441e09929ff16c117da0683",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table animates the arrival and departure of hidden card backs from supplied hand sizes and a display key. No draw or game randomness runs here."
+    },
+    "assertions": [
+      "20:3",
+      "21:3",
+      "23:3",
+      "24:3",
+      "25:3",
+      "26:3"
+    ]
+  },
+  {
+    "ts": "tests/ui/traceBids.test.ts:5",
+    "title": "Match uses the legal amount and original key even if the spend menu is reordered",
+    "digest": "1951d5b516f4626ec69b9421",
+    "reason": {
+      "kind": "frontend",
+      "detail": "The Match button selects from an already offered set of trace bids and returns the original key. It neither prices the trace nor chooses legal bids."
+    },
+    "assertions": [
+      "8:3",
+      "9:3",
+      "10:3",
+      "11:3"
+    ]
+  }
+]

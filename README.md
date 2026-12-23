@@ -4,9 +4,11 @@ An unofficial implementation of Null Signal Games’ Netrunner with an original 
 
 ## Play locally
 
-Install Bun 1.4.4, Node.js 22.13+, npm 10+ and PostgreSQL. From the repository root, run `./play` and open [Trace Seven](http://127.0.0.1:4310).
+This migration branch launches the Rust server and engine by default. Install stable Rust, SQLite development headers, Node.js 22.13+, npm 10+ and PostgreSQL. Run `./play` from the repository root and open [Trace Seven](http://127.0.0.1:4310).
 
-The first launch installs the locked npm dependencies and builds the game. Local saves and generated builds stay out of Git. See [setup](game/README.md#start) and [backups](game/README.md#postgresql-and-backups) for details.
+The first launch uses npm to build the browser assets. The server runs without Node or Bun. Use `TRACE7_BACKEND=native-dev ./play` for faster incremental builds. See [native coverage](game/rust/README.md#native-server) for the current limits and supported decks. Native games have separate storage.
+
+Local saves and generated builds stay out of Git. See [setup](game/README.md#start) and [backups](game/README.md#postgresql-and-backups) for details.
 
 Start with [Learn to play](game/PLAY.md#learn-to-play). Try [faction sparring](game/SPARRING.md) in Standard, Startup or Eternal, or choose a [Reboot preconstructed deck](game/REBOOT.md#preconstructed-decks). See [formats](game/FORMATS.md) for earlier card pools and lists.
 

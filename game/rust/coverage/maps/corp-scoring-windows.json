@@ -1,0 +1,42 @@
+[
+  {
+    "ts": "tests/ai/scoringHorizon.test.ts:8",
+    "title": "After carrying two agendas, score the one that pays for the winning follow-up before the last draw",
+    "assertions": [
+      26,
+      27,
+      31,
+      33,
+      34
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::a_flooded_hq_scores_the_payout_first_only_when_it_funds_the_last_window"
+    ],
+    "digest": "8907d4f0c1686ca9e672e9a1"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:66",
+    "title": "Clicks spent on Brân leave only the credit payment at Manegarm",
+    "assertions": [
+      70,
+      72,
+      73
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::bioroid_breaks_and_an_approach_toll_compete_for_the_steal_click"
+    ],
+    "digest": "ba268b8c475e486593ae6578"
+  },
+  {
+    "ts": "tests/ai/corpPolicy.test.ts:306",
+    "title": "Retribution protects a two-card HQ when trashing a fracter would leave every route open",
+    "assertions": [
+      317,
+      318
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::retribution_targets_extra_access_when_removing_a_fracter_would_close_no_route"
+    ],
+    "digest": "1fee9e80ff6da22fdd980f84"
+  }
+]

@@ -1004,6 +1004,21 @@ test('a resumed recording counts identical events even if no caption changes', a
   }
 })
 
+test('replay import rejects renaming an event or reusing its ID after it leaves the window', async () => {
+  const draw = { kind: 'draw', side: 'runner', count: 1, eventId: 'draw_first_copy', at: 1 } as const
+  const next = { ...draw, eventId: 'draw_second_copy', at: 2 }
+  const first = { ...fixture().frame().runner, logCount: 1, log: [], logMessages: [], eventCount: 1, events: [draw] }
+  const second = { ...first, logCount: 2, eventCount: 2, events: [next] }
+  const renamed = { ...second, events: [{ ...draw, eventId: 'draw_other_copy' }, next] }
+  await assert.rejects(importReplay(json(recording('runner', [first, renamed]))), /move 1/)
+  const { tape } = await importReplay(json(recording('runner', [first, second])))
+  const file = JSON.parse(await replayJSON(tape).text())
+  const loaded = await importReplay(json(file))
+  assert.deepEqual(loaded.tape.views.map(v => v.events), [[draw], [next]])
+  file.steps[1].board.events[0].eventId = draw.eventId
+  await assert.rejects(importReplay(json(file)), /move 1/)
+})
+
 test('Playback patches preserve earlier boards while rolling the visible log forward', async () => {
   const { tape } = await importReplay(json(flatline('corp')))
   const first = tape.views[0]
@@ -1179,4 +1194,47 @@ test('old multi-pick captions use only uniquely named options shown to the actin
       assert.deepEqual(await wouldRead(ambiguous), await wouldRead(noMenu))
     }
   }
+})
+
+test('a retained event keeps its facts and a clipped play still identifies the original copy', async () => {
+  const play = { kind: 'play', side: 'runner', eventId: 'first_play_copy', id: 'jailbreak', uid: 'copy1', at: 1 } as const
+  const cause = { kind: 'card', id: play.id, uid: play.uid, playEvent: play.eventId } as const
+  const draw = { kind: 'draw', side: 'runner', eventId: 'follow_up_draw', at: 2, count: 1, cause } as const
+  const first = { ...fixture().frame().runner, logCount: 1, log: [], logMessages: [], eventCount: 1, events: [play] }
+  const next = { ...first, logCount: 2, eventCount: 2, events: [draw] }
+  type Board = Tape['views'][number]
+  function formats(a: Board, b: Board) {
+    const tape = recording('runner', [a, b])
+    tape.decisionMessages = tape.decisions.map(text => msg(text))
+    tape.moves = [{ kind: 'opening' }, { kind: 'credit', actor: 'runner' }]
+    return [json(tape), json(compactTape(tape)), replayJSON(tape)]
+  }
+  for (const file of formats(first, next)) {
+    const { tape } = await importReplay(file)
+    assert.deepEqual(tape.views[1].events, [draw])
+  }
+  // A clip may start after the play and omit it altogether.
+  const clipped = { ...first, events: [] }
+  for (const file of formats(clipped, next))
+    assert.deepEqual((await importReplay(file)).tape.views[1].events, [draw])
+
+  async function reject(a: Board, b: Board) {
+    for (const file of formats(a, b)) await assert.rejects(importReplay(file), /move 1/)
+  }
+  await reject(first, { ...next, events: [{ ...play, clickCost: 2 }, draw] })
+  await reject(first, { ...next, events: [{ ...draw, cause: { ...cause, uid: 'copy2' } }] })
+  await reject(first, { ...next, events: [{ ...draw, cause: { ...cause, playEvent: 'never_announced' } }] })
+  await reject({ ...first, events: [{ ...draw, at: 1, cause: undefined, eventId: play.eventId }] }, next)
+  await reject(first, { ...next, logCount: 0, events: [] })
+  await reject(first, { ...next, events: [{ ...draw, at: 3, cause: undefined }] })
+  const action = { kind: 'play', key: 'original_actor', uid: play.uid, id: play.id } as const
+  await reject({ ...first, events: [{ ...play, action }] },
+    { ...next, events: [{ ...draw, action: { ...action, uid: 'copy2' } }] })
+
+  // A wider window can recover a clipped parent in the past. The same
+  // play appearing as a new event would reverse the causal edge.
+  const wider = { ...next, events: [play, draw] }
+  for (const file of formats(next, wider))
+    assert.deepEqual((await importReplay(file)).tape.views[1].events, [play, draw])
+  await reject(next, { ...wider, eventCount: 3, events: [play] })
 })

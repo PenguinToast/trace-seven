@@ -1,0 +1,562 @@
+[
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:15",
+    "assertions": ["23:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9615bd1773893059652869b6"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::leave_a_transaction_in_archives_to_check_a_facedown_card"],
+    "digest": "ccbc3c60fd1121feb2f59b57"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:15",
+    "assertions": ["24:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ef4797273c233bf248563453"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::leave_a_transaction_in_archives_to_check_a_facedown_card"],
+    "digest": "ccbc3c60fd1121feb2f59b57"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:15",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"d8c9b780af3cdf1d159f6d82"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::leave_a_transaction_in_archives_to_check_a_facedown_card"],
+    "digest": "ccbc3c60fd1121feb2f59b57"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:15",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d0053df91360f7f5ee9bfa94"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::leave_a_transaction_in_archives_to_check_a_facedown_card"],
+    "digest": "ccbc3c60fd1121feb2f59b57"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:15",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a40928aaa217687675c567a6"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::leave_a_transaction_in_archives_to_check_a_facedown_card"],
+    "digest": "ccbc3c60fd1121feb2f59b57"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:27",
+    "assertions": ["34:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3a8f62d5faebb4ac24fe96c0"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::replace_a_lethal_archives_breach_and_remove_the_ambush"],
+    "digest": "da27352ecee7876cca0e2ed8"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:27",
+    "assertions": ["35:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b4ec1c6043c860e7a74f8997"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::replace_a_lethal_archives_breach_and_remove_the_ambush"],
+    "digest": "da27352ecee7876cca0e2ed8"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:27",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"d37374871ed9f1995621b5b5"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::replace_a_lethal_archives_breach_and_remove_the_ambush"],
+    "digest": "da27352ecee7876cca0e2ed8"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:27",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0288a99899b6e3772c5aa2c5"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::replace_a_lethal_archives_breach_and_remove_the_ambush"],
+    "digest": "da27352ecee7876cca0e2ed8"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:27",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"dd95944820de95d9693685d8"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::replace_a_lethal_archives_breach_and_remove_the_ambush"],
+    "digest": "da27352ecee7876cca0e2ed8"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:38",
+    "assertions": ["47:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3ff35c101f34c258891024ae"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::reach_beneath_a_retained_top_card_with_a_second_medium_run"],
+    "digest": "75b2b0ff1d04992552d6e76d"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:38",
+    "assertions": ["49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5fcb06fe95d312b1c1894e4a"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::reach_beneath_a_retained_top_card_with_a_second_medium_run"],
+    "digest": "75b2b0ff1d04992552d6e76d"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:38",
+    "assertions": ["51:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"078e59da0d34876111b62195"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::reach_beneath_a_retained_top_card_with_a_second_medium_run"],
+    "digest": "75b2b0ff1d04992552d6e76d"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:38",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"88cb1b5afe75a89dea66c665"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::reach_beneath_a_retained_top_card_with_a_second_medium_run"],
+    "digest": "75b2b0ff1d04992552d6e76d"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:38",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c216766197142719f85a435e"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::reach_beneath_a_retained_top_card_with_a_second_medium_run"],
+    "digest": "75b2b0ff1d04992552d6e76d"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:38",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"cb6fb38585a2bf93dcd22f34"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::reach_beneath_a_retained_top_card_with_a_second_medium_run"],
+    "digest": "75b2b0ff1d04992552d6e76d"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:54",
+    "assertions": ["61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"89261aae2efe3c27b9f7947a"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::search_for_the_breaker_needed_on_the_central_over_a_duplicate_class"],
+    "digest": "f6089a74e2687ef3dfb15fd6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:54",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"1fcab1bcbddb5e43bd7a1b48"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::search_for_the_breaker_needed_on_the_central_over_a_duplicate_class"],
+    "digest": "f6089a74e2687ef3dfb15fd6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:54",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6942b37a65f97b8642afe253"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::search_for_the_breaker_needed_on_the_central_over_a_duplicate_class"],
+    "digest": "f6089a74e2687ef3dfb15fd6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:54",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6ff2231e64fe553d7da18c2a"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::search_for_the_breaker_needed_on_the_central_over_a_duplicate_class"],
+    "digest": "f6089a74e2687ef3dfb15fd6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:54",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"0666dce8a954f8a3e7f9bad4"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::search_for_the_breaker_needed_on_the_central_over_a_duplicate_class"],
+    "digest": "f6089a74e2687ef3dfb15fd6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:64",
+    "assertions": ["73:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ad698e02e022f35ee49ed879"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::siphon_only_when_the_tags_can_be_cleared_before_a_lethal_response"],
+    "digest": "85022e5cd3d019250150ce1c"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:64",
+    "assertions": ["74:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"766462c65c0668c94265d131"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::siphon_only_when_the_tags_can_be_cleared_before_a_lethal_response"],
+    "digest": "85022e5cd3d019250150ce1c"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:64",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9bd43c2ab6ab442fb0e93af8"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::siphon_only_when_the_tags_can_be_cleared_before_a_lethal_response"],
+    "digest": "85022e5cd3d019250150ce1c"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:64",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"6f8cf0bc5844135c052e9478"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::siphon_only_when_the_tags_can_be_cleared_before_a_lethal_response"],
+    "digest": "85022e5cd3d019250150ce1c"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:77",
+    "assertions": ["83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5dc40391dc8cd6e02226cfd8"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::a_paid_designation_makes_a_second_run_to_a_stale_top_profitable"],
+    "digest": "dd379a4f2af730ba6d31743e"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:77",
+    "assertions": ["86:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e477580b79f93543f3a926b9"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::a_paid_designation_makes_a_second_run_to_a_stale_top_profitable"],
+    "digest": "dd379a4f2af730ba6d31743e"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:77",
+    "assertions": ["88:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"40b5fe0c961614d43190aa31"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::a_paid_designation_makes_a_second_run_to_a_stale_top_profitable"],
+    "digest": "dd379a4f2af730ba6d31743e"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:77",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"05b579a67f3536ce7356f539"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::a_paid_designation_makes_a_second_run_to_a_stale_top_profitable"],
+    "digest": "dd379a4f2af730ba6d31743e"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:77",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"72b07c16e03f238bd56f22d9"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::a_paid_designation_makes_a_second_run_to_a_stale_top_profitable"],
+    "digest": "dd379a4f2af730ba6d31743e"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:77",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"836cb05b05e806207be41ec6"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::a_paid_designation_makes_a_second_run_to_a_stale_top_profitable"],
+    "digest": "dd379a4f2af730ba6d31743e"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:77",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"3deba371a75a007c0b44a4c0"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::a_paid_designation_makes_a_second_run_to_a_stale_top_profitable"],
+    "digest": "dd379a4f2af730ba6d31743e"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:91",
+    "assertions": ["99:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e9726e76160fae3313ec31f5"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_a_wall_but_not_a_guard"],
+    "digest": "edb34c5cb65995511d11a6d3"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:91",
+    "assertions": ["100:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"83d78af1584e6cb56fa1f47f"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_a_wall_but_not_a_guard"],
+    "digest": "edb34c5cb65995511d11a6d3"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:91",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"52d67d958918f5fa7d0a0895"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_a_wall_but_not_a_guard"],
+    "digest": "edb34c5cb65995511d11a6d3"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:91",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"da8c2d8b41ff7d92aa84ca45"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_a_wall_but_not_a_guard"],
+    "digest": "edb34c5cb65995511d11a6d3"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:91",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d88904a5da22d5c012b6c6b4"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_a_wall_but_not_a_guard"],
+    "digest": "edb34c5cb65995511d11a6d3"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:103",
+    "assertions": ["109:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dc908351ea19cfb0ea0fefde"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::protected_mill_can_empty_the_last_three_cards"],
+    "digest": "e6ae943216fbe682ec5f954c"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:103",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2955043c3fce3ecabc7cd46f"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::protected_mill_can_empty_the_last_three_cards"],
+    "digest": "e6ae943216fbe682ec5f954c"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:103",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e5ae54ea69ad4cbbfee4bd55"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::protected_mill_can_empty_the_last_three_cards"],
+    "digest": "e6ae943216fbe682ec5f954c"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:112",
+    "assertions": ["119:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7fd40f9912096f18f9be1e36"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_wheel_counters_on_the_attacked_server"],
+    "digest": "2d750c91e605550b278a1b35"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:112",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"59ece3f0bdfff0caebc038cc"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_wheel_counters_on_the_attacked_server"],
+    "digest": "2d750c91e605550b278a1b35"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:112",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"22c0854bbbabb7717ee7c931"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_wheel_counters_on_the_attacked_server"],
+    "digest": "2d750c91e605550b278a1b35"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:112",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"b27d5c359ec5ab3032876b88"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_wheel_counters_on_the_attacked_server"],
+    "digest": "2d750c91e605550b278a1b35"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:122",
+    "assertions": ["127:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1db76b471738a6880fc40c5f"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::preserve_a_card_for_cybernetic_damage_unless_the_rig_prevents_it"],
+    "digest": "2fc8082152a50fa35fa49da6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:122",
+    "assertions": ["129:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dcd821e17fba8d5cd51a4e39"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::preserve_a_card_for_cybernetic_damage_unless_the_rig_prevents_it"],
+    "digest": "2fc8082152a50fa35fa49da6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:122",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"1054f368912233dc916423d7"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::preserve_a_card_for_cybernetic_damage_unless_the_rig_prevents_it"],
+    "digest": "2fc8082152a50fa35fa49da6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:122",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f1e194565f59cf13c74818f5"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::preserve_a_card_for_cybernetic_damage_unless_the_rig_prevents_it"],
+    "digest": "2fc8082152a50fa35fa49da6"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:132",
+    "assertions": ["140:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"264bd915303b67cc189f94b7"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::runner_trades_the_expensive_stop_for_a_breakable_barrier_once"],
+    "digest": "a8e8ead9d23b8ad4d885b2f4"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:132",
+    "assertions": ["143:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"32527436b2e9b77790f51e06"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::runner_trades_the_expensive_stop_for_a_breakable_barrier_once"],
+    "digest": "a8e8ead9d23b8ad4d885b2f4"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:132",
+    "assertions": ["144:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e8f65b8f50c2931879a08282"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::runner_trades_the_expensive_stop_for_a_breakable_barrier_once"],
+    "digest": "a8e8ead9d23b8ad4d885b2f4"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:132",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2e58a12fb1b40e709ad327d3"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::runner_trades_the_expensive_stop_for_a_breakable_barrier_once"],
+    "digest": "a8e8ead9d23b8ad4d885b2f4"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:132",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b9ead15bc5b47acacfde0a7b"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::runner_trades_the_expensive_stop_for_a_breakable_barrier_once"],
+    "digest": "a8e8ead9d23b8ad4d885b2f4"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:132",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a82545ce335e2c0aa5fab833"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::runner_trades_the_expensive_stop_for_a_breakable_barrier_once"],
+    "digest": "a8e8ead9d23b8ad4d885b2f4"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:132",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"ec84a7f4b28d60130715758e"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::runner_trades_the_expensive_stop_for_a_breakable_barrier_once"],
+    "digest": "a8e8ead9d23b8ad4d885b2f4"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:147",
+    "assertions": ["158:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"67121421471ec3e02cb8d633"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::corp_reinforces_rd_and_leaves_the_better_layout_intact"],
+    "digest": "80938ca4c56bc87bfc9cfb3f"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:147",
+    "assertions": ["161:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cc40924c174927f2e9ec6c74"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::corp_reinforces_rd_and_leaves_the_better_layout_intact"],
+    "digest": "80938ca4c56bc87bfc9cfb3f"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:147",
+    "assertions": ["162:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d1deeba57024c70261c3842d"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::corp_reinforces_rd_and_leaves_the_better_layout_intact"],
+    "digest": "80938ca4c56bc87bfc9cfb3f"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:147",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"e3aad2d0437bc4567311fafd"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::corp_reinforces_rd_and_leaves_the_better_layout_intact"],
+    "digest": "80938ca4c56bc87bfc9cfb3f"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:147",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7e513c36e9c07ce180551529"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::corp_reinforces_rd_and_leaves_the_better_layout_intact"],
+    "digest": "80938ca4c56bc87bfc9cfb3f"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:147",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d65a13f7ec8efae8fcd72988"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::corp_reinforces_rd_and_leaves_the_better_layout_intact"],
+    "digest": "80938ca4c56bc87bfc9cfb3f"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:147",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"ee1c79844c13c5804bf57434"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::corp_reinforces_rd_and_leaves_the_better_layout_intact"],
+    "digest": "80938ca4c56bc87bfc9cfb3f"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:165",
+    "assertions": ["177:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f198dc813e575f498952ca94"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::fetch_a_run_event_then_steal_when_rezzing_is_blocked"],
+    "digest": "206504912aa55b5a9c6d50f5"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:165",
+    "assertions": ["180:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c89bf451428327a0dd1834ea"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::fetch_a_run_event_then_steal_when_rezzing_is_blocked"],
+    "digest": "206504912aa55b5a9c6d50f5"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:165",
+    "assertions": ["182:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"20e48fe2ca9a63c6e2522cb9"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::fetch_a_run_event_then_steal_when_rezzing_is_blocked"],
+    "digest": "206504912aa55b5a9c6d50f5"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:165",
+    "assertions": ["184:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"393fc6e9a58007d915b4a0c2"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::fetch_a_run_event_then_steal_when_rezzing_is_blocked"],
+    "digest": "206504912aa55b5a9c6d50f5"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:165",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"d63e8e24f6559e0998812f0a"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::fetch_a_run_event_then_steal_when_rezzing_is_blocked"],
+    "digest": "206504912aa55b5a9c6d50f5"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:165",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"aa91f1980022a25a5b76468a"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::fetch_a_run_event_then_steal_when_rezzing_is_blocked"],
+    "digest": "206504912aa55b5a9c6d50f5"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:165",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"c5c0188f5b9bc9cdcb013b02"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::fetch_a_run_event_then_steal_when_rezzing_is_blocked"],
+    "digest": "206504912aa55b5a9c6d50f5"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:187",
+    "assertions": ["194:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"120e5082e97835ef3b2f3f89"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_rez_opportunities_only_when_needed"],
+    "digest": "6689f0401b1dd293d1cf8340"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:187",
+    "assertions": ["196:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"71381a2026eb2b5a0c431176"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_rez_opportunities_only_when_needed"],
+    "digest": "6689f0401b1dd293d1cf8340"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:187",
+    "assertions": ["199:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4ec4384011b3d79436cad486"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_rez_opportunities_only_when_needed"],
+    "digest": "6689f0401b1dd293d1cf8340"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:187",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9143145f13421b1877c66d6f"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_rez_opportunities_only_when_needed"],
+    "digest": "6689f0401b1dd293d1cf8340"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:187",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5843c6cd51364f4fa74f101e"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_rez_opportunities_only_when_needed"],
+    "digest": "6689f0401b1dd293d1cf8340"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:187",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"416c3328e7ef893c468ba508"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_rez_opportunities_only_when_needed"],
+    "digest": "6689f0401b1dd293d1cf8340"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:187",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7688ffd32f2dd93837d15c9b"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::bypass_rez_opportunities_only_when_needed"],
+    "digest": "6689f0401b1dd293d1cf8340"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:202",
+    "assertions": ["213:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bdaa5aa62e6eb07d8f632141"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_two_replay_clicks_only_with_bad_publicity"],
+    "digest": "941821fbea1be0b458b2dab9"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:202",
+    "assertions": ["215:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"860c2cc4904a37e28a39af8d"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_two_replay_clicks_only_with_bad_publicity"],
+    "digest": "941821fbea1be0b458b2dab9"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:202",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3ded4fb484a6b4275f0d92f2"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_two_replay_clicks_only_with_bad_publicity"],
+    "digest": "941821fbea1be0b458b2dab9"
+  },
+  {
+    "ts": "tests/ai/historicalRunner.test.ts:202",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4448486ce22f8ced75856a8b"},
+    "rust": ["ai/src/runner/fixtures/audit/historical.rs::spend_two_replay_clicks_only_with_bad_publicity"],
+    "digest": "941821fbea1be0b458b2dab9"
+  }
+]

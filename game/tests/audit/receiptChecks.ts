@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import { eventByNumber, eventNumber } from '../../engine/eventWindow.ts'
+import { eventByRef, eventNumber, eventPosition } from '../../engine/eventWindow.ts'
 import { resourceBank } from '../../engine/recordedLinks.ts'
 import { checkPool } from './creditAudit.ts'
-import { validEffectCause } from '../../engine/effectCause.ts'
+import { validEffectCause, validEventRef } from '../../engine/effectCause.ts'
 import { gain, type Message } from '../../engine/logMessages.ts'
 import type { Viewer } from '../../engine/projection.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
-import type { EffectCause, ResourceChange, View } from '../../types.ts'
+import type { EffectCause, EventRef, ResourceChange, View } from '../../types.ts'
 import type { ChangeRow } from '../../ui/table/changeSummary.ts'
 
 // Group like debits only. Equal prices on different actions, two copies
@@ -23,24 +23,37 @@ export function ledger(changes: ResourceChange[], grouped?: Map<number, number>)
   return totals
 }
 
+function checkedPosition(view: View, ref: EventRef, last: number) {
+  assert.ok(validEventRef(ref), 'Missing or invalid event owner')
+  const position = eventPosition(view, ref)
+  if (position === undefined) {
+    assert.ok(view.eventCount! > (view.events?.length ?? 0), 'Missing event in a complete history')
+    return
+  }
+  assert.ok(position <= last, 'Forward event in parent chain')
+  return position
+}
+
 // An effect from a subroutine points to its instruction. Earlier entries
 // may have scrolled out or predate causes. Never infer a source for them.
 function rootCause(view: View, cause?: EffectCause) {
   let latest = view.eventCount!
   while (cause?.kind === 'event') {
-    assert.ok(cause.event <= latest, 'Forward event in parent chain')
-    latest = cause.event - 1
-    cause = eventByNumber(view, cause.event)?.cause
+    const position = checkedPosition(view, cause.event, latest)
+    if (position === undefined) return
+    latest = position - 1
+    cause = eventByRef(view, cause.event)?.cause
   }
   return cause
 }
 
 // A caption uses its own display position. If the event's parent is
 // still in view, it must be the exact event that owns that caption.
-function checkAnchor(view: View, event: number | undefined, at: number | undefined) {
-  assert.ok(event && Number.isSafeInteger(event) && event <= view.eventCount!, 'Missing or invalid event owner')
+function checkAnchor(view: View, event: EventRef | undefined, at: number | undefined) {
+  assert.ok(event, 'Missing event owner')
+  checkedPosition(view, event, view.eventCount!)
   assert.ok(at && Number.isSafeInteger(at) && at <= view.logCount!, 'Missing or invalid display owner')
-  const owner = eventByNumber(view, event)
+  const owner = eventByRef(view, event)
   if (owner) {
     assert.equal(owner.at, at, 'Mismatched display owner')
     assert.ok(!owner.offset, 'A silent event cannot own a caption')
@@ -49,10 +62,10 @@ function checkAnchor(view: View, event: number | undefined, at: number | undefin
 }
 
 function checkDisplayCause(view: View, cause: EffectCause, display?: EffectCause) {
-  if (cause.kind === 'event') {
+  if (cause.kind === 'event' && typeof cause.event === 'number') {
     assert.ok(display?.kind === 'entry')
     checkAnchor(view, cause.event, display.at)
-  } else if (cause.kind === 'card' && cause.playEvent) {
+  } else if (cause.kind === 'card' && typeof cause.playEvent === 'number') {
     assert.ok(display?.kind === 'card')
     const { playEvent, ...source } = cause
     const { playAt, ...name } = display
@@ -71,14 +84,18 @@ export function checkCauses(view: View, previous?: View) {
   const check = (cause: unknown, through: number, label: string) => {
     assert.ok(validEffectCause(cause), 'Missing or invalid cause on ' + label)
     assert.ok(cause.kind !== 'entry', 'Caption used for semantic cause on ' + label)
-    if (cause.kind === 'event') assert.ok(cause.event <= through, 'Forward event on ' + label)
+    if (cause.kind === 'event') checkedPosition(view, cause.event, through)
     return cause
   }
   for (const change of view.statChanges ?? []) check(change.cause, view.eventCount!, change.stat)
   const added = newLogMessages(previous, view)
   for (const [i, line] of added.entries()) {
     const cause = line.cause
-    assert.ok(validEffectCause(cause) && cause.kind !== 'event', 'Invalid display cause on ' + line.raw)
+    assert.ok(validEffectCause(cause), 'Invalid display cause on ' + line.raw)
+    if (cause.kind === 'event') {
+      assert.equal(typeof cause.event, 'string')
+      checkedPosition(view, cause.event, view.eventCount!)
+    }
     if (cause.kind === 'entry') assert.ok(cause.at <= count - added.length + i, 'Forward display cause on ' + line.raw)
   }
   const events = previous ? boardEvents(previous, view) : view.events ?? []
@@ -186,7 +203,7 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
       parent(event.owner)
     }
     if (event.kind === 'run' && event.boost && event.cause?.kind === 'event') {
-      const owner = eventByNumber(view, event.cause.event)?.at
+      const owner = eventByRef(view, event.cause.event)?.at
       if (!owner) continue
       checkAnchor(view, event.cause.event, owner)
       const line = parent(owner)

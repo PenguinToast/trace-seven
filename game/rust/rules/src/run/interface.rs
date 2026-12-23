@@ -1,0 +1,221 @@
+//! Pump and break activations priced in cards or adjusted by an actual
+//! payment source. Defer all benefits until costs and their reactions settle.
+use super::{Action, Batch, Game, Piece, Result, Uid, breakers, definition};
+use crate::{
+    effects::Task,
+    pay,
+    runner::{self, Choice, Pending},
+};
+use serde::{Deserialize, Serialize};
+use trace7_cards::{
+    Modifier, Subroutine,
+    ice::{Interface, InterfaceCost},
+};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Payment {
+    pub source: Uid,
+    installation: u64,
+    pub terms: Interface,
+    pub picked: Vec<Uid>,
+    pump: bool,
+    ice: Option<Uid>,
+    pub(crate) batch: Option<Batch>,
+}
+
+impl Game {
+    pub fn manual_interface(&self, source: Uid, pump: bool) -> Option<Interface> {
+        definition(self.piece(source)?.id)?
+            .modifiers
+            .iter()
+            .find_map(|m| match *m {
+                Modifier::ManualPump(terms) if pump => Some(terms),
+                Modifier::ManualBreak(terms) if !pump => Some(terms),
+                _ => None,
+            })
+    }
+
+    pub fn interface_fee(&self, terms: Interface, pump: bool) -> i16 {
+        let price = if let InterfaceCost::Credits(n) = terms.cost {
+            n
+        } else {
+            0
+        };
+        if pump {
+            price
+        } else {
+            price.saturating_add(self.run_breaker_tax())
+        }
+    }
+
+    pub(crate) fn validate_interface_payment(&self) -> Result<()> {
+        if self.funding.is_some() {
+            for task in self.queue.iter() {
+                if let Task::ResolveInterface(p) = task
+                    && let InterfaceCost::TrashInstalled = p.terms.cost
+                    && !p.picked.is_empty()
+                    && !matches!(p.picked.as_slice(), [uid] if self.rig.iter().any(|piece| piece.uid == *uid))
+                {
+                    return Err("Invalid installed card");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn can_pay_interface(&self, p: &Piece, terms: Interface, pump: bool) -> bool {
+        if self.program_restriction(p).is_some()
+            || pay::ability(self, p.uid) < self.interface_fee(terms, pump)
+        {
+            return false;
+        }
+        match terms.cost {
+            InterfaceCost::Credits(_) => true,
+            InterfaceCost::TrashGrip(n) => self.runner.hand.len() >= usize::from(n),
+            InterfaceCost::TrashInstalled => !self.rig.is_empty(),
+        }
+    }
+
+    pub(super) fn end_run_subroutine(&self, index: usize) -> bool {
+        self.run
+            .as_ref()
+            .and_then(|r| self.piece(r.ice?))
+            .and_then(|ice| super::live_subroutines(self, ice).nth(index))
+            .is_some_and(|row| matches!(row.instruction, Subroutine::EndRun))
+    }
+
+    pub fn interface_rows(&self, source: Uid, end_only: bool) -> impl Iterator<Item = usize> + '_ {
+        let limits = self.break_limits(source);
+        self.run
+            .iter()
+            .flat_map(|r| r.subs.iter().enumerate())
+            .filter(move |(index, s)| {
+                limits.eligible(s) && (!end_only || self.end_run_subroutine(*index))
+            })
+            .map(|(i, _)| i)
+    }
+}
+
+pub(super) fn activate(g: &mut Game, source: Uid, pump: bool) -> Result<()> {
+    let terms = g
+        .manual_interface(source, pump)
+        .ok_or("Missing manual interface")?;
+    activate_with(g, source, pump, terms)
+}
+
+pub(super) fn activate_with(g: &mut Game, source: Uid, pump: bool, terms: Interface) -> Result<()> {
+    g.passed = false;
+    let mut payment = Box::new(Payment {
+        source,
+        installation: g.piece(source).ok_or("Missing interface source")?.handle,
+        terms,
+        pump,
+        picked: Vec::new(),
+        ice: g.run.as_ref().and_then(|r| r.ice),
+        batch: None,
+    });
+    if matches!(terms.cost, InterfaceCost::Credits(_)) {
+        let start = g.queue.len();
+        let amount = g.interface_fee(terms, pump);
+        if pay::pay_and_check_stealth(g, source, amount)?
+            && let Some(n) = terms.with_stealth
+        {
+            payment.terms.amount = n;
+        }
+        g.queue.insert(start, Task::ResolveInterface(payment));
+        Ok(())
+    } else {
+        runner::interrupt(g, Pending::InterfaceCost(payment))
+    }
+}
+
+impl Payment {
+    pub(crate) fn options(&self, g: &Game, out: &mut Vec<Action>) {
+        let cards = match self.terms.cost {
+            InterfaceCost::TrashGrip(_) => &g.runner.hand,
+            InterfaceCost::TrashInstalled => &g.rig,
+            InterfaceCost::Credits(_) => return,
+        };
+        out.extend(
+            cards
+                .iter()
+                .filter(|p| !self.picked.contains(&p.uid))
+                .map(|p| Action::Runner(Choice::Pick(p.uid))),
+        );
+    }
+
+    pub(crate) fn resume(mut self: Box<Self>, g: &mut Game, choice: &Choice) -> Result<()> {
+        let Choice::Pick(uid) = *choice else {
+            return Err("Missing trash target");
+        };
+        self.picked.push(uid);
+        let installed = matches!(self.terms.cost, InterfaceCost::TrashInstalled);
+        if let InterfaceCost::TrashGrip(n) = self.terms.cost
+            && self.picked.len() < usize::from(n)
+        {
+            return runner::interrupt(g, Pending::InterfaceCost(self));
+        }
+        let fee = g.interface_fee(self.terms, self.pump);
+        let source = self.source;
+        if installed && fee > 0 {
+            // A trashed card can pay the same ability's surcharge. Keep the
+            // physical target while the payment and its interrupts resolve.
+            g.queue.push(Task::ResolveInterface(self));
+            g.queue.push(Task::AbilityBalance { source, cost: fee });
+            return Ok(());
+        }
+        let cards = std::mem::take(&mut self.picked);
+        g.queue.push(Task::ResolveInterface(self));
+        if fee > 0 {
+            // Grip costs precede an additional break fee, paid after trash reactions.
+            g.queue.push(Task::AbilityBalance { source, cost: fee });
+        }
+        if installed {
+            g.trash_as_cost(uid)
+        } else {
+            g.trash_grip_cost(&cards)
+        }
+    }
+
+    pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
+        if matches!(self.terms.cost, InterfaceCost::TrashInstalled)
+            && let Some(uid) = self.picked.pop()
+            && g.rig.iter().any(|p| p.uid == uid)
+        {
+            g.queue.push(Task::ResolveInterface(Box::new(self)));
+            return g.trash_as_cost(uid);
+        }
+        if self.pump {
+            // A memory check can trash the breaker during its own payment.
+            // The cost stands, but no boost follows a new installation.
+            if g.rig
+                .iter()
+                .any(|p| p.uid == self.source && p.handle == self.installation && p.faceup)
+            {
+                breakers::apply_boost(g, self.source, i16::from(self.terms.amount));
+            }
+            return Ok(());
+        }
+        if self.ice.and_then(|ice| g.interaction_target(ice)).is_none()
+            || self.batch.as_ref().is_some_and(|batch| !batch.available(g))
+            || g.interface_rows(self.source, self.terms.end_run_only)
+                .next()
+                .is_none()
+        {
+            return Ok(());
+        }
+        if self.terms.end_run_only {
+            breakers::select_ending(g, self.source)?;
+        } else {
+            breakers::select(
+                g,
+                self.source,
+                trace7_cards::ice::BreakLimit::Fixed(usize::from(self.terms.amount)),
+            )?;
+        }
+        if let Some(batch) = self.batch {
+            batch.finish(g)?;
+        }
+        Ok(())
+    }
+}

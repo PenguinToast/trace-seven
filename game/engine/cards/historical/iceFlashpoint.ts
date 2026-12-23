@@ -1,8 +1,9 @@
+import { psiChoice, psiEffect } from '../shared/psi.ts'
 import { isTagged, tagCount } from '../../requirements.ts'
 import { breakTargetReason, customBreakFee, needStrength } from '../../breakRequirements.ts'
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { duringRun, includesBreakFees, type Piece, type CardContext, type Definition, type Effect, type Flow, type Game } from '../../api.ts'
+import { includesBreakFees, type Piece, type CardContext, type Definition, type Effect, type Flow, type Game } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { risk } from '../../encounterData.ts'
 import * as L from '../../logMessages.ts'
@@ -97,7 +98,7 @@ export const iceFlashpoint: Record<string, Definition> = {
   chrysalis: { ...entered, subs: [net(2)] }, sapper: { ...entered, subs: [trashProgram] }, herald: { ...entered, subs: [gain(2), (g, p) => herald({ g, p })] },
   sherlock_2_0: { iceBreakCost: -2, iceBreakCount: 2, ...traced('sherlock_2_0', returnTrace, returnTrace, tag()) },
   aiki: {
-    psi: { match: msg('Run continues'), differ: msg('Draw {0} cards', 2), resolve: function*({ g }, different) { if (different) yield* g.draw('runner', 2) } },
+    psi: { match: msg('Run continues'), differ: msg('Draw {0} cards', 2), resolve: psiEffect('draw', 2) },
     subs: [arrow(psi('aiki'), child => child.mechanic === 'psi' || child.choice === 'bid' || child.draw), net(1), net(1)]
   },
   dna_tracker: { subs: [hit, hit, hit] },
@@ -130,7 +131,7 @@ export const iceFlashpoint: Record<string, Definition> = {
     { base: 1, consequenceMessage: msg('End the run'), success: end }),
   tribunal: { subs: [trashOwn, trashOwn, trashOwn] },
   mind_game: {
-    psi: { match: msg('Run continues'), differ: msg('Choose a server'), resolve: function*({ g, p }, different) { if (different && duringRun(g)) yield* chooseSite({ g, p }) } },
+    psi: { match: msg('Run continues'), differ: msg('Choose a server'), resolve: psiChoice(chooseSite, 'duringRun') },
     persistent: { on: ['jackOut'] }, when: { jackOut: (_g, p) => !!p.marks.stackCost }, on: { jackOut: (g, p) => jackPrice({ g, p }) },
     subs: [arrow(psi('mind_game'), child => child.mechanic === 'psi' || child.mechanic === 'run-interrupt' || child.choice === 'bid' || child.choice === 'server' || child.choice === 'jack-out')],
   },

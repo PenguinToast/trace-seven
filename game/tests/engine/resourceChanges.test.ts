@@ -1,4 +1,4 @@
-import { eventByNumber, eventNumber } from '../../engine/eventWindow.ts'
+import { eventByNumber, eventNumber, eventPosition } from '../../engine/eventWindow.ts'
 import { cardAlias, cardName, joinMessages, msg } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { Match } from '../../engine.ts'
@@ -8,7 +8,7 @@ import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { checkActionLinks } from '../audit/paymentAudit.ts'
 import { reopen } from './restore.ts'
-import type { View } from '../../types.ts'
+import type { EventRef, View } from '../../types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -713,7 +713,7 @@ test('A single full break keeps identical boosts and separately funded breaks di
     const changes = v.resources!
     assert.deepEqual(changes.map(c => [c.bankUid, c.amount]),
       [[bank.uid, -1], [bank.uid, -1], [toolkit.uid, -1], [toolkit.uid, -1], [undefined, 2]])
-    const seen = new Set<number>()
+    const seen = new Set<EventRef>()
     for (const change of changes) {
       assert.ok(change.cause?.kind === 'event')
       const n = change.cause.event, event = eventByNumber(v, n)!
@@ -722,7 +722,7 @@ test('A single full break keeps identical boosts and separately funded breaks di
       assert.deepEqual(change.action, event.action)
       if (change.bankUid === toolkit.uid) {
         assert.ok(event.kind === 'run' && event.break)
-        assert.ok(change.fundingEvent && change.fundingEvent < n)
+        assert.ok(change.fundingEvent && eventPosition(v, change.fundingEvent)! < eventPosition(v, n)!)
         seen.add(change.fundingEvent)
         const funding = eventByNumber(v, change.fundingEvent)!
         assert.ok(funding.kind === 'effect' && funding.type === 'funding')

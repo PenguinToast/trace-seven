@@ -1,0 +1,318 @@
+[
+  {
+    "ts": "tests/server/preparedResponses.test.ts:52",
+    "title": "preparing a rez is private across devices, restarts and opposing decisions, then fires exactly once",
+    "assertions": [
+      "100:3",
+      "101:3",
+      "102:3",
+      "103:3",
+      "104:3",
+      "106:9",
+      "109:3",
+      "110:3",
+      "111:3",
+      "112:3",
+      "119:3",
+      "120:3",
+      "121:3",
+      "122:3",
+      "123:3",
+      "124:9",
+      "133:3",
+      "134:3",
+      "137:3",
+      "138:3",
+      "59:3",
+      "62:9",
+      "63:9",
+      "64:9",
+      "65:9",
+      "66:9",
+      "73:3",
+      "75:3",
+      "76:3",
+      "77:3",
+      "78:3",
+      "79:3",
+      "88:3",
+      "93:3",
+      "94:3",
+      "96:3",
+      "99:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::private_rez_survives_until_the_correct_ice_and_cannot_cross_a_fork"
+    ],
+    "digest": "962a15c94d0bf22ee276bf92",
+    "change": "Private reservations persist authenticated semantic quotes and defer payment. Verify the private move against the native record, fork, response and replay contracts without storing obsolete TypeScript key strings.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:52",
+    "title": "preparing a rez is private across devices, restarts and opposing decisions, then fires exactly once",
+    "params": [
+      {
+        "perspective": "corp",
+        "traversal": "for (const view of tape.views)"
+      },
+      {
+        "perspective": "runner",
+        "traversal": "for (const view of tape.views)"
+      },
+      {
+        "perspective": "omni",
+        "traversal": "for (const view of tape.views)"
+      }
+    ],
+    "assertions": [
+      "144:7",
+      "145:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::private_rez_survives_until_the_correct_ice_and_cannot_cross_a_fork"
+    ],
+    "digest": "962a15c94d0bf22ee276bf92",
+    "change": "Private reservations persist authenticated semantic quotes and defer payment. Verify the private move against the native record, fork, response and replay contracts without storing obsolete TypeScript key strings.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:52",
+    "title": "preparing a rez is private across devices, restarts and opposing decisions, then fires exactly once",
+    "params": [
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "147:5",
+      "148:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::private_rez_survives_until_the_correct_ice_and_cannot_cross_a_fork"
+    ],
+    "digest": "962a15c94d0bf22ee276bf92",
+    "change": "Private reservations persist authenticated semantic quotes and defer payment. Verify the private move against the native record, fork, response and replay contracts without storing obsolete TypeScript key strings.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:152",
+    "title": "a prepared Stoneship waits for the Corp pass and survives recovery without reopening Undo",
+    "assertions": [
+      "158:3",
+      "163:3",
+      "166:3",
+      "167:3",
+      "168:3",
+      "169:3",
+      "170:3",
+      "171:3",
+      "175:3",
+      "177:3",
+      "180:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::a_prepared_draw_is_an_atomic_hidden_information_boundary"
+    ],
+    "digest": "58c4c6913511b33dd0b8b267",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:183",
+    "title": "cancellation, manual stops and rewind cannot resurrect a private response",
+    "assertions": [
+      "192:3",
+      "205:3",
+      "209:3",
+      "210:9",
+      "215:3",
+      "216:3",
+      "217:9",
+      "219:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::neither_delayed_retries_nor_restored_manual_stops_renew_private_consent"
+    ],
+    "digest": "2709eed4f183e50184b3efe1",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:183",
+    "title": "cancellation, manual stops and rewind cannot resurrect a private response",
+    "params": [
+      {
+        "on": "hold",
+        "off": "hold"
+      },
+      {
+        "on": "windows",
+        "off": "windows"
+      },
+      {
+        "on": "stop/start-window/always",
+        "off": "stop/start-window/smart"
+      }
+    ],
+    "assertions": [
+      "197:11",
+      "200:5",
+      "201:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::neither_delayed_retries_nor_restored_manual_stops_renew_private_consent"
+    ],
+    "digest": "2709eed4f183e50184b3efe1",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:222",
+    "title": "a prepared rez racing a jack out cannot carry over or spend credits",
+    "assertions": [
+      "231:38",
+      "233:3",
+      "234:3",
+      "235:3",
+      "236:3",
+      "237:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::a_racing_jack_out_never_spends_credits_or_carries_a_prepared_rez_forward"
+    ],
+    "digest": "259980b25c7e87263f25df72",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:240",
+    "title": "only the live Runner learns a pending movement choice, even across a restart and shared replay",
+    "assertions": [
+      "246:3",
+      "247:3",
+      "248:3",
+      "255:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::a_private_jack_out_survives_a_node_change_but_replays_as_an_ordinary_pass"
+    ],
+    "digest": "3a49cea41f70a78f188beb29",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:240",
+    "title": "only the live Runner learns a pending movement choice, even across a restart and shared replay",
+    "params": [
+      {
+        "perspective": "public"
+      },
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "251:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::a_private_jack_out_survives_a_node_change_but_replays_as_an_ordinary_pass"
+    ],
+    "digest": "3a49cea41f70a78f188beb29",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:240",
+    "title": "only the live Runner learns a pending movement choice, even across a restart and shared replay",
+    "params": [
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "260:5",
+      "261:5",
+      "263:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::a_private_jack_out_survives_a_node_change_but_replays_as_an_ordinary_pass"
+    ],
+    "digest": "3a49cea41f70a78f188beb29",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:267",
+    "title": "an interrupted server payment stays private through recovery and shared replay",
+    "assertions": [
+      "294:3",
+      "295:3",
+      "296:3",
+      "305:3",
+      "309:3",
+      "310:3",
+      "312:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::spectators_and_replays_never_receive_a_cancelled_approach_payment"
+    ],
+    "digest": "50548a17af2cf167abe3222e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:267",
+    "title": "an interrupted server payment stays private through recovery and shared replay",
+    "params": [
+      {
+        "perspective": "public"
+      },
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "300:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::spectators_and_replays_never_receive_a_cancelled_approach_payment"
+    ],
+    "digest": "50548a17af2cf167abe3222e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/preparedResponses.test.ts:267",
+    "title": "an interrupted server payment stays private through recovery and shared replay",
+    "params": [
+      {
+        "perspective": "runner"
+      },
+      {
+        "perspective": "omni"
+      }
+    ],
+    "assertions": [
+      "316:5",
+      "317:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/preparations.rs::spectators_and_replays_never_receive_a_cancelled_approach_payment"
+    ],
+    "digest": "50548a17af2cf167abe3222e",
+    "lane": "postgres"
+  }
+]

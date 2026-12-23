@@ -76,7 +76,7 @@ export function pauseForKey(key: string) {
 }
 
 export function isPreferenceKey(key: string, side?: Side): boolean {
-  return !!pauseForKey(key) || !!parseStop(key, side)
+  return !!pauseForKey(key) || (key.startsWith('stop/') && !!parseStop(key, side))
 }
 
 export function parseStop(key: string, side?: Side) {

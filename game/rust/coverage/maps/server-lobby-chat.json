@@ -1,0 +1,173 @@
+[
+  {
+    "ts": "tests/server/lobbyChat.test.ts:9",
+    "title": "lobby chat is signed-in, scoped to the directory, bounded and idempotent across replicas",
+    "params": [
+      {
+        "op": "followLobby"
+      },
+      {
+        "op": "lobbyChat"
+      },
+      {
+        "op": "roomChat"
+      }
+    ],
+    "assertions": [
+      "15:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/lobby_chat.rs::signed_directory_chat_follows_subscriptions_deduplicates_and_enforces_limits_across_replicas"
+    ],
+    "digest": "39137ca89d3600dfeac666c0"
+  },
+  {
+    "ts": "tests/server/lobbyChat.test.ts:9",
+    "title": "lobby chat is signed-in, scoped to the directory, bounded and idempotent across replicas",
+    "assertions": [
+      "16:9",
+      "28:3",
+      "29:3",
+      "30:3",
+      "33:3",
+      "34:3",
+      "37:9",
+      "38:3",
+      "39:3",
+      "45:3",
+      "47:3",
+      "48:3",
+      "49:3",
+      "52:3",
+      "54:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/lobby_chat.rs::signed_directory_chat_follows_subscriptions_deduplicates_and_enforces_limits_across_replicas"
+    ],
+    "digest": "39137ca89d3600dfeac666c0"
+  },
+  {
+    "ts": "tests/server/lobbyChat.test.ts:9",
+    "title": "lobby chat is signed-in, scoped to the directory, bounded and idempotent across replicas",
+    "params": [
+      {
+        "player": {
+          "expression": "sender"
+        }
+      },
+      {
+        "player": {
+          "expression": "listener"
+        }
+      }
+    ],
+    "assertions": [
+      "19:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/lobby_chat.rs::signed_directory_chat_follows_subscriptions_deduplicates_and_enforces_limits_across_replicas"
+    ],
+    "digest": "39137ca89d3600dfeac666c0"
+  },
+  {
+    "ts": "tests/server/lobbyChat.test.ts:9",
+    "title": "lobby chat is signed-in, scoped to the directory, bounded and idempotent across replicas",
+    "params": [
+      {
+        "@tests/server/lobbyChat.test.ts:21:3": {
+          "expression": "'  '"
+        }
+      },
+      {
+        "@tests/server/lobbyChat.test.ts:21:3": {
+          "expression": "'a'.repeat(501)"
+        }
+      },
+      {
+        "@tests/server/lobbyChat.test.ts:21:3": {
+          "expression": "'trick\\u202etext'"
+        }
+      }
+    ],
+    "assertions": [
+      "22:11"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/lobby_chat.rs::signed_directory_chat_follows_subscriptions_deduplicates_and_enforces_limits_across_replicas"
+    ],
+    "digest": "39137ca89d3600dfeac666c0"
+  },
+  {
+    "ts": "tests/server/lobbyChat.test.ts:57",
+    "title": "room presence follows the last open tab across replicas and ignores unrelated sessions",
+    "assertions": [
+      "77:3",
+      "87:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/conversation.rs::only_the_last_tab_offline_and_first_return_change_an_opponents_room_presence"
+    ],
+    "digest": "3b9f8c77505f74198595eeea"
+  },
+  {
+    "ts": "tests/server/lobbyChat.test.ts:90",
+    "title": "changing opponents clears the conversation and invalidates old room messages",
+    "assertions": [
+      "99:3",
+      "102:3",
+      "104:9",
+      "110:3",
+      "117:3",
+      "118:3",
+      "121:3",
+      "122:3",
+      "123:9",
+      "128:3",
+      "129:3",
+      "130:3",
+      "131:3",
+      "132:3",
+      "136:3",
+      "137:3",
+      "139:3",
+      "143:3",
+      "144:3",
+      "145:9"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/conversation.rs::changing_seats_rotates_chat_before_join_match_and_rematch"
+    ],
+    "digest": "a3b153b7d8d52112031669ad"
+  },
+  {
+    "ts": "tests/server/lobbyChat.test.ts:90",
+    "title": "changing opponents clears the conversation and invalidates old room messages",
+    "params": [
+      {
+        "@tests/server/lobbyChat.test.ts:111:3": {
+          "expression": "await inspect(viewer)"
+        }
+      },
+      {
+        "@tests/server/lobbyChat.test.ts:111:3": {
+          "expression": "listed(viewer)"
+        }
+      }
+    ],
+    "assertions": [
+      "112:5",
+      "113:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/rooms/tests/conversation.rs::changing_seats_rotates_chat_before_join_match_and_rematch"
+    ],
+    "digest": "a3b153b7d8d52112031669ad"
+  }
+]

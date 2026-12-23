@@ -1,0 +1,606 @@
+//! An account is identified by its physical card, never its position in
+//! the rig. The two public accounts bracket the eligible installed cards.
+use super::*;
+use crate::{Kind, Piece, PrintId};
+use trace7_cards::Modifier::*;
+use trace7_cards::bonuses::{Spend, TrashReason};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Purpose {
+    Ordinary,
+    RemoveTag,
+    Trash,
+    Ability(Uid),
+    Stealth(Uid),
+    Install(PrintId),
+    PlayEvent,
+    PlayRunEvent,
+    Trace,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Source {
+    Run,
+    Card(Uid),
+    Pool,
+}
+
+/// What a card can provide, independent of its current balance, suppression
+/// and the bill being paid. A borrowed ability changes the spending rule,
+/// never the subtypes of the physical card holding the credits.
+#[derive(Clone, Copy)]
+pub struct CreditSource {
+    pub recurring: bool,
+    pub stealth: bool,
+    method: Method,
+}
+
+#[derive(Clone, Copy)]
+enum Method {
+    Restricted(fn(Spend) -> bool),
+    Companion(trace7_cards::CompanionSpend),
+    DuringRun,
+    Resolving,
+}
+
+impl CreditSource {
+    pub(crate) fn declared(g: &Game, p: &Piece) -> Option<Self> {
+        let text = g.credit_text(p)?;
+        let recurring = text.bonuses.recurring;
+        let method = if let Some(accepts) = recurring.map(|r| r.accepts).or(text.hosted_credits) {
+            Method::Restricted(accepts)
+        } else if p.id.card().kind == Kind::Event {
+            // A run may have been built by a callback or a follow-up.
+            // Its captured instruction, not the print's list of possible
+            // runs, identifies the physical account for this activation.
+            if g.active_run().and_then(|r| r.credit_source()) != Some(p.uid)
+                && g.runner_pending
+                    .as_ref()
+                    .and_then(|p| p.run_credit_source())
+                    != Some(p.uid)
+                && !text.modifiers.contains(&TrashBudget)
+                && !text.modifiers.contains(&LockRunnerPool)
+            {
+                return None;
+            }
+            Method::Resolving
+        } else {
+            text.modifiers.iter().find_map(|m| match *m {
+                CompanionCredits { spend, .. } => Some(Method::Companion(spend)),
+                RunCredits => Some(Method::DuringRun),
+                _ => None,
+            })?
+        };
+        Some(Self {
+            recurring: recurring.is_some(),
+            stealth: p.id.card().has_subtype("stealth"),
+            method,
+        })
+    }
+
+    fn account(self, p: &Piece) -> Account {
+        let mut a = Account::new(Source::Card(p.uid), p.credits);
+        a.recurring = self.recurring;
+        a.stealth = self.stealth;
+        a.companion = p.id.card().has_subtype("companion");
+        a
+    }
+
+    pub(super) fn corp(self, p: &Piece, spend: Spend) -> Option<Account> {
+        let Method::Restricted(accepts) = self.method else {
+            return None;
+        };
+        accepts(spend).then(|| self.account(p))
+    }
+
+    fn runner(self, p: &Piece, purpose: Purpose) -> Option<Account> {
+        (self.stealth || !matches!(purpose, Purpose::Stealth(_))).then(|| self.account(p))
+    }
+}
+
+/// A forecast changes the timing of the bill, never the source's rules
+/// about the target, server or kind of payment.
+#[derive(Clone, Copy)]
+enum Window<'a> {
+    Live,
+    Approach { site: &'a str, initiator: Uid },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Account {
+    pub source: Source,
+    pub total: i16,
+    pub recurring: bool,
+    pub upkeep: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub companion: bool,
+    pub empty: bool,
+    pub stealth: bool,
+}
+
+impl Account {
+    pub(super) fn new(source: Source, total: i16) -> Self {
+        Self {
+            source,
+            total,
+            recurring: false,
+            upkeep: false,
+            companion: false,
+            empty: false,
+            stealth: false,
+        }
+    }
+    pub(super) fn installed(self, g: &Game) -> bool {
+        matches!(self.source, Source::Card(uid) if g.rig.iter().any(|p| p.uid == uid))
+    }
+
+    pub fn name(self, g: &Game) -> String {
+        match self.source {
+            Source::Run => "run".into(),
+            Source::Pool => "pool".into(),
+            Source::Card(uid) => g.uid(uid),
+        }
+    }
+    pub(super) fn card(
+        g: &Game,
+        p: &Piece,
+        purpose: Purpose,
+        target: Option<PrintId>,
+        access_price: Option<PrintId>,
+    ) -> Option<Self> {
+        if p.credits <= 0 {
+            return None;
+        }
+        Self::eligible(g, p, purpose, target, access_price, Window::Live)
+    }
+
+    fn eligible(
+        g: &Game,
+        p: &Piece,
+        purpose: Purpose,
+        target: Option<PrintId>,
+        access_price: Option<PrintId>,
+        window: Window<'_>,
+    ) -> Option<Self> {
+        if !p.faceup || g.suppressed(p.uid) {
+            return None;
+        }
+        let source = CreditSource::declared(g, p)?;
+        let mut a = source.runner(p, purpose)?;
+        let (server, initiator, successful, encounter) = match window {
+            Window::Live => (
+                g.active_run().map(|r| r.server.as_str()),
+                g.active_run().and_then(|r| r.source),
+                g.active_run().is_some_and(|r| r.successful),
+                g.run
+                    .as_ref()
+                    .filter(|r| r.phase == crate::run::Window::EncounterIce)
+                    .and_then(|r| r.ice),
+            ),
+            Window::Approach { site, initiator } => (Some(site), Some(initiator), false, None),
+        };
+        let definition = definition(p.id)?;
+        let on_empty = || {
+            definition
+                .triggers
+                .iter()
+                .any(|t| t.on == trace7_cards::Event::Emptied)
+        };
+        if let Method::Restricted(accepts) = source.method {
+            let spend = match purpose {
+                Purpose::Trash => Spend::Trash {
+                    target,
+                    reason: if g
+                        .accessed_card()
+                        .is_some_and(|uid| g.installed().any(|p| p.uid == uid))
+                    {
+                        TrashReason::Installed
+                    } else {
+                        TrashReason::Other
+                    },
+                },
+                Purpose::Trace => Spend::Trace,
+                Purpose::RemoveTag => Spend::RemoveTag,
+                Purpose::PlayEvent => Spend::PlayEvent,
+                Purpose::PlayRunEvent => Spend::PlayRunEvent,
+                Purpose::Install(id) => Spend::Install(id),
+                Purpose::Ability(_) | Purpose::Stealth(_) => Spend::Ability(target?),
+                Purpose::Ordinary => Spend::Ordinary,
+            };
+            if accepts(spend)
+                || access_price.is_some_and(|id| {
+                    accepts(Spend::Trash {
+                        target: Some(id),
+                        reason: TrashReason::PriceOnly,
+                    })
+                })
+                || (matches!(purpose, Purpose::Ability(uid) | Purpose::Stealth(uid)
+                        if g.piece(uid).is_some_and(|target| target.host == Some(p.uid)))
+                    && accepts(Spend::HostedAbility))
+                || (matches!(purpose, Purpose::Ability(_) | Purpose::Stealth(_))
+                    && p.host.is_some()
+                    && encounter == p.host
+                    && accepts(Spend::EncounterHostAbility(target?)))
+                || (purpose == Purpose::PlayRunEvent && accepts(Spend::PlayEvent))
+                || (initiator == Some(p.uid) && accepts(Spend::OwnRun))
+                || server.is_some_and(|site| {
+                    accepts(Spend::Run {
+                        central: crate::run::central(site),
+                        hq: site == "hq",
+                    })
+                })
+            {
+                a.empty = !a.recurring && on_empty();
+                return Some(a);
+            }
+            return None;
+        }
+        let kind = target.map(|id| id.card().kind);
+        match source.method {
+            Method::Companion(spend) => {
+                use trace7_cards::CompanionSpend;
+                if !match spend {
+                    CompanionSpend::AfterSuccess => successful,
+                    CompanionSpend::Event => {
+                        matches!(purpose, Purpose::PlayEvent | Purpose::PlayRunEvent)
+                    }
+                    CompanionSpend::NonConnectionInstall => {
+                        matches!(purpose, Purpose::Install(id) if !id.card().has_subtype("connection"))
+                    }
+                    CompanionSpend::ProgramAbilityDuringRun => {
+                        server.is_some()
+                            && kind == Some(Kind::Program)
+                            && matches!(purpose, Purpose::Ability(_) | Purpose::Stealth(_))
+                    }
+                } {
+                    return None;
+                }
+                a.upkeep = true;
+            }
+            Method::DuringRun if server.is_some() => a.empty = on_empty(),
+            _ => return None,
+        }
+        Some(a)
+    }
+
+    // Pending splits already store a boolean. Derive the current threshold
+    // from the card, including when a saved payment is reopened.
+    fn excess(self, g: &Game) -> i16 {
+        let Source::Card(uid) = self.source else {
+            return 0;
+        };
+        if !self.upkeep {
+            return 0;
+        }
+        g.piece(uid)
+            .and_then(|p| definition(p.id))
+            .and_then(|d| {
+                d.modifiers.iter().find_map(|m| match *m {
+                    CompanionCredits { upkeep, .. } if upkeep > 0 => Some(upkeep),
+                    _ => None,
+                })
+            })
+            .map_or(0, |threshold| (self.total - (threshold - 1)).max(0))
+    }
+}
+
+/// Whether this physical run initiator's optional redirect can be paid
+/// from public accounts, before and after the Runner's next refresh.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct RedirectFunding {
+    pub now: bool,
+    pub after_refresh: bool,
+}
+
+fn runner_banks(g: &Game) -> impl Iterator<Item = &Piece> {
+    std::iter::once(&g.runner.identity)
+        .chain(&g.rig)
+        .chain(g.current(Runner))
+}
+
+impl RedirectFunding {
+    pub(crate) fn quote(g: &Game, source: &Piece, route: trace7_cards::Redirect) -> Self {
+        let mut now = route.stealth();
+        let mut next = now;
+        let window = Window::Approach {
+            site: route.origin().id(),
+            initiator: source.uid,
+        };
+        for p in runner_banks(g) {
+            let Some(account) = Account::eligible(
+                g,
+                p,
+                Purpose::Stealth(source.uid),
+                Some(source.id),
+                None,
+                window,
+            ) else {
+                continue;
+            };
+            now = now.saturating_sub(account.total);
+            next = next.saturating_sub(g.refresh_balance(p).unwrap_or(account.total));
+        }
+        Self {
+            now: now <= 0,
+            after_refresh: next <= 0,
+        }
+    }
+}
+
+pub(super) fn blocked(g: &Game) -> bool {
+    // Each firing keeps its scope through nested instructions and prevention.
+    // The parent encounter can belong to a completely different piece of ice.
+    g.active_run().is_some_and(|r| r.no_spend)
+        || g.queue.iter().rev().any(|task| {
+            matches!(
+                task,
+                crate::effects::Task::SubroutineResolved {
+                    blocks_spending: true,
+                    ..
+                }
+            )
+        })
+}
+
+pub(super) fn accounts(g: &Game, purpose: Purpose) -> impl Iterator<Item = Account> + '_ {
+    let blocked = blocked(g);
+    let stealth = matches!(purpose, Purpose::Stealth(_));
+    let target = match purpose {
+        Purpose::Ability(uid) | Purpose::Stealth(uid) => g.piece(uid).map(|p| p.id),
+        Purpose::Trash => g.accessed_card().and_then(|uid| g.piece(uid)).map(|p| p.id),
+        _ => None,
+    };
+    // An access ability may pay a card's trash price without trashing it.
+    // Keep the ability and the accessed card distinct so both restrictions
+    // are checked against the right print and the reservation replays once.
+    let access_price = if matches!(purpose, Purpose::Ability(_))
+        && target
+            .and_then(definition)
+            .is_some_and(|d| d.modifiers.contains(&RemoveForTrashPrice))
+    {
+        g.accessed_card().and_then(|uid| g.piece(uid)).map(|p| p.id)
+    } else {
+        None
+    };
+    let run = g.active_run().map_or(0, |r| r.credits);
+    let lock = g.locked_pool_event();
+    let own = if lock.is_some() { 0 } else { g.runner.credits };
+    let event = g
+        .active_run()
+        .and_then(|r| {
+            r.funded_event(g).or_else(|| {
+                if purpose != Purpose::Trash && access_price.is_none() {
+                    return None;
+                }
+                let uid = r.source?;
+                g.runner.resolving.iter().find(|p| {
+                    p.uid == uid
+                        && p.credits > 0
+                        && definition(p.id).is_some_and(|d| d.modifiers.contains(&TrashBudget))
+                })
+            })
+        })
+        .or(lock)
+        .filter(|p| p.credits > 0)
+        .and_then(|p| CreditSource::declared(g, p)?.runner(p, purpose));
+    (!stealth && run > 0)
+        .then(|| Account::new(Source::Run, run))
+        .into_iter()
+        .chain(event)
+        .chain(
+            runner_banks(g).filter_map(move |p| Account::card(g, p, purpose, target, access_price)),
+        )
+        .chain((!stealth && own > 0).then(|| Account::new(Source::Pool, own)))
+        .take(if blocked { 0 } else { usize::MAX })
+}
+
+fn needs_stealth(g: &Game, purpose: Purpose) -> bool {
+    // A searched program is set aside during replacement review. It is
+    // already known to the buyer but has left the stack and is not in play.
+    let installing = match purpose {
+        Purpose::Install(id) => Some(id),
+        _ => None,
+    };
+    g.rig
+        .iter()
+        .chain(&g.runner.hand)
+        .chain(&g.runner.deck)
+        .chain(&g.runner.discard)
+        .map(|p| p.id)
+        .chain(installing)
+        .any(|id| {
+            definition(id).is_some_and(|d| {
+                d.triggers
+                    .iter()
+                    .any(|t| t.on == trace7_cards::Event::FirstStealthSpend)
+                    || d.run_notes.redirect.is_some_and(|r| r.stealth() > 0)
+                    || d.abilities
+                        .iter()
+                        .any(|a| matches!(a.cost, trace7_cards::Cost::Stealth(_)))
+                    || d.bypass.is_some_and(|b| {
+                        matches!(b.cost, trace7_cards::ice::BypassCost::Stealth(_))
+                    })
+                    || d.modifiers.iter().any(|m| match m {
+                        ManualPump(terms) | ManualBreak(terms) => terms.with_stealth.is_some(),
+                        _ => matches!(
+                            m,
+                            StealthPump(_)
+                                | MixedStealthPump { .. }
+                                | StealthTrashForPower
+                                | PayForCentralAccess { .. }
+                        ),
+                    })
+            })
+        })
+}
+
+/// Paying to install a card happens before the card itself is active.
+/// Spending the first qualifying credit now can forfeit a later reward.
+/// This is advice for the paying seat, never a change to eligible sources.
+fn install_tradeoff(
+    g: &Game,
+    purpose: Purpose,
+    sources: &[Account],
+    assigned: &[i16],
+    owed: i16,
+) -> bool {
+    let Purpose::Install(id) = purpose else {
+        return false;
+    };
+    let Some(def) = definition(id) else {
+        return false;
+    };
+    let modifiers = def.modifiers;
+    let companion =
+        modifiers.contains(&CompanionReward) && g.runner_state.companion != Some(g.serial);
+    let installed = modifiers.contains(&InstalledSpendReward) && !g.runner_state.installed_spend;
+    let hardware = modifiers.contains(&RunHardwareSpendReward);
+    let forfeits = move |a: Account| {
+        ((installed || companion && a.companion) && a.installed(g))
+            || (hardware && matches!(a.source, Source::Card(uid) if g.first_run_hardware_use(uid)))
+    };
+    if !companion && !installed && !hardware
+        || sources
+            .iter()
+            .zip(assigned)
+            .any(|(&a, &n)| n > 0 && forfeits(a))
+    {
+        return false;
+    }
+    let remaining = &sources[assigned.len()..];
+    let safe: i32 = remaining
+        .iter()
+        .filter(|&&a| !forfeits(a))
+        .map(|a| i32::from(a.total))
+        .sum();
+    safe >= i32::from(owed) && remaining.iter().copied().any(forfeits)
+}
+
+/// Expiring credits are first. Avoid emptying a self-trashing source and
+/// reserve stealth if it may be needed later. Suggestions never authorize a
+/// debit and depend only on the owner's deck and visible balances.
+pub(super) fn suggest(
+    g: &Game,
+    purpose: Purpose,
+    sources: &[Account],
+    assigned: &[i16],
+    owed: i16,
+) -> (Vec<i16>, bool) {
+    const UPKEEP: u8 = 2;
+    let accounts = &sources[assigned.len()..];
+    let running = g.active_run().is_some();
+    // A resource that starts a run keeps its unspent hosted credits.
+    // Only credits on an event expire with the resolving event.
+    let event = |uid| {
+        g.piece(uid)
+            .is_some_and(|p| p.id.card().kind == crate::Kind::Event)
+    };
+    let stealth = accounts.iter().any(|a| a.stealth) && needs_stealth(g, purpose);
+    let pool = accounts.last().is_some_and(|p| p.source == Source::Pool);
+    let tradeoff = install_tradeoff(g, purpose, sources, assigned, owed);
+    let mut ask = tradeoff || stealth && accounts.iter().any(|a| !a.stealth);
+    let mut parts = Vec::new();
+    for (i, a) in accounts.iter().enumerate() {
+        let rank = match a.source {
+            Source::Run => 0,
+            Source::Pool => 5,
+            // Preserve the choice of when to earn a first-use reward, even
+            // without a separate ability that requires Stealth.
+            Source::Card(uid)
+                if a.stealth
+                    && (running || !a.recurring)
+                    && (stealth
+                        || (a.installed(g)
+                            && missed_rewards(g, *a, accounts, std::iter::empty())
+                                .next()
+                                .is_some())) =>
+            {
+                if event(uid) {
+                    6
+                } else if a.recurring {
+                    7
+                } else {
+                    8
+                }
+            }
+            Source::Card(uid) if event(uid) => 1,
+            Source::Card(_) if a.recurring => 3,
+            Source::Card(_) => 4,
+        };
+        let excess = a.excess(g);
+        if excess > 0 {
+            parts.push((UPKEEP, i, excess));
+        }
+        let ordinary = a.total - excess - i16::from(a.empty);
+        if ordinary > 0 {
+            parts.push((rank, i, ordinary));
+        }
+        if a.empty {
+            parts.push((9, i, 1));
+        }
+    }
+    parts.sort_unstable();
+    let mut split = vec![0; accounts.len()];
+    let mut remaining = owed;
+    for (rank, i, available) in parts {
+        let paid = remaining.min(available);
+        ask |= rank == UPKEEP && paid > 0 && accounts[i].stealth && pool;
+        split[i] += paid;
+        remaining -= paid;
+        if remaining == 0 {
+            break;
+        }
+    }
+    for (i, a) in accounts.iter().enumerate() {
+        ask |= a.empty && owed >= a.total && split[i] >= a.total - 1;
+    }
+    ask |= accounts.iter().any(|a| {
+        missed_rewards(g, *a, sources, assigned.iter().chain(&split).copied())
+            .next()
+            .is_some()
+    });
+    (split, ask)
+}
+
+/// Offer the bonus only when no proposed or committed credit would earn it.
+/// An assigned source is never reconsidered on a later payment screen.
+pub(super) fn missed_rewards<'a>(
+    g: &'a Game,
+    source: Account,
+    sources: &[Account],
+    payment: impl Iterator<Item = i16>,
+) -> impl Iterator<Item = PrintId> + 'a {
+    let mut companion = source.companion && g.runner_state.companion != Some(g.serial);
+    let mut installed = !g.runner_state.installed_spend && source.installed(g);
+    let rewards_hardware =
+        |a: Account| matches!(a.source, Source::Card(uid) if g.first_run_hardware_use(uid));
+    let mut hardware = rewards_hardware(source);
+    if companion || installed || hardware {
+        for (a, _) in sources.iter().zip(payment).filter(|(_, n)| *n > 0) {
+            companion &= !a.companion;
+            installed &= !a.installed(g);
+            hardware &= !rewards_hardware(*a);
+        }
+    }
+    let candidates: &[Piece] = if companion || installed || hardware {
+        &g.rig
+    } else {
+        &[]
+    };
+    candidates
+        .iter()
+        .filter(move |p| {
+            p.faceup
+                && !g.suppressed(p.uid)
+                && definition(p.id).is_some_and(|d| {
+                    (companion
+                        && p.used != Some(g.serial)
+                        && d.modifiers.contains(&CompanionReward))
+                        || (installed && d.modifiers.contains(&InstalledSpendReward))
+                        || (hardware
+                            && p.used != Some(g.serial)
+                            && d.modifiers.contains(&RunHardwareSpendReward))
+                })
+        })
+        .map(|p| p.id)
+}

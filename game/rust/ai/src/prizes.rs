@@ -1,0 +1,98 @@
+//! Shared point valuation and sampling without replacement.
+use super::{Kind, Modifier, PrintId, Server, Visible, definition};
+use trace7_rules::{Side, cards::behavior::ScoreEntry};
+
+pub(super) fn prize(id: PrintId, from_archives: bool) -> Option<usize> {
+    if id.card().kind != Kind::Agenda {
+        return None;
+    }
+    let points = id.card().points.unwrap_or_default();
+    let value = definition(id)
+        .and_then(|d| d.scoring)
+        .map_or(points, |rule| {
+            let counters = (rule.added_counters)(ScoreEntry {
+                side: Side::Runner,
+                from_archives,
+            });
+            rule.value(Side::Runner, counters, points)
+        });
+    Some(value.max(0) as usize)
+}
+
+pub(super) fn combinations(size: usize, draws: usize) -> f64 {
+    if draws > size {
+        return 0.;
+    }
+    (1..=draws.min(size - draws)).fold(1., |ways, i| ways * (size + 1 - i) as f64 / i as f64)
+}
+
+/// Only rules attached to this server. Global modifiers leave play as
+/// soon as their source does, even during the same breach.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SiteTax {
+    pub credits: i64,
+    pub clicks: i64,
+    pub net: i64,
+    pub grip: i64,
+    pub copy: bool,
+}
+
+impl SiteTax {
+    pub(super) fn from_print(id: PrintId) -> Self {
+        let mut tax = Self::default();
+        tax.add(id);
+        tax
+    }
+
+    pub(super) fn installed(site: &Server) -> Self {
+        let mut taxes = Self::default();
+        for id in site
+            .root
+            .iter()
+            .filter(|p| p.rezzed && !p.suppressed)
+            .filter_map(Visible::print)
+        {
+            taxes.add(id);
+        }
+        taxes
+    }
+
+    pub fn active(site: &Server) -> Self {
+        let mut taxes = Self::installed(site);
+        for &id in &site.lingering {
+            taxes.add(id);
+        }
+        taxes
+    }
+
+    /// Include only the upgrades the Runner has already seen. Do not
+    /// identify a hidden defender from a deck list or another server.
+    pub fn forecast(site: &Server, mut bank: i64) -> Self {
+        let mut tax = Self::active(site);
+        for face in site.root.iter().filter(|f| !f.rezzed && !f.suppressed) {
+            let Some(id) = face.seen_id else { continue };
+            let price = face.rez_cost.or_else(|| id.card().cost.map(i64::from));
+            if let Some(fee) = price.filter(|&n| n <= bank) {
+                let before = tax;
+                tax.add(id);
+                if before != tax {
+                    bank -= fee;
+                }
+            }
+        }
+        tax
+    }
+
+    pub(super) fn add(&mut self, id: PrintId) {
+        for m in definition(id).into_iter().flat_map(|d| d.modifiers) {
+            match *m {
+                Modifier::StealCreditsHere(n) => self.credits += i64::from(n),
+                Modifier::StealClicksHere(n) => self.clicks += i64::from(n),
+                Modifier::StealNetHere(n) => self.net += i64::from(n),
+                Modifier::StealGripHere(n) => self.grip += i64::from(n),
+                Modifier::StealRequiresCopy => self.copy = true,
+                _ => {}
+            }
+        }
+    }
+}

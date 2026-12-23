@@ -1,0 +1,234 @@
+[
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:168",
+    "title": "Steal costs defend an agenda but stay hidden when a remote contains only the upgrade",
+    "params": [
+      {
+        "id": "red_herrings",
+        "agenda": false
+      },
+      {
+        "id": "red_herrings",
+        "agenda": true
+      },
+      {
+        "id": "strongbox",
+        "agenda": false
+      },
+      {
+        "id": "strongbox",
+        "agenda": true
+      }
+    ],
+    "assertions": [
+      "175:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::conceal_steal_costs_until_the_server_holds_an_agenda"
+    ],
+    "digest": "5deaed53aaeb66dc4072d838"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:168",
+    "title": "Steal costs defend an agenda but stay hidden when a remote contains only the upgrade",
+    "params": [
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 0,
+          "key": "red_herrings"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 0,
+          "key": "red_herrings"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 0,
+          "key": "red_herrings"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 0,
+          "key": "red_herrings"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 1,
+          "key": "strongbox"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 1,
+          "key": "strongbox"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 1,
+          "key": "strongbox"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:169:3": {
+          "index": 1,
+          "key": "strongbox"
+        },
+        "@tests/ai/historicalCorp.test.ts:169:51": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::conceal_steal_costs_until_the_server_holds_an_agenda"
+    ],
+    "digest": "5deaed53aaeb66dc4072d838"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:211",
+    "title": "Shi.Kyū spends just enough to threaten a flatline and the Runner takes the negative point",
+    "assertions": [
+      "221:3",
+      "222:3",
+      "223:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::shi_kyu_threatens_a_flatline_and_runner_takes_the_negative_point"
+    ],
+    "digest": "3357bc7de159ea8c6e8f56a9"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:211",
+    "title": "Shi.Kyū spends just enough to threaten a flatline and the Runner takes the negative point",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::shi_kyu_threatens_a_flatline_and_runner_takes_the_negative_point"
+    ],
+    "digest": "3357bc7de159ea8c6e8f56a9"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:226",
+    "title": "Sakai transfers counters to a lethal ambush and the Runner refuses the unknown replacement",
+    "assertions": [
+      "236:3",
+      "242:3",
+      "243:3",
+      "244:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::sakai_moves_counters_to_an_ambush_and_runner_refuses_the_unknown_replacement"
+    ],
+    "digest": "e892f9fd60fd496d435a13f0"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:226",
+    "title": "Sakai transfers counters to a lethal ambush and the Runner refuses the unknown replacement",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::sakai_moves_counters_to_an_ambush_and_runner_refuses_the_unknown_replacement"
+    ],
+    "digest": "e892f9fd60fd496d435a13f0"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:247",
+    "title": "Either seat can stop an opponent repeatedly exchanging two copies of Sakai",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "258:9",
+      "263:5",
+      "264:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::either_seat_can_halt_repeated_sakai_swaps"
+    ],
+    "digest": "e7539a62ae401fac19e85233"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:247",
+    "title": "Either seat can stop an opponent repeatedly exchanging two copies of Sakai",
+    "params": [
+      {
+        "@tests/ai/historicalCorp.test.ts:248:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:248:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:248:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:248:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::either_seat_can_halt_repeated_sakai_swaps"
+    ],
+    "digest": "e7539a62ae401fac19e85233"
+  }
+]

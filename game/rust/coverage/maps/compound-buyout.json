@@ -1,0 +1,26 @@
+[
+  {
+    "ts": "tests/engine/resourceChanges.test.ts:122",
+    "title": "Thule combines both resources in one receipt only when the Runner buys out of core damage",
+    "params": [
+      {
+        "accept": true
+      },
+      {
+        "accept": false
+      }
+    ],
+    "assertions": [
+      131,
+      132,
+      134,
+      136,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/avoidance.rs::damage_buyout_only_reports_the_compound_price_on_acceptance"
+    ],
+    "digest": "b7919a08f233c69d64423f5a"
+  }
+]

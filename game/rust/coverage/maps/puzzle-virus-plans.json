@@ -1,0 +1,59 @@
+[
+  {
+    "ts": "tests/puzzles/virusPlans.test.ts:6",
+    "title": "installing both copies after the purge gets past Kessleroid but leaves too little for Bellona",
+    "params": [
+      {
+        "early": true
+      }
+    ],
+    "assertions": [
+      "11:16",
+      "20:5",
+      "21:5",
+      "24:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/virus_plans.rs::incubation_needs_one_install_before_the_purge_to_afford_the_steal"
+    ],
+    "digest": "32f618aaa485074b645cd580"
+  },
+  {
+    "ts": "tests/puzzles/virusPlans.test.ts:6",
+    "title": "installing both copies after the purge gets past Kessleroid but leaves too little for Bellona",
+    "params": [
+      {
+        "early": false
+      }
+    ],
+    "assertions": [
+      "20:5",
+      "21:5",
+      "24:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/virus_plans.rs::incubation_needs_one_install_before_the_purge_to_afford_the_steal"
+    ],
+    "digest": "32f618aaa485074b645cd580"
+  },
+  {
+    "ts": "tests/puzzles/virusPlans.test.ts:28",
+    "title": "Musical Chairs also works HQ first if Simulchip is saved until after the purge",
+    "params": [
+      {
+        "wait": false
+      },
+      {
+        "wait": true
+      }
+    ],
+    "assertions": [
+      "46:5",
+      "63:5"
+    ],
+    "rust": [
+      "server/src/native/matches/puzzles/attempt/virus_plans.rs::musical_chairs_wins_hq_first_only_when_simulchip_waits_out_the_purge"
+    ],
+    "digest": "d99cea1f65f35e638022fc95"
+  }
+]

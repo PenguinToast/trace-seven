@@ -1,0 +1,76 @@
+[
+  {
+    "ts": "tests/ai/corpHistory.test.ts:7",
+    "title": "After a theft, wait for the Runner to lose the money for the same room, unless R&D is short",
+    "assertions": [
+      "27:3",
+      "28:3",
+      "29:3",
+      "31:3",
+      "33:3",
+      "36:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/history.rs::a_stolen_room_stays_unsafe_until_the_bank_or_draw_clock_changes"
+    ],
+    "digest": "92a4acc056c4d96d9d9cc6fa"
+  },
+  {
+    "ts": "tests/ai/corpHistory.test.ts:7",
+    "title": "After a theft, wait for the Runner to lose the money for the same room, unless R&D is short",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/history.rs::a_stolen_room_stays_unsafe_until_the_bank_or_draw_clock_changes"
+    ],
+    "digest": "92a4acc056c4d96d9d9cc6fa"
+  },
+  {
+    "ts": "tests/ai/corpHistory.test.ts:39",
+    "title": "A stalled HQ counts distinct turns and clears when the Corp scores or goes a turn without multiple agendas",
+    "assertions": [
+      "46:3",
+      "47:3",
+      "49:3",
+      "52:3",
+      "58:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/history.rs::hq_pressure_counts_distinct_turns_and_resets_after_a_score_or_gap"
+    ],
+    "digest": "d8d8f317972f6d1fed24e957"
+  },
+  {
+    "ts": "tests/ai/corpHistory.test.ts:39",
+    "title": "A stalled HQ counts distinct turns and clears when the Corp scores or goes a turn without multiple agendas",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/history.rs::hq_pressure_counts_distinct_turns_and_resets_after_a_score_or_gap"
+    ],
+    "digest": "d8d8f317972f6d1fed24e957"
+  }
+]

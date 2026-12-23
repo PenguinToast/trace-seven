@@ -138,6 +138,16 @@ export function canFundRootInstall(g: Game, p: Piece, fee: number, replacing: Pi
   return fee <= g.corp.credits || fee <= money(g, 'corp', 'install', p, replacing)
 }
 
+// Keep the cheapest legal install and its bulk review on the same
+// positional-cost curve. Only the final ice can remove an outer-ice tax.
+function iceCosts(fee: number, count: number, removable: number, free: boolean, tax: number,
+  floor: number, available: number) {
+  const cheapest = Math.max(floor, fee - (free ? 0 : removable) - (removable === count ? tax : 0))
+  let minimum = Math.max(0, fee - available)
+  if (tax && minimum > count && minimum <= count + tax) minimum = count
+  return { cheapest, minimum, empty: Math.max(floor, fee - count - tax) }
+}
+
 // Installing ice may include trashing existing ice first. Only the
 // untrashable defenders impose an unavoidable positional surcharge.
 export function affordableSite(g: Game, p: Piece, id: string, discount = 0, fee?: number) {
@@ -149,9 +159,9 @@ export function affordableSite(g: Game, p: Piece, id: string, discount = 0, fee?
   let minimum = price
   if (row && row.length) {
     const removable = row.filter(i => !immuneToTrash(i)).length
-    if (!g.mod('freeIceInstall', p)) minimum -= removable
-    if (removable === row.length && !p.marks.innermostInstall) minimum -= g.mod('outerIceTax', p)
-    minimum = Math.max(minimum, additionalInstall(g, p, id))
+    const tax = removable === row.length && !p.marks.innermostInstall ? g.mod('outerIceTax', p) : 0
+    minimum = iceCosts(price, row.length, removable, !!g.mod('freeIceInstall', p), tax,
+      additionalInstall(g, p, id), g.corp.credits).cheapest
   }
   return minimum <= g.corp.credits || minimum <=
     g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + id]: 1 } }))
@@ -190,6 +200,43 @@ export function affordableInstall(g: Game, p: Piece, discount: number, removed?:
   return !installFundingReason(g, p, discount, removed)
 }
 
+function programRows(g: Game, p: Piece, discount: number, programs: Piece[]): ProgramInstall['programs'] {
+  const sources = (g.flags.noSpend || g.run?.flags.noSpend) ? [] : creditSources(g, 'runner', 'install', p)
+  const perProgram = discount === Infinity ? undefined : def(p).discountPerProgram
+  return programs.map(q => ({
+    uid: q.uid, ...(q.host && { host: q.host.uid }), memory: programMemory(g, q),
+    discount: perProgram?.(q) ?? 0, credits: sources.includes(q) ? q.counters.credit : 0,
+  }))
+}
+
+// Trashed programs take their stored credits and install discounts with
+// them. The picker can still trash further programs to satisfy the MU cap.
+function programFunds(g: Game, p: Piece, discount: number, available: number, removed: Piece[],
+  host: Piece | undefined, review?: { programs: Piece[]; credits: number }) {
+  const programs = review?.programs ?? g.rig.filter(q => q.faceup && q.card.type === 'program')
+  const rows = programRows(g, p, discount, programs)
+  const credits = review?.credits ?? g.money(p.owner, 'install', p)
+  const shortfall = printedInstallCost(g, p) + installModifiers(g, p) + installTax(g, p) - credits - discount
+  const excluded = new Set(removed.map(q => q.uid))
+
+  const needed = rows.reduce((n, q) => n + q.credits, shortfall)
+  function canFund(gone: Set<string>) {
+    for (const uid of gone) for (const q of rows) if (q.host === uid) gone.add(q.uid)
+    if (host && gone.has(host.uid)) return false
+    const best = new Array<number>(available + 1).fill(0)
+    for (const q of rows) {
+      const value = q.credits + q.discount
+      if (!value || gone.has(q.uid)) continue
+      for (let n = available; n >= q.memory; n--)
+        best[n] = Math.max(best[n], best[n - q.memory] + value)
+    }
+    return best[available] >= needed
+  }
+  if (!review) return { funded: canFund(excluded), targets: [] }
+  const targets = programs.filter(q => q !== host && !excluded.has(q.uid) && canFund(new Set(excluded).add(q.uid)))
+  return { funded: false, targets }
+}
+
 function installFundingReason(g: Game, p: Piece, discount: number, removed?: Piece[], host = p.host) {
   const quote = installQuote(g, p, discount)
   const short = needPayment(g, p.owner, quote.cost, 'install', p)
@@ -198,31 +245,23 @@ function installFundingReason(g: Game, p: Piece, discount: number, removed?: Pie
   const available = g.maxMemory() - programMemory(g, p, host) - (host ? programMemory(g, host) : 0)
   if (available < 0) return msg('Exceeds your memory limit.')
   if (!removed && g.memory() <= available) return
-
-  // Trashed programs do not contribute stored credits (Cezve) or
-  // install discounts (Principia). Find the most funding we can retain
-  // within the remaining memory, without changing the live rig.
-  let needed = printedInstallCost(g, p) + installModifiers(g, p) + installTax(g, p) - g.money(p.owner, 'install', p) - discount
-  const sources = (g.flags.noSpend || g.run?.flags.noSpend) ? [] : creditSources(g, 'runner', 'install', p)
-  const best = new Array<number>(available + 1).fill(0)
-  for (const q of g.rig) {
-    if (!q.faceup || q.card.type !== 'program') continue
-    const hosted = sources.includes(q) ? q.counters.credit : 0
-    needed += hosted
-    const value = hosted + (def(p).discountPerProgram?.(q) ?? 0)
-    if (!value || removed?.includes(q) || (q.host && removed?.includes(q.host))) continue
-    const size = programMemory(g, q)
-    for (let n = available; n >= size; n--) best[n] = Math.max(best[n], best[n - size] + value)
-  }
-  if (best[available] < needed) return msg('You cannot afford the install after freeing memory.')
+  if (!programFunds(g, p, discount, available, removed ?? [], host).funded)
+    return msg('You cannot afford the install after freeing memory.')
 }
 
-// Starting from an affordable install, trashing a program can only make it
-// unaffordable if it removes a credit source or changes the price.
+// Quote prices, discounts and credits once for the whole picker. Each
+// candidate then excludes itself and every program leaving with its host.
 export function programTrashChoices(g: Game, p: Piece, discount: number, replacing: Piece[] = []) {
   const recheck = def(p).discountPerProgram || g.rig.some(q => q.counters.credit && def(q).creditFor)
-  return g.rig.filter(q => printed(q)?.type === 'program' && q !== p.host && !replacing.includes(q) &&
-    (!recheck || affordableInstall(g, p, discount, [...replacing, q])))
+  if (!recheck || discount === Infinity)
+    return g.rig.filter(q => printed(q)?.type === 'program' && q !== p.host && !replacing.includes(q))
+  const host = p.host
+  const programs = g.rig.filter(q => q.faceup && q.card.type === 'program')
+  if (!programs.some(q => q !== host && !replacing.includes(q))) return []
+  const available = g.maxMemory() - programMemory(g, p, host) - (host ? programMemory(g, host) : 0)
+  const credits = g.money(p.owner, 'install', p)
+  if (available < 0 || installQuote(g, p, discount).cost > credits) return []
+  return programFunds(g, p, discount, available, replacing, host, { programs, credits }).targets
 }
 
 // Preview the offer before a host is chosen. The actual trash decision
@@ -242,16 +281,11 @@ export function validateProgramReview(a: Pick<Option, 'programInstall' | 'card' 
 }
 
 export function programInstallQuote(g: Match, p: Piece, discount: number): ProgramInstall {
-  const sources = (g.flags.noSpend || g.run?.flags.noSpend) ? [] : g.sources('runner', 'install', p)
-  const perProgram = discount === Infinity ? undefined : def(p).discountPerProgram
   return {
     memory: g.memory() + programMemory(g, p), maxMemory: g.maxMemory(),
     cost: discount === Infinity ? 0 : installPrice(g, p, discount),
     credits: g.money('runner', 'install', p),
-    programs: g.rig.filter(q => printed(q)?.type === 'program').map(q => ({
-      uid: q.uid, ...(q.host && { host: q.host.uid }), memory: programMemory(g, q),
-      discount: perProgram?.(q) ?? 0, credits: sources.includes(q) ? q.counters.credit : 0,
-    })),
+    programs: programRows(g, p, discount, g.rig.filter(q => printed(q)?.type === 'program')),
   }
 }
 
@@ -363,21 +397,20 @@ function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: n
   // that tax. Preserve the ordinary linear quote for the other cases.
   const tax = g.cardPoolVersion >= 6 && zone === 'ice' && fee > row.length &&
     !p.marks.innermostInstall ? g.mod('outerIceTax', p) : 0
-  let minimum =
-    zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee -
-      g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + server]: 1 } }))) : 0
-  if (tax && minimum > row.length && minimum <= row.length + tax) minimum = row.length
+  const available = zone === 'ice' && fee > g.corp.credits
+    ? g.money('corp', 'install', p.snapshot({ marks: { ...p.marks, ['installing:' + server]: 1 } }))
+    : g.corp.credits
+  const costs = zone === 'ice' ? iceCosts(fee, row.length, row.length, false, tax,
+    fee && !split ? additionalInstall(g, p, server) : 0, available) : undefined
   const replacing = conflicts(g, p, server)
   if (replacing.length) a.replaces = replacing.map(title)
   // A bulk plan can trash any subset of the row. Use the step-by-step
   // picker instead if the choice changes which credits remain available.
   if (zone === 'root' && !canFundRootInstall(g, p, fee, row)) return
-  a.serverInstall = { server, zone, minimum }
+  a.serverInstall = { server, zone, minimum: costs?.minimum ?? 0 }
   if (!split) a.serverInstall.cost = fee
-  if (zone === 'ice' && fee && !split) {
-    const emptyCost = Math.max(additionalInstall(g, p, server), fee - row.length - tax)
-    if (emptyCost !== Math.max(0, fee - row.length)) a.serverInstall.emptyCost = emptyCost
-  }
+  if (costs && fee && !split && costs.empty !== Math.max(0, fee - row.length))
+    a.serverInstall.emptyCost = costs.empty
   if (replacing.length) a.serverInstall.required = replacing.map((q) => q.uid)
 }
 

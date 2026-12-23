@@ -1,0 +1,141 @@
+[
+  {
+    "ts": "tests/server/gripBreak.test.ts:24",
+    "title": "A grip break validates all targets first and records each explicit copy and counter payment in order",
+    "assertions": [
+      "26:3",
+      "27:3",
+      "28:3",
+      "39:3",
+      "40:3",
+      "42:3",
+      "43:3",
+      "44:3",
+      "45:3"
+    ],
+    "rust": [
+      "server/src/native/matches/plan/grip/cases.rs::every_card_and_row_is_checked_before_either_payment_and_the_order_is_preserved"
+    ],
+    "digest": "3e1e6eee182432a21805d88a"
+  },
+  {
+    "ts": "tests/server/gripBreak.test.ts:24",
+    "title": "A grip break validates all targets first and records each explicit copy and counter payment in order",
+    "params": [
+      {
+        "@tests/server/gripBreak.test.ts:30:3": {
+          "expression": "{ ice: breaker.uid }"
+        }
+      },
+      {
+        "@tests/server/gripBreak.test.ts:30:3": {
+          "expression": "{ subs: [0, 1, 2] }"
+        }
+      },
+      {
+        "@tests/server/gripBreak.test.ts:30:3": {
+          "expression": "{ subs: [2, 0] }"
+        }
+      },
+      {
+        "@tests/server/gripBreak.test.ts:30:3": {
+          "expression": "{ cards: [a] }"
+        }
+      },
+      {
+        "@tests/server/gripBreak.test.ts:30:3": {
+          "expression": "{ cards: [a, a] }"
+        }
+      },
+      {
+        "@tests/server/gripBreak.test.ts:30:3": {
+          "expression": "{ cards: [a, breaker.uid] }"
+        }
+      }
+    ],
+    "assertions": [
+      "32:5"
+    ],
+    "rust": [
+      "server/src/native/matches/plan/grip/cases.rs::every_card_and_row_is_checked_before_either_payment_and_the_order_is_preserved"
+    ],
+    "digest": "3e1e6eee182432a21805d88a"
+  },
+  {
+    "ts": "tests/server/gripBreak.test.ts:48",
+    "title": "A grip payment finishes its selective break on ice encountered during access",
+    "assertions": [
+      "61:3",
+      "64:3",
+      "65:3",
+      "66:3"
+    ],
+    "rust": [
+      "server/src/native/matches/plan/grip/cases.rs::access_encounters_use_the_public_ice_handle_and_keep_the_unselected_row_alive"
+    ],
+    "digest": "547ad73e1a37dd48dea2d8c6"
+  },
+  {
+    "ts": "tests/server/gripBreak.test.ts:69",
+    "title": "A grip pump stays available when ice restrictions or missing counters prevent the shortcut",
+    "assertions": [
+      "70:3",
+      "71:3"
+    ],
+    "rust": [
+      "server/src/native/matches/plan/grip/cases.rs::restrictions_or_missing_counters_only_remove_the_break_shortcut"
+    ],
+    "digest": "d56174f0c1b62c79d30d1ffa"
+  },
+  {
+    "ts": "tests/server/gripBreak.test.ts:74",
+    "title": "A Corp hold interrupts a direct response without retaining the grip payment",
+    "assertions": [
+      "84:3",
+      "85:3",
+      "87:3",
+      "88:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts.rs::holding_opposing_priority_discards_the_requested_grip_payment"
+    ],
+    "digest": "04df053caa5151469b3f6fc9",
+    "change": "The private TS fixture updated settings before refreshing its menu. The live Hold command closes off-turn responses immediately, as in paidResponses:84. Reject the stale grip plan without spending or revealing the card, then verify a new pump after the Corp pass still waits for the Runner's payment choice.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/gripBreak.test.ts:91",
+    "title": "A full grip break pays one virus counter per pair, including the last odd row",
+    "assertions": [
+      "97:3",
+      "98:3",
+      "99:3"
+    ],
+    "rust": [
+      "server/src/native/matches/plan/grip/cases.rs::each_pair_and_the_last_unpaired_row_spend_virus_without_using_credits"
+    ],
+    "digest": "8451dcc7ec8af14d02f02c3d"
+  },
+  {
+    "ts": "tests/server/gripBreak.test.ts:102",
+    "title": "A grip break stops for Steelskin, survives a restart and spends no virus until a new break",
+    "assertions": [
+      "119:9",
+      "120:9",
+      "121:3",
+      "124:3",
+      "125:3",
+      "130:3",
+      "131:3",
+      "133:3",
+      "134:3",
+      "135:9",
+      "136:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts.rs::a_mid_payment_draw_stops_the_shortcut_and_forgets_the_unspent_card_on_restart"
+    ],
+    "digest": "d647d6d7409ce82d7f0a2392",
+    "lane": "postgres"
+  }
+]

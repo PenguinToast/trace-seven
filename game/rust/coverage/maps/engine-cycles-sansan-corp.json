@@ -1,0 +1,241 @@
+[
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:7",
+    "title": "Remote grids affect the root, while Brain-Taping discounts only Bioroid ice",
+    "assertions": [
+      "12:3",
+      "13:3",
+      "16:3",
+      "22:3",
+      "23:3",
+      "26:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::root_discounts_and_trash_taxes_exclude_the_protecting_ice"
+    ],
+    "digest": "3bbc51d9772be349639bbe87"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:29",
+    "title": "Cybernetics adjusts both hand sizes and Valley Grid counts each full break",
+    "assertions": [
+      "37:3",
+      "38:3",
+      "40:3",
+      "41:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::the_full_break_shrinks_the_grip_and_underway_prevents_both_exposure_and_bypass"
+    ],
+    "digest": "385d40b5750348111e598d24"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:44",
+    "title": "Blacklist blocks recycling and heap installs, while Student Loans taxes repeat events",
+    "assertions": [
+      "50:3",
+      "51:3",
+      "52:3",
+      "54:3",
+      "56:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::blacklist_locks_the_heap_without_hiding_titles_from_the_event_tax"
+    ],
+    "digest": "0c92fc32f14dff4730212038"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:59",
+    "title": "Tech Startup finds a new asset; Team Sponsorship can reinstall the consumed startup",
+    "assertions": [
+      "64:3",
+      "67:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::startup_finds_the_sponsor_that_reinstalls_it_on_score"
+    ],
+    "digest": "7af75374fd57bdecc5c0a641"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:70",
+    "title": "Recruiting Trip selects distinct Sysops and pays X",
+    "assertions": [
+      "75:3",
+      "76:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::spend_two_to_recruit_two_distinct_sysops"
+    ],
+    "digest": "da0ceb0f590aaa8cf9a9a8b9"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:79",
+    "title": "Corporate Town forfeits an agenda to rez and its resource trash ignores protection",
+    "assertions": [
+      "82:3",
+      "89:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::town_requires_a_forfeit_and_bypasses_trash_protection"
+    ],
+    "digest": "184db81c1dbe09ec3a9970ba"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:92",
+    "title": "Ryon Knight checks remaining clicks, and Defective Brainchips increases only the first core hit",
+    "assertions": [
+      "102:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::ryon_knight_needs_no_clicks_left_and_only_the_first_core_damage_gets_an_extra_hit"
+    ],
+    "digest": "453f9d1f1cf7d89b35babe98"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:105",
+    "title": "Advancement survives paying Test Ground, Allele Repression and Exposé as trash costs",
+    "assertions": [
+      "110:3",
+      "115:3",
+      "120:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::trash_costs_capture_advancement_before_removing_each_asset"
+    ],
+    "digest": "a5deb7b2fb79808c50c0a7ea"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:123",
+    "title": "Batty resolves a chosen subroutine following unequal bids",
+    "assertions": [
+      "130:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::the_selected_walls_subroutine_immediately_ends_the_run_after_unequal_bids"
+    ],
+    "digest": "8698d138a0739a070f93a1b6"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:133",
+    "title": "Batty can fire either Tithe subroutine without resolving the other",
+    "params": [
+      {
+        "index": 0
+      },
+      {
+        "index": 1
+      }
+    ],
+    "assertions": [
+      "141:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::batty_fires_exactly_one_tithe_subroutine_for_each_selection"
+    ],
+    "digest": "4a200db7f872ccb364af89ea"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:165",
+    "title": "A declined offer scores a point; Back Channels converts all counters before trashing",
+    "assertions": [
+      "168:3",
+      "174:3",
+      "175:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::declining_the_run_scores_one_and_back_channels_converts_every_advancement"
+    ],
+    "digest": "6df88eb7693d558bbab425f9"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:178",
+    "title": "Casting Call installs faceup and its tags resolve even if Old Hollywood prohibits stealing",
+    "assertions": [
+      "189:3",
+      "190:3",
+      "193:3",
+      "194:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::the_faceup_casting_call_agenda_tags_on_access_even_when_stealing_is_prohibited"
+    ],
+    "digest": "79d7aba9e73ce08d3578b013"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:197",
+    "title": "Franchise City scores on agenda access, Predictive Algorithm taxes stealing and Haarpsichord stops another",
+    "assertions": [
+      "204:3",
+      "205:3",
+      "207:3",
+      "211:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::franchise_scores_on_access_steals_are_taxed_and_limited_and_placement_skips_archives"
+    ],
+    "digest": "f94e51c0767225430c31cd2b"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:214",
+    "title": "Chronos chooses one card of the first net hit; Genetics Pavilion caps only Runner-turn draws",
+    "assertions": [
+      "219:3",
+      "220:42",
+      "224:3",
+      "229:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::only_the_first_net_hit_allows_a_choice_and_the_draw_cap_only_applies_on_runner_turns"
+    ],
+    "digest": "6aec2aa7e5229905d933b3b3"
+  },
+  {
+    "ts": "tests/engine/sansanCorp.test.ts:232",
+    "title": "Worlds Plaza discounts and rezzes hosted Public Support, which scores after three turns",
+    "assertions": [
+      "240:3",
+      "241:3",
+      "242:3",
+      "244:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/sansan.rs::plaza_rezzes_the_hosted_asset_for_free_then_public_support_scores_on_turn_three"
+    ],
+    "digest": "1c672eea789757daa485b09e"
+  }
+]

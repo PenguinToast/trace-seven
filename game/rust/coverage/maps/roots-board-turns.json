@@ -1,0 +1,1250 @@
+[
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "22:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "5d457c9546ec682b1092320c"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "23:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "da344c5891182f481decdc1d"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "24:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "dc8d52b6ec93d2c6f137c9eb"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "25:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "856664db9ddb525ab471e3ce"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "943ca630ef056027090b2a0d"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "df742e050317813a6a60f3a0"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "9fac3030fe75b96cc2b81a00"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "01b946741dd39d0c31da9171"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "tests/matches/roots.ts:37:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "91b3bee7597ce35216cbd525"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "tests/matches/roots.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "c0e978fa9c7d6de5bb82c493"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "tests/matches/roots.ts:50:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "eda6d30b08241294342fdb9b"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "26:33"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "522e84536252702597fee804"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "29:32"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "e9bc4f2ffb1d11787dcd3127"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "28:27"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "651e25770e625d6baec416bb"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "30:39"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "be6e82d2ddb1921bb162eb09"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:12",
+    "assertions": [
+      "27:23"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "f82100459084f7e155e79345"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_effects_settle_before_one_mandatory_draw"
+    ],
+    "digest": "43ffdbdd6dad8e402cc874a1"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:36",
+    "variants": [
+      {
+        "title": "clone_suffrage_movement may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "clone_suffrage_movement",
+            "use": true
+          },
+          {
+            "id": "clone_suffrage_movement",
+            "use": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "47:7",
+      "48:7",
+      "49:7",
+      "51:7",
+      "54:45",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_targets_leave_unselected_cards_untouched"
+    ],
+    "digest": "064bf9c7f5c2441422983b52"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:36",
+    "variants": [
+      {
+        "title": "plutus may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "plutus",
+            "use": true
+          },
+          {
+            "id": "plutus",
+            "use": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "47:7",
+      "48:7",
+      "49:7",
+      "51:7",
+      "55:28",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_targets_leave_unselected_cards_untouched"
+    ],
+    "digest": "064bf9c7f5c2441422983b52"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:36",
+    "variants": [
+      {
+        "title": "museum_of_history may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "museum_of_history",
+            "use": true
+          },
+          {
+            "id": "museum_of_history",
+            "use": false
+          }
+        ]
+      },
+      {
+        "title": "corporate_town may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "corporate_town",
+            "use": true
+          },
+          {
+            "id": "corporate_town",
+            "use": false
+          }
+        ]
+      },
+      {
+        "title": "svyatogor_excavator may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "svyatogor_excavator",
+            "use": true
+          },
+          {
+            "id": "svyatogor_excavator",
+            "use": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "47:7",
+      "48:7",
+      "49:7",
+      "51:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_targets_leave_unselected_cards_untouched"
+    ],
+    "digest": "064bf9c7f5c2441422983b52"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:36",
+    "variants": [
+      {
+        "title": "early_premiere may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "early_premiere",
+            "use": true
+          },
+          {
+            "id": "early_premiere",
+            "use": false
+          }
+        ]
+      },
+      {
+        "title": "api_s_keeper_isobel may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "api_s_keeper_isobel",
+            "use": true
+          },
+          {
+            "id": "api_s_keeper_isobel",
+            "use": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "47:7",
+      "48:7",
+      "49:7",
+      "51:7",
+      "53:9",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_targets_leave_unselected_cards_untouched"
+    ],
+    "digest": "064bf9c7f5c2441422983b52"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:36",
+    "variants": [
+      {
+        "title": "executive_boot_camp may decline or use the selected turn-start target",
+        "params": [
+          {
+            "id": "executive_boot_camp",
+            "use": true
+          },
+          {
+            "id": "executive_boot_camp",
+            "use": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "47:7",
+      "48:7",
+      "49:7",
+      "50:41",
+      "51:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::optional_start_targets_leave_unselected_cards_untouched"
+    ],
+    "digest": "064bf9c7f5c2441422983b52"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:60",
+    "variants": [
+      {
+        "title": "gaslight may skip, search without finding, or take a selected card",
+        "params": [
+          {
+            "id": "gaslight",
+            "result": "skip"
+          },
+          {
+            "id": "gaslight",
+            "result": "fail"
+          }
+        ]
+      },
+      {
+        "title": "tech_startup may skip, search without finding, or take a selected card",
+        "params": [
+          {
+            "id": "tech_startup",
+            "result": "skip"
+          },
+          {
+            "id": "tech_startup",
+            "result": "fail"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "67:5",
+      "71:5",
+      "72:5",
+      "73:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::declining_search_preserves_handles_but_a_failed_search_also_shuffles"
+    ],
+    "digest": "0054e1ef63270c47dec5c251"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:60",
+    "variants": [
+      {
+        "title": "gaslight may skip, search without finding, or take a selected card",
+        "params": [
+          {
+            "id": "gaslight",
+            "result": "take"
+          }
+        ]
+      },
+      {
+        "title": "tech_startup may skip, search without finding, or take a selected card",
+        "params": [
+          {
+            "id": "tech_startup",
+            "result": "take"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "67:5",
+      "71:5",
+      "72:5",
+      "73:5",
+      "74:28",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::declining_search_preserves_handles_but_a_failed_search_also_shuffles"
+    ],
+    "digest": "0054e1ef63270c47dec5c251"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "11bdb96334d743e3a85b7c0e"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "tests/matches/driver.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "8affc00977ce32e13d415171"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "tests/matches/driver.ts:45:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "1d14f09f78dc3ca323dff8a0"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "tests/matches/driver.ts:62:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "7e362e9d00f852513aa4b9b0"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "tests/matches/roots.ts:37:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "02a7f5054203b57056169cf8"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "tests/matches/roots.ts:49:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "86162e39d0739aaf1bbf5a83"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "tests/matches/roots.ts:50:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "9dec6197a473c03961943121"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "93:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "063cfd12b6939ef42f250860"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "94:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "f1e229971ceed30d1f2cb184"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:78",
+    "assertions": [
+      "95:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 22,
+      "digest": "3b14ecd75d375bd95e9d0fc2"
+    },
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::prediction_and_grip_inspection_preserve_all_chosen_card_types_and_private_targets"
+    ],
+    "digest": "60792ea765cb04695f452327"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:100",
+    "variants": [
+      {
+        "title": "clyde_van_rite can decide whether to touch the top of the stack",
+        "params": [
+          {
+            "id": "clyde_van_rite",
+            "accept": true
+          },
+          {
+            "id": "clyde_van_rite",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "107:7",
+      "108:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::clyde_can_spare_the_stack_and_kala_ghoda_can_look_privately"
+    ],
+    "digest": "63ec76734a49e04233c262b5"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:100",
+    "variants": [
+      {
+        "title": "kala_ghoda_real_tv can decide whether to touch the top of the stack",
+        "params": [
+          {
+            "id": "kala_ghoda_real_tv",
+            "accept": true
+          },
+          {
+            "id": "kala_ghoda_real_tv",
+            "accept": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "110:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::clyde_can_spare_the_stack_and_kala_ghoda_can_look_privately"
+    ],
+    "digest": "63ec76734a49e04233c262b5"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:100",
+    "variants": [
+      {
+        "title": "kala_ghoda_real_tv can decide whether to touch the top of the stack",
+        "params": [
+          {
+            "id": "kala_ghoda_real_tv",
+            "accept": true,
+            "seat": "runner"
+          },
+          {
+            "id": "kala_ghoda_real_tv",
+            "accept": true,
+            "seat": "corp"
+          },
+          {
+            "id": "kala_ghoda_real_tv",
+            "accept": false,
+            "seat": "runner"
+          },
+          {
+            "id": "kala_ghoda_real_tv",
+            "accept": false,
+            "seat": "corp"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "112:9"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::clyde_can_spare_the_stack_and_kala_ghoda_can_look_privately"
+    ],
+    "digest": "63ec76734a49e04233c262b5"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:117",
+    "variants": [
+      {
+        "title": "Cohort Guidance Program preserves both exclusive costs and the option to decline",
+        "params": [
+          {
+            "result": "decline"
+          },
+          {
+            "result": "trash-hq"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "127:5",
+      "128:5",
+      "129:5",
+      "130:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::cohort_guidance_allows_one_cost_or_neither_but_never_both"
+    ],
+    "digest": "14f9c57fe1276253a90459e6"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:117",
+    "variants": [
+      {
+        "title": "Cohort Guidance Program preserves both exclusive costs and the option to decline",
+        "params": [
+          {
+            "result": "reveal-archives"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "127:5",
+      "128:5",
+      "129:5",
+      "130:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::cohort_guidance_allows_one_cost_or_neither_but_never_both"
+    ],
+    "digest": "14f9c57fe1276253a90459e6"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:135",
+    "variants": [
+      {
+        "title": "hearts_and_minds remembers each end of a transfer between installed ice",
+        "params": [
+          {
+            "id": "hearts_and_minds",
+            "@tests/matches/rootsTurns.test.ts:136:5": 0
+          },
+          {
+            "id": "hearts_and_minds",
+            "@tests/matches/rootsTurns.test.ts:136:5": 1
+          }
+        ]
+      },
+      {
+        "title": "constellation_protocol remembers each end of a transfer between installed ice",
+        "params": [
+          {
+            "id": "constellation_protocol",
+            "@tests/matches/rootsTurns.test.ts:136:5": 0
+          },
+          {
+            "id": "constellation_protocol",
+            "@tests/matches/rootsTurns.test.ts:136:5": 1
+          }
+        ]
+      },
+      {
+        "title": "reboot_constellation_protocol remembers each end of a transfer between installed ice",
+        "params": [
+          {
+            "id": "reboot_constellation_protocol",
+            "@tests/matches/rootsTurns.test.ts:136:5": 0
+          },
+          {
+            "id": "reboot_constellation_protocol",
+            "@tests/matches/rootsTurns.test.ts:136:5": 1
+          },
+          {
+            "id": "reboot_constellation_protocol",
+            "@tests/matches/rootsTurns.test.ts:136:5": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "147:7",
+      "148:7",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::transfer_holds_the_two_selected_ice_and_the_chosen_amount"
+    ],
+    "digest": "37db25af4fa7b31c9a7f594f"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:152",
+    "variants": [
+      {
+        "title": "Wall to Wall can stop early, return to HQ or chain three different benefits",
+        "params": [
+          {
+            "result": "done"
+          },
+          {
+            "result": "return"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "165:5",
+      "166:5",
+      "167:5",
+      "168:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::wall_to_wall_can_stop_return_or_chain_three_distinct_benefits"
+    ],
+    "digest": "a55e080a3c25a8672304b634"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:152",
+    "variants": [
+      {
+        "title": "Wall to Wall can stop early, return to HQ or chain three different benefits",
+        "params": [
+          {
+            "result": "draw"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "165:5",
+      "166:5",
+      "167:5",
+      "168:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::wall_to_wall_can_stop_return_or_chain_three_distinct_benefits"
+    ],
+    "digest": "a55e080a3c25a8672304b634"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:172",
+    "variants": [
+      {
+        "title": "Federal Fundraising draws from the order the Corp committed",
+        "params": [
+          {
+            "yes": true
+          },
+          {
+            "yes": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "181:5",
+      "182:5",
+      "183:5",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::federal_fundraising_draws_from_the_committed_order"
+    ],
+    "digest": "c483affd5a58c42fa65e01ce"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:172",
+    "variants": [
+      {
+        "title": "Federal Fundraising draws from the order the Corp committed",
+        "params": [
+          {
+            "@tests/matches/rootsTurns.test.ts:173:3": 0,
+            "@tests/matches/rootsTurns.test.ts:178:41": {
+              "index": 0,
+              "key": "send_a_message"
+            }
+          },
+          {
+            "@tests/matches/rootsTurns.test.ts:173:3": 0,
+            "@tests/matches/rootsTurns.test.ts:178:41": {
+              "index": 1,
+              "key": "bran_1_0"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::federal_fundraising_draws_from_the_committed_order"
+    ],
+    "digest": "c483affd5a58c42fa65e01ce"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:188",
+    "variants": [
+      {
+        "title": "reboot_recycling_plant keeps its turn-start transfer and the choice of destination",
+        "params": [
+          {
+            "id": "reboot_recycling_plant",
+            "yes": true
+          },
+          {
+            "id": "reboot_recycling_plant",
+            "yes": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "205:42",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::turn_start_transfers_keep_the_selected_destination_and_cost"
+    ],
+    "digest": "0155bc832da492fc1043a2ad"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:188",
+    "variants": [
+      {
+        "title": "reboot_kampala_city_grid keeps its turn-start transfer and the choice of destination",
+        "params": [
+          {
+            "id": "reboot_kampala_city_grid",
+            "yes": true
+          },
+          {
+            "id": "reboot_kampala_city_grid",
+            "yes": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "204:44",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::turn_start_transfers_keep_the_selected_destination_and_cost"
+    ],
+    "digest": "0155bc832da492fc1043a2ad"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:188",
+    "variants": [
+      {
+        "title": "rex_campaign keeps its turn-start transfer and the choice of destination",
+        "params": [
+          {
+            "id": "rex_campaign",
+            "yes": true
+          },
+          {
+            "id": "rex_campaign",
+            "yes": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "206:32",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/matches/roots.ts:68:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::turn_start_transfers_keep_the_selected_destination_and_cost"
+    ],
+    "digest": "0155bc832da492fc1043a2ad"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:188",
+    "variants": [
+      {
+        "title": "marilyn_campaign keeps its turn-start transfer and the choice of destination",
+        "params": [
+          {
+            "id": "marilyn_campaign",
+            "yes": true
+          },
+          {
+            "id": "marilyn_campaign",
+            "yes": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "207:36",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::turn_start_transfers_keep_the_selected_destination_and_cost"
+    ],
+    "digest": "0155bc832da492fc1043a2ad"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:188",
+    "variants": [
+      {
+        "title": "c_i_fund keeps its turn-start transfer and the choice of destination",
+        "params": [
+          {
+            "id": "c_i_fund",
+            "yes": true
+          },
+          {
+            "id": "c_i_fund",
+            "yes": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "209:28",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::turn_start_transfers_keep_the_selected_destination_and_cost"
+    ],
+    "digest": "0155bc832da492fc1043a2ad"
+  },
+  {
+    "ts": "tests/matches/rootsTurns.test.ts:188",
+    "variants": [
+      {
+        "title": "warm_reception keeps its turn-start transfer and the choice of destination",
+        "params": [
+          {
+            "id": "warm_reception",
+            "yes": true
+          },
+          {
+            "id": "warm_reception",
+            "yes": false
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "208:34",
+      "tests/matches/driver.ts:43:3",
+      "tests/matches/driver.ts:45:3",
+      "tests/matches/driver.ts:62:3",
+      "tests/matches/roots.ts:37:3",
+      "tests/matches/roots.ts:49:3",
+      "tests/matches/roots.ts:50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/turns.rs::turn_start_transfers_keep_the_selected_destination_and_cost"
+    ],
+    "digest": "0155bc832da492fc1043a2ad"
+  }
+]

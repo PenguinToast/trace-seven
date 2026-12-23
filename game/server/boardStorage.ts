@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
-import { readLogEntry, restoreLog, type StructuredLog } from '../engine/logMessages.ts'
+import { compactLog, readLogEntry, restoreLog, type StructuredLog } from '../engine/logMessages.ts'
 import { readBoard, type Board } from '../engine/playbackDelta.ts'
 import type { Match as Game } from '../engine.ts'
 import { recordedMessage, validMessageData, type Message } from '../engine/messages.ts'
-import { captureFacts, factReader, projectFacts, type Facts } from '../engine/observables.ts'
+import { captureFacts, factReader, projectFacts, retainCaption, type Facts } from '../engine/observables.ts'
 import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDelta.ts'
 import { readPlaybackMove, validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { checkStoredBoard, storedBoardReader } from '../engine/replayBoard.ts'
@@ -34,6 +34,7 @@ type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true; recor
 export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
   formatVersion: typeof storageVersion
+  requires?: string[]
   build?: string
   playback: PlaybackMove
   caption?: Message
@@ -47,6 +48,13 @@ type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
 const broken = 'This recording is incomplete.'
 const missing = 'This position was removed when the match was rewound.'
 
+// Logical v3 has no mandatory extensions. Never interpret an unsupported
+// requirement as optional metadata, including during compaction.
+function checkFormat(header: Pick<Archived, 'formatVersion' | 'requires'>) {
+  check(header?.formatVersion === storageVersion && (header.requires === undefined ||
+    Array.isArray(header.requires) && header.requires.length === 0), broken)
+}
+
 function compress(value: Archived) {
   return Buffer.concat([signature, deflateSync(JSON.stringify(value), { level: 6 })])
 }
@@ -54,7 +62,7 @@ function compress(value: Archived) {
 export function readStored(bytes: Uint8Array): Archived {
   check(signature.every((b, i) => bytes[i] === b), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
-  check(value?.formatVersion === storageVersion, broken)
+  checkFormat(value)
   // Validate but preserve the exact header for the position checksum.
   readPlaybackMove(value.playback)
   if (value.caption !== undefined) recordedMessage(value.caption)
@@ -71,10 +79,9 @@ export function readStored(bytes: Uint8Array): Archived {
 
 type Header = Omit<Archived, 'hash' | 'delta'>
 
-// One checksum catches reconstruction and attribution mistakes. PostgreSQL
-// is trusted. Nothing mutable on the match (sharing, retention, head) enters
-// the digest.
-function positionRecord(rev: number, state: Position, header: Header) {
+// Optional envelope metadata is outside the digest. All state, including
+// any new fields that this reader does not interpret, remains covered.
+export function positionRecord(rev: number, state: Position, header: Header) {
   const { formatVersion, base, build, playback, caption, offer, reversible } = header
   return { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
 }
@@ -105,6 +112,7 @@ export function verifyPosition(base: ArchiveBase, saved: Archived) {
 
 export function encodePosition(header: Header, rev: number, state: Position, previous?: Pick<ArchiveBase, 'rev' | 'state'>,
   canonical?: ReturnType<typeof positionEncoder>) {
+  checkFormat(header)
   check(header.base === previous?.rev, broken)
   const record = positionRecord(rev, state, header)
   const hash = digest(canonical ? canonical(record).bytes : stableJSON(record))
@@ -124,7 +132,10 @@ export function playbackCompactor() {
     checkPosition(rev, base.state, saved, saved.hash, canonical)
     const { hash, delta, offer, ...header } = saved
     const parent = previous && { rev: previous.rev, state: strip(previous.state) }
-    const bytes = encodePosition(header, rev, strip(base.state), parent, canonical)
+    const state = strip(base.state)
+    // Preserve optional metadata when rewriting a newer envelope. The
+    // writer selects the same fixed digest fields as positionRecord.
+    const bytes = encodePosition(header, rev, state, parent, canonical)
     return { base, bytes }
   }
 }
@@ -160,10 +171,53 @@ export function offerFingerprint(view: View, menu: string[]) {
 
 // Legacy recordings and retired branches can still be watched when their
 // effect handlers are unavailable. Only verified games are playable.
-export function archiveBase(frame: Frame, rev: number): ArchiveBase {
+export function archiveBase(frame: Frame, rev: number, previous?: ArchiveBase): ArchiveBase {
   const boards = {} as Boards
-  for (const seat of seats) if (frame[seat]) boards[seat] = packBoard(frame[seat]!)
-  return { rev, boards, state: { facts: captureFacts(boards) } }
+  const parent = previous && savedLines.get(previous)
+  const lines: SeatLogs = {}
+  for (const seat of seats) {
+    const view = frame[seat]
+    if (!view) continue
+    const next = lines[seat] = new WeakMap<StructuredLog, SavedLine>()
+    boards[seat] = packBoard(view, saveLog(parent?.[seat], next))
+  }
+  const base = { rev, boards, state: { facts: captureFacts(boards) } }
+  savedLines.set(base, lines)
+  return base
+}
+
+// Only the immediate parent's same-seat log can contribute a retained
+// line. A line may have the same caption but a different private cause.
+type SavedLine = { snapshot: StructuredLog; compact: ReturnType<typeof compactLog> }
+type Window = WeakMap<StructuredLog, SavedLine>
+type SeatLogs = Partial<Record<keyof Boards, Window>>
+const savedLines = new WeakMap<ArchiveBase, SeatLogs>()
+
+// Live projections may change in place. Require the same keys in the same
+// order, including optional fields that disappear from the stored JSON.
+function identical(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false
+  if (Array.isArray(a) && a.length !== (b as unknown[]).length) return false
+  const left = Object.keys(a), right = Object.keys(b)
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i++) {
+    const key = left[i]
+    if (key !== right[i] || !identical((a as Board)[key], (b as Board)[key])) return false
+  }
+  return true
+}
+
+function saveLog(old: Window | undefined, lines: Window) {
+  return (line: StructuredLog) => {
+    let saved = old?.get(line)
+    if (!saved || !identical(line, saved.snapshot)) {
+      const snapshot = structuredClone(line)
+      saved = { snapshot, compact: retainCaption(compactLog(snapshot)) }
+    }
+    lines.set(line, saved)
+    return saved.compact
+  }
 }
 
 // Hash synchronously before the next write reuses the buffer. Live objects
@@ -177,7 +231,7 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
     (caption === undefined || validMessageData(caption)), broken)
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
-  const base = archiveBase(frame, rev)
+  const base = archiveBase(frame, rev, previous)
   // State fields are covered by the existing position checksum, even on
   // readers that predate this timestamp. Keep wall time out of the engine.
   if (record.recordedAt !== undefined) base.state.recordedAt = record.recordedAt
@@ -221,6 +275,17 @@ function checkedBoard(input: Board, validate = checkStoredBoard, cleanLine?: (en
   return compact
 }
 
+// Call only after checking the checksum of the complete position. Both
+// archive readers use the same rules for opening a live, private board.
+export function verifiedBoards(state: Position): Boards {
+  const projected = projectFacts(state.facts)
+  check(projected.corp && projected.runner, broken)
+  const all: Boards = { corp: checkedBoard(projected.corp), runner: checkedBoard(projected.runner) }
+  if (projected.omni) all.omni = checkedBoard(projected.omni)
+  if (projected.spectator) all.spectator = checkedBoard(projected.spectator)
+  return all
+}
+
 function materialize(rev: number, state: Position, hash: string, header: Header): ArchiveBase {
   let boards: Boards | undefined
   return {
@@ -229,12 +294,7 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
       if (!boards) {
         // Verify the visibility masks before restoring any seat.
         checkPosition(rev, state, header, hash)
-        const projected = projectFacts(state.facts)
-        check(projected.corp && projected.runner, broken)
-        const all: Boards = { corp: checkedBoard(projected.corp), runner: checkedBoard(projected.runner) }
-        if (projected.omni) all.omni = checkedBoard(projected.omni)
-        if (projected.spectator) all.spectator = checkedBoard(projected.spectator)
-        boards = all
+        boards = verifiedBoards(state)
       }
       return boards
     },
@@ -328,16 +388,23 @@ function reuseLines(read: (entry: StructuredLog) => StructuredLog) {
 
 // Only the expanded replay restores captions in place. It needs independent
 // nested objects even when consecutive positions share the same facts.
+// Projected objects can be shared only within a single immutable branch
+// and viewer. Never cache live engine or editable legacy playback objects.
+export function projectedBoardReader(compact = true) {
+  const validate = compact ? storedBoardReader() : checkStoredBoard
+  const cleanLine = compact ? reuseLines(readLogEntry) : undefined
+  return (board: Board) => checkedBoard(board, validate, cleanLine)
+}
+
 function boardReader(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
   const compact = kind !== 'replay'
   const unavailable = kind === 'log' ? 'Public log unavailable' : 'This recording lacks that perspective'
   const view = compact ? factReader(side) : (facts: Facts) => projectFacts(facts, side)[side]
-  const validate = compact ? storedBoardReader() : checkStoredBoard
-  const cleanLine = compact ? reuseLines(readLogEntry) : undefined
+  const read = projectedBoardReader(compact)
   return (facts: Facts) => {
     const raw = view(facts)
     check(raw, unavailable)
-    return checkedBoard(raw, validate, cleanLine)
+    return read(raw)
   }
 }
 

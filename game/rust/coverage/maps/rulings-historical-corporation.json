@@ -1,0 +1,3606 @@
+[
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "consulting_visit",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "consulting_visit",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "consulting_visit",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "consulting_visit",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "salems_hospitality",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "salems_hospitality",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "salems_hospitality",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "salems_hospitality",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "executive_search_firm",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "executive_search_firm",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "executive_search_firm",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "executive_search_firm",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "heritage_committee",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "heritage_committee",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "heritage_committee",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "heritage_committee",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "ibrahim_salem",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "ibrahim_salem",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "ibrahim_salem",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "ibrahim_salem",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "jeeves_model_bioroids",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "jeeves_model_bioroids",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "jeeves_model_bioroids",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "jeeves_model_bioroids",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "mumba_temple",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "mumba_temple",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "mumba_temple",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "mumba_temple",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "museum_of_history",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "museum_of_history",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "museum_of_history",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "museum_of_history",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "pad_factory",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "pad_factory",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "pad_factory",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "pad_factory",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "product_recall",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "product_recall",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "product_recall",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "product_recall",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "raman_rai",
+        "zone": "deck",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "raman_rai",
+        "zone": "deck",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "raman_rai",
+        "zone": "hand",
+        "discount": false
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "raman_rai",
+        "zone": "hand",
+        "discount": true
+      }
+    ],
+    "assertions": [
+      22,
+      25,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "consulting_visit",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "consulting_visit",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "salems_hospitality",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "salems_hospitality",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "executive_search_firm",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "executive_search_firm",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "heritage_committee",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "heritage_committee",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "ibrahim_salem",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "ibrahim_salem",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "jeeves_model_bioroids",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "jeeves_model_bioroids",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "mumba_temple",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "mumba_temple",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "museum_of_history",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "museum_of_history",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "pad_factory",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "pad_factory",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "product_recall",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "product_recall",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "raman_rai",
+        "zone": "deck"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:10",
+    "title": "NRDB 55 129 130 131 132 133 134 136 137 138 139 1081 1084 1086 1087 1088 1089 1091 1092 1269 1270 1271 · Alliance influence stays with the original list and HQ or R&D access does not disclose it",
+    "params": [
+      {
+        "id": "raman_rai",
+        "zone": "hand"
+      }
+    ],
+    "assertions": [
+      33
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hq_and_rd_access_do_not_disclose_alliance_registration_discounts",
+      "formats/src/construction.rs::alliance_influence_stays_with_the_registered_list"
+    ],
+    "digest": "ae7b4de9123f5644bd6150e5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:38",
+    "title": "NRDB 8 160 · Returning a qualified operation reveals it even from faceup Archives",
+    "params": [
+      {
+        "faceup": true
+      }
+    ],
+    "assertions": [
+      47,
+      48,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hyoubu_sees_qualifying_operation_returns_even_if_already_faceup"
+    ],
+    "digest": "96a0008415734fcc1649718c"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:38",
+    "title": "NRDB 8 160 · Returning a qualified operation reveals it even from faceup Archives",
+    "params": [
+      {
+        "faceup": false
+      }
+    ],
+    "assertions": [
+      47,
+      48,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::hyoubu_sees_qualifying_operation_returns_even_if_already_faceup"
+    ],
+    "digest": "96a0008415734fcc1649718c"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:52",
+    "title": "NRDB 158 159 160 161 · Returning the last ice with Blue Sun enables the political asset in that same window",
+    "params": [
+      {
+        "id": "sensie_actors_union"
+      }
+    ],
+    "assertions": [
+      60,
+      63,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::returning_the_last_ice_can_enable_a_political_asset_in_the_same_window"
+    ],
+    "digest": "35b5af1c5635b43dad26f615"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:52",
+    "title": "NRDB 158 159 160 161 · Returning the last ice with Blue Sun enables the political asset in that same window",
+    "params": [
+      {
+        "id": "bio_ethics_association"
+      }
+    ],
+    "assertions": [
+      60,
+      61,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::returning_the_last_ice_can_enable_a_political_asset_in_the_same_window"
+    ],
+    "digest": "35b5af1c5635b43dad26f615"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:52",
+    "title": "NRDB 158 159 160 161 · Returning the last ice with Blue Sun enables the political asset in that same window",
+    "params": [
+      {
+        "id": "clone_suffrage_movement"
+      }
+    ],
+    "assertions": [
+      60,
+      62,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::returning_the_last_ice_can_enable_a_political_asset_in_the_same_window"
+    ],
+    "digest": "35b5af1c5635b43dad26f615"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:52",
+    "title": "NRDB 158 159 160 161 · Returning the last ice with Blue Sun enables the political asset in that same window",
+    "params": [
+      {
+        "id": "commercial_bankers_group"
+      }
+    ],
+    "assertions": [
+      60,
+      64,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::returning_the_last_ice_can_enable_a_political_asset_in_the_same_window"
+    ],
+    "digest": "35b5af1c5635b43dad26f615"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:68",
+    "title": "NRDB 63 64 65 66 67 68 69 · Each Terminal ends the action phase even as the first Subcontract choice",
+    "params": [
+      {
+        "id": "hard_hitting_news"
+      }
+    ],
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::every_terminal_ends_subcontract_before_the_second_operation"
+    ],
+    "digest": "143ed7deb791db3ec328ed35"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:68",
+    "title": "NRDB 63 64 65 66 67 68 69 · Each Terminal ends the action phase even as the first Subcontract choice",
+    "params": [
+      {
+        "id": "stock_buy_back"
+      }
+    ],
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::every_terminal_ends_subcontract_before_the_second_operation"
+    ],
+    "digest": "143ed7deb791db3ec328ed35"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:68",
+    "title": "NRDB 63 64 65 66 67 68 69 · Each Terminal ends the action phase even as the first Subcontract choice",
+    "params": [
+      {
+        "id": "preemptive_action"
+      }
+    ],
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      84,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::every_terminal_ends_subcontract_before_the_second_operation"
+    ],
+    "digest": "143ed7deb791db3ec328ed35"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:68",
+    "title": "NRDB 63 64 65 66 67 68 69 · Each Terminal ends the action phase even as the first Subcontract choice",
+    "params": [
+      {
+        "id": "friends_in_high_places"
+      }
+    ],
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::every_terminal_ends_subcontract_before_the_second_operation"
+    ],
+    "digest": "143ed7deb791db3ec328ed35"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:68",
+    "title": "NRDB 63 64 65 66 67 68 69 · Each Terminal ends the action phase even as the first Subcontract choice",
+    "params": [
+      {
+        "id": "violet_level_clearance"
+      }
+    ],
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::every_terminal_ends_subcontract_before_the_second_operation"
+    ],
+    "digest": "143ed7deb791db3ec328ed35"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:68",
+    "title": "NRDB 63 64 65 66 67 68 69 · Each Terminal ends the action phase even as the first Subcontract choice",
+    "params": [
+      {
+        "id": "psychokinesis"
+      }
+    ],
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::every_terminal_ends_subcontract_before_the_second_operation"
+    ],
+    "digest": "143ed7deb791db3ec328ed35"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:68",
+    "title": "NRDB 63 64 65 66 67 68 69 · Each Terminal ends the action phase even as the first Subcontract choice",
+    "params": [
+      {
+        "id": "mca_informant"
+      }
+    ],
+    "assertions": [
+      79,
+      80,
+      81,
+      82,
+      83,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::every_terminal_ends_subcontract_before_the_second_operation"
+    ],
+    "digest": "143ed7deb791db3ec328ed35"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:87",
+    "title": "NRDB 55 1249 · Consulting Visit’s shuffle ends Accelerated Diagnostics without trashing the forgotten cards",
+    "assertions": [
+      95,
+      96,
+      97,
+      98,
+      99,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::consulting_visit_shuffle_forgets_remaining_diagnostics_choices_without_trashing_them"
+    ],
+    "digest": "6278d14cf5ee56762922f84d"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:102",
+    "title": "NRDB 122 1098 · City Hall can search empty R&D or fail to find a card and still shuffles",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      107,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::city_hall_can_search_an_empty_deck_or_shuffle_without_finding_anything"
+    ],
+    "digest": "5205a8b66b9896df17c73950"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:102",
+    "title": "NRDB 122 1098 · City Hall can search empty R&D or fail to find a card and still shuffles",
+    "params": [
+      {
+        "id": "hedge_fund"
+      }
+    ],
+    "assertions": [
+      112,
+      113,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::city_hall_can_search_an_empty_deck_or_shuffle_without_finding_anything"
+    ],
+    "digest": "5205a8b66b9896df17c73950"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:102",
+    "title": "NRDB 122 1098 · City Hall can search empty R&D or fail to find a card and still shuffles",
+    "params": [
+      {
+        "id": "consulting_visit"
+      }
+    ],
+    "assertions": [
+      112,
+      113,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::city_hall_can_search_an_empty_deck_or_shuffle_without_finding_anything"
+    ],
+    "digest": "5205a8b66b9896df17c73950"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:118",
+    "title": "NRDB 50 351 · Additional tags cannot be removed even when every token is cleared",
+    "params": [
+      {
+        "acme": true
+      }
+    ],
+    "assertions": [
+      131,
+      132,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::clearing_every_tag_counter_leaves_additional_tags_in_force"
+    ],
+    "digest": "1a46f5b5e15571a1d1b292a9"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:118",
+    "title": "NRDB 50 351 · Additional tags cannot be removed even when every token is cleared",
+    "params": [
+      {
+        "acme": false
+      }
+    ],
+    "assertions": [
+      131,
+      132,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::clearing_every_tag_counter_leaves_additional_tags_in_force"
+    ],
+    "digest": "1a46f5b5e15571a1d1b292a9"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:149",
+    "title": "NRDB 15 · Foundry can fail to find an existing Tithe and still shuffles",
+    "assertions": [
+      154,
+      155,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::foundry_can_shuffle_only_despite_an_existing_copy"
+    ],
+    "digest": "876bc3d63c42131962fd5b2f"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:171",
+    "title": "NRDB 23 · Yale rewards himself for spending a counter but pays only two to trash himself",
+    "assertions": [
+      174,
+      176,
+      177,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::yale_is_rewarded_for_spending_a_counter_but_not_for_trashing_himself"
+    ],
+    "digest": "a2e5c7647ac17f5dc701eeb1"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:180",
+    "title": "NRDB 25 · Installing the last card under Housekeeping causes no flatline",
+    "assertions": [
+      186,
+      187,
+      188,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::installing_the_last_card_under_housekeeping_does_not_flatline"
+    ],
+    "digest": "fdde105c3188e345b6478065"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:191",
+    "title": "NRDB 33 · Allele Repression can recover itself after its trash cost",
+    "assertions": [
+      195,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::allele_repression_can_take_itself_back_after_paying_its_trash_cost"
+    ],
+    "digest": "3dedb8117fd877b6eae6f734"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:214",
+    "title": "NRDB 51 · Sacrifice uses Beale’s increased value and pays only for publicity actually removed",
+    "params": [
+      {
+        "n": 0
+      }
+    ],
+    "assertions": [
+      217,
+      221,
+      222,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::sacrifice_uses_beales_extra_point_and_pays_only_for_removed_publicity"
+    ],
+    "digest": "d63285a173cae17b630e686a"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:214",
+    "title": "NRDB 51 · Sacrifice uses Beale’s increased value and pays only for publicity actually removed",
+    "params": [
+      {
+        "n": 1
+      }
+    ],
+    "assertions": [
+      217,
+      221,
+      222,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::sacrifice_uses_beales_extra_point_and_pays_only_for_removed_publicity"
+    ],
+    "digest": "d63285a173cae17b630e686a"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:214",
+    "title": "NRDB 51 · Sacrifice uses Beale’s increased value and pays only for publicity actually removed",
+    "params": [
+      {
+        "n": 4
+      }
+    ],
+    "assertions": [
+      217,
+      221,
+      222,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::sacrifice_uses_beales_extra_point_and_pays_only_for_removed_publicity"
+    ],
+    "digest": "d63285a173cae17b630e686a"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:158",
+    "title": "NRDB 16 292 · Employee Strike disables both the identity and named current before a play reaction",
+    "assertions": [
+      166,
+      167,
+      168,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::employee_strike_suppresses_both_play_observers_before_any_payout"
+    ],
+    "digest": "8764240392b3523b1befe249"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:198",
+    "title": "NRDB 41 42 · Jemison counts actual points before Quarantine rezzes Asteroid Belt using printed points",
+    "params": [
+      {
+        "which": "normal",
+        "counters": 2,
+        "price": 1
+      }
+    ],
+    "assertions": [
+      208,
+      209,
+      210,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::jemison_forfeits_actual_points_before_quarantine_discounts_by_printed_points"
+    ],
+    "digest": "f16531de715f3fd965b990ef"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:198",
+    "title": "NRDB 41 42 · Jemison counts actual points before Quarantine rezzes Asteroid Belt using printed points",
+    "params": [
+      {
+        "which": "graffiti",
+        "counters": 1,
+        "price": 4
+      }
+    ],
+    "assertions": [
+      208,
+      209,
+      210,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::jemison_forfeits_actual_points_before_quarantine_discounts_by_printed_points"
+    ],
+    "digest": "f16531de715f3fd965b990ef"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:198",
+    "title": "NRDB 41 42 · Jemison counts actual points before Quarantine rezzes Asteroid Belt using printed points",
+    "params": [
+      {
+        "which": "converted",
+        "counters": 2,
+        "price": 3
+      }
+    ],
+    "assertions": [
+      208,
+      209,
+      210,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation.rs::jemison_forfeits_actual_points_before_quarantine_discounts_by_printed_points"
+    ],
+    "digest": "f16531de715f3fd965b990ef"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:226",
+    "title": "NRDB 52 · Pālanā counts the first Runner draw separately on each player’s turn",
+    "assertions": [
+      236,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::palana_counts_the_first_runner_draw_separately_on_each_turn"
+    ],
+    "digest": "2ae2ba8c28a7ba9c462a8758"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:238",
+    "title": "NRDB 70 1111 · Mass trash deals damage per card but causes only one CTM trace, after Aryabhata leaves play",
+    "assertions": [
+      243,
+      245,
+      246,
+      247,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::one_trace_after_a_mass_trash_has_no_departed_credit_observer_but_hits_per_copy"
+    ],
+    "digest": "a5dada36e843eb322fc6849a"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:250",
+    "title": "NRDB 71 · Paying for Hedge Fund drops Ice Wall to zero before the income can restore Sandburg",
+    "assertions": [
+      257,
+      259,
+      260,
+      261,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::payment_weakens_sandburg_before_the_operation_can_restore_it"
+    ],
+    "digest": "843bffe40bd66b8f77e89fde"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:264",
+    "title": "NRDB 83 98 109 277 · Loyalty and Observe can select Corp cards where Best Defense needs a printed Runner install cost",
+    "assertions": [
+      274,
+      277,
+      279,
+      282,
+      284,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::observer_and_loyalty_can_choose_corp_installs_but_best_defense_cannot"
+    ],
+    "digest": "03c0b25fa527c878603f6398"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:287",
+    "title": "NRDB 84 · Hatchet Job returns a facedown Virtual card but cannot cross ownership",
+    "assertions": [
+      293,
+      296,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::hatchet_job_returns_facedown_virtual_cards_but_cannot_cross_ownership"
+    ],
+    "digest": "d743c09a16a7e6720e38cf68"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:299",
+    "title": "NRDB 85 86 88 94 197 343 · No targets are needed to play a card unless explicitly required",
+    "assertions": [
+      304,
+      306,
+      308,
+      310,
+      312,
+      313,
+      317,
+      318,
+      320,
+      323,
+      325,
+      328,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::operations_without_explicit_target_requirements_can_be_played_for_no_effect"
+    ],
+    "digest": "086b14c66cbdb18e50316dce"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:331",
+    "title": "NRDB 120 · NASX accepts money from an operation whose cost emptied the pool",
+    "assertions": [
+      336,
+      337,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::nasx_accepts_income_even_when_the_cost_emptied_the_pool"
+    ],
+    "digest": "b9efa0a53c16c965d770c31a"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:340",
+    "title": "NRDB 247 · Whampoa pays with the card it recovers even with empty Archives",
+    "assertions": [
+      342,
+      344,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::whampoa_can_pay_with_its_only_recovery_target"
+    ],
+    "digest": "265675363299a6b1f0b72eb6"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:346",
+    "title": "NRDB 87 108 · Trash during encounter retains advancement and unbroken rows even for variable ice",
+    "params": [
+      {
+        "id": "hive"
+      }
+    ],
+    "assertions": [
+      362,
+      363,
+      364,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::ice_trashed_at_encounter_retains_its_effective_advancement_and_unbroken_rows"
+    ],
+    "digest": "82a0c97ddf7e450420c46bd6"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:346",
+    "title": "NRDB 87 108 · Trash during encounter retains advancement and unbroken rows even for variable ice",
+    "params": [
+      {
+        "id": "komainu"
+      }
+    ],
+    "assertions": [
+      362,
+      363,
+      364,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::ice_trashed_at_encounter_retains_its_effective_advancement_and_unbroken_rows"
+    ],
+    "digest": "82a0c97ddf7e450420c46bd6"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:368",
+    "title": "NRDB 106 · Chisel destroys a bioroid without consuming Architects of Tomorrow",
+    "assertions": [
+      377,
+      378,
+      382,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::chisel_destruction_leaves_architects_unused_for_the_next_real_pass"
+    ],
+    "digest": "5f702f2ab7a736367e3c1ca7"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:385",
+    "title": "NRDB 97 · Active player resolves Potential Unleashed or I’ve Had Worse first, once per damage batch",
+    "params": [
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      395,
+      396,
+      397,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::the_active_players_priority_orders_damage_reactions_once_per_batch"
+    ],
+    "digest": "4700784ec5a37d7c4b124e43"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:385",
+    "title": "NRDB 97 · Active player resolves Potential Unleashed or I’ve Had Worse first, once per damage batch",
+    "params": [
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      395,
+      396,
+      397,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::the_active_players_priority_orders_damage_reactions_once_per_batch"
+    ],
+    "digest": "4700784ec5a37d7c4b124e43"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:401",
+    "title": "NRDB 99 1381 · Declining an event run’s extra cost keeps the first-run tax live",
+    "assertions": [
+      409,
+      412,
+      413,
+      415,
+      416,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::unpaid_and_declined_event_runs_preserve_the_first_run_charge"
+    ],
+    "digest": "07a22ad9a8c9e7c70538da19"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:419",
+    "title": "NRDB 100 · Door to Door gives a tag only on success against an untagged Runner",
+    "assertions": [
+      424,
+      426,
+      427,
+      429,
+      430,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::door_to_door_distinguishes_failed_trace_first_tag_and_subsequent_damage"
+    ],
+    "digest": "4e78816909f7fe92c31b5709"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:433",
+    "title": "NRDB 327 · Mti may trash existing ice and trigger K. P. Lynn twice",
+    "assertions": [
+      445,
+      446,
+      447,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::mti_can_replace_ice_and_trigger_lynn_at_both_approaches"
+    ],
+    "digest": "4723f3062080dcb70652924f"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:485",
+    "title": "NRDB 95 · Slums and later trash do not enable Hellion, whose trace can force Corp self-trash",
+    "assertions": [
+      491,
+      495,
+      498,
+      503,
+      504,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::hellion_checks_actual_access_trash_and_can_force_corp_self_trash"
+    ],
+    "digest": "f34112068536ca783962c3b9"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:507",
+    "title": "NRDB 137 1119 · Tennin and PAD Factory place counters even on Runner cards, never on an identity",
+    "assertions": [
+      512,
+      517,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::tennin_and_pad_factory_advance_runner_installs_but_never_an_identity_or_hand_card"
+    ],
+    "digest": "f2e8b922604c6e6195e19f8a"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:520",
+    "title": "NRDB 138 · Product Recall receives the modified Industrial Genomics trash price",
+    "assertions": [
+      526,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::product_recall_uses_the_modified_genomics_trash_price"
+    ],
+    "digest": "d3d780eb0f6aeec325ba2dd9"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:529",
+    "title": "NRDB 139 · Political Dealings sees a swapped agenda, while installing first prevents a swap",
+    "params": [
+      {
+        "swap": true
+      }
+    ],
+    "assertions": [
+      537,
+      538,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::installing_first_prevents_raman_rai_swapping_the_newly_drawn_agenda"
+    ],
+    "digest": "425dd1709e85672b90f1b9eb"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:529",
+    "title": "NRDB 139 · Political Dealings sees a swapped agenda, while installing first prevents a swap",
+    "params": [
+      {
+        "swap": false
+      }
+    ],
+    "assertions": [
+      537,
+      538,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::installing_first_prevents_raman_rai_swapping_the_newly_drawn_agenda"
+    ],
+    "digest": "425dd1709e85672b90f1b9eb"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:542",
+    "title": "NRDB 149 157 260 · Public agendas do not trigger on placement or transfer and cannot host Transparency",
+    "assertions": [
+      547,
+      554,
+      555,
+      556,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/corpRulingsHelpers.ts:77"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::public_agendas_cannot_host_transparency_and_ignore_placement_and_transfer"
+    ],
+    "digest": "96fc4713bb019df5d21b1adb"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:559",
+    "title": "NRDB 169 1097 · Fast Track adds without drawing, and installed draws cannot be put back by Daily Business Show",
+    "params": [
+      {
+        "both": false
+      }
+    ],
+    "assertions": [
+      566,
+      572,
+      574,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::fast_track_adds_without_drawing_and_new_installs_are_excluded_from_daily_business_show"
+    ],
+    "digest": "ed8f5b6ce96e659b86d61e4f"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:559",
+    "title": "NRDB 169 1097 · Fast Track adds without drawing, and installed draws cannot be put back by Daily Business Show",
+    "params": [
+      {
+        "both": true
+      }
+    ],
+    "assertions": [
+      566,
+      572,
+      573,
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/windows.rs::fast_track_adds_without_drawing_and_new_installs_are_excluded_from_daily_business_show"
+    ],
+    "digest": "ed8f5b6ce96e659b86d61e4f"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:578",
+    "title": "NRDB 170 193 · Scored Clones stays in place and Fan Site allows Voter Intimidation",
+    "assertions": [
+      581,
+      584,
+      585,
+      586,
+      589,
+      590,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::scored_clones_survives_replacement_and_fan_site_allows_voter_intimidation"
+    ],
+    "digest": "ca87882d5359929d097f7127"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:593",
+    "title": "NRDB 179 · Stock Exchange compares factions against the identity, even on rez",
+    "params": [
+      {
+        "id": "weyland_consortium_built_to_last"
+      }
+    ],
+    "assertions": [
+      598,
+      601,
+      603,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::the_exchange_compares_even_its_own_rez_against_the_corp_identity"
+    ],
+    "digest": "a38730f568eb4ed35ee33357"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:593",
+    "title": "NRDB 179 · Stock Exchange compares factions against the identity, even on rez",
+    "params": [
+      {
+        "id": "jinteki_personal_evolution"
+      }
+    ],
+    "assertions": [
+      598,
+      601,
+      603,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::the_exchange_compares_even_its_own_rez_against_the_corp_identity"
+    ],
+    "digest": "a38730f568eb4ed35ee33357"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:607",
+    "title": "NRDB 196 · Unrezable Judge can be installed by License Acquisition, not Worlds Plaza",
+    "assertions": [
+      611,
+      613,
+      614,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::license_can_install_an_unrezzable_judge_excluded_from_worlds_plaza"
+    ],
+    "digest": "735693b2634afd51a393f9b8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:617",
+    "title": "NRDB 198 · Subcontract stays in play while choosing a newly drawn or newly affordable operation",
+    "params": [
+      {
+        "draw": true
+      }
+    ],
+    "assertions": [
+      625,
+      628,
+      629,
+      630,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::subcontract_remains_in_play_when_the_first_operation_enables_the_second"
+    ],
+    "digest": "9d9e455515a3eb31ef8beb6d"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:617",
+    "title": "NRDB 198 · Subcontract stays in play while choosing a newly drawn or newly affordable operation",
+    "params": [
+      {
+        "draw": false
+      }
+    ],
+    "assertions": [
+      625,
+      628,
+      629,
+      630,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::subcontract_remains_in_play_when_the_first_operation_enables_the_second"
+    ],
+    "digest": "9d9e455515a3eb31ef8beb6d"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:634",
+    "title": "NRDB 215 220 · Inactive assets cannot recycle or give bad publicity when trashed",
+    "assertions": [
+      637,
+      638,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::trashing_inactive_assets_cannot_recycle_or_give_publicity"
+    ],
+    "digest": "d9c60bfa8105a91df5a57954"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:641",
+    "title": "NRDB 233 · Audacity needs exactly two other cards at minimum",
+    "assertions": [
+      646,
+      648,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::audacity_requires_at_least_two_other_cards_in_hq"
+    ],
+    "digest": "a59de3e44db706cd6c3feed8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:651",
+    "title": "NRDB 246 543 · Success advances one card five separate times for NAPD, after Jemison and only once for Built to Last",
+    "params": [
+      {
+        "jemison": true
+      }
+    ],
+    "assertions": [
+      661,
+      664,
+      665,
+      666,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::success_advances_five_times_after_jemison_and_triggers_built_to_last_once"
+    ],
+    "digest": "3fca6a9e673f55803fa05656"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:651",
+    "title": "NRDB 246 543 · Success advances one card five separate times for NAPD, after Jemison and only once for Built to Last",
+    "params": [
+      {
+        "jemison": false
+      }
+    ],
+    "assertions": [
+      664,
+      665,
+      666,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::success_advances_five_times_after_jemison_and_triggers_built_to_last_once"
+    ],
+    "digest": "3fca6a9e673f55803fa05656"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:679",
+    "title": "NRDB 267 · Restore reveals unrezzed installs and removes duplicate agendas and ice",
+    "params": [
+      {
+        "id": "project_beale"
+      }
+    ],
+    "assertions": [
+      684,
+      685,
+      686,
+      687,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::restore_reveals_the_unrezzed_copy_and_removes_each_duplicate"
+    ],
+    "digest": "32a0fd35985859bac42c09b7"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:679",
+    "title": "NRDB 267 · Restore reveals unrezzed installs and removes duplicate agendas and ice",
+    "params": [
+      {
+        "id": "wotan"
+      }
+    ],
+    "assertions": [
+      684,
+      685,
+      686,
+      687,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::restore_reveals_the_unrezzed_copy_and_removes_each_duplicate"
+    ],
+    "digest": "32a0fd35985859bac42c09b7"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 0
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 1
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 2
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 3
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 4
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 5
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 6
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {
+        "i": 7
+      }
+    ],
+    "assertions": [
+      698,
+      700,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:691",
+    "title": "NRDB 194 · Harishchandra exposes the remaining grip without choosing damage victims",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      702
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::harishchandra_shows_the_remaining_grip_without_choosing_a_damage_victim"
+    ],
+    "digest": "b4bca162ab496abfc55c6ddd"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:705",
+    "title": "NRDB 228 · Work Crew can rez after a terminal operation and use multiple copies in the next window",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      711,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::two_work_crews_can_rez_and_install_after_a_terminal"
+    ],
+    "digest": "c098bed63391b4f68169e7a8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:705",
+    "title": "NRDB 228 · Work Crew can rez after a terminal operation and use multiple copies in the next window",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:712:3": 0
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      715
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::two_work_crews_can_rez_and_install_after_a_terminal"
+    ],
+    "digest": "c098bed63391b4f68169e7a8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:705",
+    "title": "NRDB 228 · Work Crew can rez after a terminal operation and use multiple copies in the next window",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:712:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      715
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::two_work_crews_can_rez_and_install_after_a_terminal"
+    ],
+    "digest": "c098bed63391b4f68169e7a8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:719",
+    "title": "NRDB 276 · Wake Up Call requires a target and lets the Runner trash protected Mercs",
+    "assertions": [
+      722,
+      724,
+      726,
+      727,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::wake_up_call_requires_a_target_and_lets_the_runner_trash_protected_mercs"
+    ],
+    "digest": "035e6e78191ceffe89b897c8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:730",
+    "title": "NRDB 302 · Medical Breakthrough already modifies Amani Senai at the score checkpoint",
+    "params": [
+      {
+        "base": 3
+      }
+    ],
+    "assertions": [
+      737,
+      740,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::amani_sees_the_new_medical_breakthrough_at_the_score_checkpoint"
+    ],
+    "digest": "9b424f618172bd192770a3c2"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:730",
+    "title": "NRDB 302 · Medical Breakthrough already modifies Amani Senai at the score checkpoint",
+    "params": [
+      {
+        "base": 2
+      }
+    ],
+    "assertions": [
+      737,
+      740,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::amani_sees_the_new_medical_breakthrough_at_the_score_checkpoint"
+    ],
+    "digest": "9b424f618172bd192770a3c2"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:730",
+    "title": "NRDB 302 · Medical Breakthrough already modifies Amani Senai at the score checkpoint",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::amani_sees_the_new_medical_breakthrough_at_the_score_checkpoint"
+    ],
+    "digest": "9b424f618172bd192770a3c2"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:744",
+    "title": "NRDB 313 318 · Newest static subroutine comes first and Loki copies the granted Warden row too",
+    "params": [
+      {
+        "last": true
+      }
+    ],
+    "assertions": [
+      751,
+      757,
+      758,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::loki_copies_wardens_prefix_and_gets_a_distinct_new_one"
+    ],
+    "digest": "e9dcdf3425d499fd112c086e"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:744",
+    "title": "NRDB 313 318 · Newest static subroutine comes first and Loki copies the granted Warden row too",
+    "params": [
+      {
+        "last": false
+      }
+    ],
+    "assertions": [
+      751,
+      757,
+      758,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::loki_copies_wardens_prefix_and_gets_a_distinct_new_one"
+    ],
+    "digest": "e9dcdf3425d499fd112c086e"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:762",
+    "title": "NRDB 316 · Standard Procedure allows all real types, even one absent from the grip",
+    "assertions": [
+      766,
+      769,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::standard_procedure_offers_every_type_regardless_of_grip_contents"
+    ],
+    "digest": "1d045bfb4c3e62d28e4d58bf"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:772",
+    "title": "NRDB 344 · Fast Break fixes draw count before drawing, while later installs are optional",
+    "assertions": [
+      778,
+      784,
+      785,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::fast_break_commits_the_number_before_drawing_then_allows_early_completion"
+    ],
+    "digest": "474c3da18d7ae72f8d5cdf39"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:788",
+    "title": "NRDB 349 · Installed ice is a legal Hangeki access, including an Imp trash",
+    "assertions": [
+      793,
+      794,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::hangeki_permits_accessing_an_installed_ice_and_removing_it_with_imp"
+    ],
+    "digest": "f7d3f0129f4c4d0b4cba3fab"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:797",
+    "title": "NRDB 352 · Hunting Grounds cannot prevent an encounter trace from a condition counter",
+    "assertions": [
+      802,
+      803,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::hunting_grounds_cannot_prevent_a_condition_counter_triggering_on_encounter"
+    ],
+    "digest": "c550f9e4f4ce84c0f61dea5b"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:806",
+    "title": "NRDB 353 · Valencia gives starting publicity without The Outfit income",
+    "assertions": [
+      811,
+      812,
+      814,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::starting_publicity_is_not_gained_for_the_outfit"
+    ],
+    "digest": "92197488b8cb4248b3248838"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:828",
+    "title": "NRDB 574 · Winning the last point beats lethal Personal Evolution damage",
+    "assertions": [
+      834,
+      835,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/operations.rs::the_seventh_point_precedes_lethal_identity_damage"
+    ],
+    "digest": "327e53eb9a4f8ba5a5e9e103"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:838",
+    "title": "NRDB 696 · NGO Front cannot cash out between a successful run and access",
+    "assertions": [
+      845,
+      850,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::ngo_cannot_cash_out_between_success_and_access"
+    ],
+    "digest": "a16dfbe3c9b01089742e63c5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:853",
+    "title": "NRDB 726 727 951 · AgInfusion redirects past Front Company into an encounter or a jack-out window",
+    "params": [
+      {
+        "defended": true
+      }
+    ],
+    "assertions": [
+      869,
+      870,
+      871,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::aginfusion_redirects_past_front_company_to_an_encounter_or_a_jack_out_window"
+    ],
+    "digest": "ae485f76262d190963db5af8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:853",
+    "title": "NRDB 726 727 951 · AgInfusion redirects past Front Company into an encounter or a jack-out window",
+    "params": [
+      {
+        "defended": false
+      }
+    ],
+    "assertions": [
+      869,
+      870,
+      871,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::aginfusion_redirects_past_front_company_to_an_encounter_or_a_jack_out_window"
+    ],
+    "digest": "ae485f76262d190963db5af8"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:875",
+    "title": "NRDB 933 · Derez with Capybara leaves the Architects trigger pending on bypass",
+    "assertions": [
+      887,
+      888,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::a_derez_after_bypass_does_not_cancel_the_earned_architects_trigger"
+    ],
+    "digest": "5ea2842674e8d8d41c096e98"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:891",
+    "title": "NRDB 1100 · Casting Call does not make ordinary agendas active and leaves with the agenda",
+    "params": [
+      {
+        "active": true
+      }
+    ],
+    "assertions": [
+      895,
+      896,
+      898,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::casting_call_keeps_ordinary_agendas_inactive_and_leaves_with_its_host"
+    ],
+    "digest": "83b3300c7e69f5afc141d467"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:891",
+    "title": "NRDB 1100 · Casting Call does not make ordinary agendas active and leaves with the agenda",
+    "params": [
+      {
+        "active": false
+      }
+    ],
+    "assertions": [
+      895,
+      896,
+      898,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::casting_call_keeps_ordinary_agendas_inactive_and_leaves_with_its_host"
+    ],
+    "digest": "83b3300c7e69f5afc141d467"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:902",
+    "title": "NRDB 1125 · Restoring Face reveals a facedown executive to the Runner",
+    "assertions": [
+      906,
+      907,
+      908,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::restoring_face_reveals_the_facedown_executive_to_the_runner"
+    ],
+    "digest": "11bf7218d9f2a2a0714a0ad0"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:911",
+    "title": "NRDB 1250 · Power Shutdown can mill R&D even with nothing to trash",
+    "assertions": [
+      915,
+      916,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::power_shutdown_can_mill_an_empty_target_list"
+    ],
+    "digest": "c928675bb7b051eec63413e9"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:919",
+    "title": "NRDB 1260 · Trashing Plaza on access trashes its guests before those accesses",
+    "assertions": [
+      923,
+      927,
+      931,
+      932,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::trashing_plaza_during_access_invalidates_the_hosted_access"
+    ],
+    "digest": "1d5f4481f1fc806e7d1b039f"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:935",
+    "title": "NRDB 1276 · Oversight creates a condition without an install and leaves with the host",
+    "assertions": [
+      939,
+      940,
+      941,
+      943,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::oversight_creates_a_condition_without_installing_a_card"
+    ],
+    "digest": "6136d6958523754bf06a67c5"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:946",
+    "title": "NRDB 1394 · Secretary selects distinct programs before trashing any",
+    "assertions": [
+      951,
+      954,
+      955,
+      956,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::secretary_selects_distinct_targets_before_trashing_any"
+    ],
+    "digest": "3c84098351ab6bdf8d7f9b15"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:959",
+    "title": "NRDB 299 · Blanking suppresses the chosen printed box, preserving hosting and granted actions",
+    "assertions": [
+      966,
+      967,
+      968,
+      970,
+      972,
+      974,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::blanking_preserves_hosted_conditions_their_granted_actions_and_counters"
+    ],
+    "digest": "86326f5474f58bdd86f0a26d"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:977",
+    "title": "NRDB 299 · Malia and Councilman resolve in active-player order and can invalidate each other",
+    "params": [
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      982,
+      983,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::councilman_and_malia_resolve_in_active_player_order"
+    ],
+    "digest": "8c3f2bf92c630d50a862b594"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:977",
+    "title": "NRDB 299 · Malia and Councilman resolve in active-player order and can invalidate each other",
+    "params": [
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      982,
+      983,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::councilman_and_malia_resolve_in_active_player_order"
+    ],
+    "digest": "8c3f2bf92c630d50a862b594"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:987",
+    "title": "NRDB 340 · Sportsmetal draws during a breach. Access continues at the topmost unvisited card",
+    "params": [
+      {
+        "index": 3
+      }
+    ],
+    "assertions": [
+      1000,
+      1004,
+      1005,
+      1006,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::sportsmetal_draws_leave_the_topmost_unvisited_access_next"
+    ],
+    "digest": "598cefaa936f80c085927828"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:987",
+    "title": "NRDB 340 · Sportsmetal draws during a breach. Access continues at the topmost unvisited card",
+    "params": [
+      {
+        "index": 0
+      }
+    ],
+    "assertions": [
+      1004,
+      1005,
+      1006,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::sportsmetal_draws_leave_the_topmost_unvisited_access_next"
+    ],
+    "digest": "598cefaa936f80c085927828"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1010",
+    "title": "NRDB 1281 · Sunset keeps visible slot identities even for facedown ice",
+    "assertions": [
+      1013,
+      1015,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::sunset_reorders_the_same_public_facedown_ice_handles"
+    ],
+    "digest": "8180c0f078616f1d8219663d"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1018",
+    "title": "NRDB 1390 · A draw-phase score enables first-action Aggressive Negotiation",
+    "assertions": [
+      1024,
+      1026,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::a_draw_phase_score_enables_negotiation_as_the_first_action"
+    ],
+    "digest": "21c88b8b149e1f5860b384c3"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1028",
+    "title": "NRDB 94 · Ark Lockdown can name a card with an empty heap",
+    "assertions": [
+      1030,
+      1034,
+      1038,
+      1039,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::ark_lockdown_can_name_an_absent_card_with_the_heap_empty"
+    ],
+    "digest": "b9af68936ac51532d5b49f82"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1041",
+    "title": "NRDB 346 · Saraswati prevents scoring or rez in the start window before the mandatory draw",
+    "params": [
+      {}
+    ],
+    "assertions": [
+      1048,
+      1054,
+      1055,
+      1059,
+      1060,
+      1062,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::saraswati_locks_last_through_start_priority_until_the_mandatory_draw"
+    ],
+    "digest": "52be726d1521197eca252246"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1041",
+    "title": "NRDB 346 · Saraswati prevents scoring or rez in the start window before the mandatory draw",
+    "params": [
+      {
+        "p": {
+          "expression": "a"
+        }
+      }
+    ],
+    "assertions": [
+      1049
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::saraswati_locks_last_through_start_priority_until_the_mandatory_draw"
+    ],
+    "digest": "52be726d1521197eca252246"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1041",
+    "title": "NRDB 346 · Saraswati prevents scoring or rez in the start window before the mandatory draw",
+    "params": [
+      {
+        "p": {
+          "expression": "b"
+        }
+      }
+    ],
+    "assertions": [
+      1049
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::saraswati_locks_last_through_start_priority_until_the_mandatory_draw"
+    ],
+    "digest": "52be726d1521197eca252246"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1041",
+    "title": "NRDB 346 · Saraswati prevents scoring or rez in the start window before the mandatory draw",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1045:3": {
+          "index": 0,
+          "key": "hostile_takeover"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::saraswati_locks_last_through_start_priority_until_the_mandatory_draw"
+    ],
+    "digest": "52be726d1521197eca252246"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1041",
+    "title": "NRDB 346 · Saraswati prevents scoring or rez in the start window before the mandatory draw",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1045:3": {
+          "index": 1,
+          "key": "pad_campaign"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::saraswati_locks_last_through_start_priority_until_the_mandatory_draw"
+    ],
+    "digest": "52be726d1521197eca252246"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1065",
+    "title": "NRDB 358 · Skorpios cannot remove Employee Strike but can replace a cost without disrupting Clone Chip",
+    "assertions": [
+      1071,
+      1074,
+      1075,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:77",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::skorpios_cannot_remove_strike_but_can_replace_the_clone_chip_cost"
+    ],
+    "digest": "71f52daa5b62faa35f656605"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1078",
+    "title": "NRDB 34 133 · Jeeves groups basic operation plays including their extra clicks",
+    "assertions": [
+      1084,
+      1086,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_extra_clicks_when_grouping_basic_play_actions"
+    ],
+    "digest": "d5c767b798a6c8610451b91c"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "repeated": false
+      }
+    ],
+    "assertions": [
+      1096,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "repeated": true
+      }
+    ],
+    "assertions": [
+      1096,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1090:3": 0,
+        "@tests/rulings/historicalCorporation.test.ts:1095:5": {
+          "index": 0,
+          "key": "marked_accounts"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1090:3": 0,
+        "@tests/rulings/historicalCorporation.test.ts:1095:5": {
+          "index": 1,
+          "key": "marked_accounts"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1090:3": 0,
+        "@tests/rulings/historicalCorporation.test.ts:1095:5": {
+          "index": 2,
+          "key": "marked_accounts"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1090:3": 1,
+        "@tests/rulings/historicalCorporation.test.ts:1095:5": {
+          "index": 0,
+          "key": "marked_accounts"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1090:3": 1,
+        "@tests/rulings/historicalCorporation.test.ts:1095:5": {
+          "index": 1,
+          "key": "marked_accounts"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1089",
+    "title": "NRDB 133 · Jeeves counts a particular copy of a paid action independently",
+    "params": [
+      {
+        "@tests/rulings/historicalCorporation.test.ts:1090:3": 1,
+        "@tests/rulings/historicalCorporation.test.ts:1095:5": {
+          "index": 2,
+          "key": "marked_accounts"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::jeeves_counts_repeated_activations_per_physical_copy"
+    ],
+    "digest": "46b49ed28964cde80370e0fa"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1100",
+    "title": "NRDB 55 · The third City Hall search can pay Consulting Visit with the Jeeves click",
+    "assertions": [
+      1109,
+      1117,
+      1118,
+      1119,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::third_city_hall_search_can_spend_jeeves_click_to_play_consulting_visit"
+    ],
+    "digest": "45aec09d3571b22cc0478c01"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:1142",
+    "title": "NRDB 299 · A temporary loss of link forces a memory decision before Councilman can restore it",
+    "assertions": [
+      1149,
+      1152,
+      1153,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_corporation/interrupts.rs::temporary_link_loss_demands_a_memory_decision_before_councilman_can_derez"
+    ],
+    "digest": "1bad1ad21b535fcb7af4a12a"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:670",
+    "title": "NRDB 261 · Rover remains active on a derezzed host",
+    "assertions": [
+      676,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/corp_extra/conditions.rs::each_pass_of_an_unrezzed_host_counts_before_it_rezzes_again"
+    ],
+    "digest": "12631e539e4d749c4892ac99"
+  },
+  {
+    "ts": "tests/rulings/historicalCorporation.test.ts:817",
+    "title": "NRDB 355 · Building Blocks installs before its free rez, letting 419 expose ice",
+    "assertions": [
+      821,
+      824,
+      825,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/historical_identities.rs::building_blocks_waits_for_both_install_reactions_before_rezzing"
+    ],
+    "digest": "f7832d59202699fa756650f7"
+  }
+]

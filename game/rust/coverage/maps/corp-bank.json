@@ -1,0 +1,16 @@
+[
+  {
+    "ts": "tests/ai/runFunding.test.ts:74",
+    "title": "Whitespace checks the cash left after the loss, including Fermenter income available next turn",
+    "assertions": [
+      86,
+      88,
+      89,
+      91
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::a_cash_out_can_open_one_conditional_stop_but_cannot_pay_two_losses"
+    ],
+    "digest": "87dd4214ba69183bd0975ed2"
+  }
+]

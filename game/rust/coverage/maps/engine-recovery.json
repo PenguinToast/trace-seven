@@ -1,0 +1,31 @@
+[
+  {
+    "ts": "tests/engine/recovery.test.ts:11",
+    "title": "a restored Saisentan bonus cannot trigger itself or suppress a different copy",
+    "assertions": [
+      23,
+      25,
+      30,
+      32,
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/ice_choices/triggers.rs::a_restored_damage_bonus_cannot_recurse_or_suppress_another_copy"
+    ],
+    "digest": "d3a894362915602751f9ee21"
+  },
+  {
+    "ts": "tests/engine/recovery.test.ts:35",
+    "title": "a remembered priority pass follows ability targets and ignores rewording and menu order",
+    "assertions": [
+      44,
+      45
+    ],
+    "rust": [
+      "rules/src/turn_pass.rs::a_pass_follows_the_physical_target_regardless_of_labels_or_menu_order"
+    ],
+    "change": "The native quote receives typed abilities and available targets. It cannot receive localized labels. Both targets in this test have the same print, price and text.",
+    "digest": "432451852512da688e3f057d"
+  }
+]

@@ -1,0 +1,8 @@
+[
+  {"index":515,"owner":"boomerang","resume":{"step":"SuccessfulRunCopy"},"receipt":"G9peYKZLNEfm7mammoFCM9","initial":"6waUwNZleDeQrD4NG4E6KrgKaf6osFfAaYdL7IQdRNw","delta":{},"settlement":{"SuccessCopy":"g0jvbtBNsxKFq7"}},
+  {"index":547,"owner":"brasilia_government_grid","resume":{"step":"StrengthAfterDerez"},"receipt":"7qD_b_07QFyF-JXZ6srNCG","initial":"cNmXy6JUipy9I-LF3ImSAQ546bqxEW7mpWPgSVV-tRY","delta":{},"settlement":{"Strength":{"source":"V1cMJh7fNcqEko","ice":"gHT240RTg85Duj","amount":3}}},
+  {"index":556,"owner":"cupellation","resume":{"step":"PaidHost"},"receipt":"Zvasg1bgg-FuoDSo3ymQie","initial":"nX8QsiiEu5krwjl6gNiRkeG-45ISYhUDma9XydZOdpo","delta":{"servers":[["hq",[],[]],["rd",[],[]],["archives",[],[]]],"corp.other":[["urtica_cipher",false,0,0,0,0,0,"cupellation"]]},"settlement":{"Hosted":{"source":"test144","target":"V1cMJh7fNcqEko"}}},
+  {"index":1630,"owner":"kabonesa_wu_netspace_thrillseeker","resume":{"step":"InstalledUntilTurnEnd"},"receipt":"nl9rjb8n6w987EWTYtCjmV","initial":"5lzWlFNxUk0ZG8f3HOmzQh4A479xrPjcexpELqVG70M","delta":{},"settlement":{"RemoveProgram":{"source":"86UT8AlWwvFZes","target":"4Fm3phWnDRyggb"}}},
+  {"index":1649,"owner":"compile","resume":{"step":"InstalledUntilRunEnd"},"receipt":"WTmSNrw_Mo3_0sP2fbRPgz","initial":"NaBH4CUwm3_K-czCjbKDVR0jFarODNJLri3ntzJZj1Q","delta":{},"settlement":{"ReturnProgram":{"source":"h4-GtDp_4M-oXp","target":"mJKg3bDLfzY34I"}}},
+  {"index":1807,"owner":"reboot_plausible_deniability","resume":{"step":"ProtectTitle"},"receipt":"UNLH5fh5mSV_wZ9OxpW5iR","initial":"woWvlYRR6F5qGvCuwBVblmVOK_UxIzCMubO7TfXvy-E","delta":{},"settlement":{"DenyTitle":"86UT8AlWwvFZes"}}
+]

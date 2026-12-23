@@ -1,0 +1,303 @@
+[
+  {
+    "ts": "tests/ai/creditDenial.test.ts:9",
+    "title": "Siphon cannot take the credits already spent boosting a trace on the way in",
+    "assertions": [
+      "22:3",
+      "24:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::a_viper_trace_draws_down_the_credits_that_siphon_could_take"
+    ],
+    "digest": "44e31ce4dd0a394a0dbcc59c"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:9",
+    "title": "Siphon cannot take the credits already spent boosting a trace on the way in",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::a_viper_trace_draws_down_the_credits_that_siphon_could_take"
+    ],
+    "digest": "44e31ce4dd0a394a0dbcc59c"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:27",
+    "title": "Knight uses its click to cover a locked server and stays hosted for the run",
+    "assertions": [
+      "38:3",
+      "40:3",
+      "41:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::knight_makes_the_locked_central_reachable_then_stays_on_the_ice"
+    ],
+    "digest": "d773a55a27818e17fb3b1d6a"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:27",
+    "title": "Knight uses its click to cover a locked server and stays hosted for the run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::knight_makes_the_locked_central_reachable_then_stays_on_the_ice"
+    ],
+    "digest": "d773a55a27818e17fb3b1d6a"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:44",
+    "title": "Rook taxes every unrezzed layer on its server while Xanadu applies to either central",
+    "assertions": [
+      "52:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::rook_taxes_each_layer_of_the_deeper_server_while_xanadu_applies_everywhere"
+    ],
+    "digest": "ecde560ca5ba495c6ce10eff"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:44",
+    "title": "Rook taxes every unrezzed layer on its server while Xanadu applies to either central",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::rook_taxes_each_layer_of_the_deeper_server_while_xanadu_applies_everywhere"
+    ],
+    "digest": "ecde560ca5ba495c6ce10eff"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:44",
+    "title": "Rook taxes every unrezzed layer on its server while Xanadu applies to either central",
+    "params": [
+      {
+        "@tests/ai/creditDenial.test.ts:54:3": 0,
+        "@tests/ai/creditDenial.test.ts:55:5": {
+          "index": 0,
+          "key": "ice_wall"
+        }
+      },
+      {
+        "@tests/ai/creditDenial.test.ts:54:3": 1,
+        "@tests/ai/creditDenial.test.ts:55:5": {
+          "index": 1,
+          "key": "ice_wall"
+        }
+      }
+    ],
+    "assertions": [
+      "56:34"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::rook_taxes_each_layer_of_the_deeper_server_while_xanadu_applies_everywhere"
+    ],
+    "digest": "ecde560ca5ba495c6ce10eff"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:59",
+    "title": "Vamp empties the Corp bank to open R&D only when the Runner can clear the tag and follow up",
+    "assertions": [
+      "69:3",
+      "70:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::draining_the_bank_reserves_a_clear_tag_click_and_a_follow_up"
+    ],
+    "digest": "37200751ad154f8907d0bb78"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:59",
+    "title": "Vamp empties the Corp bank to open R&D only when the Runner can clear the tag and follow up",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::draining_the_bank_reserves_a_clear_tag_click_and_a_follow_up"
+    ],
+    "digest": "37200751ad154f8907d0bb78"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:73",
+    "title": "Leela opens a central for the Siphon in grip after stealing an agenda",
+    "assertions": [
+      "80:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::an_agenda_steal_can_open_hq_for_the_following_siphon"
+    ],
+    "digest": "bc92699707a3a709c42dabed"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:73",
+    "title": "Leela opens a central for the Siphon in grip after stealing an agenda",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::an_agenda_steal_can_open_hq_for_the_following_siphon"
+    ],
+    "digest": "bc92699707a3a709c42dabed"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:83",
+    "title": "Geist derezzes expensive ice with Crescentus after a full break",
+    "assertions": [
+      "90:3",
+      "91:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::trashing_crescentus_after_a_full_break_derezzes_expensive_ice"
+    ],
+    "digest": "295beadfff803736c016f64f"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:83",
+    "title": "Geist derezzes expensive ice with Crescentus after a full break",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::trashing_crescentus_after_a_full_break_derezzes_expensive_ice"
+    ],
+    "digest": "295beadfff803736c016f64f"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:94",
+    "title": "Breach income is capped by the remaining bank even if HQ is empty",
+    "assertions": [
+      "102:3",
+      "103:3",
+      "104:3",
+      "106:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::a_breach_transfer_is_capped_by_the_live_bank_even_when_hq_is_empty"
+    ],
+    "digest": "cf3fac89ffbcea6965e67220"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:94",
+    "title": "Breach income is capped by the remaining bank even if HQ is empty",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::a_breach_transfer_is_capped_by_the_live_bank_even_when_hq_is_empty"
+    ],
+    "digest": "cf3fac89ffbcea6965e67220"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:109",
+    "title": "A known payable HQ steal keeps its value without adding the optional credit transfer",
+    "assertions": [
+      "121:3",
+      "123:3",
+      "124:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::a_known_payable_steal_and_a_breach_transfer_are_mutually_exclusive"
+    ],
+    "digest": "89ad1a4335094157c58b1e68"
+  },
+  {
+    "ts": "tests/ai/creditDenial.test.ts:109",
+    "title": "A known payable HQ steal keeps its value without adding the optional credit transfer",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/credit_denial.rs::a_known_payable_steal_and_a_breach_transfer_are_mutually_exclusive"
+    ],
+    "digest": "89ad1a4335094157c58b1e68"
+  }
+]

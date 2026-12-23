@@ -1,0 +1,676 @@
+[
+  {
+    "ts": "tests/server/auth.test.ts:18",
+    "title": "Saved deck names allow complete emoji at the workshop length limit and reject split characters",
+    "assertions": [
+      "20:3",
+      "21:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::workshop_deck_names_retain_whole_emoji_and_reject_split_surrogates"
+    ],
+    "digest": "47df0b7c6f4a7e474f665c79"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:24",
+    "title": "Profile writes preserve earned styles while allowing a return to the original printing",
+    "assertions": [
+      "27:3",
+      "29:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::profile_rewrites_preserve_earned_styles_and_validate_each_equipped_slot"
+    ],
+    "digest": "73b0a47757b7bdfd47dd6027"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:24",
+    "title": "Profile writes preserve earned styles while allowing a return to the original printing",
+    "params": [
+      {
+        "cardStyles": {
+          "unlocked": [],
+          "equipped": [
+            "overdrive_switchboard"
+          ]
+        }
+      },
+      {
+        "cardStyles": {
+          "unlocked": [
+            "/custom.webp"
+          ],
+          "equipped": []
+        }
+      },
+      {
+        "cardStyles": {
+          "unlocked": [
+            "overdrive_switchboard"
+          ],
+          "equipped": [
+            "overdrive_switchboard"
+          ],
+          "art": "https://example.org/a"
+        }
+      },
+      {
+        "cardStyles": {
+          "unlocked": [
+            "overdrive_switchboard",
+            "overdrive_switchboard"
+          ],
+          "equipped": []
+        }
+      },
+      {
+        "cardStyles": null
+      }
+    ],
+    "assertions": [
+      "33:6"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::profile_rewrites_preserve_earned_styles_and_validate_each_equipped_slot"
+    ],
+    "digest": "73b0a47757b7bdfd47dd6027"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:36",
+    "title": "A printing belongs to one card, grants no rewards and can be reset independently of earned styles",
+    "assertions": [
+      "41:3",
+      "42:3",
+      "47:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::printings_are_bound_to_a_card_and_independent_from_earned_styles"
+    ],
+    "digest": "439f2a06d7bc9c37bc3ca5d9"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:36",
+    "title": "A printing belongs to one card, grants no rewards and can be reset independently of earned styles",
+    "params": [
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "null"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "[]"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "{ hedge_fund: '01050' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "{ sure_gamble: id }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "{ sure_gamble: '/custom.webp' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "{ sure_gamble: 1050 }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "{ sure_gamble: null }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "{ matryoshka: '33094/6' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:43:3": {
+          "expression": "JSON.parse('{\"__proto__\":\"01050\"}')"
+        }
+      }
+    ],
+    "assertions": [
+      "46:6"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::printings_are_bound_to_a_card_and_independent_from_earned_styles"
+    ],
+    "digest": "439f2a06d7bc9c37bc3ca5d9"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:76",
+    "title": "distinct tips in one match stay learned across devices and older profile saves",
+    "params": [
+      {
+        "learned": true
+      },
+      {
+        "learned": false
+      }
+    ],
+    "assertions": [
+      "85:40"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::tips_merge_across_devices_once_per_subject_even_after_older_profile_writes"
+    ],
+    "digest": "128524b8ddb2629ebe939c81"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:76",
+    "title": "distinct tips in one match stay learned across devices and older profile saves",
+    "assertions": [
+      "87:3",
+      "88:3",
+      "94:3",
+      "95:3",
+      "97:3",
+      "98:3",
+      "99:3",
+      "102:3",
+      "105:3",
+      "107:3",
+      "109:3",
+      "110:3",
+      "112:3",
+      "113:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::tips_merge_across_devices_once_per_subject_even_after_older_profile_writes"
+    ],
+    "digest": "128524b8ddb2629ebe939c81"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:76",
+    "title": "distinct tips in one match stay learned across devices and older profile saves",
+    "params": [
+      {
+        "id": "board-jumps"
+      },
+      {
+        "id": "card-menu"
+      },
+      {
+        "id": "program-install"
+      }
+    ],
+    "assertions": [
+      "101:41"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::tips_merge_across_devices_once_per_subject_even_after_older_profile_writes"
+    ],
+    "digest": "128524b8ddb2629ebe939c81"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:116",
+    "title": "Timing defaults merge per setting and side without conflicting with older profile saves",
+    "assertions": [
+      "131:11",
+      "132:11",
+      "133:5",
+      "134:5",
+      "135:5",
+      "136:5",
+      "139:5",
+      "141:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::concurrent_timing_preferences_merge_per_side_and_leave_profile_revisions_untouched"
+    ],
+    "digest": "0347b0fe15fcc5e12ed7ef8a"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:147",
+    "title": "a replay opt-out survives a profile rewrite by an older client or server",
+    "assertions": [
+      "152:3",
+      "153:3",
+      "154:3",
+      "156:3",
+      "157:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::replay_opt_out_survives_an_older_profile_and_can_be_explicitly_reset"
+    ],
+    "digest": "7754729006f668863367e9e8"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:160",
+    "title": "registration claims a guest’s matches and retires open and returning guest seats",
+    "assertions": [
+      "175:5",
+      "176:5",
+      "178:5",
+      "179:5",
+      "184:5",
+      "185:5",
+      "186:5",
+      "194:11",
+      "196:5",
+      "197:5",
+      "198:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::registration_claims_legacy_guest_matches_revokes_anonymous_tabs_and_rejects_wrong_account"
+    ],
+    "digest": "3dd3397e3e1807e939a826fb"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:202",
+    "title": "concurrent saves preserve one revision and notify only the account’s devices",
+    "assertions": [
+      "231:5",
+      "232:5",
+      "233:5",
+      "236:5",
+      "237:5",
+      "238:5",
+      "240:5",
+      "241:5",
+      "242:5",
+      "244:5",
+      "251:5",
+      "252:5",
+      "254:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::competing_profile_writes_publish_one_revision_only_to_the_owning_devices"
+    ],
+    "digest": "f2df0f76d88db5c5be2c5e85"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:258",
+    "title": "logout revokes one session and password changes or recovery revoke all sessions",
+    "assertions": [
+      "271:5",
+      "272:5",
+      "273:5",
+      "274:5",
+      "279:5",
+      "283:5",
+      "284:5",
+      "285:5",
+      "286:5",
+      "288:5",
+      "289:5",
+      "291:5",
+      "292:5",
+      "293:5",
+      "296:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::logout_only_revokes_the_current_session_while_password_changes_and_recovery_rotate_all_credentials"
+    ],
+    "digest": "3c03c5191485b1e3022b99a1"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:258",
+    "title": "logout revokes one session and password changes or recovery revoke all sessions",
+    "params": [
+      {
+        "session": {
+          "expression": "change"
+        }
+      },
+      {
+        "session": {
+          "expression": "another"
+        }
+      }
+    ],
+    "assertions": [
+      "295:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::logout_only_revokes_the_current_session_while_password_changes_and_recovery_rotate_all_credentials"
+    ],
+    "digest": "3c03c5191485b1e3022b99a1"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:300",
+    "title": "peers serialize profile revisions and one-time recovery, then revoke remote sockets",
+    "assertions": [
+      "303:3",
+      "309:3",
+      "310:3",
+      "313:3",
+      "314:3",
+      "318:3",
+      "319:3",
+      "320:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::two_replicas_serialize_profile_revisions_and_only_redeem_a_recovery_code_once"
+    ],
+    "digest": "1b93850bbd4d7016cc9ef0f8"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:323",
+    "title": "concurrent sign-ins still work after the shared recovery limit and revoke the oldest session",
+    "params": [
+      {
+        "i": 0
+      },
+      {
+        "i": 1
+      },
+      {
+        "i": 2
+      },
+      {
+        "i": 3
+      },
+      {
+        "i": 4
+      },
+      {
+        "i": 5
+      },
+      {
+        "i": 6
+      },
+      {
+        "i": 7
+      },
+      {
+        "i": 8
+      },
+      {
+        "i": 9
+      },
+      {
+        "i": 10
+      },
+      {
+        "i": 11
+      }
+    ],
+    "assertions": [
+      "331:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::recovery_budget_is_shared_and_two_successful_logins_only_evict_the_oldest_session"
+    ],
+    "digest": "510f7e191564caab336055ef"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:323",
+    "title": "concurrent sign-ins still work after the shared recovery limit and revoke the oldest session",
+    "assertions": [
+      "333:3",
+      "340:3",
+      "342:3",
+      "343:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::recovery_budget_is_shared_and_two_successful_logins_only_evict_the_oldest_session"
+    ],
+    "digest": "510f7e191564caab336055ef"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:323",
+    "title": "concurrent sign-ins still work after the shared recovery limit and revoke the oldest session",
+    "params": [
+      {
+        "socket": "left"
+      },
+      {
+        "socket": "right"
+      }
+    ],
+    "assertions": [
+      "341:38"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::recovery_budget_is_shared_and_two_successful_logins_only_evict_the_oldest_session"
+    ],
+    "digest": "510f7e191564caab336055ef"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:323",
+    "title": "concurrent sign-ins still work after the shared recovery limit and revoke the oldest session",
+    "params": [
+      {
+        "login": "a"
+      },
+      {
+        "login": "b"
+      }
+    ],
+    "assertions": [
+      "344:37"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::recovery_budget_is_shared_and_two_successful_logins_only_evict_the_oldest_session"
+    ],
+    "digest": "510f7e191564caab336055ef"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:347",
+    "title": "new passphrases use Unicode character counts while legacy credentials retain their original bytes",
+    "assertions": [
+      "352:3",
+      "353:3",
+      "355:3",
+      "356:3",
+      "361:3",
+      "362:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::password_length_counts_code_points_and_only_new_credentials_normalize_unicode"
+    ],
+    "digest": "a07c4f8e566d7e0e1938ce44"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:365",
+    "title": "activity renews a 90-day login across replicas while an idle device expires",
+    "assertions": [
+      "371:3",
+      "373:3",
+      "376:3",
+      "390:3",
+      "391:3",
+      "392:3",
+      "396:3",
+      "397:3",
+      "398:3",
+      "400:3",
+      "401:3",
+      "404:3",
+      "407:3",
+      "408:3",
+      "410:3",
+      "411:3",
+      "412:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::only_active_requests_renew_a_session_and_an_idle_tab_closes_at_its_expiry"
+    ],
+    "digest": "3979aa8fff32ce36d80a38f3"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:365",
+    "title": "activity renews a 90-day login across replicas while an idle device expires",
+    "params": [
+      {
+        "tab": "left"
+      },
+      {
+        "tab": "right"
+      },
+      {
+        "tab": "inactive"
+      }
+    ],
+    "assertions": [
+      "387:42"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::only_active_requests_renew_a_session_and_an_idle_tab_closes_at_its_expiry"
+    ],
+    "digest": "3979aa8fff32ce36d80a38f3"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:365",
+    "title": "activity renews a 90-day login across replicas while an idle device expires",
+    "params": [
+      {
+        "visit": "a"
+      },
+      {
+        "visit": "b"
+      }
+    ],
+    "assertions": [
+      "394:31"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::only_active_requests_renew_a_session_and_an_idle_tab_closes_at_its_expiry"
+    ],
+    "digest": "3979aa8fff32ce36d80a38f3"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:365",
+    "title": "activity renews a 90-day login across replicas while an idle device expires",
+    "params": [
+      {
+        "tab": "left"
+      },
+      {
+        "tab": "right"
+      }
+    ],
+    "assertions": [
+      "413:27"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/sessions.rs::only_active_requests_renew_a_session_and_an_idle_tab_closes_at_its_expiry"
+    ],
+    "digest": "3979aa8fff32ce36d80a38f3"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:416",
+    "title": "Profile artwork accepts only catalog choices and survives saves by older clients",
+    "assertions": [
+      "421:3",
+      "422:3",
+      "423:3",
+      "424:3",
+      "425:3",
+      "427:3"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::artwork_rejects_locked_or_foreign_choices_and_preserves_legacy_selections"
+    ],
+    "digest": "a57092481c5eace1cb1e10dd"
+  },
+  {
+    "ts": "tests/server/auth.test.ts:416",
+    "title": "Profile artwork accepts only catalog choices and survives saves by older clients",
+    "params": [
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ portrait: 'cleaver' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ banner: 'Plain' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ playmat: 'toString' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ playmat: '/custom.webp' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ portrait: '/portraits/gabriel.webp' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ portrait: null }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ cardBack: 'Dawn' }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ cardAnimations: null }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ cardAnimations: [] }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ cardAnimations: { hedge_fund: 'High cards' } }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ cardAnimations: { sure_gamble: 'Chip toss', other: 'private' } }"
+        }
+      },
+      {
+        "@tests/server/auth.test.ts:428:3": {
+          "expression": "{ cardAnimations: JSON.parse('{\"__proto__\":\"Vault lock\"}') }"
+        }
+      }
+    ],
+    "assertions": [
+      "433:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/account/tests/auth/profiles.rs::artwork_rejects_locked_or_foreign_choices_and_preserves_legacy_selections"
+    ],
+    "digest": "a57092481c5eace1cb1e10dd"
+  }
+]

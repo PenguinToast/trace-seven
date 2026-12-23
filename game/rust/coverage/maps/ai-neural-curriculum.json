@@ -1,0 +1,1335 @@
+[
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "14:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "67e26e9d4f5cfeb36e01e8fa"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "16:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "dd16395da090f9a9c37a4879"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "35:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "ba86c53318f8ec0df98e843e"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "20:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 18,
+      "digest": "999f1d19fca361bbb48a2694"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "21:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 18,
+      "digest": "6db5634fcbc01560df9ff7a2"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "22:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 18,
+      "digest": "83d2e17eb93b5b2b4f9658bf"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "23:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 18,
+      "digest": "c124351adc60801380bfbeab"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "24:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 18,
+      "digest": "642713333104e2fa4ef32f15"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "25:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 18,
+      "digest": "9b09e8656d9e82c280abfef9"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:9",
+    "digest": "6c4ee213623ec245a98aaa34",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::opening_handicap_changes_only_the_public_score_and_preserves_both_deals"
+    ],
+    "assertions": [
+      "31:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "605ca8e892645efb8213835e"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:67",
+    "digest": "120a9ede6483f52d9f4d4e3e",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::all_stages_conserve_two_legal_registrations_and_exclude_non_training_fields"
+    ],
+    "assertions": [
+      "76:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 5,
+      "digest": "0853a23dc930f6d70d09dcab"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:67",
+    "digest": "120a9ede6483f52d9f4d4e3e",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::all_stages_conserve_two_legal_registrations_and_exclude_non_training_fields"
+    ],
+    "assertions": [
+      "56:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 48,
+      "digest": "2cfcee7e0d36e466b8021c03"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:67",
+    "digest": "120a9ede6483f52d9f4d4e3e",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::all_stages_conserve_two_legal_registrations_and_exclude_non_training_fields"
+    ],
+    "assertions": [
+      "72:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 48,
+      "digest": "39678c603434f62dd8333cca"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:67",
+    "digest": "120a9ede6483f52d9f4d4e3e",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::all_stages_conserve_two_legal_registrations_and_exclude_non_training_fields"
+    ],
+    "assertions": [
+      "59:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "50667f76d993debca6170776"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:67",
+    "digest": "120a9ede6483f52d9f4d4e3e",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::all_stages_conserve_two_legal_registrations_and_exclude_non_training_fields"
+    ],
+    "assertions": [
+      "60:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "64e696308bb887e1fc57c5bd"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:67",
+    "digest": "120a9ede6483f52d9f4d4e3e",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::all_stages_conserve_two_legal_registrations_and_exclude_non_training_fields"
+    ],
+    "assertions": [
+      "61:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "c9fb35f225f132d8ff3cd42c"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:67",
+    "digest": "120a9ede6483f52d9f4d4e3e",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::all_stages_conserve_two_legal_registrations_and_exclude_non_training_fields"
+    ],
+    "assertions": [
+      "63:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "b0197c45ce377020b9708d54"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "80:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "73ca07e2ab89bc4ad965eb6f"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "89:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "0d0399e55f5b81b44ad6eaf7"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "91:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "d44fe3e8b467b43aeb72ef74"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "98:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "38f930bb7faf8a20488f368c"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "100:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "d588dcf7c22bbb15b9f03c0f"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "101:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "c9ce1161a1ef5ac8241ff08c"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "102:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "3317668beacc6c144b00ba34"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "103:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "837b49c6d98846ae2ed71f9f"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "104:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "26e675215a9677f0d46bb3ab"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "107:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "29d1d5be7c02b9d99ed2b108"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "108:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "51d32f3c94befa0ceb22fd22"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "109:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "e5bd002e92a88ead668e1d7b"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "56:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 96,
+      "digest": "fca42eff38d2438a41a39e5a"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "94:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 576,
+      "digest": "0cea15d62a86604846fa164e"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "95:11"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 192,
+      "digest": "d92d73def5ac244abf45ed9d"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "59:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 192,
+      "digest": "8a784fad06dfb934b6e2dafb"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "60:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 192,
+      "digest": "569302be4eb1b46800d1eb37"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "61:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 192,
+      "digest": "cdbe5e1ab24b41d51a49509c"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:79",
+    "digest": "dda06f98e7e33782fdeb4b17",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::matched_interventions_keep_hidden_orders_turns_and_registrations"
+    ],
+    "assertions": [
+      "63:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 192,
+      "digest": "39b75f1fbb619a0feeba5652"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "122:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 64,
+      "digest": "28ce5f0670f73ccbe51b95d6"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "123:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 64,
+      "digest": "5e9ee4a4c55d8be4365380d8"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "125:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 64,
+      "digest": "1346c2752508bde5a1c6e0a3"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "56:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 64,
+      "digest": "a5cc7fd5fb2e2a74739e4d33"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "127:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 32,
+      "digest": "7a04407c82849c3b1dc9e2ac"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "128:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 32,
+      "digest": "9b669becd85a23f2e0e48ac0"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "59:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 128,
+      "digest": "3d8ff6c4a5a4ee6f9cfc4df6"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "60:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 128,
+      "digest": "9d39dabd712be4e002895cd1"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "61:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 128,
+      "digest": "a79bfb5f5e5f2f9a9dba083e"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:115",
+    "digest": "5471601299829fc9ada07311",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::dry_openings_keep_spare_agendas_in_play_below_five_rd_accesses"
+    ],
+    "assertions": [
+      "63:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 128,
+      "digest": "69be5be4b2b4440c0bfee6fe"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:132",
+    "digest": "c16ec065aec8c44adea31a8c",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::committed_start_matches_playing_a_basic_run_in_either_timing_mode"
+    ],
+    "assertions": [
+      "138:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "4f35f8114512d7f719c4fbec"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:132",
+    "digest": "c16ec065aec8c44adea31a8c",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::committed_start_matches_playing_a_basic_run_in_either_timing_mode"
+    ],
+    "assertions": [
+      "139:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "38504592688932b1ebfc2259"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:132",
+    "digest": "c16ec065aec8c44adea31a8c",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::committed_start_matches_playing_a_basic_run_in_either_timing_mode"
+    ],
+    "assertions": [
+      "140:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "83f84f85f6a48d281f0136dd"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:132",
+    "digest": "c16ec065aec8c44adea31a8c",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::committed_start_matches_playing_a_basic_run_in_either_timing_mode"
+    ],
+    "assertions": [
+      "142:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "a12649c86ddd42230463d926"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:132",
+    "digest": "c16ec065aec8c44adea31a8c",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::committed_start_matches_playing_a_basic_run_in_either_timing_mode"
+    ],
+    "assertions": [
+      "47:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "a594aca4cb61460ceb333794"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:146",
+    "digest": "df5db6395dd3dfdaf240b57e",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::each_real_breaker_pays_to_install_pump_and_break_before_a_winning_steal"
+    ],
+    "assertions": [
+      "163:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 128,
+      "digest": "88868552fc4c1f4799c12882"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:146",
+    "digest": "df5db6395dd3dfdaf240b57e",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::each_real_breaker_pays_to_install_pump_and_break_before_a_winning_steal"
+    ],
+    "assertions": [
+      "164:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 128,
+      "digest": "9d8d2734c9e625bf1bf1cba1"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:146",
+    "digest": "df5db6395dd3dfdaf240b57e",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::each_real_breaker_pays_to_install_pump_and_break_before_a_winning_steal"
+    ],
+    "assertions": [
+      "165:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 128,
+      "digest": "1fc0e1b219cb5506e15a9414"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:146",
+    "digest": "df5db6395dd3dfdaf240b57e",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::each_real_breaker_pays_to_install_pump_and_break_before_a_winning_steal"
+    ],
+    "assertions": [
+      "158:11"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 926,
+      "digest": "5cb0aa29ea96f19c65336cb2"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "172:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "d0da4f95a9102da3e924e8a0"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "179:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "d29abce997910cbeca557c89"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "2782cc12cc3c6a7a1b980fdd"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "181:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "b9f74ac7e69a6aa6189b33dd"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "182:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "d0c64a0714f1a80597297fcc"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "206:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "7938ca6fa740594f45776549"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "207:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "de048464fde07d2c84c3d6f9"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "208:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 36,
+      "digest": "71591d934813ea9c8fed0b13"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "47:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "77597b716cc85724974d89a9"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "185:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 72,
+      "digest": "36376b385bca87c113c432dd"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "186:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 72,
+      "digest": "1f365dfca716961c7af15ded"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "187:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 72,
+      "digest": "e510a84f62ef1ebf4547c36d"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "202:9"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 189,
+      "digest": "c405f2e3f27bd38cffb5bb94"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:171",
+    "digest": "8e20d02c00959e3bc4d386d0",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::one_credit_bridges_the_actual_break_price_without_changing_the_deal"
+    ],
+    "assertions": [
+      "197:11"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 27,
+      "digest": "a5672e6dabc55ada5e2c0ebc"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:213",
+    "digest": "f7c544ce656267845ef2f940",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::private_order_and_opponent_cards_do_not_reach_the_policy"
+    ],
+    "assertions": [
+      "218:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "0b1dacfb23fc65dead9f890b"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:213",
+    "digest": "f7c544ce656267845ef2f940",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::private_order_and_opponent_cards_do_not_reach_the_policy"
+    ],
+    "assertions": [
+      "219:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "5f56c9f280d785d5a1d55dc1"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:213",
+    "digest": "f7c544ce656267845ef2f940",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::private_order_and_opponent_cards_do_not_reach_the_policy"
+    ],
+    "assertions": [
+      "220:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "3fb8204133a1079b8872d616"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:213",
+    "digest": "f7c544ce656267845ef2f940",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::private_order_and_opponent_cards_do_not_reach_the_policy"
+    ],
+    "assertions": [
+      "223:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "904d161173822380e6b97c54"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:213",
+    "digest": "f7c544ce656267845ef2f940",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::private_order_and_opponent_cards_do_not_reach_the_policy"
+    ],
+    "assertions": [
+      "224:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "4e7194ff01711dabd978b6a9"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:213",
+    "digest": "f7c544ce656267845ef2f940",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::private_order_and_opponent_cards_do_not_reach_the_policy"
+    ],
+    "assertions": [
+      "229:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "9f5c82647f0c7e322b29033a"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:213",
+    "digest": "f7c544ce656267845ef2f940",
+    "rust": [
+      "sampling/src/curriculum/tests/lessons.rs::private_order_and_opponent_cards_do_not_reach_the_policy"
+    ],
+    "assertions": [
+      "240:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "b4523a8003506ecb6710c3b5"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "248:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "a1ba6b17f00076d6b73d9871"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "249:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "cc8352854efd865e991a422a"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "263:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 5,
+      "digest": "29be092848ce185fc6c3482e"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "265:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 5,
+      "digest": "3119c5afeb7581f14a99ad8a"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "266:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 5,
+      "digest": "776a5bc171cabf8abd101ed3"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "47:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 11,
+      "digest": "599c809c6ae92c84f32e8757"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "255:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "b60b68dad46504fd4c169b06"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:244",
+    "digest": "bed19f524539a5bea2973d15",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::scoring_requires_the_remaining_credit_install_and_advancement_actions"
+    ],
+    "assertions": [
+      "260:7"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 6,
+      "digest": "d24a8d438185144cc640d365"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:270",
+    "digest": "81f6e9b8fca5e909b789b70b",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::missing_the_last_advance_exposes_a_winning_steal_next_turn"
+    ],
+    "title": "Missing the last advance allows a steal on the next turn",
+    "assertions": [
+      "278:3",
+      "279:3",
+      "47:3"
+    ]
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:282",
+    "digest": "0e5bad78ff0afccce68620ca",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::rezzing_the_guard_changes_the_winner_on_the_same_deal"
+    ],
+    "assertions": [
+      "286:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "c5877275f177871c7fa791f7"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:282",
+    "digest": "0e5bad78ff0afccce68620ca",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::rezzing_the_guard_changes_the_winner_on_the_same_deal"
+    ],
+    "assertions": [
+      "300:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "ebdcb013c66266bbc576231f"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:282",
+    "digest": "0e5bad78ff0afccce68620ca",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::rezzing_the_guard_changes_the_winner_on_the_same_deal"
+    ],
+    "assertions": [
+      "301:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "3cfc90551962606176fe73af"
+    }
+  },
+  {
+    "ts": "tests/ai/neuralCurriculum.test.ts:282",
+    "digest": "0e5bad78ff0afccce68620ca",
+    "rust": [
+      "sampling/src/curriculum/tests.rs::rezzing_the_guard_changes_the_winner_on_the_same_deal"
+    ],
+    "assertions": [
+      "47:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "f8d103edf7a2cbb01c72fc3a"
+    }
+  }
+]

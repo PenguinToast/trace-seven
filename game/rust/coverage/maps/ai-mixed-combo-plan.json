@@ -1,0 +1,408 @@
+[
+  {
+    "ts": "tests/ai/comboPlan.test.ts:15",
+    "assertions": ["21:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"27b0f9a41977fa866241cdd3"},
+    "rust": ["ai/src/corp/tests/combo.rs::use_the_committee_click_for_shipment_only_after_the_last_basic_advance"],
+    "digest": "bcf01de358c192cf1d8d2475"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:15",
+    "assertions": ["25:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1e2ed8a80d9d1ece5f60f248"},
+    "rust": ["ai/src/corp/tests/combo.rs::use_the_committee_click_for_shipment_only_after_the_last_basic_advance"],
+    "digest": "bcf01de358c192cf1d8d2475"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:15",
+    "assertions": ["26:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fbefb553a5bc3d7f9f463a81"},
+    "rust": ["ai/src/corp/tests/combo.rs::use_the_committee_click_for_shipment_only_after_the_last_basic_advance"],
+    "digest": "bcf01de358c192cf1d8d2475"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:15",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"c4c6c6337d577c2779be4c51"},
+    "rust": ["ai/src/corp/tests/combo.rs::use_the_committee_click_for_shipment_only_after_the_last_basic_advance"],
+    "digest": "bcf01de358c192cf1d8d2475"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:15",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"ed22ba615cba5b445825f5ab"},
+    "rust": ["ai/src/corp/tests/combo.rs::use_the_committee_click_for_shipment_only_after_the_last_basic_advance"],
+    "digest": "bcf01de358c192cf1d8d2475"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:29",
+    "assertions": ["38:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"37b87e5ad5d20cfc1562744e"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_bank_limited_hand_must_not_discard_another_agenda_to_score"],
+    "digest": "02915af7bb6029c56076ff54"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:29",
+    "assertions": ["39:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c3a3f971e75c1147557e64b3"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_bank_limited_hand_must_not_discard_another_agenda_to_score"],
+    "digest": "02915af7bb6029c56076ff54"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:29",
+    "assertions": ["41:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2294ec8fe79923e49bc0bffc"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_bank_limited_hand_must_not_discard_another_agenda_to_score"],
+    "digest": "02915af7bb6029c56076ff54"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:29",
+    "assertions": ["42:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3aae7e5656f55123c21e565a"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_bank_limited_hand_must_not_discard_another_agenda_to_score"],
+    "digest": "02915af7bb6029c56076ff54"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:29",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9ffe7b712a726e0d90025037"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_bank_limited_hand_must_not_discard_another_agenda_to_score"],
+    "digest": "02915af7bb6029c56076ff54"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:29",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"b59fb387c2cbf5e6031ccc44"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_bank_limited_hand_must_not_discard_another_agenda_to_score"],
+    "digest": "02915af7bb6029c56076ff54"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:45",
+    "assertions": ["53:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4d7b20b99a3f5df066b0f7ad"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_tag_floater_does_not_face_a_hard_stop_or_a_mandatory_toll"],
+    "digest": "ad95e5930374236b5b0e5f3a"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:45",
+    "assertions": ["54:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"748246ae152c0a2dfab68990"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_tag_floater_does_not_face_a_hard_stop_or_a_mandatory_toll"],
+    "digest": "ad95e5930374236b5b0e5f3a"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:45",
+    "assertions": ["56:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b0440bf6141c91b2456a5b7a"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_tag_floater_does_not_face_a_hard_stop_or_a_mandatory_toll"],
+    "digest": "ad95e5930374236b5b0e5f3a"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:45",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"41bec754a65ee8bc6783ad04"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_tag_floater_does_not_face_a_hard_stop_or_a_mandatory_toll"],
+    "digest": "ad95e5930374236b5b0e5f3a"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:45",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"21d17808bd3585a6f488e09f"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_tag_floater_does_not_face_a_hard_stop_or_a_mandatory_toll"],
+    "digest": "ad95e5930374236b5b0e5f3a"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:45",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"9acaf8a2b6325a0be121229f"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_tag_floater_does_not_face_a_hard_stop_or_a_mandatory_toll"],
+    "digest": "ad95e5930374236b5b0e5f3a"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:45",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"7bb0ba04e571ba9d563056e4"},
+    "rust": ["ai/src/corp/tests/combo.rs::a_tag_floater_does_not_face_a_hard_stop_or_a_mandatory_toll"],
+    "digest": "ad95e5930374236b5b0e5f3a"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["69:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0a32b52e497f745a67a38e20"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["70:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"52c0f36c06f6d9c42ec59c4a"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["72:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"536b66247c07c683c4c78548"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["73:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cdbc6361d46a7c72645d83c9"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"a5162191a67a11ac87d7d4cc"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"639df0f0eaffa5ec3e3858ec"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4ff6ae526e6af486e52a9637"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:59",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"56be605a5f9343d377f768dc"},
+    "rust": ["ai/src/corp/tests/combo.rs::reserve_the_stock_of_advancements_for_the_next_protected_turn"],
+    "digest": "442f37b330bcf29452d9d599"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:76",
+    "assertions": ["82:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"968390afa68212d2a2be3998"},
+    "rust": ["ai/src/corp/tests/combo.rs::spend_an_agenda_counter_to_replace_it_with_a_fresh_score"],
+    "digest": "b149853f3b7243317ee27689"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:76",
+    "assertions": ["86:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a350913b3a6eaa23582212b6"},
+    "rust": ["ai/src/corp/tests/combo.rs::spend_an_agenda_counter_to_replace_it_with_a_fresh_score"],
+    "digest": "b149853f3b7243317ee27689"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:76",
+    "assertions": ["87:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a79c19c1222e36164735bc17"},
+    "rust": ["ai/src/corp/tests/combo.rs::spend_an_agenda_counter_to_replace_it_with_a_fresh_score"],
+    "digest": "b149853f3b7243317ee27689"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:76",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"e922aa13b888e431b418fb55"},
+    "rust": ["ai/src/corp/tests/combo.rs::spend_an_agenda_counter_to_replace_it_with_a_fresh_score"],
+    "digest": "b149853f3b7243317ee27689"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:76",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"10321db43c60de5b4b8c9ca4"},
+    "rust": ["ai/src/corp/tests/combo.rs::spend_an_agenda_counter_to_replace_it_with_a_fresh_score"],
+    "digest": "b149853f3b7243317ee27689"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:76",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"3b187c7c40fd7674b3067140"},
+    "rust": ["ai/src/corp/tests/combo.rs::spend_an_agenda_counter_to_replace_it_with_a_fresh_score"],
+    "digest": "b149853f3b7243317ee27689"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:90",
+    "assertions": ["96:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7f3ee0cf20d1d2a89cf9a2c3"},
+    "rust": ["ai/src/corp/tests/combo.rs::play_three_operations_after_relocation_without_exposing_an_agenda"],
+    "digest": "6f62bcc63f0f0e9adb8ee836"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:90",
+    "assertions": ["97:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"17d0065a2ea0770381157488"},
+    "rust": ["ai/src/corp/tests/combo.rs::play_three_operations_after_relocation_without_exposing_an_agenda"],
+    "digest": "6f62bcc63f0f0e9adb8ee836"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:90",
+    "assertions": ["98:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9de3d4ac4770d6b598d2fac7"},
+    "rust": ["ai/src/corp/tests/combo.rs::play_three_operations_after_relocation_without_exposing_an_agenda"],
+    "digest": "6f62bcc63f0f0e9adb8ee836"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:90",
+    "assertions": ["99:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c8a0629ae6c37618e39892bb"},
+    "rust": ["ai/src/corp/tests/combo.rs::play_three_operations_after_relocation_without_exposing_an_agenda"],
+    "digest": "6f62bcc63f0f0e9adb8ee836"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:90",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"211ca409fdf7813cb843832d"},
+    "rust": ["ai/src/corp/tests/combo.rs::play_three_operations_after_relocation_without_exposing_an_agenda"],
+    "digest": "6f62bcc63f0f0e9adb8ee836"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:90",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"926c717fc2d652785e3bb46b"},
+    "rust": ["ai/src/corp/tests/combo.rs::play_three_operations_after_relocation_without_exposing_an_agenda"],
+    "digest": "6f62bcc63f0f0e9adb8ee836"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["109:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"db4d7fabeccefbe49d757737"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["115:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2f98405089270ba12413c87d"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["116:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f8ac10624ea7e857bbf90861"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["117:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c6529b42b7a6ab0491724b6f"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["118:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8b9425aa0197e6988c9e891e"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["119:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"10be0ffad69d4a29340f033e"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"d528d4529f50bdc8d9ede1d4"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d29f32b25ce393fb797cd661"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:102",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a91acdfb3dc32587b6f068df"},
+    "rust": ["ai/src/corp/tests/combo.rs::enable_a_stop_then_advance_a_second_discounted_layer"],
+    "digest": "0104130fcc5e15fa7514e0b2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:122",
+    "assertions": ["128:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b11796df1883df47abb2b669"},
+    "rust": ["ai/src/corp/tests/combo.rs::retrieve_both_operations_without_deselecting_the_first"],
+    "digest": "c5d87b1e5cbc91fb26e469bf"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:122",
+    "assertions": ["130:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bee1e54b686b2a902e46f59c"},
+    "rust": ["ai/src/corp/tests/combo.rs::retrieve_both_operations_without_deselecting_the_first"],
+    "digest": "c5d87b1e5cbc91fb26e469bf"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:122",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"b28dc1c1e809e8e7eede705d"},
+    "rust": ["ai/src/corp/tests/combo.rs::retrieve_both_operations_without_deselecting_the_first"],
+    "digest": "c5d87b1e5cbc91fb26e469bf"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:122",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"59205adcc471d2d7580d171e"},
+    "rust": ["ai/src/corp/tests/combo.rs::retrieve_both_operations_without_deselecting_the_first"],
+    "digest": "c5d87b1e5cbc91fb26e469bf"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:133",
+    "assertions": ["150:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"8f4c2c67a777187ba7ff698c"},
+    "rust": ["ai/src/corp/tests/combo.rs::empty_the_deck_only_when_three_shipments_can_win_the_game"],
+    "digest": "4e5ab923909036dcfb60acb2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:133",
+    "assertions": ["151:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"ab1c352af35fa6388bd57c50"},
+    "rust": ["ai/src/corp/tests/combo.rs::empty_the_deck_only_when_three_shipments_can_win_the_game"],
+    "digest": "4e5ab923909036dcfb60acb2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:133",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"2955d765c90247dd34fe9eb1"},
+    "rust": ["ai/src/corp/tests/combo.rs::empty_the_deck_only_when_three_shipments_can_win_the_game"],
+    "digest": "4e5ab923909036dcfb60acb2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:133",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"5d50e5bf7a6a41bfbade9ead"},
+    "rust": ["ai/src/corp/tests/combo.rs::empty_the_deck_only_when_three_shipments_can_win_the_game"],
+    "digest": "4e5ab923909036dcfb60acb2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:133",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"e2a8ea6779f648cde3eb5bec"},
+    "rust": ["ai/src/corp/tests/combo.rs::empty_the_deck_only_when_three_shipments_can_win_the_game"],
+    "digest": "4e5ab923909036dcfb60acb2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:133",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f667efb51675cc773e7ff4c5"},
+    "rust": ["ai/src/corp/tests/combo.rs::empty_the_deck_only_when_three_shipments_can_win_the_game"],
+    "digest": "4e5ab923909036dcfb60acb2"
+  },
+  {
+    "ts": "tests/ai/comboPlan.test.ts:133",
+    "assertions": ["154:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"cb15197a04393f8550f214e4"},
+    "rust": ["ai/src/corp/tests/combo.rs::empty_the_deck_only_when_three_shipments_can_win_the_game"],
+    "digest": "4e5ab923909036dcfb60acb2"
+  }
+]

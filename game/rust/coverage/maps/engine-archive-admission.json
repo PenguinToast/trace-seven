@@ -1,0 +1,188 @@
+[
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:13",
+    "title": "Unlimited admits the constructed archive and keeps special products out of deck imports",
+    "digest": "1df52091c3884eee76230238",
+    "assertions": [
+      22
+    ],
+    "matrix": {
+      "count": 2014,
+      "digest": "f4abcf9a90d2526e7208284e"
+    },
+    "rust": [
+      "live/tests/archive_admission.rs::unlimited_admits_every_constructed_print_and_excludes_special_products_and_reboot"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:13",
+    "title": "Unlimited admits the constructed archive and keeps special products out of deck imports",
+    "digest": "1df52091c3884eee76230238",
+    "assertions": [
+      23
+    ],
+    "matrix": {
+      "count": 2014,
+      "digest": "f4abcf9a90d2526e7208284e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The original resolvePrinting assertion checks the browser deck importer (ui/deckPrintings.ts). Rust verifies server admission, the canonical catalogue, and executable definitions separately."
+    }
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:13",
+    "title": "Unlimited admits the constructed archive and keeps special products out of deck imports",
+    "digest": "1df52091c3884eee76230238",
+    "assertions": [
+      19
+    ],
+    "matrix": {
+      "count": 38,
+      "digest": "aed876f9096e98e8e0a85c0a"
+    },
+    "rust": [
+      "live/tests/archive_admission.rs::unlimited_admits_every_constructed_print_and_excludes_special_products_and_reboot"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:13",
+    "title": "Unlimited admits the constructed archive and keeps special products out of deck imports",
+    "digest": "1df52091c3884eee76230238",
+    "assertions": [
+      20
+    ],
+    "matrix": {
+      "count": 38,
+      "digest": "aed876f9096e98e8e0a85c0a"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The original resolvePrinting assertion checks the browser deck importer (ui/deckPrintings.ts). Rust verifies server admission, the canonical catalogue, and executable definitions separately."
+    }
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:13",
+    "title": "Unlimited admits the constructed archive and keeps special products out of deck imports",
+    "digest": "1df52091c3884eee76230238",
+    "assertions": [
+      17
+    ],
+    "matrix": {
+      "count": 635,
+      "digest": "9c9d581fdb4dbefd7fa90570"
+    },
+    "rust": [
+      "live/tests/archive_admission.rs::unlimited_admits_every_constructed_print_and_excludes_special_products_and_reboot"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:28",
+    "title": "The original faction decks resolve core reprints and are restricted to Unlimited",
+    "digest": "ce6d5069789a4be0741a572c",
+    "assertions": [
+      35
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The original resolvePrinting assertion checks the browser deck importer (ui/deckPrintings.ts). Rust verifies server admission, the canonical catalogue, and executable definitions separately."
+    }
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:28",
+    "title": "The original faction decks resolve core reprints and are restricted to Unlimited",
+    "digest": "ce6d5069789a4be0741a572c",
+    "assertions": [
+      36
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The original resolvePrinting assertion checks the browser deck importer (ui/deckPrintings.ts). Rust verifies server admission, the canonical catalogue, and executable definitions separately."
+    }
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:28",
+    "title": "The original faction decks resolve core reprints and are restricted to Unlimited",
+    "digest": "ce6d5069789a4be0741a572c",
+    "assertions": [
+      40
+    ],
+    "matrix": {
+      "count": 1,
+      "digest": "e10808d43975dc4007310533"
+    },
+    "rust": [
+      "live/tests/archive_admission.rs::core_set_factions_are_unlimited_decks_even_when_a_print_has_been_replaced",
+      "formats/src/construction.rs::faction_bans_apply_even_at_the_influence_limit"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:28",
+    "title": "The original faction decks resolve core reprints and are restricted to Unlimited",
+    "digest": "ce6d5069789a4be0741a572c",
+    "assertions": [
+      30
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "2e9b42b9f9577e572ccf5a93"
+    },
+    "rust": [
+      "live/tests/archive_admission.rs::core_set_factions_are_unlimited_decks_even_when_a_print_has_been_replaced"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:28",
+    "title": "The original faction decks resolve core reprints and are restricted to Unlimited",
+    "digest": "ce6d5069789a4be0741a572c",
+    "assertions": [
+      31
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "2e9b42b9f9577e572ccf5a93"
+    },
+    "rust": [
+      "live/tests/archive_admission.rs::core_set_factions_are_unlimited_decks_even_when_a_print_has_been_replaced"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:28",
+    "title": "The original faction decks resolve core reprints and are restricted to Unlimited",
+    "digest": "ce6d5069789a4be0741a572c",
+    "assertions": [
+      33
+    ],
+    "matrix": {
+      "count": 147,
+      "digest": "b2b0c07832d438be0ae35531"
+    },
+    "rust": [
+      "live/tests/archive_admission.rs::core_set_factions_are_unlimited_decks_even_when_a_print_has_been_replaced"
+    ]
+  },
+  {
+    "ts": "tests/engine/historicalAgendas.test.ts:28",
+    "title": "The original faction decks resolve core reprints and are restricted to Unlimited",
+    "digest": "ce6d5069789a4be0741a572c",
+    "assertions": [
+      38
+    ],
+    "matrix": {
+      "count": 36,
+      "digest": "9945aa438e4f3e58a0285483"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The original resolvePrinting assertion checks the browser deck importer (ui/deckPrintings.ts). Rust verifies server admission, the canonical catalogue, and executable definitions separately."
+    }
+  }
+]

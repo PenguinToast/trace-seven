@@ -1,0 +1,86 @@
+[
+  {
+    "id": "switchboard",
+    "name": "Switchboard",
+    "boon": "On your first HQ breach each turn, gain 2 credits and access 1 extra card.",
+    "threat": "End a turn without breaching HQ and the Corp gains 1 credit."
+  },
+  {
+    "id": "index",
+    "name": "Index",
+    "boon": "On your first R&D breach each turn, gain 2 credits and access 1 extra card.",
+    "threat": "End a turn without breaching R&D and the Corp gains 1 credit."
+  },
+  {
+    "id": "voltage",
+    "name": "Voltage",
+    "boon": "Your icebreakers get +2 strength.",
+    "threat": "All ice gets +1 strength."
+  },
+  {
+    "id": "salvage",
+    "name": "Scrap Yard",
+    "boon": "Pay 2 fewer credits to trash accessed cards.",
+    "threat": "At the end of your turn, the Corp gains 1 credit per remote with cards in its root."
+  },
+  {
+    "id": "express",
+    "name": "Express",
+    "boon": "Once a turn, gain 2 credits when you breach 2 different servers.",
+    "threat": "Agendas in Server 1 need 1 less advancement to score."
+  },
+  {
+    "id": "perimeter",
+    "name": "Perimeter",
+    "boon": "On your first run each turn on a protected remote, get 1 credit per ice (max 2) for that run.",
+    "threat": "Ice protecting remotes gets +2 strength."
+  },
+  {
+    "id": "backup",
+    "name": "Backup",
+    "boon": "Draw 2 cards the first time each turn you steal or trash a Corp card.",
+    "threat": "Take 1 net damage on your first agenda steal each turn."
+  },
+  {
+    "id": "probe",
+    "name": "Ghost Probe",
+    "boon": "With your patched breaker installed, gain 5 credits and draw 1 card after an unsuccessful run where the Corp rezzed ice. Once per turn.",
+    "threat": "The Corp gains 2 credits the first time each turn it rezzes ice during a run."
+  },
+  {
+    "id": "slipstream",
+    "name": "Tailwind",
+    "boon": "The first time each turn you make a run with a run event, gain 4 credits.",
+    "threat": "If the Runner ends their turn without a successful run, the Corp gains 2 credits."
+  },
+  {
+    "id": "workbench",
+    "name": "Workbench",
+    "boon": "The first time you install a program each turn, gain 2 credits and draw 1 card.",
+    "threat": "The first time the Runner installs a card each turn, the Corp gains 2 credits."
+  },
+  {
+    "id": "haven",
+    "name": "Haven",
+    "boon": "Your maximum hand size is increased by 2. End your turn with at least 5 cards in your grip to gain 2 credits.",
+    "threat": "If the Runner ends their turn with fewer than 3 cards in their grip, the Corp gains 2 credits."
+  },
+  {
+    "id": "capacitor",
+    "name": "Reserve Cell",
+    "boon": "The first time each turn you start a run with 2 credits or fewer in your pool, get 3 credits for that run. Count your pool before run bonuses.",
+    "threat": "The Corp pays 1 credit less to rez each piece of ice."
+  },
+  {
+    "id": "crosslink",
+    "name": "Crosslink",
+    "boon": "On your first Archives breach each turn, gain 1 click and 1 credit.",
+    "threat": "End a turn without breaching Archives and the Corp gains 2 credits."
+  },
+  {
+    "id": "afterimage",
+    "name": "Echo Loop",
+    "boon": "On your second breach of HQ or your second breach of R&D, gain 2 credits and access 2 extra cards. Once per turn.",
+    "threat": "When the Runner starts their second run each turn, the Corp gains 3 credits."
+  }
+]

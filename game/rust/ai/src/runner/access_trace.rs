@@ -1,0 +1,306 @@
+//! A successful access restriction leaves the upgrade itself accessible.
+//! Compare paying for the trace with removing that defense and coming
+//! back, against the same set of possible agendas in either line.
+use super::access::Funding;
+use super::planning::Spend;
+use super::*;
+
+pub(crate) fn restriction(card: &Seen) -> Option<i64> {
+    let d = rules(card)?;
+    let trace = d.trace?;
+    trace
+        .success
+        .iter()
+        .any(|e| matches!(e, Effect::AccessOnlySource))
+        .then_some(i64::from(trace.base))
+}
+
+struct Prize {
+    spend: Spend,
+    copies: u16,
+    decisive: bool,
+}
+
+fn weight(prizes: &[Prize], bank: i64, clicks: i64, grip: i64) -> u32 {
+    prizes
+        .iter()
+        .filter(|p| p.spend.credits <= bank && p.spend.clicks <= clicks && p.spend.cards <= grip)
+        .map(|p| u32::from(p.copies))
+        .sum()
+}
+
+pub(super) fn guard(site: &Server) -> Option<(&Seen, i64)> {
+    let mut found = site
+        .root
+        .iter()
+        .filter(|p| p.rezzed && !p.suppressed)
+        .filter_map(|p| Some((p, restriction(p)?)));
+    let only = found.next()?;
+    found.next().is_none().then_some(only)
+}
+
+impl Seat<'_> {
+    fn defended_prizes(&self, site: &Server) -> Option<Vec<Prize>> {
+        let list = self.opponent?;
+        let mut slots = site.root.iter().filter(|p| !p.rezzed);
+        let target = slots.next()?;
+        if slots.next().is_some() {
+            return None;
+        }
+        let k = &self.memory.knowledge;
+        let known = target.print().or_else(|| k.known_root(&target.uid));
+        let tax = prizes::SiteTax::active(site);
+        let mut candidates = Vec::new();
+        for &id in list.keys() {
+            if id.card().kind != Kind::Agenda || known.is_some_and(|p| p != id) {
+                continue;
+            }
+            let copies = if known.is_some() {
+                1
+            } else {
+                k.copies(Some(list), id)
+            };
+            if copies == 0 {
+                continue;
+            }
+            if let Some(spend) = self.return_steal(site, (id, target.counters.advancement), tax) {
+                let v = self.view;
+                let decisive = prizes::prize(id, false).unwrap_or_default() as i64
+                    >= v.runner.goal - v.runner.points
+                    || i64::from(id.card().points.unwrap_or_default())
+                        >= v.corp.goal - v.corp.points;
+                candidates.push(Prize {
+                    spend,
+                    copies,
+                    decisive,
+                });
+            }
+        }
+        (!candidates.is_empty()).then_some(candidates)
+    }
+
+    pub(crate) fn prefer_removal_to_trace(&self, site: &Server, after_bid: i64) -> bool {
+        if self.level != ARCHITECT
+            || self.clicks == 0
+            || self.view.run.as_ref().is_none_or(|r| r.no_spend)
+        {
+            return false;
+        }
+        let Some((source, _)) = guard(site) else {
+            return false;
+        };
+        let Some(prizes) = self.defended_prizes(site) else {
+            return false;
+        };
+        let grip = self.hand.len() as i64;
+        let current = weight(&prizes, after_bid, self.clicks, grip);
+        if current
+            >= weight(
+                &prizes,
+                self.credits + self.view.run.as_ref().map_or(0, |r| r.credits),
+                self.clicks,
+                grip,
+            )
+        {
+            return false;
+        }
+        let Some(retained) = self.purchase(
+            source,
+            true,
+            false,
+            Funding {
+                cash: self.credits,
+                temporary: self.view.run.as_ref().map_or(0, |r| r.credits),
+                cards: grip,
+                ..Default::default()
+            },
+        ) else {
+            return false;
+        };
+        let Some(route) = self.return_crossing(site) else {
+            return false;
+        };
+        let cash =
+            retained.cash + self.successful_run_income() + self.view.corp.bad_pub - route.credits;
+        weight(
+            &prizes,
+            cash,
+            self.clicks - route.clicks,
+            retained.cards - route.cards,
+        ) > current
+    }
+
+    /// Compare both lines from the same initial purse. Collecting a
+    /// credit between visits is fine only when the first trip can already
+    /// pay for both the ice and removing the access restriction.
+    fn access_reach(&self, plan: &AccessPlan<'_>, extra: i64) -> u32 {
+        let trip = plan.cross;
+        if self.credits + extra < trip.credits {
+            return 0;
+        }
+        let after = self.clicks - extra - trip.clicks;
+        let grip = self.hand.len() as i64 - trip.cards;
+        let income = self.successful_run_income();
+        let bank = self.credits + extra - trip.credits + income;
+        let Some((guard, base)) = plan.restriction else {
+            return weight(&plan.prizes, bank, after, grip);
+        };
+        let boost = self.view.corp.credits + self.corp_trace_accounts();
+        let trace = (base + boost - self.view.runner.link - self.trace_accounts()).max(0);
+        let direct = weight(&plan.prizes, bank - trace, after, grip);
+        let Some(retained) = self.purchase(
+            guard,
+            true,
+            false,
+            Funding {
+                cash: bank,
+                cards: grip,
+                ..Default::default()
+            },
+        ) else {
+            return direct;
+        };
+        let spare = after - trip.clicks;
+        (0..=spare)
+            .filter(|n| retained.cash + n >= trip.credits)
+            .map(|n| {
+                weight(
+                    &plan.prizes,
+                    retained.cash + n + income - trip.credits,
+                    spare - n,
+                    retained.cards - trip.cards,
+                )
+            })
+            .max()
+            .unwrap_or(0)
+            .max(direct)
+    }
+
+    pub(super) fn restricted_remote(&self) -> Option<usize> {
+        self.opponent?;
+        let credit = self.view.offers.iter().position(|a| a.kind == "credit")?;
+        let mut blocked = Vec::new();
+        let mut best = None;
+        for (i, a) in self.view.offers.iter().enumerate() {
+            if a.kind != "run" || a.early_answer {
+                continue;
+            }
+            let Some(name) = a.server.as_deref() else {
+                continue;
+            };
+            if matches!(name, "hq" | "rd" | "archives") {
+                continue;
+            }
+            let site = self.server(name);
+            let restriction = guard(site);
+            if restriction.is_none() && !self.memory.runs.reached_server(name) {
+                continue;
+            }
+            if !site
+                .root
+                .iter()
+                .any(|p| !p.rezzed && p.counters.advancement > 0)
+            {
+                continue;
+            }
+            let Some(prizes) = self.defended_prizes(site) else {
+                continue;
+            };
+            let decisive = prizes.iter().any(|p| p.decisive);
+            // A previous successful run need not have removed a guard.
+            // Retry unguarded remotes only when the public inventory rules
+            // out a bluff and the target is still unavailable to inspection.
+            if restriction.is_none() && self.remote_forecast(site).is_none_or(|f| f.agenda < 1.) {
+                continue;
+            }
+            let Some(cross) = self.repeat_cost(site, i) else {
+                if restriction.is_some() {
+                    blocked.push(i);
+                }
+                continue;
+            };
+            let count = prizes.iter().map(|p| u32::from(p.copies)).sum::<u32>();
+            let trip = AccessPlan {
+                restriction,
+                cross,
+                prizes,
+            };
+            let mut viable = false;
+            for extra in 0..=self.clicks - cross.clicks {
+                let reachable = self.access_reach(&trip, extra);
+                if reachable == 0 {
+                    continue;
+                }
+                viable = true;
+                if !decisive {
+                    break;
+                }
+                let chance = f64::from(reachable) / f64::from(count);
+                if best.is_none_or(|(previous, n, _)| {
+                    chance > previous || (chance == previous && extra < n)
+                }) {
+                    best = Some((chance, extra, if extra > 0 { credit } else { i }));
+                }
+                if reachable == count {
+                    break;
+                }
+            }
+            if !viable && restriction.is_some() {
+                blocked.push(i);
+            }
+        }
+        if let Some((_, _, choice)) = best {
+            return Some(choice);
+        }
+        if blocked.is_empty() {
+            return None;
+        }
+        // Do not suppress a different profitable click when one server is
+        // unaffordable. Compare the other legal actions normally.
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(i, _)| !blocked.contains(i))
+            .max_by_key(|(_, a)| self.menu_score(a))
+            .map(|(i, _)| i)
+    }
+}
+
+struct AccessPlan<'a> {
+    restriction: Option<(&'a Seen, i64)>,
+    cross: Spend,
+    prizes: Vec<Prize>,
+}
+
+impl Seat<'_> {
+    /// Redirecting only the breach does not fire success triggers in
+    /// the other root. Redirecting success does, even past all its ice.
+    pub(super) fn alternate_trace(&self, path: crate::runs::Alternate, corp: i64) -> i64 {
+        if path.success != path.breach {
+            return 0;
+        }
+        let site = self.server(path.success.id());
+        guard(site).map_or(0, |(_, base)| {
+            (base + corp + self.corp_trace_accounts()
+                - self.view.runner.link
+                - self.trace_accounts())
+            .max(0)
+        })
+    }
+
+    pub(super) fn alternate_access_chance(
+        &self,
+        path: crate::runs::Alternate,
+        attack: contest::Attack<'_>,
+    ) -> Option<f64> {
+        let income = self.successful_run_income() + routes::success_income(Some(path.via));
+        self.breach_forecast(self.server(path.entry.id()), attack, 8, |after| {
+            f64::from(u8::from(
+                after.credits + income >= self.alternate_trace(path, after.corp_credits),
+            ))
+        })
+        .map(|(_, chance)| chance)
+    }
+}

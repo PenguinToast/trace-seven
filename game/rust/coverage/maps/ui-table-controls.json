@@ -1,0 +1,1848 @@
+[
+  {
+    "ts": "tests/ui/liveMessages.test.ts:21",
+    "title": "live snapshots restore menu and ice text, transcript spelling and the original playable key",
+    "digest": "5c1e9ff5d69c2fa6ca48bd66",
+    "assertions": [
+      "26:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::a_reissued_decision_keeps_only_the_new_key_and_hidden_ice_has_no_disclosed_title"
+    ]
+  },
+  {
+    "ts": "tests/ui/liveMessages.test.ts:21",
+    "title": "live snapshots restore menu and ice text, transcript spelling and the original playable key",
+    "digest": "5c1e9ff5d69c2fa6ca48bd66",
+    "assertions": [
+      "28:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client expands structured captions, restores older compact snapshots and translates the preview. It must not reuse another seat’s decoded values."
+    }
+  },
+  {
+    "ts": "tests/ui/liveMessages.test.ts:21",
+    "title": "live snapshots restore menu and ice text, transcript spelling and the original playable key",
+    "digest": "5c1e9ff5d69c2fa6ca48bd66",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The client expands structured captions, restores older compact snapshots and translates the preview. It must not reuse another seat’s decoded values."
+    }
+  },
+  {
+    "ts": "tests/ui/liveMessages.test.ts:32",
+    "title": "preview and observer prompts use their structured translations with no cross-seat log reuse",
+    "digest": "59173c822878fe289a3a5237",
+    "assertions": [
+      "37:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::private_search_log_belongs_only_to_the_seat_that_looked"
+    ]
+  },
+  {
+    "ts": "tests/ui/liveMessages.test.ts:32",
+    "title": "preview and observer prompts use their structured translations with no cross-seat log reuse",
+    "digest": "59173c822878fe289a3a5237",
+    "assertions": [
+      "41:3",
+      "42:3",
+      "47:3",
+      "48:3",
+      "49:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client expands structured captions, restores older compact snapshots and translates the preview. It must not reuse another seat’s decoded values."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:9",
+    "title": "SYNC covers new servers, lasts through the Runner turn and clears when the operation leaves play",
+    "digest": "5f201673224974a3dec1401e",
+    "assertions": [
+      "13:3",
+      "19:3",
+      "20:3",
+      "23:3",
+      "24:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:9",
+    "title": "SYNC covers new servers, lasts through the Runner turn and clears when the operation leaves play",
+    "digest": "5f201673224974a3dec1401e",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:9",
+    "title": "SYNC covers new servers, lasts through the Runner turn and clears when the operation leaves play",
+    "digest": "5f201673224974a3dec1401e",
+    "params": [
+      {},
+      {
+        "@tests/ui/lockdown.test.ts:16:3": 0
+      },
+      {
+        "@tests/ui/lockdown.test.ts:16:3": 1
+      },
+      {
+        "@tests/ui/lockdown.test.ts:16:3": 2
+      },
+      {
+        "@tests/ui/lockdown.test.ts:16:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:27",
+    "title": "Argus and NEXT follow ice protection even when the Runner cannot see the ice",
+    "digest": "f5924f2a0b8386b4c70c5b21",
+    "params": [
+      {
+        "id": "argus_crackdown"
+      },
+      {
+        "id": "next_activation_command"
+      }
+    ],
+    "assertions": [
+      "32:5",
+      "35:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:27",
+    "title": "Argus and NEXT follow ice protection even when the Runner cannot see the ice",
+    "digest": "f5924f2a0b8386b4c70c5b21",
+    "params": [
+      {
+        "id": "argus_crackdown"
+      },
+      {
+        "id": "next_activation_command"
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:39",
+    "title": "Hyoubu follows only the public server choice of this copy, never a disappeared remote",
+    "digest": "42f7878eda0e89ebb33ea1e1",
+    "assertions": [
+      "45:3",
+      "50:3",
+      "51:3",
+      "53:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:39",
+    "title": "Hyoubu follows only the public server choice of this copy, never a disappeared remote",
+    "digest": "42f7878eda0e89ebb33ea1e1",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:56",
+    "title": "NAPD warns about the steal cost without marking the location of agendas in either seat",
+    "digest": "ed438e11f20e7e404291a8bb",
+    "assertions": [
+      "62:3",
+      "63:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:56",
+    "title": "NAPD warns about the steal cost without marking the location of agendas in either seat",
+    "digest": "ed438e11f20e7e404291a8bb",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:66",
+    "title": "Each Current has a reminder and both seats see the steal tax for the active printing",
+    "digest": "3043e6f8c5c0d85807c5138e",
+    "assertions": [
+      "68:44"
+    ],
+    "matrix": {
+      "count": 49,
+      "digest": "de4990f019eac26c8528f84f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:66",
+    "title": "Each Current has a reminder and both seats see the steal tax for the active printing",
+    "digest": "3043e6f8c5c0d85807c5138e",
+    "params": [
+      {
+        "id": "predictive_algorithm",
+        "seat": "corp"
+      },
+      {
+        "id": "predictive_algorithm",
+        "seat": "runner"
+      },
+      {
+        "id": "reboot_predictive_algorithm",
+        "seat": "corp"
+      },
+      {
+        "id": "reboot_predictive_algorithm",
+        "seat": "runner"
+      }
+    ],
+    "assertions": [
+      "76:7",
+      "77:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::both_seats_see_the_current_copy_with_the_matching_steal_price"
+    ]
+  },
+  {
+    "ts": "tests/ui/lockdown.test.ts:66",
+    "title": "Each Current has a reminder and both seats see the steal tax for the active printing",
+    "digest": "3043e6f8c5c0d85807c5138e",
+    "params": [
+      {
+        "@tests/ui/lockdown.test.ts:71:3": {
+          "index": 0,
+          "key": "predictive_algorithm"
+        }
+      },
+      {
+        "@tests/ui/lockdown.test.ts:71:3": {
+          "index": 1,
+          "key": "reboot_predictive_algorithm"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The board chooses reminders, highlighted servers and localized card text from public pieces. Reminders are computed client-side even for synthetic choices."
+    }
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:15",
+    "title": "either seat sees post-setup draws even when the last mulligan and mandatory draw share a move",
+    "digest": "b5ea0d654fdd6ae067c875e2",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "34:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes visible replay statistics, aggregates older partial tapes and selects a decisive agenda. These cases supply edited or synthetic frames to that local summarizer."
+    }
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:15",
+    "title": "either seat sees post-setup draws even when the last mulligan and mandatory draw share a move",
+    "digest": "b5ea0d654fdd6ae067c875e2",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "omni"
+      }
+    ],
+    "assertions": [
+      "35:5",
+      "36:5",
+      "37:5",
+      "38:5",
+      "39:5",
+      "47:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::two_mulligans_do_not_hide_the_mandatory_draw_or_count_the_new_hands"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:15",
+    "title": "either seat sees post-setup draws even when the last mulligan and mandatory draw share a move",
+    "digest": "b5ea0d654fdd6ae067c875e2",
+    "assertions": [
+      "51:3",
+      "52:3",
+      "53:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes visible replay statistics, aggregates older partial tapes and selects a decisive agenda. These cases supply edited or synthetic frames to that local summarizer."
+    }
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:56",
+    "title": "older scorecard branches keep independent silent event offsets and incomplete counts",
+    "digest": "67d6ebbc0e726413f0ac11f7",
+    "assertions": [
+      "63:3",
+      "64:3",
+      "65:3",
+      "67:3",
+      "68:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::indistinguishable_hidden_installs_count_per_step_without_recounting_or_retaining_the_cards"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:56",
+    "title": "older scorecard branches keep independent silent event offsets and incomplete counts",
+    "digest": "67d6ebbc0e726413f0ac11f7",
+    "assertions": [
+      "69:3",
+      "72:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::indistinguishable_hidden_installs_count_per_step_without_recounting_or_retaining_the_cards"
+    ],
+    "lane": "postgres",
+    "change": "Imported tapes still use client-side log and event cursors and suppress incomplete metrics. Native totals fold authenticated events once per physical step. The server rejects an entire gapped journal instead of returning partial counts."
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:75",
+    "title": "an old branch resumes onto an event cursor and counts identical events without captions",
+    "digest": "582a448044baeebb21dcc39d",
+    "assertions": [
+      "83:3",
+      "84:3",
+      "91:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::indistinguishable_hidden_installs_count_per_step_without_recounting_or_retaining_the_cards"
+    ],
+    "lane": "postgres",
+    "change": "Imported tapes still use client-side log and event cursors and suppress incomplete metrics. Native totals fold authenticated events once per physical step. The server rejects an entire gapped journal instead of returning partial counts."
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:75",
+    "title": "an old branch resumes onto an event cursor and counts identical events without captions",
+    "digest": "582a448044baeebb21dcc39d",
+    "assertions": [
+      "85:3",
+      "88:3",
+      "89:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::indistinguishable_hidden_installs_count_per_step_without_recounting_or_retaining_the_cards"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:94",
+    "title": "a redirected run, interrupted ice and repeated split payments count once per occurrence",
+    "digest": "1cf8e9d1b0ddc205a662861e",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "128:3",
+      "129:3",
+      "134:3",
+      "137:3",
+      "138:3",
+      "139:3",
+      "140:3",
+      "141:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes visible replay statistics, aggregates older partial tapes and selects a decisive agenda. These cases supply edited or synthetic frames to that local summarizer."
+    }
+  },
+  {
+    "ts": "tests/ui/matchStats.test.ts:144",
+    "title": "score flags keep each signed receipt at its playback move, including delayed points and forfeits",
+    "digest": "485971a11c5e9c1f620faa91",
+    "assertions": [
+      "164:3",
+      "165:3",
+      "169:3",
+      "170:3",
+      "171:3",
+      "172:3",
+      "181:3",
+      "183:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser computes visible replay statistics, aggregates older partial tapes and selects a decisive agenda. These cases supply edited or synthetic frames to that local summarizer."
+    }
+  },
+  {
+    "ts": "tests/ui/nextAction.test.ts:7",
+    "title": "Planning an advance on an ambush cannot take its paid rez, even with Quick Play",
+    "digest": "04f792a1dd8980276780aec5",
+    "assertions": [
+      "20:3",
+      "21:3",
+      "22:3",
+      "23:3",
+      "28:3",
+      "29:3",
+      "30:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::planning_on_urtica_keeps_the_current_rez_and_the_next_advance_separate"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/nextAction.test.ts:7",
+    "title": "Planning an advance on an ambush cannot take its paid rez, even with Quick Play",
+    "digest": "04f792a1dd8980276780aec5",
+    "assertions": [
+      "24:3",
+      "25:3",
+      "31:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client swaps to a planning view and derives the menu, drop target and quick-click action from the two independent server offer sets."
+    }
+  },
+  {
+    "ts": "tests/ui/nextAction.test.ts:34",
+    "title": "Planning a run exposes the quoted server and play drops without the current paid plays",
+    "digest": "40f3838dbd6a5d09d1a1d71a",
+    "assertions": [
+      "46:3",
+      "47:3",
+      "48:3",
+      "49:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client swaps to a planning view and derives the menu, drop target and quick-click action from the two independent server offer sets."
+    }
+  },
+  {
+    "ts": "tests/ui/nextAction.test.ts:34",
+    "title": "Planning a run exposes the quoted server and play drops without the current paid plays",
+    "digest": "40f3838dbd6a5d09d1a1d71a",
+    "assertions": [
+      "51:3",
+      "52:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::a_queued_run_or_event_never_commits_the_current_paid_play"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:21",
+    "title": "A search offers each title once, can still fail to find, and resumes with the exact selected copy",
+    "digest": "9afa31282e80c58d39444e7e",
+    "assertions": [
+      "33:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The card chooser groups equivalent offers into tiles, previews selections and validates the local draft. Tile order, grouping and draft affordances belong to the client."
+    }
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:21",
+    "title": "A search offers each title once, can still fail to find, and resumes with the exact selected copy",
+    "digest": "9afa31282e80c58d39444e7e",
+    "assertions": [
+      "34:3",
+      "35:3",
+      "36:3",
+      "40:3",
+      "41:3",
+      "43:3",
+      "46:3",
+      "47:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::mutual_favor_private_search_keeps_exact_copy_selection_and_rotates_hidden_handles_on_decline"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:21",
+    "title": "A search offers each title once, can still fail to find, and resumes with the exact selected copy",
+    "digest": "9afa31282e80c58d39444e7e",
+    "params": [
+      {},
+      {
+        "@tests/ui/pickCopies.test.ts:27:5": {
+          "index": 0,
+          "key": "cleaver"
+        }
+      },
+      {
+        "@tests/ui/pickCopies.test.ts:27:5": {
+          "index": 1,
+          "key": "buzzsaw"
+        }
+      },
+      {
+        "@tests/ui/pickCopies.test.ts:27:5": {
+          "index": 2,
+          "key": "cleaver"
+        }
+      },
+      {
+        "@tests/ui/pickCopies.test.ts:27:5": {
+          "index": 3,
+          "key": "cleaver"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::mutual_favor_private_search_keeps_exact_copy_selection_and_rotates_hidden_handles_on_decline"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:50",
+    "title": "Touch-ups can choose the same revealed title twice without publishing grip handles",
+    "digest": "b7d26e1e6f7951ffc737888f",
+    "assertions": [
+      "59:3",
+      "69:3",
+      "70:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::touch_ups_can_return_two_copies_without_revealing_a_grip_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:50",
+    "title": "Touch-ups can choose the same revealed title twice without publishing grip handles",
+    "digest": "b7d26e1e6f7951ffc737888f",
+    "params": [
+      {
+        "count": 3
+      },
+      {
+        "count": 2
+      }
+    ],
+    "assertions": [
+      "63:5",
+      "64:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The card chooser groups equivalent offers into tiles, previews selections and validates the local draft. Tile order, grouping and draft affordances belong to the client."
+    }
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:50",
+    "title": "Touch-ups can choose the same revealed title twice without publishing grip handles",
+    "digest": "b7d26e1e6f7951ffc737888f",
+    "params": [
+      {
+        "count": 3
+      },
+      {
+        "count": 2
+      }
+    ],
+    "assertions": [
+      "65:5",
+      "66:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::touch_ups_can_return_two_copies_without_revealing_a_grip_handle"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:73",
+    "title": "Harmony offers one copy per title and honors a physical selection made from the heap",
+    "digest": "dee5f8a543079d80e2e12379",
+    "assertions": [
+      "81:3",
+      "83:3",
+      "87:3",
+      "89:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The card chooser groups equivalent offers into tiles, previews selections and validates the local draft. Tile order, grouping and draft affordances belong to the client."
+    }
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:73",
+    "title": "Harmony offers one copy per title and honors a physical selection made from the heap",
+    "digest": "dee5f8a543079d80e2e12379",
+    "assertions": [
+      "92:3",
+      "93:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::harmony_sends_the_selected_copy_back_and_leaves_the_other_in_the_heap"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:96",
+    "title": "Gachapon groups identical installs, then allows two copies in the same shuffle",
+    "digest": "928fc579130091d71f7ba1eb",
+    "assertions": [
+      "102:3",
+      "106:3",
+      "108:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The card chooser groups equivalent offers into tiles, previews selections and validates the local draft. Tile order, grouping and draft affordances belong to the client."
+    }
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:96",
+    "title": "Gachapon groups identical installs, then allows two copies in the same shuffle",
+    "digest": "928fc579130091d71f7ba1eb",
+    "assertions": [
+      "103:3",
+      "110:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::gachapon_distinguishes_the_installed_copy_from_the_two_shuffled_back"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:113",
+    "title": "Archives keeps faceup and facedown copies separate when choosing an install",
+    "digest": "feda6d00f75791dc33fe5d3e",
+    "assertions": [
+      "123:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The card chooser groups equivalent offers into tiles, previews selections and validates the local draft. Tile order, grouping and draft affordances belong to the client."
+    }
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:113",
+    "title": "Archives keeps faceup and facedown copies separate when choosing an install",
+    "digest": "feda6d00f75791dc33fe5d3e",
+    "assertions": [
+      "125:3",
+      "126:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::retirement_plan_installs_the_faceup_duplicate_and_leaves_both_hidden_cards"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:129",
+    "title": "An Archives tile represents one access at a time, even when every agenda is identical",
+    "digest": "e39f198b10c8b7727a6982d3",
+    "assertions": [
+      "138:3",
+      "139:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The card chooser groups equivalent offers into tiles, previews selections and validates the local draft. Tile order, grouping and draft affordances belong to the client."
+    }
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:129",
+    "title": "An Archives tile represents one access at a time, even when every agenda is identical",
+    "digest": "e39f198b10c8b7727a6982d3",
+    "assertions": [
+      "148:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::archives_exposes_identical_offices_one_at_a_time_and_counts_each_score"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:129",
+    "title": "An Archives tile represents one access at a time, even when every agenda is identical",
+    "digest": "e39f198b10c8b7727a6982d3",
+    "params": [
+      {
+        "index": 1
+      },
+      {
+        "index": 2
+      }
+    ],
+    "assertions": [
+      "143:5",
+      "144:5",
+      "146:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::archives_exposes_identical_offices_one_at_a_time_and_counts_each_score"
+    ]
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:151",
+    "title": "NRDB 182 · Information Sifting accepts an intermediate pile size in one selection",
+    "digest": "a1e54c0dc0de2e3858929ce1",
+    "assertions": [
+      "158:3",
+      "160:3",
+      "161:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The card chooser groups equivalent offers into tiles, previews selections and validates the local draft. Tile order, grouping and draft affordances belong to the client."
+    }
+  },
+  {
+    "ts": "tests/ui/pickCopies.test.ts:151",
+    "title": "NRDB 182 · Information Sifting accepts an intermediate pile size in one selection",
+    "digest": "a1e54c0dc0de2e3858929ce1",
+    "assertions": [
+      "164:3",
+      "165:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/picks.rs::information_sifting_can_commit_two_of_five_cards_in_one_request"
+    ]
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:24",
+    "title": "Start turn offers the other player a response before the free draw and spends no click",
+    "digest": "eec50811a21362f09f26b60e",
+    "assertions": [
+      "30:3",
+      "31:3",
+      "32:3",
+      "33:3",
+      "34:3",
+      "35:3",
+      "37:3",
+      "16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::both_start_passes_precede_the_mandatory_draw_and_spend_no_click"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:24",
+    "title": "Start turn offers the other player a response before the free draw and spends no click",
+    "digest": "eec50811a21362f09f26b60e",
+    "assertions": [
+      "38:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client computes a warning or movement destination from offered actions, current ice and local display state. Synthetic hidden and displaced rows exercise client suppression."
+    }
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:41",
+    "title": "Respond goes straight to the waiting player, and a direct play returns to the action menu",
+    "digest": "3ac4c155a0a828994f68a988",
+    "params": [
+      {
+        "direct": false
+      }
+    ],
+    "assertions": [
+      "51:7",
+      "52:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::declining_the_response_keeps_lunch_and_using_it_directly_returns_priority"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:41",
+    "title": "Respond goes straight to the waiting player, and a direct play returns to the action menu",
+    "digest": "3ac4c155a0a828994f68a988",
+    "params": [
+      {
+        "direct": false
+      },
+      {
+        "direct": true
+      }
+    ],
+    "assertions": [
+      "54:5",
+      "56:5",
+      "16:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::declining_the_response_keeps_lunch_and_using_it_directly_returns_priority"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:41",
+    "title": "Respond goes straight to the waiting player, and a direct play returns to the action menu",
+    "digest": "3ac4c155a0a828994f68a988",
+    "params": [
+      {
+        "direct": false
+      },
+      {
+        "direct": true
+      }
+    ],
+    "assertions": [
+      "55:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client computes a warning or movement destination from offered actions, current ice and local display state. Synthetic hidden and displaced rows exercise client suppression."
+    }
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:60",
+    "title": "Only a live encounter warns about firing. Passing during movement still allows jacking out",
+    "digest": "52978dcc5f5224a2d72a6c22",
+    "assertions": [
+      "77:3",
+      "78:3",
+      "79:3",
+      "83:3",
+      "85:3",
+      "86:3",
+      "89:3",
+      "91:3",
+      "92:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client computes a warning or movement destination from offered actions, current ice and local display state. Synthetic hidden and displaced rows exercise client suppression."
+    }
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:60",
+    "title": "Only a live encounter warns about firing. Passing during movement still allows jacking out",
+    "digest": "52978dcc5f5224a2d72a6c22",
+    "assertions": [
+      "80:3",
+      "87:3",
+      "88:3",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/priority.rs::the_runner_can_break_pass_and_jack_out_without_disclosing_an_inner_ice"
+    ]
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:97",
+    "title": "Continuing a run as a card answer can cause damage and requires a separate choice",
+    "digest": "557ae44838ce2eb561b622ee",
+    "assertions": [
+      "106:3",
+      "109:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client computes a warning or movement destination from offered actions, current ice and local display state. Synthetic hidden and displaced rows exercise client suppression."
+    }
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:97",
+    "title": "Continuing a run as a card answer can cause damage and requires a separate choice",
+    "digest": "557ae44838ce2eb561b622ee",
+    "assertions": [
+      "112:3",
+      "113:3",
+      "116:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/priority.rs::continuing_after_the_toll_is_a_deliberate_damage_choice"
+    ]
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:119",
+    "title": "Movement distinguishes passed and upcoming ice without naming hidden or displaced cards",
+    "digest": "498f610b379e0cb1386d064a",
+    "assertions": [
+      "131:3",
+      "147:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:49:3",
+      "16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/priority.rs::the_runner_can_break_pass_and_jack_out_without_disclosing_an_inner_ice"
+    ]
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:119",
+    "title": "Movement distinguishes passed and upcoming ice without naming hidden or displaced cards",
+    "digest": "498f610b379e0cb1386d064a",
+    "assertions": [
+      "134:3",
+      "135:3",
+      "136:3",
+      "137:3",
+      "138:3",
+      "141:3",
+      "142:3",
+      "143:3",
+      "145:3",
+      "149:3",
+      "151:3",
+      "152:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client computes a warning or movement destination from offered actions, current ice and local display state. Synthetic hidden and displaced rows exercise client suppression."
+    }
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:155",
+    "title": "The encounter, pass action and resolution agree when Bankhar or Banner changes Palisade",
+    "digest": "4b952d8d5cb778ef373104bb",
+    "params": [
+      {
+        "program": "tsakhia_bankhar_gantulga"
+      },
+      {
+        "program": "banner"
+      }
+    ],
+    "assertions": [
+      "172:5",
+      "173:5",
+      "183:5",
+      "184:5",
+      "185:5",
+      "186:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/priority.rs::the_encounter_row_survives_the_pass_and_matches_its_replacement_in_the_cascade"
+    ]
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:155",
+    "title": "The encounter, pass action and resolution agree when Bankhar or Banner changes Palisade",
+    "digest": "4b952d8d5cb778ef373104bb",
+    "params": [
+      {
+        "program": "tsakhia_bankhar_gantulga"
+      }
+    ],
+    "assertions": [
+      "176:7",
+      "177:7",
+      "178:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/priority.rs::the_encounter_row_survives_the_pass_and_matches_its_replacement_in_the_cascade"
+    ]
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:155",
+    "title": "The encounter, pass action and resolution agree when Bankhar or Banner changes Palisade",
+    "digest": "4b952d8d5cb778ef373104bb",
+    "params": [
+      {
+        "program": "banner"
+      }
+    ],
+    "assertions": [
+      "180:7",
+      "181:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/priority.rs::the_encounter_row_survives_the_pass_and_matches_its_replacement_in_the_cascade"
+    ]
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:190",
+    "title": "Smart identifies the tag-removal play after refreshing the offer without exposing it to the Corp",
+    "digest": "14535cc5fd11078c211ce4a2",
+    "params": [
+      {
+        "id": "flip_switch"
+      },
+      {
+        "id": "no_free_lunch"
+      }
+    ],
+    "assertions": [
+      "203:5",
+      "205:5",
+      "206:5",
+      "208:5",
+      "209:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::a_fresh_tag_pause_resolves_its_own_offer_and_stays_hidden_from_the_corp"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/prioritySteps.test.ts:214",
+    "title": "Neither the Corp’s rez shortfall nor an unrevealed R&D access crosses seats",
+    "digest": "8b315d1ac6968aa29c4722a2",
+    "assertions": [
+      "225:3",
+      "226:3",
+      "227:3",
+      "228:3",
+      "232:3",
+      "233:3",
+      "235:3",
+      "236:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "16:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/table_contracts.rs::approach_shortfall_and_secret_rd_access_belong_to_different_seats"
+    ],
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:18",
+    "title": "rapid payouts follow the same copy through changed move keys and stop when it empties",
+    "digest": "09d48100fe840d89f30e87f4",
+    "assertions": [
+      "29:3",
+      "30:3",
+      "35:3",
+      "43:3",
+      "44:3",
+      "55:3",
+      "56:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:18",
+    "title": "rapid payouts follow the same copy through changed move keys and stop when it empties",
+    "digest": "09d48100fe840d89f30e87f4",
+    "assertions": [
+      "54:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::repeat_payouts_rotate_keys_and_exhaust_only_the_selected_mine"
+    ]
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:18",
+    "title": "rapid payouts follow the same copy through changed move keys and stop when it empties",
+    "digest": "09d48100fe840d89f30e87f4",
+    "params": [
+      {
+        "kind": "rez"
+      },
+      {
+        "kind": "draw"
+      }
+    ],
+    "assertions": [
+      "32:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:18",
+    "title": "rapid payouts follow the same copy through changed move keys and stop when it empties",
+    "digest": "09d48100fe840d89f30e87f4",
+    "params": [
+      {
+        "@tests/ui/repeatAction.test.ts:36:3": 0
+      },
+      {
+        "@tests/ui/repeatAction.test.ts:36:3": 1
+      },
+      {
+        "@tests/ui/repeatAction.test.ts:36:3": 2
+      },
+      {
+        "@tests/ui/repeatAction.test.ts:36:3": 3
+      }
+    ],
+    "assertions": [
+      "41:6"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:18",
+    "title": "rapid payouts follow the same copy through changed move keys and stop when it empties",
+    "digest": "09d48100fe840d89f30e87f4",
+    "params": [
+      {
+        "@tests/ui/repeatAction.test.ts:45:3": 0
+      },
+      {
+        "@tests/ui/repeatAction.test.ts:45:3": 1
+      },
+      {
+        "@tests/ui/repeatAction.test.ts:45:3": 2
+      },
+      {
+        "@tests/ui/repeatAction.test.ts:45:3": 3
+      },
+      {
+        "@tests/ui/repeatAction.test.ts:45:3": 4
+      }
+    ],
+    "assertions": [
+      "51:6"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:59",
+    "title": "rapid advances stop when the card offers Score, even if overadvancement is still legal",
+    "digest": "8f088942ef69df2a61601f45",
+    "assertions": [
+      "67:3",
+      "74:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:59",
+    "title": "rapid advances stop when the card offers Score, even if overadvancement is still legal",
+    "digest": "8f088942ef69df2a61601f45",
+    "assertions": [
+      "73:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::when_a_repeated_advance_unlocks_score_overadvancement_remains_legal"
+    ]
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:77",
+    "title": "paid repeats can spend counters without clicks but cannot switch to different ice",
+    "digest": "5f53fe3ad2c4c29f06f77286",
+    "assertions": [
+      "87:3",
+      "88:3",
+      "92:3",
+      "93:3",
+      "96:3",
+      "97:3",
+      "98:3",
+      "99:3",
+      "100:3",
+      "103:3",
+      "104:3",
+      "105:3",
+      "106:3",
+      "108:3",
+      "109:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:112",
+    "title": "a rapid tap can deselect the same row but cannot pay or target a replacement",
+    "digest": "caf58fe5b9c92a79d4238b2a",
+    "assertions": [
+      "115:3",
+      "116:3",
+      "117:3",
+      "118:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:121",
+    "title": "rapid passes follow only fresh ordinary decisions in the same run",
+    "digest": "ffb197082dcfabb3176d496e",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "128:3",
+      "131:3",
+      "132:3",
+      "133:3",
+      "134:3",
+      "135:3",
+      "138:3",
+      "139:3",
+      "140:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/repeatAction.test.ts:143",
+    "title": "repeated Next can reveal another opponent step but cannot pass priority, resume Auto, or play a card",
+    "digest": "bf55212e86161c8825d5b46d",
+    "assertions": [
+      "148:3",
+      "149:3",
+      "150:3",
+      "151:3",
+      "152:3",
+      "153:3",
+      "154:3",
+      "155:3",
+      "156:3",
+      "158:3",
+      "159:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The table chooses whether to buffer another press, close inspection or carry focus forward, including synthetic changes of revision, price, target and branch."
+    }
+  },
+  {
+    "ts": "tests/ui/runReminder.test.ts:6",
+    "title": "Both seats see only the running Conduit’s bonus, matching the actual breach",
+    "digest": "2f61791f94840609aa05b279",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "17:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::only_the_activated_conduit_appears_during_all_three_accesses"
+    ]
+  },
+  {
+    "ts": "tests/ui/runReminder.test.ts:6",
+    "title": "Both seats see only the running Conduit’s bonus, matching the actual breach",
+    "digest": "2f61791f94840609aa05b279",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "18:9"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The run ribbon formats a localized reminder from the selected public card and its counters. Missing or synthetic information controls the fallback."
+    }
+  },
+  {
+    "ts": "tests/ui/runReminder.test.ts:6",
+    "title": "Both seats see only the running Conduit’s bonus, matching the actual breach",
+    "digest": "2f61791f94840609aa05b279",
+    "assertions": [
+      "25:3",
+      "26:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::only_the_activated_conduit_appears_during_all_three_accesses"
+    ]
+  },
+  {
+    "ts": "tests/ui/runReminder.test.ts:6",
+    "title": "Both seats see only the running Conduit’s bonus, matching the actual breach",
+    "digest": "2f61791f94840609aa05b279",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::only_the_activated_conduit_appears_during_all_three_accesses"
+    ]
+  },
+  {
+    "ts": "tests/ui/scoreReadiness.test.ts:6",
+    "title": "Last click lights only the newly scorable copy and only for the Corp",
+    "digest": "dabf7db3c5c058aaba8ccf3c",
+    "assertions": [
+      "15:3",
+      "19:3",
+      "20:3",
+      "21:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "A client tracker queues one alert per newly scoreable agenda and suppresses stale, repeated, public or pending alerts."
+    }
+  },
+  {
+    "ts": "tests/ui/scoreReadiness.test.ts:6",
+    "title": "Last click lights only the newly scorable copy and only for the Corp",
+    "digest": "dabf7db3c5c058aaba8ccf3c",
+    "assertions": [
+      "18:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::a_last_click_advance_or_discount_produces_a_corp_only_score_offer"
+    ]
+  },
+  {
+    "ts": "tests/ui/scoreReadiness.test.ts:24",
+    "title": "A requirement drop lights the first legal Score, even after a closed window",
+    "digest": "902d9d0675f14f1b10ed3227",
+    "assertions": [
+      "33:3",
+      "37:3",
+      "38:3",
+      "39:3",
+      "40:3",
+      "42:3",
+      "43:3",
+      "44:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "A client tracker queues one alert per newly scoreable agenda and suppresses stale, repeated, public or pending alerts."
+    }
+  },
+  {
+    "ts": "tests/ui/scoreReadiness.test.ts:24",
+    "title": "A requirement drop lights the first legal Score, even after a closed window",
+    "digest": "902d9d0675f14f1b10ed3227",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::a_last_click_advance_or_discount_produces_a_corp_only_score_offer"
+    ]
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:15",
+    "title": "a deal or a late reply for a different seat cannot displace the open table",
+    "digest": "cd81af4e21f6fc0dd1d890ba",
+    "assertions": [
+      "21:3",
+      "22:3",
+      "23:3",
+      "25:3",
+      "26:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser caches seat snapshots and merges revision, branch, printings, queued action and replay updates by local board key. These assertions are about cache identity and invalidation."
+    }
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:29",
+    "title": "stale replies and votes preserve the active view, but a private timing change takes effect",
+    "digest": "e03fd9a55eed75e28880f389",
+    "assertions": [
+      "32:3",
+      "36:3",
+      "37:3",
+      "40:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser caches seat snapshots and merges revision, branch, printings, queued action and replay updates by local board key. These assertions are about cache identity and invalidation."
+    }
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:43",
+    "title": "reconnecting at the same decision replaces expired choices in the acting seat",
+    "digest": "9f774ff4a17a5f3f6eeafc7d",
+    "assertions": [
+      "51:3",
+      "52:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::a_reissued_decision_keeps_only_the_new_key_and_hidden_ice_has_no_disclosed_title"
+    ]
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:55",
+    "title": "a visibility correction reaches the waiting seat even when its choices are unchanged",
+    "digest": "16a14420bd2fc56ebe26bf6b",
+    "assertions": [
+      "62:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser caches seat snapshots and merges revision, branch, printings, queued action and replay updates by local board key. These assertions are about cache identity and invalidation."
+    }
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:55",
+    "title": "a visibility correction reaches the waiting seat even when its choices are unchanged",
+    "digest": "16a14420bd2fc56ebe26bf6b",
+    "assertions": [
+      "63:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/table.rs::a_reissued_decision_keeps_only_the_new_key_and_hidden_ice_has_no_disclosed_title"
+    ]
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:55",
+    "title": "a visibility correction reaches the waiting seat even when its choices are unchanged",
+    "digest": "16a14420bd2fc56ebe26bf6b",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. The browser caches seat snapshots and merges revision, branch, printings, queued action and replay updates by local board key. These assertions are about cache identity and invalidation."
+    }
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:66",
+    "title": "a private cancellation clears only the selected plan at the same revision",
+    "digest": "c528e97965c8c57b15afdb6d",
+    "assertions": [
+      "72:3",
+      "76:3",
+      "77:3",
+      "80:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser caches seat snapshots and merges revision, branch, printings, queued action and replay updates by local board key. These assertions are about cache identity and invalidation."
+    }
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:83",
+    "title": "a brief reveal keeps its artwork only within the same branch and viewing permissions",
+    "digest": "b142747c2aa1d9b6b168242a",
+    "assertions": [
+      "86:3",
+      "93:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser caches seat snapshots and merges revision, branch, printings, queued action and replay updates by local board key. These assertions are about cache identity and invalidation."
+    }
+  },
+  {
+    "ts": "tests/ui/seatBoards.test.ts:83",
+    "title": "a brief reveal keeps its artwork only within the same branch and viewing permissions",
+    "digest": "b142747c2aa1d9b6b168242a",
+    "params": [
+      {
+        "@tests/ui/seatBoards.test.ts:87:3": 0
+      },
+      {
+        "@tests/ui/seatBoards.test.ts:87:3": 1
+      },
+      {
+        "@tests/ui/seatBoards.test.ts:87:3": 2
+      },
+      {
+        "@tests/ui/seatBoards.test.ts:87:3": 3
+      }
+    ],
+    "assertions": [
+      "92:6"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser caches seat snapshots and merges revision, branch, printings, queued action and replay updates by local board key. These assertions are about cache identity and invalidation."
+    }
+  },
+  {
+    "ts": "tests/ui/subroutinePrevention.test.ts:13",
+    "title": "Both players hear and see an E3 break only if Tyr’s Hand lets it resolve",
+    "digest": "d70a0038faa9a3f72c2e3c8b",
+    "params": [
+      {
+        "prevent": true
+      },
+      {
+        "prevent": false
+      }
+    ],
+    "assertions": [
+      "36:5",
+      "37:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/breaks.rs::preventing_the_second_e3_break_does_not_refund_its_credit"
+    ]
+  },
+  {
+    "ts": "tests/ui/subroutinePrevention.test.ts:13",
+    "title": "Both players hear and see an E3 break only if Tyr’s Hand lets it resolve",
+    "digest": "d70a0038faa9a3f72c2e3c8b",
+    "params": [
+      {
+        "prevent": true,
+        "side": "corp"
+      },
+      {
+        "prevent": true,
+        "side": "runner"
+      },
+      {
+        "prevent": false,
+        "side": "corp"
+      },
+      {
+        "prevent": false,
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "41:7",
+      "43:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client decides which break highlight, receipt text and sound to play from an authorized break and the next view."
+    }
+  },
+  {
+    "ts": "tests/ui/subroutinePrevention.test.ts:48",
+    "title": "A selected pair trashes only the chosen Hook and Tyr’s Hand can save one pending row after restore",
+    "digest": "bafa3b8e03e6f18b81d53d2e",
+    "assertions": [
+      "60:3",
+      "61:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client decides which break highlight, receipt text and sound to play from an authorized break and the next view."
+    }
+  },
+  {
+    "ts": "tests/ui/subroutinePrevention.test.ts:48",
+    "title": "A selected pair trashes only the chosen Hook and Tyr’s Hand can save one pending row after restore",
+    "digest": "bafa3b8e03e6f18b81d53d2e",
+    "assertions": [
+      "62:3",
+      "66:3",
+      "67:3",
+      "69:3",
+      "72:3",
+      "73:3",
+      "76:3",
+      "79:3",
+      "82:3",
+      "83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/breaks.rs::choosing_one_of_two_hooks_keeps_the_source_and_exact_protection_rows_after_trash"
+    ]
+  },
+  {
+    "ts": "tests/ui/subroutinePrevention.test.ts:86",
+    "title": "Street Magic keeps identical subroutines distinct after ordering one and resuming",
+    "digest": "4998657828f2deffd74513db",
+    "assertions": [
+      "100:3",
+      "101:3",
+      "105:3",
+      "107:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_contracts/breaks.rs::street_magic_firing_keys_distinguish_identical_rows_even_after_the_order_is_resumed"
+    ]
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:11",
+    "title": "Rezzing and derezzing the same ice are audible to both seats without a second payment cue",
+    "digest": "088a31d53dec0d403dfe0aa0",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "20:5",
+      "21:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Only the client schedules sound cues, cue counts and delays for the observing seat, including silent batches and lethal hits."
+    }
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:11",
+    "title": "Rezzing and derezzing the same ice are audible to both seats without a second payment cue",
+    "digest": "088a31d53dec0d403dfe0aa0",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. Only the client schedules sound cues, cue counts and delays for the observing seat, including silent batches and lethal hits."
+    }
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:25",
+    "title": "Both seats hear the run outcome once. Only the Runner hears a private R&D access",
+    "digest": "a5fa5b2329967d85ae09969c",
+    "params": [
+      {
+        "outcome": "success",
+        "side": "runner"
+      },
+      {
+        "outcome": "success",
+        "side": "corp"
+      },
+      {
+        "outcome": "jack",
+        "side": "runner"
+      },
+      {
+        "outcome": "jack",
+        "side": "corp"
+      },
+      {
+        "outcome": "stop",
+        "side": "runner"
+      },
+      {
+        "outcome": "stop",
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "40:7"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Only the client schedules sound cues, cue counts and delays for the observing seat, including silent batches and lethal hits."
+    }
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:25",
+    "title": "Both seats hear the run outcome once. Only the Runner hears a private R&D access",
+    "digest": "a5fa5b2329967d85ae09969c",
+    "params": [
+      {
+        "@tests/ui/tableSounds.test.ts:26:3": {
+          "index": 0,
+          "key": "success"
+        }
+      },
+      {
+        "@tests/ui/tableSounds.test.ts:26:3": 1
+      },
+      {
+        "@tests/ui/tableSounds.test.ts:26:3": 2
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. Only the client schedules sound cues, cue counts and delays for the observing seat, including silent batches and lethal hits."
+    }
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:45",
+    "title": "Seamless Launch sounds the play and two placements, even for the seat that cannot see the agenda",
+    "digest": "14a6a024a6214388641898a2",
+    "assertions": [
+      "55:3",
+      "56:3",
+      "57:3",
+      "58:3",
+      "59:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Only the client schedules sound cues, cue counts and delays for the observing seat, including silent batches and lethal hits."
+    }
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:45",
+    "title": "Seamless Launch sounds the play and two placements, even for the seat that cannot see the agenda",
+    "digest": "14a6a024a6214388641898a2",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The assertion exercises a TypeScript setup helper for a browser interaction. It only checks the fixture can supply the local client input. Only the client schedules sound cues, cue counts and delays for the observing seat, including silent batches and lethal hits."
+    }
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:62",
+    "title": "In a lethal batch the damage comes before each player’s own result",
+    "digest": "df27f2bcb486b9463e17e441",
+    "assertions": [
+      "66:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/outcome.rs::a_lethal_hit_records_grip_before_sampling_and_uses_the_damage_event"
+    ]
+  },
+  {
+    "ts": "tests/ui/tableSounds.test.ts:62",
+    "title": "In a lethal batch the damage comes before each player’s own result",
+    "digest": "df27f2bcb486b9463e17e441",
+    "params": [
+      {
+        "side": "runner"
+      },
+      {
+        "side": "corp"
+      }
+    ],
+    "assertions": [
+      "69:5",
+      "70:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "Only the client schedules sound cues, cue counts and delays for the observing seat, including silent batches and lethal hits."
+    }
+  }
+]

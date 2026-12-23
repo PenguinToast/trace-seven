@@ -1,0 +1,6121 @@
+[
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:26",
+    "title": "Old decisions recover the disclosed card without changing the caption or interpreting a literal argument",
+    "digest": "fb1fced33159a082ae290436",
+    "assertions": [
+      "34:5"
+    ],
+    "matrix": {
+      "count": 81,
+      "digest": "de60f30ff133b113a7405167"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:26",
+    "title": "Old decisions recover the disclosed card without changing the caption or interpreting a literal argument",
+    "digest": "fb1fced33159a082ae290436",
+    "assertions": [
+      "35:5"
+    ],
+    "matrix": {
+      "count": 81,
+      "digest": "de60f30ff133b113a7405167"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser replay importer promotes historical captions to localized card links, then the language pack renders each language without substituting literal arguments."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:26",
+    "title": "Old decisions recover the disclosed card without changing the caption or interpreting a literal argument",
+    "digest": "fb1fced33159a082ae290436",
+    "assertions": [
+      "38:7"
+    ],
+    "matrix": {
+      "count": 972,
+      "digest": "667010bae5e7132bd99eea27"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser replay importer promotes historical captions to localized card links, then the language pack renders each language without substituting literal arguments."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:26",
+    "title": "Old decisions recover the disclosed card without changing the caption or interpreting a literal argument",
+    "digest": "fb1fced33159a082ae290436",
+    "assertions": [
+      "39:7"
+    ],
+    "matrix": {
+      "count": 972,
+      "digest": "667010bae5e7132bd99eea27"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser replay importer promotes historical captions to localized card links, then the language pack renders each language without substituting literal arguments."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:26",
+    "title": "Old decisions recover the disclosed card without changing the caption or interpreting a literal argument",
+    "digest": "fb1fced33159a082ae290436",
+    "assertions": [
+      "41:7"
+    ],
+    "matrix": {
+      "count": 972,
+      "digest": "667010bae5e7132bd99eea27"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser replay importer promotes historical captions to localized card links, then the language pack renders each language without substituting literal arguments."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:26",
+    "title": "Old decisions recover the disclosed card without changing the caption or interpreting a literal argument",
+    "digest": "fb1fced33159a082ae290436",
+    "assertions": [
+      "42:21"
+    ],
+    "matrix": {
+      "count": 156,
+      "digest": "17dd850a98c7b90654184856"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser replay importer promotes historical captions to localized card links, then the language pack renders each language without substituting literal arguments."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "16efcabfd6dac9e9348e37f8"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "ca",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "ca",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "ca",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "ca"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "ca"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "ca",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "ca",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "ca",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "ca",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "ca",
+        "name": "Express"
+      },
+      {
+        "locale": "ca",
+        "name": "Index"
+      },
+      {
+        "locale": "ca",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "ca",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "ca",
+        "name": "Voltage"
+      },
+      {
+        "locale": "ca",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ca renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "ca",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "ca",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "ca",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "ca",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "ca",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "ca",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "eb225b3db4f21961be0b58f5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "de",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "de",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "de",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "de"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "de"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "de",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "de",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "de",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "de",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "de",
+        "name": "Express"
+      },
+      {
+        "locale": "de",
+        "name": "Index"
+      },
+      {
+        "locale": "de",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "de",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "de",
+        "name": "Voltage"
+      },
+      {
+        "locale": "de",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "de renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "de",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "de",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "de",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "de",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "de",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "de",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "1855a7d35ac51e3cd3145001"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "es",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "es",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "es",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "es"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "es"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "es",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "es",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "es",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "es",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "es",
+        "name": "Express"
+      },
+      {
+        "locale": "es",
+        "name": "Index"
+      },
+      {
+        "locale": "es",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "es",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "es",
+        "name": "Voltage"
+      },
+      {
+        "locale": "es",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "es renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "es",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "es",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "es",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "es",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "es",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "es",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "d47e358450050916ac94e1d3"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "fr",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "fr",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "fr",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "fr"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "fr"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "fr",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "fr",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "fr",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "fr",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "fr",
+        "name": "Express"
+      },
+      {
+        "locale": "fr",
+        "name": "Index"
+      },
+      {
+        "locale": "fr",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "fr",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "fr",
+        "name": "Voltage"
+      },
+      {
+        "locale": "fr",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "fr renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "fr",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "fr",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "fr",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "fr",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "fr",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "fr",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "4190181471d020e27b4c7223"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "it",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "it",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "it",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "it"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "it"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "it",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "it",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "it",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "it",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "it",
+        "name": "Express"
+      },
+      {
+        "locale": "it",
+        "name": "Index"
+      },
+      {
+        "locale": "it",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "it",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "it",
+        "name": "Voltage"
+      },
+      {
+        "locale": "it",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "it renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "it",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "it",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "it",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "it",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "it",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "it",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "2158b248fb88f7053997789b"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "ja",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "ja",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "ja",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "ja"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "ja"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "ja",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "ja",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "ja",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "ja",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "ja",
+        "name": "Express"
+      },
+      {
+        "locale": "ja",
+        "name": "Index"
+      },
+      {
+        "locale": "ja",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "ja",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "ja",
+        "name": "Voltage"
+      },
+      {
+        "locale": "ja",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ja renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "ja",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "ja",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "ja",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "ja",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "ja",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "ja",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "2d86f655c4cf275b91f822a7"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "ko",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "ko",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "ko",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "ko"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "ko"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "ko",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "ko",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "ko",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "ko",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "ko",
+        "name": "Express"
+      },
+      {
+        "locale": "ko",
+        "name": "Index"
+      },
+      {
+        "locale": "ko",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "ko",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "ko",
+        "name": "Voltage"
+      },
+      {
+        "locale": "ko",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ko renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "ko",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "ko",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "ko",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "ko",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "ko",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "ko",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "a791dd49928a6552642db13a"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "pl",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "pl",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "pl",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "pl"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "pl"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "pl",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "pl",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "pl",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "pl",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "pl",
+        "name": "Express"
+      },
+      {
+        "locale": "pl",
+        "name": "Index"
+      },
+      {
+        "locale": "pl",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "pl",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "pl",
+        "name": "Voltage"
+      },
+      {
+        "locale": "pl",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pl renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "pl",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "pl",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "pl",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "pl",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "pl",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "pl",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "af0489223d40378e435e8337"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "pt",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "pt",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "pt",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "pt"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "pt"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "pt",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "pt",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "pt",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "pt",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "pt",
+        "name": "Express"
+      },
+      {
+        "locale": "pt",
+        "name": "Index"
+      },
+      {
+        "locale": "pt",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "pt",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "pt",
+        "name": "Voltage"
+      },
+      {
+        "locale": "pt",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "pt renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "pt",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "pt",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "pt",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "pt",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "pt",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "pt",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "b41f706a2d11f65f62c77507"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "ru",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "ru",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "ru",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "ru"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "ru"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "ru",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "ru",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "ru",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "ru",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "ru",
+        "name": "Express"
+      },
+      {
+        "locale": "ru",
+        "name": "Index"
+      },
+      {
+        "locale": "ru",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "ru",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "ru",
+        "name": "Voltage"
+      },
+      {
+        "locale": "ru",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "ru renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "ru",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "ru",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "ru",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "ru",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "ru",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "ru",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "7b6680ef597ba4d989fae6f7"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "zh-Hans",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "zh-Hans",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "zh-Hans",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "zh-Hans",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans",
+        "name": "Express"
+      },
+      {
+        "locale": "zh-Hans",
+        "name": "Index"
+      },
+      {
+        "locale": "zh-Hans",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "zh-Hans",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "zh-Hans",
+        "name": "Voltage"
+      },
+      {
+        "locale": "zh-Hans",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hans renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "zh-Hans",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "zh-Hans",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "zh-Hans",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "zh-Hans",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "zh-Hans",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "71:7"
+    ],
+    "matrix": {
+      "count": 9,
+      "digest": "69d96d07ddf63e2c30db4c9a"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "56:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant",
+        "id": "nightmare_archive",
+        "mode": "score",
+        "label": "Add to score area · −1 point"
+      },
+      {
+        "locale": "zh-Hant",
+        "id": "nightmare_archive",
+        "mode": "damage",
+        "label": "Suffer 1 core damage"
+      },
+      {
+        "locale": "zh-Hant",
+        "id": "business_as_usual",
+        "mode": "remove-virus-none",
+        "label": "Remove virus counters (none on the board)"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "59:5",
+      "60:5",
+      "61:5",
+      "78:5",
+      "80:5",
+      "83:5",
+      "88:5",
+      "89:5",
+      "99:5",
+      "100:5",
+      "103:5",
+      "104:5",
+      "106:5",
+      "108:5",
+      "110:5",
+      "111:5",
+      "112:5",
+      "114:5",
+      "115:5",
+      "118:5"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "77:5",
+      "79:5",
+      "82:5",
+      "85:5",
+      "117:5"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant"
+      }
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "64:7",
+      "65:7",
+      "66:7",
+      "68:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant",
+        "raw": "Mission complete"
+      },
+      {
+        "locale": "zh-Hant",
+        "raw": "Puzzle solved"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "92:7",
+      "93:7",
+      "94:7",
+      "95:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant",
+        "raw": "Choose the effect"
+      },
+      {
+        "locale": "zh-Hant",
+        "raw": "Choose the next card to access"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "121:7",
+      "122:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant",
+        "name": "Express"
+      },
+      {
+        "locale": "zh-Hant",
+        "name": "Index"
+      },
+      {
+        "locale": "zh-Hant",
+        "name": "Perimeter"
+      },
+      {
+        "locale": "zh-Hant",
+        "name": "Switchboard"
+      },
+      {
+        "locale": "zh-Hant",
+        "name": "Voltage"
+      },
+      {
+        "locale": "zh-Hant",
+        "name": "Workbench"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:48",
+    "title": "zh-Hant renders recovered historical replay wording from translated keys",
+    "digest": "d7503497dc648bb422ad2ddd",
+    "assertions": [
+      "134:7",
+      "136:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 0
+      },
+      {
+        "locale": "zh-Hant",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 1
+      },
+      {
+        "locale": "zh-Hant",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 2
+      },
+      {
+        "locale": "zh-Hant",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 3
+      },
+      {
+        "locale": "zh-Hant",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 4
+      },
+      {
+        "locale": "zh-Hant",
+        "@tests/ui/gameplayMessages.test.ts:124:5": 5
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser maps legacy text to translation keys and draws the localized log. The recorded spelling and structured arguments are checked at the Rust replay boundary."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "17106de40e45138405c7ab44"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d6e7fa74a5af635d34f95c21"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "43ef0c75d33894df2f697a7d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "43ef0c75d33894df2f697a7d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "2425090a8c214629e35c9300"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "2425090a8c214629e35c9300"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "2425090a8c214629e35c9300"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d6e7fa74a5af635d34f95c21"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d6e7fa74a5af635d34f95c21"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "69232e231afdad3ed715fba0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "4cad885610cbca65f56fea2b"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "4cad885610cbca65f56fea2b"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "cae5604a49bae757f5ba11c5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "cae5604a49bae757f5ba11c5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "ca",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "ca",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ca keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "ca",
+        "position": "top"
+      },
+      {
+        "locale": "ca",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "11822095594232431dbd84fb"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "b5a4304ae174a1f8178978e1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "37e77146c9b35a426184adf9"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "37e77146c9b35a426184adf9"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "0cfea172b06b99a705b555ec"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "0cfea172b06b99a705b555ec"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "0cfea172b06b99a705b555ec"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "b5a4304ae174a1f8178978e1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "b5a4304ae174a1f8178978e1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "fe99c66f28ae26ce220557b5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "5f6d8a0f6107b0dcadd44415"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "5f6d8a0f6107b0dcadd44415"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "f3e9009011efe2d04f687fc4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "f3e9009011efe2d04f687fc4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "de",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "de",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "de keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "de",
+        "position": "top"
+      },
+      {
+        "locale": "de",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "fc58282c9415c02ce86e8902"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "e560094b07348f8b57d349ec"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "25793f6d57fbddd543501d97"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "25793f6d57fbddd543501d97"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "cb2f041d3301d8d9007caf5c"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "cb2f041d3301d8d9007caf5c"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "cb2f041d3301d8d9007caf5c"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "e560094b07348f8b57d349ec"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "e560094b07348f8b57d349ec"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "a1829aa24b193ef27554e975"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "305f43075127291395022e02"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "305f43075127291395022e02"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "7c1d82451a78708b6b621cda"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "7c1d82451a78708b6b621cda"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "es",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "es",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "es keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "es",
+        "position": "top"
+      },
+      {
+        "locale": "es",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "f32ce61df1e278cabe56fd1e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "0ef3e8b08b247ff7df293cab"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "d4c1ddbc8e9ca3e5e64360b9"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "d4c1ddbc8e9ca3e5e64360b9"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "e75b7ff6c35819aeadb3f5ac"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "e75b7ff6c35819aeadb3f5ac"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "e75b7ff6c35819aeadb3f5ac"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "0ef3e8b08b247ff7df293cab"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "0ef3e8b08b247ff7df293cab"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "ac14425be0e1c18d3dffa977"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "82c6d980b33264af86ca5012"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "82c6d980b33264af86ca5012"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "057d8bb7192bd20cd3687976"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "057d8bb7192bd20cd3687976"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "fr",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "fr",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "fr keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "fr",
+        "position": "top"
+      },
+      {
+        "locale": "fr",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "3ffdc8afd765e6b11db4f0a4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "a896da34b18beba03ac40b8b"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "695bfaca0b11ee1a37aaecb0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "695bfaca0b11ee1a37aaecb0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "34ac060a35108953fa12a092"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "34ac060a35108953fa12a092"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "34ac060a35108953fa12a092"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "a896da34b18beba03ac40b8b"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "a896da34b18beba03ac40b8b"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "7ea8a31cd86725f07a852663"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "34ad9a2c12dc650aa6332658"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "34ad9a2c12dc650aa6332658"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "941c7bd600b7ee73e1ef8ba0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "941c7bd600b7ee73e1ef8ba0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "it",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "it",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "it keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "it",
+        "position": "top"
+      },
+      {
+        "locale": "it",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "b74f07a575980bc0bff9d851"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "a2f6cbe2b9faef10a75831fa"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "1bbcc23e86f2045fe7b1efeb"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "1bbcc23e86f2045fe7b1efeb"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "7f2480b805f2dd45b6b989af"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "7f2480b805f2dd45b6b989af"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "7f2480b805f2dd45b6b989af"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "a2f6cbe2b9faef10a75831fa"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "a2f6cbe2b9faef10a75831fa"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "4fe1010778b6bfaddf01b9da"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "668af2c60ed8efe736bfba8f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "668af2c60ed8efe736bfba8f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "a3043eee366043ba8dfe0aba"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "a3043eee366043ba8dfe0aba"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "ja",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "ja",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ja keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "ja",
+        "position": "top"
+      },
+      {
+        "locale": "ja",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "5fa2a9f82beec0a665f640a5"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "290214744af6dde508b48572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "ae0f08f0420b257ddbbafffe"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "ae0f08f0420b257ddbbafffe"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "53fe9b27e6f4f3e281e533b4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "53fe9b27e6f4f3e281e533b4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "53fe9b27e6f4f3e281e533b4"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "290214744af6dde508b48572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "290214744af6dde508b48572"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "e71bd2a075185097333f6500"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "f04d7abf011dbe1d072233f3"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "f04d7abf011dbe1d072233f3"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "022c77f0b2dc687962e04f29"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "022c77f0b2dc687962e04f29"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "ko",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "ko",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ko keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "ko",
+        "position": "top"
+      },
+      {
+        "locale": "ko",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "b55179724f76e5e6dc71dcc7"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d6da9f1fb013676b55b6021a"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "dc6cbfc9000af82cf92dea0e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "dc6cbfc9000af82cf92dea0e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "8299791b56a1f132e3f454d0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "8299791b56a1f132e3f454d0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "8299791b56a1f132e3f454d0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d6da9f1fb013676b55b6021a"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d6da9f1fb013676b55b6021a"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "0001a9fcad35fb83e4ade17d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "98c005fc9b2e8183684ce4c1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "98c005fc9b2e8183684ce4c1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "ed2c0776f41c355be619503e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "ed2c0776f41c355be619503e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "pl",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "pl",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pl keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "pl",
+        "position": "top"
+      },
+      {
+        "locale": "pl",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "34eab86ae3cc8158e4f4c644"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d2320f80990dc8eb2da135d1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "f62d6e247344fe34cb7be690"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "f62d6e247344fe34cb7be690"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "7077d2f98a79828f4f7d5530"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "7077d2f98a79828f4f7d5530"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "7077d2f98a79828f4f7d5530"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d2320f80990dc8eb2da135d1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "d2320f80990dc8eb2da135d1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "35d483e0f1a7695f573755d8"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "62dfccb1d92a54f6ea1adc6f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "62dfccb1d92a54f6ea1adc6f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "6ce8d45a1f38f8c88c39f362"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "6ce8d45a1f38f8c88c39f362"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "pt",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "pt",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "pt keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "pt",
+        "position": "top"
+      },
+      {
+        "locale": "pt",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "9b9bf3c9dfdc6e4af64f14ec"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "5d41e3d2c1397db983aaf390"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "384526d463b8d71fb3dfcb51"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "384526d463b8d71fb3dfcb51"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "695aeb6033db197096deb5e6"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "695aeb6033db197096deb5e6"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "695aeb6033db197096deb5e6"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "5d41e3d2c1397db983aaf390"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "5d41e3d2c1397db983aaf390"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "26f8dac4345eb5ab377c7fe1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "5174cd858600bc653ca1b4c1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "5174cd858600bc653ca1b4c1"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "91449854b6f72ab93bcbbd6f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "91449854b6f72ab93bcbbd6f"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "ru",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "ru",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "ru keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "ru",
+        "position": "top"
+      },
+      {
+        "locale": "ru",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "542782ec25bd7918bfa7fef0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "60abd362cfe936508ea656e0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "ec42279cc74cf7ca608faad6"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "ec42279cc74cf7ca608faad6"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "b9de79b156134fe0361a74cd"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "b9de79b156134fe0361a74cd"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "b9de79b156134fe0361a74cd"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "60abd362cfe936508ea656e0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "60abd362cfe936508ea656e0"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "4ac1607b8919bf9ed7282e15"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "4e1b5ae795de0f3b0029c5c3"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "4e1b5ae795de0f3b0029c5c3"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "9bed86d25b1d53f851595d87"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "9bed86d25b1d53f851595d87"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "zh-Hans",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hans keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hans",
+        "position": "top"
+      },
+      {
+        "locale": "zh-Hans",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "146:30"
+    ],
+    "matrix": {
+      "count": 1512,
+      "digest": "919d0925ca3ad8335b219f95"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "164:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "7c44cb7d6775d2ecdb66bd8d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "151:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "79db4a207381d3d73bd6931e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "152:7"
+    ],
+    "matrix": {
+      "count": 1485,
+      "digest": "79db4a207381d3d73bd6931e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "158:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "de4845ebeb0461f1a86c8f80"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "160:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "de4845ebeb0461f1a86c8f80"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "161:7"
+    ],
+    "matrix": {
+      "count": 41,
+      "digest": "de4845ebeb0461f1a86c8f80"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "172:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "7c44cb7d6775d2ecdb66bd8d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "174:7"
+    ],
+    "matrix": {
+      "count": 11,
+      "digest": "7c44cb7d6775d2ecdb66bd8d"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "180:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "05824bc91c8decefbd0f33d8"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "211:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "39a3b541a9bf8fbcb74def6e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "212:9"
+    ],
+    "matrix": {
+      "count": 32,
+      "digest": "39a3b541a9bf8fbcb74def6e"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "229:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "c2c51733af659a0aa0c526fe"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "233:7"
+    ],
+    "matrix": {
+      "count": 7,
+      "digest": "c2c51733af659a0aa0c526fe"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "202:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant",
+        "cost": "1 stealth credit"
+      },
+      {
+        "locale": "zh-Hant",
+        "cost": "2 stealth credits"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:140",
+    "title": "zh-Hant keeps generated choices, public log links and recorded decisions consistent",
+    "digest": "343e24d0cfa6896b5b8b32b4",
+    "assertions": [
+      "218:7"
+    ],
+    "params": [
+      {
+        "locale": "zh-Hant",
+        "position": "top"
+      },
+      {
+        "locale": "zh-Hant",
+        "position": "bottom"
+      }
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The client language pack renders generated labels, historical prose, discard advice and price captions. This matrix checks localized text, coverage of translation keys and links in the browser log."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:240",
+    "title": "a live choice localizes only its template and explicitly marked cards, even after serialization",
+    "digest": "19656086de0b39ded7c5f916",
+    "assertions": [
+      "250:3",
+      "254:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser translator chooses the template and falls back to the original when a language pack loses or duplicates placeholders."
+    }
+  },
+  {
+    "ts": "tests/ui/gameplayMessages.test.ts:240",
+    "title": "a live choice localizes only its template and explicitly marked cards, even after serialization",
+    "digest": "19656086de0b39ded7c5f916",
+    "assertions": [
+      "251:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/messages.rs::recovered_captions_preserve_literal_tokens_and_card_identity"
+    ]
+  }
+]

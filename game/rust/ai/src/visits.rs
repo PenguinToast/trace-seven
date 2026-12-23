@@ -1,0 +1,667 @@
+//! Repeated optional choices are safe to decline only when the acting seat
+//! has a specific legal exit. Track visible progress across nested prompts;
+//! signed keys, log offsets and the positions of actions are irrelevant.
+use crate::{Observation, Offer, Player, Seen};
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use trace7_rules::cards::{Effect, Subroutine, definition, ice::Outside};
+
+mod copies;
+mod replacement;
+
+const WINDOW: usize = 16;
+
+/// Serializable, seat-local policy history. Use one instance per player and
+/// branch. No rule or legal offer is changed by the recommendations here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LoopGuard {
+    turn: u32,
+    recent: VecDeque<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copies: Option<copies::Chain>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    long_cycle: Option<Anchor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reset: Option<Encounter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access: Option<Encounter>,
+    /// A swap rotates the opaque handle and can restart the access,
+    /// so an accepted replacement is scoped to the breached server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replacement: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Encounter {
+    fingerprint: u64,
+    amounts: Vec<i64>,
+    repeats: u8,
+}
+
+/// A small rolling history catches most cycles. Keep one older sample
+/// over successively doubled intervals as well, so a periodic sequence
+/// longer than the rolling history cannot evict all its own evidence.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Anchor {
+    key: u64,
+    interval: u32,
+    age: u32,
+    revisited: bool,
+}
+
+impl Anchor {
+    fn observe(&mut self, key: u64) {
+        self.age = self.age.saturating_add(1);
+        if self.key == key {
+            self.revisited = true;
+        } else if self.age >= self.interval {
+            *self = Self {
+                key,
+                interval: self.interval.saturating_mul(2),
+                age: 0,
+                revisited: false,
+            };
+        }
+    }
+}
+
+fn exit(v: &Observation, a: &Offer) -> Option<usize> {
+    // Ending a sabotage selection commits the remaining losses to R&D.
+    // A mandatory batch with a finite set of picks has no optional exit.
+    if a.early_answer
+        || v.ordering
+        || matches!(
+            a.interaction,
+            Some(trace7_rules::observation::Interaction::Sabotage(_))
+        )
+    {
+        return None;
+    }
+    let find = |kind: &str| {
+        v.offers
+            .iter()
+            .position(|o| !o.early_answer && o.kind == kind)
+    };
+    if matches!(a.kind, "ability" | "runner-ability" | "dynamic-ability") {
+        if v.window.is_some()
+            && let Some(pass) = pass(v)
+        {
+            return Some(pass);
+        }
+        if v.phase == "action" && v.active == v.side && v.run.is_none() {
+            let player = if v.side.is_corp() { &v.corp } else { &v.runner };
+            return find(if player.clicks > 0 {
+                "credit"
+            } else {
+                "end-turn"
+            });
+        }
+    }
+    if v.phase != "choice" {
+        return None;
+    }
+    if a.kind == "choice" && a.answer == Some(true) && a.pick_purpose == Some("optional") {
+        return v.offers.iter().position(|o| {
+            !o.early_answer
+                && o.kind == "choice"
+                && o.answer == Some(false)
+                && o.pick_purpose == Some("optional")
+        });
+    }
+    if a.kind == "select" || (a.kind == "choice" && a.card_pick) {
+        return v.offers.iter().position(|o| {
+            o.kind == "choice"
+                && !o.early_answer
+                && !o.card_pick
+                // A batch finishes by applying every staged pick. Its
+                // historical "decline" mode is not a cancellation.
+                && !matches!(
+                    o.interaction,
+                    Some(trace7_rules::observation::Interaction::CommitSelection { .. })
+                )
+                && (matches!(o.mode.as_deref(), Some("decline" | "done"))
+                    // An unqualified No can mean paying another cost. Only
+                    // use it for the recognized optional local encounter.
+                    || (o.answer == Some(false) && access_ice(v, a)))
+        });
+    }
+    None
+}
+
+fn pass(v: &Observation) -> Option<usize> {
+    v.offers
+        .iter()
+        .position(|o| !o.early_answer && matches!(o.kind, "continue" | "pass"))
+}
+
+fn restarts(v: &Observation, a: &Offer) -> bool {
+    let ice = if a.pick_purpose == Some("jackOut") {
+        v.focus.as_ref()
+    } else if a.kind == "rez" {
+        v.servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .find(|p| Some(&p.uid) == a.card.as_ref())
+    } else {
+        None
+    };
+    ice.is_some_and(resets_run)
+}
+
+pub(super) fn resets_run(ice: &Seen) -> bool {
+    ice.id.and_then(definition)
+        .and_then(|d| d.ice)
+        .is_some_and(|i| i.subs.iter().any(|s| {
+            matches!(s, Subroutine::Resolve(effects) if effects.iter().any(|effect|matches!(effect,Effect::RedirectOutside(Outside::Same))))
+        }))
+}
+
+// An optional encounter can reinstall its source under another opaque handle.
+// Ignore exactly that root's handle, retaining every other physical copy.
+struct Reinstall<'a> {
+    root: &'a str,
+    ice: &'a str,
+    remaining: Option<usize>,
+}
+
+fn reinstall<'a>(v: &'a Observation, a: &'a Offer) -> Option<Reinstall<'a>> {
+    if !v.side.is_corp() || a.kind != "select" {
+        return None;
+    }
+    let focus = v.focus.as_ref()?;
+    let access = v.accessing.as_ref()?;
+    let server = v.access_server.as_deref()?;
+    let ice = a.card.as_deref()?;
+    let site = v.servers.iter().find(|s| s.id == server)?;
+    (focus.id.is_some()
+        && focus.id == access.id
+        && site.root.iter().any(|p| p.uid == focus.uid)
+        && site.ice.iter().any(|p| p.uid == ice))
+    .then_some(Reinstall {
+        root: &focus.uid,
+        ice,
+        remaining: v.access_total.map(|n| n.saturating_sub(v.access_index)),
+    })
+}
+
+pub(crate) fn access_ice(v: &Observation, a: &Offer) -> bool {
+    reinstall(v, a).is_some()
+}
+
+// Separate renewable credit and power from the rest of the physical board.
+// Credits earned on one card cannot compensate for draining a different card.
+fn piece(p: &Seen, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
+    if amounts.is_empty() && mask != Some(p.uid.as_str()) {
+        p.hash(h);
+        return;
+    }
+    (&p.used, p.rez_cost, p.cannot_score).hash(h);
+    (
+        p.id,
+        p.seen_id,
+        (mask != Some(p.uid.as_str())).then_some(&p.uid),
+        p.rezzed,
+        p.installed_this_turn,
+        p.suppressed,
+        p.strength,
+        p.advancement,
+        &p.ice_types,
+        &p.subs,
+    )
+        .hash(h);
+    if let Some(types) = &p.modified_ice_types {
+        types.hash(h);
+    }
+    if amounts.is_empty() {
+        p.counters.hash(h);
+    } else {
+        (p.counters.advancement, p.counters.virus, p.counters.agenda).hash(h);
+        amounts.extend([p.counters.credit, p.counters.power]);
+    }
+    p.hosted.len().hash(h);
+    for child in &p.hosted {
+        piece(child, None, amounts, h);
+    }
+}
+
+fn board(v: &Observation, mask: Option<&str>, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
+    v.hand.hash(h);
+    v.rig.len().hash(h);
+    for p in &v.rig {
+        piece(p, None, amounts, h);
+    }
+    for site in &v.servers {
+        (&site.id, site.marked, site.ice.len(), site.root.len()).hash(h);
+        for p in &site.ice {
+            piece(p, None, amounts, h);
+        }
+        for p in &site.root {
+            piece(p, mask, amounts, h);
+        }
+    }
+}
+
+fn balance(p: &Player, h: &mut DefaultHasher) {
+    (p.identity, &p.scored, &p.other, &p.visible_hand).hash(h);
+    (
+        p.active_identity,
+        p.clicks,
+        p.bad_pub,
+        p.deck,
+        p.points,
+        p.memory,
+        p.max_memory,
+        p.hand_size,
+        &p.discard,
+    )
+        .hash(h);
+}
+
+fn encounter(
+    v: &Observation,
+    prior: Option<&Encounter>,
+    access: Option<&Reinstall<'_>>,
+) -> (Encounter, bool) {
+    let mut h = DefaultHasher::new();
+    (v.turn, v.run.as_ref().map(|r| &r.server)).hash(&mut h);
+    balance(&v.runner, &mut h);
+    balance(&v.corp, &mut h);
+    if let Some(x) = access {
+        (
+            &v.run,
+            &v.access_server,
+            x.ice,
+            x.remaining,
+            v.accessing.as_ref().and_then(|p| p.id),
+        )
+            .hash(&mut h);
+    }
+    let mut amounts = vec![
+        v.runner.credits,
+        v.corp.credits,
+        v.runner.tags,
+        v.runner.limit,
+        v.corp.limit,
+    ];
+    board(v, access.map(|x| x.root), &mut amounts, &mut h);
+    while amounts.len() > 2 && amounts.last() == Some(&0) {
+        amounts.pop();
+    }
+    let fingerprint = h.finish();
+    let repeats = prior
+        .filter(|last| {
+            last.fingerprint == fingerprint
+                && last
+                    .amounts
+                    .iter()
+                    .enumerate()
+                    .all(|(i, n)| amounts.get(i).copied().unwrap_or_default() >= *n)
+        })
+        .map_or(0, |last| last.repeats.saturating_add(1));
+    let earned = prior
+        .and_then(|p| p.amounts.first())
+        .is_some_and(|&n| amounts[0] > n);
+    (
+        Encounter {
+            fingerprint,
+            amounts,
+            repeats,
+        },
+        earned,
+    )
+}
+
+fn fingerprint(v: &Observation, a: &Offer, access: Option<&Reinstall<'_>>) -> u64 {
+    let mut h = DefaultHasher::new();
+    (
+        v.side.is_corp(),
+        v.active.is_corp(),
+        v.phase,
+        v.window,
+        &v.run,
+        &v.central_runs,
+        &v.corp,
+        &v.runner,
+        &v.access_server,
+        v.run_bottom_access,
+    )
+        .hash(&mut h);
+    let mut amounts = Vec::new();
+    let mask = access.map(|x| x.root);
+    if let Some(focus) = &v.focus {
+        piece(focus, mask, &mut amounts, &mut h);
+    }
+    if let Some(card) = &v.accessing {
+        piece(card, mask, &mut amounts, &mut h);
+    }
+    if let Some(x) = access {
+        x.remaining.hash(&mut h);
+    } else {
+        (v.access_index, v.access_total).hash(&mut h);
+    }
+    board(v, mask, &mut amounts, &mut h);
+    (
+        &v.stack.top,
+        a.answer,
+        a.card_pick,
+        a.unselect,
+        a.deck_position,
+        a.counters_spent,
+        a.pump_strength,
+        &a.row,
+    )
+        .hash(&mut h);
+    // The display order can change independently of the printed ability.
+    a.ability_id.hash(&mut h);
+    (
+        a.kind,
+        &a.card,
+        a.id,
+        &a.server,
+        a.pick_purpose,
+        &a.mode,
+        a.ability_mode,
+        a.ability_order.filter(|_| a.ability_id.is_none()),
+        a.amount,
+        a.sub_index,
+        a.credit_cost,
+        a.click_cost,
+    )
+        .hash(&mut h);
+    h.finish()
+}
+
+impl LoopGuard {
+    pub(crate) fn accepted_replacement(&self, site: &str) -> bool {
+        self.replacement.as_deref() == Some(site)
+    }
+    fn record_replacement(&mut self, v: &Observation, choice: &Offer) {
+        if v.run.is_none() && v.accessing.is_none() {
+            self.replacement = None;
+        } else if choice.pick_purpose == Some("accessReplacement") && choice.answer == Some(true) {
+            self.replacement = v
+                .access_server
+                .clone()
+                .or_else(|| v.run.as_ref().map(|r| r.server.clone()));
+        }
+    }
+
+    fn repeated(&self, key: u64) -> bool {
+        self.recent
+            .iter()
+            .filter(|&&other| other == key)
+            .nth(1)
+            .is_some()
+            || self
+                .long_cycle
+                .as_ref()
+                .is_some_and(|a| a.key == key && a.revisited)
+    }
+
+    fn remember(&mut self, key: u64) {
+        if self.recent.len() >= WINDOW {
+            self.recent.drain(..=self.recent.len() - WINDOW);
+            match &mut self.long_cycle {
+                Some(anchor) => anchor.observe(key),
+                None => {
+                    self.long_cycle = Some(Anchor {
+                        key,
+                        interval: 2 * WINDOW as u32,
+                        age: 0,
+                        revisited: false,
+                    })
+                }
+            }
+        }
+        self.recent.push_back(key);
+    }
+
+    fn optional_exit(&self, v: &Observation, a: &Offer) -> Option<usize> {
+        if self.turn != v.turn || a.early_answer {
+            return None;
+        }
+        if let Some((key, decline)) = replacement::cycle(v, a) {
+            return self.repeated(key).then_some(decline);
+        }
+        if v.ordering {
+            return None;
+        }
+        if self.reset.is_some() && v.run.is_some() && restarts(v, a) {
+            let (next, earned) = encounter(v, self.reset.as_ref(), None);
+            let limit = if earned { 2 } else { 1 };
+            if v.side.is_corp() && next.repeats > limit {
+                return pass(v);
+            }
+            if !v.side.is_corp() && next.repeats >= limit && a.answer != Some(true) {
+                return v.offers.iter().position(|o| {
+                    !o.early_answer && o.pick_purpose == Some("jackOut") && o.answer == Some(true)
+                });
+            }
+        }
+        if self.recent.len() < 2 || v.offers.len() < 2 {
+            return None;
+        }
+        let leave = exit(v, a)?;
+        let access = reinstall(v, a);
+        if let Some(x) = &access
+            && encounter(v, self.access.as_ref(), Some(x)).0.repeats >= 2
+        {
+            return Some(leave);
+        }
+        self.repeated(fingerprint(v, a, access.as_ref()))
+            .then_some(leave)
+    }
+
+    // A blind proposal must obey the same exit strategy as a policy
+    // inspecting the whole menu before selecting any action.
+    fn constrained_menu(&self, v: &Observation) -> Option<Vec<bool>> {
+        if self.turn != v.turn || v.offers.len() < 2 {
+            return None;
+        }
+        if let Some(picks) = copies::Menu::new(v) {
+            return picks.allowed(self.copies.as_ref());
+        }
+        let (done, first) = crate::runner::repeatable_swap(v)?;
+        // The second pick completes a swap or cancels one. Neither repeats
+        // a layout decision. Never redirect it to cancellation.
+        let finish = first && self.repeated(fingerprint(v, &v.offers[done], None));
+        Some((0..v.offers.len()).map(|i| !finish || i == done).collect())
+    }
+
+    /// For a pre-selection policy, return one flag per current offer.
+    /// A false flag is a recommendation only. A nonempty menu always
+    /// retains at least one legal choice. This never advances memory.
+    pub fn allowed(&self, v: &Observation) -> Vec<bool> {
+        if let Some(mask) = self.constrained_menu(v) {
+            return mask;
+        }
+        v.offers
+            .iter()
+            .map(|a| self.optional_exit(v, a).is_none())
+            .collect()
+    }
+
+    /// If this proposal repeats a cycle, suggest another current offer
+    /// without advancing the history. Never manufacture a pass or decline.
+    pub fn redirect(&self, v: &Observation, preferred: usize) -> Option<usize> {
+        let a = v.offers.get(preferred)?;
+        if let Some(allowed) = self.constrained_menu(v) {
+            return if allowed[preferred] {
+                None
+            } else {
+                allowed.iter().position(|&ok| ok)
+            };
+        }
+        self.optional_exit(v, a)
+    }
+
+    /// Record exactly the observed decision, including scripted choices.
+    /// Call after selecting from a mask or restoring a recorded line.
+    pub fn record(&mut self, v: &Observation, selected: usize) {
+        let Some(a) = v.offers.get(selected) else {
+            return;
+        };
+        if self.turn != v.turn {
+            *self = Self {
+                turn: v.turn,
+                ..Self::default()
+            };
+        }
+        if v.run.is_none() && v.accessing.is_none() {
+            self.access = None;
+            self.reset = None;
+        }
+        if !v.side.is_corp() {
+            self.record_replacement(v, a);
+        }
+        if let Some(picks) = copies::Menu::new(v) {
+            picks.record(&mut self.copies, a);
+            return;
+        }
+        self.copies = None;
+        if !a.early_answer
+            && let Some((key, _)) = replacement::cycle(v, a)
+        {
+            self.remember(key);
+            return;
+        }
+        if a.early_answer || v.ordering {
+            return;
+        }
+        if let Some((done, first)) = crate::runner::repeatable_swap(v) {
+            // The progress is the layout, independent of which ice a
+            // policy tries next. Cancelling a second pick is not a finish.
+            if first && selected != done {
+                self.remember(fingerprint(v, &v.offers[done], None));
+            }
+            return;
+        }
+        if v.run.is_some() && restarts(v, a) {
+            self.reset = Some(encounter(v, self.reset.as_ref(), None).0);
+        }
+        if exit(v, a).is_none() {
+            return;
+        }
+        let access = reinstall(v, a);
+        if let Some(x) = &access {
+            self.access = Some(encounter(v, self.access.as_ref(), Some(x)).0);
+        }
+        self.remember(fingerprint(v, a, access.as_ref()));
+    }
+
+    /// Recommend and commit in one step for a policy-owned decision.
+    pub fn choose(&mut self, v: &Observation, preferred: usize) -> usize {
+        let selected = self.redirect(v, preferred).unwrap_or(preferred);
+        self.record(v, selected);
+        selected
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::position;
+    use trace7_rules::observation::{Run, Server};
+    use trace7_rules::{Side, id};
+
+    fn answer(purpose: &'static str, yes: bool) -> Offer {
+        Offer {
+            kind: "choice",
+            pick_purpose: Some(purpose),
+            answer: Some(yes),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn only_explicit_exits_and_only_on_the_third_unchanged_visit() {
+        let mut v = position(Side::Runner, "choice");
+        v.offers = vec![answer("optional", true), answer("optional", false)];
+        let mut m = LoopGuard::default();
+        for i in 0..4 {
+            v.runner.tags = i % 2;
+            assert_eq!(m.choose(&v, 0), 0);
+        }
+        v.ordering = true;
+        assert_eq!(m.choose(&v, 0), 0);
+        v.ordering = false;
+        assert_eq!(m.choose(&v, 0), 1);
+        v.offers[1].pick_purpose = None;
+        assert_eq!(m.choose(&v, 0), 0);
+        v.offers[1].pick_purpose = Some("optional");
+        v.turn += 1;
+        assert_eq!(m.choose(&v, 0), 0);
+    }
+
+    #[test]
+    fn reset_allows_an_extra_profitable_trip_and_respects_draining_counters() {
+        let mut v = position(Side::Runner, "choice");
+        v.offers = vec![answer("jackOut", false), answer("jackOut", true)];
+        v.run = Some(Run {
+            server: "hq".into(),
+            ..Default::default()
+        });
+        v.focus = Some(Seen {
+            id: Some(id("cell_portal").unwrap()),
+            ..Default::default()
+        });
+        let mut gear = Seen::default();
+        gear.counters.credit = 2;
+        v.rig = vec![gear];
+        let mut m = LoopGuard::default();
+        for (credits, hosted, expected) in [(0, 2, 0), (1, 2, 0), (2, 1, 0), (3, 1, 0), (4, 1, 1)] {
+            v.runner.credits = credits;
+            v.rig[0].counters.credit = hosted;
+            assert_eq!(m.choose(&v, 0), expected);
+        }
+    }
+
+    #[test]
+    fn reinstalling_a_root_with_a_fresh_handle_cannot_force_endless_accesses() {
+        let mut v = position(Side::Corp, "choice");
+        v.offers = vec![
+            Offer {
+                kind: "select",
+                card: Some("ice".into()),
+                ..Default::default()
+            },
+            Offer {
+                kind: "choice",
+                mode: Some("decline".into()),
+                ..Default::default()
+            },
+        ];
+        let mut m = LoopGuard::default();
+        v.servers = vec![Server {
+            id: "hq".into(),
+            ice: vec![Seen {
+                uid: "ice".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }];
+        v.access_server = Some("hq".into());
+        for i in 1..=3 {
+            let root = || Seen {
+                id: Some(id("caprice_nisei").unwrap()),
+                uid: format!("handle{i}"),
+                ..Default::default()
+            };
+            v.accessing = Some(root());
+            v.focus = Some(root());
+            v.servers[0].root = vec![root()];
+            v.access_index = i;
+            v.access_total = Some(i + 1);
+            v.runner.tags += 1;
+            assert_eq!(m.choose(&v, 0), usize::from(i == 3));
+        }
+    }
+}
+
+#[cfg(test)]
+mod decisions;
+#[cfg(test)]
+mod loops;

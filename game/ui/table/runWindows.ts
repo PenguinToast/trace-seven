@@ -1,3 +1,4 @@
+import { decisionHint } from './prompts.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import type { Action, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -69,7 +70,7 @@ export function runWindow(v: View, menu: ReturnType<typeof board>, fires: boolea
       if (ice && !ice.rezzed) {
         const rez = plays.find(a => a.kind === 'rez' && a.card === ice.uid)
         const cue = msg(rez ? 'Select the ice to rez it. Otherwise the Runner passes it.'
-          : v.pickHint ? 'The Runner sees the usual pause. Passing keeps the ice facedown.'
+          : decisionHint(v) ? 'The Runner sees the usual pause. Passing keeps the ice facedown.'
           : 'No legal rez. The Runner sees the usual pause. Passing keeps the ice facedown.')
         return { heading, cue, attention: rez }
       }

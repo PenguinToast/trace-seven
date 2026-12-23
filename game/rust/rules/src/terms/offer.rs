@@ -1,0 +1,449 @@
+//! Private terms for an authenticated choice. An option owns its own terms:
+//! another option moving, being added, or disappearing does not rebind it.
+use crate::{Action, Effect, Game, Source, Uid, corp_extra::orders, pay, run, runner};
+use serde::Serialize;
+use trace7_cards::behavior::{Branch, Decision};
+
+mod payment;
+
+// Extend the consent only for a choice that actually binds a cost. Other
+// live keys retain the original action/row representation byte for byte.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Contract<A, T> {
+    Plain(A),
+    Play(A, payment::Additional),
+    Cost(A, Uid, trace7_cards::payment::Payment, Effect),
+    Trade(A, T),
+    Forfeit(A, Source, trace7_cards::forfeit::Outcome, Option<Effect>),
+    Prevention(A, Source, trace7_cards::prevention::Plan),
+    Bypass(A, Source, trace7_cards::ice::BypassPayment),
+    FollowUp(A, Source, trace7_cards::FollowUp, Option<Uid>, i16),
+    Trash(A, Uid, trace7_cards::ice::TrashTarget, bool),
+    DeclineTrash(A, Uid, trace7_cards::ice::OnDecline),
+}
+
+impl Game {
+    fn choice_contract<'a>(&self, action: &'a Action) -> impl Serialize + use<'a> {
+        let binding = self.offer_binding(action);
+        if let Action::Answer(true) = action
+            && let Some(prompt) = self.prompt
+            && prompt.effect == Effect::FollowUpRun
+            && let Some(run) = &self.run
+            && let Some(next) = run.spec.follow_up
+            && let Some(source) = self.piece(prompt.source)
+        {
+            let bypass = run.last_encountered.filter(|_| next.bypass_last);
+            return Contract::FollowUp(binding, Source::from(source), next, bypass, source.credits);
+        }
+        if let Some(run) = &self.run
+            && matches!(
+                run.phase,
+                run::Window::SelectTrash | run::Window::TrashProgram
+            )
+            && let (Some(source), Some(rule)) = (run.focus, run.trash)
+        {
+            match action {
+                Action::Select(_) | Action::Encounter(run::Choice::TrashProgram) => {
+                    let cost = rule.alternative.as_cost();
+                    return Contract::Trash(binding, source, rule.target, cost);
+                }
+                Action::Encounter(run::Choice::Decline | run::Choice::EndRun) => {
+                    if let Some(otherwise) = rule.alternative.decline() {
+                        return Contract::DeclineTrash(binding, source, otherwise);
+                    }
+                }
+                _ => (),
+            }
+        }
+        if let Action::Encounter(mode) = action
+            && let Some(run) = &self.run
+            && let Some(payment) = run.bypass_payment(self, *mode)
+            && let Some(source) = run.focus.and_then(|uid| self.piece(uid))
+        {
+            return Contract::Bypass(binding, Source::from(source), payment);
+        }
+        if let Some(pending) = &self.prevention
+            && let Ok((source, plan)) = pending.plan(self, action)
+        {
+            return Contract::Prevention(binding, Source::from(source), plan);
+        }
+        if let Action::Answer(true) = action
+            && let Some(prompt) = self.prompt
+            && let Effect::PreventEncounter(cost) = prompt.effect
+            && let Some(source) = self.piece(prompt.source)
+            && let Ok(plan) = cost.plan(source.power)
+        {
+            return Contract::Prevention(binding, Source::from(source), plan);
+        }
+        if let Some(prompt) = self.prompt
+            && let Effect::Forfeit(request) = prompt.effect
+            && let Some((source, outcome, next)) = self.forfeit_terms(
+                prompt.source,
+                request,
+                matches!(action, Action::Answer(false)),
+            )
+        {
+            return Contract::Forfeit(binding, source, outcome, next);
+        }
+        if let Some(trade) = self.trade_offer(action) {
+            return Contract::Trade(binding, trade);
+        }
+        if let Action::Play { uid, .. } = action
+            && let Some(terms) = self
+                .piece(*uid)
+                .and_then(|p| crate::definition(p.id))
+                .and_then(payment::Additional::for_play)
+        {
+            return Contract::Play(binding, terms);
+        }
+        let pick = match (action, &self.runner_pending) {
+            (Action::Select(uid), _) => self.prompt.map(|p| (p.source, *uid)),
+            (
+                Action::Runner(runner::Choice::Pick(uid)),
+                Some(runner::Pending::Return { source, .. }),
+            ) => Some((*source, *uid)),
+            _ => None,
+        };
+        if let Some((source, target)) = pick
+            && let Some((paid, effect)) = self.play_payment(source, target)
+            && self.queue.iter().any(|t| matches!(t,
+                crate::effects::Task::AnnouncePlay { card, payment: None, .. } if card.uid == source
+            ))
+        {
+            return Contract::Cost(binding, source, paid, effect);
+        }
+        Contract::Plain(binding)
+    }
+
+    /// Amortized over the entire menu. Ordered selections are instructions,
+    /// unlike the remaining alternatives in a trigger-order prompt.
+    pub fn decision_scope(&self) -> impl Serialize + '_ {
+        let run = self.run.as_ref().map(|r| {
+            (
+                &r.server, r.phase, r.position, r.source, r.ice, r.focus, r.access,
+            )
+        });
+        let pending = self
+            .runner_pending
+            .as_ref()
+            .filter(|p| !matches!(p, runner::Pending::Order { .. }));
+        (
+            self.side,
+            self.active,
+            self.phase,
+            self.window(),
+            // A matching public menu can hide a different shuffle cursor.
+            // Include it only in the authenticated decision scope.
+            self.random_index,
+            run,
+            self.prompt,
+            self.legal_start_question(),
+            pending,
+            &self.replacement,
+            &self.prevention,
+            &self.selected,
+            self.funding.as_ref().map(|p| p.terms(self)),
+        )
+    }
+
+    /// Include the actual payment, even on effect selections whose cost
+    /// depends on a target or an intervening reaction.
+    pub fn offer_terms<'a>(&'a self, action: &'a Action) -> impl Serialize + 'a {
+        use runner::{Choice, Pending};
+        let source = self.offer_source(action).and_then(|uid| self.piece(uid));
+        let mut review = match action {
+            Action::Install { .. } => None, // already captured by click_terms
+            _ => self.program_review(action),
+        };
+        if let Some(review) = &mut review {
+            review.targets.sort_unstable();
+        }
+        let trigger = match (&self.runner_pending, action) {
+            (Some(Pending::Order { .. }), Action::Runner(selection)) => {
+                self.ordered_runner_trigger(selection)
+            }
+            _ => None,
+        };
+        let reward = match action {
+            Action::Runner(Choice::Mode(key)) => self
+                .reward_source()
+                .and_then(|source| self.reward(source, *key))
+                .map(|r| (r.mode, r.power, r.effect, r.requires_tag)),
+            _ => None,
+        };
+        let mode = if let Action::CorpChoice(orders::Choice::Mode(id)) = action {
+            Some(id.name())
+        } else {
+            None
+        };
+        let steal = self.steal_terms(action);
+        (
+            self.choice_contract(action),
+            source.map(Source::from),
+            self.activation_offer(action, source),
+            self.click_terms(action).canonical(self),
+            pay::offered_payment(self, action),
+            review,
+            mode,
+            self.answer_branch(action).map(answer_contract),
+            (self.order_binding(action), trigger),
+            reward,
+            steal,
+            self.encounter_install_terms(action),
+        )
+    }
+
+    fn steal_terms(&self, action: &Action) -> Option<(i16, u8, u8, u8, bool)> {
+        if matches!(action, Action::Encounter(run::Choice::Steal)) {
+            self.accessed_card()
+                .and_then(|uid| self.piece(uid))
+                .map(|p| {
+                    let q = self.steal_quote(p);
+                    (q.fee, q.clicks, q.net, q.taxes.grip, q.card_cost.is_some())
+                })
+        } else {
+            None
+        }
+    }
+
+    /// These prompts select a copy, but also commit to the firing ice,
+    /// its destination and the price. A waived install can still carry
+    /// a server tax. Inward placement instead ignores all costs.
+    fn encounter_install_terms(&self, action: &Action) -> Option<impl Serialize + '_> {
+        let r = self.run.as_ref()?;
+        let (site, price) = match action {
+            Action::Select(_) => self.fixed_ice_install()?,
+            Action::Encounter(run::Choice::InstallIce(_)) => (self.inward_ice_install()?.0, 0),
+            _ => return None,
+        };
+        let source = Source::from(self.piece(r.focus?)?);
+        Some((r.install_source, source, site, price))
+    }
+
+    /// An ability slot can retain the same cost and unnamed mode after a
+    /// rules change. Bind the effective print and instructions, including
+    /// the amount captured before a trash cost removes the source.
+    fn activation_offer(
+        &self,
+        action: &Action,
+        source: Option<&crate::Piece>,
+    ) -> Option<impl Serialize + use<>> {
+        let p = source?;
+        let (print, ability, grantor) = match *action {
+            Action::Ability { index, .. }
+            | Action::Encounter(run::Choice::PerRow { index, .. }) => {
+                let print = self.ability_print(p);
+                (print, Some(crate::definition(print)?.ability(index)?), None)
+            }
+            Action::Encounter(run::Choice::Granted { uid, from, grant }) => {
+                let card = self.piece(from)?;
+                let host = card
+                    .host
+                    .filter(|&id| id != uid)
+                    .and_then(|id| self.piece(id));
+                let ability = match grant {
+                    run::Grant::Ability(index) | run::Grant::PerRow { index, .. } => {
+                        Some(run::granted::ability(self, uid, from, index)?)
+                    }
+                    _ => None,
+                };
+                (
+                    card.id,
+                    ability,
+                    Some((Source::from(card), host.map(Source::from))),
+                )
+            }
+            _ => return None,
+        };
+        Some((
+            print,
+            ability.map(|a| a.contract(self.ability_counters(p))),
+            grantor,
+        ))
+    }
+
+    /// Early answers and ordinary prompts reference the same card decision.
+    pub(crate) fn answer_origin(&self) -> Option<(Uid, crate::Event)> {
+        let (uid, instruction) = if let Some(prompt) = self.prompt {
+            (prompt.source, prompt.effect)
+        } else if let Some(uid) = run::ice_preview(self) {
+            return Some((uid, crate::Event::ApproachIce));
+        } else {
+            let q = self.legal_start_question()?;
+            (q.source, q.instruction())
+        };
+        let Effect::Resolve(event) = instruction else {
+            return None;
+        };
+        Some((uid, event))
+    }
+
+    /// The card-defined branch of an offered or currently funded answer.
+    /// Inspecting its price does not confirm the allocation.
+    pub fn answer_branch(&self, action: &Action) -> Option<Branch> {
+        let Action::Answer(yes) = *action else {
+            return None;
+        };
+        let (uid, event) = self.answer_origin()?;
+        let Decision::Choose(choice) = self.decision_for(uid, event).ok()? else {
+            return None;
+        };
+        Some(if yes { choice.yes } else { choice.no })
+    }
+
+    fn offer_source(&self, action: &Action) -> Option<Uid> {
+        use runner::Choice;
+        Some(match action {
+            Action::Play { uid, .. }
+            | Action::Install { uid, .. }
+            | Action::Rez { uid, .. }
+            | Action::Ability { uid, .. }
+            | Action::Advance(uid)
+            | Action::Score(uid)
+            | Action::Trash { uid, .. }
+            | Action::Select(uid)
+            | Action::Discard(uid)
+            | Action::Runner(
+                Choice::Pick(uid)
+                | Choice::Host(uid)
+                | Choice::Order(uid)
+                | Choice::OrderPart(uid, _)
+                | Choice::Trash(uid)
+                | Choice::Replace(uid)
+                | Choice::Reveal(uid),
+            )
+            | Action::CorpChoice(orders::Choice::OrderPart(uid, _))
+            | Action::CorpChoice(orders::Choice::SkipWindow { source: uid, .. }) => *uid,
+            Action::Encounter(
+                run::Choice::Order(uid)
+                | run::Choice::OrderPart(uid, _)
+                | run::Choice::InstallIce(uid)
+                | run::Choice::Root(uid)
+                | run::Choice::Archives(uid)
+                | run::Choice::Pump { uid, .. }
+                | run::Choice::Break { uid, .. }
+                | run::Choice::FullBreak { uid, .. }
+                | run::Choice::PerRow { uid, .. }
+                | run::Choice::Interface(uid)
+                | run::Choice::Granted { uid, .. },
+            ) => *uid,
+            Action::Encounter(_) => self.accessed_card()?,
+            _ => self.prompt?.source,
+        })
+    }
+}
+
+/// An uncommitted offer binds its declared consequences. The durable
+/// payment format separately records the terms already accepted.
+fn answer_contract(branch: Branch) -> impl Serialize {
+    (
+        branch.mode(),
+        branch.price.credits,
+        branch.price.clicks,
+        branch.payment,
+        branch.into_consequence(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{install, table};
+
+    #[test]
+    fn combat_forecast_binds_the_selected_outcome_and_its_actual_cap() {
+        let mut g = table();
+        g.corp.hand[0].id = crate::id("mindscaping").unwrap();
+        let quote = |g: &mut Game, tags| {
+            g.runner.tags = tags;
+            let (_, Decision::Choose(choice)) = g
+                .card_instruction(
+                    g.corp.hand[0].uid,
+                    crate::Event::Played,
+                    crate::Side::Corp,
+                    None,
+                )
+                .unwrap()
+            else {
+                panic!("expected a mode selection");
+            };
+            (
+                serde_json::to_vec(&answer_contract(choice.yes)).unwrap(),
+                serde_json::to_vec(&answer_contract(choice.no)).unwrap(),
+            )
+        };
+        let one = quote(&mut g, 1);
+        let three = quote(&mut g, 3);
+        assert_eq!(one.0, three.0, "the draw branch does not depend on tags");
+        assert_ne!(one.1, three.1, "new damage needs new consent");
+        assert_eq!(
+            three,
+            quote(&mut g, 4),
+            "above the cap both outcomes are stable"
+        );
+    }
+
+    #[test]
+    fn a_signed_answer_survives_rewording_but_not_a_changed_payout() {
+        use trace7_cards::ability::Text::Key;
+
+        let quote = |mode, caption, steps| {
+            serde_json::to_vec(&answer_contract(Branch::named_choice(
+                mode,
+                Key(caption),
+                steps,
+            )))
+            .unwrap()
+        };
+        let original = quote("gain", "Gain credits", &[Effect::Gain(2)]);
+        assert_eq!(original, quote("gain", "Take credits", &[Effect::Gain(2)]));
+        assert_ne!(original, quote("gain", "Gain credits", &[Effect::Gain(1)]));
+        assert_ne!(
+            original,
+            quote("refund", "Gain credits", &[Effect::Gain(2)])
+        );
+    }
+
+    #[test]
+    fn a_cash_out_is_bound_to_its_amount_even_when_the_slot_and_cost_are_unchanged() {
+        let mut g = table();
+        g.side = crate::Side::Corp;
+        g.active = g.side;
+        g.corp.clicks = 3;
+        let uid = install(&mut g, "prana_condenser");
+        let action = Action::Ability { uid, index: 0 };
+        let terms = |g: &Game| {
+            assert!(g.actions().contains(&action));
+            serde_json::to_vec(&g.offer_terms(&action)).unwrap()
+        };
+        g.piece_mut(uid).unwrap().power = 1;
+        let one = terms(&g);
+        g.corp.credits += 1;
+        assert_eq!(terms(&g), one);
+        g.piece_mut(uid).unwrap().power = 2;
+        assert_ne!(terms(&g), one);
+    }
+
+    #[test]
+    fn host_order_is_cosmetic_but_another_copy_or_handle_is_a_new_offer() {
+        let mut g = table();
+        let first = install(&mut g, "palisade");
+        install(&mut g, "palisade");
+        g.runner.hand[0].id = crate::id("botulus").unwrap();
+        let action = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Install { uid, .. } if *uid == g.runner.hand[0].uid))
+            .unwrap();
+        let terms = |g: &Game| serde_json::to_vec(&g.offer_terms(&action)).unwrap();
+        let original = terms(&g);
+        g.server_mut("hq").unwrap().ice.reverse();
+        assert_eq!(terms(&g), original);
+        g.piece_mut(first).unwrap().handle = g.next_handle;
+        assert_ne!(terms(&g), original);
+        g.server_mut("hq").unwrap().ice.pop();
+        install(&mut g, "palisade");
+        assert_ne!(terms(&g), original);
+    }
+}

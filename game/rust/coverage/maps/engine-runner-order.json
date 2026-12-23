@@ -1,0 +1,557 @@
+[
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:6",
+    "title": "CR 9.9.5a · Shred applies only to the first imminent Corp stop, even if Lucky Charm prevents it",
+    "params": [
+      {
+        "branch": "charm"
+      }
+    ],
+    "assertions": [
+      "21:9",
+      "30:9",
+      "35:5",
+      "36:5",
+      "37:5",
+      "38:5",
+      "39:5",
+      "42:5",
+      "43:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/runner_order.rs::the_first_corp_stop_is_spent_even_when_a_different_source_prevents_it"
+    ],
+    "digest": "e1a2e8c4704334545345a9b5"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:6",
+    "title": "CR 9.9.5a · Shred applies only to the first imminent Corp stop, even if Lucky Charm prevents it",
+    "params": [
+      {
+        "branch": "pay"
+      },
+      {
+        "branch": "decline"
+      }
+    ],
+    "assertions": [
+      "21:9",
+      "26:9",
+      "30:9",
+      "35:5",
+      "36:5",
+      "37:5",
+      "38:5",
+      "39:5",
+      "42:5",
+      "43:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/runner_order.rs::the_first_corp_stop_is_spent_even_when_a_different_source_prevents_it"
+    ],
+    "digest": "e1a2e8c4704334545345a9b5"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:6",
+    "title": "CR 9.9.5a · Shred applies only to the first imminent Corp stop, even if Lucky Charm prevents it",
+    "params": [
+      {
+        "@tests/engine/runnerOrder.test.ts:7:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:7:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:7:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:7:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:7:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:7:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/runner_order.rs::the_first_corp_stop_is_spent_even_when_a_different_source_prevents_it"
+    ],
+    "digest": "e1a2e8c4704334545345a9b5"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:47",
+    "title": "Daily Casts keeps its rig copy labels across an unrelated install and pays the selected copy",
+    "assertions": [
+      "57:3",
+      "59:3",
+      "63:3",
+      "64:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::numbered_daily_casts_keep_their_own_payouts_across_unrelated_installs"
+    ],
+    "digest": "6103fb1865775ce6eeef566d"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:47",
+    "title": "Daily Casts keeps its rig copy labels across an unrelated install and pays the selected copy",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::numbered_daily_casts_keep_their_own_payouts_across_unrelated_installs"
+    ],
+    "digest": "6103fb1865775ce6eeef566d"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:67",
+    "title": "Collect skips the expiring Daily Casts copy and leaves Hoshiko pending",
+    "assertions": [
+      "77:3",
+      "80:3",
+      "82:3",
+      "83:3",
+      "86:3",
+      "88:3",
+      "89:3",
+      "90:3",
+      "91:3",
+      "92:3",
+      "93:3",
+      "94:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::collect_rejects_expiring_payouts_and_preserves_the_identity_choice"
+    ],
+    "digest": "0844d23df478b680636df1e7"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:67",
+    "title": "Collect skips the expiring Daily Casts copy and leaves Hoshiko pending",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::collect_rejects_expiring_payouts_and_preserves_the_identity_choice"
+    ],
+    "digest": "0844d23df478b680636df1e7"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:97",
+    "title": "Hoshiko and Rezeki resolve together unless drawing first would save a credit",
+    "params": [
+      {
+        "first": "automatic"
+      }
+    ],
+    "assertions": [
+      "109:5",
+      "110:5",
+      "111:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::an_empty_pool_keeps_the_draw_and_income_order_actionable"
+    ],
+    "digest": "dcd24638da69acb96755b5e5"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:97",
+    "title": "Hoshiko and Rezeki resolve together unless drawing first would save a credit",
+    "params": [
+      {
+        "first": "draw"
+      },
+      {
+        "first": "income"
+      }
+    ],
+    "assertions": [
+      "109:5",
+      "110:5",
+      "111:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::an_empty_pool_keeps_the_draw_and_income_order_actionable"
+    ],
+    "digest": "dcd24638da69acb96755b5e5"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:97",
+    "title": "Hoshiko and Rezeki resolve together unless drawing first would save a credit",
+    "params": [
+      {
+        "@tests/engine/runnerOrder.test.ts:98:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:98:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:98:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:98:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:98:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:98:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::an_empty_pool_keeps_the_draw_and_income_order_actionable"
+    ],
+    "digest": "dcd24638da69acb96755b5e5"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:115",
+    "title": "Sable, Info Bounty and Tunnel Vision identify a single mark alongside Rezeki income",
+    "assertions": [
+      "121:34",
+      "122:3",
+      "123:3",
+      "124:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/runner_order.rs::three_mark_sources_identify_one_server_and_do_not_delay_income"
+    ],
+    "digest": "c14609768cb32f1f7d90029b"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:115",
+    "title": "Sable, Info Bounty and Tunnel Vision identify a single mark alongside Rezeki income",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/runner_order.rs::three_mark_sources_identify_one_server_and_do_not_delay_income"
+    ],
+    "digest": "c14609768cb32f1f7d90029b"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:127",
+    "title": "Muslihat keeps the reveal choice after a routine Daily Casts payout",
+    "params": [
+      {
+        "reveal": true
+      },
+      {
+        "reveal": false
+      }
+    ],
+    "assertions": [
+      "136:7",
+      "137:7",
+      "140:5",
+      "141:5",
+      "142:5",
+      "143:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/runner_order.rs::the_routine_payout_precedes_the_optional_reveal_and_the_decline_stays_private"
+    ],
+    "digest": "b5bac07804797d1bef5635e6"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:127",
+    "title": "Muslihat keeps the reveal choice after a routine Daily Casts payout",
+    "params": [
+      {
+        "@tests/engine/runnerOrder.test.ts:128:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:128:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:128:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:128:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information/runner_order.rs::the_routine_payout_precedes_the_optional_reveal_and_the_decline_stays_private"
+    ],
+    "digest": "b5bac07804797d1bef5635e6"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:147",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 12,
+      "digest": "0a4f028bf904c3ec3153e7b6"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_first_draw_replacement_can_interrupt_either_success_reward"
+    ],
+    "digest": "422e95af7bbcdb1e0002a332"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:147",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "6a8e99369f13263612fcd8fb"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_first_draw_replacement_can_interrupt_either_success_reward"
+    ],
+    "digest": "422e95af7bbcdb1e0002a332"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:147",
+    "assertions": [
+      "168:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "fbc266c58e6257b67c9436a0"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_first_draw_replacement_can_interrupt_either_success_reward"
+    ],
+    "digest": "422e95af7bbcdb1e0002a332"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:147",
+    "assertions": [
+      "169:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "81f4d6cc4ece23936fac8360"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_first_draw_replacement_can_interrupt_either_success_reward"
+    ],
+    "digest": "422e95af7bbcdb1e0002a332"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:147",
+    "assertions": [
+      "170:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "9785256f651263cfc28ff249"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_first_draw_replacement_can_interrupt_either_success_reward"
+    ],
+    "digest": "422e95af7bbcdb1e0002a332"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:147",
+    "assertions": [
+      "171:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 4,
+      "digest": "7be3164ce0ab1359c05f82c6"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_first_draw_replacement_can_interrupt_either_success_reward"
+    ],
+    "digest": "422e95af7bbcdb1e0002a332"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:147",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "0882366da50c26c546e3d188"
+    },
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_first_draw_replacement_can_interrupt_either_success_reward"
+    ],
+    "digest": "422e95af7bbcdb1e0002a332"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:175",
+    "title": "The Nihilist is quiet without viruses, but Fermenter can make its cost payable",
+    "assertions": [
+      "180:38",
+      "181:3",
+      "186:3",
+      "195:3",
+      "196:3",
+      "197:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_nihilist_waits_for_fermenter_to_supply_a_second_counter"
+    ],
+    "digest": "269cb6a9cdadd9eb87abd439"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:175",
+    "title": "The Nihilist is quiet without viruses, but Fermenter can make its cost payable",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::the_nihilist_waits_for_fermenter_to_supply_a_second_counter"
+    ],
+    "digest": "269cb6a9cdadd9eb87abd439"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:200",
+    "title": "Hoshiko flips automatically with an empty Bling but can enable Supercorridor",
+    "params": [
+      {
+        "hardware": "bling"
+      },
+      {
+        "hardware": "supercorridor"
+      }
+    ],
+    "assertions": [
+      "213:5",
+      "214:5",
+      "215:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::flipping_the_identity_can_make_an_end_of_turn_reward_available"
+    ],
+    "digest": "27c24d96c42c3c7a23343ae2"
+  },
+  {
+    "ts": "tests/engine/runnerOrder.test.ts:200",
+    "title": "Hoshiko flips automatically with an empty Bling but can enable Supercorridor",
+    "params": [
+      {
+        "@tests/engine/runnerOrder.test.ts:201:3": {
+          "index": 0,
+          "key": "bling"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:201:3": {
+          "index": 0,
+          "key": "bling"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:201:3": {
+          "index": 1,
+          "key": "supercorridor"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/runnerOrder.test.ts:201:3": {
+          "index": 1,
+          "key": "supercorridor"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/ordering.rs::flipping_the_identity_can_make_an_end_of_turn_reward_available"
+    ],
+    "digest": "27c24d96c42c3c7a23343ae2"
+  }
+]

@@ -1,0 +1,92 @@
+[
+  {
+    "ts": "tests/ai/counterThreat.test.ts:6",
+    "title": "Trash a spent ambush when its counters would enable a winning score",
+    "params": [
+      {
+        "bank": "needed"
+      },
+      {
+        "bank": "none"
+      },
+      {
+        "bank": "sale"
+      }
+    ],
+    "assertions": [
+      "28:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::trash_the_spent_ambush_only_when_its_counters_enable_a_winning_score"
+    ],
+    "digest": "2659f7ce22147fb0f4961400"
+  },
+  {
+    "ts": "tests/ai/counterThreat.test.ts:6",
+    "title": "Trash a spent ambush when its counters would enable a winning score",
+    "params": [
+      {
+        "bank": "duplicate"
+      }
+    ],
+    "assertions": [
+      "28:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::trash_the_spent_ambush_only_when_its_counters_enable_a_winning_score"
+    ],
+    "digest": "2659f7ce22147fb0f4961400"
+  },
+  {
+    "ts": "tests/ai/counterThreat.test.ts:6",
+    "title": "Trash a spent ambush when its counters would enable a winning score",
+    "params": [
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/counterThreat.test.ts:7:3": 3,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/contest/window/tests.rs::trash_the_spent_ambush_only_when_its_counters_enable_a_winning_score"
+    ],
+    "digest": "2659f7ce22147fb0f4961400"
+  }
+]

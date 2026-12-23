@@ -6,13 +6,14 @@ import type { HeistView } from '../heist/rules.ts'
 import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
 import { cards } from '../catalog.ts'
-import { recordedToken as token, validCardAction, validEffectCause } from './effectCause.ts'
-import { eventByNumber } from './eventWindow.ts'
-import { effectTypes } from '../types.ts'
+import { recordedToken as token, validCardAction, validEffectCause, validEventRef } from './effectCause.ts'
+import { eventByRef, type eventStream } from './eventWindow.ts'
+import { rowIds } from './breakPlan.ts'
+import { effectTypes, validOpaqueId } from '../types.ts'
 import { trashOwner } from './recordedLinks.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
-import type { Action, BoardEvent, BoardReceipt, CardAction, EffectCause, Face, Player, ResourceChange, StatChange, View } from '../types.ts'
+import type { Action, BoardEvent, BoardReceipt, CardAction, EffectCause, EventId, EventRef, Face, Player, ResourceChange, StatChange, View } from '../types.ts'
 
 // Files contain projected boards only. Validate before passing them to the
 // renderer, including optional fields used only by an animation or inspector.
@@ -91,10 +92,11 @@ const faceShape = shape({
   turnLimits: abilityLimits, runLimits: abilityLimits,
   blockedServers: opt(list(oneOf('hq', 'rd', 'archives', 'remote'), 4)),
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
-  subs: opt(list(shape({ label: caption, labelMessage: opt(object), broken: bool, fired: bool, granted: opt(bool), subEffect: opt(subEffect) }))),
+  subs: opt(list(shape({ rowId: opt(validOpaqueId), label: caption, labelMessage: opt(object), broken: bool, fired: bool, granted: opt(bool), subEffect: opt(subEffect) }))),
   selected: legacyControl(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Omit<Face, 'overadvanceBenefit'>>)
 const face: Rule = (v, budget) => faceShape(v, budget) && object(v) &&
+  (!Array.isArray(v.subs) || !v.subs.some(row => row.rowId !== undefined) || !!rowIds(v.subs)) &&
   (v.seenId === undefined || (v.id === undefined && !v.rezzed)) &&
   (!(v.recurringCredit || v.stealthCredit) || (v.id !== undefined && !v.facedown && v.hostedState !== 'held')) &&
   (!v.hostedCondition || (v.id !== undefined && !v.facedown && v.hostedState === 'held')) &&
@@ -164,7 +166,7 @@ const replacement = (source: Rule) => opt(shape({ server: token, source, target:
 const movement = { side, id: opt(card), uid: opt(token), zone: opt(token) }
 const clickCost = (v: unknown) => pips(v) && Number(v) > 0
 const event = (fields: Record<string, Rule>) => shape({
-  kind: token, at: count, offset: opt(count), cause: opt(validEffectCause), action: opt(validCardAction),
+  kind: token, eventId: opt(validOpaqueId), at: count, offset: opt(count), cause: opt(validEffectCause), action: opt(validCardAction),
   ...(fields.source && { via: fields.sourceUid ? via('card', 'copy') : via('card') }), ...fields,
 })
 // Only an event's source can borrow its disclosed cause's exact card copy.
@@ -178,7 +180,7 @@ const sourcePiece = withSourceCopy(shape, {})
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
 const transferShape = event({ side, id: opt(card), source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
-  destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true), revealAt: opt(ordinal), revealEvent: opt(ordinal) })
+  destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true), revealAt: opt(ordinal), revealEvent: opt(validEventRef) })
 const transfer: Rule = (v, budget) => object(v) && transferShape(v, budget) &&
   (v.id === undefined || (v.side === 'runner' && v.from === 'hand' && v.destination === 'discard'))
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
@@ -189,13 +191,13 @@ const events = {
   reveal: event({ side, source: opt(card), ids: opt(list(card)), from: opt(oneOf('deck', 'hand', 'discard', 'installed', 'aside')) }),
   aside: event({ side, from: opt(oneOf('deck')), ids: opt(list(card)) }),
   look: event({ side, deck: side, ids: list(card), revealed: opt(v => v === true) }),
-  peek: shape({ kind: token, at: count, offset: opt(count), side, deck: side, count: ordinal,
+  peek: shape({ kind: token, eventId: opt(validOpaqueId), at: count, offset: opt(count), side, deck: side, count: ordinal,
     cause: opt(shape({ kind: oneOf('rule'), rule: oneOf('look') })) }),
   shuffle: event({ side, source: opt(card), from: opt(oneOf('hand', 'discard')), count: opt(count) }),
   purge: event({ side, clickCost: opt(clickCost), removed: opt(list(shape({ uid: token, amount: count }))) }),
   iceSwap: event({ side, first: token, second: token }),
   play: event({ ...movement, id: card, grantedBy: opt(validCardAction), clickCost: opt(clickCost) }),
-  resolve: event({ side, id: card, uid: token, owner: opt(ordinal), ownerEvent: opt(ordinal), destination: oneOf('discard', 'removed') }),
+  resolve: event({ side, id: card, uid: token, owner: opt(ordinal), ownerEvent: opt(validEventRef), destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token), points: opt(integer) }),
   remove: event({ ...movement, from: opt(token) }),
   trash: event({ ...movement, from: opt(token), removed: opt(bool), facedown: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
@@ -232,7 +234,7 @@ const balance = shape({ kind: token, side, before: integer, after: integer })
 const resourceReasons = {
   unannounced: true, bank: true, movement: true, payment: true, legacy: true,
 } satisfies Record<Extract<ResourceChange['owner'], string>, true>
-const receipt = (fields: Record<string, Rule>) => shape({ kind: token, at: count, event: opt(ordinal), action: opt(validCardAction), ...fields })
+const receipt = (fields: Record<string, Rule>) => shape({ kind: token, at: count, event: opt(validEventRef), action: opt(validCardAction), ...fields })
 const slotReceipt = receipt({ uid: token })
 const boardReceipt = byKind({
   price: receipt({ base: count, paid: count,
@@ -256,7 +258,7 @@ const statChange = byKind({
   mission: stat(missionState, v => v === undefined), iceTypes: stat(list(text)), subroutines: stat(list(validMessageData)),
 } satisfies Record<StatChange['stat'], Rule>, 'stat')
 const cascade = shape({
-  event: opt(ordinal), action: opt(validCardAction), seq: count, ice: piece, complete: bool, standalone: opt(bool), owner: opt(v => ordinal(v) || v === 'legacy'),
+  event: opt(validEventRef), action: opt(validCardAction), seq: count, ice: piece, complete: bool, standalone: opt(bool), owner: opt(v => ordinal(v) || v === 'legacy'),
   rows: list(shape({
     label: caption, labelMessage: opt(object), status: oneOf('live', 'broken', 'resolving', 'fired', 'skipped'),
     prevented: opt(list(byKind({
@@ -341,9 +343,10 @@ const viewShape = shape({
   receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)), statChanges: opt(list(statChange)),
   archivesRevealed: opt(list(shape({ uid: token, id: card }))),
   resources: opt(list(shape({
+    transactionId: opt(validOpaqueId),
     owner: opt(v => ordinal(v) || (typeof v === 'string' && Object.hasOwn(resourceReasons, v))),
     cause: opt(validEffectCause), action: opt(validCardAction),
-    activation: opt(oneOf('boost', 'break', 'refund', 'credit', 'system')), fundingAt: opt(ordinal), fundingEvent: opt(ordinal),
+    activation: opt(oneOf('boost', 'break', 'refund', 'credit', 'system')), fundingAt: opt(ordinal), fundingEvent: opt(validEventRef),
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer, source: caption,
     sourceId: opt(card), sourceUid: opt(token), bank: opt(text), sourceMessage: opt(object), bankMessage: opt(object),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
@@ -351,7 +354,7 @@ const viewShape = shape({
   } satisfies Fields<ResourceChange> & { via: Rule }))),
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
-  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, at: opt(ordinal), event: opt(ordinal), deepDive: opt(v => v === 1 || v === 2) })),
+  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, at: opt(ordinal), event: opt(validEventRef), deepDive: opt(v => v === 1 || v === 2) })),
   resultCause: opt(validEffectCause), resultAction: opt(validCardAction), failedDraw: opt(count), winner: opt(oneOf('corp', 'runner', 'draw')), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
   flatline: opt(byKind({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
@@ -361,7 +364,9 @@ const viewShape = shape({
 
 // The event tail and caption window expire independently. Older recordings
 // carry a captioned event's cause only on its line.
-function validCauses(v: View) {
+type Stream = ReturnType<typeof eventStream>
+
+function validCauses(v: View, stream?: Stream) {
   const { logMessages, logCount, eventCount, events, resources, statChanges, boardReceipts,
     cascades, agendaWin, winner, resultAction, resultCause, side, corp, runner } = v
   if ((winner === 'draw') !== (v.winCondition === 'simultaneousPoints')) return false
@@ -369,6 +374,13 @@ function validCauses(v: View) {
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
   const size = events?.length ?? 0
+  if (resources?.some(r => r.transactionId !== undefined)) {
+    const legs = new Set<string>()
+    for (const { transactionId } of resources) {
+      if (!transactionId || legs.has(transactionId)) return false
+      legs.add(transactionId)
+    }
+  }
   if (eventCount !== undefined && eventCount < size) return false
   const first = events?.[0]
   const expired = (at: number) => {
@@ -377,13 +389,41 @@ function validCauses(v: View) {
     if (eventCount === size && at > start) return false
     return !first || at < first.at || (at === first.at && !!first.offset)
   }
-  // An ordinal within the count but outside the retained suffix has
-  // expired. Its source cannot be recovered from a neighboring caption.
   const last = eventCount ?? 0
+  // IDs carry no order. The suffix gives each retained event its position
+  // for validation only. Expired links can remain in a clipped window, but
+  // a complete window must contain every referenced event.
+  const positions = new Map<EventId, number>()
+  if (events) for (const [i, { eventId }] of events.entries()) {
+    if (eventId === undefined) continue
+    if (eventCount === undefined || positions.has(eventId)) return false
+    positions.set(eventId, last - size + i + 1)
+  }
+  if (positions.size && positions.size !== size) return false
+  // Resolve opaque links from one frame-local index, even for heavily
+  // chained reports. Captions can only cite events they have already seen.
+  const target = (ref?: EventRef) => {
+    if (typeof ref !== 'string') return eventByRef(v, ref)
+    const position = positions.get(ref)
+    if (position !== undefined) return events![position - last + size - 1]
+    return stream?.get(ref)?.event
+  }
+  const validLink = (ref: EventRef | undefined, through = last, caption = end): boolean => {
+    if (ref === undefined) return true
+    if (typeof ref === 'number') return !positions.size && ref <= through
+    if (size && !positions.size) return false
+    const position = positions.get(ref)
+    if (position !== undefined) return position <= through && events![position - last + size - 1].at <= caption
+    const earlier = stream?.get(ref)
+    if (earlier) return earlier.position <= through && earlier.event.at <= caption
+    // A clipped recording may start after this fact. An otherwise complete
+    // history cannot cite an invented ID just because its current tail slid.
+    return last > (stream?.size ?? size) && (!stream || stream.clipped(ref, Math.min(through, last - size), caption))
+  }
   if (agendaWin?.event !== undefined) {
-    if (!winner || agendaWin.event > last || (agendaWin.at ?? 0) > end) return false
+    if (!winner || !validLink(agendaWin.event) || (agendaWin.at ?? 0) > end) return false
     if (resultCause?.kind === 'event' && resultCause.event !== agendaWin.event) return false
-    const e = eventByNumber(v, agendaWin.event)
+    const e = target(agendaWin.event)
     if (e && ((e.kind !== 'score' && e.kind !== 'steal') || e.side !== winner || e.id !== agendaWin.source))
       return false
   } else if (agendaWin?.at !== undefined) {
@@ -392,14 +432,18 @@ function validCauses(v: View) {
     if (!clipped && !events?.some(e => e.at === agendaWin.at && (e.kind === 'score' || e.kind === 'steal') &&
         e.side === winner && e.id === agendaWin.source)) return false
   }
-  const linked = (cause: EffectCause, through: number, throughEvent = last): boolean => {
-    if (cause.kind === 'event') return cause.event <= throughEvent
-    if (cause.kind === 'entry') return cause.at <= through
+  const linked = (cause: EffectCause, through: number, throughEvent?: number): boolean => {
+    // A silent event can share its parent's caption position, even at zero.
+    // Check its own strict prefix instead of imposing an order on captions.
+    const caption = throughEvent === undefined ? through : end
+    if (cause.kind === 'event') return validLink(cause.event, throughEvent, caption)
+    if (cause.kind === 'entry') return !positions.size && cause.at <= through
     if (cause.kind === 'sources') return cause.sources.every(source => linked(source, through, throughEvent))
     if (cause.kind !== 'card') return true
+    if (positions.size && cause.playAt !== undefined) return false
     if (cause.playEvent !== undefined) {
-      if (cause.playEvent > throughEvent || (cause.playAt !== undefined && cause.playAt > through)) return false
-      const e = eventByNumber(v, cause.playEvent)
+      if (!validLink(cause.playEvent, throughEvent, caption) || (cause.playAt !== undefined && cause.playAt > through)) return false
+      const e = target(cause.playEvent)
       return !e || (e.kind === 'play' && e.id === cause.id && e.uid === cause.uid)
     }
     if (cause.playAt === undefined) return true
@@ -410,11 +454,13 @@ function validCauses(v: View) {
   }
   const eventLinks = (e: BoardEvent, i: number) => {
     const before = last - size + i
+    if (e.eventId && logCount !== undefined && e.at > logCount) return false
     if (e.kind === 'effect' && eventCount === undefined) return false
-    if (e.kind === 'resolve' && e.ownerEvent !== undefined && e.ownerEvent > before) return false
+    if (e.kind === 'resolve' && !validLink(e.ownerEvent, before)) return false
+    if (e.eventId && e.kind === 'transfer' && e.revealed && !e.revealEvent) return false
     if (e.kind === 'transfer' && e.revealEvent !== undefined) {
-      if (!e.revealed || e.revealEvent > before) return false
-      const reveal = eventByNumber(v, e.revealEvent)
+      if (!e.revealed || !validLink(e.revealEvent, before)) return false
+      const reveal = target(e.revealEvent)
       if (reveal && (reveal.kind !== 'reveal' || reveal.ids?.length !== 1)) return false
     }
     return !e.cause || ((!!e.offset || eventCount !== undefined) && e.at <= end &&
@@ -422,15 +468,16 @@ function validCauses(v: View) {
   }
   // A public action can outlast every caption in this window. Its key
   // always names one invocation, never a handle in either private hand.
-  const seen = new Map<string, CardAction>()
+  const seen = stream?.actions ?? new Map<string, CardAction>()
   const consistent = (action?: CardAction, cause?: EffectCause) => {
     if (!action) return true
     // A concealed parent may grant a public play with its own action.
     if (cause?.kind === 'hidden' && action.kind !== 'play') return false
+    if (corp.hand.some(c => c.uid === action.uid) || runner.hand.some(c => c.uid === action.uid)) return false
     const prior = seen.get(action.key)
     if (prior) return prior.kind === action.kind && prior.id === action.id && prior.uid === action.uid
     seen.set(action.key, action)
-    return !corp.hand.some(c => c.uid === action.uid) && !runner.hand.some(c => c.uid === action.uid)
+    return true
   }
   return (!resultAction || (!!winner && consistent(resultAction, resultCause))) &&
     (!resultCause || (!!winner && linked(resultCause, end))) &&
@@ -443,12 +490,12 @@ function validCauses(v: View) {
       (e.kind === 'play' && e.grantedBy && (!e.action || e.cause?.kind === 'hidden' ||
         e.grantedBy.key === e.action.key || !consistent(e.grantedBy))) ||
       (e.action && e.kind === 'play' && (e.action.kind !== 'play' || e.action.id !== e.id || e.action.uid !== e.uid))) &&
-    !boardReceipts?.some(r => (!r.at && !r.event) || (r.event ?? 0) > last || !consistent(r.action)) &&
-    !cascades?.some(c => (c.event ?? 0) > last || !consistent(c.action)) &&
+    !boardReceipts?.some(r => (!r.at && !r.event) || !validLink(r.event) || !consistent(r.action)) &&
+    !cascades?.some(c => !validLink(c.event) || !consistent(c.action)) &&
     !statChanges?.some(({ cause, action }) => !consistent(action, cause) || !linked(cause, end)) &&
     !resources?.some(({ cause, owner, action, fundingEvent }) => {
-      if (!consistent(action, cause) || (fundingEvent ?? 0) > last) return true
-      const funding = eventByNumber(v, fundingEvent)
+      if (!consistent(action, cause) || !validLink(fundingEvent)) return true
+      const funding = target(fundingEvent)
       if (funding && (funding.kind !== 'effect' || funding.type !== 'funding')) return true
       if (!cause) return false
       // A resumed payment can still name an unnumbered, pre-upgrade owner.
@@ -460,8 +507,8 @@ function validCauses(v: View) {
 
 // A resumed instruction may belong to a line before the rolling window.
 // Reject future lines, and missing owners on boards declaring full receipts.
-export const view: Rule = (value, budget) => {
-  if (!viewShape(value, budget) || !validCauses(value as View)) return false
+export function view(value: unknown, budget: Budget, stream?: Stream) {
+  if (!viewShape(value, budget) || (stream && !stream.accept(value as View)) || !validCauses(value as View, stream)) return false
   const { receipts, logCount, resources, cascades, boardReceipts, events } = value as View
   const visible = (at: number) => logCount !== undefined && at <= logCount
   const owned = (owner: string | number | undefined, numbered: boolean) =>

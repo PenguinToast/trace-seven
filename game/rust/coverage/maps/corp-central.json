@@ -1,0 +1,15 @@
+[
+  {
+    "ts": "tests/ai/centralAccess.test.ts:77",
+    "title": "Four open HQ breaches resample four cards and only the first uses Docklands Pass",
+    "assertions": [
+      84,
+      85,
+      87
+    ],
+    "rust": [
+      "ai/src/corp/tests.rs::first_breach_bonus_is_not_refreshed_by_resampling_hq"
+    ],
+    "digest": "3a0a0cd5f824751a7fc36669"
+  }
+]

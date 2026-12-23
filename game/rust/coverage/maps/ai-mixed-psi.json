@@ -1,0 +1,744 @@
+[
+  {
+    "ts": "tests/ai/psi.test.ts:36",
+    "assertions": ["37:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"60600890f039ee66a61b8ed9"},
+    "rust": ["ai/src/psi/tests.rs::maximin_mixes_against_the_worst_affordable_reply"],
+    "digest": "53435ba3092b2e4f2709a8cd"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:36",
+    "assertions": ["38:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"17ca546fba3b2064fc6d4d41"},
+    "rust": ["ai/src/psi/tests.rs::maximin_mixes_against_the_worst_affordable_reply"],
+    "digest": "53435ba3092b2e4f2709a8cd"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:36",
+    "assertions": ["39:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a7d3db9d328bec7109b76549"},
+    "rust": ["ai/src/psi/tests.rs::maximin_mixes_against_the_worst_affordable_reply"],
+    "digest": "53435ba3092b2e4f2709a8cd"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["85:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d5a93fafe2cfa3d9429d83d1"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["86:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e05748db447c06325e852744"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["87:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ea2af2121f401112faf9ff6a"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["88:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"07ce3b9eaffc33151f56fe0a"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"1022a0981240bd6aa7a8c54e"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8ceac46f96e821c7fc4e4c98"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"8925e99282e2131e04de0112"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0c2e74756e08fa72e884677d"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:68",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"29540a8970ac906cbcd36916"},
+    "rust": ["ai/src/psi/tests.rs::a_reveal_teaches_once_and_forced_zero_never_displaces_a_voluntary_bid"],
+    "digest": "1d2df2d7041a47be98c68878"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["56:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a3e9fc29afe510aa5d73101d"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["57:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6dbba4f393945d955254ce3f"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["59:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3ccbdef7e93ce00f4da125e2"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb04df58f905597d557a37f5"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["62:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"0d187133e999a1080c6091c4"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["64:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"aa66d11976743d497fb4031c"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["65:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c24a093fd01302cd18615bbb"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2a3032f9977eca02f56ad520"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8bee112551d884731a59fc61"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"3ece14c52f6db2157b784a4e"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f881cccf84bb5c6af424bcae"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:54",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"7a05b4df1c12a04104291f9d"},
+    "rust": ["ai/src/psi/tests/decisions.rs::seis_bids_account_for_the_last_affordable_temporary_credit_on_each_seat"],
+    "digest": "e3b381d6a4db3554d11ec6be"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:91",
+    "assertions": ["104:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f9f7de38d098abc5cbd7b6db"},
+    "rust": ["ai/src/psi/tests/decisions.rs::the_cheapest_certain_hq_block_respects_the_price_of_stealing"],
+    "digest": "f1b6af12a2ab11ff74d757e2"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:91",
+    "assertions": ["105:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b702fb72cc03c42e4a4b419f"},
+    "rust": ["ai/src/psi/tests/decisions.rs::the_cheapest_certain_hq_block_respects_the_price_of_stealing"],
+    "digest": "f1b6af12a2ab11ff74d757e2"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:91",
+    "assertions": ["106:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b5d112c0c889e30b29fff9ab"},
+    "rust": ["ai/src/psi/tests/decisions.rs::the_cheapest_certain_hq_block_respects_the_price_of_stealing"],
+    "digest": "f1b6af12a2ab11ff74d757e2"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:91",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3e114a2c2db8a85d02b4efb9"},
+    "rust": ["ai/src/psi/tests/decisions.rs::the_cheapest_certain_hq_block_respects_the_price_of_stealing"],
+    "digest": "f1b6af12a2ab11ff74d757e2"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:91",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"5c82f8a7405d2df85be5269e"},
+    "rust": ["ai/src/psi/tests/decisions.rs::the_cheapest_certain_hq_block_respects_the_price_of_stealing"],
+    "digest": "f1b6af12a2ab11ff74d757e2"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:217",
+    "assertions": ["229:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8c9c65bb6fa35ba0d5959c00"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_broke_corp_lets_the_runner_choose_the_valuable_side_of_the_breach"],
+    "digest": "89d67d838000a7a3a02f51e1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:217",
+    "assertions": ["230:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"84834a4af5629fd90e0ae286"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_broke_corp_lets_the_runner_choose_the_valuable_side_of_the_breach"],
+    "digest": "89d67d838000a7a3a02f51e1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:217",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"7561c7ccf63026bcf79d4873"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_broke_corp_lets_the_runner_choose_the_valuable_side_of_the_breach"],
+    "digest": "89d67d838000a7a3a02f51e1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:217",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"325814db461c32b836bfb7e2"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_broke_corp_lets_the_runner_choose_the_valuable_side_of_the_breach"],
+    "digest": "89d67d838000a7a3a02f51e1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:217",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7eb1b133238ce794d273fad8"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_broke_corp_lets_the_runner_choose_the_valuable_side_of_the_breach"],
+    "digest": "89d67d838000a7a3a02f51e1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:217",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"da0711d6f4d026d5dd4e575c"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_broke_corp_lets_the_runner_choose_the_valuable_side_of_the_breach"],
+    "digest": "89d67d838000a7a3a02f51e1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:217",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"90a59a74ed0ea9847236f88a"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_broke_corp_lets_the_runner_choose_the_valuable_side_of_the_breach"],
+    "digest": "89d67d838000a7a3a02f51e1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:233",
+    "assertions": ["249:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"fac2726cbb78f53e27aff650"},
+    "rust": ["ai/src/psi/tests/decisions.rs::every_practice_tier_mixes_on_a_decisive_hq_prize_but_scripted_play_is_repeatable"],
+    "digest": "47be04b9fc4308cf8e9d6c15"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:233",
+    "assertions": ["250:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4c66c9ad2d73e3f0e94df5cc"},
+    "rust": ["ai/src/psi/tests/decisions.rs::every_practice_tier_mixes_on_a_decisive_hq_prize_but_scripted_play_is_repeatable"],
+    "digest": "47be04b9fc4308cf8e9d6c15"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:233",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"03ff00e15efd0872ca85c50f"},
+    "rust": ["ai/src/psi/tests/decisions.rs::every_practice_tier_mixes_on_a_decisive_hq_prize_but_scripted_play_is_repeatable"],
+    "digest": "47be04b9fc4308cf8e9d6c15"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:233",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a67aa21b461ff826c3276b31"},
+    "rust": ["ai/src/psi/tests/decisions.rs::every_practice_tier_mixes_on_a_decisive_hq_prize_but_scripted_play_is_repeatable"],
+    "digest": "47be04b9fc4308cf8e9d6c15"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:233",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7dc9dd8d5ff80852e4d83946"},
+    "rust": ["ai/src/psi/tests/decisions.rs::every_practice_tier_mixes_on_a_decisive_hq_prize_but_scripted_play_is_repeatable"],
+    "digest": "47be04b9fc4308cf8e9d6c15"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:233",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"04f0ce5c5858e6c6934e7910"},
+    "rust": ["ai/src/psi/tests/decisions.rs::every_practice_tier_mixes_on_a_decisive_hq_prize_but_scripted_play_is_repeatable"],
+    "digest": "47be04b9fc4308cf8e9d6c15"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:233",
+    "assertions": ["247:7"],
+    "matrix": {"registrations":true,"count":12,"digest":"91953530938167017da89921"},
+    "rust": ["ai/src/psi/tests/decisions.rs::every_practice_tier_mixes_on_a_decisive_hq_prize_but_scripted_play_is_repeatable"],
+    "digest": "47be04b9fc4308cf8e9d6c15"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["270:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"470b621757c55cd1d10be4ff"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["271:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7f3a36396c80fd5c31f7423f"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["272:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"05c8d6aac3a4117789a82692"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["273:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4c9cf26925abe692b648d415"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["274:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"87907e0652c7f7272df88a81"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["275:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"09f4928fec2d1c38efe484a4"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"fb908f80ec37befbeb11d3c0"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:254",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"f3e7e2dba1ef5e646b9c2442"},
+    "rust": ["ai/src/psi/tests/decisions.rs::a_core_hit_prices_the_live_identity_reward_and_the_next_damage_threshold"],
+    "digest": "7ac5894716433e8f2ff21519"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:314",
+    "assertions": ["328:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6dc17f582b45c24ca9908cd2"},
+    "rust": ["ai/src/psi/tests/decisions.rs::core_bids_preserve_the_credit_needed_for_a_lethal_followup"],
+    "digest": "d3bfc6b77fe11493e1d9b849"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:314",
+    "assertions": ["329:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ca2e5f8df295d2cd1a23bb66"},
+    "rust": ["ai/src/psi/tests/decisions.rs::core_bids_preserve_the_credit_needed_for_a_lethal_followup"],
+    "digest": "d3bfc6b77fe11493e1d9b849"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:314",
+    "assertions": ["330:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b57dd432585af7f39c9e4453"},
+    "rust": ["ai/src/psi/tests/decisions.rs::core_bids_preserve_the_credit_needed_for_a_lethal_followup"],
+    "digest": "d3bfc6b77fe11493e1d9b849"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:314",
+    "assertions": ["331:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"e49c0a171dc9856892ee1e2f"},
+    "rust": ["ai/src/psi/tests/decisions.rs::core_bids_preserve_the_credit_needed_for_a_lethal_followup"],
+    "digest": "d3bfc6b77fe11493e1d9b849"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:314",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"84372dea15a98cb62cdd6b70"},
+    "rust": ["ai/src/psi/tests/decisions.rs::core_bids_preserve_the_credit_needed_for_a_lethal_followup"],
+    "digest": "d3bfc6b77fe11493e1d9b849"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:314",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"004fe0bf491ef8eec78f7561"},
+    "rust": ["ai/src/psi/tests/decisions.rs::core_bids_preserve_the_credit_needed_for_a_lethal_followup"],
+    "digest": "d3bfc6b77fe11493e1d9b849"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["131:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cec380c553e3ee02924fcbe6"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["132:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a787abacec0d745fb07096c7"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["133:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6aa761c567f4d39a77ae67c8"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["134:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"6857afcf8d0a9134102af4ea"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["135:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"34ddd5930648c8afafd9e2ec"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["136:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7f2de09930c43b8396b3bf9b"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"c1dfaf7761c5a5a5afc88d68"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"1dadc0e773c917192cdf02de"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"9eb23b84ac1a821dfb880ddc"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:109",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"be933fa17d238969ca296f40"},
+    "rust": ["ai/src/corp/lockdown.rs::only_cover_exposed_game_points_with_a_bid_in_reserve"],
+    "digest": "f21fc6ea30228eee6217b7f7"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["146:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"2ef9de95bb9f1a3dfa89bacb"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["149:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"51ed951c147f462bbb81d78f"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["151:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"f86eda3b7fe07620adc25936"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["154:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2e5fcb5f575d8c3dde585c0e"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["155:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"cbfd807f82ff931dc294fd4c"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"b88251288a0ae9143c45e1ba"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bccec97c8f87fbb5c5f3cd7a"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"a8d09ab712f92019e7aafada"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"5401896756e1b5d0dda63af6"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:139",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"7b95f34dc3093e987b266a6f"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::a_hidden_bid_and_transcript_cannot_change_the_other_seats_private_sample_or_game_rng"],
+    "digest": "f4498a5f76473f135ed1104f"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["174:9"],
+    "matrix": {"registrations":true,"count":23,"digest":"5b91a51acfdbd9b8ee136ce8"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["181:7"],
+    "matrix": {"registrations":true,"count":8,"digest":"f85e18e881c043fa3b676275"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["209:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"1210e0b04c54215c5d27cbcb"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["210:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"f29d16f78b038a82d5ec388d"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["211:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"510e6c43769aed9343ed5844"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["214:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"274597e2cf2a3e5284483d14"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"1e3974a0a44d893195d89e41"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a3717536dad7600cac24936b"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"46e795fccc43b1523cebfb73"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b80c289caa12f27a9d4b76fd"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["187:7"],
+    "matrix": {"registrations":true,"count":3,"digest":"fc581a09f04e8515ff675fbd"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["193:9"],
+    "matrix": {"registrations":true,"count":4,"digest":"d089762396be0ddc1eaeb344"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["194:9"],
+    "matrix": {"registrations":true,"count":4,"digest":"91b267d17f526718f83b76c5"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["195:9"],
+    "matrix": {"registrations":true,"count":4,"digest":"adaff15b3d90c7b0f46be015"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:158",
+    "assertions": ["202:11"],
+    "matrix": {"registrations":true,"count":4,"digest":"cef7fdbb40dca0f08ef85288"},
+    "rust": ["server/src/native/matches/bot/tests/psi.rs::two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart"],
+    "digest": "57c7217aa30f251d5a180f66"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["294:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"54e41bc77a383094377dcb6c"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["296:33"],
+    "matrix": {"registrations":true,"count":2,"digest":"3329ebf4a9f134c1c6bba675"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":12,"digest":"167a219601490d501364a9e9"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"e9b48c91b64577c335761dc3"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"2779e48063c784813ce6efbf"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":4,"digest":"588bf0af3221478cdf61c438"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"1e3a4f18549fa9e1a916ad26"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:278",
+    "assertions": ["297:24"],
+    "matrix": {"registrations":true,"count":1,"digest":"f36e72ec0657af53d49046df"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::a_redirect_needs_resistance_and_prefers_a_stop_to_harmless_damage"],
+    "digest": "ee2efb8b9bbdf89b6add72a1"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:301",
+    "assertions": ["309:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ec43d2bc670d4b69b896857f"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::forced_lethal_damage_precedes_any_chance_to_jack_out"],
+    "digest": "c5c2aaa8a4c6bde0d1ecc870"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:301",
+    "assertions": ["311:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"1ee603db5b24fddc67ea6052"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::forced_lethal_damage_precedes_any_chance_to_jack_out"],
+    "digest": "c5c2aaa8a4c6bde0d1ecc870"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:301",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"de04d86031139a77fecb21dc"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::forced_lethal_damage_precedes_any_chance_to_jack_out"],
+    "digest": "c5c2aaa8a4c6bde0d1ecc870"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:301",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3cc644cf1945c626405fc8c3"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::forced_lethal_damage_precedes_any_chance_to_jack_out"],
+    "digest": "c5c2aaa8a4c6bde0d1ecc870"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:301",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8481737a56d63bbb62546919"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::forced_lethal_damage_precedes_any_chance_to_jack_out"],
+    "digest": "c5c2aaa8a4c6bde0d1ecc870"
+  },
+  {
+    "ts": "tests/ai/psi.test.ts:301",
+    "assertions": ["23:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"b5bcdd541b4684e4f94072a5"},
+    "rust": ["ai/src/psi/tests/decisions/resistance.rs::forced_lethal_damage_precedes_any_chance_to_jack_out"],
+    "digest": "c5c2aaa8a4c6bde0d1ecc870"
+  }
+]

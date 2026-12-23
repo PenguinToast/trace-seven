@@ -1,0 +1,188 @@
+[
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:55",
+    "title": "Paired search signs terminal results for the root seat and resolves moves by intent",
+    "assertions": [
+      "60:3",
+      "62:3",
+      "64:3",
+      "66:3",
+      "70:3",
+      "70:69",
+      "20:5",
+      "37:3",
+      "43:3",
+      "44:3",
+      "45:3"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::paired_terminal_results_follow_root_intent_and_reject_incompatible_or_unregistered_branches"
+    ],
+    "digest": "d44c1ea2ecb5cd8df56b7a55"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:74",
+    "title": "Advance stops at the scoring choice, credit forces end of turn and gives the Runner fresh history",
+    "assertions": [
+      "79:3",
+      "20:5",
+      "37:3",
+      "43:3",
+      "44:3",
+      "45:3",
+      "49:7"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::advance_preserves_current_history_and_credit_gives_runner_a_fresh_decision"
+    ],
+    "digest": "9337f1c2a5543dc43712bced"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:85",
+    "title": "A run keeps the Runner’s history private and a forced Corp prompt updates only Corp history",
+    "assertions": [
+      "90:3",
+      "95:3",
+      "103:3",
+      "20:5",
+      "37:3",
+      "43:3",
+      "44:3",
+      "45:3",
+      "49:7"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::run_history_stays_private_and_mandatory_draw_updates_only_corp_even_when_order_changes"
+    ],
+    "digest": "465cc79a4ba8d95f67f1b3d4"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:107",
+    "title": "Equal and weighted proposals share the same keyed draws without replacement",
+    "assertions": [
+      "111:3"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::equal_and_weighted_draws_share_keyed_noise_without_replacement"
+    ],
+    "digest": "104fa6db39aa25da223bfae5"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:107",
+    "title": "Equal and weighted proposals share the same keyed draws without replacement",
+    "params": [
+      {
+        "@tests/ai/neuralRefine.test.ts:117:3": 0
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:117:3": 1
+      }
+    ],
+    "assertions": [
+      "119:5",
+      "120:5",
+      "121:5",
+      "122:5",
+      "123:5",
+      "124:5"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::equal_and_weighted_draws_share_keyed_noise_without_replacement"
+    ],
+    "digest": "104fa6db39aa25da223bfae5"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:128",
+    "title": "Reject invalid proposal weights and budgets instead of silently shrinking the search",
+    "params": [
+      {
+        "@tests/ai/neuralRefine.test.ts:129:3": 0
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:129:3": 1
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:129:3": 2
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:129:3": 3
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:129:3": 4
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:129:3": 5
+      }
+    ],
+    "assertions": [
+      "130:5"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::invalid_weights_or_budgets_never_shrink_the_sample"
+    ],
+    "digest": "8af88f4b3e2ea82076611235"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:128",
+    "title": "Reject invalid proposal weights and budgets instead of silently shrinking the search",
+    "params": [
+      {
+        "@tests/ai/neuralRefine.test.ts:131:3": 0
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:131:3": 1
+      },
+      {
+        "@tests/ai/neuralRefine.test.ts:131:3": 2
+      }
+    ],
+    "assertions": [
+      "132:5"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::invalid_weights_or_budgets_never_shrink_the_sample"
+    ],
+    "digest": "8af88f4b3e2ea82076611235"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:135",
+    "title": "Both moves see the same sampled HQ and mandatory draw under either selection method",
+    "params": [
+      {
+        "weights": {
+          "expression": "pool.map(() => 0)"
+        }
+      },
+      {
+        "weights": {
+          "expression": "pool.map((_, i) => -i)"
+        }
+      }
+    ],
+    "assertions": [
+      "146:5",
+      "152:5",
+      "153:5",
+      "43:3",
+      "44:3",
+      "45:3"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::paired_moves_share_the_sampled_hq_and_mandatory_draw_for_either_selection_method"
+    ],
+    "digest": "65c7d23417034ea8924f962b"
+  },
+  {
+    "ts": "tests/ai/neuralRefine.test.ts:135",
+    "title": "Both moves see the same sampled HQ and mandatory draw under either selection method",
+    "assertions": [
+      "155:3",
+      "20:5",
+      "37:3"
+    ],
+    "rust": [
+      "sampling/src/refine/tests.rs::paired_moves_share_the_sampled_hq_and_mandatory_draw_for_either_selection_method"
+    ],
+    "digest": "65c7d23417034ea8924f962b"
+  }
+]

@@ -1,0 +1,316 @@
+[
+  {
+    "ts": "tests/ai/grinder.test.ts:8",
+    "title": "Potential Unleashed leaves Bio-Ethics unprotected and rezzes it before the first ping",
+    "digest": "ba70009711c507f8d7103fb7",
+    "assertions": [
+      "17:3",
+      "18:3",
+      "19:3",
+      "21:3",
+      "24:3",
+      "25:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::leave_the_income_denial_server_unprotected_then_rez_before_turn_start"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:8",
+    "title": "Potential Unleashed leaves Bio-Ethics unprotected and rezzes it before the first ping",
+    "digest": "ba70009711c507f8d7103fb7",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::leave_the_income_denial_server_unprotected_then_rez_before_turn_start"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:28",
+    "title": "The Corp advances and rezzes Ronin with exactly enough time and money left for Neural EMP",
+    "digest": "6b9e24f0982fe939e187262a",
+    "assertions": [
+      "40:3",
+      "41:3",
+      "42:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::three_clicks_and_three_credits_fund_the_remaining_advance_the_hit_and_one_qualified_operation"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:28",
+    "title": "The Corp advances and rezzes Ronin with exactly enough time and money left for Neural EMP",
+    "digest": "6b9e24f0982fe939e187262a",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::three_clicks_and_three_credits_fund_the_remaining_advance_the_hit_and_one_qualified_operation"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:45",
+    "title": "Museum prioritizes a trashed damage engine and leaves a live Archives ambush",
+    "digest": "8bb2145d4574b2059c547de0",
+    "assertions": [
+      "53:3",
+      "54:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::museum_recovers_the_damage_engine_and_leaves_the_archives_ambush"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:45",
+    "title": "Museum prioritizes a trashed damage engine and leaves a live Archives ambush",
+    "digest": "8bb2145d4574b2059c547de0",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::museum_recovers_the_damage_engine_and_leaves_the_archives_ambush"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:57",
+    "title": "Mandatory prevention blocks the Obokata payment even with a full grip",
+    "digest": "b570ed28f66b4c4c52498199",
+    "assertions": [
+      "67:3",
+      "69:3",
+      "71:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/grinder.rs::a_mandatory_shield_blocks_the_obokata_steal_even_with_five_cards"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:57",
+    "title": "Mandatory prevention blocks the Obokata payment even with a full grip",
+    "digest": "b570ed28f66b4c4c52498199",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/grinder.rs::a_mandatory_shield_blocks_the_obokata_steal_even_with_five_cards"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:74",
+    "title": "A Corp outside prison decks funds two taxed attacks to get past Fall Guy and shut down Data Leak Reversal",
+    "digest": "5ca700a199af48d82d6d6a77",
+    "assertions": [
+      "81:3",
+      "93:3",
+      "94:3",
+      "95:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::a_non_prison_deck_funds_two_taxed_resource_attacks_through_a_sacrifice"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:74",
+    "title": "A Corp outside prison decks funds two taxed attacks to get past Fall Guy and shut down Data Leak Reversal",
+    "digest": "5ca700a199af48d82d6d6a77",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::a_non_prison_deck_funds_two_taxed_resource_attacks_through_a_sacrifice"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:98",
+    "title": "Chronos Protocol selects the missing fracter and locks it down before Clone Chip can restore it",
+    "digest": "b840a5208aacafad5a1cffd5",
+    "assertions": [
+      "112:3",
+      "113:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::remove_the_missing_fracter_before_an_installed_recovery_can_reinstall_it"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:98",
+    "title": "Chronos Protocol selects the missing fracter and locks it down before Clone Chip can restore it",
+    "digest": "b840a5208aacafad5a1cffd5",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::remove_the_missing_fracter_before_an_installed_recovery_can_reinstall_it"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:116",
+    "title": "Cybernetics uses Mushin on Self-Destruct Chips to push the discard limit below zero",
+    "digest": "fc9f129ecd0e4eb02677a615",
+    "assertions": [
+      "126:3",
+      "127:3",
+      "132:3",
+      "134:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::install_three_counters_on_an_agenda_then_score_it_to_force_a_negative_grip_limit"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:116",
+    "title": "Cybernetics uses Mushin on Self-Destruct Chips to push the discard limit below zero",
+    "digest": "fc9f129ecd0e4eb02677a615",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::install_three_counters_on_an_agenda_then_score_it_to_force_a_negative_grip_limit"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:137",
+    "title": "Chronos avoids enabling a heap breaker or a draw when Ark cannot follow",
+    "digest": "280a153177cf7bf4902c970e",
+    "assertions": [
+      "145:3",
+      "146:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::without_a_follow_up_remove_income_instead_of_enabling_drawing_or_heap_install"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:137",
+    "title": "Chronos avoids enabling a heap breaker or a draw when Ark cannot follow",
+    "digest": "280a153177cf7bf4902c970e",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::without_a_follow_up_remove_income_instead_of_enabling_drawing_or_heap_install"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:149",
+    "title": "Chronos saves the second nonlethal EMP for another turn when it can select a target again",
+    "digest": "e27e2382bbd08f23f6a02b3d",
+    "assertions": [
+      "158:3",
+      "159:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::reserve_a_nonlethal_repeat_for_the_next_selectable_damage_turn"
+    ]
+  },
+  {
+    "ts": "tests/ai/grinder.test.ts:149",
+    "title": "Chronos saves the second nonlethal EMP for another turn when it can select a target again",
+    "digest": "e27e2382bbd08f23f6a02b3d",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/grinder.rs::reserve_a_nonlethal_repeat_for_the_next_selectable_damage_turn"
+    ],
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

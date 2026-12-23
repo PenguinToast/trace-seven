@@ -1,8 +1,11 @@
 import { cards } from '../catalog.ts'
-import type { CardAction, CardCause, EffectCause } from '../types.ts'
+import { validOpaqueId, type CardAction, type CardCause, type EffectCause, type EventRef } from '../types.ts'
 
 export const recordedToken = (v: unknown): v is string =>
   typeof v === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(v) && !(v in Object.prototype)
+
+export const validEventRef = (v: unknown): v is EventRef =>
+  typeof v === 'number' ? Number.isSafeInteger(v) && v > 0 : validOpaqueId(v)
 
 // Only the public copy and its opaque invocation key travel with a receipt.
 export function validCardAction(value: unknown): value is CardAction {
@@ -20,7 +23,7 @@ function validCardCause(cause: CardCause) {
   return cause.kind === 'card' && fields.every(k => k === 'kind' || k === 'id' || k === 'uid' || k === 'face' || k === 'playAt' || k === 'playEvent') &&
     typeof cause.id === 'string' && Object.hasOwn(cards, cause.id) &&
     (cause.playAt === undefined || (cause.uid !== undefined && Number.isSafeInteger(cause.playAt) && cause.playAt > 0)) &&
-    (cause.playEvent === undefined || (cause.uid !== undefined && Number.isSafeInteger(cause.playEvent) && cause.playEvent > 0)) &&
+    (cause.playEvent === undefined || (cause.uid !== undefined && validEventRef(cause.playEvent))) &&
     (cause.uid === undefined || recordedToken(cause.uid)) &&
     (cause.face === undefined || (Number.isInteger(cause.face) && cause.face >= 0 && cause.face <= cards[cause.id].faces.length))
 }
@@ -33,7 +36,7 @@ export function validEffectCause(value: unknown): value is EffectCause {
   if (cause.kind === 'card' || cause.kind === 'hidden') return validCardCause(cause)
   if (Object.keys(cause).length !== 2) return false
   switch (cause.kind) {
-    case 'event': return Number.isSafeInteger(cause.event) && cause.event > 0
+    case 'event': return validEventRef(cause.event)
     case 'entry': return Number.isSafeInteger(cause.at) && cause.at > 0
     case 'rule': return typeof cause.rule === 'string' &&
       /^[a-z][a-z0-9-]{0,127}$/.test(cause.rule) && !(cause.rule in Object.prototype)

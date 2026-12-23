@@ -1,0 +1,1338 @@
+//! Fast scoring. A continuation can include a move which becomes legal
+//! after an install or payment. The first step must have a live menu index.
+//! No projected action or private target survives the next observation.
+use super::*;
+mod distinct;
+mod tags;
+#[cfg(test)]
+pub(super) use distinct::Bonus as Reward;
+use distinct::{ActionType, Bonus, Pattern};
+use trace7_rules::cards::{
+    CorpEffect,
+    ability::Cost,
+    orders::{
+        Amount, Benefit, Install, Installed, LocalAdvancement, LocalCards, Orders, Placement, Rule,
+        TagPayment,
+    },
+};
+
+pub(super) struct Line<'a> {
+    pub action: usize,
+    pub target: &'a str,
+    pub installing: bool,
+    pub wins: bool,
+    /// Only the chosen scoring line can remove agendas from Archives.
+    pub recycle: u8,
+    pub remaining_bank: i64,
+    /// The review lane records the exact physical offers in the search,
+    /// without increasing the live scoring loop's allocation cost.
+    #[cfg(test)]
+    pub sequence: Vec<usize>,
+    #[cfg(test)]
+    pub reward: Option<Bonus>,
+    quality: (i64, i64, i64, i64, i64),
+}
+
+pub(super) fn placement(action: &Offer) -> bool {
+    rules(action).is_some_and(|d| {
+        d.tag_placement().is_some()
+            || assets::public_transfer(d).is_some()
+            || recycle::capacity(d).is_some()
+            || d.ai
+                .iter()
+                .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+            || matches!(
+                d.order_rule,
+                Some(Rule::AdvanceLocal { .. } | Rule::Transfer { .. })
+            )
+            || d.play
+                .iter()
+                .chain(d.abilities.iter().flat_map(|a| a.effects()))
+                .any(|e| {
+                    matches!(
+                        e,
+                        Effect::AdvancePrevious(_)
+                            | Effect::Corp(CorpEffect::Orders(
+                                Orders::PlaceOn { .. } | Orders::Distribute(_)
+                            ))
+                    )
+                })
+    })
+}
+
+pub(crate) fn placement_count(actions: &[Effect], older: bool) -> Option<i64> {
+    actions.iter().find_map(|e| match e {
+        // Individually distributed counters may all target the same agenda.
+        // The operation must still meet its play conditions in acceleration().
+        Effect::Corp(CorpEffect::Orders(Orders::PlaceAnywhere(n) | Orders::Distribute(n))) => {
+            Some(i64::from(*n))
+        }
+        Effect::AdvancePrevious(n) if older => Some(i64::from(*n)),
+        Effect::Corp(CorpEffect::Orders(Orders::PlaceOn { count, target }))
+            if match target {
+                Placement::PreviouslyInstalled => older,
+                Placement::AdvanceableIce => false,
+                _ => true,
+            } =>
+        {
+            Some(i64::from(*count))
+        }
+        _ => None,
+    })
+}
+
+pub(crate) fn discount(card: &Seen) -> i64 {
+    if card.suppressed {
+        return 0;
+    }
+    rules(card)
+        .and_then(|d| {
+            d.modifiers.iter().find_map(|m| match m {
+                Modifier::AdvancementHere(n) if *n < 0 => Some(-i64::from(*n)),
+                _ => None,
+            })
+        })
+        .unwrap_or_default()
+}
+
+#[derive(Clone, Copy)]
+enum Move {
+    Advance(Option<fn(usize) -> i16>),
+    Place(i64),
+    Recycle(i64),
+    /// Hidden support must be rezzed before the *first* double.
+    DoublePlacement {
+        amount: i64,
+        setup: Option<usize>,
+    },
+    Tags(&'static Amount),
+    Boost(i64),
+    Install,
+    Discount(i64),
+    Cash(i64),
+    Tag(i64),
+}
+
+struct Step {
+    index: Option<usize>,
+    movement: Move,
+    category: ActionType,
+    price: i64,
+    clicks: i64,
+    copies: i64,
+}
+
+#[derive(Clone, Copy)]
+struct Progress {
+    recycle: u8,
+    played_double: bool,
+    installed: bool,
+    need: i64,
+    credits: i64,
+    clicks: i64,
+    physical_tags: i64,
+    counters: i64,
+    spent: i64,
+    first: Option<usize>,
+    pattern: Option<Pattern>,
+    reward: Option<Bonus>,
+}
+
+struct Search<'a, 's> {
+    seat: &'s Seat<'s>,
+    target: &'a Seen,
+    installing: bool,
+    points: i64,
+    goal: i64,
+    refund: i64,
+    lethal: bool,
+    batch: Option<i64>,
+    steps: Vec<Step>,
+    best: Option<Line<'a>>,
+    budget: u16,
+    #[cfg(test)]
+    path: Vec<usize>,
+}
+
+impl Search<'_, '_> {
+    fn bonus(&self, n: i64) -> i64 {
+        self.batch
+            .map(|size| {
+                let base = printed(self.target)
+                    .and_then(|p| p.advancement)
+                    .unwrap_or_default();
+                (n - i64::from(base)).max(0) / size
+            })
+            .unwrap_or(0)
+    }
+
+    fn visit(&mut self, state: Progress, depth: u8) {
+        if state.installed && state.need <= 0 {
+            // A distinct-action click is restricted. Do not price it as
+            // an ordinary click unless this line actually spends it.
+            if state.reward == Some(Bonus::Action) && state.pattern.is_some() {
+                return;
+            }
+            if let Some(index) = state.first {
+                let points = self.points + self.bonus(state.counters);
+                let wins = points >= self.goal
+                    || self.lethal && self.seat.lethal_score_after(self.target, state.credits);
+                let quality = (
+                    points.min(self.goal),
+                    state.credits + 2 * state.clicks - state.spent
+                        + self
+                            .seat
+                            .tagged_follow_up(self.target, state.credits, state.clicks),
+                    -state.spent,
+                    state.clicks,
+                    -i64::from(depth),
+                );
+                if self
+                    .best
+                    .as_ref()
+                    .is_none_or(|l| (wins, quality) > (l.wins, l.quality))
+                {
+                    self.best = Some(Line {
+                        action: index,
+                        target: &self.target.uid,
+                        installing: self.installing,
+                        wins,
+                        recycle: state.recycle,
+                        remaining_bank: state.credits,
+                        #[cfg(test)]
+                        sequence: self.path.clone(),
+                        #[cfg(test)]
+                        reward: state.reward,
+                        quality,
+                    })
+                }
+            }
+            return;
+        }
+        if depth >= 9 || self.budget == 0 {
+            return;
+        }
+        self.budget -= 1;
+        for i in 0..self.steps.len() {
+            let step = &self.steps[i];
+            let (mut clicks, mut price, mut index) = (step.clicks, step.price, step.index);
+            if let Move::DoublePlacement { setup, .. } = step.movement {
+                if state.played_double {
+                    clicks = 2;
+                } else if let Some(rez) = setup {
+                    clicks = 1;
+                    price += cost(&self.seat.view.offers[rez]);
+                    index = Some(rez);
+                }
+            }
+            if step.copies <= 0 || clicks > state.clicks || price > state.credits {
+                continue;
+            }
+            let mut next = Progress {
+                credits: state.credits - price,
+                clicks: state.clicks - clicks,
+                first: state.first.or(index),
+                ..state
+            };
+            if next.first.is_none() {
+                continue;
+            }
+            let add = match step.movement {
+                Move::Advance(income) if state.installed => {
+                    if let Some(amount) = income {
+                        next.credits += i64::from(amount((state.counters + 1) as usize));
+                    }
+                    if state.counters == 0 {
+                        next.credits += self.refund;
+                    }
+                    1
+                }
+                Move::Install if !state.installed => {
+                    next.installed = true;
+                    0
+                }
+                Move::Discount(n) if state.installed => {
+                    next.need -= n;
+                    0
+                }
+                Move::Boost(clicks) => {
+                    next.clicks += clicks;
+                    0
+                }
+                Move::Cash(gain) => {
+                    next.credits += gain;
+                    0
+                }
+                Move::Place(n) if state.installed => n,
+                Move::Recycle(n) if state.installed => {
+                    next.recycle = n as u8;
+                    n
+                }
+                Move::DoublePlacement { amount, .. } if state.installed => {
+                    next.played_double = true;
+                    amount
+                }
+                Move::Tag(n) => {
+                    next.physical_tags += n;
+                    let mut discount = 0;
+                    if self.target.variable_requirement.is_some() {
+                        let requirement = |physical| {
+                            self.seat.projected_requirement(
+                                self.target,
+                                self.seat.stats_after_tags(physical),
+                            )
+                        };
+                        let Some((before, after)) =
+                            requirement(state.physical_tags).zip(requirement(next.physical_tags))
+                        else {
+                            continue;
+                        };
+                        discount = before - after;
+                    }
+                    if discount <= 0
+                        && self
+                            .seat
+                            .view
+                            .runner
+                            .effective_tags_with(state.physical_tags)
+                            >= state.need
+                    {
+                        continue;
+                    }
+                    next.need -= discount;
+                    0
+                }
+                Move::Tags(rule) if state.installed => {
+                    let budget = self.seat.tag_budget(next.credits, state.physical_tags);
+                    let limit = i64::from((rule.limit)(budget));
+                    if limit <= 0 {
+                        continue;
+                    }
+                    let mut n = limit.min(state.need);
+                    if n >= state.need
+                        && let Some(k) = self.batch
+                    {
+                        let bonus = self
+                            .bonus(state.counters + limit)
+                            .min(self.goal - self.points);
+                        if bonus > 0 {
+                            let base = printed(self.target)
+                                .and_then(|p| p.advancement)
+                                .unwrap_or_default();
+                            n = n.max(i64::from(base) + k * bonus - state.counters);
+                        }
+                    }
+                    let Some(quote) = i16::try_from(n)
+                        .ok()
+                        .and_then(|x| rule.quote_for(budget, x))
+                    else {
+                        continue;
+                    };
+                    let payment = quote.tag_payment();
+                    next.credits -= i64::from(payment.credits);
+                    next.physical_tags -= i64::from(payment.remove);
+                    let Some(added) = placement_count(&quote.then, !self.installing) else {
+                        continue;
+                    };
+                    added
+                }
+                _ => continue,
+            };
+            // A card from HQ costs one draw. Consuming a reusable source
+            // of advancement or forfeiting a score is more expensive.
+            next.spent += match step.category {
+                ActionType::Operation | ActionType::Install => 1,
+                ActionType::Ability
+                    if matches!(
+                        step.movement,
+                        Move::Boost(_) | Move::Place(_) | Move::Recycle(_)
+                    ) =>
+                {
+                    4
+                }
+                _ => 0,
+            };
+            next.need -= add;
+            next.counters += add;
+            let Ok(gain) = next.record((step.clicks > 0).then_some(step.category)) else {
+                continue;
+            };
+            #[cfg(test)]
+            self.path.extend(index);
+            self.steps[i].copies -= 1;
+            self.visit(next, depth + 1);
+            if let Some(gain) = gain {
+                self.visit(gain, depth + 1)
+            }
+            self.steps[i].copies += 1;
+            #[cfg(test)]
+            if self.steps[i].index.is_some() {
+                self.path.pop();
+            }
+        }
+    }
+}
+
+pub(super) fn local_placement(p: &Seen, installed_hq: bool) -> Option<(i64, i64)> {
+    if p.suppressed || p.used.first() == Some(&true) {
+        return None;
+    }
+    match rules(p)?.order_rule? {
+        Rule::AdvanceLocal {
+            cost,
+            targets: LocalCards::IceAndRoot | LocalCards::AdvanceableRoot,
+            counters: LocalAdvancement::Place(count),
+            ..
+        } => Some((i64::from(*cost), i64::from(count(installed_hq)))),
+        _ => None,
+    }
+}
+
+impl Seat<'_> {
+    /// Can the next regular scoring window start with this agenda still in
+    /// HQ? Only count acceleration already in hand that works on a fresh
+    /// install. The same physical copy cannot be expended and scored.
+    pub(crate) fn blocks_same_turn_score(&self, p: &Seen) -> bool {
+        self.view
+            .corp
+            .active_identity
+            .and_then(definition)
+            .and_then(|d| d.block_fast_score)
+            .zip(printed(p))
+            .is_some_and(|(block, card)| block(card))
+            || rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::CannotScoreOnInstallTurn))
+            || self.rig().any(|c| {
+                !c.suppressed
+                    && rules(c).is_some_and(|r| r.modifiers.contains(&Modifier::BlockFastScore))
+            })
+    }
+
+    /// Expending an agenda gives Archives a live prize. Put points there
+    /// for acceleration only if the score ends the game before a reply.
+    fn can_expend_for_score(&self, tool: &Seen, target: &Seen) -> bool {
+        tool.uid != target.uid
+            && (!agenda(tool)
+                || printed(target)
+                    .and_then(|p| p.points)
+                    .is_some_and(|points| near_win(&self.view.corp, i64::from(points))))
+    }
+
+    pub(super) fn fast_from_hand(&self, target: &Seen, credits: i64) -> bool {
+        let need = left(target);
+        let advance = |n: i64| (n - self.bank().refund).max(i64::from(n > 0));
+        if need <= 2 && advance(need) <= credits {
+            return true;
+        }
+        // A mixed line can turn an otherwise too-large target into a
+        // single-turn score. Search the mixed line at next turn's budget
+        // when a room-dependent advancement tool is available.
+        if need > 3
+            && self.hand.iter().any(|p| {
+                rules(p).is_some_and(|d| {
+                    d.ai.iter()
+                        .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+                })
+            })
+        {
+            let next = Seat {
+                clicks: 3,
+                credits,
+                estimates: Default::default(),
+                new_server: Server::default(),
+                ..*self
+            };
+            if next.finish(target, None, None).is_some() {
+                return true;
+            }
+        }
+        self.hand.iter().filter(|p| p.uid != target.uid).any(|p| {
+            let Some(d) = rules(p) else { return false };
+            if let [Effect::GainClicks(n)] = d.play
+                && let Some(face) = printed(p)
+                && !d.has_play_restrictions()
+                && need <= 2 + i64::from(*n) - p.print().map_or(1, play_clicks)
+                && i64::from(face.cost.unwrap_or_default()) + advance(need) <= credits
+            {
+                return true;
+            }
+            if !self.can_expend_for_score(p, target) {
+                return false;
+            }
+            d.abilities.iter().any(|a| {
+                let Cost::Expend {
+                    clicks,
+                    credits: price,
+                } = a.cost
+                else {
+                    return false;
+                };
+                let Some(amount) = placement_count(a.effects(), false) else {
+                    return false;
+                };
+                let rest = (need - amount).max(0);
+                rest + i64::from(clicks) <= 2 && i64::from(price) + advance(rest) <= credits
+            })
+        })
+    }
+
+    pub(super) fn offer(&self, kind: &str, p: &Seen) -> Option<usize> {
+        self.view
+            .offers
+            .iter()
+            .position(|a| a.kind == kind && a.card.as_deref() == Some(&p.uid) && legal(a))
+    }
+
+    /// An installed agenda already quotes its effective requirement.
+    /// Only a new install inherits a second quote from the destination.
+    fn install_room(&self, p: &Seen) -> Option<(usize, &Server, i64)> {
+        let flood = self.hand.iter().any(|p| {
+            rules(p).is_some_and(|d| {
+                d.ai.iter()
+                    .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+            })
+        });
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| {
+                if !legal(a) || a.card.as_deref() != Some(&p.uid) || a.kind != "play" {
+                    return None;
+                }
+                let name = a.server.as_deref()?;
+                let site = self.server(name);
+                let tool = site.root.iter().any(|p| local_placement(p, true).is_some());
+                if site.root.iter().any(|c| {
+                    printed(c)
+                        .is_none_or(|c| c.kind != Kind::Upgrade && (!tool || c.kind != Kind::Asset))
+                }) {
+                    return None;
+                }
+                let live = site
+                    .root
+                    .iter()
+                    .filter(|c| c.rezzed)
+                    .map(discount)
+                    .sum::<i64>();
+                let waiting = site.root.iter().any(|c| !c.rezzed && discount(c) > 0);
+                // Fast scores have no intervening run. Keep the first
+                // offered room on equal terms, including the new remote.
+                let priority = 4 * live
+                    + 2 * i64::from(waiting)
+                    + 4 * i64::from(tool)
+                    + 2 * i64::from(flood && !site.ice.is_empty() && site.root.is_empty());
+                Some((priority, (i, site, live)))
+            })
+            .rev()
+            .max_by_key(|x| x.0)
+            .map(|x| x.1)
+    }
+
+    /// Forecast the post-payment installation using the same benefit as
+    /// resolution. A spent final counter may leave the Runner tagged.
+    fn recoverable(
+        &self,
+        target: &Seen,
+        payment: TagPayment,
+        install: &Install,
+        clicks: i64,
+    ) -> bool {
+        let runner = &self.view.runner;
+        let remaining = runner.tags - i64::from(payment.remove);
+        let credits = self.credits - i64::from(payment.credits);
+        if !agenda(target) || remaining < 0 || credits < 0 || self.blocks_same_turn_score(target) {
+            return false;
+        }
+        let extra = match install.after.and_then(|after| {
+            after(Installed {
+                source_advancement: 0,
+                removable_tags: card_tags(remaining),
+                tagged: runner.tagged_with(remaining),
+            })
+        }) {
+            Some(Benefit::Advance(n)) => i64::from(n),
+            _ => 0,
+        };
+        let Some(required) = self.projected_requirement(target, self.stats_after_tags(remaining))
+        else {
+            return false;
+        };
+        let needed = (required - extra).max(0);
+        needed <= clicks.min(credits)
+    }
+
+    pub(super) fn recover_agenda(&self) -> Option<usize> {
+        if self.level != ARCHITECT
+            || self.view.runner.scored.is_empty()
+            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+        {
+            return None;
+        }
+        let budget = self.tag_budget(self.credits, self.view.runner.tags);
+        self.view.offers.iter().position(|a| {
+            if !legal(a) || a.kind != "play" {
+                return false;
+            }
+            let Some((amount, install)) = rules(a).and_then(Definition::agenda_recovery) else {
+                return false;
+            };
+            self.view.runner.scored.iter().any(|p| {
+                printed(p)
+                    .and_then(|c| c.points)
+                    .and_then(|points| amount.quote_for(budget, points))
+                    .is_some_and(|quote| {
+                        self.recoverable(
+                            p,
+                            quote.tag_payment(),
+                            install,
+                            self.clicks - a.click_cost.max(1),
+                        )
+                    })
+            })
+        })
+    }
+
+    pub(super) fn recovery_price(&self, a: &Offer) -> Option<i64> {
+        let Some(trace7_rules::observation::Interaction::RecoverAgenda(payment)) = &a.interaction
+        else {
+            return None;
+        };
+        let (_, install) = rules(self.view.focus.as_ref()?)?.agenda_recovery()?;
+        let price = a.amount?;
+        let reachable = self.view.runner.scored.iter().any(|p| {
+            printed(p).and_then(|c| c.points).map(i64::from) == Some(price)
+                && (self.level != ARCHITECT || self.recoverable(p, *payment, install, self.clicks))
+        });
+        Some(if reachable { price + 3 } else { -1 })
+    }
+
+    fn recycling_step(&self, target: &Seen, installing: bool) -> Option<Step> {
+        let installed = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| {
+                let cap = recycle::capacity(rules(p)?)?;
+                let action = if p.rezzed { "ability" } else { "rez" };
+                let index = self.offer(action, p);
+                if index.is_none() && !(installing && p.rezzed) {
+                    return None;
+                }
+                let price = index.map_or(0, |i| cost(&self.view.offers[i]));
+                Some((cap, index, price, false))
+            });
+        let held = self.view.offers.iter().enumerate().filter_map(|(i, a)| {
+            if a.kind != "play" || a.server.as_deref() != Some("new") || !legal(a) {
+                return None;
+            }
+            let cap = recycle::capacity(rules(a)?)?;
+            let price = cost(a) + i64::from(printed(a)?.cost?);
+            Some((cap, Some(i), price, true))
+        });
+        installed
+            .chain(held)
+            .filter_map(|(cap, index, price, needs_install)| {
+                let amount = self.recycling_plan(target, cap).total();
+                if amount == 0 {
+                    return None;
+                }
+                let step = Step {
+                    index,
+                    movement: Move::Recycle(amount),
+                    category: if needs_install {
+                        ActionType::Install
+                    } else {
+                        ActionType::Ability
+                    },
+                    price,
+                    clicks: i64::from(needs_install),
+                    copies: 1,
+                };
+                Some(((amount - step.clicks, -price, amount), step))
+            })
+            .max_by_key(|(quality, _)| *quality)
+            .map(|(_, step)| step)
+    }
+
+    fn acceleration(&self, target: &Seen, site: &Server, installing: bool) -> Vec<Step> {
+        let mut steps = Vec::new();
+        let older = !target.installed_this_turn && !installing;
+        let acts = &self.view.offers;
+        let advance = self.offer("advance", target);
+        // Restricted clicks temporarily filter out repeated actions. They
+        // can be used again after the first live, different action.
+        let restricted = self.view.corp.distinct_actions.filter(|a| a.restricted);
+        let can_advance = !rules(target).is_some_and(|d| {
+            d.modifiers.iter().any(
+                |m| matches!(m,Modifier::AdvanceAtPoints(n) if self.view.corp.points<i64::from(*n)),
+            )
+        });
+        if can_advance
+            && (advance.is_some()
+                || installing
+                || self.credits == 0
+                || restricted.is_some_and(|h| h.advance))
+        {
+            let extra = rules(target).and_then(Definition::advancement_income);
+            steps.push(Step {
+                index: advance,
+                movement: Move::Advance(extra),
+                category: ActionType::Advance,
+                price: advance.map_or(1, |i| cost(&acts[i])),
+                clicks: 1,
+                copies: left(target),
+            })
+        }
+        for p in site.root.iter().filter(|p| !p.rezzed && discount(p) > 0) {
+            let index = self.offer("rez", p);
+            let price = index.map_or_else(|| defense::fee(p), |i| cost(&acts[i]));
+            if index.is_some() || price > self.credits {
+                steps.push(Step {
+                    index,
+                    movement: Move::Discount(discount(p)),
+                    category: ActionType::Ability,
+                    price,
+                    clicks: 0,
+                    copies: 1,
+                })
+            }
+        }
+        // A recycling placement is paid for by distinct agendas. Several
+        // installed or held tools must not each count the same fuel.
+        if let Some(step) = self.recycling_step(target, installing) {
+            steps.push(step);
+        }
+        // A click ability can buy additional actions without repeating
+        // the operation basic action. Rezzing it does not use another click.
+        for p in self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .filter(|p| !p.suppressed)
+        {
+            let Some(d) = rules(p) else { continue };
+            if p.rezzed
+                && p.counters.advancement > 0
+                && printed(target).is_some_and(|face| face.has_subtype("public"))
+                && let Some(amount) = assets::public_transfer(d)
+                && let Some(price) = d.abilities.iter().find_map(|a| match a.cost {
+                    Cost::Pay(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+            {
+                let index = self.offer("ability", p);
+                if index.is_some() || installing {
+                    steps.push(Step {
+                        index,
+                        movement: Move::Place(amount),
+                        category: ActionType::Ability,
+                        price,
+                        clicks: 0,
+                        copies: p.counters.advancement / amount,
+                    });
+                }
+            }
+            for ability in d.abilities {
+                let (Cost::ClickAndTrash(1), [Effect::GainClicks(n)]) =
+                    (ability.cost, ability.effects())
+                else {
+                    continue;
+                };
+                let index = self.offer(if p.rezzed { "ability" } else { "rez" }, p);
+                if index.is_some() {
+                    steps.push(Step {
+                        index,
+                        movement: Move::Boost(i64::from(*n)),
+                        category: ActionType::Ability,
+                        price: if p.rezzed { 0 } else { defense::fee(p) },
+                        clicks: 1,
+                        copies: 1,
+                    });
+                }
+            }
+        }
+        for p in &site.root {
+            if let Some((price, count)) =
+                local_placement(p, installing || self.view.corp.installed_hq)
+            {
+                let index = self.offer(if p.rezzed { "ability" } else { "rez" }, p);
+                if index.is_some() || installing {
+                    steps.push(Step {
+                        index,
+                        movement: Move::Place(count),
+                        category: ActionType::Ability,
+                        price: price + if p.rezzed { 0 } else { defense::fee(p) },
+                        clicks: 1,
+                        copies: 1,
+                    });
+                }
+            }
+        }
+        for p in self.hand {
+            if self.can_expend_for_score(p, target)
+                && let Some(d) = rules(p)
+            {
+                for ability in d.abilities {
+                    let Cost::Expend { clicks, credits } = ability.cost else {
+                        continue;
+                    };
+                    let Some(count) = placement_count(ability.effects(), older) else {
+                        continue;
+                    };
+                    let index = self.offer("expend", p);
+                    if index.is_some() || installing {
+                        steps.push(Step {
+                            index,
+                            movement: Move::Place(count),
+                            category: ActionType::Ability,
+                            price: i64::from(credits),
+                            clicks: i64::from(clicks),
+                            copies: 1,
+                        });
+                    }
+                }
+            }
+            let Some(face) = printed(p).filter(|f| f.kind == Kind::Operation) else {
+                continue;
+            };
+            let Some(d) = rules(p) else { continue };
+            let movement = if let Some(n) = self.convertible_layers(d) {
+                if n == 0 {
+                    continue;
+                }
+                Move::Place(n.min(left(target)))
+            } else if let Some(n) = placement_count(d.play, older) {
+                Move::Place(n)
+            } else if rules(p).is_some_and(|d| {
+                d.ai.iter()
+                    .any(|h| matches!(h, Hint::ProtectedRemoteAdvancement))
+            }) {
+                let occupied = self
+                    .view
+                    .servers
+                    .iter()
+                    .filter(|s| remote(s) && !s.root.is_empty() && !s.ice.is_empty())
+                    .count();
+                let fills = installing && !site.ice.is_empty() && site.root.is_empty();
+                let mut discount = self
+                    .view
+                    .servers
+                    .iter()
+                    .filter(|s| !(installing && s.id == site.id))
+                    .flat_map(|s| &s.root)
+                    .filter(|asset| {
+                        !asset.suppressed && !asset.used.first().copied().unwrap_or(false)
+                    })
+                    .filter(|asset| {
+                        rules(*asset)
+                            .is_some_and(|d| d.modifiers.contains(&Modifier::FirstDoubleDiscount))
+                    });
+                let active = discount.clone().any(|p| p.rezzed);
+                let setup = (!active)
+                    .then(|| discount.find_map(|p| self.offer("rez", p)))
+                    .flatten();
+                Move::DoublePlacement {
+                    amount: occupied as i64 + i64::from(fills),
+                    setup,
+                }
+            } else if let Some(Rule::Transfer {
+                amount_limit: Some((limit, _)),
+                ice_only: false,
+                ..
+            }) = d.order_rule
+            {
+                let n = self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| s.ice.iter().chain(&s.root))
+                    .filter(|p| p.uid != target.uid)
+                    .map(|p| p.counters.advancement)
+                    .max()
+                    .unwrap_or_default()
+                    .min(i64::from(*limit));
+                if n == 0 {
+                    continue;
+                }
+                Move::Place(n)
+            } else if let Some(amount) = d.tag_placement() {
+                Move::Tags(amount)
+            } else if let [Effect::GainClicks(n)] = d.play {
+                Move::Boost(i64::from(*n))
+            } else {
+                continue;
+            };
+            let index = self.offer("play", p);
+            let price = index.map_or(i64::from(face.cost.unwrap_or_default()), |i| cost(&acts[i]));
+            let clicks = index.map_or_else(
+                || p.print().map_or(1, play_clicks),
+                |i| acts[i].click_cost.max(1),
+            );
+            // The current menu can omit a double on the last click or
+            // a tool that becomes affordable later in the forecast.
+            // Check why it was absent using the observed budget.
+            if index.is_none()
+                && (d.has_play_restrictions()
+                    || price <= self.view.corp.credits
+                        && clicks <= self.view.corp.clicks
+                        && !matches!(movement, Move::Tags(_))
+                        && !restricted.is_some_and(|h| h.operation))
+            {
+                continue;
+            }
+            steps.push(Step {
+                index,
+                movement,
+                category: ActionType::Operation,
+                price,
+                clicks,
+                copies: 1,
+            })
+        }
+        for p in self
+            .view
+            .corp
+            .scored
+            .iter()
+            .filter(|p| !p.suppressed && p.counters.agenda > 0)
+        {
+            let Some(d) = rules(p) else { continue };
+            for ability in d.abilities {
+                let Cost::Agenda(n) = ability.cost else {
+                    continue;
+                };
+                let Some(count) = placement_count(ability.effects(), older) else {
+                    continue;
+                };
+                let index = self.offer("ability", p);
+                if index.is_none() && !installing {
+                    continue;
+                }
+                let available = p.counters.agenda / i64::from(n.max(1));
+                steps.push(Step {
+                    index,
+                    movement: Move::Place(count),
+                    category: ActionType::Ability,
+                    price: 0,
+                    clicks: 0,
+                    copies: available.min(if ability.once { 1 } else { 3 }),
+                });
+            }
+        }
+        let tagged_placement = steps.iter().any(|s| matches!(s.movement, Move::Tags(_)));
+        if tagged_placement || target.variable_requirement.is_some() {
+            for (index, copies, n) in self.stored_tags() {
+                if !tagged_placement
+                    && !self
+                        .projected_requirement(
+                            target,
+                            self.stats_after_tags(self.view.runner.tags + n),
+                        )
+                        .zip(target.advancement)
+                        .is_some_and(|(after, before)| after < before)
+                {
+                    continue;
+                }
+                steps.push(Step {
+                    index: Some(index),
+                    movement: Move::Tag(n),
+                    category: ActionType::Ability,
+                    price: 0,
+                    clicks: 0,
+                    copies,
+                })
+            }
+        }
+        // Prefer an existing scoring window over spending the first click
+        // on a basic advance. A placement must target an older install.
+        if steps
+            .first()
+            .is_some_and(|s| matches!(s.movement, Move::Advance(_)))
+        {
+            steps.rotate_left(1);
+        }
+        steps
+    }
+
+    pub(super) fn finish<'a>(
+        &self,
+        p: &'a Seen,
+        source: Option<&Server>,
+        draw: Option<(usize, PrintId)>,
+    ) -> Option<Line<'a>> {
+        let face = printed(p)?;
+        let d = rules(p)?;
+        let points = i64::from(face.points?);
+        let me = &self.view.corp;
+        let fresh = source.is_none() || p.installed_this_turn;
+        if p.cannot_score
+            || fresh && self.blocks_same_turn_score(p)
+            || !near_win(me, points) && schedule::mandatory_draw(p) > me.deck
+        {
+            return None;
+        }
+        let lethal = self.lethal_score(p);
+        if let Some(mut action) = self.offer("score", p) {
+            // An asset included in our score forecast must actually be
+            // rezzed before the score. Pay for one, then price the rest
+            // again on the next seat observation.
+            if lethal
+                && !near_win(me, points)
+                && !self.lethal_score_after(p, 0)
+                && let Some(rez) = self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| &s.root)
+                    .filter(|p| !p.rezzed && Self::first_agenda_hit(p).is_some())
+                    .find_map(|p| self.offer("rez", p))
+            {
+                action = rez;
+            }
+            if !lethal
+                && !near_win(me, points)
+                && self.level == ARCHITECT
+                && let Some(before) = self.improve_score(p, d)
+            {
+                action = before;
+            }
+            return Some(Line {
+                action,
+                target: &p.uid,
+                installing: false,
+                wins: near_win(me, points) || lethal,
+                recycle: 0,
+                remaining_bank: self.credits,
+                #[cfg(test)]
+                sequence: vec![action],
+                #[cfg(test)]
+                reward: None,
+                quality: (points, self.credits + 2 * self.clicks, 0, self.clicks, 0),
+            });
+        }
+        if source.is_some() && left(p) == 0 {
+            return None;
+        }
+        let (install, site, discount) = if let Some(site) = source {
+            (None, site, 0)
+        } else {
+            let (index, site, discount) = self.install_room(p)?;
+            (Some(index), site, discount)
+        };
+        let mut steps = self.acceleration(p, site, install.is_some());
+        if let Some(i) = install {
+            // Retain enough legal clicks for the chosen tools. Installing
+            // first also avoids paying for an action we cannot yet target.
+            steps.insert(
+                0,
+                Step {
+                    index: Some(i),
+                    movement: Move::Install,
+                    category: ActionType::Install,
+                    price: cost(&self.view.offers[i]),
+                    clicks: 1,
+                    copies: 1,
+                },
+            )
+        }
+        if let Some((_, print)) = draw {
+            let d = definition(print)?;
+            let [Effect::GainClicks(count)] = d.play else {
+                return None;
+            };
+            steps.push(Step {
+                index: None,
+                category: ActionType::Operation,
+                movement: Move::Boost(i64::from(*count)),
+                price: i64::from(print.card().cost?),
+                clicks: 1,
+                copies: 1,
+            });
+        }
+        let need = left(p) - discount;
+        let extra = steps
+            .iter()
+            .map(|s| match s.movement {
+                Move::Tags(_) => self.credits,
+                Move::Tag(n) => s.copies * n,
+                Move::Recycle(n)
+                | Move::Place(n)
+                | Move::DoublePlacement { amount: n, .. }
+                | Move::Boost(n)
+                | Move::Discount(n) => s.copies * n,
+                _ => 0,
+            })
+            .sum::<i64>();
+        let pattern = self.distinct_pattern();
+        if need + i64::from(install.is_some()) > self.clicks + extra + i64::from(pattern.is_some())
+        {
+            return None;
+        }
+        // The basic line requires no financing if all of its advances
+        // can be made now. Do not convert spare clicks into hypothetical
+        // income before scoring, even if a mine pays more than a click.
+        let funded = install.is_none()
+            && need <= self.clicks
+            && steps.iter().any(|s| {
+                let Move::Advance(income) = s.movement else {
+                    return false;
+                };
+                let mut bank = self.credits;
+                s.index.is_some()
+                    && (0..need).all(|step| {
+                        if bank < s.price {
+                            return false;
+                        }
+                        bank -= s.price;
+                        let counters = p.counters.advancement + step;
+                        if counters == 0 {
+                            bank += self.bank().refund;
+                        }
+                        if let Some(amount) = income {
+                            bank += i64::from(amount((counters + 1) as usize));
+                        }
+                        true
+                    })
+            });
+        if !funded {
+            for (i, a) in self.view.offers.iter().enumerate() {
+                let gain = self.cash_gain(a);
+                if gain <= 0 || a.kind == "ability" && a.click_cost != 1 {
+                    continue;
+                }
+                let price = cost(a);
+                steps.push(Step {
+                    index: Some(i),
+                    movement: Move::Cash(gain + price),
+                    category: {
+                        if a.kind == "credit" {
+                            ActionType::Credit
+                        } else if a.kind == "play" {
+                            ActionType::Operation
+                        } else {
+                            ActionType::Ability
+                        }
+                    },
+                    price,
+                    clicks: 1,
+                    copies: if a.kind == "credit" { self.clicks } else { 1 },
+                })
+            }
+        }
+        let mut search = Search {
+            seat: self,
+            target: p,
+            installing: install.is_some(),
+            points,
+            goal: me.goal - me.points,
+            refund: self.bank().refund,
+            lethal,
+            batch: d
+                .scoring
+                .and_then(|s| s.overadvance)
+                .filter(|&k| k > 0)
+                .map(i64::from),
+            steps,
+            best: None,
+            budget: 384,
+            #[cfg(test)]
+            path: Vec::new(),
+        };
+        let mut start = Progress {
+            recycle: 0,
+            played_double: false,
+            installed: install.is_none(),
+            need,
+            credits: self.credits,
+            clicks: self.clicks,
+            physical_tags: self.view.runner.tags,
+            counters: p.counters.advancement,
+            spent: 0,
+            first: None,
+            pattern,
+            reward: None,
+        };
+        if let Some((index, _)) = draw {
+            start.first = Some(index);
+            start.clicks -= 1;
+            if let Some(gain) = start.record(Some(ActionType::Draw)).ok()? {
+                search.visit(gain, 0);
+            }
+        }
+        search.visit(start, 0);
+        search.best
+    }
+
+    pub(super) fn fast_score(&self) -> Option<Line<'_>> {
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| s.root.iter().filter(agenda).map(move |p| (p, Some(s))))
+            .chain(self.hand.iter().filter(agenda).map(|p| (p, None)))
+            .filter_map(|(p, s)| self.finish(p, s, None))
+            .fold(None, |best, line| {
+                let key = |candidate: &Line| {
+                    let remove_winner = self.opponent.is_some()
+                        && candidate.installing
+                        && self
+                            .hand
+                            .iter()
+                            .find(|p| p.uid == candidate.target)
+                            .and_then(|p| prizes::prize(p.id?, false))
+                            .is_some_and(|value| near_win(&self.view.runner, value as i64));
+                    let reward = self
+                        .hand
+                        .iter()
+                        .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                        .find(|p| p.uid == candidate.target)
+                        .map_or(0, |p| self.score_opportunity(p) + self.remote_refund(p));
+                    (candidate.wins, candidate.quality, reward, remove_winner)
+                };
+                match best {
+                    Some(prior) if key(&prior) >= key(&line) => Some(prior),
+                    _ => Some(line),
+                }
+            })
+    }
+
+    /// Count only printed, unconditional click operations in the registered
+    /// remainder. Do not inspect R&D order or assume any specific top card.
+    pub(super) fn draw_for_score(&self) -> Option<(usize, f64)> {
+        if self.level < ARCHITECT || self.clicks < 2 || self.view.corp.deck < 2 {
+            return None;
+        }
+        let targets = || {
+            self.hand.iter().filter(agenda).filter(|p| {
+                printed(*p).is_some_and(|f| {
+                    near_win(&self.view.corp, i64::from(f.points.unwrap_or_default()))
+                })
+            })
+        };
+        targets().next()?;
+        let index = self
+            .view
+            .offers
+            .iter()
+            .position(|a| a.kind == "draw" && legal(a))?;
+        let mut hits = 0u16;
+        for (print, copies) in self.remaining_corp_deck()? {
+            let Some(d) = definition(print) else { continue };
+            if print.card().kind != Kind::Operation
+                || play_clicks(print) > 1
+                || d.has_play_restrictions()
+                || !matches!(d.play, [Effect::GainClicks(_)])
+            {
+                continue;
+            }
+            if targets().any(|p| {
+                self.finish(p, None, Some((index, print)))
+                    .is_some_and(|l| l.wins)
+            }) {
+                hits += copies
+            }
+        }
+        (hits > 0).then_some((index, f64::from(hits) / self.view.corp.deck as f64))
+    }
+
+    /// An installed reduction can support consecutive three-click
+    /// scores. Save the missing credit now when the first agenda pays
+    /// for one placement on the second instead of consuming another click.
+    pub(super) fn bank_for_successive_scores(&self) -> Option<usize> {
+        if self.level != ARCHITECT || self.clicks != 1 {
+            return None;
+        }
+        for site in self
+            .view
+            .servers
+            .iter()
+            .filter(|s| remote(s) && !s.root.iter().any(agenda))
+        {
+            for grid in site.root.iter().filter(|p| !p.rezzed) {
+                let reduction = discount(grid);
+                if reduction <= 0 {
+                    continue;
+                }
+                let Some(price) = grid.rez_cost.or_else(|| printed(grid)?.cost.map(i64::from))
+                else {
+                    continue;
+                };
+                for first in self
+                    .hand
+                    .iter()
+                    .filter(|p| agenda(*p) && !self.blocks_same_turn_score(p))
+                {
+                    let start = (left(first) - reduction).max(0);
+                    if start > 2 {
+                        continue;
+                    }
+                    let placement = rules(first)
+                        .into_iter()
+                        .flat_map(|d| d.abilities)
+                        .filter(|a| matches!(a.cost, Cost::Agenda(1)))
+                        .filter_map(|a| placement_count(a.effects(), false))
+                        .max()
+                        .unwrap_or_default();
+                    if placement <= 0 {
+                        continue;
+                    }
+                    if self.hand.iter().any(|p| {
+                        let second = (left(p) - reduction - placement).max(0);
+                        p.uid != first.uid
+                            && agenda(p)
+                            && !self.blocks_same_turn_score(p)
+                            && second <= 2
+                            && price + start + second == self.credits + 1
+                    }) {
+                        return self
+                            .view
+                            .offers
+                            .iter()
+                            .position(|a| a.kind == "credit" && legal(a));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    pub(super) fn stage_grid(&self) -> Option<usize> {
+        if !self.hand.iter().any(|p| agenda(p) && left(p) == 3)
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root.iter().any(|p| discount(p) > 0))
+        {
+            return None;
+        }
+        let (i, offer) = self.view.offers.iter().enumerate().find(|(_, a)| {
+            legal(a)
+                && a.kind == "play"
+                && a.server.as_deref() == Some("new")
+                && self
+                    .hand
+                    .iter()
+                    .any(|p| a.card.as_deref() == Some(&p.uid) && discount(p) > 0)
+        })?;
+        let bank = self.credits - cost(offer);
+        let threshold = printed(offer)?.cost.map(i64::from)? + 2;
+        if bank >= threshold {
+            return Some(i);
+        }
+        if self.clicks < 2 {
+            return None;
+        }
+        self.view
+            .offers
+            .iter()
+            .enumerate()
+            .find(|(_, a)| {
+                let gain = self.cash_gain(a);
+                gain >= 3 && bank + gain + self.clicks - 2 >= threshold
+            })
+            .map(|(j, _)| j)
+    }
+}

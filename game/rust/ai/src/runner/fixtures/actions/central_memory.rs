@@ -1,0 +1,320 @@
+//! Fresh information depends on the observed destination and draw cursor.
+//! An unrevealed ice install cannot consume an agenda just seen in HQ.
+use super::*;
+use trace7_rules::{Side::Corp, observation::HqChange};
+
+fn position(rig: &[&str]) -> Pilot {
+    let mut p = access_position(json!({
+        "corp":{"hand":["project_vitruvius"],"deck":["ice_wall","hedge_fund","project_vitruvius"]},"rig":rig
+    }));
+    p.opponent =
+        serde_json::from_value(json!({"project_vitruvius":2,"hedge_fund":9,"ice_wall":1})).unwrap();
+    p
+}
+
+fn read(p: &mut Pilot) -> Observation {
+    let v = p.observe();
+    p.memory = p.memory.observed(&v);
+    p.memory.runs.observe(&v, p.level);
+    v
+}
+
+fn quote(p: &Pilot, site: &str, source: Option<PrintId>) -> i64 {
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    s.route_cents(
+        site,
+        source,
+        0,
+        1,
+        source.and_then(routes::source_run),
+        Launch::Now,
+    )
+}
+
+fn breach(p: &mut Pilot) {
+    let v = read(p);
+    let run = v
+        .offers
+        .iter()
+        .find(|o| o.kind == "run" && o.server.as_deref() == Some("rd"))
+        .unwrap();
+    p.memory.runs.remember(&v, p.level, run);
+    p.apply(Action::Run("rd".into()));
+    settle(p);
+    read(p);
+}
+
+#[test]
+fn fund_the_second_known_access_before_repeating_the_run() {
+    let mut p = access_position(json!({
+        "runner":{"credits":2,"scored":["offworld_office","offworld_office"]},
+        "corp":{"deck":["viper","reboot_napd_contract","hedge_fund"]},
+        "rig":["r_d_interface"]
+    }));
+    p.opponent =
+        serde_json::from_value(json!({"reboot_napd_contract":1,"hedge_fund":9,"viper":1})).unwrap();
+    breach(&mut p);
+    assert_eq!(
+        p.memory.known_rd(),
+        [id("viper").ok(), id("reboot_napd_contract").ok()]
+    );
+    assert_eq!(p.game.runner.credits, 2);
+    let mut v = p.observe();
+    let rd_points = |v: &Observation, cash| {
+        let seat = Seat::new(v, &p.memory, p.context());
+        seat.known_rd_points(seat.server("rd"), Access::None, None, cash, 1, 0)
+    };
+    assert_eq!(rd_points(&v, 2), None);
+    assert_eq!(rd_points(&v, 3), Some(2));
+    v.rig.clear();
+    assert_eq!(rd_points(&v, 3), None, "the second card is out of reach");
+    let clicks = p.game.runner.clicks;
+    p.game.runner.clicks = 1;
+    assert!(
+        quote(&p, "rd", None) <= 0,
+        "a last click cannot fund the known steal"
+    );
+    p.game.runner.clicks = clicks;
+    assert_eq!(p.step().kind, "credit");
+    settle(&mut p);
+    assert_eq!(p.step().server.as_deref(), Some("rd"));
+    settle(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+// centralFreshness:24
+#[test]
+fn either_a_draw_or_a_shuffle_reopens_rd_on_the_same_turn() {
+    for shuffle in [false, true] {
+        let mut p = position(&[]);
+        breach(&mut p);
+        assert!(
+            quote(&p, "rd", None) < 0,
+            "before={} fresh={:?} prefix={:?}",
+            quote(&p, "rd", None),
+            p.memory.runs.fresh_rd(),
+            p.memory.known_rd()
+        );
+        if shuffle {
+            p.game.shuffle(Corp);
+        } else {
+            p.game.draw(Corp, 1).unwrap();
+        }
+        read(&mut p);
+        assert!(quote(&p, "rd", None) > 0);
+    }
+}
+
+// centralFreshness:37
+#[test]
+fn a_mandatory_draw_moves_one_known_print_into_hq_and_leaves_the_other_on_top() {
+    let mut p = position(&["r_d_interface"]);
+    breach(&mut p);
+    p.game.turn += 1;
+    p.game.successful.clear();
+    p.game.draw(Corp, 1).unwrap();
+    read(&mut p);
+    assert_eq!(p.memory.known_hand(), [id("ice_wall").unwrap()]);
+    assert_eq!(p.memory.known_rd(), [id("hedge_fund").ok()]);
+    let before = ["hq", "rd"].map(|site| quote(&p, site, None));
+    p.memory.knowledge.remember_public(&[], &[]);
+    for (site, known) in ["hq", "rd"].into_iter().zip(before) {
+        assert!(quote(&p, site, None) > known, "{site}");
+    }
+}
+
+#[test]
+fn passing_before_the_mandatory_draw_preserves_the_same_known_miss() {
+    let mut p = position(&["r_d_interface"]);
+    breach(&mut p);
+    p.game.runner.clicks = 0;
+    p.apply(Action::EndTurn);
+    for _ in 0..3 {
+        p.pass();
+    }
+    assert_eq!((p.game.phase, p.game.side), (Phase::Start, Runner));
+    let direct = p.memory.clone();
+    read(&mut p);
+    assert_eq!(
+        p.memory.known_rd(),
+        [id("ice_wall").ok(), id("hedge_fund").ok()]
+    );
+    p.pass();
+    p.pass();
+    assert_eq!((p.game.phase, p.game.side), (Phase::Response, Runner));
+    let after = read(&mut p);
+    let direct = direct.observed(&after);
+    assert_eq!(p.memory.known_hand(), [id("ice_wall").unwrap()]);
+    assert_eq!(p.memory.known_hand(), direct.known_hand());
+    assert_eq!(p.memory.known_rd(), [id("hedge_fund").ok()]);
+    assert_eq!(p.memory.known_rd(), direct.known_rd());
+}
+
+#[test]
+fn unknown_rd_movements_and_turn_gaps_expire_previous_accesses() {
+    let mut p = position(&["r_d_interface"]);
+    breach(&mut p);
+    let before = || {
+        let mut v = p.observe();
+        v.turn += 1;
+        v.active = Corp;
+        v.window = Some("start-window");
+        v
+    };
+    let mut shuffled = before();
+    shuffled.corp_shuffles += 1;
+    let mut moved = before();
+    moved.corp.deck -= 1;
+    let mut gap = before();
+    gap.turn += 1;
+    let mut drawn = before();
+    drawn.turn += 1;
+    drawn.corp.deck -= 1;
+    drawn.corp_draws += 1;
+    drawn.corp.hand_size += 1;
+    let mut clipped = before();
+    clipped.hq_changes.count += 32;
+    for view in [shuffled, moved, gap, drawn, clipped] {
+        let observed = p.memory.observed(&view);
+        assert!(observed.known_rd().is_empty());
+        assert!(observed.known_hand().is_empty());
+    }
+}
+
+// centralFreshness:54
+#[test]
+fn a_facedown_ice_install_preserves_the_revealed_agenda_until_it_leaves_hq() {
+    let mut p = position(&[]);
+    p.game.draw(Corp, 1).unwrap();
+    let mut v = p.observe();
+    let agenda = id("project_vitruvius").unwrap();
+    let ice = id("ice_wall").unwrap();
+    for event in [HqChange::Seen(agenda), HqChange::Seen(ice)] {
+        v.hq_changes.recent.push((v.corp_draws, event));
+        v.hq_changes.count += 1;
+    }
+    let mut m = p.memory.observed(&v);
+    assert_eq!(m.known_hand().len(), 2);
+    v.corp.hand_size -= 1;
+    v.hq_changes
+        .recent
+        .push((v.corp_draws, HqChange::HiddenIce));
+    v.hq_changes.count += 1;
+    m = m.observed(&v);
+    assert_eq!(m.known_hand(), [agenda]);
+    for need in [2, 3] {
+        v.runner.points = v.runner.goal - need;
+        let seat = Seat::new(&v, &m, p.context());
+        assert_eq!(seat.visible_win(seat.server("hq")), need == 2);
+    }
+    v.corp.hand_size -= 1;
+    v.hq_changes.recent.push((v.corp_draws, HqChange::Unknown));
+    v.hq_changes.count += 1;
+    assert!(m.observed(&v).known_hand().is_empty());
+}
+
+// centralFreshness:69
+#[test]
+fn a_known_miss_in_a_double_access_still_leaves_one_fresh_card() {
+    for site in ["hq", "rd"] {
+        let mut values = Vec::new();
+        for rig in [&[][..], &["r_d_interface", "hq_interface"][..]] {
+            let mut p = position(rig);
+            let op = p.game.corp.deck.remove(1);
+            p.game.corp.hand.push(op);
+            read(&mut p);
+            values.push(quote(&p, site, None));
+            if !rig.is_empty() {
+                p.memory
+                    .knowledge
+                    .remember_public(&["hedge_fund"], &["hedge_fund"]);
+                values.push(quote(&p, site, None));
+            }
+        }
+        assert!(values[2] >= values[0] - 1, "{site} {values:?}");
+        assert!(values[2] < values[1], "{site} {values:?}");
+    }
+}
+
+// centralFreshness:89
+#[test]
+fn the_last_click_favors_a_fresh_top_over_hq_but_never_a_bottom_access() {
+    let mut p = position(&[]);
+    for _ in 0..4 {
+        let mut card = p.game.runner.deck.remove(0);
+        card.id = id("corroder").unwrap();
+        p.game.runner.hand.push(card);
+    }
+    let mut preference = |clicks, via| {
+        p.game.runner.clicks = clicks;
+        read(&mut p);
+        quote(&p, "rd", via) - quote(&p, "hq", None)
+    };
+    assert!(preference(1, None) > preference(4, None));
+    let bottom = id("showing_off").ok();
+    assert_eq!(preference(1, bottom), preference(4, bottom));
+}
+
+// A known code gate can be priced precisely. A second paid activation
+// must recompute the odds against unknown ice after paying for that run.
+#[test]
+fn a_central_payout_compares_the_decoder_route_and_the_unguarded_server_with_blind_ice() {
+    let mut p = access_position(json!({
+        "clicks":4,
+        "corp":{"credits":15,"hand":vec!["hedge_fund";4],"deck":vec!["hedge_fund";17],
+          "scored":["orbital_superiority"],"discard":["regolith_mining_license","nico_campaign","hedge_fund","government_subsidy","predictive_planogram"]},
+        "runner":{"credits":8,"hand":["smartware_distributor","conduit","verbal_plasticity","carmen","tread_lightly"],"deck":vec!["sure_gamble";16],
+          "scored":["offworld_office","orbital_superiority"],"discard":["wildcat_strike","creative_commission","leech","telework_contract","jailbreak","sure_gamble","jailbreak","jailbreak","sure_gamble"]},
+        "rig":["unity",{"id":"red_team","counters":{"credit":6}}],
+        "servers":[{"id":"hq","ice":[{"id":"tithe","rezzed":false}]},
+          {"id":"rd","ice":[{"id":"funhouse","rezzed":true}]},
+          {"id":"remote1","ice":[{"id":"funhouse","rezzed":true},{"id":"palisade","rezzed":true}],
+          "root":[{"id":"nico_campaign","rezzed":false},{"id":"amaze_amusements","rezzed":false}]},
+          {"id":"remote3","root":[{"id":"regolith_mining_license","counters":{"credit":3},"rezzed":true}]}]
+    }));
+    p.own = registered("boosted-runner");
+    p.opponent = registered("boosted-corp");
+    p.game.turn = 10;
+    p.game.goal = 7;
+    for c in &mut p.game.corp.discard {
+        c.faceup = true;
+    }
+    for expected in ["rd", "archives"] {
+        let v = p.observe();
+        let i = v
+            .offers
+            .iter()
+            .position(|a| a.kind == "ability" && a.id == id("red_team").ok())
+            .unwrap();
+        p.memory = crate::memory_after(&v, &p.memory, p.context(), i).unwrap();
+        p.apply(p.game.actions()[i].clone());
+        let v = p.observe();
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        assert_eq!(
+            p.pick().mode.as_deref(),
+            Some(expected),
+            "{:?}",
+            v.offers
+                .iter()
+                .map(|a| (a.mode.as_deref(), s.menu_score(a)))
+                .collect::<Vec<_>>()
+        );
+        if expected == "rd" {
+            p.step();
+            settle(&mut p);
+            p.until_action();
+            p.choose(|a| a.kind == "remove-tag");
+            p.until_action();
+            assert_eq!(
+                (
+                    p.game.runner.credits,
+                    p.game.runner.clicks,
+                    p.game.runner.tags
+                ),
+                (5, 2, 0)
+            );
+        }
+    }
+}

@@ -1,0 +1,199 @@
+[
+  {
+    "ts": "tests/engine/counterLog.test.ts:5",
+    "title": "An ordinary advance gets one receipt and a card placement credits its source without exposing the target",
+    "assertions": [
+      "12:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::a_basic_advance_and_a_two_counter_placement_are_distinct_and_keep_the_target_hidden"
+    ],
+    "digest": "54616b93f6a0e50169b2dc15"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:5",
+    "title": "An ordinary advance gets one receipt and a card placement credits its source without exposing the target",
+    "params": [
+      {
+        "seat": "corp"
+      },
+      {
+        "seat": "runner"
+      },
+      {
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "15:5",
+      "16:5",
+      "19:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::a_basic_advance_and_a_two_counter_placement_are_distinct_and_keep_the_target_hidden"
+    ],
+    "digest": "54616b93f6a0e50169b2dc15"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:23",
+    "title": "Issuaq only announces power when the scored agenda qualifies",
+    "params": [
+      {
+        "waited": false
+      }
+    ],
+    "assertions": [
+      "30:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::only_scoring_a_waiting_agenda_reports_issuaqs_power"
+    ],
+    "digest": "1c228fb6597256c0f92b8e99"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:23",
+    "title": "Issuaq only announces power when the scored agenda qualifies",
+    "params": [
+      {
+        "waited": true
+      }
+    ],
+    "assertions": [
+      "30:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::only_scoring_a_waiting_agenda_reports_issuaqs_power"
+    ],
+    "digest": "1c228fb6597256c0f92b8e99"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:23",
+    "title": "Issuaq only announces power when the scored agenda qualifies",
+    "params": [
+      {
+        "waited": false,
+        "seat": "corp"
+      },
+      {
+        "waited": false,
+        "seat": "runner"
+      },
+      {
+        "waited": false,
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "33:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::only_scoring_a_waiting_agenda_reports_issuaqs_power"
+    ],
+    "digest": "1c228fb6597256c0f92b8e99"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:23",
+    "title": "Issuaq only announces power when the scored agenda qualifies",
+    "params": [
+      {
+        "waited": true,
+        "seat": "corp"
+      },
+      {
+        "waited": true,
+        "seat": "runner"
+      },
+      {
+        "waited": true,
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "33:7",
+      "34:19"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::only_scoring_a_waiting_agenda_reports_issuaqs_power"
+    ],
+    "digest": "1c228fb6597256c0f92b8e99"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:39",
+    "title": "Padma logs an accepted charge before Environmental Testing pays out, and nothing on decline",
+    "params": [
+      {
+        "accepted": false
+      },
+      {
+        "accepted": true
+      }
+    ],
+    "assertions": [
+      "48:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::padmas_optional_charge_precedes_the_environmental_testing_payment"
+    ],
+    "digest": "859d892aed589a2641f6d768"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:39",
+    "title": "Padma logs an accepted charge before Environmental Testing pays out, and nothing on decline",
+    "params": [
+      {
+        "accepted": false,
+        "seat": "corp"
+      },
+      {
+        "accepted": false,
+        "seat": "runner"
+      },
+      {
+        "accepted": false,
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "52:7"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::padmas_optional_charge_precedes_the_environmental_testing_payment"
+    ],
+    "digest": "859d892aed589a2641f6d768"
+  },
+  {
+    "ts": "tests/engine/counterLog.test.ts:39",
+    "title": "Padma logs an accepted charge before Environmental Testing pays out, and nothing on decline",
+    "params": [
+      {
+        "accepted": true,
+        "seat": "corp"
+      },
+      {
+        "accepted": true,
+        "seat": "runner"
+      },
+      {
+        "accepted": true,
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      "52:7",
+      "54:9",
+      "55:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/history/counters.rs::padmas_optional_charge_precedes_the_environmental_testing_payment"
+    ],
+    "digest": "859d892aed589a2641f6d768"
+  }
+]

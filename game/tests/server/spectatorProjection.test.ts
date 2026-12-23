@@ -106,6 +106,33 @@ test('revoking spectators preserves saved play and never falls back to another v
   assert.ok(base.boards.spectator)
 })
 
+test('a retained caption takes its own current cause on each fork and leaves the previous seat logs intact', () => {
+  const frame = deal(table()).frame()
+  const cause = { kind: 'card', id: 'hedge_fund', uid: 'first' } as const
+  const exposed = { ...L.event(L.msg('Card ability')), cause: { ...cause, uid: 'first' } }
+  for (const view of [frame.corp, frame.runner, frame.spectator!]) {
+    const line: L.StructuredLog = view === frame.corp ? exposed : { ...exposed, cause: { kind: 'hidden' } }
+    view.logMessages!.push(line)
+    view.log.push(line.raw)
+    view.logCount!++
+  }
+  const start = archiveStep({ frame }, { kind: 'opening' }, 0)
+  const write = (rev: number) => archiveStep({ frame }, { kind: 'keep', actor: 'corp' }, rev, start.base)
+  const first = write(1)
+  exposed.cause.uid = 'second'
+  const second = write(2)
+  for (const [saved, rev, uid] of [[first, 1, 'first'], [second, 2, 'second']] as const) {
+    const base = expandArchive(readStored(saved.bytes), rev, start.base)
+    const lastCause = (seat: 'corp' | 'runner' | 'spectator') =>
+      (base.boards[seat]!.logMessages as L.StructuredLog[]).at(-1)!.cause
+    assert.deepEqual(lastCause('corp'), { ...cause, uid })
+    assert.deepEqual(lastCause('runner'), { kind: 'hidden' })
+    assert.deepEqual(lastCause('spectator'), { kind: 'hidden' })
+  }
+  exposed.cause.uid = 'not a valid token'
+  assert.throws(() => write(3), /Invalid recorded log/)
+})
+
 test('a warm archive reader rechecks inherited visibility when a table closes to spectators', () => {
   const g = deal(table())
   const frame = g.frame(true)

@@ -1,0 +1,426 @@
+[
+  {
+    "ts": "tests/ai/purge.test.ts:29",
+    "title": "A purge can deny a large cash-out, but one growing counter or a rich Runner can wait",
+    "assertions": [
+      "17:5",
+      "32:3",
+      "34:3",
+      "36:3",
+      "40:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::deny_a_large_cash_out_unless_counter_growth_an_existing_score_or_runner_cash_outweigh_it"
+    ],
+    "digest": "3a63c5f145bd2eb134d99c02"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:29",
+    "title": "A purge can deny a large cash-out, but one growing counter or a rich Runner can wait",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::deny_a_large_cash_out_unless_counter_growth_an_existing_score_or_runner_cash_outweigh_it"
+    ],
+    "digest": "3a63c5f145bd2eb134d99c02"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:43",
+    "title": "Deny the smaller payout when it would fund a winning steal through otherwise unaffordable ice",
+    "assertions": [
+      "17:5",
+      "53:3",
+      "56:3",
+      "58:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_smaller_payout_matters_only_if_it_opens_a_winning_steal"
+    ],
+    "digest": "bca5f014353cfecc4b890bd8"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:43",
+    "title": "Deny the smaller payout when it would fund a winning steal through otherwise unaffordable ice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_smaller_payout_matters_only_if_it_opens_a_winning_steal"
+    ],
+    "digest": "bca5f014353cfecc4b890bd8"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:61",
+    "title": "Close a winning route with ice when the same cash-out would regrow after every purge",
+    "assertions": [
+      "17:5",
+      "75:3",
+      "78:3",
+      "79:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_permanent_answer_beats_the_purge_only_when_the_rez_is_funded"
+    ],
+    "digest": "05398cd8687468c8dfc996ef"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:61",
+    "title": "Close a winning route with ice when the same cash-out would regrow after every purge",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_permanent_answer_beats_the_purge_only_when_the_rez_is_funded"
+    ],
+    "digest": "05398cd8687468c8dfc996ef"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:82",
+    "title": "Medium can restore a scoring remote with a purge, but changes plans if the counters come right back",
+    "assertions": [
+      "95:3",
+      "97:3",
+      "99:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::medium_changes_plans_when_a_purge_cannot_keep_the_scoring_room_closed"
+    ],
+    "digest": "d0cf012f89658dd410ed5aab"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:82",
+    "title": "Medium can restore a scoring remote with a purge, but changes plans if the counters come right back",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::medium_changes_plans_when_a_purge_cannot_keep_the_scoring_room_closed"
+    ],
+    "digest": "d0cf012f89658dd410ed5aab"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:102",
+    "title": "A growing Botulus still breaks a single subroutine next turn. Audrey loses the break",
+    "params": [
+      {
+        "id": "botulus"
+      }
+    ],
+    "assertions": [
+      "112:5",
+      "17:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_single_subroutine_stays_broken_after_growth_but_a_stripped_audrey_loses_it"
+    ],
+    "digest": "fc38d649750ef41561780c65"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:102",
+    "title": "A growing Botulus still breaks a single subroutine next turn. Audrey loses the break",
+    "params": [
+      {
+        "id": "audrey_v2"
+      }
+    ],
+    "assertions": [
+      "112:5",
+      "17:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_single_subroutine_stays_broken_after_growth_but_a_stripped_audrey_loses_it"
+    ],
+    "digest": "fc38d649750ef41561780c65"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:102",
+    "title": "A growing Botulus still breaks a single subroutine next turn. Audrey loses the break",
+    "params": [
+      {
+        "@tests/ai/purge.test.ts:103:3": {
+          "index": 0,
+          "key": "botulus"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/purge.test.ts:103:3": {
+          "index": 0,
+          "key": "botulus"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/purge.test.ts:103:3": {
+          "index": 1,
+          "key": "audrey_v2"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/purge.test.ts:103:3": {
+          "index": 1,
+          "key": "audrey_v2"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_single_subroutine_stays_broken_after_growth_but_a_stripped_audrey_loses_it"
+    ],
+    "digest": "fc38d649750ef41561780c65"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:152",
+    "title": "A scored Cyberdex Sandbox can buy a purge on an empty board only once per turn",
+    "assertions": [
+      "157:3",
+      "159:3",
+      "160:3",
+      "17:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_scored_sandbox_can_pay_for_an_empty_purge_once_per_turn"
+    ],
+    "digest": "5c7a7754f6d69a3e68228672"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:152",
+    "title": "A scored Cyberdex Sandbox can buy a purge on an empty board only once per turn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::a_scored_sandbox_can_pay_for_an_empty_purge_once_per_turn"
+    ],
+    "digest": "5c7a7754f6d69a3e68228672"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:116",
+    "title": "Mavirus acts before a payout or a recurring derez, without waiting for a run",
+    "params": [
+      {
+        "id": "fermenter"
+      }
+    ],
+    "assertions": [
+      "125:5",
+      "126:5",
+      "127:5",
+      "17:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::paid_purge_precedes_a_cashout_or_the_matching_hosts_recurring_derez"
+    ],
+    "digest": "608025f50d42d6a28cad311d"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:116",
+    "title": "Mavirus acts before a payout or a recurring derez, without waiting for a run",
+    "params": [
+      {
+        "id": "tranquilizer"
+      }
+    ],
+    "assertions": [
+      "125:5",
+      "126:5",
+      "127:5",
+      "130:7",
+      "17:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::paid_purge_precedes_a_cashout_or_the_matching_hosts_recurring_derez"
+    ],
+    "digest": "608025f50d42d6a28cad311d"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:116",
+    "title": "Mavirus acts before a payout or a recurring derez, without waiting for a run",
+    "params": [
+      {
+        "@tests/ai/purge.test.ts:117:3": {
+          "index": 0,
+          "key": "fermenter"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/purge.test.ts:117:3": {
+          "index": 0,
+          "key": "fermenter"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/purge.test.ts:117:3": {
+          "index": 1,
+          "key": "tranquilizer"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/purge.test.ts:117:3": {
+          "index": 1,
+          "key": "tranquilizer"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::paid_purge_precedes_a_cashout_or_the_matching_hosts_recurring_derez"
+    ],
+    "digest": "608025f50d42d6a28cad311d"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:135",
+    "title": "Mavirus keeps the rez money for HQ and takes a free purge on access",
+    "assertions": [
+      "144:3",
+      "145:3",
+      "148:3",
+      "149:3",
+      "17:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::save_rez_money_for_hq_then_purge_for_free_on_access"
+    ],
+    "digest": "6d03d9f77a370ae2053f91f7"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:135",
+    "title": "Mavirus keeps the rez money for HQ and takes a free purge on access",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::save_rez_money_for_hq_then_purge_for_free_on_access"
+    ],
+    "digest": "6d03d9f77a370ae2053f91f7"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:163",
+    "title": "Heliamphora can make a free purge dangerous. Removing selected counters leaves HQ intact",
+    "assertions": [
+      "174:3",
+      "176:3",
+      "178:3",
+      "179:3",
+      "17:5",
+      "180:3",
+      "181:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::decline_a_purge_that_would_trash_hq_and_select_the_most_valuable_stack_instead"
+    ],
+    "digest": "5de2e9da1dab098ef101a4c8"
+  },
+  {
+    "ts": "tests/ai/purge.test.ts:163",
+    "title": "Heliamphora can make a free purge dangerous. Removing selected counters leaves HQ intact",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/purge.rs::decline_a_purge_that_would_trash_hq_and_select_the_most_valuable_stack_instead"
+    ],
+    "digest": "5de2e9da1dab098ef101a4c8"
+  }
+]

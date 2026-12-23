@@ -1,0 +1,285 @@
+[
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:29",
+    "digest": "e29de498af7ef487a34e7143",
+    "assertions": ["20:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"6f78f7e485ec3ac7e7dfb767"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/history/events.rs::three_public_mode_actions_keep_the_original_activation_after_it_returns_to_hq"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:29",
+    "digest": "e29de498af7ef487a34e7143",
+    "assertions": ["46:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"e8e2436183c6a52c111533b5"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/history/events.rs::three_public_mode_actions_keep_the_original_activation_after_it_returns_to_hq"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:29",
+    "digest": "e29de498af7ef487a34e7143",
+    "assertions": ["47:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"67850ab3c1bc6ccb814ec27a"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/history/events.rs::three_public_mode_actions_keep_the_original_activation_after_it_returns_to_hq"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:29",
+    "digest": "e29de498af7ef487a34e7143",
+    "assertions": ["48:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"d73b8df97e502ab4a94ee6f8"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/history/events.rs::three_public_mode_actions_keep_the_original_activation_after_it_returns_to_hq"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:29",
+    "digest": "e29de498af7ef487a34e7143",
+    "assertions": ["49:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"0d5372e9a6178f690ecc24ab"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/history/events.rs::three_public_mode_actions_keep_the_original_activation_after_it_returns_to_hq"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:29",
+    "digest": "e29de498af7ef487a34e7143",
+    "assertions": ["50:56"],
+    "matrix": {"registrations":true,"count":2,"digest":"b3f28ba7f9d451dbc357a1a4"},
+    "rust": ["server/src/native/matches/transcript/tests/transactions/history/events.rs::three_public_mode_actions_keep_the_original_activation_after_it_returns_to_hq"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:29",
+    "digest": "e29de498af7ef487a34e7143",
+    "title": "Wall to Wall keeps its public activation after returning to HQ and resuming each choice",
+    "rust": ["server/src/native/matches/transcript/tests/transactions/history/events.rs::three_public_mode_actions_keep_the_original_activation_after_it_returns_to_hq"],
+    "assertions": ["37:3","38:3","tests/rulings/corpRulingsHelpers.ts:83:3","tests/rulings/corpRulingsHelpers.ts:13:3"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"2487ac92581a07f799a2171b"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"13a81a0ddaa1899ffb557724"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["59:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"1c8074294d941cada3534ffe"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["62:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"fade2c47b591d97500541da3"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["20:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"185669f2ab6b995930014eb6"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["68:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"f532766ea536d6942d1b2e07"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["71:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"e318186b064ccf6ed707ea48"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["74:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"d814e7dc8505664c086d7a99"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["75:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"28084ef0c85cca426a163ca4"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["76:3"],
+    "matrix": {"registrations":true,"count":15,"digest":"dda6678ee2bfda9321285e88"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "assertions": ["64:5"],
+    "matrix": {"registrations":true,"count":45,"digest":"ac037492269ed074a92f9021"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:80",
+    "digest": "97af236b792e9ad738ff76a2",
+    "title": "Start-of-turn answers preserve the ordinary choice, including follow-ups and information from R&D",
+    "params": [{"id":"wall_to_wall"}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::public_start_answers_wait_for_a_pass_and_reopen_the_same_followups"],
+    "assertions": ["93:32"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["127:5"],
+    "matrix": {"registrations":true,"count":4,"digest":"d493c7fa10f4a259d2dc7ec1"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"5e8ecb5f111419ec38ec7c9a"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"d2c78280c28983b34e20db00"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["59:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"2f3180c2563e5061be88cc08"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["62:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"bb6d8c9aa16a715e3babafbd"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["20:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"bc16b799ecf09d294a5ed1fe"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["68:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"031984b3148d0c9c2216c2c7"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["71:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"202a5101bd8bb26a629df8ef"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["74:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"7b95ba91d2e9f202b953e59e"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["75:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"3b7b86cf5b3b7c0ac203cb04"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["76:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"d8c3d17fc74a25f191b10494"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:107",
+    "digest": "76b874abb61e2fb3b714bec0",
+    "assertions": ["64:5"],
+    "matrix": {"registrations":true,"count":27,"digest":"8ca97910de6cfb02d04509e4"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::runner_upkeep_and_agenda_dividends_wait_until_priority_closes"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:131",
+    "digest": "fd7f82549d5bdb65abefd288",
+    "assertions": ["142:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"b6faac526903469580422387"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::a_secret_campus_is_not_disclosed_by_the_queued_or_committed_server"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:131",
+    "digest": "fd7f82549d5bdb65abefd288",
+    "assertions": ["145:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"92246a1f135adf86aa727bea"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::a_secret_campus_is_not_disclosed_by_the_queued_or_committed_server"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:131",
+    "digest": "fd7f82549d5bdb65abefd288",
+    "assertions": ["64:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"3bc7e310a64583866932e82c"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::a_secret_campus_is_not_disclosed_by_the_queued_or_committed_server"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:131",
+    "digest": "fd7f82549d5bdb65abefd288",
+    "title": "The secret campus stays private both while waiting and after it is set",
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::a_secret_campus_is_not_disclosed_by_the_queued_or_committed_server"],
+    "assertions": ["146:3","tests/rulings/corpRulingsHelpers.ts:83:3","tests/rulings/corpRulingsHelpers.ts:13:3","59:3","62:3","20:3","68:3","71:3","74:3","75:3","76:3"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:149",
+    "digest": "60bdcae50b74da2f43bc35d6",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"55f33d4a8a7a2a09e717e3e9"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::the_last_click_sabotage_question_needs_two_power_and_hands_over_the_corp_choice"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:149",
+    "digest": "60bdcae50b74da2f43bc35d6",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"06f08c9850d5d57cd1b9d7c1"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::the_last_click_sabotage_question_needs_two_power_and_hands_over_the_corp_choice"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:149",
+    "digest": "60bdcae50b74da2f43bc35d6",
+    "title": "Cacophony offers the final-click sabotage decision only with enough power",
+    "params": [{"count":1}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::the_last_click_sabotage_question_needs_two_power_and_hands_over_the_corp_choice"],
+    "assertions": ["156:7","158:7"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:149",
+    "digest": "60bdcae50b74da2f43bc35d6",
+    "title": "Cacophony offers the final-click sabotage decision only with enough power",
+    "params": [{"count":2}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::the_last_click_sabotage_question_needs_two_power_and_hands_over_the_corp_choice"],
+    "assertions": ["160:7","162:7","163:7","164:7","20:3"]
+  },
+  {
+    "ts": "tests/engine/publicTurnQuestions.test.ts:169",
+    "digest": "1da0ddc2905a3488a5df4cb3",
+    "title": "An unavailable optional payout or mandatory trash creates no extra Smart stop",
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions.rs::automatic_trash_and_unavailable_payout_skip_useless_stops"],
+    "assertions": ["177:3","178:3","tests/rulings/corpRulingsHelpers.ts:83:3","tests/rulings/corpRulingsHelpers.ts:13:3"]
+  }
+]

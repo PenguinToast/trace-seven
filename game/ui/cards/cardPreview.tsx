@@ -28,7 +28,10 @@ function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate, 
     if (token.closest('[data-preview]') !== source) continue
     const item = document.createElement('span')
     item.className = 'tokenSummaryItem'
-    item.dataset.stat = token.dataset.stat
+    for (const field of ['stat', 'stealth', 'empty']) {
+      const value = token.dataset[field]
+      if (value !== undefined) item.dataset[field] = value
+    }
     const icon = token.querySelector('svg')
     if (icon) item.append(icon.cloneNode(true))
     item.append(t(catalogKey(token.dataset.description!)))

@@ -81,7 +81,9 @@ export const breakerValue = (g: Game, p: Piece, ice: Piece | undefined, v: numbe
 // The restriction is created by Cyber-Cypher’s install ability. Turning a
 // facedown program faceup never creates that restriction.
 function canUseChosenServer(g: Game, p: Piece) {
-  return !!(g.run && p.marks['server:' + g.run.server]) || !Object.keys(p.marks).some(k => k.startsWith('server:'))
+  const chosen = !!(g.run && p.marks['server:' + g.run.server])
+  const restricted = !chosen && Object.keys(p.marks).some(k => k.startsWith('server:'))
+  return chosen || !restricted
 }
 
 export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
@@ -91,9 +93,16 @@ export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
   if (target) return target
   if (b.target === 'host' && p.host !== ice) return msg('Only on the ice hosting this card.')
   if (b.target === 'chosenServer' && !canUseChosenServer(g, p)) return msg('Only on the chosen server.')
-  if (b.target === 'zero' && g.strength(ice) > 0) return msg('Requires ice with strength {0} or less.', 0)
-  if (b.target === 'equal' && g.strength(ice) !== g.strength(p)) return msg('Requires strength {0}.', g.strength(ice))
-  if (b.target === 'central' && !central(ice.server)) return msg('Central server only.')
+  if (b.target === 'zero') {
+    const required = g.strength(ice)
+    if (!(required <= 0)) return msg('Requires ice with strength {0} or less.', 0)
+  }
+  if (b.target === 'equal') {
+    const required = g.strength(ice), strength = g.strength(p)
+    if (!(required === strength)) return msg('Requires strength {0}.', required)
+  }
+  if (b.target === 'central' && !(central(ice.server)))
+    return msg('Central server only.')
   if (b.target === 'outermost' || b.target === 'innermost') {
     const site = g.servers.find(s => s.id === ice.server)
     if (ice !== site?.ice.at(b.target === 'outermost' ? -1 : 0))

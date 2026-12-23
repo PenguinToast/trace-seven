@@ -6,11 +6,9 @@ After=postgresql.service
 User=netrunner
 Group=netrunner
 WorkingDirectory=/srv/netrunner/game
-Environment=NODE_ENV=production
-Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 Environment=PUBLIC_ORIGIN=https://table.example.org
 Environment=DATABASE_URL=postgresql://netrunner@localhost/netrunner?host=/run/postgresql
-ExecStart=/usr/local/bin/bun --no-env-file --no-install server.ts
+ExecStart=/usr/local/bin/trace7-server
 Restart=on-failure
 RestartSec=5s
 UMask=0077
@@ -23,7 +21,7 @@ TemporaryFileSystem=/srv:ro
 BindReadOnlyPaths=/srv/netrunner
 InaccessiblePaths=-/var/lib -/var/log -/var/backups -/mnt -/media
 NoExecPaths=/
-ExecPaths=/usr/local/bin/bun /usr/lib -/usr/lib64
+ExecPaths=/usr/local/bin/trace7-server /usr/lib -/usr/lib64
 RestrictNamespaces=yes
 PrivateDevices=yes
 PrivateTmp=yes

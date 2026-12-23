@@ -1,3 +1,4 @@
+import { psiChoice } from '../shared/psi.ts'
 import { suggestAmount } from '../shared/amountSuggestions.ts'
 import { drawCards, effectChoices, income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
@@ -77,7 +78,7 @@ export const upgradeCards: Record<string, Definition> = {
   letheia_nisei: {
     couldReact: { approachServer: attacks },
     ai: { psi: 'repeatIce' },
-    psi: { match: msg('Continue toward the server'), differ: msg('Corp may trash {0} to send the Runner back outside', cardAlias('Letheia Nisei')), resolve: letheiaOfferRedirect },
+    psi: { match: msg('Continue toward the server'), differ: msg('Corp may trash {0} to send the Runner back outside', cardAlias('Letheia Nisei')), resolve: psiChoice(data => letheiaTrashUpgradeConfirm(data)) },
     runLimits: [runLimit('Psi game on first approach', approaches, attacks)],
     when: { approachServer: (g, p) => attacks(g, p) && approaches(g, p) === 1 },
     on: {
@@ -147,11 +148,6 @@ export const upgradeCards: Record<string, Definition> = {
       }),
     },
   },
-}
-
-function* letheiaOfferRedirect({ g, p }: CardContext, answer: boolean): Flow {
-  if (!answer) return
-  return yield* letheiaTrashUpgradeConfirm({ g, p })
 }
 
 const dropRatesResolveCostConfirm = ask({ card: 'increased_drop_rates', choose: 'take-tag-to-preserve-bad-publicity' },

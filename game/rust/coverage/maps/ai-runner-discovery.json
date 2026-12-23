@@ -1,0 +1,284 @@
+[
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:28",
+    "title": "Chain a click gain and two different breaker installs, reserving a click to steal Ikawah",
+    "assertions": [
+      42,
+      44,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      21
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::gain_a_click_and_cash_out_before_installing_both_required_classes"
+    ],
+    "digest": "e338996fadd8c8a3db039004"
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:28",
+    "title": "Chain a click gain and two different breaker installs, reserving a click to steal Ikawah",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::gain_a_click_and_cash_out_before_installing_both_required_classes"
+    ],
+    "digest": "e338996fadd8c8a3db039004",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:50",
+    "title": "Credits and grip from different actions combine to pay a toll and an Obokata steal",
+    "assertions": [
+      61,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      21,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::draw_and_income_satisfy_both_the_barrier_and_the_steal"
+    ],
+    "digest": "9c465690fc56edc433613dc5"
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:50",
+    "title": "Credits and grip from different actions combine to pay a toll and an Obokata steal",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::draw_and_income_satisfy_both_the_barrier_and_the_steal"
+    ],
+    "digest": "9c465690fc56edc433613dc5",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:65",
+    "title": "Earn before clearing three tags when basic credits alone leave the Corp a lethal shot",
+    "assertions": [
+      76,
+      78,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::use_the_current_face_for_the_tag_price_even_before_a_removal_is_offered"
+    ],
+    "digest": "974f7e966643d0fc7a61fb1e"
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:65",
+    "title": "Earn before clearing three tags when basic credits alone leave the Corp a lethal shot",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::use_the_current_face_for_the_tag_price_even_before_a_removal_is_offered"
+    ],
+    "digest": "974f7e966643d0fc7a61fb1e",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:85",
+    "title": "Dig for one missing fracter without knowing where it is in the stack",
+    "assertions": [
+      98,
+      99,
+      100,
+      102,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      21,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::reverse_the_unknown_stack_without_changing_the_choice_or_the_odds"
+    ],
+    "digest": "57c2c0e64c3473e8e38c7305"
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:85",
+    "title": "Dig for one missing fracter without knowing where it is in the stack",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::reverse_the_unknown_stack_without_changing_the_choice_or_the_odds"
+    ],
+    "digest": "57c2c0e64c3473e8e38c7305",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:107",
+    "title": "Two clicks can find and play a bypass event but cannot install a drawn breaker and run",
+    "assertions": [
+      120,
+      121,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      21,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::a_bypass_remains_an_out_when_an_install_would_spend_the_last_click"
+    ],
+    "digest": "c5a6adc2a4943651648a96dc"
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:107",
+    "title": "Two clicks can find and play a bypass event but cannot install a drawn breaker and run",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::a_bypass_remains_an_out_when_an_install_would_spend_the_last_click"
+    ],
+    "digest": "c5a6adc2a4943651648a96dc",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:125",
+    "title": "An installed R&D Interface rewards finding a missing breaker without claiming hidden points",
+    "assertions": [
+      148,
+      149,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      21,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::multiaccess_can_justify_a_draw_without_claiming_hidden_points"
+    ],
+    "digest": "2b6fdf30963d283189b6d666"
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:125",
+    "title": "An installed R&D Interface rewards finding a missing breaker without claiming hidden points",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::multiaccess_can_justify_a_draw_without_claiming_hidden_points"
+    ],
+    "digest": "2b6fdf30963d283189b6d666",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:153",
+    "title": "Combine a held bypass with an install before contesting a partly hidden remote",
+    "assertions": [
+      166
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::hold_a_bypass_for_the_hidden_outer_layer_while_buying_the_inner_answer"
+    ],
+    "digest": "617326e0e352e9a5f7440a07",
+    "params": [
+      {
+        "id": "corroder"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:153",
+    "title": "Combine a held bypass with an install before contesting a partly hidden remote",
+    "assertions": [
+      166,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::hold_a_bypass_for_the_hidden_outer_layer_while_buying_the_inner_answer"
+    ],
+    "digest": "617326e0e352e9a5f7440a07",
+    "params": [
+      {
+        "id": "inside_job"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:153",
+    "title": "Combine a held bypass with an install before contesting a partly hidden remote",
+    "assertions": [
+      169,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::hold_a_bypass_for_the_hidden_outer_layer_while_buying_the_inner_answer"
+    ],
+    "digest": "617326e0e352e9a5f7440a07"
+  },
+  {
+    "ts": "tests/ai/runnerDiscovery.test.ts:153",
+    "title": "Combine a held bypass with an install before contesting a partly hidden remote",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/development/discovery.rs::hold_a_bypass_for_the_hidden_outer_layer_while_buying_the_inner_answer"
+    ],
+    "digest": "617326e0e352e9a5f7440a07",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

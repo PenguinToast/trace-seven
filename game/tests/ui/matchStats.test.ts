@@ -170,4 +170,15 @@ test('score flags keep each signed receipt at its playback move, including delay
   assert.equal(agendas[7].id, undefined)
   assert.deepEqual(agendas.filter(a => a.decisive), [agendas[6]])
   assert.equal(momentAt(agendas, 4), agendas[6])
+
+  // Same print, same caption. A stable reference can identify either
+  // steal even when intervening activity has rolled out of the window.
+  const final = views.at(-1)!
+  const first = 'first_steal_key'
+  final.events = [{ ...steal, eventId: first }, { ...steal, eventId: 'later_steal_key' }]
+  final.agendaWin!.event = first
+  const linked = matchStats(tape(views, 'runner'))!.agendas
+  assert.deepEqual(linked.filter(a => a.decisive), [linked[5]])
+  final.agendaWin!.event = 'other_steal_key'
+  assert.equal(matchStats(tape(views, 'runner'))!.agendas.some(a => a.decisive), false)
 })

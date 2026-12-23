@@ -1,3 +1,4 @@
+import { psiChoice } from '../shared/psi.ts'
 export { forfeiture } from '../shared/forfeiture.ts'
 import { duringRun, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { forfeiture } from '../shared/forfeiture.ts'
@@ -169,7 +170,7 @@ export const sansanCorp: Record<string, Definition> = {
   marcus_batty: { ...encounterRez('root', () => true, threatened),
     abilities: ability({ cost: trash, effect: msg('Psi game') }, msg('Trash'), 0, (g, p) => batty.resolve({ g, p }, g.trashAsCost(p)), localRun),
     psi: { match: msg('No effect'), differ: msg('Choose a subroutine to resolve now'),
-      resolve: function* (data, different) { if (different) return yield* battyIce(data) } } },
+      resolve: psiChoice(battyIce) } },
   expose: { advanceable: true, abilities: ability(publicQuote((_g, p) => ({ cost: trash, effect: msg('Remove {0} bad publicity', adv(p)) })),
     msg('Trash'), 0, (g, p) => expose.resolve({ g, p, n: adv(p) }, g.trashAsCost(p))) },
   contract_killer: { advanceable: true, abilities: ability({ cost: trash, effect: msg('Choose one effect') }, msg('Trash'), 1,

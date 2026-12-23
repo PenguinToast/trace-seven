@@ -12,6 +12,7 @@ import { addedCost } from './priceDetails.ts'
 import { action, def, printed } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
+import { runStep, type RunPoint } from './runFlow.ts'
 
 // The granting card can move or start another run. Keep its public
 // identity at launch and link outcomes to this particular start.
@@ -33,7 +34,7 @@ export function redirectRun(g: Game, server: string, position: 'inside' | 'outsi
   const from = r.server, fromIceAhead = runTraversal(g, r).iceAhead
   r.server = server
   if (position === 'outside') {
-    r.flags[r.flags.forcedDepth ? 'redirectAfterEncounter' : 'redirected'] = 1
+    r.flags[runStep('outside', g) === 'defer' ? 'redirectAfterEncounter' : 'redirected'] = 1
     r.position = site.ice.length
   }
   const redirect = Object.freeze({ from, fromIceAhead, server, iceAhead: runTraversal(g, r).iceAhead })
@@ -309,27 +310,38 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   }
   g.resources.expire(r)
   r.credits = 0
-  // 6.9.6c precedes the end of the run. Reaching a server under
-  // Crisium or losing the attacked server is neither success nor failure.
-  if (!r.successful) {
-    if (r.flags.reachedServer || !g.servers.some(site => site.id === r.server)) {
-      g.flags.neutralRuns = (g.flags.neutralRuns || 0) + 1
-    } else if (g.observes('unsuccessful', r.source)) {
+  return yield* conclusion(run, 'finish')
+}
+
+type Conclusion = 'afterSuccess' | 'replaceBreach' | 'finish' | 'unsuccessful' | 'heist' | 'runEnd'
+
+function* conclusion(run: Running, point: Conclusion): Flow {
+  const { g } = run
+  const r = g.run!
+  if (point === 'unsuccessful') delete r.flags.declaringFailure
+  const site = point === 'finish' ? g.servers.find(s => s.id === r.server) : undefined
+  let step = runStep(point, g, site)
+  // CR 6.9.6c precedes run-end effects. A vanished server or suppressed
+  // success is neutral, and an unsuccessful run can trigger another run.
+  if (step === 'neutral' || step === 'failure') {
+    if (step === 'neutral') g.flags.neutralRuns = (g.flags.neutralRuns || 0) + 1
+    else if (g.observes('unsuccessful', r.source)) {
       r.flags.declaringFailure = 1
       return yield* runTiming.resolve({ ...run, event: 'unsuccessful' }, g.emit('unsuccessful', r.source))
     }
+    step = runStep('unsuccessful', g)
   }
-  return yield* afterRun(run)
-}
-
-function* afterRun(run: Running): Flow {
-  const { g } = run
-  if (g.heistEffects) return yield* runTiming.resolve({ ...run, heist: 'run-end' }, g.heistEffects.runEnd(g))
-  return yield* endReactions(run)
-}
-
-function* endReactions({ g, previousRun }: Running): Flow {
-  return yield* runTiming.resolve({ g, previousRun, event: 'runEnd' }, g.emit('runEnd', g.run!.source))
+  switch (step) {
+    case 'replace': return yield* runTiming.resolve({ ...run, event: 'replaceBreach' }, g.emit('replaceBreach', r.source))
+    case 'breach': return yield* g.breach(r.server, { previousRun: run.previousRun })
+    case 'finish': return yield* finishRun(run)
+    case 'heist': return yield* runTiming.resolve({ ...run, heist: 'run-end' }, g.heistEffects!.runEnd(g))
+    case 'end': return yield* runTiming.resolve({ ...run, event: 'runEnd' }, g.emit('runEnd', r.source))
+    case 'resumeOuterRun':
+      g.run = run.previousRun
+      return
+    default: throw Error('Invalid run conclusion')
+  }
 }
 
 // The same movement window can lead inward, restart on another server
@@ -348,87 +360,17 @@ type RunProgress = ClickToll | (RunAttempt & { agendaCost: true })
 const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
   if ('agendaCost' in progress) return yield* beginRun(progress)
   if ('clickFees' in progress) return yield* spendRunClicks(progress)
-  const { g } = progress
-  const r = g.run!
-  if ('heist' in progress) return yield* endReactions(progress)
+  if ('heist' in progress) return yield* conclusion({ g: progress.g, previousRun: progress.previousRun }, 'heist')
   if ('window' in progress) {
     const { window, ...path } = progress
-    switch (window) {
-      case 'initiation': return yield* approachNext(path)
-      case 'approach-ice':
-        if (r.flags.redirected) return yield* approachNext(path)
-        if (r.ice!.rezzed && !r.ended) return yield* g.encounterIce(r.ice!, path.site, path.previousRun)
-        return yield* passIce(path)
-      case 'movement': {
-        const choice = g.priorityIntent?.window === 'movement' ? g.priorityIntent : undefined
-        if (choice?.state === 'open' || r.ended || r.flags.redirected) clearIntent(g, 'movement')
-        if (r.ended) return yield* finishRun(path)
-        if (r.flags.redirected) return yield* approachNext(path)
-        // A choice made while passing priority takes effect only at 6.9.4c.
-        if (choice?.state === 'queued') {
-          commitIntent(g)
-          return yield* onMovementChoice(path, { kind: choice.choice })
-        }
-        return yield* jackOut(path)
-      }
-      case 'inward':
-      case 'approach-server':
-        if (r.position || r.flags.redirected) return yield* approachNext(path)
-        if (r.ended) return yield* finishRun(path)
-        return yield* runTiming.resolve({ ...path, event: 'beforeApproach' }, g.emit('beforeApproach'))
-    }
+    return yield* follow(path, window)
   }
   if ('site' in progress) {
     const { event, ...path } = progress
-    switch (event) {
-      case 'runStart':
-        r.position = path.site.ice.length
-        path.offer = {}
-        return yield* runTiming.resolve({ ...path, window: 'initiation' }, g.window('initiation', path.offer))
-      case 'approachIce':
-        clearIceIntent(g)
-        return yield* runTiming.resolve({ ...path, window: 'approach-ice' }, g.window('approach-ice', path.offer))
-      case 'passIce': return yield* leaveIce(path)
-      case 'jackOut': return yield* inward(path)
-      case 'beforeApproach': {
-        path.site = g.servers.find(s => s.id === r.server) ?? path.site
-        if (r.position || r.flags.redirected) return yield* approachNext(path)
-        if (r.ended) return yield* finishRun(path)
-        const key = 'approach:' + r.server
-        r.flags[key] = (r.flags[key] || 0) + 1
-        return yield* runTiming.resolve({ ...path, event: 'approachServer' }, g.emit('approachServer'))
-      }
-      case 'approachServer':
-        clearIntent(g, 'approach-server')
-        if (r.flags.encounterInnermost) {
-          delete r.flags.encounterInnermost
-          const first = path.site.ice[0]
-          if (!r.ended && !r.flags.redirected && first?.rezzed) {
-            r.position = 1
-            r.ice = first
-            r.flags.approached = 1
-            r.phase = 'approach-ice'
-            return yield* g.encounterIce(first, path.site, path.previousRun)
-          }
-        }
-        if (r.position || r.flags.redirected) return yield* approachNext(path)
-        if (r.ended) return yield* finishRun(path)
-        return yield* reachServer(path)
-    }
+    return yield* follow(path, event)
   }
   const { event, ...run } = progress
-  if (event === 'unsuccessful') {
-    delete r.flags.declaringFailure
-    return yield* afterRun(run)
-  }
-  if (event === 'runEnd') {
-    g.run = run.previousRun
-    return
-  }
-  if (r.ended || r.flags.noBreach) return yield* finishRun(run)
-  if (event === 'success' && r.successful)
-    return yield* runTiming.resolve({ ...run, event: 'replaceBreach' }, g.emit('replaceBreach', r.source))
-  return yield* breachReachedServer(run)
+  return yield* conclusion(run, event === 'success' ? 'afterSuccess' : event)
 }, (child, state) =>
   'agendaCost' in state ? child.trash :
   'clickFees' in state ? child.pays('runner', undefined, undefined, 'run') :
@@ -436,10 +378,76 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
   'heist' in state ? !!child.game.heistEffects && child.draw :
   state.event === 'jackOut' ? child.mechanic === 'run-interrupt' : child.event === state.event)
 
+// The only persistent state is the original run obligation. Never record
+// the selected next step: a nested effect can change every fact used here.
+function* follow(path: Path, point: RunPoint): Flow {
+  const { g } = path
+  const r = g.run!
+  if (point === 'beforeApproach' || point === 'passIce' && r.flags.followsIce) {
+    path.site = g.servers.find(s => s.id === r.server) ?? path.site
+    if (point === 'passIce') delete r.flags.followsIce
+  }
+  const step = runStep(point, g, path.site)
+  if (point === 'movement' && (g.priorityIntent?.state === 'open' || step === 'finish' || step === 'advance'))
+    clearIntent(g, 'movement')
+  if (point === 'approachServer') {
+    clearIntent(g, 'approach-server')
+    if (r.flags.encounterInnermost) delete r.flags.encounterInnermost
+  }
+  switch (step) {
+    case 'initiate':
+      r.position = path.site.ice.length
+      path.offer = {}
+      return yield* runTiming.resolve({ ...path, window: 'initiation' }, g.window('initiation', path.offer))
+    case 'advance': return yield* approachNext(path)
+    case 'rez':
+      clearIceIntent(g)
+      return yield* runTiming.resolve({ ...path, window: 'approach-ice' }, g.window('approach-ice', path.offer))
+    case 'innermost':
+      r.position = 1
+      r.ice = path.site.ice[0]
+      r.flags.approached = 1
+      r.phase = 'approach-ice'
+      return yield* g.encounterIce(r.ice, path.site, path.previousRun)
+    case 'encounter': return yield* g.encounterIce(r.ice!, path.site, path.previousRun)
+    case 'pass': return yield* recordPass(path)
+    case 'movement':
+      delete r.flags.keepPosition
+      return yield* movement(path)
+    case 'ask': return yield* jackOut(path)
+    case 'commit': {
+      const choice = g.priorityIntent
+      if (choice?.window !== 'movement' || choice.state !== 'queued') throw Error('Missing movement choice')
+      commitIntent(g)
+      return yield* onMovementChoice(path, { kind: choice.choice })
+    }
+    case 'jackOut': return yield* runTiming.resolve({ ...path, event: 'jackOut' }, g.jackOut())
+    case 'inward': case 'serverWindow': {
+      r.ice = undefined
+      r.subs = []
+      r.pastIce = undefined
+      r.position = Math.max(0, r.position - 1)
+      r.phase = step === 'inward' ? 'movement' : 'approach-server'
+      path.offer = {}
+      const window = step === 'inward' ? 'inward' : 'approach-server'
+      return yield* runTiming.resolve({ ...path, window }, g.window(window, path.offer))
+    }
+    case 'beforeApproach':
+      return yield* runTiming.resolve({ ...path, event: 'beforeApproach' }, g.emit('beforeApproach'))
+    case 'approachServer': {
+      const key = 'approach:' + r.server
+      r.flags[key] = (r.flags[key] || 0) + 1
+      return yield* runTiming.resolve({ ...path, event: 'approachServer' }, g.emit('approachServer'))
+    }
+    case 'reach': return yield* reachServer(path)
+    case 'finish': return yield* finishRun(path)
+    default: throw Error('Invalid run path')
+  }
+}
+
 function* approachNext(path: Path): Flow {
   const { g } = path
   const r = g.run!
-  if (r.ended) return yield* finishRun(path)
   clearIntent(g, 'approach-server')
   r.pastIce = undefined
   if (r.flags.redirected) {
@@ -456,10 +464,9 @@ function* approachNext(path: Path): Flow {
     }
     path.site = next
   }
-  const directEncounter = r.flags.redirectEncounter
-  if (directEncounter) delete r.flags.redirectEncounter
-  const ice = path.site.ice[r.position - 1]
-  if (!ice) {
+  const step = runStep('nextIce', g, path.site)
+  if (r.flags.redirectEncounter) delete r.flags.redirectEncounter
+  if (step === 'unprotected') {
     clearIceIntent(g)
     r.position = 0
     if (!path.site.ice.length && g.observes('passAllIce')) {
@@ -469,6 +476,7 @@ function* approachNext(path: Path): Flow {
     }
     return yield* movement(path)
   }
+  const ice = path.site.ice[r.position - 1]
   r.ice = ice
   delete r.replacementIce
   r.flags.lastFullyBroken = 0
@@ -478,17 +486,20 @@ function* approachNext(path: Path): Flow {
   r.boosts = bag()
   r.flags.bypass = 0
   r.flags.noEtr = 0
-  if (directEncounter) return yield* (ice.rezzed ? g.encounterIce(ice, path.site, path.previousRun) : passIce(path))
+  if (step === 'encounter') return yield* g.encounterIce(ice, path.site, path.previousRun)
+  if (step === 'pass') return yield* recordPass(path)
   if (path.offer?.declined && g.observes('approachIce', ice)) path.offer = {}
   return yield* runTiming.resolve({ ...path, event: 'approachIce' }, g.emit('approachIce', ice))
 }
 
 export function* passIce(path: Path): Flow {
+  return yield* follow(path, 'encounter')
+}
+
+function* recordPass(path: Path): Flow {
   const { g, site } = path
   const r = g.run!
   let ice = r.ice!
-  if (r.ended) return yield* finishRun(path)
-  if (r.flags.redirected) return yield* approachNext(path)
   r.phase = 'movement'
   const bypassed = r.flags.bypass ? ice : undefined
   // CR 6.2.7c, 6.6.2: a swap to HQ ends the encounter with
@@ -501,7 +512,8 @@ export function* passIce(path: Path): Flow {
   }
   delete r.replacementIce
   r.pastIce = { uid: ice.uid, bypassed: ice === bypassed }
-  if (ice.zone === 'installed') {
+  const step = runStep('passing', g, site)
+  if (step !== 'leave') {
     r.flags.passed = (r.flags.passed || 0) + 1
     r.flags['passed:' + ice.uid] = 1
     if (g.deckIncludes('runner', d => !!d.tracksPassedIce) || g.runner.hand.some(t => def(t).tracksPassedIce))
@@ -512,24 +524,12 @@ export function* passIce(path: Path): Flow {
       g.flags.breakOuter = (g.flags.breakOuter || 0) + 1
     // CR 6.9.4a: passing the innermost ice and passing all ice
     // meet their trigger conditions together, before the jack-out window.
-    const reactions = r.position === 1 && g.observes('passAllIce')
+    const reactions = step === 'passAll' && g.observes('passAllIce')
       ? g.triggers({ event: 'passIce', target: ice, batch: [{ event: 'passIce', target: ice }, { event: 'passAllIce' }] })
       : g.emit('passIce', ice)
     return yield* runTiming.resolve({ ...path, event: 'passIce' }, reactions)
   }
-  return yield* leaveIce(path)
-}
-
-function* leaveIce(path: Path): Flow {
-  const { g } = path
-  const r = g.run!
-  if (r.flags.followsIce) {
-    path.site = g.servers.find(s => s.id === r.server) ?? path.site
-    delete r.flags.followsIce
-  }
-  if (r.flags.redirected || path.site.id !== r.server) return yield* approachNext(path)
-  delete r.flags.keepPosition
-  return yield* movement(path)
+  return yield* follow(path, 'passIce')
 }
 
 function* movement(path: Path): Flow {
@@ -541,8 +541,7 @@ function* movement(path: Path): Flow {
 
 const onMovementChoice = reply(function* (path: Path, { kind }: { kind: string }): Flow {
   clearIntent(path.g, 'movement')
-  if (kind === 'jack-out') return yield* runTiming.resolve({ ...path, event: 'jackOut' }, path.g.jackOut())
-  return yield* inward(path)
+  return yield* follow(path, kind === 'jack-out' ? 'jack-out' : 'continue')
 })
 
 export function movementOptions(g: Match) {
@@ -564,20 +563,6 @@ const jackOut = domainQuestion({ choose: 'jack-out' }, ({ g }: Path) => ({
   options: movementOptions(g),
 }), onMovementChoice)
 
-function* inward(path: Path): Flow {
-  const { g } = path
-  const r = g.run!
-  if (r.ended) return yield* finishRun(path)
-  r.ice = undefined
-  r.subs = []
-  r.pastIce = undefined
-  r.position = Math.max(0, r.position - 1)
-  r.phase = r.position ? 'movement' : 'approach-server'
-  path.offer = {}
-  const window = r.position ? 'inward' : 'approach-server'
-  return yield* runTiming.resolve({ ...path, window }, g.window(window, path.offer))
-}
-
 function* reachServer({ g, site, previousRun }: Starting): Flow {
   const r = g.run!
   const run = { g, previousRun }
@@ -585,12 +570,14 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
   r.flags.reachedServer = 1
   const blockers: Piece[] = []
   if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
-  if (!r.flags.noSuccess && (r.flags.successHQ || r.flags.successRD)) {
-    r.server = r.flags.successRD ? 'rd' : 'hq'
+  let step = runStep('reach', g)
+  if (step === 'hq' || step === 'rd') {
+    r.server = step
     site = g.servers.find(s => s.id === r.server)!
     if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
+    step = runStep('retargeted', g)
   }
-  if (r.flags.noSuccess) {
+  if (step === 'suppress') {
     const origin = r.noSuccessEntry ? { entry: r.noSuccessEntry, action: r.noSuccessAction }
       : r.noSuccessAction ? { ...cardOrigin(r.noSuccessAction, undefined, r.noSuccessAction.uid), action: r.noSuccessAction }
       : blockers.length ? g.resources.originOf(blockers) : ruleOrigin('run')
@@ -605,12 +592,5 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
       undefined, undefined, runOutcomeOrigin(r))
     return yield* runTiming.resolve({ ...run, event: 'success' }, g.emit('success', r.source))
   }
-  return yield* breachReachedServer(run)
-}
-
-function* breachReachedServer(run: Running): Flow {
-  const { g } = run
-  const r = g.run!
-  if (!r.ended && !r.flags.noBreach) return yield* g.breach(r.server, { previousRun: run.previousRun })
-  return yield* finishRun(run)
+  return yield* conclusion(run, 'replaceBreach')
 }

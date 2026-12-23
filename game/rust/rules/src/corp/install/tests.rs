@@ -1,0 +1,514 @@
+//! Additional install costs, replacement and split discounts. These use
+//! the same menus and decision restore as ordinary paid installs.
+use crate::{
+    Action, Event, Game, Phase,
+    Side::Corp,
+    Uid, id,
+    runner::Choice,
+    test_support::{install, restore, table},
+};
+use trace7_cards::orders::InstallPrice;
+
+fn taxed(site: &str) -> Game {
+    let mut g = table();
+    let source = install(&mut g, "diwan");
+    g.trigger(source, Event::Installed).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Runner(Choice::Assign(Some(site.into()))))
+        .unwrap();
+    g.active = Corp;
+    g.side = Corp;
+    g.phase = Phase::Action;
+    g.corp.clicks = 3;
+    g
+}
+
+fn incoming(g: &mut Game, print: &str) -> Uid {
+    g.corp.hand[0].id = id(print).unwrap();
+    g.corp.hand[0].uid
+}
+
+fn at(g: &Game, card: Uid, site: &str) -> Option<Action> {
+    g.actions()
+        .into_iter()
+        .find(|a| matches!(a,Action::Install{uid,server:Some(dest),..} if *uid==card && dest==site))
+}
+
+#[test]
+fn replacing_a_rezzed_asset_does_not_offer_or_spend_obs_search() {
+    use crate::{Cause, Occurrence, Rule, Server};
+    for (print, upgrade) in [("azef_protocol", false), ("svyatogor_excavator", true)] {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.corp.clicks = 3;
+        g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let observer = install(&mut g, "gravedigger");
+        let old = install(&mut g, "spin_doctor");
+        let mut site = Server::new("remote1".into());
+        site.root
+            .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+        if upgrade {
+            let kept = install(&mut g, "mavirus");
+            g.piece_mut(kept).unwrap().rezzed = false;
+            site.root
+                .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+        }
+        g.servers.push(site);
+        g.next_remote = 2;
+        let target = incoming(&mut g, print);
+        g.begin_recording();
+        g.apply(at(&g, target, "remote1").unwrap()).unwrap();
+        if upgrade {
+            assert_eq!(g.phase, Phase::Replace);
+            g = restore(&g);
+            g.begin_recording();
+            g.apply(Action::Answer(false)).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.corp.clicks, 2);
+        assert!(
+            g.server("remote1")
+                .unwrap()
+                .root
+                .iter()
+                .any(|p| p.uid == target)
+        );
+        assert_eq!(g.piece(observer).unwrap().virus, 1);
+        assert!(g.activity().events.iter().any(|e| {
+            e.origin.cause == Cause::Rule(Rule::Install)
+                && matches!(e.fact, Occurrence::Trash { card, by: Some(Corp), .. } if card.uid == old)
+        }));
+        // The first unrelated, qualifying trash still asks in this turn.
+        let mut g = restore(&g);
+        let paid = install(&mut g, "ice_wall");
+        g.trash_corp_cost(paid).unwrap();
+        g.settle().unwrap();
+        assert!(g.actions().contains(&Action::Answer(true)));
+    }
+}
+
+#[test]
+fn replacing_an_asset_finishes_its_trash_choice_before_the_new_card_leaves_hq() {
+    use crate::{Occurrence, Server};
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let campaign = install(&mut g, "marilyn_campaign");
+    let mut site = Server::new("remote1".into());
+    site.root
+        .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+    g.servers.push(site);
+    g.next_remote = 2;
+    let target = incoming(&mut g, "sundew");
+    let initial = g.corp.hand.len();
+    g.begin_recording();
+    g.apply(at(&g, target, "remote1").unwrap()).unwrap();
+    assert_eq!(g.corp.clicks, 2);
+    assert_eq!(g.corp.hand.len(), initial);
+    assert!(g.corp.hand.iter().any(|p| p.uid == target));
+    assert!(g.server("remote1").unwrap().root.is_empty());
+    assert!(g.corp.discard.iter().any(|p| p.uid == campaign));
+    assert!(
+        !g.activity().events.iter().any(|e| {
+            matches!(e.fact, Occurrence::Installed { card, .. } if card.uid == target)
+        })
+    );
+
+    for shuffle in [false, true] {
+        let mut resumed = restore(&g);
+        resumed.begin_recording();
+        resumed.apply(Action::Answer(shuffle)).unwrap();
+        assert_eq!(resumed.corp.clicks, 2);
+        assert_eq!(resumed.corp.hand.len(), initial - 1);
+        assert_eq!(resumed.corp.deck.iter().any(|p| p.uid == campaign), shuffle);
+        assert_eq!(
+            resumed.corp.discard.iter().any(|p| p.uid == campaign),
+            !shuffle
+        );
+        let row = &resumed.server("remote1").unwrap().root;
+        assert_eq!(row.len(), 1);
+        assert_eq!(row[0].uid, target);
+        assert!(!row[0].rezzed);
+        assert_eq!(
+            resumed
+                .activity()
+                .events
+                .iter()
+                .filter(|e| {
+                    matches!(e.fact, Occurrence::Installed { card, .. } if card.uid == target)
+                })
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn trashing_the_last_defender_clears_only_the_outer_layer_charge() {
+    let mut g = taxed("hq");
+    let rd = install(&mut g, "ice_wall");
+    let ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+    g.server_mut("rd").unwrap().ice.push(ice);
+    let hq = install(&mut g, "ice_wall");
+    install(&mut g, "network_exchange");
+    let uid = incoming(&mut g, "palisade");
+    g.corp.credits = 0;
+    assert!(at(&g, uid, "hq").is_none());
+    g.apply(at(&g, uid, "rd").unwrap()).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(rd)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == rd));
+    assert_eq!(g.server("hq").unwrap().ice[0].uid, hq);
+    assert_eq!(g.server("rd").unwrap().ice[0].uid, uid);
+    assert_eq!(g.corp.credits, 0);
+}
+
+fn eden(g: &mut Game) {
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("eden_fragment").unwrap();
+    agenda.faceup = true;
+    g.corp.scored.push(agenda);
+    g.installed_ice = false;
+}
+
+#[test]
+fn the_first_free_ice_ignores_outer_tax_and_keeps_the_designated_charge() {
+    let mut g = taxed("hq");
+    install(&mut g, "ice_wall");
+    install(&mut g, "network_exchange");
+    eden(&mut g);
+    let uid = incoming(&mut g, "archer");
+    g.corp.credits = 30;
+    g.apply(at(&g, uid, "hq").unwrap()).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.server("hq").unwrap().ice[1].uid, uid);
+    assert_eq!(g.corp.credits, 29);
+}
+
+#[test]
+fn an_older_catalog_cannot_discount_an_additional_cost_on_resume() {
+    for pool in [5, crate::CURRENT_CARD_POOL] {
+        let mut g = taxed("hq");
+        g.pool_version = pool;
+        let guard = install(&mut g, "ice_wall");
+        eden(&mut g);
+        let uid = incoming(&mut g, "archer");
+        g.corp.credits = 0;
+        let g = restore(&g);
+        assert!(at(&g, uid, "hq").is_none());
+        let surcharge = g.designated_install_tax("hq");
+        for price in [
+            InstallPrice::Discount(1),
+            InstallPrice::Split(3),
+            InstallPrice::WaiveCredits,
+        ] {
+            let fee = price.fee(1, surcharge);
+            assert_eq!(fee, 1);
+            assert!(!g.affordable_site(id("archer").unwrap(), "hq", fee));
+        }
+        assert!(g.corp.hand.iter().any(|p| p.uid == uid));
+        assert_eq!(g.server("hq").unwrap().ice[0].uid, guard);
+    }
+}
+
+#[test]
+fn mandatory_install_charges_leave_the_whole_allowance_for_rez() {
+    let mut g = taxed("hq");
+    let card = incoming(&mut g, "enigma");
+    g.corp.credits = 1;
+    g.install_and_rez(card, "hq".into(), 1, 3).unwrap();
+    g.settle().unwrap();
+    for _ in 0..4 {
+        if g.server("hq")
+            .unwrap()
+            .ice
+            .iter()
+            .any(|p| p.uid == card && p.rezzed)
+        {
+            break;
+        }
+        g = restore(&g);
+        let actions = g.actions();
+        let choice = actions
+            .iter()
+            .find(|a| {
+                matches!(
+                    a,
+                    Action::Answer(true)
+                        | Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(0))
+                )
+            })
+            .unwrap_or_else(|| panic!("{actions:?}"));
+        g.apply(choice.clone()).unwrap();
+    }
+    let ice = &g.server("hq").unwrap().ice[0];
+    assert_eq!(ice.uid, card);
+    assert!(ice.rezzed);
+    assert_eq!(g.corp.credits, 0);
+}
+
+#[test]
+fn a_waived_install_during_a_run_pays_the_server_charge_but_ignoring_all_costs_does_not() {
+    for budget in [0, 1] {
+        let mut g = taxed("rd");
+        let mine = install(&mut g, "minelayer");
+        let ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
+        g.server_mut("rd").unwrap().ice.push(ice);
+        let card = incoming(&mut g, "palisade");
+        g.corp.credits = budget;
+        g.active = crate::Side::Runner;
+        g.side = g.active;
+        g.apply(Action::Run("rd".into())).unwrap();
+        for _ in 0..32 {
+            if g.fixed_ice_install().is_some() || !g.actions().contains(&Action::Continue) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        if budget == 0 {
+            assert!(!g.actions().contains(&Action::Select(card)));
+            assert!(g.corp.hand.iter().any(|p| p.uid == card));
+            assert!(g.fixed_ice_install().is_none());
+            continue;
+        }
+        assert_eq!(g.fixed_ice_install(), Some(("rd", 1)));
+        let mut g = restore(&g);
+        let pick = Action::Select(card);
+        assert!(g.actions().contains(&pick));
+        assert_eq!(crate::view::action(&g, &pick)["serverInstall"]["cost"], 1);
+        g.apply(pick).unwrap();
+        g.apply(Action::Answer(false)).unwrap();
+        let row = |g: &Game| {
+            g.server("rd")
+                .unwrap()
+                .ice
+                .iter()
+                .map(|p| p.uid)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(row(&g), [mine, card]);
+        assert_eq!(g.corp.credits, 0);
+
+        let other = incoming(&mut g, "archer");
+        let mut agenda = g.corp.deck.pop().unwrap();
+        agenda.id = id("timely_public_release").unwrap();
+        agenda.agenda = 1;
+        agenda.faceup = true;
+        let source = agenda.uid;
+        g.corp.scored.push(agenda);
+        g.run = None;
+        g.phase = Phase::Response;
+        g.active = Corp;
+        g.side = Corp;
+        let use_counter = Action::Ability {
+            uid: source,
+            index: 0,
+        };
+        assert!(g.actions().contains(&use_counter), "{:?}", g.actions());
+        g.apply(use_counter).unwrap();
+        g.apply(Action::Select(other)).unwrap();
+        g.apply(Action::CorpChoice(
+            crate::corp_extra::orders::Choice::IceSlot {
+                server: "rd".into(),
+                position: 2,
+            },
+        ))
+        .unwrap();
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(row(&g), [mine, card, other]);
+        assert_eq!(g.corp.credits, 0);
+    }
+}
+
+#[test]
+fn protected_rows_require_funds_at_the_actual_destination() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.credits = 0;
+    install(&mut g, "architect");
+    let other = g.server_mut("hq").unwrap().ice.pop().unwrap();
+    g.server_mut("rd").unwrap().ice.push(other);
+    let guard = install(&mut g, "architect");
+    let card = incoming(&mut g, "palisade");
+    for site in ["hq", "rd"] {
+        assert!(at(&g, card, site).is_none());
+        assert!(
+            g.apply(Action::Install {
+                uid: card,
+                server: Some(site.into()),
+                cost: 1
+            })
+            .is_err()
+        );
+        assert!(g.corp.hand.iter().any(|p| p.uid == card));
+    }
+    let funds = install(&mut g, "dedicated_technician_team");
+    g.piece_mut(funds).unwrap().credits = 2;
+    let mut g = restore(&g);
+    assert!(at(&g, card, "rd").is_none());
+    g.apply(at(&g, card, "hq").unwrap()).unwrap();
+    assert!(g.piece(guard).unwrap().rezzed);
+    assert_eq!(
+        g.server("hq")
+            .unwrap()
+            .ice
+            .iter()
+            .map(|p| p.uid)
+            .collect::<Vec<_>>(),
+        [guard, card]
+    );
+    assert_eq!(g.corp.credits, 0);
+    assert_eq!(g.piece(funds).unwrap().credits, 1);
+}
+
+fn score(g: &mut Game, print: &str) {
+    let a = install(g, print);
+    g.piece_mut(a).unwrap().advancement = 6;
+    g.phase = Phase::Response;
+    g.active = Corp;
+    g.side = Corp;
+    g.apply(Action::Score(a)).unwrap();
+}
+
+#[test]
+fn an_unaffordable_existing_remote_leaves_only_the_new_remote() {
+    let mut g = table();
+    let guard = install(&mut g, "architect");
+    let mut remote = crate::Server::new("remote1".into());
+    remote
+        .ice
+        .push(g.server_mut("hq").unwrap().ice.pop().unwrap());
+    g.servers.push(remote);
+    g.next_remote = 2;
+    g.corp.deck[0].id = id("ice_wall").unwrap();
+    let card = g.corp.deck[0].uid;
+    g.corp.credits = 0;
+    score(&mut g, "remote_enforcement");
+    let mut g = restore(&g);
+    g.apply(Action::Select(card)).unwrap();
+    assert!(at(&g, card, "remote1").is_none());
+    if let Some(new) = at(&g, card, "new") {
+        g.apply(new).unwrap();
+    }
+    assert!(g.piece(card).unwrap().rezzed);
+    assert!(g.piece(guard).unwrap().rezzed);
+    assert!(
+        g.servers
+            .iter()
+            .any(|s| s.id != "remote1" && s.ice.iter().any(|p| p.uid == card))
+    );
+    assert_eq!(g.corp.credits, 0);
+}
+
+#[test]
+fn installing_from_the_deck_or_archives_waives_only_the_base_price() {
+    for source in ["architect", "interns", "team_sponsorship"] {
+        let mut g = taxed("hq");
+        install(&mut g, "architect");
+        let card = if source == "architect" {
+            g.corp.deck[0].id = id("ice_wall").unwrap();
+            g.corp.deck[0].uid
+        } else {
+            let mut p = g.corp.deck.pop().unwrap();
+            p.id = id("ice_wall").unwrap();
+            let uid = p.uid;
+            g.corp.discard.push(p);
+            uid
+        };
+        let before = g.corp.credits;
+        match source {
+            "architect" => {
+                g.side = crate::Side::Runner;
+                g.active = g.side;
+                g.apply(Action::Run("hq".into())).unwrap();
+                for _ in 0..32 {
+                    if !g.actions().contains(&Action::Continue) {
+                        break;
+                    }
+                    g.apply(Action::Continue).unwrap();
+                }
+            }
+            "interns" => {
+                let op = incoming(&mut g, "interns");
+                g.apply(Action::Play { uid: op, cost: 0 }).unwrap();
+            }
+            _ => {
+                install(&mut g, "team_sponsorship");
+                score(&mut g, "vanity_project");
+            }
+        }
+        let mut g = restore(&g);
+        let select = Action::Select(card);
+        assert!(g.actions().contains(&select), "{source} {:?}", g.actions());
+        g.apply(select).unwrap();
+        let mut g = restore(&g);
+        let action = at(&g, card, "hq").unwrap();
+        assert!(
+            matches!(action, Action::Install { cost: 1, .. }),
+            "{source}"
+        );
+        g.apply(action).unwrap();
+        assert_eq!(g.server("hq").unwrap().ice[1].uid, card, "{source}");
+        assert_eq!(g.corp.credits, before - 1, "{source}");
+    }
+}
+
+// CR 8.5.6b. Ordinary charges still apply when a position is specified.
+// The remaining inward installs in printed effects are free.
+#[test]
+fn removing_two_ice_together_lowers_the_price_without_moving_the_declared_gap() {
+    let mut g = table();
+    g.phase = Phase::Action;
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let [first, middle, last] = ["tithe", "palisade", "tithe"].map(|name| install(&mut g, name));
+    let ice = incoming(&mut g, "ansel_1_0");
+    g.corp.credits = 1;
+    let full = match at(&g, ice, "hq").unwrap() {
+        Action::Install { cost, .. } => cost,
+        _ => unreachable!(),
+    };
+    assert_eq!(full, 3);
+    g.reserve_install(
+        ice,
+        "hq".into(),
+        full,
+        Some(1),
+        None,
+        super::Disclosure::Printed,
+    )
+    .unwrap();
+    for uid in [last, first] {
+        assert!(!g.actions().contains(&Action::Answer(false)));
+        g.apply(Action::Select(uid)).unwrap();
+        g = restore(&g);
+    }
+    assert_eq!(g.server("hq").unwrap().ice.len(), 3);
+    g.begin_recording();
+    g.apply(Action::Answer(false)).unwrap();
+    let row = &g.server("hq").unwrap().ice;
+    assert_eq!(row.iter().map(|p| p.uid).collect::<Vec<_>>(), [ice, middle]);
+    let trashed = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match e.fact {
+            crate::Occurrence::Trash { card, by, .. } => {
+                assert_eq!(by, Some(Corp), "Corp pays replacement costs");
+                Some((card.uid, e.origin))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(trashed.len(), 2);
+    assert_eq!(trashed[0].1, trashed[1].1);
+    assert!(trashed.iter().any(|(uid, _)| *uid == first));
+    assert!(trashed.iter().any(|(uid, _)| *uid == last));
+    assert_eq!(g.corp.credits, 0);
+}

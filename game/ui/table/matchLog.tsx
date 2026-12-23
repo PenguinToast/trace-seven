@@ -41,7 +41,7 @@ import { paidActionLog } from './paidActionLog.ts'
 import { pricedReceipt } from './logPrice.ts'
 import { LogCost } from './LogCost.tsx'
 import { LogClickCost } from './LogClickCost.tsx'
-import { clickCaptions, clickCostLabel, logReceipts, playCaptions, playWithGain, type Receipt } from './logReceipts.ts'
+import { activationCaptions, clickCaptions, clickCostLabel, logReceipts, playCaptions, playWithGain, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
 type DisplayEvent = Omit<LogEvent, 'parts'> & { parts: MessagePart[] }
@@ -81,6 +81,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   const captions = breakCaptions(history.flatMap(batch => batch.breaks ?? []))
   const receipts = logReceipts(lines, logCount, history.map(batch => ({ ...batch, rows: logRows(batch) })))
   const plays = playCaptions(lines, logCount, receipts)
+  const activations = activationCaptions(lines, logCount, history, receipts)
   const played = new Map<number, Entry>()
   const priced = clickCaptions(history)
   function addReceipts(at: number) {
@@ -99,6 +100,15 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   for (const [index, line] of lines.entries()) {
     if (folded.has(index)) continue
     const ordinal = (logCount ?? lines.length) - lines.length + index + 1
+    const activation = activations.get(index)
+    if (activation) {
+      folded.add(index + 1)
+      group.entries.push({ at: ordinal - 1, notedAt: ordinal, repeatedAt: ordinal, count: 1,
+        event: { kind: activation.kind, side: activation.side, parts: displayLog(activation, language, systems) },
+        raw: activation.raw, original: [line, lines[index + 1]], receipt: receipts.get(index + 2)![0] })
+      lastCaption = undefined
+      continue
+    }
     const payment = paidActionLog(line, index, receipts)
     if (payment) {
       const { action, cost, children, receipt } = payment

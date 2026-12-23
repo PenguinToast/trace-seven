@@ -1,0 +1,210 @@
+[
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:45",
+    "title": "waiting and live public counts follow distinct accounts across tabs, seat changes and the deal",
+    "assertions": [
+      "59:5",
+      "63:5",
+      "66:5",
+      "78:5",
+      "82:5",
+      "86:5",
+      "98:5",
+      "102:5",
+      "103:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::tabs_seat_changes_and_deal_preserve_one_watcher_per_account"
+    ],
+    "digest": "864235e8674fb9a7731039e6"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:106",
+    "title": "a delayed replica handles a spectator taking and leaving a seat from one tab",
+    "params": [
+      {
+        "duplicate": false
+      }
+    ],
+    "assertions": [
+      "128:9",
+      "148:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::a_delayed_replica_observes_seat_changes_once_with_or_without_a_second_tab"
+    ],
+    "digest": "e0c0f472bc3f6462b794e675"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:106",
+    "title": "a delayed replica handles a spectator taking and leaving a seat with a second tab",
+    "params": [
+      {
+        "duplicate": true
+      }
+    ],
+    "assertions": [
+      "128:9",
+      "148:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::a_delayed_replica_observes_seat_changes_once_with_or_without_a_second_tab"
+    ],
+    "digest": "e0c0f472bc3f6462b794e675"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:152",
+    "title": "private lobby counts reveal no names or invite, even when the same watcher uses both addresses",
+    "assertions": [
+      "162:5",
+      "175:5",
+      "176:5",
+      "180:5",
+      "181:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::private_alias_and_invitation_share_membership_without_exposing_names_or_raw_invitation"
+    ],
+    "digest": "cf2c5f5b13cdecd2b4004911"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:184",
+    "title": "only seats see the private live roster with chat off, including full-info viewers and revocations",
+    "assertions": [
+      "199:5",
+      "203:5",
+      "204:11",
+      "212:5",
+      "214:5",
+      "215:5",
+      "216:5"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::only_seats_receive_the_live_roster_across_full_info_and_public_revocations"
+    ],
+    "digest": "ef21d1d08dc066e01606edd1"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:184",
+    "title": "only seats see the private live roster with chat off, including full-info viewers and revocations",
+    "params": [
+      {
+        "perspective": "omni"
+      },
+      {
+        "perspective": "corp"
+      },
+      {
+        "perspective": "runner"
+      }
+    ],
+    "assertions": [
+      "209:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::only_seats_receive_the_live_roster_across_full_info_and_public_revocations"
+    ],
+    "digest": "ef21d1d08dc066e01606edd1"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:184",
+    "title": "only seats see the private live roster with chat off, including full-info viewers and revocations",
+    "params": [
+      {
+        "p": {
+          "expression": "corp"
+        }
+      },
+      {
+        "p": {
+          "expression": "runner"
+        }
+      },
+      {
+        "p": {
+          "expression": "viewer"
+        }
+      },
+      {
+        "p": {
+          "expression": "coach"
+        }
+      }
+    ],
+    "assertions": [
+      "222:9",
+      "223:9",
+      "224:14"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::only_seats_receive_the_live_roster_across_full_info_and_public_revocations"
+    ],
+    "digest": "ef21d1d08dc066e01606edd1"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:184",
+    "title": "only seats see the private live roster with chat off, including full-info viewers and revocations",
+    "params": [
+      {
+        "seat": {
+          "expression": "corp"
+        }
+      },
+      {
+        "seat": {
+          "expression": "runner"
+        }
+      }
+    ],
+    "assertions": [
+      "234:7",
+      "237:7"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::only_seats_receive_the_live_roster_across_full_info_and_public_revocations"
+    ],
+    "digest": "ef21d1d08dc066e01606edd1"
+  },
+  {
+    "ts": "tests/server/spectatorPresence.test.ts:184",
+    "title": "only seats see the private live roster with chat off, including full-info viewers and revocations",
+    "params": [
+      {
+        "p": {
+          "expression": "viewer"
+        }
+      },
+      {
+        "p": {
+          "expression": "duplicate"
+        }
+      },
+      {
+        "p": {
+          "expression": "coach"
+        }
+      },
+      {
+        "p": {
+          "expression": "outside"
+        }
+      }
+    ],
+    "assertions": [
+      "239:58"
+    ],
+    "lane": "postgres",
+    "rust": [
+      "server/src/native/audience/tests/presence.rs::only_seats_receive_the_live_roster_across_full_info_and_public_revocations"
+    ],
+    "digest": "ef21d1d08dc066e01606edd1"
+  }
+]

@@ -1,6 +1,6 @@
 import { cards } from '../../catalog.ts'
 import { hostMoves } from '../../logEvents.ts'
-import type { BoardEvent, Face, Side, View } from '../../types.ts'
+import type { BoardEvent, EventRef, Face, Side, View } from '../../types.ts'
 import { recordedMotion } from './statFeedback.ts'
 
 // Earlier recordings omit the sleeve. Use the immediate host only
@@ -30,7 +30,7 @@ function roots(view: View) {
 // Both the log and the flight use the last destination of the physical
 // copy. A position-only change can show a landing, but has no log owner.
 export function hostChanges(before: View, after: View, events: BoardEvent[], consecutive: boolean) {
-  const arrivals = new Map<string, { root: Face; face: Face; parent: Face; at?: number; event?: number; handUid?: string }>()
+  const arrivals = new Map<string, { root: Face; face: Face; parent: Face; at?: number; event?: EventRef; handUid?: string }>()
   const moves = hostMoves(before, after, events)
   const recorded = recordedMotion(after, consecutive)
   if (recorded && !moves.size) return arrivals

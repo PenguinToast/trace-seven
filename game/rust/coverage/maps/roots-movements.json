@@ -1,0 +1,342 @@
+[
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:7",
+    "title": "Allele trades one copy from HQ for one copy from Archives",
+    "assertions": [
+      17,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::allele_trades_one_physical_copy_from_hq_for_an_archived_card"
+    ],
+    "digest": "f445bf5c9f10d957a4cf771a"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:20",
+    "title": "Spin Doctor can recycle one of two targets and decline the remaining slot",
+    "assertions": [
+      28,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::spin_doctor_can_recycle_one_copy_and_decline_the_second_slot"
+    ],
+    "digest": "13315af248b09c672758ab3c"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:31",
+    "title": "Shannon draws from the bottom, then chooses an agenda from Archives without shuffling",
+    "assertions": [
+      38,
+      44,
+      45,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50",
+      "tests/matches/roots.ts:68",
+      "tests/matches/roots.ts:37"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::shannon_draws_from_the_bottom_and_puts_an_archived_agenda_there_without_shuffling"
+    ],
+    "digest": "b3953e2025f2e9181d53e1ab"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:48",
+    "title": "Mumbad City Hall can play Consulting Visit out of R&D",
+    "assertions": [
+      55,
+      58,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::city_hall_plays_consulting_visit_and_the_selected_operation_from_rd"
+    ],
+    "digest": "8a67801152f320b57b3483b7"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:61",
+    "variants": [
+      {
+        "title": "la_costa_grid advances the chosen card of two only",
+        "params": [
+          {
+            "id": "la_costa_grid"
+          }
+        ]
+      },
+      {
+        "title": "cayambe_grid advances the chosen card of two only",
+        "params": [
+          {
+            "id": "cayambe_grid"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      68,
+      69,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::la_costa_and_cayambe_advance_only_the_selected_card_here"
+    ],
+    "digest": "270dd586ada02b2901b00f01"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:73",
+    "variants": [
+      {
+        "title": "mercia_b4ll4rd moves to R&D at the end of the turn",
+        "params": [
+          {
+            "id": "mercia_b4ll4rd"
+          }
+        ]
+      },
+      {
+        "title": "isaac_liberdade moves to R&D at the end of the turn",
+        "params": [
+          {
+            "id": "isaac_liberdade"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      85,
+      86,
+      87,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::end_of_turn_upgrades_move_to_rd_and_resolve_only_their_own_benefits"
+    ],
+    "digest": "119e1eeb7de0bfeb394734ca"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:73",
+    "variants": [
+      {
+        "title": "adrian_seis moves to R&D at the end of the turn",
+        "params": [
+          {
+            "id": "adrian_seis"
+          }
+        ]
+      },
+      {
+        "title": "vovo_ozetti moves to R&D at the end of the turn",
+        "params": [
+          {
+            "id": "vovo_ozetti"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      85,
+      86,
+      87,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::end_of_turn_upgrades_move_to_rd_and_resolve_only_their_own_benefits"
+    ],
+    "digest": "119e1eeb7de0bfeb394734ca"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:90",
+    "title": "Adrian hides only himself on a tie and only the agenda on different bids",
+    "params": [
+      {
+        "tie": true
+      },
+      {
+        "tie": false
+      }
+    ],
+    "assertions": [
+      99,
+      100,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::adrian_hides_only_himself_on_a_tie_and_only_the_agenda_on_a_mismatch"
+    ],
+    "digest": "0c502e057dbef31236cb95aa"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:104",
+    "title": "The Corp can conceal the reverse chosen for Project Genesis at setup",
+    "assertions": [
+      107,
+      108,
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::project_genesis_conceals_the_selected_reverse_when_dealing_hq"
+    ],
+    "digest": "2f6716a559a07f53329731e5"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:111",
+    "title": "Overseer can stop paying after the first of three cards trashed from HQ",
+    "assertions": [
+      119,
+      121,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:68",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::overseer_can_stop_paying_after_the_first_of_three_hq_trashes"
+    ],
+    "digest": "57b7320502734cb48e86ae75"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:124",
+    "title": "A sponsored rez through Quarantine System can be reversed with Test Ground",
+    "assertions": [
+      134,
+      135,
+      139,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::test_ground_can_reverse_the_quarantine_discounted_rez"
+    ],
+    "digest": "b23b5bfda880bcc33593fcd7"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:142",
+    "title": "Awakening Center loses the discounted bioroid at the end of the run",
+    "assertions": [
+      148,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:37",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::awakening_centers_discounted_bioroid_is_trashed_when_the_run_ends"
+    ],
+    "digest": "3c376ade68b307be4e7dd1af"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:151",
+    "title": "Broadcast Square prevents bad publicity taken on rez",
+    "assertions": [
+      157,
+      158,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:61",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::broadcast_square_prevents_the_rez_bad_publicity"
+    ],
+    "digest": "547912e760b27c4710fd61b8"
+  },
+  {
+    "ts": "tests/matches/rootsMovements.test.ts:161",
+    "title": "CSR Campaign may take or pass an extra draw before the mandatory one",
+    "params": [
+      {
+        "draw": true
+      },
+      {
+        "draw": false
+      }
+    ],
+    "assertions": [
+      168,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/matches/driver.ts:43",
+      "tests/matches/driver.ts:45",
+      "tests/matches/driver.ts:62",
+      "tests/matches/roots.ts:49",
+      "tests/matches/roots.ts:50"
+    ],
+    "rust": [
+      "rules/src/test_support/board/roots/movements.rs::csr_campaign_can_take_or_pass_the_extra_draw_before_the_mandatory_draw"
+    ],
+    "digest": "f8555db6b6a56402d1867013"
+  }
+]

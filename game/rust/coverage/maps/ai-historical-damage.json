@@ -1,0 +1,610 @@
+[
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:25",
+    "title": "A paid SEA trace enables two Scorched Earths on a single tag, unless visible armor covers the second hit",
+    "assertions": [
+      "43:3",
+      "51:3",
+      "52:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/damage_discovery.rs::a_single_paid_trace_and_two_meat_hits_can_only_overcome_partial_armor"
+    ],
+    "digest": "81aec5d9d78c3573c65182b3"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:25",
+    "title": "A paid SEA trace enables two Scorched Earths on a single tag, unless visible armor covers the second hit",
+    "params": [
+      {
+        "id": "sea_source"
+      },
+      {
+        "id": "scorched_earth"
+      }
+    ],
+    "assertions": [
+      "47:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/corp/tests/damage_discovery.rs::a_single_paid_trace_and_two_meat_hits_can_only_overcome_partial_armor"
+    ],
+    "digest": "81aec5d9d78c3573c65182b3"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:25",
+    "title": "A paid SEA trace enables two Scorched Earths on a single tag, unless visible armor covers the second hit",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/damage_discovery.rs::a_single_paid_trace_and_two_meat_hits_can_only_overcome_partial_armor"
+    ],
+    "digest": "81aec5d9d78c3573c65182b3"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:11",
+    "title": "One remaining click can switch off Boom even when the Runner cannot clear both tags",
+    "assertions": [
+      "20:3",
+      "21:3",
+      "22:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::one_click_can_switch_off_a_double_tag_attack_without_removing_every_tag"
+    ],
+    "digest": "28b7bd6eb1744844de620f93"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:11",
+    "title": "One remaining click can switch off Boom even when the Runner cannot clear both tags",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::one_click_can_switch_off_a_double_tag_attack_without_removing_every_tag"
+    ],
+    "digest": "28b7bd6eb1744844de620f93"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:55",
+    "title": "The grip cost of Obokata comes before victory, Personal Evolution fires only on a nonwinning steal",
+    "assertions": [
+      "61:3",
+      "64:3",
+      "65:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::obokata_is_payable_at_match_point_but_retaliation_would_kill_an_earlier_steal"
+    ],
+    "digest": "4abd252f319ec4ffb71be845"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:55",
+    "title": "The grip cost of Obokata comes before victory, Personal Evolution fires only on a nonwinning steal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::obokata_is_payable_at_match_point_but_retaliation_would_kill_an_earlier_steal"
+    ],
+    "digest": "4abd252f319ec4ffb71be845"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:68",
+    "title": "Junebug scales twice per advancement and a known agenda pays only its own server’s Red Herrings",
+    "assertions": [
+      "76:3",
+      "78:3",
+      "79:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::estimate_all_junebug_counters_and_charge_only_local_steal_taxes"
+    ],
+    "digest": "4f15e41df438591fbbf32197"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:68",
+    "title": "Junebug scales twice per advancement and a known agenda pays only its own server’s Red Herrings",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::estimate_all_junebug_counters_and_charge_only_local_steal_taxes"
+    ],
+    "digest": "4f15e41df438591fbbf32197"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:82",
+    "title": "The Runner uses armor before discarding their whole grip to Citadel Sanctuary",
+    "assertions": [
+      "89:3",
+      "90:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::spend_armor_before_trashing_the_entire_grip_and_sanctuary"
+    ],
+    "digest": "bb4e2d2aa121a9a8cefad011"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:82",
+    "title": "The Runner uses armor before discarding their whole grip to Citadel Sanctuary",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::spend_armor_before_trashing_the_entire_grip_and_sanctuary"
+    ],
+    "digest": "bb4e2d2aa121a9a8cefad011"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:93",
+    "title": "Film Critic avoids an unaffordable agenda cost but never delays an affordable winning steal",
+    "assertions": [
+      "100:3",
+      "103:3",
+      "108:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::host_the_unaffordable_agenda_then_take_an_immediate_winning_steal"
+    ],
+    "digest": "705ae13a8c1173594cdf01b4"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:93",
+    "title": "Film Critic avoids an unaffordable agenda cost but never delays an affordable winning steal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::host_the_unaffordable_agenda_then_take_an_immediate_winning_steal"
+    ],
+    "digest": "705ae13a8c1173594cdf01b4"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:111",
+    "title": "Hard breaks up a repeatable fast-advance server the turn it can afford the trash",
+    "assertions": [
+      "120:3",
+      "122:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::remove_a_revealed_fast_advance_grid_on_the_last_click"
+    ],
+    "digest": "640b97d86d2dafc409054d6f"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:111",
+    "title": "Hard breaks up a repeatable fast-advance server the turn it can afford the trash",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::remove_a_revealed_fast_advance_grid_on_the_last_click"
+    ],
+    "digest": "640b97d86d2dafc409054d6f"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:125",
+    "title": "Fund a scoring remote when the alternatives are a steal or a removable discount",
+    "params": [
+      {
+        "id": "reboot_sansan_city_grid",
+        "revealed": false
+      }
+    ],
+    "assertions": [
+      "139:5",
+      "142:5",
+      "144:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::fund_a_grid_trash_before_committing_the_run_on_a_scoring_remote"
+    ],
+    "digest": "6fd37e7b364f6f77425715f1"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:125",
+    "title": "Fund a scoring remote when the alternatives are a steal or a removable discount",
+    "params": [
+      {
+        "id": "sansan_city_grid",
+        "revealed": true
+      }
+    ],
+    "assertions": [
+      "139:5",
+      "142:5",
+      "144:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::fund_a_grid_trash_before_committing_the_run_on_a_scoring_remote"
+    ],
+    "digest": "6fd37e7b364f6f77425715f1"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:125",
+    "title": "Fund a scoring remote when the alternatives are a steal or a removable discount",
+    "params": [
+      {
+        "@tests/ai/historicalDamage.test.ts:126:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:126:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:126:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:126:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::fund_a_grid_trash_before_committing_the_run_on_a_scoring_remote"
+    ],
+    "digest": "6fd37e7b364f6f77425715f1"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:148",
+    "title": "Leave enough credits for a plausible advanced steal after paying for ice",
+    "params": [
+      {
+        "id": "napd_contract",
+        "fee": 4,
+        "clicks": 0
+      },
+      {
+        "id": "reboot_napd_contract",
+        "fee": 3,
+        "clicks": 0
+      },
+      {
+        "id": "ikawah_project",
+        "fee": 2,
+        "clicks": 1
+      }
+    ],
+    "assertions": [
+      "164:5",
+      "167:5",
+      "169:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::reserve_the_likely_advanced_steal_fee_and_click_after_paying_for_ice"
+    ],
+    "digest": "e1fdd9f8ceab18a1c3d56c65"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:148",
+    "title": "Leave enough credits for a plausible advanced steal after paying for ice",
+    "params": [
+      {
+        "@tests/ai/historicalDamage.test.ts:149:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:149:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:149:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:149:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:149:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:149:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::reserve_the_likely_advanced_steal_fee_and_click_after_paying_for_ice"
+    ],
+    "digest": "e1fdd9f8ceab18a1c3d56c65"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:173",
+    "title": "Click through the last bioroid to keep the credits for a priced steal",
+    "assertions": [
+      "185:3",
+      "187:3",
+      "188:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::click_through_the_last_bioroid_to_preserve_steal_credits"
+    ],
+    "digest": "c1d4d73fb335a23a435a9b59"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:173",
+    "title": "Click through the last bioroid to keep the credits for a priced steal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::click_through_the_last_bioroid_to_preserve_steal_credits"
+    ],
+    "digest": "c1d4d73fb335a23a435a9b59"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:191",
+    "title": "Compare bioroid clicks through the inner ice and keep the credits for damage and a steal",
+    "assertions": [
+      "204:3",
+      "206:3",
+      "207:3",
+      "208:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::price_the_inner_ice_and_access_damage_before_spending_clicks_on_a_bioroid"
+    ],
+    "digest": "b0e93f1983c957d0d51f2b0a"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:191",
+    "title": "Compare bioroid clicks through the inner ice and keep the credits for damage and a steal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::price_the_inner_ice_and_access_damage_before_spending_clicks_on_a_bioroid"
+    ],
+    "digest": "b0e93f1983c957d0d51f2b0a"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:211",
+    "title": "Save clicks for a deeper stop when using them outside would strand the run",
+    "assertions": [
+      "222:3",
+      "223:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::keep_all_clicks_for_the_deeper_stop"
+    ],
+    "digest": "c30f889bb9f4af2c088964e7"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:211",
+    "title": "Save clicks for a deeper stop when using them outside would strand the run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::keep_all_clicks_for_the_deeper_stop"
+    ],
+    "digest": "c30f889bb9f4af2c088964e7"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:226",
+    "title": "Keep the steal fee through a blind central breach without sacrificing a required click",
+    "params": [
+      {
+        "id": "napd_contract",
+        "cash": 4,
+        "remaining": 0
+      },
+      {
+        "id": "ikawah_project",
+        "cash": 6,
+        "remaining": 1
+      }
+    ],
+    "assertions": [
+      "238:5",
+      "239:5",
+      "240:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::reserve_the_blind_hq_breach_fee_without_losing_a_required_click"
+    ],
+    "digest": "414bca21d37a6eda4b6bbcea"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:226",
+    "title": "Keep the steal fee through a blind central breach without sacrificing a required click",
+    "params": [
+      {
+        "@tests/ai/historicalDamage.test.ts:227:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:227:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:227:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalDamage.test.ts:227:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::reserve_the_blind_hq_breach_fee_without_losing_a_required_click"
+    ],
+    "digest": "414bca21d37a6eda4b6bbcea"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:244",
+    "title": "A revealed prize is worth saving temporary run credits for, even with no cash to preserve",
+    "assertions": [
+      "252:3",
+      "257:3",
+      "258:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::preserve_temporary_credits_for_the_known_top_agenda"
+    ],
+    "digest": "9219388c2293becfe087197d"
+  },
+  {
+    "ts": "tests/ai/historicalDamage.test.ts:244",
+    "title": "A revealed prize is worth saving temporary run credits for, even with no cash to preserve",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/historical_damage.rs::preserve_temporary_credits_for_the_known_top_agenda"
+    ],
+    "digest": "9219388c2293becfe087197d"
+  }
+]

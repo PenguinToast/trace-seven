@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from media_store import PRIVATE
-from push_release import ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, deploy, receipt, record
+from push_release import ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, WorkloadError, deploy, receipt, record
 from ready_record import prepare
 from test_ready_record import Store as MemoryStore
 
@@ -19,7 +19,7 @@ def ready_deployment():
     return {
         "metadata": {"generation": 4, "annotations": {"trace7.net/release-run": "9"}},
         "spec": {"replicas": 1, "template": {"spec": {
-            "initContainers": [{"name": "init-schema", "image": IMAGE}],
+            "initContainers": [{"name": "init-schema", "image": IMAGE, "command": ["/usr/local/bin/trace7-init"]}],
             "containers": [{"name": "game", "image": IMAGE}],
         }}},
         "status": {"observedGeneration": 4, "replicas": 1, "updatedReplicas": 1,
@@ -56,6 +56,8 @@ class ReleaseTests(unittest.TestCase):
                     self.assertEqual(data, {"metadata": {"resourceVersion": "12"},
                                             "data": {"run": "9", "digest": DIGEST}})
                 return intent
+            if not any(call[0] == "PATCH" for call in calls):
+                return ready_deployment()
             return {"metadata": {"annotations": {"trace7.net/release-run": "10"}}}
 
         with patch('push_release.api_client', return_value=request):
@@ -63,6 +65,7 @@ class ReleaseTests(unittest.TestCase):
         self.get_store.assert_called_once_with(PRIVATE)
         self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
         self.assertEqual(calls, [("POST", TOKEN, "issuer"), ("GET", INTENT, "release"),
+                                 ("GET", DEPLOYMENT, "release"),
                                  ("PATCH", INTENT, "release"), ("GET", DEPLOYMENT, "release")])
 
     def test_compare_and_swap_preserves_newer_run(self):
@@ -70,6 +73,8 @@ class ReleaseTests(unittest.TestCase):
         calls = []
 
         def request(method, path, token, data=None):
+            if path == DEPLOYMENT:
+                return ready_deployment()
             self.assertEqual(path, INTENT)
             calls.append(method)
             if method == "GET":
@@ -89,6 +94,8 @@ class ReleaseTests(unittest.TestCase):
         revisions = iter(["r1", "r2"])
         patches = []
         def request(method, path, token, data=None):
+            if path == DEPLOYMENT:
+                return ready_deployment()
             self.assertEqual((path, token), (INTENT, "release"))
             if method == "GET":
                 return {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": next(revisions)}}
@@ -105,6 +112,8 @@ class ReleaseTests(unittest.TestCase):
 
     def test_retry_cannot_change_a_published_run(self):
         def read(method, path, token):
+            if path == DEPLOYMENT:
+                return ready_deployment()
             self.assertEqual((method, path), ("GET", INTENT))
             return {"data": {"run": "9", "digest": DIGEST}}
 
@@ -126,13 +135,13 @@ class ReleaseTests(unittest.TestCase):
         current = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
         for result in (False, PermissionError()):
             with self.subTest(result=result):
-                request = Mock(return_value=current)
+                request = Mock(side_effect=[current, ready_deployment()])
                 if result is False:
                     self.assertFalse(record(request, "release", 9, DIGEST, lambda: False))
                 else:
                     with self.assertRaises(PermissionError):
                         record(request, "release", 9, DIGEST, Mock(side_effect=result))
-                request.assert_called_once_with("GET", INTENT, "release")
+                self.assertEqual([c.args[0] for c in request.call_args_list], ["GET", "GET"])
 
     def test_intent_patch_and_rollout_failures_leave_candidate_pending(self):
         before = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
@@ -141,6 +150,8 @@ class ReleaseTests(unittest.TestCase):
                 def request(method, path, token, data=None):
                     if (method, path) == ("GET", INTENT):
                         return before
+                    if path == DEPLOYMENT and self.store.raw is None:
+                        return ready_deployment()
                     self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
                     if (method, path) == ("PATCH", INTENT) and failing != "PATCH":
                         return {}
@@ -152,7 +163,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_deployment_ready_and_recovery_confirmation_are_separate(self):
         selected = {"data": {"run": "9", "digest": DIGEST}}
-        request = Mock(side_effect=[selected, ready_deployment()])
+        request = Mock(side_effect=[selected, ready_deployment(), ready_deployment()])
         with patch("push_release.release_client", return_value=(request, "release")):
             self.assertEqual(deploy(), "ready")
         self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
@@ -215,3 +226,45 @@ class ReleaseTests(unittest.TestCase):
             deployment["spec"]["template"]["spec"]["initContainers"][0]["image"] = image
             with self.assertRaises(ValueError):
                 receipt(deployment, 9, IMAGE)
+
+    def test_incompatible_workload_cannot_select_a_digest_or_authorize_recovery(self):
+        intent = {"metadata": {"resourceVersion": "2"}, "data": {"run": "8", "digest": OTHER}}
+        for group, field, value in (
+            ("initContainers", "command", []),
+            ("initContainers", "command", ["bun", "server/initDatabase.ts"]),
+            ("initContainers", "args", ["secret-argument"]),
+            ("containers", "command", ["bun"]),
+            ("containers", "args", ["server.ts"]),
+        ):
+            with self.subTest(group=group, field=field):
+                bad = ready_deployment()
+                bad["spec"]["template"]["spec"][group][0][field] = value
+                request = Mock(side_effect=[intent, bad])
+                with patch("push_release.release_client", return_value=(request, "release")), self.assertRaises(WorkloadError) as caught:
+                    deploy()
+                self.assertNotIn("secret-argument", str(caught.exception))
+                self.assertTrue(all(c.args[0] == "GET" for c in request.call_args_list))
+                self.assertEqual(self.store.writes, 0)
+                with self.assertRaises(WorkloadError):
+                    receipt(bad, 9, IMAGE)
+
+    def test_retry_rechecks_the_workload_before_replacing_intent(self):
+        intent = {"metadata": {"resourceVersion": "2"}, "data": {"run": "8", "digest": OTHER}}
+        bad = ready_deployment()
+        bad["spec"]["template"]["spec"]["initContainers"][0].pop("command")
+        request = Mock(side_effect=[intent, ready_deployment(), ApiError(409), intent, bad])
+        with patch("push_release.release_client", return_value=(request, "release")), self.assertRaises(WorkloadError):
+            deploy()
+        self.assertEqual(sum(c.args[0] == "PATCH" for c in request.call_args_list), 1)
+        self.assertIsNone(self.store.value["ready"])
+
+    def test_every_requested_replica_must_be_available_before_confirmation(self):
+        workload = ready_deployment()
+        game = workload["spec"]["template"]["spec"]["containers"][0]
+        game["command"] = ["/usr/local/bin/trace7-server"]
+        for n in (2, 0):
+            workload["spec"]["replicas"] = n
+            for key in ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas"):
+                self.assertIsNone(receipt(workload, 9, IMAGE))
+                workload["status"][key] = n
+            self.assertEqual(receipt(workload, 9, IMAGE), "ready" if n else None)

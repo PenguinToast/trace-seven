@@ -1,0 +1,24 @@
+[
+  {
+    "ts": "tests/engine/corpOrder.test.ts:68",
+    "title": "Echo ignores unrelated rezzes and each copy gains a counter for a harmonic ice",
+    "params": [
+      { "p": { "expression": "b" } },
+      { "p": { "expression": "spin" } }
+    ],
+    "assertions": [74],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::smart_orders_fixed_echo_counters_and_ignores_the_unrelated_rez"
+    ],
+    "digest": "f9a953655b094ab2c444c190"
+  },
+  {
+    "ts": "tests/engine/corpOrder.test.ts:68",
+    "title": "Echo ignores unrelated rezzes and each copy gains a counter for a harmonic ice",
+    "assertions": [75, 76, 77, "tests/rulings/corpRulingsHelpers.ts:13", "tests/rulings/corpRulingsHelpers.ts:31"],
+    "rust": [
+      "rules/src/test_support/board/cost_cases/costs.rs::smart_orders_fixed_echo_counters_and_ignores_the_unrelated_rez"
+    ],
+    "digest": "f9a953655b094ab2c444c190"
+  }
+]

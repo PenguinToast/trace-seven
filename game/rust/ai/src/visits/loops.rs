@@ -1,0 +1,248 @@
+//! Real repeated encounters. The two private memories are advanced only
+//! for their respective seats, even if the pilot changes within a window.
+use super::*;
+use crate::{ARCHITECT, Context, Memory, decide, tests::pilot::Pilot};
+use serde_json::json;
+use trace7_rules::{
+    Action, Phase,
+    Side::{Corp, Runner},
+    id,
+};
+
+fn resolve(p: &mut Pilot, mut inspect: impl FnMut(&Observation, &Offer)) {
+    let restored =
+        serde_json::from_value(json!({"turn":p.game.turn,"optionalVisits":[42]})).unwrap();
+    let mut memory = [restored, Memory::default()];
+    for _ in 0..400 {
+        if p.game.winner.is_some() || p.game.phase == Phase::Action && p.game.run.is_none() {
+            return;
+        }
+        let v = p.observe();
+        let slot = usize::from(v.side == Runner);
+        let next = decide(
+            &v,
+            &memory[slot],
+            Context {
+                level: ARCHITECT,
+                practice: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        // Retain Project Atlas for the subsequent access. All other
+        // decisions are chosen by the actual acting pilot.
+        let wanted = if v.side == Runner && v.phase == "choice" {
+            p.game
+                .servers
+                .iter()
+                .flat_map(|s| &s.root)
+                .find(|c| c.id.name() == "ganked")
+                .and_then(|c| {
+                    let handle = p.game.handle(c);
+                    v.offers
+                        .iter()
+                        .position(|o| o.card.as_ref() == Some(&handle))
+                })
+        } else {
+            None
+        };
+        let i = wanted.unwrap_or(next.index);
+        inspect(&v, &v.offers[i]);
+        p.apply(p.game.actions()[i].clone());
+        if wanted.is_none() {
+            memory[slot] = if v.side == Corp {
+                serde_json::from_slice(&serde_json::to_vec(&next.memory).unwrap()).unwrap()
+            } else {
+                next.memory
+            };
+        }
+    }
+    panic!("optional cycle did not terminate at {:?}", p.game.actions())
+}
+
+#[test]
+fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break() {
+    for income in [None, Some("compromised_employee"), Some("ice_analyzer")] {
+        for route in ["drain", "reset", "locked", "breaker", "tags"] {
+            if route == "breaker" && income != Some("compromised_employee")
+                || route == "tags" && income.is_some()
+            {
+                continue;
+            }
+            let mut ice = vec![json!({"id":"cell_portal","rezzed":false})];
+            if route != "drain" {
+                ice.push(json!({"id":"errand_boy","rezzed":true}));
+            }
+            if route == "tags" {
+                ice.push(json!({"id":"virtual_service_agent","rezzed":true}));
+            }
+            if route == "locked" {
+                ice.push(json!({"id":"whirlpool","rezzed":true}));
+            }
+            let mut rig: Vec<_> = income.into_iter().collect();
+            if route == "breaker" {
+                rig.push("gordian_blade");
+            }
+            let mut p = Pilot::open(json!({
+                "side":"runner","clicks":4,"rig":rig,
+                "corp":{"identity":"the_syndicate_profit_over_principle","credits":15,"deck":vec!["hedge_fund";8]},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":3,"deck":vec!["sure_gamble";8],"hand":vec!["diesel";4]},
+                "servers":[{"id":"rd","ice":ice,"root":[{"id":"akitaro_watanabe","rezzed":true}]}]
+            }));
+            p.until_action();
+            p.apply(Action::Run("rd".into()));
+            let mut rezzes = 0;
+            resolve(&mut p, |_, o| {
+                if o.kind == "rez" {
+                    rezzes += 1;
+                    assert!(rezzes <= 5, "{income:?} {route}");
+                }
+            });
+            let g = &p.game;
+            let want = match route {
+                "drain" => 5,
+                "tags" => {
+                    assert_eq!(g.runner.credits, 0);
+                    assert_eq!(g.runner.tags, 4);
+                    4
+                }
+                _ if income == Some("compromised_employee") => 3,
+                _ => 2,
+            };
+            assert_eq!(rezzes, want, "{route} {income:?}");
+            if income == Some("ice_analyzer") {
+                assert_eq!(g.rig[0].credits, rezzes);
+            }
+            assert_eq!(
+                !g.successful.is_empty(),
+                !matches!(route, "reset" | "tags"),
+                "{route} {income:?}"
+            );
+            if route == "drain" {
+                assert_eq!(g.corp.credits, 0);
+            }
+            if route == "breaker" {
+                assert_eq!(g.runner.credits, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn repeated_access_ignores_reinstalled_handles_and_rewards_but_still_pursues_lethal_damage() {
+    for damage in [false, true] {
+        for reward in [None, Some("yakov_erikovich_avdakov"), Some("alix_t4lb07")] {
+            let yakov = reward == Some("yakov_erikovich_avdakov");
+            let mut root = vec![json!("project_atlas")];
+            let mut servers = vec![];
+            if let Some(name) = reward {
+                let bonus = json!({"id":name,"rezzed":true});
+                if yakov {
+                    root.push(bonus);
+                } else {
+                    servers.push(json!({"id":"remote2","root":[bonus]}));
+                }
+            }
+            root.push(json!("ganked"));
+            servers.insert(
+                0,
+                json!({"id":"remote1","root":root,"ice":[{"id":"drafter","rezzed":true}]}),
+            );
+            let identity = if yakov {
+                "cerebral_imaging_infinite_frontiers"
+            } else {
+                "haas_bioroid_precision_design"
+            };
+            let scored = if damage {
+                vec![json!({"id":"project_kusanagi","counters":{"agenda":1}})]
+            } else {
+                vec![]
+            };
+            let mut p = Pilot::open(json!({
+                "side":"runner","clicks":4,"servers":servers,
+                "corp":{"identity":identity,"credits":30,"deck":vec!["hedge_fund";8],"scored":scored},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":0,"deck":vec!["sure_gamble";8],"hand":vec!["diesel";4]}
+            }));
+            p.until_action();
+            // Start the fixture already inside the protecting ice. Its
+            // first forced encounter should be caused by the upgrade.
+            let site = p
+                .game
+                .servers
+                .iter()
+                .position(|s| s.id == "remote1")
+                .unwrap();
+            // put() in the source registration installs this upgrade now.
+            // Its first and all subsequent installations share that turn.
+            p.game.servers[site].root.last_mut().unwrap().installed = p.game.serial;
+            let ice = std::mem::take(&mut p.game.servers[site].ice);
+            p.apply(Action::Run("remote1".into()));
+            p.game.servers[site].ice = ice;
+            if damage {
+                for _ in 0..12 {
+                    let v = p.observe();
+                    if let Some(i) = v
+                        .offers
+                        .iter()
+                        .position(|o| o.id == id("project_kusanagi").ok())
+                    {
+                        p.apply(p.game.actions()[i].clone());
+                        // With one legal target the engine can commit
+                        // it immediately, before returning to priority.
+                        if p.observe()
+                            .offers
+                            .iter()
+                            .any(|o| o.id == id("drafter").ok())
+                        {
+                            p.choose(|o| o.id == id("drafter").ok());
+                        }
+                        break;
+                    }
+                    p.pass();
+                }
+                assert_eq!(p.game.corp.scored[0].agenda, 0);
+            }
+            // Start the pilots at the breach, as the source case does.
+            // Neither seat has a pre-breach action in that fixture.
+            for _ in 0..16 {
+                if p.observe()
+                    .offers
+                    .iter()
+                    .any(|a| a.pick_purpose == Some("access"))
+                {
+                    break;
+                }
+                p.pass();
+            }
+            let mut count = 0;
+            resolve(&mut p, |v, o| {
+                if v.side == Corp && o.id == id("drafter").ok() {
+                    count += 1;
+                    assert!(count <= 5);
+                }
+            });
+            assert_eq!(
+                count,
+                if damage { 5 } else { 2 },
+                "{reward:?} damage {damage}"
+            );
+            if yakov {
+                assert_eq!(p.game.corp.credits - 30, 2 * count);
+            }
+            if reward == Some("alix_t4lb07") {
+                assert_eq!(p.game.server("remote2").unwrap().root[0].power, count);
+            }
+            if damage {
+                assert_eq!(p.game.winner, Some(Corp));
+            } else {
+                assert!(
+                    p.game
+                        .runner
+                        .scored
+                        .iter()
+                        .any(|p| p.id.name() == "project_atlas")
+                );
+            }
+        }
+    }
+}

@@ -1,0 +1,776 @@
+[
+  {
+    "ts": "tests/formatHistory.test.ts:5",
+    "title": "release cutoffs do not admit later packs from the same rotation",
+    "digest": "5c8e69433510687b964fad58",
+    "assertions": [
+      "6:3",
+      "7:3",
+      "8:3",
+      "9:3",
+      "10:3",
+      "11:3",
+      "12:3",
+      "13:3",
+      "14:3",
+      "15:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::release_membership_uses_published_sets_and_excludes_scenario_cards"
+    ]
+  },
+  {
+    "ts": "tests/formatHistory.test.ts:5",
+    "title": "release cutoffs do not admit later packs from the same rotation",
+    "digest": "5c8e69433510687b964fad58",
+    "params": [
+      {
+        "excluded": "the_syndicate_profit_over_principle"
+      },
+      {
+        "excluded": "cyber_bureau_keeping_the_peace"
+      }
+    ],
+    "assertions": [
+      "17:5"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::release_membership_uses_published_sets_and_excludes_scenario_cards"
+    ]
+  },
+  {
+    "ts": "tests/formatHistory.test.ts:20",
+    "title": "updates within a release retain earlier pairings and never default to experimental Sunset",
+    "digest": "86671290254ee10f56a49681",
+    "assertions": [
+      "21:3",
+      "23:3",
+      "24:3",
+      "25:3",
+      "26:3",
+      "28:3",
+      "31:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::later_updates_keep_prior_lists_and_never_default_to_sunset"
+    ]
+  },
+  {
+    "ts": "tests/formatHistory.test.ts:20",
+    "title": "updates within a release retain earlier pairings and never default to experimental Sunset",
+    "digest": "86671290254ee10f56a49681",
+    "assertions": [
+      "27:3",
+      "30:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser displays release dates and printed version labels in the format picker. Deck admission follows the list ID and enforceable limits."
+    }
+  },
+  {
+    "ts": "tests/formatHistory.test.ts:34",
+    "title": "the printed Eternal lists restore missing bans, the changing copy limit and Ritual",
+    "digest": "b60f4c08bc80e3ead66fd01d",
+    "assertions": [
+      "35:3",
+      "36:3",
+      "37:3",
+      "39:3",
+      "40:3",
+      "41:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::historical_lists_retain_their_printed_bans_points_and_copy_limits"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:7",
+    "title": "Each main faction has a Core Sets sparring list legal for both competitive formats",
+    "digest": "f85d02384161a2bef160cbd5",
+    "params": [
+      {
+        "format": "core"
+      },
+      {
+        "format": "startup"
+      },
+      {
+        "format": "standard"
+      }
+    ],
+    "assertions": [
+      "11:7"
+    ],
+    "rust": [
+      "formats/src/construction/current.rs::sparring_lists_cover_every_faction_and_offer_distinct_standard_identities"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:7",
+    "title": "Each main faction has a Core Sets sparring list legal for both competitive formats",
+    "digest": "f85d02384161a2bef160cbd5",
+    "assertions": [
+      "14:3"
+    ],
+    "rust": [
+      "formats/src/construction/current.rs::sparring_lists_cover_every_faction_and_offer_distinct_standard_identities"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:25",
+    "title": "Advanced sparring adds a distinct Standard deck for each of the same factions",
+    "digest": "8569568e81843ac645e85a57",
+    "assertions": [
+      "29:5",
+      "30:5",
+      "31:5",
+      "34:3"
+    ],
+    "rust": [
+      "formats/src/construction/current.rs::sparring_lists_cover_every_faction_and_offer_distinct_standard_identities"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:37",
+    "title": "Bans apply by card and identity in the selected format without affecting Open or Core",
+    "digest": "442ccf845b7842d06960bca7",
+    "assertions": [
+      "43:7"
+    ],
+    "matrix": {
+      "count": 37,
+      "digest": "80def6ef4bd9b92863884035"
+    },
+    "rust": [
+      "formats/src/construction/current.rs::competitive_bans_cover_identities_and_leave_the_open_pool_intact"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:37",
+    "title": "Bans apply by card and identity in the selected format without affecting Open or Core",
+    "digest": "442ccf845b7842d06960bca7",
+    "assertions": [
+      "44:7"
+    ],
+    "matrix": {
+      "count": 37,
+      "digest": "80def6ef4bd9b92863884035"
+    },
+    "rust": [
+      "formats/src/construction/current.rs::competitive_bans_cover_identities_and_leave_the_open_pool_intact"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:37",
+    "title": "Bans apply by card and identity in the selected format without affecting Open or Core",
+    "digest": "442ccf845b7842d06960bca7",
+    "assertions": [
+      "45:7"
+    ],
+    "matrix": {
+      "count": 37,
+      "digest": "80def6ef4bd9b92863884035"
+    },
+    "rust": [
+      "formats/src/construction/current.rs::competitive_bans_cover_identities_and_leave_the_open_pool_intact"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:37",
+    "title": "Bans apply by card and identity in the selected format without affecting Open or Core",
+    "digest": "442ccf845b7842d06960bca7",
+    "assertions": [
+      "50:7"
+    ],
+    "matrix": {
+      "count": 37,
+      "digest": "80def6ef4bd9b92863884035"
+    },
+    "rust": [
+      "formats/src/construction/current.rs::competitive_bans_cover_identities_and_leave_the_open_pool_intact"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:37",
+    "title": "Bans apply by card and identity in the selected format without affecting Open or Core",
+    "digest": "442ccf845b7842d06960bca7",
+    "params": [
+      {
+        "format": "startup"
+      },
+      {
+        "format": "standard"
+      }
+    ],
+    "assertions": [
+      "40:5"
+    ],
+    "rust": [
+      "formats/src/construction/current.rs::competitive_bans_cover_identities_and_leave_the_open_pool_intact"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:37",
+    "title": "Bans apply by card and identity in the selected format without affecting Open or Core",
+    "digest": "442ccf845b7842d06960bca7",
+    "assertions": [
+      "53:3",
+      "54:3",
+      "55:3",
+      "56:3"
+    ],
+    "rust": [
+      "formats/src/construction/current.rs::competitive_bans_cover_identities_and_leave_the_open_pool_intact"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:37",
+    "title": "Bans apply by card and identity in the selected format without affecting Open or Core",
+    "digest": "442ccf845b7842d06960bca7",
+    "params": [
+      {
+        "format": "system_gateway"
+      },
+      {
+        "format": "core"
+      }
+    ],
+    "assertions": [
+      "58:5",
+      "59:5"
+    ],
+    "rust": [
+      "formats/src/construction/current.rs::competitive_bans_cover_identities_and_leave_the_open_pool_intact"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:63",
+    "title": "Startup counts each copy of a large agenda and allows exactly four in Reality Plus",
+    "digest": "95349bedc615399a3429cce0",
+    "assertions": [
+      "70:3",
+      "76:3",
+      "77:3"
+    ],
+    "rust": [
+      "formats/tests/admission.rs::the_fifth_three_pointer_is_only_illegal_in_startup"
+    ]
+  },
+  {
+    "ts": "tests/formats.test.ts:80",
+    "title": "Deck edits respect influence, agenda points and faction restrictions",
+    "digest": "4b5a377288e1971d680c002c",
+    "assertions": [
+      "83:3",
+      "85:3",
+      "89:3",
+      "90:3",
+      "94:3",
+      "95:3"
+    ],
+    "rust": [
+      "formats/src/construction/current.rs::editing_a_registration_rechecks_influence_size_singletons_and_faction_agendas"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:21",
+    "title": "Existing format IDs keep their exact published pools and lists",
+    "digest": "3830e2ce7d1a726278bc70a2",
+    "assertions": [
+      "33:7"
+    ],
+    "matrix": {
+      "count": 10612,
+      "digest": "f3893d296ab95e2e746e0718"
+    },
+    "rust": [
+      "formats/src/history/tests.rs::legacy_names_still_designate_the_exact_set_and_list_intersection"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:21",
+    "title": "Existing format IDs keep their exact published pools and lists",
+    "digest": "3830e2ce7d1a726278bc70a2",
+    "params": [
+      {
+        "id": "standard",
+        "pool": "standard-vantage_point",
+        "list": "standard_balance_update_26_08"
+      },
+      {
+        "id": "startup",
+        "pool": "startup-vantage_point",
+        "list": "startup_balance_update_26_09"
+      },
+      {
+        "id": "open",
+        "pool": "standard-vantage_point",
+        "list": ""
+      },
+      {
+        "id": "unlimited",
+        "pool": "eternal-vantage_point",
+        "list": ""
+      }
+    ],
+    "assertions": [
+      "28:5",
+      "30:5",
+      "31:5",
+      "14:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::legacy_names_still_designate_the_exact_set_and_list_intersection"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:21",
+    "title": "Existing format IDs keep their exact published pools and lists",
+    "digest": "3830e2ce7d1a726278bc70a2",
+    "params": [
+      {
+        "id": "core"
+      },
+      {
+        "id": "system_gateway"
+      },
+      {
+        "id": "starter"
+      },
+      {
+        "id": "boosted"
+      }
+    ],
+    "assertions": [
+      "37:5",
+      "38:5"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::legacy_names_still_designate_the_exact_set_and_list_intersection"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:42",
+    "title": "MWL 1.1 lowers the limit per copy with a floor of one. MWL 1.2 charges even free imports",
+    "digest": "4cefecb87e6d80a2f5dc6779",
+    "assertions": [
+      "46:3",
+      "47:3",
+      "48:3",
+      "51:3",
+      "52:3",
+      "53:3",
+      "14:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::penalties_reduce_the_limit_but_universal_charges_include_free_imports"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:56",
+    "title": "A restricted identity takes the single title slot. Later subtype bans apply only in their list",
+    "digest": "2cde83e7fb6efe8577e905d4",
+    "assertions": [
+      "59:3",
+      "60:3",
+      "62:3",
+      "63:3",
+      "14:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::restricted_identity_consumes_one_slot_and_subtype_bans_are_local_to_a_list"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:66",
+    "title": "Eternal charges once per title including the identity and applies the edition copy limit",
+    "digest": "a634801c1b28f8f8410b0be8",
+    "assertions": [
+      "70:3",
+      "71:3",
+      "73:3",
+      "74:3",
+      "14:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::historical_lists_retain_their_printed_bans_points_and_copy_limits"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:77",
+    "title": "Agreed editions scope public choices after restore. Mixed matches reveal no private card pool",
+    "digest": "d6190d73a2033377828408d5",
+    "assertions": [
+      "82:3",
+      "84:3",
+      "85:3",
+      "86:3",
+      "87:3",
+      "89:3",
+      "90:3",
+      "14:3"
+    ],
+    "rust": [
+      "rules/src/held.rs::restored_agreed_edition_limits_names_and_defenses_but_mixed_decks_keep_their_pools_private"
+    ]
+  },
+  {
+    "ts": "tests/historyLegality.test.ts:93",
+    "title": "Adam starts with the original three directives before the fourth was released",
+    "digest": "8a0ce99e9ccd69b729b4210a",
+    "assertions": [
+      "96:3",
+      "99:3",
+      "14:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/held.rs::opening_before_the_fourth_directive_provides_just_the_three_available_prints"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "assertions": [
+      "34:7"
+    ],
+    "matrix": {
+      "count": 2540,
+      "digest": "959d98f33cca18b1d28d0931"
+    },
+    "rust": [
+      "formats/src/history/tests.rs::reboot_swaps_designs_only_inside_the_selected_publication"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "assertions": [
+      "36:7"
+    ],
+    "matrix": {
+      "count": 501,
+      "digest": "64015c87ac47335032d84076"
+    },
+    "rust": [
+      "formats/src/history/tests.rs::reboot_swaps_designs_only_inside_the_selected_publication"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "assertions": [
+      "37:7"
+    ],
+    "matrix": {
+      "count": 501,
+      "digest": "64015c87ac47335032d84076"
+    },
+    "rust": [
+      "formats/src/history/tests.rs::reboot_swaps_designs_only_inside_the_selected_publication"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "params": [
+      {
+        "context": "deck"
+      },
+      {
+        "context": "room"
+      },
+      {
+        "context": "skirmish"
+      }
+    ],
+    "assertions": [
+      "18:5",
+      "19:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "These checks build the exact and latest picker options for the three browser entry points."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "assertions": [
+      "27:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::reboot_swaps_designs_only_inside_the_selected_publication"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "params": [
+      {
+        "id": "sure_gamble"
+      },
+      {
+        "id": "reboot_account_siphon"
+      },
+      {
+        "id": "reboot_lab_rat"
+      }
+    ],
+    "assertions": [
+      "29:5"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::reboot_swaps_designs_only_inside_the_selected_publication"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "params": [
+      {
+        "id": "reboot_consolidation"
+      },
+      {
+        "id": "reboot_blaze"
+      },
+      {
+        "id": "spin_doctor"
+      }
+    ],
+    "assertions": [
+      "31:5"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::reboot_swaps_designs_only_inside_the_selected_publication"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "params": [
+      {
+        "@tests/rebootLegality.test.ts:22:3": 0
+      },
+      {
+        "@tests/rebootLegality.test.ts:22:3": 1
+      }
+    ],
+    "assertions": [
+      "23:5"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser chooses the initial opponents for the selected Skirmish format."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:16",
+    "title": "Reboot offers both seats and swaps designs in its own pool only",
+    "digest": "eda7c5969b00913796cee026",
+    "params": [
+      {
+        "@tests/rebootLegality.test.ts:22:3": 0
+      },
+      {
+        "@tests/rebootLegality.test.ts:22:3": 1
+      }
+    ],
+    "assertions": [
+      "24:5"
+    ],
+    "rust": [
+      "formats/tests/history.rs::archived_edition_and_reboot_lists_keep_their_exact_printings"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:42",
+    "title": "Reboot identity restrictions stack with printed limits and preserve the original deckbuilding abilities",
+    "digest": "e1abe9ccf39d1b839407d80a",
+    "assertions": [
+      "44:3",
+      "45:3",
+      "46:3",
+      "47:3",
+      "48:3",
+      "51:3",
+      "52:3",
+      "53:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::reboot_overrides_coexist_with_inherited_identity_rules"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:56",
+    "title": "Bare titles follow the selected edition while explicit codes and marked lists pin the exact card",
+    "digest": "7c628ad0fb726db0e2462a26",
+    "assertions": [
+      "59:3",
+      "61:3",
+      "62:3",
+      "63:3",
+      "64:3",
+      "65:3",
+      "66:3",
+      "67:3",
+      "69:3",
+      "70:3",
+      "71:3",
+      "72:3",
+      "74:3",
+      "76:3",
+      "77:3",
+      "78:3",
+      "79:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The deck editor imports pasted lists and codes, selects an edition and exports text or OCTGN. The server receives print identifiers after import."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:56",
+    "title": "Bare titles follow the selected edition while explicit codes and marked lists pin the exact card",
+    "digest": "7c628ad0fb726db0e2462a26",
+    "assertions": [
+      "73:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::reboot_swaps_designs_only_inside_the_selected_publication"
+    ]
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:82",
+    "title": "RetekiDB pack headings can also be card titles, and published links pin the edition",
+    "digest": "fe055a4f108b8b9cbd8e2a53",
+    "assertions": [
+      "88:3",
+      "89:3",
+      "90:3"
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser paste parser recognizes RetekiDB headings and card links when constructing an editable deck."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:93",
+    "title": "Every playable RetekiDB design round-trips by bare English title and in an edition-marked export",
+    "digest": "8c35a34418a5d78d4fcbba13",
+    "assertions": [
+      "104:10"
+    ],
+    "matrix": {
+      "count": 908,
+      "digest": "d1910969d4c583867f6cf925"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "Round trips cover import spellings, sharing and edition markers in the browser deck editor for each playable design."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:93",
+    "title": "Every playable RetekiDB design round-trips by bare English title and in an edition-marked export",
+    "digest": "8c35a34418a5d78d4fcbba13",
+    "assertions": [
+      "105:5"
+    ],
+    "matrix": {
+      "count": 971,
+      "digest": "73000a19946a4bcff2d41d06"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "Round trips cover import spellings, sharing and edition markers in the browser deck editor for each playable design."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:93",
+    "title": "Every playable RetekiDB design round-trips by bare English title and in an edition-marked export",
+    "digest": "8c35a34418a5d78d4fcbba13",
+    "assertions": [
+      "107:5"
+    ],
+    "matrix": {
+      "count": 971,
+      "digest": "73000a19946a4bcff2d41d06"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "Round trips cover import spellings, sharing and edition markers in the browser deck editor for each playable design."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:93",
+    "title": "Every playable RetekiDB design round-trips by bare English title and in an edition-marked export",
+    "digest": "8c35a34418a5d78d4fcbba13",
+    "assertions": [
+      "109:5"
+    ],
+    "matrix": {
+      "count": 971,
+      "digest": "73000a19946a4bcff2d41d06"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "Round trips cover import spellings, sharing and edition markers in the browser deck editor for each playable design."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:93",
+    "title": "Every playable RetekiDB design round-trips by bare English title and in an edition-marked export",
+    "digest": "8c35a34418a5d78d4fcbba13",
+    "assertions": [
+      "110:5"
+    ],
+    "matrix": {
+      "count": 971,
+      "digest": "73000a19946a4bcff2d41d06"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "Round trips cover import spellings, sharing and edition markers in the browser deck editor for each playable design."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:93",
+    "title": "Every playable RetekiDB design round-trips by bare English title and in an edition-marked export",
+    "digest": "8c35a34418a5d78d4fcbba13",
+    "assertions": [
+      "103:35"
+    ],
+    "matrix": {
+      "count": 63,
+      "digest": "4b7e7b3d8499dd0959b3fa80"
+    },
+    "reason": {
+      "kind": "frontend",
+      "detail": "Round trips cover import spellings, sharing and edition markers in the browser deck editor for each playable design."
+    }
+  },
+  {
+    "ts": "tests/rebootLegality.test.ts:114",
+    "title": "A collaboration belongs to both printed factions, including for faction exclusions",
+    "digest": "da0fad53f0c176eeb9c0a599",
+    "assertions": [
+      "116:3",
+      "117:3",
+      "118:3",
+      "119:3"
+    ],
+    "rust": [
+      "formats/src/history/tests.rs::either_faction_allows_a_collaboration_unless_the_identity_excludes_one"
+    ]
+  }
+]

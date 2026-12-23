@@ -1,0 +1,338 @@
+[
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:27",
+    "title": "NRDB 152 · Populist Rally needs a Seedy card and cannot reduce next turn below zero clicks",
+    "assertions": [
+      "29:3",
+      "32:3",
+      "34:3",
+      "36:3",
+      "39:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::populist_rally_requires_a_seedy_card_and_the_next_turn_cannot_have_negative_clicks"
+    ],
+    "digest": "41d7c63220aa83e43fdb7986"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:42",
+    "title": "NRDB 334 · Mind’s Eye gains eXer accesses without a run and never accesses the root",
+    "assertions": [
+      "50:3",
+      "51:3",
+      "52:3",
+      "53:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::minds_eye_gets_exer_access_without_breaching_the_root_or_making_a_successful_run"
+    ],
+    "digest": "15ac0a2f952110ab61d58616"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:56",
+    "title": "NRDB 488 · Installing eXer via Pantograph after stealing cannot increase the current breach",
+    "assertions": [
+      "61:3",
+      "62:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::installing_exer_after_stealing_does_not_reopen_the_current_access_count"
+    ],
+    "digest": "57e4a6a1f0374939b1350fad"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:65",
+    "title": "NRDB 335 · Mâché charges for trash at access but ignores a later trash of an accessed card",
+    "assertions": [
+      "69:3",
+      "72:3",
+      "73:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::mache_only_charges_for_trash_during_the_access"
+    ],
+    "digest": "1f17ab8789b681cf60ed213f"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:76",
+    "title": "NRDB 337 · Psych Mike counts the same card accessed twice through Shiro but excludes the root",
+    "assertions": [
+      "84:3",
+      "85:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::psych_mike_counts_the_same_deck_card_twice_but_excludes_the_root"
+    ],
+    "digest": "6201eb2b5b9c310e536bf26f"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:88",
+    "title": "NRDB 563 584 · Steve cannot install a recovered Utopia Shard for the HQ success that returned it",
+    "assertions": [
+      "94:3",
+      "95:3",
+      "97:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::steve_can_install_a_recovered_shard_only_on_the_following_run"
+    ],
+    "digest": "f8b354706ec1a38c49ef2047"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:100",
+    "title": "NRDB 64 · Stock Buy-Back in Subcontract or Accelerated Diagnostics stops the parent operation",
+    "params": [
+      {
+        "id": "subcontract"
+      },
+      {
+        "id": "accelerated_diagnostics"
+      }
+    ],
+    "assertions": [
+      "110:5",
+      "111:5",
+      "112:5",
+      "113:5",
+      "114:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::nested_terminal_operation_ends_both_outer_orders_before_the_second_play"
+    ],
+    "digest": "dfc2fc91a4f8d42f7eb66012"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:118",
+    "title": "NRDB 199 · Exchanging a scored Merger and stolen Global Food Initiative draws the game at seven points each",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "126:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::simultaneous_goal_crossings_are_a_draw_for_both_seats_and_invalid_winner_overrides_are_rejected"
+    ],
+    "digest": "4a01e102bbf90a5cb60a654f"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:118",
+    "title": "NRDB 199 · Exchanging a scored Merger and stolen Global Food Initiative draws the game at seven points each",
+    "assertions": [
+      "133:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::simultaneous_goal_crossings_are_a_draw_for_both_seats_and_invalid_winner_overrides_are_rejected"
+    ],
+    "digest": "4a01e102bbf90a5cb60a654f"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:118",
+    "title": "NRDB 199 · Exchanging a scored Merger and stolen Global Food Initiative draws the game at seven points each",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "138:5",
+      "139:5",
+      "140:5",
+      "141:5",
+      "142:5",
+      "143:5",
+      "144:5",
+      "145:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::simultaneous_goal_crossings_are_a_draw_for_both_seats_and_invalid_winner_overrides_are_rejected"
+    ],
+    "digest": "4a01e102bbf90a5cb60a654f"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:149",
+    "title": "Eden and Hades Shard replace their own central breaches even with no credits",
+    "assertions": [
+      "154:3",
+      "155:3",
+      "156:3",
+      "158:3",
+      "159:3",
+      "160:3",
+      "162:3",
+      "163:3",
+      "165:3",
+      "166:3",
+      "167:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::eden_and_hades_replace_their_own_central_breaches_and_trash_for_later_access"
+    ],
+    "digest": "150303e0a7c0b3ebd6df3673"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:170",
+    "title": "Neutralize All Threats forces Miss Bones to fund the first installed trash but subsequent trashes are optional",
+    "params": [
+      {
+        "trash": true,
+        "left": 8
+      }
+    ],
+    "assertions": [
+      "179:43",
+      "184:5",
+      "185:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::neutralize_requires_bones_only_on_the_first_payable_access"
+    ],
+    "digest": "9c9d73441230904d061fa074"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:170",
+    "title": "Neutralize All Threats forces Miss Bones to fund the first installed trash but subsequent trashes are optional",
+    "params": [
+      {
+        "trash": false,
+        "left": 8
+      },
+      {
+        "trash": true,
+        "left": 4
+      },
+      {
+        "trash": true,
+        "left": 0
+      }
+    ],
+    "assertions": [
+      "184:5",
+      "185:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::neutralize_requires_bones_only_on_the_first_payable_access"
+    ],
+    "digest": "9c9d73441230904d061fa074"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:170",
+    "title": "Neutralize All Threats forces Miss Bones to fund the first installed trash but subsequent trashes are optional",
+    "assertions": [
+      "187:3",
+      "188:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::neutralize_requires_bones_only_on_the_first_payable_access"
+    ],
+    "digest": "9c9d73441230904d061fa074"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:191",
+    "title": "Neutralize All Threats accesses two HQ cards but Miss Bones cannot pay for either one",
+    "assertions": [
+      "198:3",
+      "199:3",
+      "200:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::neutralize_adds_one_hq_access_without_spending_unavailable_bones_credits"
+    ],
+    "digest": "c747de1706ff3eb3f9918a54"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:203",
+    "title": "Gnat gains income at the beginning of the Runner turn with two cards, but not three",
+    "assertions": [
+      "210:3",
+      "213:3",
+      "217:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::gnat_pays_only_at_the_runner_start_with_at_most_two_in_grip"
+    ],
+    "digest": "51e53e34fa8d15e51f59a5df"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:220",
+    "title": "Hot Pursuit pays only on HQ success and Kyuban pays only for passing its host",
+    "params": [
+      {
+        "stopped": true
+      },
+      {
+        "stopped": false
+      }
+    ],
+    "assertions": [
+      "223:5",
+      "228:5",
+      "229:5",
+      "230:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::hot_pursuit_and_kyuban_pay_only_for_success_and_passing_the_host"
+    ],
+    "digest": "49590c7bc0f6dcad3416d281"
+  },
+  {
+    "ts": "tests/engine/historicalRulings.test.ts:234",
+    "title": "Akshara Sareen increases both players’ click allotments at the start of their turn",
+    "params": [
+      {
+        "side": "corp"
+      },
+      {
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      "240:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/historical.rs::akshara_gives_each_active_player_one_additional_click"
+    ],
+    "digest": "9423c8e39a0f09beadc20739"
+  }
+]

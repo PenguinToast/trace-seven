@@ -1,3 +1,4 @@
+import { assessRez, iceRez, payRez } from './rezPlan.ts'
 import { declaresRule } from '../reboot.ts'
 import { setDerezzed } from './pieces.ts'
 import { stampPrefix } from './encounterSubs.ts'
@@ -30,32 +31,34 @@ export function rezFee(g: Match, p: Piece) {
 
 export const rezQuote = (g: Match, p: Piece) => {
   const quote = menuPrice(g, p, p.card.cost ?? 0, observe => rezAdjustment(g, p, observe))
-  quote.cost += extraRez(g, p)
-  return quote
+  const surcharge = extraRez(g, p)
+  return { ...quote, cost: quote.cost + surcharge, surcharge }
+}
+
+function restriction(g: Match, p: Piece, discount: number, quote: ReturnType<typeof rezQuote>, hint: boolean) {
+  const { cost, short, reason, printed } = assessRez(g, p, discount, quote.cost, quote.surcharge, hint)
+  if (!hint) {
+    if (reason === 'hq') return msg('Not enough cards in HQ.')
+    if (reason === 'blocked') return msg('Cannot rez')
+    if (reason === 'locked') return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
+    if (reason === 'printed') return printed
+  }
+  if (hint ? short <= 0 : reason !== 'short') return
+  const message = g.abilitiesOf(p).rezDiscount
+    ? msg('Rezzing costs at least {0}₡. You’re {1}₡ short.', cost, short)
+    : msg('Rezzing costs {0}₡. You’re {1}₡ short.', cost, short)
+  return addedCost(quote.parts, undefined, message)
 }
 
 export function rezShortfallHint(g: Match, p: Piece, discount = 0, quote = rezQuote(g, p)) {
-  const cost = Math.max(discount === Infinity ? 0 : extraRez(g, p), quote.cost - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
-  const short = cost - g.money('corp', 'rez', p)
-  if (short <= 0) return
-  const reason = g.abilitiesOf(p).rezDiscount
-    ? msg('Rezzing costs at least {0}₡. You’re {1}₡ short.', cost, short)
-    : msg('Rezzing costs {0}₡. You’re {1}₡ short.', cost, short)
-  return addedCost(quote.parts, undefined, reason)
+  return restriction(g, p, discount, quote, true)
 }
 
 export const rezCandidate = (p: Piece) =>
   p.zone === 'installed' && !p.rezzed && !p.faceup && p.card.type !== 'agenda'
 
-export function rezReason(g: Match, p: Piece, discount = 0, quote?: ReturnType<typeof rezQuote>) {
-  if (discount !== Infinity && p.card.type !== 'ice' && !g.corp.hand.length && g.mod('randomRezTrash', p)) return msg('Not enough cards in HQ.')
-  if (g.run && g.flags.blockOuterIce && p.card.type === 'ice' && g.servers.find(t => t.id === p.server)?.ice.at(-1) === p)
-    return msg('Cannot rez')
-  if (p.card.type !== 'ice' && g.mod('noRezRoot')) return msg('Cannot rez')
-  if (g.run && p.card.type === 'ice' && (g.run.iceRezzesRemaining === 0 || g.mod('noRezIce', p))) return msg('Cannot rez')
-  if (p.marks.noScoreRez === g.serial || p.marks.noRezThrough >= g.serial || p.marks.lockUntilCorpTurn)
-    return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
-  return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount, quote)
+export function rezReason(g: Match, p: Piece, discount = 0, quote = rezQuote(g, p)) {
+  return restriction(g, p, discount, quote, false)
 }
 
 export function canRez(g: Match, p: Piece, discount = 0) {
@@ -102,17 +105,15 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[], req
 
 function* quoteRez(price: Price, free = false): Flow {
   const { g, p } = price
-  const surcharge = free ? 0 : extraRez(g, p)
-  if (surcharge) {
-    price.cost += surcharge
-    price.parts = [...price.parts ?? [], { source: null, amount: surcharge }]
-  }
-  const cost = price.cost
-  if (cost < 0 || cost > g.money('corp', 'rez', p)) return
-  if (!free && p.card.type !== 'ice' && g.mod('randomRezTrash', p)) price.randomTrash = true
   const extra = g.abilitiesOf(p).additionalRezCost
-  if (extra && !free)
-    return yield* rezzing.resolve({ ...price, payment: 'additional-cost' }, extra(g, p))
+  const random = !free && p.card.type !== 'ice' && !!g.mod('randomRezTrash', p)
+  const plan = payRez(g, p, 'quote', price.cost, !!extra, random, free ? 0 : extraRez(g, p), free)
+  if (plan.step === 'stop') return
+  price.cost = plan.cost
+  if (plan.surcharge) price.parts = [...price.parts ?? [], { source: null, amount: plan.surcharge }]
+  if (plan.random) price.randomTrash = true
+  if (plan.step === 'choose')
+    return yield* rezzing.resolve({ ...price, payment: 'additional-cost' }, extra!(g, p))
   return yield* fundRez(price)
 }
 
@@ -173,14 +174,23 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
     case 'additional-cost':
       if (!state.extra) throw Error('Missing additional rez cost')
       return yield* fundRez(price, state.extra)
-    case 'credits': {
-      const { extra } = state
-      if (extra === null) return yield* finishCosts(price)
-      const payment = g.controlled('corp', () => payExtra(g, p, extra), p, 'rez')
-      return yield* rezzing.resolve({ ...price, payment: 'in-kind', additional: extra }, payment)
+    case 'credits':
+    case 'in-kind': {
+      // No further payment decision on an ordinary, credit-only rez.
+      if (state.payment === 'credits' && !state.extra && !state.randomTrash) return yield* reveal(price)
+      const extra = state.payment === 'credits' ? state.extra : null
+      const step = payRez(g, p, state.payment === 'credits' ? 'credits' : 'kind', cost, !!extra, !!state.randomTrash).step
+      if (step === 'pay' && extra) {
+        const payment = g.controlled('corp', () => payExtra(g, p, extra), p, 'rez')
+        return yield* rezzing.resolve({ ...price, payment: 'in-kind', additional: extra }, payment)
+      }
+      if (step === 'trash') {
+        delete price.randomTrash
+        const card = g.corp.hand[g.random(g.corp.hand.length)]
+        return yield* rezzing.resolve({ ...price, payment: 'in-kind' }, g.trashMany([card], 'corp'))
+      }
+      if (step === 'reveal') return yield* reveal(price)
     }
-    case 'in-kind':
-      if (p.zone === 'installed' && !p.rezzed) return yield* finishCosts(price)
   }
 }, (child, state) => {
   if ('rezzed' in state) return child.trash
@@ -211,24 +221,13 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   if (event.kind === 'rez-extra' && state.payment === 'additional-cost') state.extra = event.payment
 })
 
-function* finishCosts(price: Price): Flow {
-  if (!price.randomTrash) return yield* reveal(price)
-  delete price.randomTrash
-  const { g } = price
-  if (!g.corp.hand.length) return
-  const card = g.corp.hand[g.random(g.corp.hand.length)]
-  return yield* rezzing.resolve({ ...price, payment: 'in-kind' }, g.trashMany([card], 'corp'))
-}
-
-// A successful rez consumes the same allowance in the paid-window preview.
 export function noteIceRez(g: Match) {
-  g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
-  if (g.run?.iceRezzesRemaining) g.run.iceRezzesRemaining--
+  iceRez(g, true)
 }
 
 function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Price): Flow {
   const d = g.abilitiesOf(p)
-  if (p.card.type === 'ice') noteIceRez(g)
+  const ice = p.card.type === 'ice' ? iceRez(g, false) : undefined
   // Clear a previous rez's declarations before the card becomes active.
   // Other triggers may resolve before this card makes its new choice.
   const prefix = registry[p.id].rezMarkPrefix
@@ -247,11 +246,10 @@ function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Pri
   const recurring = d.recurringAmount?.(g, p) ?? d.recurring
   if (recurring != null) delete p.marks.spentRecurring
   if (recurring) g.store(p, Math.max(0, recurring - (p.counters.credit || 0)), 'rez')
-  if (p.card.type === 'ice') {
+  if (ice) {
     g.heistEffects?.iceRezzed(g)
-    if (g.deckIncludes('runner', d => !!d.tracksRezTurn) || g.rig.some(t => registry[t.id].tracksRezTurn)) p.marks.iceRezzedTurn = g.serial
-    if (registry[g.corp.identity.id].tracksFirstIceRez || registry[g.runner.identity.id].tracksFirstIceRez)
-      p.marks.iceRez = g.flags.iceRezzed
+    if (ice.turn >= 0) p.marks.iceRezzedTurn = ice.turn
+    if (ice.order) p.marks.iceRez = ice.order
   }
   g.disclose()
   if (p.card.unique)

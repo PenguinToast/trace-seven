@@ -1,0 +1,470 @@
+[
+  {
+    "kitCount": 4,
+    "suppliers": [],
+    "runners": {
+      "criminal": {
+        "cards": ["tailgate","tread_lightly","penumbral_toolkit","pinhole_threading","vrcation","overclock","gourmand","makler","sang_kancil","carmen"],
+        "equipment": ["makler","sang_kancil","carmen","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "sable": {
+        "cards": ["tailgate","tread_lightly","carpe_diem","backstitching","vrcation","overclock","gourmand","marjanah","sang_kancil","carmen"],
+        "equipment": ["marjanah","sang_kancil","carmen","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "muslihat": {
+        "cards": ["tailgate","tread_lightly","pinhole_threading","kompromat","vrcation","overclock","gourmand","marjanah","shibboleth","bukhgalter"],
+        "equipment": ["marjanah","shibboleth","bukhgalter","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "mercury": {
+        "cards": ["tailgate","tread_lightly","backstitching","capybara","vrcation","overclock","gourmand","makler","shibboleth","bukhgalter"],
+        "equipment": ["makler","shibboleth","bukhgalter","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "loup": {
+        "cards": ["tailgate","fermenter","audrey_v2","demolisher","vrcation","overclock","gourmand","cleaver","buzzsaw","boi_tata"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "hoshiko": {
+        "cards": ["tailgate","fermenter","fencer_fueno","mystic_maemi","vrcation","overclock","gourmand","cleaver","buzzsaw","odore"],
+        "equipment": ["cleaver","buzzsaw","odore","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "anarch": {
+        "cards": ["tailgate","fermenter","running_hot","marrow","vrcation","overclock","gourmand","cleaver","buzzsaw","boi_tata"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "topan": {
+        "cards": ["tailgate","fermenter","strike_fund","moshing","vrcation","overclock","gourmand","cleaver","buzzsaw","boi_tata"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "shaper": {
+        "cards": ["tailgate","stoneship_chart_room","devadatta_drone","flux_capacitor","vrcation","overclock","gourmand","pressure_spike","unity","orca"],
+        "equipment": ["pressure_spike","unity","orca","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "lat": {
+        "cards": ["tailgate","stoneship_chart_room","self_modifying_code","environmental_testing","vrcation","overclock","gourmand","gauss","unity","orca"],
+        "equipment": ["gauss","unity","orca","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "tao": {
+        "cards": ["tailgate","stoneship_chart_room","pantograph","pelangi","vrcation","overclock","gourmand","pressure_spike","unity","echelon"],
+        "equipment": ["pressure_spike","unity","echelon","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "arissana": {
+        "cards": ["tailgate","stoneship_chart_room","slap_vandal","simulchip","vrcation","overclock","gourmand","gauss","euler","echelon"],
+        "equipment": ["gauss","euler","echelon","dreamnet","cacophony"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      }
+    }
+  },
+  {
+    "kitCount": 6,
+    "suppliers": ["dockworker"],
+    "runners": {
+      "criminal": {
+        "cards": ["tailgate","tread_lightly","penumbral_toolkit","pinhole_threading","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","makler","sang_kancil","carmen"],
+        "equipment": ["makler","sang_kancil","carmen","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "sable": {
+        "cards": ["tailgate","tread_lightly","carpe_diem","backstitching","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","marjanah","sang_kancil","carmen"],
+        "equipment": ["marjanah","sang_kancil","carmen","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "muslihat": {
+        "cards": ["tailgate","tread_lightly","pinhole_threading","kompromat","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","marjanah","shibboleth","bukhgalter"],
+        "equipment": ["marjanah","shibboleth","bukhgalter","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "mercury": {
+        "cards": ["tailgate","tread_lightly","backstitching","capybara","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","makler","shibboleth","bukhgalter"],
+        "equipment": ["makler","shibboleth","bukhgalter","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "loup": {
+        "cards": ["tailgate","fermenter","audrey_v2","demolisher","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","cleaver","buzzsaw","boi_tata"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "hoshiko": {
+        "cards": ["tailgate","fermenter","fencer_fueno","mystic_maemi","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","cleaver","buzzsaw","odore"],
+        "equipment": ["cleaver","buzzsaw","odore","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "anarch": {
+        "cards": ["tailgate","fermenter","running_hot","marrow","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","cleaver","buzzsaw","boi_tata"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "topan": {
+        "cards": ["tailgate","fermenter","strike_fund","moshing","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","cleaver","buzzsaw","boi_tata"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "shaper": {
+        "cards": ["tailgate","stoneship_chart_room","devadatta_drone","flux_capacitor","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","pressure_spike","unity","orca"],
+        "equipment": ["pressure_spike","unity","orca","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "lat": {
+        "cards": ["tailgate","stoneship_chart_room","self_modifying_code","environmental_testing","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","gauss","unity","orca"],
+        "equipment": ["gauss","unity","orca","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "tao": {
+        "cards": ["tailgate","stoneship_chart_room","pantograph","pelangi","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","pressure_spike","unity","echelon"],
+        "equipment": ["pressure_spike","unity","echelon","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "arissana": {
+        "cards": ["tailgate","stoneship_chart_room","slap_vandal","simulchip","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","gauss","euler","echelon"],
+        "equipment": ["gauss","euler","echelon","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      }
+    }
+  },
+  {
+    "kitCount": 8,
+    "suppliers": ["dockworker"],
+    "runners": {
+      "criminal": {
+        "cards": ["tailgate","tread_lightly","penumbral_toolkit","pinhole_threading","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","makler","curupira","sang_kancil","cats_cradle","carmen"],
+        "equipment": ["makler","curupira","sang_kancil","cats_cradle","carmen","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "sable": {
+        "cards": ["tailgate","tread_lightly","carpe_diem","backstitching","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","marjanah","curupira","sang_kancil","cats_cradle","carmen"],
+        "equipment": ["marjanah","curupira","sang_kancil","cats_cradle","carmen","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "muslihat": {
+        "cards": ["tailgate","tread_lightly","pinhole_threading","kompromat","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","marjanah","curupira","shibboleth","cats_cradle","bukhgalter"],
+        "equipment": ["marjanah","curupira","shibboleth","cats_cradle","bukhgalter","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "mercury": {
+        "cards": ["tailgate","tread_lightly","backstitching","capybara","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","makler","curupira","shibboleth","cats_cradle","bukhgalter"],
+        "equipment": ["makler","curupira","shibboleth","cats_cradle","bukhgalter","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "loup": {
+        "cards": ["tailgate","fermenter","audrey_v2","demolisher","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","cleaver","buzzsaw","boi_tata","num"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "hoshiko": {
+        "cards": ["tailgate","fermenter","fencer_fueno","mystic_maemi","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","cleaver","buzzsaw","odore","num"],
+        "equipment": ["cleaver","buzzsaw","odore","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "anarch": {
+        "cards": ["tailgate","fermenter","running_hot","marrow","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","cleaver","buzzsaw","boi_tata","num"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "topan": {
+        "cards": ["tailgate","fermenter","strike_fund","moshing","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","cleaver","buzzsaw","boi_tata","num"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "shaper": {
+        "cards": ["tailgate","stoneship_chart_room","devadatta_drone","flux_capacitor","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","pressure_spike","unity","orca","echelon"],
+        "equipment": ["pressure_spike","unity","orca","echelon","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "lat": {
+        "cards": ["tailgate","stoneship_chart_room","self_modifying_code","environmental_testing","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","gauss","pressure_spike","unity","orca","echelon"],
+        "equipment": ["gauss","pressure_spike","unity","orca","echelon","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "tao": {
+        "cards": ["tailgate","stoneship_chart_room","pantograph","pelangi","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","pressure_spike","unity","echelon","orca"],
+        "equipment": ["pressure_spike","unity","echelon","orca","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      },
+      "arissana": {
+        "cards": ["tailgate","stoneship_chart_room","slap_vandal","simulchip","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","gauss","pressure_spike","euler","echelon","orca"],
+        "equipment": ["gauss","pressure_spike","euler","echelon","orca","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"]
+        }
+      }
+    }
+  },
+  {
+    "kitCount": 10,
+    "suppliers": ["dockworker","fence"],
+    "runners": {
+      "criminal": {
+        "cards": ["tailgate","tread_lightly","penumbral_toolkit","transfer_of_wealth","pinhole_threading","kompromat","carpe_diem","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","makler","curupira","sang_kancil","cats_cradle","carmen"],
+        "equipment": ["makler","curupira","sang_kancil","cats_cradle","carmen","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "faction": ["transfer_of_wealth","transfer_of_wealth","pinhole_threading","gourmand","gourmand","overclock"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "sable": {
+        "cards": ["tailgate","tread_lightly","carpe_diem","backstitching","red_team","no_free_lunch","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","marjanah","curupira","sang_kancil","cats_cradle","carmen"],
+        "equipment": ["marjanah","curupira","sang_kancil","cats_cradle","carmen","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "faction": ["backstitching","backstitching","red_team","red_team","no_free_lunch","no_free_lunch"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "muslihat": {
+        "cards": ["tailgate","tread_lightly","pinhole_threading","kompromat","carpe_diem","blueberry_diesel","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","marjanah","curupira","shibboleth","cats_cradle","bukhgalter"],
+        "equipment": ["marjanah","curupira","shibboleth","cats_cradle","bukhgalter","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "faction": ["kompromat","kompromat","carpe_diem","carpe_diem","blueberry_diesel","blueberry_diesel"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "mercury": {
+        "cards": ["tailgate","tread_lightly","backstitching","capybara","lucky_charm","baklan_bochkin","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","makler","curupira","shibboleth","cats_cradle","bukhgalter"],
+        "equipment": ["makler","curupira","shibboleth","cats_cradle","bukhgalter","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","tread_lightly","tread_lightly","vrcation","vrcation"],
+          "faction": ["capybara","capybara","lucky_charm","lucky_charm","baklan_bochkin","baklan_bochkin"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "loup": {
+        "cards": ["tailgate","fermenter","audrey_v2","demolisher","cookbook","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","cleaver","buzzsaw","boi_tata","num"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "faction": ["demolisher","demolisher","cookbook","cookbook","fermenter","fermenter"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "hoshiko": {
+        "cards": ["tailgate","fermenter","fencer_fueno","mystic_maemi","keiko","trickster_taka","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","cleaver","buzzsaw","odore","num"],
+        "equipment": ["cleaver","buzzsaw","odore","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "faction": ["mystic_maemi","mystic_maemi","keiko","keiko","trickster_taka","trickster_taka"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "anarch": {
+        "cards": ["tailgate","fermenter","running_hot","marrow","basilar_synthgland_2kvj","finality","chastushka","ghosttongue","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","cleaver","buzzsaw","boi_tata","num"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "faction": ["marrow","marrow","basilar_synthgland_2kvj","gourmand","finality","steelskin_scarring"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "topan": {
+        "cards": ["tailgate","fermenter","strike_fund","moshing","gachapon","paladin_poemu","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","cleaver","buzzsaw","boi_tata","num"],
+        "equipment": ["cleaver","buzzsaw","boi_tata","num","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","fermenter","fermenter","vrcation","vrcation"],
+          "faction": ["moshing","moshing","gachapon","gachapon","paladin_poemu","paladin_poemu"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "shaper": {
+        "cards": ["tailgate","stoneship_chart_room","devadatta_drone","illumination","dr_nuka_vrolyck","daeg_first_net_cat","flux_capacitor","coalescence","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","pressure_spike","unity","orca","echelon"],
+        "equipment": ["pressure_spike","unity","orca","echelon","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "faction": ["illumination","illumination","gourmand","dr_nuka_vrolyck","daeg_first_net_cat","overclock"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "lat": {
+        "cards": ["tailgate","stoneship_chart_room","self_modifying_code","environmental_testing","simulchip","telework_contract","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","gauss","pressure_spike","unity","orca","echelon"],
+        "equipment": ["gauss","pressure_spike","unity","orca","echelon","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "faction": ["environmental_testing","environmental_testing","simulchip","simulchip","telework_contract","telework_contract"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "tao": {
+        "cards": ["tailgate","stoneship_chart_room","pantograph","pelangi","daeg_first_net_cat","the_artist","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","pressure_spike","unity","echelon","orca"],
+        "equipment": ["pressure_spike","unity","echelon","orca","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "faction": ["pelangi","pelangi","daeg_first_net_cat","daeg_first_net_cat","the_artist","the_artist"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      },
+      "arissana": {
+        "cards": ["tailgate","stoneship_chart_room","slap_vandal","simulchip","living_mural","stowaway","vrcation","overclock","gourmand","airbladex_jsrf_ed","steelskin_scarring","ashen_epilogue","lie_low","azimat","creative_commission","gauss","pressure_spike","euler","echelon","orca"],
+        "equipment": ["gauss","pressure_spike","euler","echelon","orca","dreamnet","cacophony","k2cp_turbine"],
+        "presets": {
+          "signature": ["tailgate","tailgate","stoneship_chart_room","stoneship_chart_room","vrcation","vrcation"],
+          "faction": ["simulchip","simulchip","living_mural","living_mural","stowaway","stowaway"],
+          "protection": ["airbladex_jsrf_ed","airbladex_jsrf_ed","airbladex_jsrf_ed","steelskin_scarring","steelskin_scarring","ashen_epilogue"],
+          "denial": ["gourmand","gourmand","gourmand","overclock","overclock","overclock"],
+          "pressure": ["overclock","overclock","creative_commission","creative_commission","vrcation","vrcation"]
+        }
+      }
+    }
+  }
+]

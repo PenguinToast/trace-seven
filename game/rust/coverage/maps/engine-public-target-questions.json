@@ -1,0 +1,273 @@
+[
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["54:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"a7d0b314bf04ceaa86b4a92d"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"3c5df1bc751daf7288a3124d"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c09f21bd2a227d86efae2e9e"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"4756ad59a4cab02b0aec920e"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["29:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"6c31ee7b5fb8a0a364643ebd"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["31:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"8c5444850a82d98bc1eb393d"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["34:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"e66ff7986305f29008bb9a90"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["35:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"0ab67b30cc531cc98e7d75c6"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["58:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"bfa08638dcddbcf2a66776f8"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["60:7"],
+    "matrix": {"registrations":true,"count":4,"digest":"ea4fe35521b9ba11001721dd"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "assertions": ["37:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"d0ddd78e6c3a74f696579289"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:40",
+    "digest": "9c2dbb9b8bbd5e6a34f4e328",
+    "title": "Both Corp grids can advance a private slot, including one of two copies of the same ice",
+    "params": [{"id":"cayambe_grid"}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::hidden_grid_targets_stay_private_until_the_same_exact_copy_advances"],
+    "assertions": ["51:7","52:7"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:65",
+    "digest": "1ce70a711d90e294f70a3482",
+    "title": "A queued Cayambe answer survives a timing upgrade and only live play offers the next target early",
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::restored_approach_declines_keep_the_same_terms_and_current_start_options"],
+    "assertions": ["80:3","tests/rulings/corpRulingsHelpers.ts:83:3","tests/rulings/corpRulingsHelpers.ts:13:3","tests/rulings/corpRulingsHelpers.ts:31:5"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:65",
+    "digest": "1ce70a711d90e294f70a3482",
+    "title": "A queued Cayambe answer survives a timing upgrade and only live play offers the next target early",
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::restored_approach_declines_keep_the_same_terms_and_current_start_options"],
+    "change": "Timing versions are metadata. Both restored branches preserve the pending answer and use current rules and public target previews once it resolves.",
+    "assertions": ["88:3","90:3","92:3","93:3","95:3","98:3","100:3","101:3","103:3"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:106",
+    "digest": "764cc544125a4500a0046c8a",
+    "assertions": ["37:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"51a92376a4e6e4b27e425cc9"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::excavator_can_wait_for_a_rez_and_reconsider_after_an_opponent_ability"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:106",
+    "digest": "764cc544125a4500a0046c8a",
+    "title": "Excavator allows rezzing a target before choosing, and a Runner play cancels the trash",
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::excavator_can_wait_for_a_rez_and_reconsider_after_an_opponent_ability"],
+    "assertions": ["114:3","116:3","120:3","121:3","125:3","126:3","127:3","tests/rulings/corpRulingsHelpers.ts:83:3","tests/rulings/corpRulingsHelpers.ts:13:3","29:3","31:3","34:3","35:3"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["143:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"c3b79e689dea8e584d3fb657"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["144:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"7b6071692f9cb053a2025976"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["153:7"],
+    "matrix": {"registrations":true,"count":2,"digest":"8d23c5bd0631f9b0880031d0"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["154:7"],
+    "matrix": {"registrations":true,"count":2,"digest":"18dfbd735593d2ea4a533963"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"64b6514bf66a4aab019b9c95"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"099a8a31cca969d660b188bd"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"280e8e8058688be221ae7fc2"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["29:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"6ef418e1d2dc26f775515d96"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["31:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3e314f1e3bfe3f71f19892f1"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["34:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"9548eada478c1e81a3da94dd"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["35:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3cd7dda65a9eb50302de8d19"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "assertions": ["37:5"],
+    "matrix": {"registrations":true,"count":9,"digest":"39de0d81cfda20a28279d1b0"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "title": "Runner start-of-turn returns and hosting commit after Corp priority and survive a restart",
+    "params": [{"id":"asmund_pudlat"}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"],
+    "assertions": ["156:12"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "title": "Runner start-of-turn returns and hosting commit after Corp priority and survive a restart",
+    "params": [{"id":"urban_art_vernissage"}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"],
+    "assertions": ["155:42"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:130",
+    "digest": "7a822ac07fa73e70b17b4bc0",
+    "title": "Runner start-of-turn returns and hosting commit after Corp priority and survive a restart",
+    "params": [{"id":"gamedragon_pro"}],
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::runner_start_returns_and_hosting_commit_only_after_corp_priority"],
+    "assertions": ["150:34"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:161",
+    "digest": "f917704c42ca7801ea48f477",
+    "title": "Paladin can still use a prospective trash target and reconsider the remaining cards",
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::a_trash_candidate_can_be_used_and_the_old_target_key_becomes_stale"],
+    "assertions": ["169:3","172:3","173:3","174:3","176:3","tests/rulings/corpRulingsHelpers.ts:83:3","tests/rulings/corpRulingsHelpers.ts:13:3"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:179",
+    "digest": "3306a3d7cff34bd383628417",
+    "assertions": ["185:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"00199d0d7b659d14a54ce896"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::forced_advancement_is_automatic_but_even_one_upkeep_trash_needs_consent"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:179",
+    "digest": "3306a3d7cff34bd383628417",
+    "assertions": ["186:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"2e8178313232df7fdeca45dc"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::forced_advancement_is_automatic_but_even_one_upkeep_trash_needs_consent"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:179",
+    "digest": "3306a3d7cff34bd383628417",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"e0373a49c91fd13af1e4f9b2"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::forced_advancement_is_automatic_but_even_one_upkeep_trash_needs_consent"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:179",
+    "digest": "3306a3d7cff34bd383628417",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"89c0394f1cbf65b6d3b97636"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::forced_advancement_is_automatic_but_even_one_upkeep_trash_needs_consent"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:179",
+    "digest": "3306a3d7cff34bd383628417",
+    "assertions": ["37:5"],
+    "matrix": {"registrations":true,"count":3,"digest":"a0bbcbf9d9ee715076e58c2a"},
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::forced_advancement_is_automatic_but_even_one_upkeep_trash_needs_consent"]
+  },
+  {
+    "ts": "tests/engine/publicTargetQuestions.test.ts:179",
+    "digest": "3306a3d7cff34bd383628417",
+    "title": "A lone forced advancement stays automatic and a lone Paladin trash still needs a decision",
+    "rust": ["server/src/native/matches/timeline/tests/printed/questions/targets.rs::forced_advancement_is_automatic_but_even_one_upkeep_trash_needs_consent"],
+    "assertions": ["194:3","196:3","29:3","31:3","34:3","35:3"]
+  }
+]

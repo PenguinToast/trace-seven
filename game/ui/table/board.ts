@@ -1,3 +1,4 @@
+import { decisionPrompt } from './prompts.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { installHostUid } from '../../engine/installLocation.ts'
 import { english, msg, type Message } from '../../engine/messages.ts'
@@ -231,7 +232,7 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false,
     if (pass && v.stops) routed.add(pass) // Available in Timing.
     for (const a of identityButtonActions(v[v.side], actions)) routed.add(a)
   }
-  const idle = !chosen && !guided && v.phase === 'action' && !v.run && !v.prompt && !v.earlyChoice
+  const idle = !chosen && !guided && v.phase === 'action' && !v.run && !decisionPrompt(v) && !v.earlyChoice
   const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets, idle) : undefined
   const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   const cards = new Map<Action, Face>()

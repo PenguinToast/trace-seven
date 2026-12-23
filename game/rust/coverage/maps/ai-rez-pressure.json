@@ -1,0 +1,670 @@
+[
+  {
+    "ts": "tests/ai/rezPressure.test.ts:49",
+    "title": "A real rez on R&D opens HQ for Diversion of Funds on the two remaining clicks",
+    "assertions": [
+      "52:3",
+      "53:3",
+      "54:3",
+      "55:3",
+      "56:3",
+      "57:3",
+      "58:3",
+      "60:3",
+      "61:3",
+      "62:3",
+      "63:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::a_paid_rd_probe_preserves_two_clicks_for_the_transfer"
+    ],
+    "digest": "6cb62f63d017a7cc3cf3e42e"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:49",
+    "title": "A real rez on R&D opens HQ for Diversion of Funds on the two remaining clicks",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 0,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 1,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 2,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 3,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 4,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 5,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 6,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 7,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 0,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 1,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 2,
+          "key": "surfer"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 3,
+          "key": "surfer"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::a_paid_rd_probe_preserves_two_clicks_for_the_transfer"
+    ],
+    "digest": "6cb62f63d017a7cc3cf3e42e"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:66",
+    "title": "Hidden ice assignments do not affect the probe and a declined rez leaves the second guard funded",
+    "assertions": [
+      "68:3",
+      "70:3",
+      "71:3",
+      "72:3",
+      "74:3",
+      "75:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::swapping_hidden_assignments_is_invisible_and_declining_keeps_the_bank"
+    ],
+    "digest": "b73cf90875791703e27d09de"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:66",
+    "title": "Hidden ice assignments do not affect the probe and a declined rez leaves the second guard funded",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 0,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 1,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 2,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 3,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 4,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 5,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 6,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 7,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 0,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 1,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 2,
+          "key": "surfer"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 3,
+          "key": "surfer"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::swapping_hidden_assignments_is_invisible_and_declining_keeps_the_bank"
+    ],
+    "digest": "b73cf90875791703e27d09de"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:78",
+    "title": "Pressure can target R&D and preserve a multiaccess event until after a rez on HQ",
+    "assertions": [
+      "81:3",
+      "82:3",
+      "83:3",
+      "84:3",
+      "85:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::multiaccess_waits_for_a_rez_at_hq"
+    ],
+    "digest": "bc4f7bee02b4e251cda37ac1"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:78",
+    "title": "Pressure can target R&D and preserve a multiaccess event until after a rez on HQ",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 0,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 1,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 2,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 3,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 4,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 5,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 6,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 7,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 0,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 1,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 2,
+          "key": "surfer"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 3,
+          "key": "surfer"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::multiaccess_waits_for_a_rez_at_hq"
+    ],
+    "digest": "bc4f7bee02b4e251cda37ac1"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:88",
+    "assertions": [
+      "90:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "61c7f532ddf0664b3f98ebfe"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::two_hidden_guards_sample_distinct_copies"
+    ],
+    "digest": "1793bb63137541b6e54a4842"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:88",
+    "assertions": [
+      "95:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "499f1ea1feb4ca3dbdfdd206"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::two_hidden_guards_sample_distinct_copies"
+    ],
+    "digest": "1793bb63137541b6e54a4842"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:88",
+    "assertions": [
+      "97:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "1db17f920e4cd435c8fa6c86"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::two_hidden_guards_sample_distinct_copies"
+    ],
+    "digest": "1793bb63137541b6e54a4842"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:88",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 16,
+      "digest": "ae35ba973794ebb400cda934"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::two_hidden_guards_sample_distinct_copies"
+    ],
+    "digest": "1793bb63137541b6e54a4842"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:88",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "6f272ae0eaf9acbb4015338d"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::two_hidden_guards_sample_distinct_copies"
+    ],
+    "digest": "1793bb63137541b6e54a4842"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:100",
+    "assertions": [
+      "104:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "5adb20314244f917593f80cb"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::no_probe_if_both_or_neither_fit_or_too_few_clicks_remain"
+    ],
+    "digest": "bf219cdc91746b3fc6d04089"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:100",
+    "assertions": [
+      "108:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "e81b974b7fd0e9d34f9be664"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::no_probe_if_both_or_neither_fit_or_too_few_clicks_remain"
+    ],
+    "digest": "bf219cdc91746b3fc6d04089"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:100",
+    "assertions": [
+      "110:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "5faa94821b93048642da48d9"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::no_probe_if_both_or_neither_fit_or_too_few_clicks_remain"
+    ],
+    "digest": "bf219cdc91746b3fc6d04089"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:100",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "edf5d83f722df2e138c55aa8"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::no_probe_if_both_or_neither_fit_or_too_few_clicks_remain"
+    ],
+    "digest": "bf219cdc91746b3fc6d04089"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:100",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "794b883fbc8874d64a46083d"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::no_probe_if_both_or_neither_fit_or_too_few_clicks_remain"
+    ],
+    "digest": "bf219cdc91746b3fc6d04089"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:113",
+    "title": "The choice after a rez can change with the bank it leaves",
+    "assertions": [
+      "116:3",
+      "120:3",
+      "121:3",
+      "123:3",
+      "124:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::choose_the_followup_after_the_first_price_is_observed"
+    ],
+    "digest": "b2ed6dfb326b1775a3abf0dc"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:113",
+    "title": "The choice after a rez can change with the bank it leaves",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 0,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 1,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 2,
+          "key": "bastion"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 3,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 4,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 5,
+          "key": "priority_requisition"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 6,
+          "key": "guard"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:19:3": {
+          "index": 7,
+          "key": "hedge_fund"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 0,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 1,
+          "key": "disrupter"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 2,
+          "key": "surfer"
+        }
+      },
+      {
+        "@tests/ai/rezPressure.test.ts:24:3": {
+          "index": 3,
+          "key": "surfer"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::choose_the_followup_after_the_first_price_is_observed"
+    ],
+    "digest": "b2ed6dfb326b1775a3abf0dc"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:127",
+    "assertions": [
+      "132:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "b1aa272b9cf6d7c84f05546f"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::seeing_an_unaffordable_followup_guard_has_no_value"
+    ],
+    "digest": "d211229c1fb2c81a11ff3ade"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:127",
+    "assertions": [
+      "133:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "9657503785357f0d925dc917"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::seeing_an_unaffordable_followup_guard_has_no_value"
+    ],
+    "digest": "d211229c1fb2c81a11ff3ade"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:127",
+    "assertions": [
+      "134:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "a4a7ad0b5e6b957ca523812c"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::seeing_an_unaffordable_followup_guard_has_no_value"
+    ],
+    "digest": "d211229c1fb2c81a11ff3ade"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:127",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 15,
+      "digest": "54ab362eaac847961cb47317"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::seeing_an_unaffordable_followup_guard_has_no_value"
+    ],
+    "digest": "d211229c1fb2c81a11ff3ade"
+  },
+  {
+    "ts": "tests/ai/rezPressure.test.ts:127",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 1,
+      "digest": "03f90cd39577a1e85656826d"
+    },
+    "rust": [
+      "ai/src/runner/pressure/tests.rs::seeing_an_unaffordable_followup_guard_has_no_value"
+    ],
+    "digest": "d211229c1fb2c81a11ff3ade"
+  }
+]

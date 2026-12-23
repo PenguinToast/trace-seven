@@ -1,0 +1,687 @@
+[
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "matrix": {
+      "count": 10,
+      "digest": "3003498a4195e1c13624129d"
+    },
+    "assertions": [
+      152
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "params": [
+      {
+        "runner": "shaper"
+      },
+      {
+        "runner": "anarch"
+      },
+      {
+        "runner": "sable"
+      }
+    ],
+    "assertions": [
+      44
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "assertions": [
+      45,
+      46,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      58,
+      59,
+      60,
+      61,
+      62,
+      64,
+      65,
+      66,
+      67,
+      70,
+      71,
+      74,
+      75,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      85,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      96,
+      97,
+      98,
+      101,
+      105,
+      106,
+      107,
+      129,
+      130,
+      134,
+      138,
+      139,
+      140,
+      141,
+      142,
+      143,
+      144,
+      145,
+      146,
+      147,
+      150,
+      153,
+      157,
+      158,
+      159,
+      161,
+      162,
+      163,
+      164,
+      165,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      174,
+      175,
+      178,
+      179,
+      180,
+      181,
+      182,
+      190,
+      195,
+      196,
+      199,
+      200,
+      201,
+      202,
+      204,
+      207,
+      209,
+      210,
+      215,
+      216,
+      217,
+      218,
+      220,
+      221,
+      222,
+      223,
+      224
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "params": [
+      {
+        "@tests/server/heist.test.ts:72:5": {
+          "expression": "'warehouse'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:72:5": {
+          "expression": "'relay'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:72:5": {
+          "expression": "'exchange'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:72:5": {
+          "expression": "'hq'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:72:5": {
+          "expression": "undefined"
+        }
+      }
+    ],
+    "assertions": [
+      73
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "params": [
+      {
+        "lead": "conduit"
+      },
+      {
+        "lead": "bravado"
+      },
+      {
+        "lead": "missing"
+      },
+      {
+        "lead": [
+          "swift"
+        ]
+      },
+      {
+        "lead": null
+      }
+    ],
+    "assertions": [
+      77
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "params": [
+      {
+        "traversal": "for (let i = 0; i < 300 && !lab.winner; i++)"
+      }
+    ],
+    "assertions": [
+      114,
+      123,
+      124,
+      125
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "params": [
+      {
+        "@tests/server/heist.test.ts:132:5": {
+          "expression": "undefined"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:132:5": {
+          "expression": "'warehouse'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:132:5": {
+          "expression": "'lab'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:132:5": {
+          "expression": "'evidence'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:132:5": {
+          "expression": "'hq'"
+        }
+      }
+    ],
+    "assertions": [
+      133
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "params": [
+      {
+        "card": "request.reward"
+      },
+      {
+        "card": "intoRelay.reward"
+      },
+      {
+        "card": "toHQ.reward"
+      }
+    ],
+    "assertions": [
+      160
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/campaign.rs::four_raids_reload_scouting_rewards_and_pinned_hands_with_no_forgery_or_private_plan"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "assertions": [
+      184,
+      185,
+      186,
+      187,
+      227,
+      228,
+      229
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's ui/heist.tsx calls bank to calculate local unlocks, clears and security after a win or loss. The native tests cover the full debrief and validate the saved collection at the next request."
+    },
+    "digest": "0577f3ac264a73841695622e"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:35",
+    "title": "Prep rewards survive a restart and a later loss, but cannot be taken twice or forged",
+    "assertions": [
+      188
+    ],
+    "rust": [
+      "server/src/native/account/heist/tests/progression.rs::a_profile_update_omitting_the_safehouse_keeps_the_first_banked_reward"
+    ],
+    "digest": "0577f3ac264a73841695622e",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:233",
+    "title": "The server remembers the reachable lines after a reload in each district",
+    "params": [
+      {
+        "attempt": 17,
+        "entry": "relay",
+        "blockedMiddle": "vault",
+        "blockedLast": "vault",
+        "destination": "exchange"
+      },
+      {
+        "attempt": 8,
+        "entry": "relay",
+        "blockedMiddle": "exchange",
+        "blockedLast": "switchyard",
+        "destination": "lab"
+      },
+      {
+        "attempt": 8,
+        "entry": "switchyard",
+        "blockedMiddle": "lab",
+        "blockedLast": "lab",
+        "destination": "evidence"
+      },
+      {
+        "attempt": 132,
+        "entry": "relay",
+        "blockedMiddle": "evidence",
+        "blockedLast": "vault",
+        "destination": "exchange"
+      },
+      {
+        "attempt": 42,
+        "entry": "relay",
+        "blockedMiddle": "sluice",
+        "blockedLast": "lab",
+        "destination": "sluice"
+      }
+    ],
+    "assertions": [
+      251,
+      254,
+      258,
+      259,
+      262,
+      263,
+      264,
+      267,
+      268,
+      269,
+      271,
+      274,
+      276
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests.rs::both_warehouse_traversals_and_every_district_retain_only_the_original_trial_and_destination"
+    ],
+    "digest": "39b00461436c76959a0a8576",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:281",
+    "title": "a live Heist can return to the position after a draw but cannot rewind across it or reopen a finished raid",
+    "assertions": [
+      289,
+      292,
+      293,
+      299,
+      301,
+      305,
+      306,
+      307,
+      308,
+      311,
+      312
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/recovery.rs::a_disclosure_blocks_rewind_before_the_draw_but_not_free_credits_after_it"
+    ],
+    "digest": "9cbd7661bf978467b125b64f",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:315",
+    "title": "Only the owner can end a heist with incompatible earlier rules and keep the recording and loot",
+    "assertions": [
+      324,
+      343,
+      345,
+      346,
+      347,
+      349,
+      351,
+      352,
+      353,
+      354,
+      356,
+      364,
+      367,
+      368,
+      369
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/recovery.rs::only_the_raid_owner_can_concede_a_verified_but_unresumable_head"
+    ],
+    "digest": "e5bc83c71645aeb32dc8ddf1",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:315",
+    "title": "Only the owner can end a heist with incompatible earlier rules and keep the recording and loot",
+    "assertions": [
+      362,
+      363,
+      375
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/recovery.rs::only_the_raid_owner_can_concede_a_verified_but_unresumable_head"
+    ],
+    "digest": "e5bc83c71645aeb32dc8ddf1",
+    "change": "The authenticated native journal stores an opening and parent-relative patches. Versions identify the native playback format, independent of the executable build. A retired payment allows a concession without changing earlier frames.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:315",
+    "title": "Only the owner can end a heist with incompatible earlier rules and keep the recording and loot",
+    "params": [
+      {
+        "traversal": "for (const row of after)"
+      }
+    ],
+    "assertions": [
+      359
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/recovery.rs::only_the_raid_owner_can_concede_a_verified_but_unresumable_head"
+    ],
+    "digest": "e5bc83c71645aeb32dc8ddf1",
+    "change": "The authenticated native journal stores an opening and parent-relative patches. Versions identify the native playback format, independent of the executable build. A retired payment allows a concession without changing earlier frames.",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:315",
+    "title": "Only the owner can end a heist with incompatible earlier rules and keep the recording and loot",
+    "assertions": [
+      370
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's ui/heist.tsx calls bank to calculate local unlocks, clears and security after a win or loss. The native tests cover the full debrief and validate the saved collection at the next request."
+    },
+    "digest": "e5bc83c71645aeb32dc8ddf1"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:378",
+    "title": "Abandon follows play on the current raid and allows a fresh deal at the same attempt",
+    "assertions": [
+      392,
+      395,
+      396,
+      399,
+      400,
+      401,
+      402,
+      405,
+      406,
+      409,
+      410,
+      411,
+      412,
+      413,
+      414,
+      415,
+      416,
+      417
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/lifecycle.rs::a_late_revision_may_retire_the_same_branch_but_never_the_next_attempt"
+    ],
+    "digest": "99b6fa9f9275c0287b93572c",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:378",
+    "title": "Abandon follows play on the current raid and allows a fresh deal at the same attempt",
+    "params": [
+      {
+        "@tests/server/heist.test.ts:393:3": {
+          "expression": "undefined"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:393:3": {
+          "expression": "'0'"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:393:3": {
+          "expression": "-1"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:393:3": {
+          "expression": "0.5"
+        }
+      },
+      {
+        "@tests/server/heist.test.ts:393:3": {
+          "expression": "live.revision + 1"
+        }
+      }
+    ],
+    "assertions": [
+      394
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/lifecycle.rs::a_late_revision_may_retire_the_same_branch_but_never_the_next_attempt"
+    ],
+    "digest": "99b6fa9f9275c0287b93572c",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:378",
+    "title": "Abandon follows play on the current raid and allows a fresh deal at the same attempt",
+    "assertions": [
+      403
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's bank operation in ui/heist.tsx leaves local progress unchanged when a raid is abandoned. The native lifecycle tests assert the exact marker and subsequent authorization."
+    },
+    "digest": "99b6fa9f9275c0287b93572c"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:420",
+    "title": "Expiring a later Heist raid retires the attempt without reopening its completed prep or awarding a loss",
+    "assertions": [
+      432,
+      435,
+      441,
+      442,
+      443,
+      445,
+      447,
+      448,
+      450,
+      451,
+      452,
+      456,
+      457,
+      458,
+      459,
+      460,
+      466,
+      467,
+      468,
+      470,
+      471,
+      472,
+      473,
+      474
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/lifecycle.rs::the_expired_latest_raid_displaces_its_completed_prep_before_and_after_recording_cleanup"
+    ],
+    "digest": "32ecf8fb23374c31341b60e4",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:420",
+    "title": "Expiring a later Heist raid retires the attempt without reopening its completed prep or awarding a loss",
+    "assertions": [
+      444
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The browser's bank operation in ui/heist.tsx leaves local progress unchanged when a raid is abandoned. The native lifecycle tests assert the exact marker and subsequent authorization."
+    },
+    "digest": "32ecf8fb23374c31341b60e4"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:420",
+    "title": "Expiring a later Heist raid retires the attempt without reopening its completed prep or awarding a loss",
+    "assertions": [
+      455
+    ],
+    "reason": {
+      "kind": "frontend",
+      "detail": "The local currentGames function in protocol.ts retains the reviewed win in the browser's cache. Native tests cover the authoritative listing order and Safehouse entry before and after cleanup."
+    },
+    "digest": "32ecf8fb23374c31341b60e4"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:477",
+    "title": "A completed Heist prep can still advance after its replay expires",
+    "assertions": [
+      484,
+      486,
+      489,
+      490,
+      491
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/lifecycle.rs::a_completed_prep_can_redeem_once_with_the_same_package_after_replay_expiry"
+    ],
+    "digest": "386d5263710180949687a627",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:494",
+    "title": "Abandon between jobs preserves the completed raid and blocks late continuation",
+    "assertions": [
+      510,
+      511,
+      512,
+      513,
+      514,
+      515,
+      519,
+      522,
+      523
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/lifecycle.rs::abandoning_a_won_job_preserves_the_view_and_attempt_order_across_clock_skew"
+    ],
+    "digest": "67019e4b4dc7f47a83e64d0a",
+    "lane": "postgres"
+  },
+  {
+    "ts": "tests/server/heist.test.ts:526",
+    "title": "Starts require a recruited Runner and a shared or earned in-faction kit",
+    "assertions": [
+      539,
+      540,
+      541,
+      544,
+      545,
+      546,
+      548,
+      549,
+      550,
+      551,
+      556,
+      557
+    ],
+    "rust": [
+      "server/src/native/matches/heist/tests/roster.rs::recruits_are_authorized_by_faction_and_only_the_division_plan_is_revealed_at_the_end"
+    ],
+    "digest": "23eef87bd13aba836f36dccf",
+    "lane": "postgres"
+  }
+]

@@ -1,0 +1,128 @@
+[
+  {
+    "ts": "tests/ai/denyScore.test.ts:9",
+    "title": "The last click switches from a central to a possible game-ending remote score when the Corp can pay",
+    "assertions": [
+      "25:3",
+      "27:3",
+      "28:3",
+      "29:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denied_score.rs::the_final_click_only_gives_up_a_multiaccess_for_a_funded_win"
+    ],
+    "digest": "d106f4a6c2edb7cc5ba63bca"
+  },
+  {
+    "ts": "tests/ai/denyScore.test.ts:9",
+    "title": "The last click switches from a central to a possible game-ending remote score when the Corp can pay",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denied_score.rs::the_final_click_only_gives_up_a_multiaccess_for_a_funded_win"
+    ],
+    "digest": "d106f4a6c2edb7cc5ba63bca"
+  },
+  {
+    "ts": "tests/ai/denyScore.test.ts:32",
+    "title": "A transfer buys a turn only at the scoring threshold. It cannot buy the same time against a campaign payout",
+    "assertions": [
+      "40:3",
+      "41:3",
+      "42:3",
+      "44:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denied_score.rs::diversion_only_delays_an_agenda_when_the_shared_bank_cannot_refill"
+    ],
+    "digest": "4a2a5e916dbb84aa2c82df1e"
+  },
+  {
+    "ts": "tests/ai/denyScore.test.ts:32",
+    "title": "A transfer buys a turn only at the scoring threshold. It cannot buy the same time against a campaign payout",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denied_score.rs::diversion_only_delays_an_agenda_when_the_shared_bank_cannot_refill"
+    ],
+    "digest": "4a2a5e916dbb84aa2c82df1e"
+  },
+  {
+    "ts": "tests/ai/denyScore.test.ts:47",
+    "title": "Digging can be a way to contest this turn, but needs enough time for both an install and a run",
+    "assertions": [
+      "65:3",
+      "66:3",
+      "67:3",
+      "69:3",
+      "70:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denied_score.rs::score_denial_can_draw_a_solution_only_if_it_can_also_install_and_run"
+    ],
+    "digest": "0d340418806bcc92b26128bc"
+  },
+  {
+    "ts": "tests/ai/denyScore.test.ts:47",
+    "title": "Digging can be a way to contest this turn, but needs enough time for both an install and a run",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/denyScore.test.ts:55:3": {
+          "index": 0,
+          "key": "corroder"
+        }
+      },
+      {
+        "@tests/ai/denyScore.test.ts:55:3": {
+          "index": 1,
+          "key": "gordian_blade"
+        }
+      },
+      {
+        "@tests/ai/denyScore.test.ts:55:3": {
+          "index": 2,
+          "key": "gordian_blade"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denied_score.rs::score_denial_can_draw_a_solution_only_if_it_can_also_install_and_run"
+    ],
+    "digest": "0d340418806bcc92b26128bc"
+  }
+]

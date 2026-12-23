@@ -1,0 +1,88 @@
+[
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:179",
+    "title": "Posted Bounty keeps the point unless the tag buys a funded damage finish",
+    "params": [
+      {
+        "cash": 2
+      },
+      {
+        "cash": 3
+      }
+    ],
+    "assertions": [
+      "190:5",
+      "191:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::posted_bounty_keeps_the_point_unless_the_tag_buys_a_funded_finish"
+    ],
+    "digest": "fc4ed2817a42c34a71af7b52"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:179",
+    "title": "Posted Bounty keeps the point unless the tag buys a funded damage finish",
+    "params": [
+      {
+        "@tests/ai/historicalCorp.test.ts:180:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:180:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:180:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/historicalCorp.test.ts:180:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::posted_bounty_keeps_the_point_unless_the_tag_buys_a_funded_finish"
+    ],
+    "digest": "fc4ed2817a42c34a71af7b52"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:195",
+    "title": "Hangeki targets a loaded ambush, and a Runner facing that list concedes a point to survive",
+    "assertions": [
+      "207:3",
+      "208:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::hangeki_selects_a_loaded_ambush_and_runner_concedes_to_survive"
+    ],
+    "digest": "72f132c84c6b32f4a9dde6d3"
+  },
+  {
+    "ts": "tests/ai/historicalCorp.test.ts:195",
+    "title": "Hangeki targets a loaded ambush, and a Runner facing that list concedes a point to survive",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/ambush.rs::hangeki_selects_a_loaded_ambush_and_runner_concedes_to_survive"
+    ],
+    "digest": "72f132c84c6b32f4a9dde6d3"
+  }
+]

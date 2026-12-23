@@ -1,0 +1,431 @@
+[
+  {
+    "ts": "tests/engine/cardStats.test.ts:7",
+    "title": "Hush owns the lost intrinsic strength or variable subroutines on its host",
+    "digest": "84c168d929676e1257607aec",
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::an_attachment_owns_the_loss_of_ice_text"
+    ],
+    "params": [
+      {
+        "@tests/engine/cardStats.test.ts:8:3": {
+          "index": 0,
+          "key": "palisade"
+        }
+      },
+      {
+        "@tests/engine/cardStats.test.ts:8:3": {
+          "index": 1,
+          "key": "winchester"
+        }
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:33",
+    "title": "Kit changes the approached ice on rez without disclosing its private pre-rez types",
+    "digest": "9bdd8076b9cf5fdabd11e815",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::kit_keeps_the_pre_rez_subtypes_private"
+    ],
+    "params": [
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "omni"
+      },
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      47,
+      48,
+      50
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:33",
+    "title": "Kit changes the approached ice on rez without disclosing its private pre-rez types",
+    "digest": "9bdd8076b9cf5fdabd11e815",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::kit_keeps_the_pre_rez_subtypes_private"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:57",
+    "title": "Leech names the exact copy, and its encounter boost expires under the encounter rule",
+    "digest": "10afccbacc1cb7e5300ade28",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::each_leech_owns_its_own_reduction_but_the_encounter_owns_expiry"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      73,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:57",
+    "title": "Leech names the exact copy, and its encounter boost expires under the encounter rule",
+    "digest": "10afccbacc1cb7e5300ade28",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::each_leech_owns_its_own_reduction_but_the_encounter_owns_expiry"
+    ],
+    "params": [
+      {
+        "@tests/engine/cardStats.test.ts:65:3": 0
+      },
+      {
+        "@tests/engine/cardStats.test.ts:65:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83",
+      67
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:79",
+    "title": "A lasting strength change remembers its removed source through a restore and run end",
+    "digest": "331df6db072e45300a3ba5a5",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::the_removed_charm_owns_its_reduction_and_expiry_across_restore"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      89,
+      94,
+      96,
+      98,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:101",
+    "title": "Removing a tag changes a hidden agenda requirement for the Corp only",
+    "digest": "9d58494f5cbf9e24d52b6036",
+    "rust": [
+      "server/src/native/matches/receipts/stats/tests.rs::removing_a_tag_does_not_publish_a_hidden_agenda_requirement"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:120",
+    "title": "Direct Access suppresses both identities while Pelangi points to its own subtype decision",
+    "digest": "ff92dfa842853a4533b6c6f8",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::pelangi_names_the_subtype_decision_during_direct_access"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:120",
+    "title": "Direct Access suppresses both identities while Pelangi points to its own subtype decision",
+    "digest": "ff92dfa842853a4533b6c6f8",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::pelangi_names_the_subtype_decision_during_direct_access"
+    ],
+    "params": [
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      139,
+      140,
+      141,
+      142,
+      143
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:147",
+    "title": "An Archives breach records each newly faceup card with the breach as its source",
+    "digest": "b94ca605a4ac8957bf822b6e",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::archives_reports_only_newly_turned_cards_and_clears_on_the_next_turn"
+    ],
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        },
+        "seat": "corp"
+      },
+      {
+        "game": {
+          "expression": "g"
+        },
+        "seat": "runner"
+      },
+      {
+        "game": {
+          "expression": "g"
+        },
+        "seat": "spectator"
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        },
+        "seat": "corp"
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        },
+        "seat": "runner"
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        },
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      159,
+      160
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:147",
+    "title": "An Archives breach records each newly faceup card with the breach as its source",
+    "digest": "b94ca605a4ac8957bf822b6e",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::archives_reports_only_newly_turned_cards_and_clears_on_the_next_turn"
+    ],
+    "params": [
+      {
+        "game": {
+          "expression": "g"
+        }
+      },
+      {
+        "game": {
+          "expression": "reopen(g)"
+        }
+      }
+    ],
+    "assertions": [
+      166,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/cardStats.test.ts:147",
+    "title": "An Archives breach records each newly faceup card with the breach as its source",
+    "digest": "b94ca605a4ac8957bf822b6e",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::archives_reports_only_newly_turned_cards_and_clears_on_the_next_turn"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/playerStats.test.ts:16",
+    "title": "Marrow’s bonuses and core damage each belong to their own entry even after a private caption",
+    "digest": "fa56151f85f955d5e27f9dad",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::marrow_separates_the_install_from_damage_after_a_private_look"
+    ],
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      24
+    ]
+  },
+  {
+    "ts": "tests/engine/playerStats.test.ts:16",
+    "title": "Marrow’s bonuses and core damage each belong to their own entry even after a private caption",
+    "digest": "fa56151f85f955d5e27f9dad",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::marrow_separates_the_install_from_damage_after_a_private_look"
+    ],
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "corp"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "omni"
+      },
+      {
+        "g": {
+          "expression": "game"
+        },
+        "seat": "spectator"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "corp"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "runner"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "omni"
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        },
+        "seat": "spectator"
+      }
+    ],
+    "assertions": [
+      30,
+      32,
+      36
+    ]
+  },
+  {
+    "ts": "tests/engine/playerStats.test.ts:16",
+    "title": "Marrow’s bonuses and core damage each belong to their own entry even after a private caption",
+    "digest": "fa56151f85f955d5e27f9dad",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::marrow_separates_the_install_from_damage_after_a_private_look"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/playerStats.test.ts:42",
+    "title": "completing Hackerspace’s hosted pair attributes the hand limit to the host",
+    "digest": "3ebdf6c82db007def92d7b40",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::completing_the_pair_credits_hackerspace_for_hand_size"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      50,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/playerStats.test.ts:56",
+    "title": "score and forfeit record the current value of the exact copy, separately from later points and goal changes",
+    "digest": "69e8b47903630dffef42905c",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::scoring_and_forfeiting_use_transfer_values_separate_from_bonus_and_goal"
+    ],
+    "params": [
+      {}
+    ],
+    "assertions": [
+      68,
+      69,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  },
+  {
+    "ts": "tests/engine/playerStats.test.ts:56",
+    "title": "score and forfeit record the current value of the exact copy, separately from later points and goal changes",
+    "digest": "69e8b47903630dffef42905c",
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/stat_changes.rs::scoring_and_forfeiting_use_transfer_values_separate_from_bonus_and_goal"
+    ],
+    "params": [
+      {
+        "g": {
+          "expression": "game"
+        }
+      },
+      {
+        "g": {
+          "expression": "reopen(game)"
+        }
+      }
+    ],
+    "assertions": [
+      76,
+      77,
+      78,
+      83,
+      84,
+      85,
+      86,
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ]
+  }
+]

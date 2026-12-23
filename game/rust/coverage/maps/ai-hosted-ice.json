@@ -1,0 +1,177 @@
+[
+  {
+    "ts": "tests/ai/hostedIce.test.ts:15",
+    "title": "Hush removes click and credit break abilities but leaves the printed stops live",
+    "assertions": [
+      20,
+      22,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/hosted_ice.rs::hush_removes_printed_break_permissions_but_preserves_stopping_rows"
+    ],
+    "digest": "3ed19a3b2cdcafcd1f2e3891",
+    "params": [
+      {
+        "id": "hakarl_1_0"
+      },
+      {
+        "id": "bran_1_0"
+      },
+      {
+        "id": "n_pot"
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/hostedIce.test.ts:15",
+    "title": "Hush removes click and credit break abilities but leaves the printed stops live",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/hosted_ice.rs::hush_removes_printed_break_permissions_but_preserves_stopping_rows"
+    ],
+    "digest": "3ed19a3b2cdcafcd1f2e3891",
+    "params": [
+      {
+        "@tests/ai/hostedIce.test.ts:16:3": {
+          "index": 0,
+          "key": "hakarl_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/hostedIce.test.ts:16:3": {
+          "index": 0,
+          "key": "hakarl_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/hostedIce.test.ts:16:3": {
+          "index": 1,
+          "key": "bran_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/hostedIce.test.ts:16:3": {
+          "index": 1,
+          "key": "bran_1_0"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/hostedIce.test.ts:16:3": {
+          "index": 2,
+          "key": "n_pot"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/hostedIce.test.ts:16:3": {
+          "index": 2,
+          "key": "n_pot"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/hostedIce.test.ts:26",
+    "title": "A known derezzed wall blocks a run only while the Corp can rez it. Keep the hosted answer on run start",
+    "assertions": [
+      30,
+      32,
+      36,
+      38,
+      39,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/hosted_ice.rs::a_previously_seen_wall_needs_funding_and_a_hosted_answer_must_stay_installed"
+    ],
+    "digest": "2ba3610746eda6abaddd2aa6"
+  },
+  {
+    "ts": "tests/ai/hostedIce.test.ts:26",
+    "title": "A known derezzed wall blocks a run only while the Corp can rez it. Keep the hosted answer on run start",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/hosted_ice.rs::a_previously_seen_wall_needs_funding_and_a_hosted_answer_must_stay_installed"
+    ],
+    "digest": "2ba3610746eda6abaddd2aa6",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/hostedIce.test.ts:42",
+    "title": "Decline an encounter bypass when only a decoder break prevents a tag that would stop access",
+    "assertions": [
+      52
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/hosted_ice.rs::use_a_decoder_instead_of_a_bypass_if_a_tag_can_end_the_run"
+    ],
+    "digest": "36a53f2f9454aa79fb859a5f",
+    "params": [
+      {
+        "credits": 0
+      },
+      {
+        "credits": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/hostedIce.test.ts:42",
+    "title": "Decline an encounter bypass when only a decoder break prevents a tag that would stop access",
+    "assertions": [
+      56,
+      57,
+      58,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/hosted_ice.rs::use_a_decoder_instead_of_a_bypass_if_a_tag_can_end_the_run"
+    ],
+    "digest": "36a53f2f9454aa79fb859a5f"
+  },
+  {
+    "ts": "tests/ai/hostedIce.test.ts:42",
+    "title": "Decline an encounter bypass when only a decoder break prevents a tag that would stop access",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/hosted_ice.rs::use_a_decoder_instead_of_a_bypass_if_a_tag_can_end_the_run"
+    ],
+    "digest": "36a53f2f9454aa79fb859a5f",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

@@ -1,0 +1,1004 @@
+[
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:43",
+    "title": "Aumakua gains strength from both exposure and a clean breach, but not a stolen agenda",
+    "assertions": [
+      50,
+      51,
+      54,
+      55,
+      57,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::exposure_and_a_clean_breach_strengthen_the_ai_but_stealing_does_not"
+    ],
+    "digest": "3c89abefe5b83ea3a0932664"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:43",
+    "title": "Aumakua gains strength from both exposure and a clean breach, but not a stolen agenda",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::exposure_and_a_clean_breach_strengthen_the_ai_but_stealing_does_not"
+    ],
+    "digest": "3c89abefe5b83ea3a0932664"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:60",
+    "title": "Baba Yaga accepts multiple non-AI breakers and Leprechaun exempts its two hosted programs from memory",
+    "params": [
+      {
+        "id": "baba_yaga",
+        "program": "corroder"
+      },
+      {
+        "id": "baba_yaga",
+        "program": "unity"
+      },
+      {
+        "id": "leprechaun",
+        "program": "corroder"
+      },
+      {
+        "id": "leprechaun",
+        "program": "unity"
+      }
+    ],
+    "assertions": [
+      69,
+      70,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::two_non_ai_breakers_accept_the_daemon_and_only_one_host_exempts_memory"
+    ],
+    "digest": "198dcf6d19129239c4d0e61b"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:60",
+    "title": "Baba Yaga accepts multiple non-AI breakers and Leprechaun exempts its two hosted programs from memory",
+    "params": [
+      {
+        "id": "baba_yaga",
+        "program": "crypsis"
+      },
+      {
+        "id": "leprechaun",
+        "program": "crypsis"
+      }
+    ],
+    "assertions": [
+      69,
+      70,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::two_non_ai_breakers_accept_the_daemon_and_only_one_host_exempts_memory"
+    ],
+    "digest": "198dcf6d19129239c4d0e61b"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:60",
+    "title": "Baba Yaga accepts multiple non-AI breakers and Leprechaun exempts its two hosted programs from memory",
+    "params": [
+      {
+        "id": "baba_yaga"
+      },
+      {
+        "id": "leprechaun"
+      }
+    ],
+    "assertions": [
+      72,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::two_non_ai_breakers_accept_the_daemon_and_only_one_host_exempts_memory"
+    ],
+    "digest": "198dcf6d19129239c4d0e61b"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:60",
+    "title": "Baba Yaga accepts multiple non-AI breakers and Leprechaun exempts its two hosted programs from memory",
+    "params": [
+      {
+        "@tests/engine/auditProgramEffects.test.ts:61:3": {
+          "index": 0,
+          "key": "baba_yaga"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:61:3": {
+          "index": 0,
+          "key": "baba_yaga"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:61:3": {
+          "index": 1,
+          "key": "leprechaun"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:61:3": {
+          "index": 1,
+          "key": "leprechaun"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::two_non_ai_breakers_accept_the_daemon_and_only_one_host_exempts_memory"
+    ],
+    "digest": "198dcf6d19129239c4d0e61b"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:76",
+    "title": "Cordyceps may spend the last Hivemind virus to swap two ice without spending its own",
+    "assertions": [
+      83,
+      84,
+      85,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_last_shared_virus_can_fund_a_swap_while_the_source_keeps_both_counters"
+    ],
+    "digest": "9cef4273bbe600f2968bc97a"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:76",
+    "title": "Cordyceps may spend the last Hivemind virus to swap two ice without spending its own",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_last_shared_virus_can_fund_a_swap_while_the_source_keeps_both_counters"
+    ],
+    "digest": "9cef4273bbe600f2968bc97a"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:88",
+    "title": "A central success charges Datasucker and Leech. Each weakens ice only for this encounter",
+    "params": [
+      {
+        "id": "datasucker"
+      },
+      {
+        "id": "leech"
+      }
+    ],
+    "assertions": [
+      92,
+      96,
+      97,
+      99,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::central_success_earns_a_virus_and_weaken_expires_after_this_encounter"
+    ],
+    "digest": "e5d34a8d03193a92eaf67cd9"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:88",
+    "title": "A central success charges Datasucker and Leech. Each weakens ice only for this encounter",
+    "params": [
+      {
+        "@tests/engine/auditProgramEffects.test.ts:89:3": {
+          "index": 0,
+          "key": "datasucker"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:89:3": {
+          "index": 0,
+          "key": "datasucker"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:89:3": {
+          "index": 1,
+          "key": "leech"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:89:3": {
+          "index": 1,
+          "key": "leech"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::central_success_earns_a_virus_and_weaken_expires_after_this_encounter"
+    ],
+    "digest": "e5d34a8d03193a92eaf67cd9"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:103",
+    "title": "D4v1d breaks strong ice but is useless if the ice falls below five",
+    "assertions": [
+      107,
+      110,
+      111,
+      113,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::a_power_break_at_five_is_unavailable_one_strength_lower"
+    ],
+    "digest": "f3d8cd9f8defab4147f1aca8"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:103",
+    "title": "D4v1d breaks strong ice but is useless if the ice falls below five",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::a_power_break_at_five_is_unavailable_one_strength_lower"
+    ],
+    "digest": "f3d8cd9f8defab4147f1aca8"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:116",
+    "title": "Deep Thought checks three virus counters and reveals the top card privately without moving it",
+    "assertions": [
+      122,
+      125,
+      126,
+      127,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_third_counter_allows_a_runner_only_look_at_the_unmoved_top_card"
+    ],
+    "digest": "9c916c9fd7c04e4c81f1b75f"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:116",
+    "title": "Deep Thought checks three virus counters and reveals the top card privately without moving it",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_third_counter_allows_a_runner_only_look_at_the_unmoved_top_card"
+    ],
+    "digest": "9c916c9fd7c04e4c81f1b75f"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:130",
+    "title": "Tapwrm and Egret enforce central success and a rezzed ice host, respectively",
+    "assertions": [
+      133,
+      134,
+      142,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::central_success_and_a_rezzed_host_gate_the_two_installs_independently"
+    ],
+    "digest": "7b3a0dd4b3dfd6fcf42d0fc9"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:130",
+    "title": "Tapwrm and Egret enforce central success and a rezzed ice host, respectively",
+    "params": [
+      {
+        "p": {
+          "expression": "worm"
+        }
+      }
+    ],
+    "assertions": [
+      138,
+      140
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::central_success_and_a_rezzed_host_gate_the_two_installs_independently"
+    ],
+    "digest": "7b3a0dd4b3dfd6fcf42d0fc9"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:130",
+    "title": "Tapwrm and Egret enforce central success and a rezzed ice host, respectively",
+    "params": [
+      {
+        "p": {
+          "expression": "egret"
+        }
+      }
+    ],
+    "assertions": [
+      138,
+      140,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::central_success_and_a_rezzed_host_gate_the_two_installs_independently"
+    ],
+    "digest": "7b3a0dd4b3dfd6fcf42d0fc9"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:130",
+    "title": "Tapwrm and Egret enforce central success and a rezzed ice host, respectively",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::central_success_and_a_rezzed_host_gate_the_two_installs_independently"
+    ],
+    "digest": "7b3a0dd4b3dfd6fcf42d0fc9"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:145",
+    "title": "Plague places two virus counters only at the selected server",
+    "assertions": [
+      148,
+      150,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::a_designated_server_awards_two_viruses_and_other_centrals_do_not"
+    ],
+    "digest": "9949beaadd88c812ef08b1af"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:145",
+    "title": "Plague places two virus counters only at the selected server",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::a_designated_server_awards_two_viruses_and_other_centrals_do_not"
+    ],
+    "digest": "9949beaadd88c812ef08b1af"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:153",
+    "title": "Trypano also checks counters gained through another virus. Exer leaves on a purge",
+    "assertions": [
+      157,
+      160,
+      161,
+      163,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::shared_viruses_destroy_a_host_and_a_purge_removes_exer"
+    ],
+    "digest": "9f8f84c41793cf82bf4328d6"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:153",
+    "title": "Trypano also checks counters gained through another virus. Exer leaves on a purge",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::shared_viruses_destroy_a_host_and_a_purge_removes_exer"
+    ],
+    "digest": "9f8f84c41793cf82bf4328d6"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:166",
+    "title": "Multithreader funds program abilities but cannot pay installation or hardware abilities",
+    "assertions": [
+      169,
+      170,
+      171,
+      173,
+      174,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::recurring_program_funds_cannot_pay_hardware_abilities_or_installs"
+    ],
+    "digest": "74c9f19badbf2dd9822c7165"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:166",
+    "title": "Multithreader funds program abilities but cannot pay installation or hardware abilities",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::recurring_program_funds_cannot_pay_hardware_abilities_or_installs"
+    ],
+    "digest": "74c9f19badbf2dd9822c7165"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:177",
+    "title": "Heap breakers only install on the matching encounter, paying the install cost before the combined ability",
+    "params": [
+      {
+        "id": "mkultra",
+        "host": "cobra",
+        "other": "ice_wall",
+        "cost": 2
+      },
+      {
+        "id": "black_orchestra",
+        "host": "enigma",
+        "other": "ice_wall",
+        "cost": 3
+      },
+      {
+        "id": "paperclip",
+        "host": "ice_wall",
+        "other": "enigma",
+        "cost": 4
+      }
+    ],
+    "assertions": [
+      186,
+      190,
+      191,
+      193,
+      194,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::only_a_matching_encounter_offers_the_heap_breaker_and_charges_before_breaking"
+    ],
+    "digest": "851dc1e7dea89e5c0454d46d"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:177",
+    "title": "Heap breakers only install on the matching encounter, paying the install cost before the combined ability",
+    "params": [
+      {
+        "@tests/engine/auditProgramEffects.test.ts:178:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:178:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:178:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:178:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:178:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:178:3": 2,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::only_a_matching_encounter_offers_the_heap_breaker_and_charges_before_breaking"
+    ],
+    "digest": "851dc1e7dea89e5c0454d46d"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:198",
+    "title": "Crypsis can spend a click to survive one break but trashes itself after the next encounter",
+    "assertions": [
+      202,
+      203,
+      205,
+      206,
+      208,
+      209,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::one_click_funds_only_one_crypsis_survival"
+    ],
+    "digest": "6c6ff59d091ff32e88fb2899"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:198",
+    "title": "Crypsis can spend a click to survive one break but trashes itself after the next encounter",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::one_click_funds_only_one_crypsis_survival"
+    ],
+    "digest": "6c6ff59d091ff32e88fb2899"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:212",
+    "title": "Chameleon applies the chosen subtype, returns to grip, and can choose a different subtype",
+    "assertions": [
+      217,
+      219,
+      222,
+      225,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::a_returned_chameleon_can_name_a_different_class_on_reinstall"
+    ],
+    "digest": "e266ae0ff7910a45e09c1eb4"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:212",
+    "title": "Chameleon applies the chosen subtype, returns to grip, and can choose a different subtype",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::a_returned_chameleon_can_name_a_different_class_on_reinstall"
+    ],
+    "digest": "e266ae0ff7910a45e09c1eb4"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:228",
+    "title": "A charged breaker and Takobi independently grow after a complete break",
+    "params": [
+      {
+        "id": "nfr",
+        "target": "ice_wall",
+        "cost": 1,
+        "i": 1
+      },
+      {
+        "id": "nfr",
+        "target": "ice_wall",
+        "cost": 1,
+        "i": 2
+      },
+      {
+        "id": "sunya",
+        "target": "tithe",
+        "cost": 2,
+        "i": 1
+      },
+      {
+        "id": "sunya",
+        "target": "tithe",
+        "cost": 2,
+        "i": 2
+      }
+    ],
+    "assertions": [
+      234,
+      235,
+      236,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::complete_breaks_charge_both_the_breaker_and_takobi_independently"
+    ],
+    "digest": "3c23e1aa6a0942ad31b27ed7"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:228",
+    "title": "A charged breaker and Takobi independently grow after a complete break",
+    "params": [
+      {
+        "id": "nfr",
+        "target": "ice_wall",
+        "cost": 1
+      },
+      {
+        "id": "sunya",
+        "target": "tithe",
+        "cost": 2
+      }
+    ],
+    "assertions": [
+      238,
+      242,
+      243,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::complete_breaks_charge_both_the_breaker_and_takobi_independently"
+    ],
+    "digest": "3c23e1aa6a0942ad31b27ed7"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:228",
+    "title": "A charged breaker and Takobi independently grow after a complete break",
+    "params": [
+      {
+        "@tests/engine/auditProgramEffects.test.ts:229:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:229:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:229:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:229:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::complete_breaks_charge_both_the_breaker_and_takobi_independently"
+    ],
+    "digest": "3c23e1aa6a0942ad31b27ed7"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:247",
+    "title": "Puffer changes both strength and memory as the Runner adds and removes power",
+    "assertions": [
+      250,
+      252,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::adding_and_removing_puffer_power_adjusts_memory_strength_and_clicks"
+    ],
+    "digest": "ef3700aee39248718af70d78"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:247",
+    "title": "Puffer changes both strength and memory as the Runner adds and removes power",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::adding_and_removing_puffer_power_adjusts_memory_strength_and_clicks"
+    ],
+    "digest": "ef3700aee39248718af70d78"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:255",
+    "title": "The program lock from Vikram blocks Deus X from preventing subsequent net damage",
+    "assertions": [
+      261,
+      262,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_ice_program_lock_blocks_net_prevention_on_later_damage"
+    ],
+    "digest": "04d28fbddb1ecefe329ea5f7"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:255",
+    "title": "The program lock from Vikram blocks Deus X from preventing subsequent net damage",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_ice_program_lock_blocks_net_prevention_on_later_damage"
+    ],
+    "digest": "04d28fbddb1ecefe329ea5f7"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:265",
+    "title": "Mū Safecracker can spend two stealth on a successful R&D run, but never pool credits",
+    "params": [
+      {
+        "stealth": 1
+      }
+    ],
+    "assertions": [
+      273,
+      274,
+      275,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_bonus_rd_access_requires_two_stealth_and_cannot_substitute_pool_credits"
+    ],
+    "digest": "3478ff608d46fc517772abfe"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:265",
+    "title": "Mū Safecracker can spend two stealth on a successful R&D run, but never pool credits",
+    "params": [
+      {
+        "stealth": 2
+      }
+    ],
+    "assertions": [
+      273,
+      274,
+      275,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_bonus_rd_access_requires_two_stealth_and_cannot_substitute_pool_credits"
+    ],
+    "digest": "3478ff608d46fc517772abfe"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:265",
+    "title": "Mū Safecracker can spend two stealth on a successful R&D run, but never pool credits",
+    "params": [
+      {
+        "@tests/engine/auditProgramEffects.test.ts:266:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:266:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:266:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:266:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::the_bonus_rd_access_requires_two_stealth_and_cannot_substitute_pool_credits"
+    ],
+    "digest": "3478ff608d46fc517772abfe"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:279",
+    "title": "Malandragem spends at most one counter per turn, or leaves to bypass stronger ice at Threat 4",
+    "params": [
+      {
+        "threat": false
+      },
+      {
+        "threat": true
+      }
+    ],
+    "assertions": [
+      291,
+      292,
+      293,
+      298,
+      299,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::bypass_spends_once_per_turn_and_threat_offers_independent_removal"
+    ],
+    "digest": "87dfe169c6654b2184f8b4dd"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:279",
+    "title": "Malandragem spends at most one counter per turn, or leaves to bypass stronger ice at Threat 4",
+    "params": [
+      {
+        "@tests/engine/auditProgramEffects.test.ts:280:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:280:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:280:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/auditProgramEffects.test.ts:280:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::bypass_spends_once_per_turn_and_threat_offers_independent_removal"
+    ],
+    "digest": "87dfe169c6654b2184f8b4dd"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:319",
+    "title": "Baba Yaga distinguishes equal-price boosts with different duration after reopening the run",
+    "params": [
+      {
+        "version": 4
+      },
+      {
+        "version": 5
+      }
+    ],
+    "assertions": [
+      323,
+      324,
+      327,
+      330,
+      333
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::restored_equal_price_grants_keep_their_own_duration"
+    ],
+    "digest": "cf4ee9fd595e6c292ab04b38"
+  },
+  {
+    "ts": "tests/engine/auditProgramEffects.test.ts:337",
+    "title": "A copied strength boost cannot stand in for the same breaker’s trash-to-bypass ability",
+    "params": [
+      {
+        "version": 4
+      },
+      {
+        "version": 5
+      }
+    ],
+    "assertions": [
+      343,
+      344,
+      348,
+      349,
+      351,
+      353,
+      354
+    ],
+    "rust": [
+      "rules/src/test_support/board/program_audit/effects.rs::a_copied_pump_and_its_source_bypass_do_not_share_an_activation"
+    ],
+    "digest": "3d859bc5c9e364b13989282c"
+  }
+]

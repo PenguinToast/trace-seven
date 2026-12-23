@@ -1,0 +1,803 @@
+[
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:8",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 21,
+      "digest": "208413c3e87ece601db4c608"
+    },
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::empty_targets_warn_but_still_charge_the_printed_price_and_clicks"
+    ],
+    "digest": "60d8caa18e7c0d5bba7aaf33"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:8",
+    "title": "No target does not prohibit a play or waive its costs after the Elevation rules update",
+    "params": [
+      {
+        "id": "retribution"
+      }
+    ],
+    "assertions": [
+      15
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::empty_targets_warn_but_still_charge_the_printed_price_and_clicks"
+    ],
+    "digest": "60d8caa18e7c0d5bba7aaf33"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:8",
+    "title": "No target does not prohibit a play or waive its costs after the Elevation rules update",
+    "params": [
+      {
+        "id": "retribution"
+      },
+      {
+        "id": "seamless_launch"
+      },
+      {
+        "id": "neurospike"
+      },
+      {
+        "id": "mitosis"
+      },
+      {
+        "id": "bravado"
+      },
+      {
+        "id": "kompromat"
+      },
+      {
+        "id": "boomerang"
+      }
+    ],
+    "assertions": [
+      19,
+      23,
+      24,
+      25
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::empty_targets_warn_but_still_charge_the_printed_price_and_clicks"
+    ],
+    "digest": "60d8caa18e7c0d5bba7aaf33"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:8",
+    "title": "No target does not prohibit a play or waive its costs after the Elevation rules update",
+    "params": [
+      {
+        "id": "retribution"
+      },
+      {
+        "id": "seamless_launch"
+      },
+      {
+        "id": "neurospike"
+      },
+      {
+        "id": "mitosis"
+      },
+      {
+        "id": "bravado"
+      },
+      {
+        "id": "kompromat"
+      }
+    ],
+    "assertions": [
+      30
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::empty_targets_warn_but_still_charge_the_printed_price_and_clicks"
+    ],
+    "digest": "60d8caa18e7c0d5bba7aaf33"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:8",
+    "title": "No target does not prohibit a play or waive its costs after the Elevation rules update",
+    "params": [
+      {
+        "id": "bravado"
+      },
+      {
+        "id": "kompromat"
+      }
+    ],
+    "assertions": [
+      21
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::empty_targets_warn_but_still_charge_the_printed_price_and_clicks"
+    ],
+    "digest": "60d8caa18e7c0d5bba7aaf33"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:8",
+    "title": "No target does not prohibit a play or waive its costs after the Elevation rules update",
+    "params": [
+      {
+        "id": "boomerang"
+      }
+    ],
+    "assertions": [
+      27,
+      29,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::empty_targets_warn_but_still_charge_the_printed_price_and_clicks"
+    ],
+    "digest": "60d8caa18e7c0d5bba7aaf33"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:34",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 24,
+      "digest": "2ba98b7b64984c6ee20ac7a2"
+    },
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::operation_requirements_distinguish_last_turns_theft_trash_and_success"
+    ],
+    "digest": "25c74f6bb3b2df1dffbba792"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:34",
+    "assertions": [
+      44
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 21,
+      "digest": "ab6af1a5a6887a7e229e2ef3"
+    },
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::operation_requirements_distinguish_last_turns_theft_trash_and_success"
+    ],
+    "digest": "25c74f6bb3b2df1dffbba792"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:34",
+    "title": "Operation restrictions distinguish theft, trash and successful runs last turn",
+    "params": [
+      {
+        "id": "active_policing",
+        "allowed": [
+          "lastSteal",
+          "lastTrash"
+        ]
+      },
+      {
+        "id": "bring_them_home",
+        "allowed": [
+          "lastSteal",
+          "lastTrash"
+        ]
+      },
+      {
+        "id": "oppo_research",
+        "allowed": [
+          "lastSteal",
+          "lastTrash"
+        ]
+      },
+      {
+        "id": "game_over",
+        "allowed": [
+          "lastSteal"
+        ]
+      },
+      {
+        "id": "focus_group",
+        "allowed": [
+          "lastSuccess"
+        ]
+      },
+      {
+        "id": "public_trail",
+        "allowed": [
+          "lastSuccess"
+        ]
+      },
+      {
+        "id": "scapenet",
+        "allowed": [
+          "lastSuccess"
+        ]
+      }
+    ],
+    "assertions": [
+      41
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::operation_requirements_distinguish_last_turns_theft_trash_and_success"
+    ],
+    "digest": "25c74f6bb3b2df1dffbba792"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:34",
+    "title": "Operation restrictions distinguish theft, trash and successful runs last turn",
+    "assertions": [
+      52,
+      54,
+      56
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::operation_requirements_distinguish_last_turns_theft_trash_and_success"
+    ],
+    "digest": "25c74f6bb3b2df1dffbba792"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:59",
+    "assertions": [
+      70
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 21,
+      "digest": "2a4e26fb04b48e9636e8548a"
+    },
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::zero_one_and_two_tags_have_distinct_play_restrictions"
+    ],
+    "digest": "09774b8eed36dd5c74161e4c"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:59",
+    "title": "Tag requirements apply at play time and distinguish one tag, two tags and zero tags",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "id": "hypoxia",
+        "expected": [
+          false,
+          true,
+          true
+        ]
+      },
+      {
+        "id": "trust_operation",
+        "expected": [
+          false,
+          true,
+          true
+        ]
+      },
+      {
+        "id": "unleash",
+        "expected": [
+          false,
+          true,
+          true
+        ]
+      },
+      {
+        "id": "backroom_machinations",
+        "expected": [
+          false,
+          true,
+          true
+        ]
+      },
+      {
+        "id": "shipment_from_vladisibirsk",
+        "expected": [
+          false,
+          false,
+          true
+        ]
+      },
+      {
+        "id": "eye_for_an_eye",
+        "expected": [
+          true,
+          false,
+          false
+        ]
+      },
+      {
+        "id": "privileged_access",
+        "expected": [
+          true,
+          false,
+          false
+        ]
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::zero_one_and_two_tags_have_distinct_play_restrictions"
+    ],
+    "digest": "09774b8eed36dd5c74161e4c"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:75",
+    "title": "An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",
+    "assertions": [
+      78,
+      81,
+      84,
+      85,
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::active_lockdown_blocks_all_lockdowns_and_next_strength_ends_when_it_leaves"
+    ],
+    "digest": "31e2f56fb2f63c498de4ee8a"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:75",
+    "title": "An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::active_lockdown_blocks_all_lockdowns_and_next_strength_ends_when_it_leaves"
+    ],
+    "digest": "31e2f56fb2f63c498de4ee8a"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:75",
+    "title": "An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",
+    "params": [
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:82:3": {
+          "index": 0,
+          "key": "argus_crackdown"
+        }
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:82:3": {
+          "index": 1,
+          "key": "hyoubu_precog_manifold"
+        }
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:82:3": {
+          "index": 2,
+          "key": "napd_cordon"
+        }
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:82:3": {
+          "index": 3,
+          "key": "next_activation_command"
+        }
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:82:3": {
+          "index": 4,
+          "key": "sync_rerouting"
+        }
+      }
+    ],
+    "assertions": [
+      82
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::active_lockdown_blocks_all_lockdowns_and_next_strength_ends_when_it_leaves"
+    ],
+    "digest": "31e2f56fb2f63c498de4ee8a"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:88",
+    "title": "Time Bomb needs one successful central run and Deep Dive needs all three",
+    "assertions": [
+      92,
+      98,
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::one_successful_central_unlocks_time_bomb_but_deep_dive_needs_all_three"
+    ],
+    "digest": "6c9f1818af042f90aab4050b"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:88",
+    "title": "Time Bomb needs one successful central run and Deep Dive needs all three",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::one_successful_central_unlocks_time_bomb_but_deep_dive_needs_all_three"
+    ],
+    "digest": "6c9f1818af042f90aab4050b"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:88",
+    "title": "Time Bomb needs one successful central run and Deep Dive needs all three",
+    "params": [
+      {},
+      {
+        "site": "hq"
+      },
+      {
+        "site": "rd"
+      },
+      {
+        "site": "archives"
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::one_successful_central_unlocks_time_bomb_but_deep_dive_needs_all_three"
+    ],
+    "digest": "6c9f1818af042f90aab4050b"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:88",
+    "title": "Time Bomb needs one successful central run and Deep Dive needs all three",
+    "params": [
+      {
+        "site": "hq"
+      },
+      {
+        "site": "rd"
+      },
+      {
+        "site": "archives"
+      }
+    ],
+    "assertions": [
+      94,
+      96
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::one_successful_central_unlocks_time_bomb_but_deep_dive_needs_all_three"
+    ],
+    "digest": "6c9f1818af042f90aab4050b"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:101",
+    "title": "Reprise needs a theft, Myōshu needs a score from a prior installation",
+    "assertions": [
+      104,
+      106,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::the_steal_enables_reprise_but_myoshu_needs_a_prior_turn_installation"
+    ],
+    "digest": "1070cf23d705146ead220306"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:101",
+    "title": "Reprise needs a theft, Myōshu needs a score from a prior installation",
+    "params": [
+      {},
+      {
+        "old": false
+      },
+      {
+        "old": true
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::the_steal_enables_reprise_but_myoshu_needs_a_prior_turn_installation"
+    ],
+    "digest": "1070cf23d705146ead220306"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:101",
+    "title": "Reprise needs a theft, Myōshu needs a score from a prior installation",
+    "params": [
+      {
+        "old": false
+      },
+      {
+        "old": true
+      }
+    ],
+    "assertions": [
+      114,
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::the_steal_enables_reprise_but_myoshu_needs_a_prior_turn_installation"
+    ],
+    "digest": "1070cf23d705146ead220306"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:118",
+    "title": "Isolation and Rejig require different kinds of installed cards as costs",
+    "assertions": [
+      121,
+      123
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::isolation_and_rejig_require_different_installed_costs_and_groove_requires_first_action"
+    ],
+    "digest": "9898dc1163ea6252ee5876b2"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:118",
+    "title": "Isolation and Rejig require different kinds of installed cards as costs",
+    "params": [
+      {},
+      {
+        "id": "unity"
+      },
+      {
+        "id": "t400_memory_diamond"
+      },
+      {
+        "id": "verbal_plasticity"
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::isolation_and_rejig_require_different_installed_costs_and_groove_requires_first_action"
+    ],
+    "digest": "9898dc1163ea6252ee5876b2"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:118",
+    "title": "Isolation and Rejig require different kinds of installed cards as costs",
+    "params": [
+      {
+        "id": "unity"
+      },
+      {
+        "id": "t400_memory_diamond"
+      },
+      {
+        "id": "verbal_plasticity"
+      }
+    ],
+    "assertions": [
+      126,
+      127,
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::isolation_and_rejig_require_different_installed_costs_and_groove_requires_first_action"
+    ],
+    "digest": "9898dc1163ea6252ee5876b2"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:132",
+    "title": "Restricted upgrades can target only their printed servers",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {},
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 0
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 1
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 2
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 3
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::restricted_upgrades_offer_only_the_printed_server_classes"
+    ],
+    "digest": "c4e08d13b1ed99a337d54b01"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:132",
+    "title": "Restricted upgrades can target only their printed servers",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::restricted_upgrades_offer_only_the_printed_server_classes"
+    ],
+    "digest": "c4e08d13b1ed99a337d54b01"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:132",
+    "title": "Restricted upgrades can target only their printed servers",
+    "params": [
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 0
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 1
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 2
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:134:3": 3
+      }
+    ],
+    "assertions": [
+      137
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::restricted_upgrades_offer_only_the_printed_server_classes"
+    ],
+    "digest": "c4e08d13b1ed99a337d54b01"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:140",
+    "title": "Required additional costs exclude unaffordable steals and scores",
+    "params": [
+      {
+        "id": "sds_drone_deployment"
+      },
+      {
+        "id": "melies_city_luxury_line"
+      }
+    ],
+    "assertions": [
+      145,
+      148,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::unaffordable_additional_costs_exclude_steal_and_score_actions"
+    ],
+    "digest": "87bcc6ee84f01c2152cc2c3d"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:140",
+    "title": "Required additional costs exclude unaffordable steals and scores",
+    "params": [
+      {
+        "id": "sds_drone_deployment"
+      },
+      {
+        "id": "melies_city_luxury_line"
+      },
+      {},
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:141:3": {
+          "index": 0,
+          "key": "sds_drone_deployment"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:141:3": {
+          "index": 0,
+          "key": "sds_drone_deployment"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:141:3": {
+          "index": 1,
+          "key": "melies_city_luxury_line"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/engine/outcomesSharedLegality.test.ts:141:3": {
+          "index": 1,
+          "key": "melies_city_luxury_line"
+        },
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::unaffordable_additional_costs_exclude_steal_and_score_actions"
+    ],
+    "digest": "87bcc6ee84f01c2152cc2c3d"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:140",
+    "title": "Required additional costs exclude unaffordable steals and scores",
+    "assertions": [
+      153,
+      155,
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::unaffordable_additional_costs_exclude_steal_and_score_actions"
+    ],
+    "digest": "87bcc6ee84f01c2152cc2c3d"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:158",
+    "title": "Front Company is Corp-turn only and Plutus needs a forfeit or three cards in HQ",
+    "assertions": [
+      160,
+      162,
+      165,
+      167,
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::front_company_requires_the_corp_turn_and_plutus_requires_available_additional_costs"
+    ],
+    "digest": "ad125400a55a5fcc56d43957"
+  },
+  {
+    "ts": "tests/engine/outcomesSharedLegality.test.ts:158",
+    "title": "Front Company is Corp-turn only and Plutus needs a forfeit or three cards in HQ",
+    "params": [
+      {},
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/shared_legality.rs::front_company_requires_the_corp_turn_and_plutus_requires_available_additional_costs"
+    ],
+    "digest": "ad125400a55a5fcc56d43957"
+  }
+]

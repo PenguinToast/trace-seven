@@ -1,0 +1,355 @@
+[
+  {
+    "ts": "tests/ai/revealRisk.test.ts:25",
+    "title": "Discounted Sang Kancil and Overclock open N-Pot with two clicks left for Manegarm",
+    "assertions": [
+      "34:3",
+      "35:3",
+      "37:3",
+      "38:3",
+      "40:3",
+      "44:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::discounted_breaker_and_run_event_share_one_unknown_grip"
+    ],
+    "digest": "63dc2995ab8211ee5d66112b"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:25",
+    "title": "Discounted Sang Kancil and Overclock open N-Pot with two clicks left for Manegarm",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::discounted_breaker_and_run_event_share_one_unknown_grip"
+    ],
+    "digest": "63dc2995ab8211ee5d66112b"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:47",
+    "title": "Digging for one marked break costs a click and cannot answer two separate ice",
+    "assertions": [
+      "50:3",
+      "52:3",
+      "54:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::a_marked_break_costs_a_draw_and_cannot_answer_both_layers"
+    ],
+    "digest": "83835082af3a33c736f03977"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:47",
+    "title": "Digging for one marked break costs a click and cannot answer two separate ice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::a_marked_break_costs_a_draw_and_cannot_answer_both_layers"
+    ],
+    "digest": "83835082af3a33c736f03977"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:57",
+    "title": "A newly hosted Botulus has one counter and a copy in the heap cannot be drawn",
+    "assertions": [
+      "59:3",
+      "61:3",
+      "63:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::a_newly_hosted_program_has_one_counter_and_cannot_come_from_the_heap"
+    ],
+    "digest": "40b65ed61b9863775ff1445a"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:57",
+    "title": "A newly hosted Botulus has one counter and a copy in the heap cannot be drawn",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::a_newly_hosted_program_has_one_counter_and_cannot_come_from_the_heap"
+    ],
+    "digest": "40b65ed61b9863775ff1445a"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:66",
+    "title": "Clicks spent on Brân leave only the credit payment at Manegarm",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::breaking_with_clicks_leaves_only_the_cash_route_through_the_gate"
+    ],
+    "digest": "ba268b8c475e486593ae6578"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:66",
+    "title": "Clicks spent on Brân leave only the credit payment at Manegarm",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::breaking_with_clicks_leaves_only_the_cash_route_through_the_gate"
+    ],
+    "digest": "ba268b8c475e486593ae6578"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:76",
+    "title": "A marked Boomerang opens Sleipnir if the Runner can pay for the outer ice and steal",
+    "assertions": [
+      "86:3",
+      "88:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::marked_break_reserves_the_outer_break_and_the_steal_click"
+    ],
+    "digest": "ac8307f0bde9a4fda66f9be2"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:76",
+    "title": "A marked Boomerang opens Sleipnir if the Runner can pay for the outer ice and steal",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::marked_break_reserves_the_outer_break_and_the_steal_click"
+    ],
+    "digest": "ac8307f0bde9a4fda66f9be2"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:91",
+    "title": "Boomerang can break both stops on Boto only if the grip survives its net damage",
+    "assertions": [
+      "96:3",
+      "98:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::a_two_row_tool_leaves_the_unbroken_damage_in_the_price"
+    ],
+    "digest": "1677a5e19c904b1cbebb206e"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:91",
+    "title": "Boomerang can break both stops on Boto only if the grip survives its net damage",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::a_two_row_tool_leaves_the_unbroken_damage_in_the_price"
+    ],
+    "digest": "1677a5e19c904b1cbebb206e"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:101",
+    "title": "Avoid offering a winning steal when the Runner can draw through Doomscroll and pay for Ping",
+    "assertions": [
+      "117:3",
+      "118:3",
+      "121:3",
+      "122:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::runner_draw_and_economy_clicks_compete_before_installing_at_match_point"
+    ],
+    "digest": "96d0347a89cebd6b97c298e6"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:101",
+    "title": "Avoid offering a winning steal when the Runner can draw through Doomscroll and pay for Ping",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::runner_draw_and_economy_clicks_compete_before_installing_at_match_point"
+    ],
+    "digest": "96d0347a89cebd6b97c298e6"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:125",
+    "title": "Reserve grip for a nonwinning Fujii steal after taking unbroken damage",
+    "assertions": [
+      "132:3",
+      "135:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::only_a_nonwinning_steal_needs_to_survive_retaliation"
+    ],
+    "digest": "fd82e81d736dfe1666e79df0"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:125",
+    "title": "Reserve grip for a nonwinning Fujii steal after taking unbroken damage",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::only_a_nonwinning_steal_needs_to_survive_retaliation"
+    ],
+    "digest": "fd82e81d736dfe1666e79df0"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:138",
+    "title": "Newly drawn cards must cover both Doomscroll and Audrey’s strength on the inner Palisade",
+    "assertions": [
+      "147:3",
+      "149:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::grip_already_lost_to_damage_cannot_boost_an_inner_breaker"
+    ],
+    "digest": "70c0bae717123c2be64f8973"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:138",
+    "title": "Newly drawn cards must cover both Doomscroll and Audrey’s strength on the inner Palisade",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::grip_already_lost_to_damage_cannot_boost_an_inner_breaker"
+    ],
+    "digest": "70c0bae717123c2be64f8973"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:152",
+    "title": "An in-run tutor leaves Arissana an extra click to pay for a barrier and a two-click gate",
+    "assertions": [
+      "159:3",
+      "161:3",
+      "163:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::an_in_run_tutor_keeps_one_click_for_the_gate_and_needs_a_live_target"
+    ],
+    "digest": "7b8e8012ca514c37439bef5a"
+  },
+  {
+    "ts": "tests/ai/revealRisk.test.ts:152",
+    "title": "An in-run tutor leaves Arissana an extra click to pay for a barrier and a two-click gate",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/corp/tests/reveal_risk.rs::an_in_run_tutor_keeps_one_click_for_the_gate_and_needs_a_live_target"
+    ],
+    "digest": "7b8e8012ca514c37439bef5a"
+  }
+]

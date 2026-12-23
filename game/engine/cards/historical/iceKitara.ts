@@ -1,3 +1,4 @@
+import { psiEffect } from '../shared/psi.ts'
 import { def } from '../../pieces.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
@@ -494,12 +495,13 @@ const night: Effect = function* (g, p) {
 }
 const survey = (g: Game, p: Piece) => 2 * (g.servers.find(s => s.id === p.server)?.ice.length || 0)
 iceKitara.najja_1_0 = { iceBreakCost: -1, subs: [end, end] }
+const mgangaDamage = psiEffect('damageThenTrash')
 iceKitara.mganga = {
   psi: {
     match: msg('Do 1 net damage'),
     differ: msg('Deal {0} net damage', 2),
     resolve: function* ({ g, p }, different): Flow {
-      yield* mganga.resolve({ g, p }, g.damage(different ? 2 : 1, 'net', p))
+      yield* mganga.resolve({ g, p }, mgangaDamage({ g, p }, different))
     },
   },
   subs: [

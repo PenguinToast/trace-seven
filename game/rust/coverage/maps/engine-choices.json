@@ -1,0 +1,133 @@
+[
+  {
+    "ts": "tests/engine/choices.test.ts:27",
+    "title": "A queued install tolerates reordered fields but cancels if its price changes",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/plan/queued.rs::a_queued_install_survives_reordered_destinations_but_expires_on_an_ice_price_change"
+    ],
+    "digest": "b21a8b33cd6d3051d68d28dd"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:54",
+    "title": "Replaying No Free Lunch distinguishes removing a tag from gaining credits",
+    "assertions": [
+      70,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "server/src/native/matches/board/keys/tests/choices.rs::losing_the_distinct_no_free_lunch_mode_is_ambiguous_even_with_two_labels"
+    ],
+    "digest": "9b955cde6e7d19e3ef276f7e"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:73",
+    "title": "Brân’s identical end-the-run subroutines keep their identities after another subroutine breaks",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/run/tests/programs.rs::equal_printed_rows_keep_distinct_targets_when_the_first_row_breaks"
+    ],
+    "digest": "2a30835f83fb269d7a6ee93a"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:99",
+    "title": "Pressure Spike keeps its normal boost when its Threat 4 boost is used",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31",
+      23
+    ],
+    "rust": [
+      "server/src/native/matches/board/keys/tests/choices.rs::pressure_spike_keeps_its_normal_pump_through_both_windows_and_the_threat_use"
+    ],
+    "digest": "d3f65e97a968cb4c067b9911"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:136",
+    "title": "Yakov pays for each trashed copy and manual timing distinguishes the two triggers",
+    "params": [
+      {
+        "manual": true
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/triggers.rs::two_trashed_copies_offer_two_distinct_payments_from_the_same_observer"
+    ],
+    "digest": "16d2c7f6bbc55c87191e03fe"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:136",
+    "title": "Yakov pays for each trashed copy and manual timing distinguishes the two triggers",
+    "params": [
+      {
+        "manual": false
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/triggers.rs::two_trashed_copies_offer_two_distinct_payments_from_the_same_observer"
+    ],
+    "digest": "16d2c7f6bbc55c87191e03fe"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:156",
+    "title": "Vera selects the exact revealed copy without exposing grip UIDs",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/board/keys/tests/choices.rs::vera_signs_the_selected_copy_without_identifying_grip_slots_to_the_corp"
+    ],
+    "digest": "2a176b6b91e6b0199dec6a0a"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:177",
+    "title": "Wage Workers counts the same mining action as its displayed balance changes",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "rules/src/corp/history.rs::the_same_mining_action_refunds_a_click_even_when_its_displayed_balance_changes"
+    ],
+    "digest": "867db38850ad1b7305be8af4"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:195",
+    "title": "An authenticated choice survives a reordered or relabeled menu and binds price, seat, match and branch",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/board/keys/tests.rs::a_signed_play_binds_its_price_and_seat_across_an_unrelated_menu_reorder"
+    ],
+    "digest": "0b5b5bc5b1105b5d8affb507"
+  },
+  {
+    "ts": "tests/engine/choices.test.ts:226",
+    "title": "Salem’s Hospitality authenticates the chosen design and rejects substituted, ineligible and missing names",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:83"
+    ],
+    "rust": [
+      "server/src/native/matches/board/keys/tests.rs::a_design_picker_signs_the_exact_eligible_name_without_a_substitutable_suffix"
+    ],
+    "digest": "a88640a65a02e8448d12d975"
+  }
+]

@@ -1,0 +1,74 @@
+[
+  {
+    "ts": "tests/ai/remoteDenial.test.ts:9",
+    "title": "Probe the occupied remote unless a possible Drafter can return Fully Operational",
+    "assertions": [
+      22,
+      25,
+      26,
+      27,
+      28,
+      29,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denial.rs::probe_the_occupied_remote_unless_the_corp_can_recover_an_operation"
+    ],
+    "digest": "4c5fd00e091db697bc97d023"
+  },
+  {
+    "ts": "tests/ai/remoteDenial.test.ts:9",
+    "title": "Probe the occupied remote unless a possible Drafter can return Fully Operational",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denial.rs::probe_the_occupied_remote_unless_the_corp_can_recover_an_operation"
+    ],
+    "digest": "4c5fd00e091db697bc97d023",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/remoteDenial.test.ts:32",
+    "title": "A marginal paid trash is worthwhile when it empties an iced server for Flood",
+    "assertions": [
+      43,
+      44,
+      45,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denial.rs::pay_for_the_final_asset_if_it_denies_an_advancement_from_a_defended_server"
+    ],
+    "digest": "391dbf7d473e5f730a002cb7"
+  },
+  {
+    "ts": "tests/ai/remoteDenial.test.ts:32",
+    "title": "A marginal paid trash is worthwhile when it empties an iced server for Flood",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/denial.rs::pay_for_the_final_asset_if_it_denies_an_advancement_from_a_defended_server"
+    ],
+    "digest": "391dbf7d473e5f730a002cb7",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

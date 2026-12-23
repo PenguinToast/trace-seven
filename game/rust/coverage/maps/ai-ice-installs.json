@@ -1,0 +1,188 @@
+[
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:11",
+    "title": "Fund the break before promising game point through a guard that can restore the discarded upgrade",
+    "assertions": [
+      30,
+      31,
+      32,
+      33,
+      37,
+      38,
+      39,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::bank_the_full_break_before_counting_a_prize_through_two_install_rows"
+    ],
+    "digest": "b686a4cd7b78b3c6a735b592"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:11",
+    "title": "Fund the break before promising game point through a guard that can restore the discarded upgrade",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::bank_the_full_break_before_counting_a_prize_through_two_install_rows"
+    ],
+    "digest": "b686a4cd7b78b3c6a735b592"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:42",
+    "title": "With only one break, prevent the visible Archives install ahead of the blind R&D install",
+    "assertions": [
+      57,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::with_one_break_protect_against_the_visible_upgrade_before_the_blind_install"
+    ],
+    "digest": "440152c485c637c483451fdf"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:42",
+    "title": "With only one break, prevent the visible Archives install ahead of the blind R&D install",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::with_one_break_protect_against_the_visible_upgrade_before_the_blind_install"
+    ],
+    "digest": "440152c485c637c483451fdf"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:60",
+    "title": "Trashing the only access restriction gives the ice an install target on the return trip",
+    "assertions": [
+      74,
+      79,
+      80,
+      81,
+      82,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::a_stripped_trace_guard_moves_from_archives_to_exactly_one_root_on_the_return"
+    ],
+    "digest": "92db716ed47f854b0f86712b"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:60",
+    "title": "Trashing the only access restriction gives the ice an install target on the return trip",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::a_stripped_trace_guard_moves_from_archives_to_exactly_one_root_on_the_return"
+    ],
+    "digest": "92db716ed47f854b0f86712b"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:85",
+    "title": "Save a credit when the unbroken guard can reinstall Ash and neither evasion nor trash is affordable",
+    "assertions": [
+      103,
+      104,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::a_trace_upgrade_in_archives_blocks_the_win_only_if_the_corp_can_rez_it"
+    ],
+    "digest": "ed9c194810641f953dd7b331"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:85",
+    "title": "Save a credit when the unbroken guard can reinstall Ash and neither evasion nor trash is affordable",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::a_trace_upgrade_in_archives_blocks_the_win_only_if_the_corp_can_rez_it"
+    ],
+    "digest": "ed9c194810641f953dd7b331"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:107",
+    "title": "Bank the full price of a returning steal tax. Hidden install alternatives cannot prove that line",
+    "assertions": [
+      126,
+      127,
+      128,
+      131,
+      134,
+      136,
+      143,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::budget_a_visible_returning_tax_and_leave_an_unseen_alternative_unproved"
+    ],
+    "digest": "40d0e8b48a07a21d6b03e21b"
+  },
+  {
+    "ts": "tests/ai/iceInstalls.test.ts:107",
+    "title": "Bank the full price of a returning steal tax. Hidden install alternatives cannot prove that line",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/passage/restoration/tests.rs::budget_a_visible_returning_tax_and_leave_an_unseen_alternative_unproved"
+    ],
+    "digest": "40d0e8b48a07a21d6b03e21b"
+  }
+]

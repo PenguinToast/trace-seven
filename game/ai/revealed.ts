@@ -1,5 +1,5 @@
 import { cards } from '../catalog.ts'
-import { atCursor, coversEvents, eventByNumber, eventCursor, eventsSince, type EventCursor } from '../engine/eventWindow.ts'
+import { atCursor, coversEvents, eventByRef, eventCursor, eventsSince, type EventCursor } from '../engine/eventWindow.ts'
 import { assetTriggers, cardHints } from '../registry.ts'
 import type { Action, BoardEvent, Side, View } from '../types.ts'
 import type { Memory } from './memory.ts'
@@ -126,8 +126,8 @@ export function observeCards(v: View, m: Memory) {
       if (e.kind === 'transfer' && e.revealed) {
         // Older transfers were marked only for an adjacent reveal.
         // Never substitute another event for an expired explicit link.
-        const reveal = e.revealEvent === undefined
-          ? v.events?.[v.events.indexOf(e) - 1] : eventByNumber(v, e.revealEvent)
+        const reveal = e.revealEvent === undefined && e.eventId === undefined
+          ? v.events?.[v.events.indexOf(e) - 1] : eventByRef(v, e.revealEvent)
         if (reveal?.kind === 'reveal' && reveal.ids?.length === 1) hold(reveal.ids[0])
       }
     } else if (e.kind === 'install' && e.zone === 'hand' && e.side === 'corp' &&

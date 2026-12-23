@@ -1,0 +1,688 @@
+[
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["50:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d9af192573730c115a2a18db"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["53:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"3057811606da6d07af814b37"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["54:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"df47978ee7c4f620e91790b9"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["56:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"afd37972b302599d4e4e4716"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["59:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"bd13d1d34c37b63aa0658544"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["60:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"217c4265290f689e4d36c81a"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["61:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"76a0cf0cd39c8bd1d4a0deab"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"8eef0cbed20ea775c2455757"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"12326e850f08b2d0c090e806"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:44",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"f1dc1639b32d6326b52a7a13"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dewi_flips_for_a_credit_at_capacity_then_draws_only_with_spare_memory"],
+    "digest": "a113074a86fce81e5bfaf0cf"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:64",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":18,"digest":"888018ee5b5f0dd516c33df5"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::all_campuses_reveal_on_the_first_central_and_only_recover_on_a_match"],
+    "digest": "cef54c4eb6af183ebc708f7b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:64",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"e01c4ec01a1a9efd465166f6"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::all_campuses_reveal_on_the_first_central_and_only_recover_on_a_match"],
+    "digest": "cef54c4eb6af183ebc708f7b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:64",
+    "assertions": ["71:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"a0b09fe1e70f1c584544cbe7"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::all_campuses_reveal_on_the_first_central_and_only_recover_on_a_match"],
+    "digest": "cef54c4eb6af183ebc708f7b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:64",
+    "assertions": ["78:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"bf0dcba2989730af4fb0d223"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::all_campuses_reveal_on_the_first_central_and_only_recover_on_a_match"],
+    "digest": "cef54c4eb6af183ebc708f7b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:64",
+    "assertions": ["79:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"4310582e521c0d417021a0a2"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::all_campuses_reveal_on_the_first_central_and_only_recover_on_a_match"],
+    "digest": "cef54c4eb6af183ebc708f7b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:64",
+    "assertions": ["80:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"eb0828278afcc4d03eb9daa3"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::all_campuses_reveal_on_the_first_central_and_only_recover_on_a_match"],
+    "digest": "cef54c4eb6af183ebc708f7b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:64",
+    "assertions": ["82:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"e279cd9deb6d0a6e608adb01"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::all_campuses_reveal_on_the_first_central_and_only_recover_on_a_match"],
+    "digest": "cef54c4eb6af183ebc708f7b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:86",
+    "assertions": ["92:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"52a69cdd84a7aa0fa274e792"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::freedom_of_information_rechecks_current_tags_before_scoring"],
+    "digest": "9189f5ee7e7fb04715850eaa"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:86",
+    "assertions": ["94:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"c59d123e75ee761215f1decf"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::freedom_of_information_rechecks_current_tags_before_scoring"],
+    "digest": "9189f5ee7e7fb04715850eaa"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:86",
+    "assertions": ["97:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d056556dc6d7641fbad3e7ca"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::freedom_of_information_rechecks_current_tags_before_scoring"],
+    "digest": "9189f5ee7e7fb04715850eaa"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:86",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"8f347af6945b16444496e158"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::freedom_of_information_rechecks_current_tags_before_scoring"],
+    "digest": "9189f5ee7e7fb04715850eaa"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:86",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4931ae52573fa7e7c87d354a"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::freedom_of_information_rechecks_current_tags_before_scoring"],
+    "digest": "9189f5ee7e7fb04715850eaa"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["104:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"af1098f3f43533775d90169b"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["105:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"b3be0a38329e581c23f31121"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["107:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"d1f9579c2fe5631846eba51b"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["109:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"36e95cf4490a9f0321f446c1"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["115:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"eb241b00320e49ee16997551"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["116:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a0d768ce3f143e72ffa024b0"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"f299382301adef5290f6169e"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"8abec42a0c1d906520140b25"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::dzmz_discounts_only_the_first_program_and_t400_affects_both_capacities"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["124:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"f35b37ec78db9dff78051a58"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":1,"digest":"49527e7ce7b5ba4b69e3809c"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"034d2657a48099982e128c24"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"f62de66416596ee1dbcf0222"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c473b959092b26bbb752d855"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["16:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"159687c0a1a9fcb1d9457d22"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["18:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"9f93dfc651e0bcff9f260b4c"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["19:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"c3297345b216ae34e5a68b81"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["25:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"5a98cf5c5148773626e5f868"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["27:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"96a7f0345c2fb3d510f03662"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:119",
+    "assertions": ["28:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"82a137f35aa94749461d5f2d"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::carmen_and_marjanah_reduce_install_and_break_costs_after_a_success"],
+    "digest": "5c287bffa139af0f5eafdded"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"e0c2bb7aaedbf427973a502d"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"5bec8e30019f7b317183d2eb"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"4bf93fe0384bff32fc0a636c"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["16:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"3215d7746b4e673c205449ec"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["18:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"589546f9fea9e78196b6c03a"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["19:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"2b8cf50e0b0bd9fd4333eb33"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["25:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"84ba0d9ad3f313bea39a4de0"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["27:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"72cca9b35085734f2a837fde"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:132",
+    "assertions": ["28:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"bec4254fd288b7ec6715ebc9"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::boi_tata_discounts_both_abilities_only_for_a_runner_trash"],
+    "digest": "9906095889f612fd62fdfe72"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:142",
+    "assertions": ["145:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"915180017126ca4a9df183fc"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::unity_and_echelon_count_themselves_and_only_installed_breakers"],
+    "digest": "3417d800e38f3761699c130f"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:142",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"95c7b0eea16c759774e059cc"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::unity_and_echelon_count_themselves_and_only_installed_breakers"],
+    "digest": "3417d800e38f3761699c130f"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:142",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2a2d62076402840559321932"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::unity_and_echelon_count_themselves_and_only_installed_breakers"],
+    "digest": "3417d800e38f3761699c130f"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:142",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"ce9400c45d842ae0fe8c5ebb"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::unity_and_echelon_count_themselves_and_only_installed_breakers"],
+    "digest": "3417d800e38f3761699c130f"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:142",
+    "assertions": ["16:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"2c16ec5e4797786eb5af3369"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::unity_and_echelon_count_themselves_and_only_installed_breakers"],
+    "digest": "3417d800e38f3761699c130f"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:142",
+    "assertions": ["18:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"7c71d38d2a3587d2e449f6b1"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::unity_and_echelon_count_themselves_and_only_installed_breakers"],
+    "digest": "3417d800e38f3761699c130f"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:142",
+    "assertions": ["19:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"f0d72ed450a481dabaee5270"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::unity_and_echelon_count_themselves_and_only_installed_breakers"],
+    "digest": "3417d800e38f3761699c130f"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["155:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"60a91fc603f7c5af3a150fcb"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["157:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"db17e043a7eb6237ab3f0067"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["159:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"dc7afe88217aa1586bdaf3e2"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["161:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"fdc3320a3125addcc7a3412d"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["163:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"a67d04156c68320d16995fde"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":3,"digest":"53606769bbf0226309f9e5c3"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"4c4fb675201d78305865e58b"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["166:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"201f80c37d2b97afcfd7f420"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:152",
+    "assertions": ["168:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"2edcc3b935b897372b84993d"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::gauss_rising_tide_and_shibboleth_track_turn_heap_and_either_score_area"],
+    "digest": "990a59740e7fed9a388df415"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:173",
+    "assertions": ["181:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"801931f53e51a67359b0dd62"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::sang_kancil_discounts_a_run_event_but_not_a_basic_run"],
+    "digest": "64098f60e07302eb31ea32e1"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:173",
+    "assertions": ["182:9"],
+    "matrix": {"registrations":true,"count":2,"digest":"713f4ff002ccc2ff755066af"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::sang_kancil_discounts_a_run_event_but_not_a_basic_run"],
+    "digest": "64098f60e07302eb31ea32e1"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:173",
+    "assertions": ["190:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"094aacd19a75db3216a235fc"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::sang_kancil_discounts_a_run_event_but_not_a_basic_run"],
+    "digest": "64098f60e07302eb31ea32e1"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:173",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"4980cbadd9f3cf0d8da19d90"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::sang_kancil_discounts_a_run_event_but_not_a_basic_run"],
+    "digest": "64098f60e07302eb31ea32e1"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:173",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"bd8a57c5e7b70ca904a3a0c5"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::sang_kancil_discounts_a_run_event_but_not_a_basic_run"],
+    "digest": "64098f60e07302eb31ea32e1"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:173",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"0b0e645bb487d09c832cc9d0"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::sang_kancil_discounts_a_run_event_but_not_a_basic_run"],
+    "digest": "64098f60e07302eb31ea32e1"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:173",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"0da5bc6d768c3954ba1afe6e"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::sang_kancil_discounts_a_run_event_but_not_a_basic_run"],
+    "digest": "64098f60e07302eb31ea32e1"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":27,"digest":"591722a664c5ad0661e0ccc1"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"7bb1f4c88b269830f8cd83bd"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":9,"digest":"7ff888c000b0ba7c84b46a2c"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["209:27"],
+    "matrix": {"registrations":true,"count":1,"digest":"d013c96b468913934f8d49dc"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["25:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"b1f4fc8e0646e9f4bd546656"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["27:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"fa708b16ab436dcacca8ac78"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["28:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"2b36ec25b600dec86df13ae8"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["16:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"91b3ce8d67ece0ddec9caa64"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["18:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"0f486e11b0731dbd64bad0db"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["19:3"],
+    "matrix": {"registrations":true,"count":7,"digest":"c03b2f8962842b80c01f61fe"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:194",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"1619d33bd6db011182b40d50"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::alternate_interfaces_and_counter_breakers_also_offer_their_ordinary_prices"],
+    "digest": "d67f2b5c0e9430d779d602c4"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["225:7"],
+    "matrix": {"registrations":true,"count":1,"digest":"1b93289c0fa6e8a428afd0c9"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["229:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"0c06431effc56f9a1fba9493"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["231:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"390d1ae37921e7364b39cce4"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["232:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"045eaa307c4fb01b27fe35c8"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["233:5"],
+    "matrix": {"registrations":true,"count":6,"digest":"8916cd3a7ac37bcaa299ceec"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":18,"digest":"427c12a44526a06e3cdde716"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["tests/rulings/rigCases.ts:43:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"88cb80f33e0969f1b7f2a1e1"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:216",
+    "assertions": ["tests/rulings/rigCases.ts:49:3"],
+    "matrix": {"registrations":true,"count":6,"digest":"675fa845060a27b37ba6170f"},
+    "rust": ["rules/src/test_support/board/ice_rows/shared.rs::printed_click_and_credit_breaks_charge_the_selected_rows_and_close_f2p_while_tagged"],
+    "digest": "85d5a89f4bcf6f6a450b223b"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:31",
+    "assertions": ["34:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"12cef3fcbbbddcfaa5ad1a75"},
+    "rust": ["formats/src/construction.rs::introductory_identities_require_exact_starter_or_boosted_lists"],
+    "digest": "0da91f606e7a8896a062776d"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:31",
+    "assertions": ["35:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"388167c3a84694e38f83c592"},
+    "rust": ["formats/src/construction.rs::introductory_identities_require_exact_starter_or_boosted_lists"],
+    "digest": "0da91f606e7a8896a062776d"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:31",
+    "assertions": ["41:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"196dace02d9cacc30c7192cf"},
+    "rust": ["formats/src/construction.rs::introductory_identities_require_exact_starter_or_boosted_lists"],
+    "digest": "0da91f606e7a8896a062776d"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:31",
+    "assertions": ["37:7"],
+    "matrix": {"registrations":true,"count":12,"digest":"20e5d9b4d00fec13235e86bd"},
+    "rust": ["formats/src/construction.rs::introductory_identities_require_exact_starter_or_boosted_lists"],
+    "digest": "0da91f606e7a8896a062776d"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["112:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"787ee3e2a8146d0ca52bdbb6"},
+    "rust": ["server/src/native/matches/transcript/tests/payments.rs::dzmz_discount_names_the_optimizer_and_links_the_unity_install"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  },
+  {
+    "ts": "tests/engine/outcomesShared.test.ts:100",
+    "assertions": ["113:3"],
+    "matrix": {"registrations":true,"count":1,"digest":"77f99e3ed789144b0a20ebf0"},
+    "rust": ["server/src/native/matches/transcript/tests/payments.rs::dzmz_discount_names_the_optimizer_and_links_the_unity_install"],
+    "digest": "03dc112ce7ffda3f3004c410"
+  }
+]

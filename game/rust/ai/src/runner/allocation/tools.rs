@@ -1,0 +1,359 @@
+//! Only ready aids with known costs may be spent. Bind a hosted or
+//! designated ability to its physical ice before comparing layer prices.
+use super::*;
+use trace7_rules::cards::ability::Requirement;
+
+#[derive(Clone, Copy)]
+enum Restriction {
+    None,
+    Attached,
+    Designated,
+    EndRun,
+    TraceBypass(i64),
+    AfterBreak,
+    Type(trace7_rules::cards::ability::BreakClasses),
+    Eligible(fn(&trace7_rules::Card, i16) -> bool),
+}
+
+#[derive(Clone, Copy)]
+enum Benefit {
+    Break {
+        per: BreakLimit,
+        repeat: bool,
+        restriction: Restriction,
+    },
+    Reduce(i64),
+}
+
+pub(super) struct Aid<'a> {
+    pub uid: &'a str,
+    mark: Option<&'a str>,
+    pub power: i64,
+    pump: Option<(i64, i64, i64)>,
+    pub uses: usize,
+    pub clicks: i64,
+    benefit: Benefit,
+}
+
+pub(super) fn reduction(d: &Definition) -> Option<i64> {
+    d.ai.iter().find_map(|h| match *h {
+        Hint::RemoveToWeaken(n) if n > 0 => Some(i64::from(n)),
+        _ => None,
+    })
+}
+
+impl<'a> Aid<'a> {
+    pub fn identity(player: &'a Player) -> Option<Self> {
+        let d = definition(player.active_identity?)?;
+        d.abilities.iter().enumerate().find_map(|(index, a)| {
+            let Encounter::ManualBreak(check) = a.encounter()? else {
+                return None;
+            };
+            if !a.once
+                || !matches!(a.cost, Cost::Pay(0))
+                || a.requirement.is_some()
+                || player.identity_used.get(index) == Some(&true)
+            {
+                return None;
+            }
+            Some(Self {
+                uid: &player.identity_handle,
+                mark: None,
+                power: 0,
+                pump: None,
+                uses: 1,
+                clicks: 0,
+                benefit: Benefit::Break {
+                    per: BreakLimit::Fixed(1),
+                    repeat: false,
+                    restriction: Restriction::Eligible(check),
+                },
+            })
+        })
+    }
+    pub fn active(source: &'a Seen, d: &Definition, seat: &Seat<'_>, bank: i64) -> Option<Self> {
+        use trace7_rules::cards::ice::InterfaceCost;
+        for m in d.modifiers {
+            if let Modifier::ManualBreak(interface) = m
+                && interface.end_run_only
+                && interface.cost == InterfaceCost::TrashInstalled
+            {
+                // Opponents know the number of facedown cards, never their prints.
+                let uses = seat
+                    .view
+                    .rig
+                    .iter()
+                    .filter(|p| {
+                        p.orientation == Some(trace7_rules::observation::Orientation::Facedown)
+                    })
+                    .count();
+                return (uses > 0).then_some(Self {
+                    uid: &source.uid,
+                    mark: None,
+                    power: 0,
+                    pump: None,
+                    uses,
+                    clicks: 0,
+                    benefit: Benefit::Break {
+                        per: BreakLimit::Fixed(usize::from(interface.amount)),
+                        repeat: true,
+                        restriction: Restriction::EndRun,
+                    },
+                });
+            }
+        }
+        if let Some(trace) = d.trace
+            && matches!(trace.failure, [Effect::BypassEncounter])
+            && !source.used.contains(&true)
+        {
+            let floor = seat.trace_floor(i64::from(trace.base));
+            if floor + seat.view.corp.credits > bank {
+                return None;
+            }
+            return Some(Self {
+                uid: &source.uid,
+                mark: None,
+                power: 0,
+                pump: None,
+                uses: 1,
+                clicks: 0,
+                benefit: Benefit::Break {
+                    per: BreakLimit::Any,
+                    repeat: false,
+                    restriction: Restriction::TraceBypass(floor.max(0)),
+                },
+            });
+        }
+
+        if let Some(n) = reduction(d) {
+            return Some(Self {
+                uid: &source.uid,
+                mark: None,
+                power: 0,
+                pump: None,
+                uses: 1,
+                clicks: 0,
+                benefit: Benefit::Reduce(n),
+            });
+        }
+        d.abilities.iter().enumerate().find_map(|(index, a)| {
+            if a.once && source.used.get(index) == Some(&true) {
+                return None;
+            }
+            let (count, repeatable, restriction) = match a.encounter()? {
+                Encounter::Break {
+                    count,
+                    host_only,
+                    repeatable,
+                } => (
+                    BreakLimit::Fixed(usize::from(count)),
+                    repeatable,
+                    match a.requirement {
+                        None if host_only => Restriction::Attached,
+                        None => Restriction::None,
+                        Some(Requirement::MarkedIce(_)) => Restriction::Designated,
+                        Some(Requirement::BrokenSubroutine) => Restriction::AfterBreak,
+                        _ => return None,
+                    },
+                ),
+                Encounter::BreakExcept => (BreakLimit::Any, false, Restriction::AfterBreak),
+                Encounter::BreakType { class, count } if a.requirement.is_none() => (
+                    BreakLimit::Fixed(usize::from(count)),
+                    true,
+                    Restriction::Type(class),
+                ),
+                Encounter::ManualBreak(check) if a.requirement.is_none() => {
+                    (BreakLimit::Fixed(1), true, Restriction::Eligible(check))
+                }
+                _ => return None,
+            };
+            let uses = match a.cost {
+                Cost::TrashAndPay(0) => 1,
+                Cost::Click(_) if a.once => 1,
+                Cost::Power(n) => source.counters.power.checked_div(i64::from(n))?,
+                Cost::Virus(n) => source.counters.virus.checked_div(i64::from(n))?,
+                _ => return None,
+            };
+            (uses > 0 && count != BreakLimit::Fixed(0)).then_some(Self {
+                uid: &source.uid,
+                mark: source.marked_ice.as_deref(),
+                pump: if matches!(restriction, Restriction::Type(_)) {
+                    let (amount, price) = d
+                        .breaker
+                        .and_then(|b| match b.pump {
+                            Pump::Fixed(n) => Some((i64::from(n), i64::from(b.pump_cost))),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    Some((source.strength?, amount, price))
+                } else {
+                    None
+                },
+                power: if let Cost::Power(n) = a.cost {
+                    i64::from(n)
+                } else {
+                    0
+                },
+                uses: if a.once { 1 } else { uses as usize },
+                clicks: if let Cost::Click(n) = a.cost {
+                    i64::from(n)
+                } else {
+                    0
+                },
+                benefit: Benefit::Break {
+                    per: count,
+                    repeat: repeatable,
+                    restriction,
+                },
+            })
+        })
+    }
+
+    pub fn boost_price(&self, strength: i64) -> Option<i64> {
+        if let Benefit::Break {
+            restriction: Restriction::TraceBypass(price),
+            ..
+        } = self.benefit
+        {
+            return Some(price);
+        }
+        let Some((base, step, price)) = self.pump else {
+            return Some(0);
+        };
+        if base >= strength {
+            return Some(0);
+        }
+        if step <= 0 {
+            return None;
+        }
+        Some((strength - base + step - 1) / step * price)
+    }
+    pub fn reduction(&self) -> bool {
+        matches!(self.benefit, Benefit::Reduce(_))
+    }
+    pub fn conditional(&self) -> bool {
+        matches!(
+            self.benefit,
+            Benefit::Break {
+                restriction: Restriction::AfterBreak,
+                ..
+            }
+        )
+    }
+    fn eligible(&self, ice: &Seen, seat: &Seat<'_>) -> bool {
+        let locked = |test: fn(&Modifier) -> bool| {
+            !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.iter().any(test))
+        };
+        match self.benefit {
+            Benefit::Reduce(_) => !locked(|m| matches!(m, Modifier::CannotLower)),
+            Benefit::Break { restriction, .. } => {
+                if let Restriction::TraceBypass(_) = restriction {
+                    return seat
+                        .view
+                        .servers
+                        .iter()
+                        .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
+                        .is_some_and(|s| !central::bypass_blocked(ice, s));
+                }
+                if locked(|m| matches!(m, Modifier::OnlyFracter)) {
+                    return false;
+                }
+                match restriction {
+                    Restriction::Eligible(check) => printed(ice)
+                        .is_some_and(|c| check(c, ice.strength.unwrap_or_default() as i16)),
+                    Restriction::Type(classes) => {
+                        classes.accepts(None, |class| matches_class(ice, class))
+                    }
+                    Restriction::Attached => ice.hosted.iter().any(|p| p.uid == self.uid),
+                    Restriction::Designated => self.mark == Some(ice.uid.as_str()),
+                    _ => true,
+                }
+            }
+        }
+    }
+}
+
+/// A conditional tool alone can never initiate a break. At least one
+/// row must be covered by an ordinary breaker or unconditional tool.
+#[derive(Default, Clone)]
+pub(super) struct Assist {
+    pub spend: Vec<(usize, usize)>,
+    pub reduction: i64,
+    pub clicks: i64,
+    pub discards: i64,
+    pub printed: bool,
+    any: usize,
+    following: usize,
+}
+impl Assist {
+    pub fn left(&self, ice: &Seen, rows: usize) -> usize {
+        let first = self.any == 0 && !ice.subs.iter().any(|r| r.broken);
+        rows.saturating_sub(self.any + self.following)
+            .max(usize::from(first))
+    }
+
+    pub fn printed(&self, rows: usize, clicks: i64, discards: i64) -> Self {
+        let mut result = self.clone();
+        result.any += rows;
+        result.clicks += clicks;
+        result.discards = discards;
+        result.printed = true;
+        result
+    }
+
+    pub fn options(ice: &Seen, rows: usize, tools: &[Aid<'_>], seat: &Seat<'_>) -> Vec<Self> {
+        let mut options = vec![Self::default()];
+        for (i, t) in tools
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.eligible(ice, seat))
+        {
+            for j in 0..options.len() {
+                let room = rows.saturating_sub(options[j].any + options[j].following);
+                if room == 0 {
+                    continue;
+                }
+                let (uses, width) = match t.benefit {
+                    Benefit::Reduce(_) => (
+                        usize::from(ice.strength.unwrap_or(0) > options[j].reduction),
+                        0,
+                    ),
+                    Benefit::Break {
+                        per,
+                        restriction,
+                        repeat,
+                    } => {
+                        let eligible = if matches!(restriction, Restriction::EndRun) {
+                            let stops = ice
+                                .subs
+                                .iter()
+                                .filter(|r| !r.broken && !r.fired && r.effect.end == Some("run"))
+                                .count();
+                            room.min(stops)
+                        } else {
+                            room
+                        };
+                        let width = per.capacity(eligible);
+                        if width == 0 {
+                            continue;
+                        }
+                        let limit = if repeat { t.uses } else { 1 };
+                        (eligible.div_ceil(width).min(limit), width)
+                    }
+                };
+                for n in 1..=uses {
+                    let mut added = options[j].clone();
+                    match t.benefit {
+                        Benefit::Reduce(strength) => added.reduction += strength,
+                        Benefit::Break { .. } if t.conditional() => added.following += n * width,
+                        Benefit::Break { .. } => added.any += n * width,
+                    }
+                    added.clicks += t.clicks * n as i64;
+                    added.spend.push((i, n));
+                    options.push(added);
+                }
+            }
+        }
+        options
+    }
+}

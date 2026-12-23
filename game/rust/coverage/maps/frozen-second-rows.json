@@ -1,0 +1,187 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 481–492",
+    "params": [
+      {
+        "index": 1005
+      },
+      {
+        "index": 1014
+      },
+      {
+        "index": 1015
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 493–504",
+    "params": [
+      {
+        "index": 1018
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 577–588",
+    "params": [
+      {
+        "index": 1235
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 829–840",
+    "params": [
+      {
+        "index": 1482
+      },
+      {
+        "index": 1485
+      },
+      {
+        "index": 1486
+      },
+      {
+        "index": 1487
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 841–852",
+    "params": [
+      {
+        "index": 1500
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 841–852",
+    "params": [
+      {
+        "index": 1501
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "change": "An ended run no longer retains the old encounter coordinates. Check the displaced encounter separately when the card scores.",
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 853–864",
+    "params": [
+      {
+        "index": 1509
+      },
+      {
+        "index": 1512
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 865–876",
+    "params": [
+      {
+        "index": 1518
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 877–888",
+    "params": [
+      {
+        "index": 1529
+      },
+      {
+        "index": 1532
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 889–900",
+    "params": [
+      {
+        "index": 1541
+      },
+      {
+        "index": 1550
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/second.rs::printed_borrowed_and_granted_rows_resume_without_repeating_costs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

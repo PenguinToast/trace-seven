@@ -1,0 +1,515 @@
+[
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:7",
+    "title": "Flame-out pays for a hosted program and trashes it at the end of that turn only",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:8:3":0},{"@tests/matches/hardwarePayments.test.ts:8:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",14,16,17,19],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hosted_program_is_trashed_at_turn_end_only_if_it_spent_credits"],
+    "digest": "817109b237cd5291b8a5e640"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:7",
+    "title": "Flame-out pays for a hosted program and trashes it at the end of that turn only",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:8:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:8:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwarePayments.test.ts:8:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:8:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hosted_program_is_trashed_at_turn_end_only_if_it_spent_credits"],
+    "digest": "817109b237cd5291b8a5e640"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:7",
+    "title": "Flame-out pays for a hosted program and trashes it at the end of that turn only",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:8:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:8:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:8:3":1,"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hosted_program_is_trashed_at_turn_end_only_if_it_spent_credits"],
+    "digest": "817109b237cd5291b8a5e640"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:23",
+    "title": "Removing a second NetChip invalidates the host of a two-memory program and trashes Q-Coherence Chip",
+    "assertions": [31,32,34,35,36,37,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_loss_of_the_second_chip_trashes_the_two_memory_program_and_the_coherence_chip"],
+    "digest": "40c75c80860a05f7183399ef"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:23",
+    "title": "Removing a second NetChip invalidates the host of a two-memory program and trashes Q-Coherence Chip",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_loss_of_the_second_chip_trashes_the_two_memory_program_and_the_coherence_chip"],
+    "digest": "40c75c80860a05f7183399ef"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:23",
+    "title": "Removing a second NetChip invalidates the host of a two-memory program and trashes Q-Coherence Chip",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_loss_of_the_second_chip_trashes_the_two_memory_program_and_the_coherence_chip"],
+    "digest": "40c75c80860a05f7183399ef"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:40",
+    "title": "Converting its hosted breaker to an AI causes Dinosaurus to trash it and the attachment",
+    "assertions": [46,47,49,50,51,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::a_new_ai_subtype_invalidates_an_existing_host_and_trashes_its_attachment"],
+    "digest": "9dd20aac3fe3f62f6db863a5"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:40",
+    "title": "Converting its hosted breaker to an AI causes Dinosaurus to trash it and the attachment",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::a_new_ai_subtype_invalidates_an_existing_host_and_trashes_its_attachment"],
+    "digest": "9dd20aac3fe3f62f6db863a5"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:40",
+    "title": "Converting its hosted breaker to an AI causes Dinosaurus to trash it and the attachment",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::a_new_ai_subtype_invalidates_an_existing_host_and_trashes_its_attachment"],
+    "digest": "9dd20aac3fe3f62f6db863a5"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:54",
+    "title": "GameDragon Pro can switch hosts next turn and preserve a boost between encounters",
+    "assertions": [63,64,67,68,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/rulings/corpRulingsHelpers.ts:31","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::switching_hosts_preserves_the_boost_between_encounters_but_not_between_runs"],
+    "digest": "948ae3ee16c4dc5a992cf843"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:54",
+    "title": "GameDragon Pro can switch hosts next turn and preserve a boost between encounters",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::switching_hosts_preserves_the_boost_between_encounters_but_not_between_runs"],
+    "digest": "948ae3ee16c4dc5a992cf843"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:54",
+    "title": "GameDragon Pro can switch hosts next turn and preserve a boost between encounters",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/runnerTable.ts:54:3":4}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::switching_hosts_preserves_the_boost_between_encounters_but_not_between_runs"],
+    "digest": "948ae3ee16c4dc5a992cf843"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:71",
+    "title": "Keiko pays once on installation or spending from a companion",
+    "assertions": [78,85,86,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::companion_reward_for_install_is_available_on_spending_again_next_turn"],
+    "digest": "4904da91c99484ae0d90dbfb"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:71",
+    "title": "Keiko pays once on installation or spending from a companion",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::companion_reward_for_install_is_available_on_spending_again_next_turn"],
+    "digest": "4904da91c99484ae0d90dbfb"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:71",
+    "title": "Keiko pays once on installation or spending from a companion",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::companion_reward_for_install_is_available_on_spending_again_next_turn"],
+    "digest": "4904da91c99484ae0d90dbfb"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:89",
+    "title": "Adjusted Matrix lets an off-type fracter break for a click",
+    "assertions": [95,96,97,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_hosted_fracter_can_break_a_code_gate_with_a_click"],
+    "digest": "b6c8111ea8855c6be4e49cd2"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:89",
+    "title": "Adjusted Matrix lets an off-type fracter break for a click",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_hosted_fracter_can_break_a_code_gate_with_a_click"],
+    "digest": "b6c8111ea8855c6be4e49cd2"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:89",
+    "title": "Adjusted Matrix lets an off-type fracter break for a click",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_hosted_fracter_can_break_a_code_gate_with_a_click"],
+    "digest": "b6c8111ea8855c6be4e49cd2"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:100",
+    "title": "Dedicated Processor boosts the host enough to break a high-strength barrier for fewer credits",
+    "assertions": [106,107,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_processors_alternate_pump_reduces_the_total_barrier_cost"],
+    "digest": "5977b5bef6737b8073381064"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:100",
+    "title": "Dedicated Processor boosts the host enough to break a high-strength barrier for fewer credits",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_processors_alternate_pump_reduces_the_total_barrier_cost"],
+    "digest": "5977b5bef6737b8073381064"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:100",
+    "title": "Dedicated Processor boosts the host enough to break a high-strength barrier for fewer credits",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/runnerTable.ts:54:3":3}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_processors_alternate_pump_reduces_the_total_barrier_cost"],
+    "digest": "5977b5bef6737b8073381064"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:120",
+    "variants": [
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with cleaver","params":[{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"n":1},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"n":2}]},
+      {"title":"silencer uses only eligible recurring credits to break with garrote","params":[{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"n":1},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"n":2}]},
+      {"title":"lockpick uses only eligible recurring credits to break with torch","params":[{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"n":1},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"n":2}]},
+      {"title":"cyberfeeder uses only eligible recurring credits to break with torch","params":[{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"n":1},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"n":2}]},
+      {"title":"the_toolbox uses only eligible recurring credits to break with torch","params":[{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"n":1},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"n":2}]},
+      {"title":"lockpick uses only eligible recurring credits to break with cleaver","params":[{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"n":1},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"n":2}]},
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with garrote","params":[{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"n":1},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"n":2}]},
+      {"title":"silencer uses only eligible recurring credits to break with torch","params":[{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"n":1},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"n":2}]}
+    ],
+    "assertions": [127,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::recurring_credits_match_the_breaker_class_and_refresh_only_next_turn"],
+    "digest": "94dc99d014510f862b09c757"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:120",
+    "variants": [
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with cleaver","params":[{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1}]},
+      {"title":"silencer uses only eligible recurring credits to break with garrote","params":[{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1}]},
+      {"title":"lockpick uses only eligible recurring credits to break with torch","params":[{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1}]},
+      {"title":"cyberfeeder uses only eligible recurring credits to break with torch","params":[{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1}]},
+      {"title":"the_toolbox uses only eligible recurring credits to break with torch","params":[{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2}]},
+      {"title":"lockpick uses only eligible recurring credits to break with cleaver","params":[{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0}]},
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with garrote","params":[{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0}]},
+      {"title":"silencer uses only eligible recurring credits to break with torch","params":[{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0}]}
+    ],
+    "assertions": [133,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::recurring_credits_match_the_breaker_class_and_refresh_only_next_turn"],
+    "digest": "94dc99d014510f862b09c757"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:120",
+    "variants": [
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with cleaver","params":[{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/runnerTable.ts:15:3":0},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"silencer uses only eligible recurring credits to break with garrote","params":[{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/runnerTable.ts:15:3":0},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"lockpick uses only eligible recurring credits to break with torch","params":[{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:15:3":0},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"cyberfeeder uses only eligible recurring credits to break with torch","params":[{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:15:3":0},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"the_toolbox uses only eligible recurring credits to break with torch","params":[{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/runnerTable.ts:15:3":0},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"lockpick uses only eligible recurring credits to break with cleaver","params":[{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/runnerTable.ts:15:3":0},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with garrote","params":[{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/runnerTable.ts:15:3":0},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"silencer uses only eligible recurring credits to break with torch","params":[{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/runnerTable.ts:15:3":0},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::recurring_credits_match_the_breaker_class_and_refresh_only_next_turn"],
+    "digest": "94dc99d014510f862b09c757"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:120",
+    "variants": [
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with cleaver","params":[{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"dyson_fractal_generator","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":1,"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"silencer uses only eligible recurring credits to break with garrote","params":[{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"silencer","breaker":"garrote","ice":"rototurret","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"lockpick uses only eligible recurring credits to break with torch","params":[{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"lockpick","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"cyberfeeder uses only eligible recurring credits to break with torch","params":[{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"cyberfeeder","breaker":"torch","ice":"enigma","gross":2,"discount":1,"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"the_toolbox uses only eligible recurring credits to break with torch","params":[{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/runnerTable.ts:54:3":0},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/runnerTable.ts:54:3":1},{"id":"the_toolbox","breaker":"torch","ice":"enigma","gross":2,"discount":2,"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"lockpick uses only eligible recurring credits to break with cleaver","params":[{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"lockpick","breaker":"cleaver","ice":"ice_wall","gross":1,"discount":0,"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"dyson_fractal_generator uses only eligible recurring credits to break with garrote","params":[{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"dyson_fractal_generator","breaker":"garrote","ice":"rototurret","gross":2,"discount":0,"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"silencer uses only eligible recurring credits to break with torch","params":[{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":0},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/hardwarePayments.test.ts:125:5":1,"@tests/matches/runnerTable.ts:54:3":1},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/runnerTable.ts:54:3":1},{"id":"silencer","breaker":"torch","ice":"enigma","gross":2,"discount":0,"@tests/matches/runnerTable.ts:54:3":2}]}
+    ],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::recurring_credits_match_the_breaker_class_and_refresh_only_next_turn"],
+    "digest": "94dc99d014510f862b09c757"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:137",
+    "variants": [
+      {"title":"cybsoft_macrodrive discounts only eligible installs","params":[{"id":"cybsoft_macrodrive"}]},
+      {"title":"cyberfeeder discounts only eligible installs","params":[{"id":"cyberfeeder"}]},
+      {"title":"dzmz_optimizer discounts only eligible installs","params":[{"id":"dzmz_optimizer"}]}
+    ],
+    "assertions": [143,145,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::eligible_program_and_virus_installs_consume_the_expected_discount"],
+    "digest": "bd6914e22caa0fc894da3ddc"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:137",
+    "variants": [
+      {"title":"cybsoft_macrodrive discounts only eligible installs","params":[{"id":"cybsoft_macrodrive","@tests/matches/runnerTable.ts:15:3":0},{"id":"cybsoft_macrodrive","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"cyberfeeder discounts only eligible installs","params":[{"id":"cyberfeeder","@tests/matches/runnerTable.ts:15:3":0},{"id":"cyberfeeder","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"dzmz_optimizer discounts only eligible installs","params":[{"id":"dzmz_optimizer","@tests/matches/runnerTable.ts:15:3":0},{"id":"dzmz_optimizer","@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::eligible_program_and_virus_installs_consume_the_expected_discount"],
+    "digest": "bd6914e22caa0fc894da3ddc"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:149",
+    "variants": [
+      {"title":"prepaid_voicepad pays for eligible events only once before refilling","params":[{"id":"prepaid_voicepad"}]},
+      {"title":"public_terminal pays for eligible events only once before refilling","params":[{"id":"public_terminal"}]}
+    ],
+    "assertions": [155,157,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::event_discounts_apply_once_and_the_restricted_terminal_only_funds_a_run"],
+    "digest": "7ee26215e7cb05057651ab8d"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:149",
+    "variants": [
+      {"title":"prepaid_voicepad pays for eligible events only once before refilling","params":[{"id":"prepaid_voicepad","@tests/matches/runnerTable.ts:15:3":0},{"id":"prepaid_voicepad","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"public_terminal pays for eligible events only once before refilling","params":[{"id":"public_terminal","@tests/matches/runnerTable.ts:15:3":0},{"id":"public_terminal","@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::event_discounts_apply_once_and_the_restricted_terminal_only_funds_a_run"],
+    "digest": "7ee26215e7cb05057651ab8d"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:149",
+    "variants": [
+      {"title":"prepaid_voicepad pays for eligible events only once before refilling","params":[{"id":"prepaid_voicepad","@tests/matches/runnerTable.ts:54:3":0},{"id":"prepaid_voicepad","@tests/matches/runnerTable.ts:54:3":1}]},
+      {"title":"public_terminal pays for eligible events only once before refilling","params":[{"id":"public_terminal","@tests/matches/runnerTable.ts:54:3":0},{"id":"public_terminal","@tests/matches/runnerTable.ts:54:3":1}]}
+    ],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::event_discounts_apply_once_and_the_restricted_terminal_only_funds_a_run"],
+    "digest": "7ee26215e7cb05057651ab8d"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:160",
+    "title": "Māui grants credits per ice on HQ and cannot pay for runs on other servers",
+    "assertions": [168,170,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/corpRulingsHelpers.ts:31","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hq_ice_funds_hq_breaks_but_not_the_same_break_on_rd"],
+    "digest": "92b9f8d3df956a8685f28f83"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:160",
+    "title": "Māui grants credits per ice on HQ and cannot pay for runs on other servers",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hq_ice_funds_hq_breaks_but_not_the_same_break_on_rd"],
+    "digest": "92b9f8d3df956a8685f28f83"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:160",
+    "title": "Māui grants credits per ice on HQ and cannot pay for runs on other servers",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/runnerTable.ts:54:3":3}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hq_ice_funds_hq_breaks_but_not_the_same_break_on_rd"],
+    "digest": "92b9f8d3df956a8685f28f83"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:173",
+    "title": "Methuselah exchanges a hardware card for two spendable run credits",
+    "assertions": [180,181,182,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hardware_from_grip_buys_two_spendable_run_credits"],
+    "digest": "5b5d3f8fb29af1e480678d43"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:173",
+    "title": "Methuselah exchanges a hardware card for two spendable run credits",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hardware_from_grip_buys_two_spendable_run_credits"],
+    "digest": "5b5d3f8fb29af1e480678d43"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:173",
+    "title": "Methuselah exchanges a hardware card for two spendable run credits",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::hardware_from_grip_buys_two_spendable_run_credits"],
+    "digest": "5b5d3f8fb29af1e480678d43"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:185",
+    "title": "Omni-Drive frees memory and pays for its host alone",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:186:3":0},{"@tests/matches/hardwarePayments.test.ts:186:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/rulings/corpRulingsHelpers.ts:31","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",194,196],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::choosing_a_host_changes_memory_and_which_breaker_can_use_its_credit"],
+    "digest": "e6263e5ea7aa3af29c291056"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:185",
+    "title": "Omni-Drive frees memory and pays for its host alone",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:186:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:186:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwarePayments.test.ts:186:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:186:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::choosing_a_host_changes_memory_and_which_breaker_can_use_its_credit"],
+    "digest": "e6263e5ea7aa3af29c291056"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:185",
+    "title": "Omni-Drive frees memory and pays for its host alone",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:186:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:186:3":0,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwarePayments.test.ts:186:3":0,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwarePayments.test.ts:186:3":0,"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/hardwarePayments.test.ts:186:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:186:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwarePayments.test.ts:186:3":1,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwarePayments.test.ts:186:3":1,"@tests/matches/runnerTable.ts:54:3":3}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::choosing_a_host_changes_memory_and_which_breaker_can_use_its_credit"],
+    "digest": "e6263e5ea7aa3af29c291056"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:200",
+    "title": "Personal Touch applies only to the selected breaker when paying for breaks",
+    "assertions": [206,208,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::an_installed_strength_bonus_only_applies_to_the_chosen_breaker"],
+    "digest": "76717113d7de18a1a10d121f"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:200",
+    "title": "Personal Touch applies only to the selected breaker when paying for breaks",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::an_installed_strength_bonus_only_applies_to_the_chosen_breaker"],
+    "digest": "76717113d7de18a1a10d121f"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:200",
+    "title": "Personal Touch applies only to the selected breaker when paying for breaks",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::an_installed_strength_bonus_only_applies_to_the_chosen_breaker"],
+    "digest": "76717113d7de18a1a10d121f"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:211",
+    "title": "Patchwork before Moshing can only use a trash that leaves the additional cost payable",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:212:3":0},{"@tests/matches/hardwarePayments.test.ts:212:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",220,221,222,223,224],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::patchwork_payment_must_leave_enough_cards_for_the_additional_trash_cost"],
+    "digest": "b3f29a33833276184bed5921"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:211",
+    "title": "Patchwork before Moshing can only use a trash that leaves the additional cost payable",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:212:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:212:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwarePayments.test.ts:212:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:212:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::patchwork_payment_must_leave_enough_cards_for_the_additional_trash_cost"],
+    "digest": "b3f29a33833276184bed5921"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:211",
+    "title": "Patchwork before Moshing can only use a trash that leaves the additional cost payable",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:212:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:212:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:212:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwarePayments.test.ts:212:3":1,"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::patchwork_payment_must_leave_enough_cards_for_the_additional_trash_cost"],
+    "digest": "b3f29a33833276184bed5921"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:228",
+    "title": "Patchwork plus Strike Fund can pay for Sure Gamble even with only one credit",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:229:3":0},{"@tests/matches/hardwarePayments.test.ts:229:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",236,237,238],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::a_payment_reaction_can_cover_the_remaining_cost_or_leave_the_event_in_grip"],
+    "digest": "5bb51e4b0d6555efa0b7bffe"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:228",
+    "title": "Patchwork plus Strike Fund can pay for Sure Gamble even with only one credit",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:229:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:229:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwarePayments.test.ts:229:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:229:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::a_payment_reaction_can_cover_the_remaining_cost_or_leave_the_event_in_grip"],
+    "digest": "5bb51e4b0d6555efa0b7bffe"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:228",
+    "title": "Patchwork plus Strike Fund can pay for Sure Gamble even with only one credit",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:229:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:229:3":1,"@tests/matches/runnerTable.ts:54:3":0}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::a_payment_reaction_can_cover_the_remaining_cost_or_leave_the_event_in_grip"],
+    "digest": "5bb51e4b0d6555efa0b7bffe"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:242",
+    "title": "Keiko’s companion income makes a run toll affordable only before its first use",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:243:3":0},{"@tests/matches/hardwarePayments.test.ts:243:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49",252,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",260,262,263,264,265],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::income_from_a_companion_makes_the_run_toll_affordable_only_before_its_first_use"],
+    "digest": "bf11f62220ff0cb0ee310d33"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:242",
+    "title": "Keiko’s companion income makes a run toll affordable only before its first use",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:243:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:243:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwarePayments.test.ts:243:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:243:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::income_from_a_companion_makes_the_run_toll_affordable_only_before_its_first_use"],
+    "digest": "bf11f62220ff0cb0ee310d33"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:242",
+    "title": "Keiko’s companion income makes a run toll affordable only before its first use",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:243:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:243:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:243:3":1,"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::income_from_a_companion_makes_the_run_toll_affordable_only_before_its_first_use"],
+    "digest": "bf11f62220ff0cb0ee310d33"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:269",
+    "title": "Cleaver’s suggested payment preserves stealth for Mu Safecracker but the Runner can override it",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:270:3":0},{"@tests/matches/hardwarePayments.test.ts:270:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",282,284,285,286],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_suggestion_preserves_stealth_for_an_extra_access_but_the_runner_can_override_it"],
+    "digest": "69b37144fb4eee247623a10b"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:269",
+    "title": "Cleaver’s suggested payment preserves stealth for Mu Safecracker but the Runner can override it",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:270:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:270:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwarePayments.test.ts:270:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwarePayments.test.ts:270:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_suggestion_preserves_stealth_for_an_extra_access_but_the_runner_can_override_it"],
+    "digest": "69b37144fb4eee247623a10b"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:269",
+    "title": "Cleaver’s suggested payment preserves stealth for Mu Safecracker but the Runner can override it",
+    "params": [{"@tests/matches/hardwarePayments.test.ts:270:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:270:3":0,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwarePayments.test.ts:270:3":0,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwarePayments.test.ts:270:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwarePayments.test.ts:270:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwarePayments.test.ts:270:3":1,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwarePayments.test.ts:270:3":1,"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/hardwarePayments.test.ts:270:3":1,"@tests/matches/runnerTable.ts:54:3":4}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::the_suggestion_preserves_stealth_for_an_extra_access_but_the_runner_can_override_it"],
+    "digest": "69b37144fb4eee247623a10b"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:291",
+    "title": "dedicated_processor checks gained AI before hosting and preserves earlier recordings",
+    "params": [{"id":"dedicated_processor","@tests/matches/hardwarePayments.test.ts:292:5":0}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/corpRulingsHelpers.ts:31",301,302,305,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",317],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::gained_ai_excludes_an_ineligible_host_even_with_a_prior_pool_pin"],
+    "digest": "a6551146b5c3d6c5c2995660"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:291",
+    "variants": [
+      {"title":"dedicated_processor checks gained AI before hosting and preserves earlier recordings","params":[{"id":"dedicated_processor","@tests/matches/hardwarePayments.test.ts:292:5":0,"@tests/matches/runnerTable.ts:15:3":0},{"id":"dedicated_processor","@tests/matches/hardwarePayments.test.ts:292:5":0,"@tests/matches/runnerTable.ts:15:3":1},{"id":"dedicated_processor","@tests/matches/hardwarePayments.test.ts:292:5":1,"@tests/matches/runnerTable.ts:15:3":0},{"id":"dedicated_processor","@tests/matches/hardwarePayments.test.ts:292:5":1,"@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"gamedragon_pro checks gained AI before hosting and preserves earlier recordings","params":[{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":0,"@tests/matches/runnerTable.ts:15:3":0},{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":0,"@tests/matches/runnerTable.ts:15:3":1},{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":1,"@tests/matches/runnerTable.ts:15:3":0},{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":1,"@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::gained_ai_excludes_an_ineligible_host_even_with_a_prior_pool_pin"],
+    "digest": "a6551146b5c3d6c5c2995660"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:291",
+    "title": "dedicated_processor checks gained AI before hosting and preserves earlier recordings",
+    "params": [{"id":"dedicated_processor","@tests/matches/hardwarePayments.test.ts:292:5":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/corpRulingsHelpers.ts:31",301,302,305,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",308,317],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::gained_ai_excludes_an_ineligible_host_even_with_a_prior_pool_pin"],
+    "change": "Earlier timing profiles let a breaker that gained AI host this card. Live choices now exclude gained AI on every pool pin, while historical decisions remain intact.",
+    "digest": "a6551146b5c3d6c5c2995660"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:291",
+    "variants": [
+      {"title":"dedicated_processor checks gained AI before hosting and preserves earlier recordings","params":[{"id":"dedicated_processor","@tests/matches/hardwarePayments.test.ts:292:5":1,"@tests/matches/runnerTable.ts:54:3":0}]},
+      {"title":"gamedragon_pro checks gained AI before hosting and preserves earlier recordings","params":[{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":0,"@tests/matches/runnerTable.ts:54:3":0},{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":1,"@tests/matches/runnerTable.ts:54:3":0}]}
+    ],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::gained_ai_excludes_an_ineligible_host_even_with_a_prior_pool_pin"],
+    "digest": "a6551146b5c3d6c5c2995660"
+  },
+  {
+    "ts": "tests/matches/hardwarePayments.test.ts:291",
+    "title": "gamedragon_pro checks gained AI before hosting and preserves earlier recordings",
+    "params": [{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":0},{"id":"gamedragon_pro","@tests/matches/hardwarePayments.test.ts:292:5":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/corpRulingsHelpers.ts:31",301,302,"tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",308,317],
+    "rust": ["rules/src/test_support/rig/hardware_payments.rs::gained_ai_excludes_an_ineligible_host_even_with_a_prior_pool_pin"],
+    "change": "Earlier timing profiles let a breaker that gained AI host this card. Live choices now exclude gained AI on every pool pin, while historical decisions remain intact.",
+    "digest": "a6551146b5c3d6c5c2995660"
+  }
+]

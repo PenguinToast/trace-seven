@@ -1,0 +1,402 @@
+//! tests/ai/runnerOptional.test.ts. Exercise optional decisions in the
+//! actual windows, with only the Runner's view and published decklists.
+use super::*;
+use trace7_rules::{Side::Corp, cards::Central};
+
+fn probe(setup: Value, list: Value) -> Pilot {
+    let mut p = access_position(setup);
+    p.opponent = serde_json::from_value(list).unwrap();
+    p
+}
+fn enter(p: &mut Pilot, server: &str) {
+    p.choose(|a| a.kind == "run" && a.server.as_deref() == Some(server));
+}
+
+fn play(p: &mut Pilot) {
+    for _ in 0..96 {
+        if p.game.phase == Phase::Action || p.game.winner.is_some() {
+            return;
+        }
+        if p.game.side == Corp {
+            if p.game.actions().contains(&Action::Continue) {
+                p.pass()
+            } else {
+                p.apply(p.game.actions().remove(0));
+            }
+        } else {
+            let v = p.observe();
+            let next = p.step();
+            if next.answer == Some(true) {
+                assert!(
+                    !Seat::new(&v, &p.memory, p.context()).generic_yes(&next),
+                    "{next:?}"
+                );
+            }
+        }
+    }
+    panic!("did not settle");
+}
+
+#[test]
+fn do_not_revisit_a_trap_when_access_cannot_steal_or_trash() {
+    let mut p = probe(
+        json!({"clicks":1,"servers":[{"id":"remote1","root":["ganked","pad_campaign"],"ice":[{"id":"ansel_1_0","rezzed":true}]}]}),
+        json!({"ansel_1_0":1,"ganked":1}),
+    );
+    enter(&mut p, "remote1");
+    let mut resolved = false;
+    for _ in 0..96 {
+        if p.game.run.is_none() {
+            break;
+        }
+        let v = p.observe();
+        let legal = p.game.actions();
+        let key = |a: &Offer| match a.kind {
+            "choice" if a.pick_purpose == Some("accessLimit") => 9,
+            _ if a.answer == Some(true) => 7,
+            _ if a.id == id("ganked").ok() => 6,
+            _ if a.id == id("ansel_1_0").ok() => 5,
+            _ if a.server.as_deref() == Some("remote1") => 4,
+            "continue" => 3,
+            _ => 0,
+        };
+        let m = v
+            .offers
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, a)| key(a))
+            .unwrap()
+            .0;
+        if v.offers
+            .iter()
+            .any(|a| a.pick_purpose == Some("accessLimit"))
+        {
+            assert!(p.game.run.as_ref().unwrap().locked);
+            assert_eq!(p.step().answer, Some(false));
+            resolved = true;
+        } else if v.side == Runner
+            && !v.offers.iter().any(|a| a.pick_purpose == Some("access"))
+            && legal.contains(&Action::Continue)
+        {
+            p.pass()
+        } else {
+            p.apply(legal[m].clone());
+        }
+    }
+    assert!(resolved);
+    assert!(p.game.run.is_none());
+    assert!(
+        p.game
+            .server("remote1")
+            .unwrap()
+            .root
+            .iter()
+            .any(|c| c.id == id("ganked").unwrap())
+    );
+}
+
+#[test]
+fn extra_access_uses_the_breach_site_and_respects_the_full_clear_and_both_lists() {
+    for (clicks, kill, tagged, hq, bonus, expected) in [
+        (0, true, true, 2, 0, 0),
+        (0, false, false, 2, 0, 0),
+        (0, false, true, 2, 0, 1),
+        (1, true, false, 2, 0, 1),
+        (1, false, true, 1, 0, 0),
+        (1, false, true, 2, 1, 0),
+    ] {
+        let mut p = probe(
+            json!({"clicks":clicks+1,"runner":{"credits":2,"hand":vec!["sure_gamble";3]},"rig":["rotary"],"corp":{"hand":vec!["hedge_fund";hq]}}),
+            if kill {
+                json!({"end_of_the_line":2})
+            } else {
+                json!({"hedge_fund":3})
+            },
+        );
+        p.own = List::from([(
+            id(if tagged {
+                "manuel_lattes_de_moura"
+            } else {
+                "sure_gamble"
+            })
+            .unwrap(),
+            3,
+        )]);
+        p.game.central_extra_access = bonus;
+        enter(&mut p, "archives");
+        p.game.run.as_mut().unwrap().breach_target = Some(Central::Hq);
+        let mut accesses = 0;
+        for _ in 0..60 {
+            if p.game.run.is_none() {
+                break;
+            }
+            if p.game.side == Runner {
+                let v = p.observe();
+                if v.accessing.is_some() {
+                    accesses = accesses.max(v.access_index);
+                }
+                let next = p.step();
+                if next.answer == Some(true) {
+                    assert!(!Seat::new(&v, &p.memory, p.context()).generic_yes(&next));
+                }
+            } else {
+                p.pass();
+            }
+        }
+        assert_eq!(
+            accesses,
+            1 + bonus as usize + p.game.runner.tags as usize,
+            "{clicks} {kill} {tagged} {hq} {bonus}"
+        );
+        assert_eq!(
+            p.game.runner.tags, expected,
+            "{clicks} {kill} {tagged} {hq} {bonus}"
+        );
+    }
+}
+
+#[test]
+fn do_not_pay_a_random_grip_cost_that_enables_flatline() {
+    for n in [4, 5] {
+        let mut p = probe(
+            json!({"runner":{"hand":vec!["sure_gamble";n]},"rig":["mystic_maemi"]}),
+            json!({"end_of_the_line":2}),
+        );
+        let uid = p.game.rig[0].uid;
+        p.game.rig[0].credits = 3;
+        p.game.runner.tags = 1;
+        p.game.runner.clicks = 0;
+        p.choose(|a| a.kind == "end-turn");
+        play(&mut p);
+        assert_eq!(p.game.runner.discard.iter().any(|c| c.uid == uid), n == 4);
+        assert_eq!(p.game.rig.iter().any(|c| c.uid == uid), n == 5);
+        assert_eq!(p.game.runner.hand.len(), 4);
+    }
+}
+
+#[test]
+fn bypass_only_if_the_normal_break_is_not_affordable() {
+    for (credits, left) in [(4, 3), (0, 0)] {
+        let mut p = probe(
+            json!({"runner":{"credits":credits},"rig":["curupira"],"servers":[{"id":"hq","ice":[{"id":"ping","rezzed":true}]}]}),
+            json!({"ping":3}),
+        );
+        p.game.rig[0].power = 3;
+        enter(&mut p, "hq");
+        // Stop after the bypass decision. A later full break awards a
+        // new counter independently of the paid encounter prompt.
+        for _ in 0..30 {
+            if p.game.side == Corp {
+                p.pass();
+                continue;
+            }
+            let next = p.step();
+            if matches!(
+                next.interaction,
+                Some(trace7_rules::observation::Interaction::Bypass)
+            ) || next.answer.is_some()
+            {
+                assert_eq!(next.answer, Some(credits == 0));
+                break;
+            }
+        }
+        assert_eq!(p.game.rig[0].power, left, "{credits}");
+    }
+}
+
+fn mark(p: &mut Pilot) {
+    p.game.runner_state.marked_ice.push((
+        p.game.rig[0].uid,
+        Some(p.game.server("hq").unwrap().ice[0].uid),
+    ));
+}
+#[test]
+fn combine_a_marked_break_with_a_single_round_to_keep_the_killer() {
+    let mut p = probe(
+        json!({"rig":["boomerang","revolver"],"corp":{"hand":["send_a_message"]},"servers":[{"id":"hq","ice":[{"id":"biawak","rezzed":true}]},{"id":"remote1","root":["send_a_message"],"ice":[{"id":"ballista","rezzed":true}]}]}),
+        json!({"biawak":1,"send_a_message":2,"ballista":1}),
+    );
+    mark(&mut p);
+    p.game.rig[1].power = 2;
+    let (tool, killer) = (p.game.rig[0].uid, p.game.rig[1].uid);
+    let first = p.game.corp.hand[0].uid;
+    let last = p.game.server("remote1").unwrap().root[0].uid;
+    enter(&mut p, "hq");
+    play(&mut p);
+    assert!(p.game.runner.scored.iter().any(|c| c.uid == first));
+    assert!(!p.game.rig.iter().any(|c| c.uid == tool));
+    assert_eq!(
+        p.game.rig.iter().find(|p| p.uid == killer).unwrap().power,
+        1
+    );
+    enter(&mut p, "remote1");
+    play(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+    assert!(p.game.runner.scored.iter().any(|c| c.uid == last));
+}
+
+#[test]
+fn reusable_breaker_wins_a_credit_price_tie_against_finite_power() {
+    let mut p = probe(
+        json!({"rig":["revolver","carmen"],"corp":{"hand":["send_a_message"]},"servers":[{"id":"hq","ice":[{"id":"f2p","rezzed":true}]}]}),
+        json!({"f2p":1,"send_a_message":1}),
+    );
+    p.game.rig[0].power = 6;
+    let first = p.game.corp.hand[0].uid;
+    enter(&mut p, "hq");
+    play(&mut p);
+    assert!(p.game.runner.scored.iter().any(|c| c.uid == first));
+    assert_eq!(p.game.rig[0].power, 6);
+}
+
+#[test]
+fn reserve_a_steal_fee_if_advancement_can_only_land_on_ice() {
+    for remote in [false, true] {
+        let mut setup = json!({"runner":{"credits":5},"rig":["boomerang","shibboleth"],"servers":[{"id":"hq","ice":[{"id":"syailendra","rezzed":true}]}]});
+        if remote {
+            setup["servers"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"remote1","root":["send_a_message"]}));
+        } else {
+            setup["corp"] = json!({"hand":["bellona"]});
+        }
+        let mut p = probe(
+            setup,
+            json!({"syailendra":1,"bellona":1,"send_a_message":1}),
+        );
+        mark(&mut p);
+        p.game.runner.points = 4;
+        enter(&mut p, "hq");
+        play(&mut p);
+        if !remote {
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+        assert_eq!(
+            p.game.server("hq").unwrap().ice[0].advancement,
+            i16::from(!remote)
+        );
+    }
+}
+
+#[test]
+fn reserve_a_once_per_turn_bypass_for_uncovered_inner_ice() {
+    for covered in [false, true] {
+        let mut rig = vec!["malandragem"];
+        if covered {
+            rig.push("curupira");
+        }
+        let mut p = probe(
+            json!({"rig":rig,"servers":[{"id":"remote1","root":["send_a_message"],"ice":[{"id":"flyswatter","rezzed":true},{"id":"ping","rezzed":true}]}]}),
+            json!({"send_a_message":1,"flyswatter":1,"ping":1,"hedge_fund":8}),
+        );
+        p.game.rig[0].power = 2;
+        p.game.runner.points = 3;
+        p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+        if !covered {
+            assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+            continue;
+        }
+        assert_eq!(p.step().server.as_deref(), Some("remote1"));
+        play(&mut p);
+        assert_eq!(p.game.winner, Some(Runner));
+        assert_eq!(p.game.rig[0].power, 1);
+    }
+}
+
+#[test]
+fn the_last_click_bypass_must_account_for_an_unused_stop() {
+    let mut p = probe(
+        json!({"clicks":1,"corp":{"identity":"leo_construction_labor_solutions"},"rig":["malandragem"],"servers":[{"id":"remote1","root":["offworld_office"],"ice":[{"id":"bran_1_0","rezzed":true}]}]}),
+        json!({"offworld_office":1,"bran_1_0":1,"hedge_fund":8}),
+    );
+    let uid = p.game.rig[0].uid;
+    p.game.rig[0].power = 2;
+    p.game.runner.points = 4;
+    p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+    assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+    p.game.corp.identity.used = Some(p.game.serial);
+    assert_eq!(p.step().server.as_deref(), Some("remote1"));
+    play(&mut p);
+    assert_eq!(p.game.winner, Some(Runner));
+    assert!(!p.game.rig.iter().any(|c| c.uid == uid));
+}
+
+#[test]
+fn a_rezzed_bioroid_in_the_root_can_stop_a_bypass_even_when_the_ice_cannot() {
+    let mut p = probe(
+        json!({"clicks":1, "corp":{"identity":"leo_construction_labor_solutions"},
+            "rig":["malandragem"],
+            "servers":[{"id":"remote1","root":["offworld_office",{"id":"mercia_b4ll4rd","rezzed":true}],
+                "ice":[{"id":"ice_wall","rezzed":true}]}]}),
+        json!({"offworld_office":1,"mercia_b4ll4rd":1,"ice_wall":1,"hedge_fund":8}),
+    );
+    p.game.rig[0].power = 2;
+    p.game.runner.points = 4;
+    p.game.server_mut("remote1").unwrap().root[0].faceup = true;
+    assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+    p.game.server_mut("remote1").unwrap().root[1].rezzed = false;
+    assert_eq!(p.pick().server.as_deref(), Some("remote1"));
+}
+
+#[test]
+fn generic_reveal_focused_on_a_companion_is_not_its_upkeep() {
+    let p = probe(
+        json!({"rig":["trickster_taka"]}),
+        json!({"end_of_the_line":1}),
+    );
+    let mut v = p.observe();
+    v.phase = "choice";
+    v.focus = Some(v.rig.remove(0));
+    v.offers = [false, true]
+        .map(|answer| Offer {
+            kind: "choice",
+            answer: Some(answer),
+            pick_purpose: Some("optional"),
+            ..Offer::default()
+        })
+        .into();
+    let answer = crate::decide(&v, &p.memory, p.context()).unwrap().index;
+    assert!(Seat::new(&v, &p.memory, p.context()).generic_yes(&v.offers[answer]));
+    assert_eq!(v.offers[answer].answer, Some(true));
+}
+
+#[test]
+fn prevent_a_dangerous_tag_and_decline_a_voluntary_one() {
+    let mut p = probe(
+        json!({"runner":{"credits":4},"corp":{"hand":["sync_rerouting"]}}),
+        json!({"end_of_the_line":2,"sync_rerouting":1,"increased_drop_rates":1}),
+    );
+    let mut upgrade = p.game.corp.deck.pop().unwrap();
+    upgrade.id = id("increased_drop_rates").unwrap();
+    upgrade.faceup = true;
+    p.game.corp.discard.push(upgrade);
+    p.game.bad_pub = 1;
+    enter(&mut p, "archives");
+    p.game.runner.clicks = 0;
+    let mut operation = p.game.corp.hand.remove(0);
+    operation.faceup = true;
+    p.game.corp.resolving.push(operation);
+    play(&mut p);
+    assert_eq!(p.game.bad_pub, 0);
+    p.game.runner.clicks = 1;
+    enter(&mut p, "hq");
+    play(&mut p);
+    assert_eq!(p.game.runner.credits, 0);
+    assert_eq!(p.game.runner.tags, 0);
+}
+
+#[test]
+fn keep_the_income_and_decline_a_losing_mark_run() {
+    let mut p = probe(
+        json!({"runner":{"credits":1,"hand":["carpe_diem"]},"servers":[{"id":"hq","ice":[{"id":"palisade","rezzed":true}]}]}),
+        json!({"palisade":3}),
+    );
+    // The reference starts after the printed price was paid.
+    p.game.runner.credits += p.game.runner.hand[0].id.card().cost.unwrap();
+    p.game.runner_state.mark = Some("hq".into());
+    p.choose(|a| a.id == id("carpe_diem").ok() && a.kind == "play");
+    play(&mut p);
+    assert_eq!(p.game.runner.credits, 5);
+    assert!(p.game.run.is_none());
+}

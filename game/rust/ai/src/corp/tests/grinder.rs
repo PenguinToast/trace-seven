@@ -1,0 +1,210 @@
+//! tests/ai/grinder.test.ts. Play the actual paid windows, discard and
+//! damage decisions so a preferred operation alone cannot satisfy the test.
+use super::{
+    office::{Office, pool},
+    turn_assets::start,
+};
+use trace7_rules::{
+    Action, DamageType, Phase,
+    Side::{Corp, Runner},
+    runner,
+};
+
+fn office(identity: &str) -> Office {
+    let mut t = Office::new();
+    t.identity(identity);
+    t
+}
+
+#[test]
+fn leave_the_income_denial_server_unprotected_then_rez_before_turn_start() {
+    let mut t = office("jinteki_potential_unleashed");
+    let gate = t.put("kakugo", "new");
+    let source = t.add("bio_ethics_association");
+    t.add("sure_gamble");
+    t.turn(1);
+    assert_ne!(t.site(gate), t.site(source));
+    assert!(!t.piece(source).rezzed);
+    let before = t.game.runner.deck.len();
+    start(&mut t);
+    assert!(t.piece(source).rezzed);
+    assert!(t.game.runner.hand.is_empty());
+    assert_eq!(t.game.runner.deck.len(), before - 1);
+}
+
+#[test]
+fn three_clicks_and_three_credits_fund_the_remaining_advance_the_hit_and_one_qualified_operation() {
+    let mut t = office("jinteki_personal_evolution");
+    let ronin = t.put("ronin", "new");
+    t.game.piece_mut(ronin).unwrap().advancement = 3;
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    let emp = t.add("neural_emp");
+    t.add("genetics_pavilion");
+    t.game.ran_last_turn = true;
+    t.game.corp.credits = 3;
+    t.turn(3);
+    assert_eq!(t.game.winner, Some(Corp));
+    assert_eq!(t.game.corp.credits, 0);
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == ronin));
+    assert!(!t.game.corp.hand.iter().any(|p| p.uid == emp));
+}
+
+#[test]
+fn museum_recovers_the_damage_engine_and_leaves_the_archives_ambush() {
+    let mut t = office("industrial_genomics_growing_solutions");
+    let museum = t.live("museum_of_history", "new");
+    assert!(t.piece(museum).rezzed);
+    let bio = t.copy("bio_ethics_association");
+    let shock = t.copy("shock");
+    let ids = (bio.uid, shock.uid);
+    t.game.corp.discard.extend([bio, shock]);
+    for _ in 0..2 {
+        start(&mut t);
+        // Keep the automatic draw outside the two reference activations.
+        let drawn = t.game.corp.hand.pop().unwrap();
+        t.game.corp.deck.insert(0, drawn);
+        t.next_turn();
+    }
+    assert!(t.game.corp.deck.iter().any(|p| p.uid == ids.0));
+    assert!(t.game.corp.discard.iter().any(|p| p.uid == ids.1));
+}
+
+#[test]
+fn a_non_prison_deck_funds_two_taxed_resource_attacks_through_a_sacrifice() {
+    let mut t = office("nbn_making_news");
+    t.game.successful.push("rd".to_owned());
+    let leak = t.rig("data_leak_reversal");
+    let guard = t.rig("fall_guy");
+    t.rig("wireless_net_pavilion");
+    t.rig("paparazzi");
+    assert_eq!(t.game.runner.tags, 0);
+    t.game.corp.credits = 5;
+    t.game.corp.clicks = 3;
+    t.add("hedge_fund");
+    for goal in [2, 1, 0] {
+        let a = t.step();
+        assert_eq!(
+            (a.kind, a.credit_cost),
+            if goal == 2 {
+                ("play", 5)
+            } else {
+                ("trash-resource", 4)
+            }
+        );
+        if goal != 2 {
+            assert_eq!(a.id.unwrap().name(), "data_leak_reversal");
+        }
+        t.ai_both_until(32, |t| t.game.phase == Phase::Action);
+        assert_eq!(t.game.corp.clicks, goal);
+    }
+    assert!(t.game.runner.discard.iter().any(|p| p.uid == guard));
+    assert!(t.game.runner.discard.iter().any(|p| p.uid == leak));
+    assert_eq!(t.game.corp.credits, 1);
+}
+
+fn chronos() -> Office {
+    office("chronos_protocol_selective_mind_mapping")
+}
+
+#[test]
+fn remove_the_missing_fracter_before_an_installed_recovery_can_reinstall_it() {
+    let mut t = chronos();
+    t.put("kakugo", "rd");
+    t.add("daily_casts");
+    let target = t.add("corroder");
+    t.add("gordian_blade");
+    let mut heap = t.copy("sure_gamble");
+    heap.faceup = true;
+    t.game.runner.discard.push(heap);
+    t.add("neural_emp");
+    t.add("ark_lockdown");
+    t.game.ran_last_turn = true;
+    t.opponent = pool(&[
+        ("corroder", 1),
+        ("gordian_blade", 1),
+        ("clone_chip", 3),
+        ("sure_gamble", 3),
+    ]);
+    t.turn(2);
+    assert!(t.game.runner.removed.iter().any(|p| p.uid == target));
+    assert_eq!(t.game.runner.hand.len(), 2);
+}
+
+#[test]
+fn install_three_counters_on_an_agenda_then_score_it_to_force_a_negative_grip_limit() {
+    let mut t = office("cybernetics_division_humanity_upgraded");
+    t.game.runner.core = 4;
+    t.add("cerebral_overwriter");
+    let chips = t.add("self_destruct_chips");
+    t.add("mushin_no_shin");
+    t.turn(2);
+    assert_eq!(t.piece(chips).advancement, 3);
+    assert!(
+        t.game
+            .servers
+            .iter()
+            .any(|s| s.root.iter().any(|p| p.uid == chips))
+    );
+    t.next_turn();
+    start(&mut t);
+    t.turn(1);
+    assert_eq!(runner::grip_limit(&t.game), -1);
+    t.game.active = Runner;
+    t.game.side = Runner;
+    t.game.runner.clicks = 0;
+    t.apply(Action::EndTurn);
+    assert_eq!(t.game.winner, Some(Corp));
+}
+
+#[test]
+fn without_a_follow_up_remove_income_instead_of_enabling_drawing_or_heap_install() {
+    let mut t = chronos();
+    t.put("kakugo", "rd");
+    t.game.active = Runner;
+    let program = t.add("paperclip");
+    let draw = t.add("ive_had_worse");
+    let money = t.add("sure_gamble");
+    t.add("ark_lockdown");
+    t.opponent = pool(&[("paperclip", 1), ("ive_had_worse", 1), ("sure_gamble", 3)]);
+    t.game.damage(1, DamageType::Net).unwrap();
+    let answer = t.step();
+    assert_eq!(answer.pick_purpose, Some("inspectGrip"));
+    assert_eq!(answer.answer, Some(true));
+    // The one-effect inspection exposes printed alternatives only.
+    let menu = t.observe();
+    assert_eq!(menu.offers.len(), 3);
+    assert!(
+        menu.offers
+            .iter()
+            .all(|a| a.card.is_none() && a.id.is_some() && a.pick_purpose == Some("damageTrash"))
+    );
+    t.settle();
+    assert!(t.game.runner.discard.iter().any(|p| p.uid == money));
+    for uid in [program, draw] {
+        assert!(t.game.runner.hand.iter().any(|p| p.uid == uid));
+    }
+}
+
+#[test]
+fn reserve_a_nonlethal_repeat_for_the_next_selectable_damage_turn() {
+    let mut t = chronos();
+    t.game.ran_last_turn = true;
+    t.add("neural_emp");
+    t.add("neural_emp");
+    for _ in 0..3 {
+        t.add("sure_gamble");
+    }
+    t.turn(2);
+    assert_eq!(t.game.runner.hand.len(), 2);
+    assert_eq!(
+        t.game
+            .corp
+            .hand
+            .iter()
+            .filter(|p| p.id.name() == "neural_emp")
+            .count(),
+        1
+    );
+}

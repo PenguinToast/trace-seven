@@ -13,7 +13,7 @@ FROM dependencies AS production-dependencies
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 
 FROM dependencies AS source
-COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts \
+COPY --link --exclude=public --exclude=data/faceArchive --exclude=deploy --exclude=server --exclude=server.ts --exclude=rust \
     --exclude=tests/recovery --exclude=tests/server --exclude=tests/media game/ ./
 
 # Catalog imports can change without changing any published paths. Share
@@ -57,11 +57,15 @@ COPY --link game/tests/recovery/ ./tests/recovery/
 # Check the same stage inputs locally and in CI without invalidating the
 # media export or browser build when the packaging check changes.
 COPY --link game/deploy/ ./deploy/
+COPY --link game/rust/asset-config.ts ./rust/
+COPY --link game/rust/assets/browser.json ./rust/assets/
 # The voice check reads the recorded clips. Other static files are runtime inputs.
 RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
     npm run check && node --test deploy/test-stage-media.mjs
 
-FROM catalog AS build
+FROM catalog AS browser
+COPY --link game/rust/asset-config.ts ./rust/
+COPY --link game/rust/assets/browser.json ./rust/assets/
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
 COPY --link game/public/trace-seven.webmanifest ./public/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
@@ -70,13 +74,14 @@ COPY --link reference/rulings-index.json ../reference/
 # test runners need to see it, but no build or release layer needs to own it.
 RUN --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     TRACE7_STAGED_MEDIA=/tmp/trace7-media-manifest.json npm run build
-# The build records ruling coverage via node:test. Exercise the same game
-# logic with the serving runtime, isolating temporary card definitions.
+
+FROM browser AS build
+# Keep the reference engine checks under Bun, isolating temporary card definitions.
 RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/bun \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     bun test --no-env-file --no-install --isolate tests/ai tests/engine tests/heist tests/rulings
 
-FROM bun AS release
+FROM bun AS reference
 WORKDIR /srv/netrunner/game
 # Start Bun directly. An obsolete Node command must not silently run Bun
 # with Node flags via the upstream image's entrypoint or fallback symlink.
@@ -93,13 +98,12 @@ COPY --link --exclude=bench.ts game/heist/ ./heist/
 COPY --link game/engine/ ./engine/
 COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
-# The deployed server only uses published files. Keep the archive reader
-# and offline card renderers out of both the release and packed tests.
+# Keep the reference server on published files, without offline card renderers.
 COPY --link --exclude=systemArt.ts --exclude=archiveFaces.ts --exclude=historicalArt.ts --exclude=frameColor.ts --exclude=printDetails --exclude=rebootCorpFrame.ts --exclude=rebootRunnerFrame.ts --exclude=reprintEmblem.ts --exclude=*PrintFrame.ts --exclude=printFrame.ts --exclude=reprintFrame.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
     --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/ui/i18n/messages.ts game/ui/i18n/lobby.ts ./ui/i18n/
-# New shared modules belong in the runtime automatically. Leave out the
+# New shared modules belong in the reference tests automatically. Leave out the
 # browser catalog and standalone simulation and analysis tools.
 COPY --link --exclude=browserPrintings.ts --exclude=fuzz.ts --exclude=league.ts \
     --exclude=metrics.ts --exclude=policyEval.ts --exclude=selfplay.ts game/package.json game/*.ts ./
@@ -111,8 +115,7 @@ COPY --link --from=build /srv/netrunner/game/public/packs/ ./public/packs/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
-# Stamp the packaged server after the cacheable browser build. Integration
-# and production inherit the same manifest, even for unnumbered local images.
+# Keep the reference server's recovery tests stamped after the browser build.
 RUN bun --no-env-file --no-install -e 'import { version } from "./version.ts"; \
     const path = "public/manifest.json"; const manifest = await Bun.file(path).json(); \
     await Bun.write(path, JSON.stringify({ ...manifest, version }, null, 2))'
@@ -120,18 +123,19 @@ USER 1000:1000
 EXPOSE 4310
 CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
-# Inherit the real launch command for the public-mode smoke test.
-FROM release AS integration-ci
-# The production file handler must start without the offline manifest.
+# Reference tests also provide an external Node client for the Rust image.
+FROM reference AS integration-ci
+# The reference file handler must start without the offline manifest.
 RUN --network=none test ! -e media-manifest.json && bun --no-env-file --no-install -e 'import "./server/files.ts"'
 ENV TRACE7_MEDIA_MODE=packed
 COPY --link --from=media /export/media-manifest.json ./media-manifest.json
 # Server tests share fixtures and helpers with the rules and engine tests.
 COPY --link game/tests/ ./tests/
+COPY --link game/deploy/check-native.mjs ./deploy/
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
 # Both HTTP test clients have the complete catalog offline. They stage
 # requested objects in RAM without shadowing the packaged server or bundles.
-# Exercise recovery and trace export with the serving runtime and packaged
+# Exercise recovery and trace export with the reference runtime and packaged
 # dependencies. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.
 RUN --network=none --mount=type=bind,source=game,target=/sources/game \
@@ -147,7 +151,7 @@ RUN --network=none --mount=type=bind,source=game,target=/sources/game \
 # Integration clients decode recordings and compute the browser's scorecard.
 COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts game/ui/table/matchStats.ts ./ui/table/
 # Start Skirmish with the same preset selection as the browser.
-COPY --link game/ui/practiceRules.ts ./ui/
+COPY --link game/ui/practiceRules.ts game/ui/liveMessages.ts ./ui/
 # Keep npm ws private to the integration clients.
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
 
@@ -182,4 +186,59 @@ RUN --network=none --mount=from=media,source=/export,target=/export \
 FROM scratch AS media-export
 COPY --from=handoff /handoff/ /
 
-FROM release AS runtime
+# Version the release browser separately from the reference server and tests.
+FROM browser AS native-site
+ARG GAME_COMMIT_SHA
+RUN --network=none node --experimental-strip-types --input-type=module -e '\
+    import { readFileSync, writeFileSync } from "node:fs"; \
+    import { version } from "./version.ts"; \
+    const path = "public/manifest.json"; \
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path)), version }, null, 2))'
+
+FROM rust:1-bookworm AS native-compiler
+WORKDIR /srv/netrunner/game
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev pkg-config rsync \
+    && rm -rf /var/lib/apt/lists/*
+# The compiler consumes the reviewed browser allowlist and SQL directly.
+COPY --link --exclude=asset-config.ts game/rust/ ./rust/
+COPY --link game/engine/cardPool2026.json ./engine/
+COPY --link game/heist/corpLists.json game/heist/runners.json ./heist/
+COPY --link game/puzzles/catalog.json game/puzzles/expansion.json ./puzzles/
+COPY --link game/data/*.json ./data/
+# Cargo checks file timestamps. Update the cached sources by content so a
+# branch switch or an older archive can't reuse an out-of-date executable.
+# Keep target/ outside the mirrored tree, including incremental release data.
+ARG TARGETARCH
+ARG CARGO_BUILD_JOBS=2
+RUN --mount=type=cache,id=trace7-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=trace7-native-${TARGETARCH},target=/build,sharing=locked \
+    rsync --recursive --checksum --delete ./ /build/game/ && \
+    cargo build --manifest-path /build/game/rust/Cargo.toml --target-dir /build/target \
+        --locked --release -p trace7-server -p trace7-database --bin trace7-server --bin trace7-init \
+        --features trace7-server/native-push,trace7-server/native-metrics && \
+    install -D -t /export /build/target/release/trace7-server /build/target/release/trace7-init
+
+FROM debian:bookworm-slim AS native-runtime
+WORKDIR /srv/netrunner/game
+RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-0 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --link --from=native-compiler /export/trace7-server /export/trace7-init /usr/local/bin/
+COPY --link game/data/languages/ ./data/languages/
+COPY --link game/server/releaseNotes.json ./server/
+COPY --link game/public/privacy.html game/public/join-alerts.js ./public/
+COPY --link --from=redirects /export/media-redirects.sqlite /export/media-manifest.sha256 ./
+COPY --link --from=native-site /srv/netrunner/game/public/ ./public/
+ARG GAME_RELEASE_NUMBER=0
+ARG GAME_COMMIT_SHA
+ENV TRACE7_MEDIA_MODE=r2 \
+    GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
+USER 1000:1000
+RUN --network=none ! command -v node && ! command -v bun && test ! -e node_modules \
+    && test -x /usr/local/bin/trace7-server && test -x /usr/local/bin/trace7-init \
+    && test -s public/manifest.json && test -s public/pages/game.html && test -s public/packs/pages.js \
+    && test -s media-redirects.sqlite && test -s server/releaseNotes.json
+EXPOSE 4310
+CMD ["/usr/local/bin/trace7-server"]
+
+# CI starts this exact target with the same release metadata before publication.
+FROM native-runtime AS runtime

@@ -1,0 +1,96 @@
+[
+  {
+    "ts": "tests/engine/engine.test.ts:574",
+    "title": "NRDB 510 526 527 · root upgrade rez follows the jack-out choice, Anoetic Void cannot pay with itself",
+    "params": [
+      {
+        "id": "manegarm_skunkworks"
+      }
+    ],
+    "assertions": [
+      "588:9",
+      "597:5",
+      "598:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/stops.rs::root_tolls_rez_after_jacking_out_is_offered_and_can_only_discard_hq_cards"
+    ],
+    "digest": "be047db422fecab60729922e"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:574",
+    "title": "NRDB 510 526 527 · root upgrade rez follows the jack-out choice, Anoetic Void cannot pay with itself",
+    "params": [
+      {
+        "id": "anoetic_void"
+      }
+    ],
+    "assertions": [
+      "588:9",
+      "592:9",
+      "597:5",
+      "598:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/stops.rs::root_tolls_rez_after_jacking_out_is_offered_and_can_only_discard_hq_cards"
+    ],
+    "digest": "be047db422fecab60729922e"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:601",
+    "title": "standing stops offer both seats private priority independent of secret affordability",
+    "assertions": [
+      "606:5",
+      "613:3",
+      "617:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/stops.rs::each_seat_has_their_own_standing_stop_before_and_after_the_first_action"
+    ],
+    "digest": "f94ca055521b7853c5e61f04"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:620",
+    "title": "CR 9.6.10 · Warm Reception can remove Otto Campaign before its pending distribution",
+    "params": [
+      {
+        "replace": true
+      },
+      {
+        "replace": false
+      }
+    ],
+    "assertions": [
+      "637:5",
+      "638:5",
+      "639:5",
+      "640:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/stops.rs::a_pending_distribution_is_cancelled_by_derez_or_by_replacing_the_source"
+    ],
+    "digest": "8731804e127b6d63c6eb48bc"
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:644",
+    "title": "CR 8.5.6c · Full stops allow trashing a program with free memory before paying the install cost",
+    "assertions": [
+      "651:5",
+      "654:3",
+      "655:3",
+      "656:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rulings/stops.rs::full_stops_allow_an_optional_memory_trash_before_install_payment"
+    ],
+    "digest": "7194b72c5718afa9f6e3073c"
+  }
+]

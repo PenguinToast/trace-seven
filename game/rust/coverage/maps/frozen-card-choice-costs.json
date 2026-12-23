@@ -1,0 +1,181 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 313–324",
+    "params": [
+      {
+        "index": 326
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::committed_install_modes_never_repeat_the_preceding_run_or_first_mode"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 1–12",
+    "params": [
+      {
+        "index": 361
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/installs.rs::committed_install_modes_never_repeat_the_preceding_run_or_first_mode"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 361–372",
+    "params": [
+      {
+        "index": 1120
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 241–252",
+    "params": [
+      {
+        "index": 708
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 325–336",
+    "params": [
+      {
+        "index": 860
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 337–348",
+    "params": [
+      {
+        "index": 870
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 397–408",
+    "params": [
+      {
+        "index": 929
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 625–636",
+    "params": [
+      {
+        "index": 1276
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 721–732",
+    "params": [
+      {
+        "index": 1373
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 733–744",
+    "params": [
+      {
+        "index": 1389
+      },
+      {
+        "index": 1395
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "isolated decisions 757–768",
+    "params": [
+      {
+        "index": 1415
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "rust": [
+      "live/tests/recovery/instructions.rs::costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]

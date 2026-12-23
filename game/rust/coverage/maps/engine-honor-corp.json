@@ -1,0 +1,130 @@
+[
+  {
+    "ts": "tests/engine/honorCorp.test.ts:10",
+    "title": "Harmony lowers both targets, and trashing Hiro during access returns hand capacity and scores two",
+    "assertions": [
+      "15:3",
+      "16:3",
+      "17:3",
+      "20:3",
+      "21:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::harmony_lowers_both_victory_thresholds_and_hiro_stops_limiting_the_grip_after_trash"
+    ],
+    "digest": "991e6d067b09e08f23b9c214"
+  },
+  {
+    "ts": "tests/engine/honorCorp.test.ts:24",
+    "title": "A successful run stops Tennin, and NeoTokyo pays once for its own root",
+    "assertions": [
+      "33:3",
+      "36:3",
+      "38:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::tennin_checks_last_turn_success_and_neotokyo_rewards_only_the_first_advancement"
+    ],
+    "digest": "43902df88ee478a848ee3a7d"
+  },
+  {
+    "ts": "tests/engine/honorCorp.test.ts:41",
+    "title": "Psychic Field triggers on exposure and Nisei gains even when the bids match",
+    "assertions": [
+      "47:3",
+      "49:3",
+      "50:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::psychic_field_plays_psi_on_expose_and_access_and_nisei_pays_for_each"
+    ],
+    "digest": "fb9e5acb87200ac633e826b3"
+  },
+  {
+    "ts": "tests/engine/honorCorp.test.ts:53",
+    "title": "Shi.Kyū does nothing in R&D and offers a negative point instead of damage elsewhere",
+    "assertions": [
+      "57:3",
+      "60:3",
+      "61:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::shi_kyu_never_fires_in_rd_but_charges_three_in_archives_for_the_negative_agenda"
+    ],
+    "digest": "f5c5c1bdc697ecfe3109eeb6"
+  },
+  {
+    "ts": "tests/engine/honorCorp.test.ts:64",
+    "title": "Mushin locks its fresh remote through the Runner turn, but Plan B can still score from HQ",
+    "assertions": [
+      "71:3",
+      "72:3",
+      "74:3",
+      "76:3",
+      "78:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::mushin_lock_spans_the_runner_turn_without_preventing_the_plan_b_score"
+    ],
+    "digest": "d5744dc3b93a763eef8d6e65"
+  },
+  {
+    "ts": "tests/engine/honorCorp.test.ts:81",
+    "title": "Tori replaces an entire first net hit with one core damage, leaving later net hits unchanged",
+    "assertions": [
+      "87:3",
+      "88:3",
+      "90:3",
+      "91:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::tori_replaces_the_whole_first_net_damage_and_the_second_hit_stays_net"
+    ],
+    "digest": "86745d70123a49e0d6d7f2ea"
+  },
+  {
+    "ts": "tests/engine/honorCorp.test.ts:94",
+    "title": "Tenma swaps ice across servers and Diversified Portfolio counts occupied roots only",
+    "assertions": [
+      "103:3",
+      "104:3",
+      "105:3",
+      "108:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::tenma_swaps_only_the_two_chosen_ice_and_portfolio_counts_the_single_nonempty_root"
+    ],
+    "digest": "03c92f63494550778633fb57"
+  },
+  {
+    "ts": "tests/engine/honorCorp.test.ts:111",
+    "title": "Cerebral Cast lets the Runner choose a tag after a successful run and different bids",
+    "assertions": [
+      "114:3",
+      "116:3",
+      "119:3",
+      "120:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/rulings/corp_sets/honor.rs::cerebral_cast_allows_accepting_a_tag_instead_of_core_damage_after_winning_psi"
+    ],
+    "digest": "d5b6a1912d373b81e768ab67"
+  }
+]

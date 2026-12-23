@@ -1,0 +1,373 @@
+[
+  {
+    "ts": "tests/engine/interactions.test.ts:35",
+    "title": "Gold Farmer drains once per broken subroutine, even across consecutive encounters with AirbladeX installed",
+    "params": [
+      {
+        "balance": 16
+      },
+      {
+        "balance": 12
+      }
+    ],
+    "assertions": [
+      44,
+      45,
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::gold_farmer_charges_each_broken_row_again_without_triggering_airbladex"
+    ],
+    "digest": "2d5d8cd97638548ea64f3973"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:35",
+    "title": "Gold Farmer drains once per broken subroutine, even across consecutive encounters with AirbladeX installed",
+    "assertions": [
+      48,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::gold_farmer_charges_each_broken_row_again_without_triggering_airbladex"
+    ],
+    "digest": "2d5d8cd97638548ea64f3973"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:50",
+    "title": "NRDB 833 835 · AirbladeX prevents Saisentan before type selection, then prevents multiple damage",
+    "assertions": [
+      58,
+      61,
+      62,
+      64,
+      65,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::airbladex_prevents_the_saisentan_name_then_two_damage_in_one_activation"
+    ],
+    "digest": "d117fd0192f1c56c6309aefb"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:67",
+    "title": "NRDB 676 787 788 · Echo gains a counter on its own rez and keeps it when paying for Bloop",
+    "assertions": [
+      72,
+      74,
+      77,
+      78,
+      79,
+      80,
+      81,
+      83,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/interactions.rs::echo_counts_its_own_rez_and_survives_the_extra_cost_on_bloops_public_receipt"
+    ],
+    "digest": "3cc99a2e398d77473ea6544d"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:85",
+    "title": "NRDB 746 · Hush removes a rez requirement and leaves printed subroutines",
+    "assertions": [
+      89,
+      91,
+      93,
+      94,
+      96,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::hush_waives_bloops_derez_requirement_without_removing_printed_rows"
+    ],
+    "digest": "f38adced04d5a9150d35568b"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:98",
+    "title": "NRDB 1156 · Chromatophores grants code gate to unrezzed Palisade, raising its rez cost with Cat’s Cradle",
+    "assertions": [
+      103,
+      106,
+      108,
+      111,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/interactions.rs::chromatophores_changes_even_unrezzed_ice_and_cats_cradle_owns_the_surcharge"
+    ],
+    "digest": "48311530097e04a2ed3bb7cb"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:113",
+    "title": "NRDB 1154 1155 · GameDragon extends current pumps only while hosted",
+    "assertions": [
+      131,
+      136,
+      137,
+      139,
+      140,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::gamedragon_extends_an_existing_pump_only_while_it_remains_hosted"
+    ],
+    "digest": "8c57deacf6a4bfad68dbfe8b"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:142",
+    "title": "Stealth and trash-only sources cannot be spent as pool credits",
+    "assertions": [
+      150,
+      151,
+      152,
+      153,
+      155,
+      156,
+      157,
+      158,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::stealth_and_access_money_do_not_enter_the_general_pool"
+    ],
+    "digest": "cea51c610c4fa2ef17426a80"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:160",
+    "title": "NRDB 1199 1200 · Bling only trashes cards on itself at the end of the Runner turn",
+    "assertions": [
+      165,
+      167,
+      172,
+      175,
+      176,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::bling_only_trashes_its_own_facedown_cards_on_runner_discard"
+    ],
+    "digest": "90ffe0b0dbfd67768ada4d61"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:178",
+    "title": "Konjin collects secret bids before payment and resumes the enclosing encounter",
+    "params": [
+      {
+        "corp": 0,
+        "runner": 0
+      },
+      {
+        "corp": 1,
+        "runner": 2
+      }
+    ],
+    "assertions": [
+      191,
+      192,
+      193,
+      203,
+      208,
+      209,
+      210,
+      211,
+      212,
+      213,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/interactions.rs::konjin_hides_both_bids_until_payment_and_resumes_after_doomscroll"
+    ],
+    "digest": "9944b71443c780722ffbd1f4"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:178",
+    "title": "Konjin collects secret bids before payment and resumes the enclosing encounter",
+    "params": [
+      {
+        "corp": 0,
+        "runner": 0,
+        "side": "corp"
+      },
+      {
+        "corp": 0,
+        "runner": 0,
+        "side": "runner"
+      },
+      {
+        "corp": 1,
+        "runner": 2,
+        "side": "corp"
+      },
+      {
+        "corp": 1,
+        "runner": 2,
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      195
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/interactions.rs::konjin_hides_both_bids_until_payment_and_resumes_after_doomscroll"
+    ],
+    "digest": "9944b71443c780722ffbd1f4"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:178",
+    "title": "Konjin collects secret bids before payment and resumes the enclosing encounter",
+    "params": [
+      {
+        "corp": 0,
+        "runner": 0,
+        "side": "corp"
+      },
+      {
+        "corp": 0,
+        "runner": 0,
+        "side": "runner"
+      },
+      {
+        "corp": 1,
+        "runner": 2,
+        "side": "corp"
+      },
+      {
+        "corp": 1,
+        "runner": 2,
+        "side": "runner"
+      }
+    ],
+    "assertions": [
+      206
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/interactions.rs::konjin_hides_both_bids_until_payment_and_resumes_after_doomscroll"
+    ],
+    "digest": "9944b71443c780722ffbd1f4"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:216",
+    "title": "NRDB 1134 · N-Pot always has three subroutines; lower threat makes two inert",
+    "assertions": [
+      221,
+      225,
+      228,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::n_pot_retains_three_rows_while_two_are_inert_below_threat"
+    ],
+    "digest": "a73818ee4338d70bbc712b1e"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:230",
+    "title": "NRDB 861 862 863 864 · Banner prevents Tree Line ending the run but does not break the subroutine",
+    "assertions": [
+      242,
+      243,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::banner_prevents_tree_line_after_the_row_fires_without_breaking_it"
+    ],
+    "digest": "a8c967650e953bc6cf592c86"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:245",
+    "title": "NRDB 638 639 640 762 763 764 · mark identification is shared, persists when cards leave, and waits for turn start",
+    "assertions": [
+      250,
+      252,
+      256,
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::two_mark_sources_identify_once_at_turn_start_and_leave_the_mark_in_place"
+    ],
+    "digest": "15048fb39bd96a8b541557a9"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:258",
+    "title": "NRDB 920 · Starlit Knight counts tags before the subroutines resolve",
+    "assertions": [
+      265,
+      266,
+      267,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::starlit_knight_adds_threat_tags_before_counting_rows"
+    ],
+    "digest": "586c874f490f3f9a7eeefdf0"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:269",
+    "title": "Bots resume deterministically after a JSON round trip of private observations",
+    "assertions": [
+      274,
+      279
+    ],
+    "rust": [
+      "server/src/native/matches/bot/tests.rs::hard_choices_and_memory_survive_every_private_policy_roundtrip"
+    ],
+    "digest": "2064301db472a8f778aa7e94"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:283",
+    "title": "Returning Descent to HQ trashes trojans instead of hiding them in the grip",
+    "assertions": [
+      290,
+      291,
+      292,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::descent_returns_to_hq_while_its_hosted_trojan_goes_to_heap"
+    ],
+    "digest": "1e05aa802edce6c9444ed943"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:295",
+    "title": "Principia only discounts breakers that survive freeing memory",
+    "assertions": [
+      300,
+      301,
+      306,
+      307,
+      308,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::principia_only_counts_breakers_that_survive_making_room"
+    ],
+    "digest": "e8f13ecfb296185d483b2707"
+  },
+  {
+    "ts": "tests/engine/interactions.test.ts:311",
+    "title": "NRDB 650 · Cezve cannot pay for a program if trashed to free memory",
+    "assertions": [
+      318,
+      319,
+      320,
+      321,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_rulings/interactions.rs::cezve_must_survive_the_memory_payment_if_it_funds_principia"
+    ],
+    "digest": "ea2b7212273709cf361569ae"
+  }
+]

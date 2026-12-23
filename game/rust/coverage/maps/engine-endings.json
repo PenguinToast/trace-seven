@@ -1,0 +1,387 @@
+[
+  {
+    "ts": "tests/engine/engine.test.ts:10",
+    "title": "An exhausted draw reports the needed and remaining counts without exposing R&D",
+    "digest": "c16f630a210491f367d30a7b",
+    "assertions": [
+      "14:3",
+      "15:3",
+      "17:3",
+      "18:3",
+      "19:3",
+      "20:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::an_exhausted_draw_preserves_the_last_card_without_exposing_rd"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:23",
+    "title": "Lethal score reactions name the card doing damage and snapshot the grip and tags",
+    "digest": "228091ed7a7686c940e471d3",
+    "params": [
+      {
+        "tagged": true
+      },
+      {
+        "tagged": false
+      }
+    ],
+    "assertions": [
+      "33:5",
+      "35:5",
+      "36:5",
+      "42:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::lethal_score_reactions_report_the_resolving_copy_and_grip_at_the_hit"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:23",
+    "title": "Lethal score reactions name the card doing damage and snapshot the grip and tags",
+    "digest": "228091ed7a7686c940e471d3",
+    "params": [
+      {
+        "tagged": false
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::lethal_score_reactions_report_the_resolving_copy_and_grip_at_the_hit"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:46",
+    "title": "An accessed trap reports damage after prevention and stays the source across the interrupt",
+    "digest": "359272be522fda12e50c0ab3",
+    "assertions": [
+      "52:3",
+      "54:3",
+      "58:3",
+      "59:3",
+      "60:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::interrupted_access_retains_the_advancement_formula_and_net_damage_after_prevention"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:63",
+    "title": "A private damage source stays private in the final view and shared log",
+    "digest": "3ef19ebc39ef19df02397de4",
+    "assertions": [
+      "66:3",
+      "68:3",
+      "69:3",
+      "70:3",
+      "71:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_private_lethal_hit_links_to_the_public_loss_without_disclosing_the_operation"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:63",
+    "title": "A private damage source stays private in the final view and shared log",
+    "digest": "3ef19ebc39ef19df02397de4",
+    "params": [
+      {
+        "@tests/engine/engine.test.ts:72:3": 0
+      },
+      {
+        "@tests/engine/engine.test.ts:72:3": 1
+      },
+      {
+        "@tests/engine/engine.test.ts:72:3": 2
+      },
+      {
+        "@tests/engine/engine.test.ts:72:3": 3
+      }
+    ],
+    "assertions": [
+      "74:5",
+      "75:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_private_lethal_hit_links_to_the_public_loss_without_disclosing_the_operation"
+    ],
+    "change": "The final log and result link to the damage by opaque event identity. Only authorized viewers can resolve its printed source."
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:80",
+    "title": "After reloading a prevention decision the remaining damage belongs to the exact operation played",
+    "digest": "dbd4b33d97fe8ceccc728c70",
+    "params": [
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "spectator"
+      },
+      {
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      "95:5",
+      "96:5",
+      "98:5",
+      "99:5",
+      "100:5",
+      "101:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_restored_prevention_links_the_counter_to_the_ability_and_damage_to_the_play"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:80",
+    "title": "After reloading a prevention decision the remaining damage belongs to the exact operation played",
+    "digest": "dbd4b33d97fe8ceccc728c70",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_restored_prevention_links_the_counter_to_the_ability_and_damage_to_the_play"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:105",
+    "title": "AirbladeX spends its last counter, trashes itself and prevents Tithe’s damage in one activation",
+    "digest": "8f64561efa54ca88874d146c",
+    "params": [
+      {
+        "viewer": "corp"
+      },
+      {
+        "viewer": "runner"
+      },
+      {
+        "viewer": "spectator"
+      },
+      {
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      "121:5",
+      "122:5",
+      "123:5",
+      "124:5",
+      "125:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::exhausting_a_shield_spends_then_trashes_then_prevents_in_one_activation"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:105",
+    "title": "AirbladeX spends its last counter, trashes itself and prevents Tithe’s damage in one activation",
+    "digest": "8f64561efa54ca88874d146c",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::exhausting_a_shield_spends_then_trashes_then_prevents_in_one_activation"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:129",
+    "title": "Damage from a trash cost retains the public activation but never an expended HQ handle",
+    "digest": "0974f13e72c0a451260debe4",
+    "assertions": [
+      "147:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "09898631175b27bd8b785faf"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_trash_cost_keeps_only_the_public_activation_and_never_an_hq_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:129",
+    "title": "Damage from a trash cost retains the public activation but never an expended HQ handle",
+    "digest": "0974f13e72c0a451260debe4",
+    "assertions": [
+      "148:7"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "09898631175b27bd8b785faf"
+    },
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_trash_cost_keeps_only_the_public_activation_and_never_an_hq_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:129",
+    "title": "Damage from a trash cost retains the public activation but never an expended HQ handle",
+    "digest": "0974f13e72c0a451260debe4",
+    "params": [
+      {
+        "expend": false
+      },
+      {
+        "expend": true
+      }
+    ],
+    "assertions": [
+      "143:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:83:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_trash_cost_keeps_only_the_public_activation_and_never_an_hq_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:129",
+    "title": "Damage from a trash cost retains the public activation but never an expended HQ handle",
+    "digest": "0974f13e72c0a451260debe4",
+    "params": [
+      {
+        "expend": false,
+        "viewer": "corp"
+      },
+      {
+        "expend": false,
+        "viewer": "runner"
+      },
+      {
+        "expend": false,
+        "viewer": "spectator"
+      },
+      {
+        "expend": false,
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      "154:9",
+      "155:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_trash_cost_keeps_only_the_public_activation_and_never_an_hq_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:129",
+    "title": "Damage from a trash cost retains the public activation but never an expended HQ handle",
+    "digest": "0974f13e72c0a451260debe4",
+    "params": [
+      {
+        "expend": false,
+        "viewer": "runner"
+      },
+      {
+        "expend": false,
+        "viewer": "spectator"
+      },
+      {
+        "expend": true,
+        "viewer": "runner"
+      },
+      {
+        "expend": true,
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      "159:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_trash_cost_keeps_only_the_public_activation_and_never_an_hq_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:129",
+    "title": "Damage from a trash cost retains the public activation but never an expended HQ handle",
+    "digest": "0974f13e72c0a451260debe4",
+    "params": [
+      {
+        "expend": true,
+        "viewer": "corp"
+      },
+      {
+        "expend": true,
+        "viewer": "runner"
+      },
+      {
+        "expend": true,
+        "viewer": "spectator"
+      },
+      {
+        "expend": true,
+        "viewer": "omni"
+      }
+    ],
+    "assertions": [
+      "150:9",
+      "151:9"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_trash_cost_keeps_only_the_public_activation_and_never_an_hq_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:129",
+    "title": "Damage from a trash cost retains the public activation but never an expended HQ handle",
+    "digest": "0974f13e72c0a451260debe4",
+    "params": [
+      {
+        "expend": true,
+        "viewer": "runner"
+      },
+      {
+        "expend": true,
+        "viewer": "spectator"
+      }
+    ],
+    "assertions": [
+      "160:21"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_trash_cost_keeps_only_the_public_activation_and_never_an_hq_handle"
+    ]
+  },
+  {
+    "ts": "tests/engine/engine.test.ts:166",
+    "title": "private R&D prompt restores exactly, hidden hand and seed excluded; stale and wrong-seat moves fail",
+    "digest": "2e597fec685b8533c6f1c217",
+    "assertions": [
+      "172:5",
+      "177:3",
+      "180:3",
+      "182:3",
+      "184:3",
+      "194:3",
+      "195:3",
+      "196:3",
+      "197:3",
+      "198:3",
+      "199:3",
+      "200:3",
+      "201:3",
+      "202:3",
+      "205:3",
+      "209:3"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/ui_sources/endings.rs::a_private_rd_question_persists_without_exposing_the_seed_or_authorizing_a_stale_answer"
+    ]
+  }
+]

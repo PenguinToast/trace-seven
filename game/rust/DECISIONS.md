@@ -1,0 +1,231 @@
+# Who can choose a move
+
+The rules own the legal transitions. A caller needs the right seat, a current
+offer and a valid plan for that offer. Rendering a button grants no authority.
+Paths below are relative to this directory. Server paths beginning with
+`matches/` refer to [server/src/native/matches](server/src/native/matches).
+
+## From rules to an acting seat
+
+- [Game::legal_actions](rules/src/turns.rs) enumerates the current priority
+  boundary. `Game::actions` also offers shortcuts such as answering an upcoming
+  question early. Compare legal actions when testing timing independence.
+  Interactive menus can differ. [Automation](rules/src/priority/automation.rs)
+  chooses among offers, and `matches/timing.rs` filters what Smart displays
+  after signing. A hold exposes the complete interactive menu.
+- [ManualMatch::observation](live/src/manual.rs) passes the acting seat's menu
+  to [Game::observe](rules/src/observation/board.rs). The latter rejects the
+  wrong seat and finished positions. Its caller supplies the trusted menu.
+  [Observed offers](rules/src/observation/offers.rs) expose prices, targets,
+  roles and effects within the seat's knowledge. An index selects a row in
+  that same menu only.
+- [DecisionPoint](rules/src/turns/decision.rs) owns a simulation branch and
+  its menu together. A move consumes the pair. There is no API for mutating
+  the underlying game and then applying an old index. The executor keeps
+  the full game private and gives each pilot its own observation. A live
+  request still needs the authenticated offer and atomic failure handling.
+- `matches/bot.rs` gives [AI policy](ai/src/lib.rs) an observation, seat
+  memory and authorized context. Only Hard practice can supply the opposing
+  registered list. Scripted moves also update policy memory. The executor
+  retains the full position. `matches/lessons/cues.rs` matches observed
+  offers and associates visible instructions with their original signed keys.
+- [Visibility](rules/src/visibility.rs) supplies a common inventory for
+  board slots, seat observations and journal handles. For example, a host
+  can leave play before its owner chooses a held card to install. The
+  card definition specifies whether cards from the stack are held faceup
+  (Bling) or facedown (Street Peddler). Private cards stay hidden through
+  payment, selection and installation. A funding prompt uses the same
+  physical selection as the install quote, including when an effect made
+  the offer. A discount may reserve a copy in the grip, heap or on a host.
+  Until the cost resolves, the copy stays in place and cannot pay for itself.
+  A committed search that reveals a program for installation shows exactly
+  that copy outside the stack during funding. Both seats see the adjusted
+  stack count. The rest of the search stays private.
+  Split funding waits for discounts, variable costs and host selection.
+  [Game::funded_placement](rules/src/pay.rs) reads the physical copy and
+  destination from the committed answer. Once the copy has left its pile
+  for a public install, both boards and the journal show it once, on its
+  chosen host or in the resolving area. Its abilities become available
+  after payment and placement. The payer's observation keeps the copy
+  separate from the active rig. [Resume](rules/src/terms/offer/payment.rs)
+  checks the copy, host and final price without repeating a paid discard.
+  A replacement or a spending reaction can pause placement. In that case
+  `Game::waiting_installs` supplies the same copies to physical lookup,
+  observations and both seat views until each continuation finishes.
+- A temporary reveal and a remembered installation have different lifetimes.
+  After an exposure the Runner can remember an independent Corp installation
+  at its server. A hosted card loses its visible identity when the exposure
+  ends. The original reveal remains in the history at the step it happened.
+
+## Who specifies the consequence
+
+Check ownership by following a selection through payment, any interrupt
+and the last effect. Searching the rules for a card name misses instruction
+variants that encode an entire card under a generic name. The
+[card behavior review](CARD-REVIEW.md) identifies shared operations,
+remaining exceptions and tests for the next conversions.
+
+* A [named choice](cards/src/behavior.rs) gives a caption-only answer a
+  stable mode and an ordered list of effects. The signature and the acting
+  observation use the same mode. For example, the gain branch of Infiltration
+  declares one credit effect. Its amount reaches both resolution and the
+  observed interaction. An AI valuation hint can change how much a pilot
+  likes that option without changing its identifier or effect.
+* Simultaneous reactions use the window that produced them. A first-steal
+  observer and the stolen agenda's own text can share an order decision.
+  An advance can involve the identity, the advanced card and a hosted
+  condition. Gather instructions by controller before resolving any of
+  them. Retain each instruction's subject and check that it still applies
+  when its turn comes. The [window classification](rules/src/triggers/window.rs)
+  supplies the menu and automatic timing with the same grouping.
+  A question inside a trigger keeps its own focus while the remaining
+  triggers wait. Observers of a paid trash retain the identity of the copy
+  used as payment. The public offer only identifies a visible subject.
+* A [Corp search](rules/src/corp_extra/selection.rs) uses the card's
+  eligibility check for both the menu and the decision to open it. An empty
+  stage advances to the next search without a prompt. The last stage
+  completes the shuffle even when none of the stages found an eligible card.
+* On a paid trash, the ordinary trash effects resolve before the subsequent
+  access-trash reactions. The [access continuation](rules/src/run/breach.rs)
+  keeps the physical card and original audience through interruptions.
+  An immediate steal records the access even when it skips access triggers.
+  Selecting a card set aside from R&D keeps R&D as the access origin for
+  reactions, steal costs and the Runner's affordability hints.
+  If a replacement sends the Runner to another server's root, the rules
+  offer each eligible target even when there is only one. Smart can select
+  that sole target. The Runner still decides whether to pay a trash cost.
+  The card's new zone does not grant access to a previously private reveal.
+  Effects that install a card as a result of an access can themselves
+  interrupt this sequence. A scored asset keeps its points and leaves the
+  set of installed trigger sources. Only agendas supply scored agenda text.
+* A trash and its replacement destination can be separated by a decision.
+  Carry the selected copy, its original location and the trash event through
+  the interruption. A damage batch retains its sampled losses and a grip
+  payment retains the selected copies until the destination is settled.
+  Reopening the question must never resample or retarget them.
+  A departing installation keeps its slot and counters for both seats.
+  The [memory calculation](rules/src/runner/memory.rs) uses that same
+  inventory for hosting discounts, granted memory and their visible sources.
+  A card leaving a hidden zone can be identified by print in a replacement
+  choice without giving the chooser a handle to track it in that zone.
+  Each copy has a separate signed choice even when the prints are identical.
+  Only cards that reached the heap count toward heap-based modifiers.
+  The [receipt writer](server/src/native/matches/receipts.rs) can link a
+  removal to an earlier event only if that viewer received the event.
+* The [cost checkpoint](rules/src/state.rs) considers both the reactions
+  queued by a debit and outstanding replacements. An encounter ability
+  retains the instruction it purchased while its self-trash resolves.
+  A program replacing an existing one waits to pay until the outgoing
+  program's destination is known. An interrupted split keeps the chosen
+  sources and amounts. These continuations also apply to automatic play.
+  A click spent to break a subroutine can itself open a decision. Resolve
+  that decision before marking any row broken. Keep the original encounter
+  and row identities through the pause, including a break with one target.
+* [Optional discounts](rules/src/runner/discount.rs) reserve a physical copy
+  in the grip, in the heap or on its original host. The Runner can trash
+  a different copy of the same print from the grip. A payment reaction
+  may draw more cards or supply the last credits for the play. If the
+  play still cannot be paid for, the original copy has never moved and
+  the paid costs stand. A selection already moved out of its pile carries
+  the detached card instead.
+* [Program replacement](rules/src/runner/install.rs) prices the incoming
+  program, its host and the programs retained to fund the install against
+  the same [memory pools](rules/src/runner/memory.rs). A program can grant
+  slots as well as use them. Offer a batch quote only when each charge
+  is independent. Otherwise every pick returns the next legal menu.
+  Smart timing ends an ordinary shortage as soon as the program fits.
+  In an explicitly requested sequential review the Runner decides when
+  to stop, even after a reconnect between picks.
+* A [batch plan](cards/src/batches.rs) supplies the prompt, pricing and
+  follow-up instructions for a card. The [executor](rules/src/corp_extra/batches.rs)
+  validates the group, moves physical copies and reports what happened.
+  A follow-up can use the selected order, pre-move facts and the number
+  actually moved. Losing a hosted card does not inflate that number.
+  During an interrupt the engine stores the remaining instructions and
+  their cause. The card callback never receives a mutable game.
+* An [ability](cards/src/ability.rs) that spends a turn limit after a
+  selection declares when to mark it. The legal menu still consults the
+  same limit before offering the ability. Generic counter placement has
+  no reason to spend a turn limit.
+* [Order instructions](cards/src/orders.rs) supply placement terms to the
+  interactive question and the private reminder for an automatic choice.
+  Public counter events retain their own cause. No reminder grants
+  visibility to another seat.
+
+For an ordinary new combination of these mechanics, change the definition
+and its scenarios. Add an engine primitive when a missing operation needs
+access to private state or a new interruption boundary. Verify both paths
+through a restored position.
+
+## Authorizing live moves
+
+[Decision scope and offer terms](rules/src/terms/offer.rs) separate the
+current question from each action's source, mode, targets, effects and costs.
+`matches/board/keys.rs` binds the scope to the match, branch, head and seat,
+then authenticates each offer independently. Reordering buttons leaves the key
+usable. Authorization requires exactly one matching tag. `matches/plan.rs`
+checks all submitted keys and validates the requested group or payment.
+Archives shortcuts also bind the quoted cards and replacement tools.
+`matches/timing/approach.rs` hashes typed offers to check whether a pass
+still applies across windows. `plan/queued.rs`, `plan/respond.rs` and
+`timing/preparation.rs` under `matches/` reuse that offer digest. Preparation
+builds browser rows alongside its typed options. It checks the submitted
+key against those options and resolves the play against the live menu.
+
+## Portable puzzles
+
+In `matches/puzzles/solution/`, `author.rs` reconstructs the supplied position
+and script prefix. Its keys detect stale editor requests. The author may see
+the supplied deck order. The editor and solver use `menu.rs` and
+`menu/record.rs` to match portable steps against the acting observation and
+current engine terms. `bundle.rs`, `bundle/archives.rs` and `payment.rs` resolve
+submitted handles and allocations there. The old button decoder in
+`author/encode.rs` is compiled only for tests.
+
+Portable scripts can address slots, ranked picks and subroutine positions in
+the reconstructed puzzle. These selectors carry no persistent physical copy
+identity across edits. Revalidate a changed position, especially if two
+copies of the same print can trade places. New question addresses use
+semantic roles in `matches/puzzles/moments.rs`. For old scripts referencing
+a prompt template, `matches/puzzles/solution/legacy.rs` can still read the
+actor's `promptMessage.key` to locate that question. That adapter also inserts
+an implicit install omitted by older scripts. The answer must still resolve
+against the current menu.
+
+## Historical display
+
+Ordinary replay folds authenticated parent deltas. `matches/timeline/storage.rs`
+retains the chosen command, actor, committed pass masking, activity and
+branch-local seek data. Playback reads the recorded states without applying
+the commands. Resume builds current offers and checks pending payment consent.
+Puzzle demonstrations execute a script against today's rules.
+
+[The actor’s offer classifier](rules/src/observation/offers.rs) identifies
+the recorded command on its parent position. A missing label or a misleading
+button role cannot turn a private choice into a public move. The actor's
+caption and group details in `matches/playback/` still use the parent seat
+display.
+`matches/perspective.rs` combines seat projections with audience-specific
+rules. These displays can change with the renderer. The recorded journal
+and historical visibility supply event attribution, and undo checks the
+typed command and disclosure boundary. [Legacy archive projection](archive/src/project.rs)
+reads the older recording's board and audience data.
+
+## Regression checks
+
+- [checkEngineDeps.mjs](checkEngineDeps.mjs) rejects runtime `serde_json`
+  paths through the rules crate in standalone and server dependency graphs.
+  Server wire adapters remain outside that check.
+- [Timing differentials](rules/src/priority/differential.rs) compare both
+  seats' toggles and paired games. [Observation tests](rules/src/observation/tests.rs)
+  check hidden ice, accesses and private costs.
+- `matches/board/keys/tests.rs` covers reordered, repriced, duplicate,
+  wrong-seat and forked offers. `matches/timing/menus.rs` checks shortcuts
+  and consent across restore.
+- `matches/puzzles/solution/author/tests/typed.rs` changes the client display
+  for discard, payment and Archives recordings. The test in
+  `matches/puzzles/moments.rs` isolates the legacy key fallback.
+- `matches/transcript/tests/transactions/history/recording/playback/roundtrip.rs`
+  exercises four perspectives, parent deltas, forks and corruption against
+  PostgreSQL. `matches/playback/detail/tests.rs` checks private HQ references
+  and reordered payment parts.

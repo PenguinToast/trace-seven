@@ -1,0 +1,753 @@
+[
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:9",
+    "variants": [
+      {"title":"desperado pays for successful runs at its printed frequency","params":[{"id":"desperado"}]},
+      {"title":"pan_weave pays for successful runs at its printed frequency","params":[{"id":"pan_weave"}]},
+      {"title":"zenit_chip_jz_2mj pays for successful runs at its printed frequency","params":[{"id":"zenit_chip_jz_2mj"}]},
+      {"title":"obelus pays for successful runs at its printed frequency","params":[{"id":"obelus"}]}
+    ],
+    "assertions": [17,18,25,26,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_pays_at_its_printed_frequency_over_two_same_server_successes"],
+    "digest": "b642b605ff112f6b2dfa2608"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:9",
+    "variants": [
+      {"title":"desperado pays for successful runs at its printed frequency","params":[{"id":"desperado","@tests/matches/runnerTable.ts:15:3":0},{"id":"desperado","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"pan_weave pays for successful runs at its printed frequency","params":[{"id":"pan_weave","@tests/matches/runnerTable.ts:15:3":0},{"id":"pan_weave","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"zenit_chip_jz_2mj pays for successful runs at its printed frequency","params":[{"id":"zenit_chip_jz_2mj","@tests/matches/runnerTable.ts:15:3":0},{"id":"zenit_chip_jz_2mj","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"pennyshaver pays for successful runs at its printed frequency","params":[{"id":"pennyshaver","@tests/matches/runnerTable.ts:15:3":0},{"id":"pennyshaver","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"obelus pays for successful runs at its printed frequency","params":[{"id":"obelus","@tests/matches/runnerTable.ts:15:3":0},{"id":"obelus","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"endurance pays for successful runs at its printed frequency","params":[{"id":"endurance","@tests/matches/runnerTable.ts:15:3":0},{"id":"endurance","@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_pays_at_its_printed_frequency_over_two_same_server_successes"],
+    "digest": "b642b605ff112f6b2dfa2608"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:9",
+    "variants": [
+      {"title":"desperado pays for successful runs at its printed frequency","params":[{"id":"desperado","@tests/matches/runnerTable.ts:54:3":0},{"id":"desperado","@tests/matches/runnerTable.ts:54:3":1}]},
+      {"title":"pan_weave pays for successful runs at its printed frequency","params":[{"id":"pan_weave","@tests/matches/runnerTable.ts:54:3":0},{"id":"pan_weave","@tests/matches/runnerTable.ts:54:3":1}]},
+      {"title":"zenit_chip_jz_2mj pays for successful runs at its printed frequency","params":[{"id":"zenit_chip_jz_2mj","@tests/matches/runnerTable.ts:54:3":0},{"id":"zenit_chip_jz_2mj","@tests/matches/runnerTable.ts:54:3":1}]},
+      {"title":"pennyshaver pays for successful runs at its printed frequency","params":[{"id":"pennyshaver","@tests/matches/runnerTable.ts:54:3":0},{"id":"pennyshaver","@tests/matches/runnerTable.ts:54:3":1}]},
+      {"title":"obelus pays for successful runs at its printed frequency","params":[{"id":"obelus","@tests/matches/runnerTable.ts:54:3":0},{"id":"obelus","@tests/matches/runnerTable.ts:54:3":1}]},
+      {"title":"endurance pays for successful runs at its printed frequency","params":[{"id":"endurance","@tests/matches/runnerTable.ts:54:3":0},{"id":"endurance","@tests/matches/runnerTable.ts:54:3":1}]}
+    ],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_pays_at_its_printed_frequency_over_two_same_server_successes"],
+    "digest": "b642b605ff112f6b2dfa2608"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:9",
+    "title": "pennyshaver pays for successful runs at its printed frequency",
+    "params": [{"id":"pennyshaver"}],
+    "assertions": [17,18,20,22,25,26,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_pays_at_its_printed_frequency_over_two_same_server_successes"],
+    "digest": "b642b605ff112f6b2dfa2608"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:9",
+    "title": "endurance pays for successful runs at its printed frequency",
+    "params": [{"id":"endurance"}],
+    "assertions": [17,18,24,25,26,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_pays_at_its_printed_frequency_over_two_same_server_successes"],
+    "digest": "b642b605ff112f6b2dfa2608"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:32",
+    "title": "Wake Implant accumulates on HQ and spends only the chosen amount on R&D",
+    "params": [{"n":0},{"n":1},{"n":2}],
+    "assertions": [38,42,43,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::choosing_how_many_hq_charges_to_spend_changes_the_number_of_rd_accesses"],
+    "digest": "ab25d91e8c269f649edbbe8b"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:32",
+    "title": "Wake Implant accumulates on HQ and spends only the chosen amount on R&D",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:33:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:33:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:33:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:33:3":1,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:33:3":2,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:33:3":2,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::choosing_how_many_hq_charges_to_spend_changes_the_number_of_rd_accesses"],
+    "digest": "ab25d91e8c269f649edbbe8b"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:32",
+    "title": "Wake Implant accumulates on HQ and spends only the chosen amount on R&D",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:33:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:33:3":0,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:33:3":0,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:33:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:33:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:33:3":1,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:33:3":1,"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/hardwareRuns.test.ts:33:3":2,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:33:3":2,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:33:3":2,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:33:3":2,"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/hardwareRuns.test.ts:33:3":2,"@tests/matches/runnerTable.ts:54:3":4}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::choosing_how_many_hq_charges_to_spend_changes_the_number_of_rd_accesses"],
+    "digest": "ab25d91e8c269f649edbbe8b"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:48",
+    "variants": [
+      {"title":"cyberdelia rebates only the first qualifying break","params":[{"id":"cyberdelia"}]},
+      {"title":"the_tungsten_tailor rebates only the first qualifying break","params":[{"id":"the_tungsten_tailor"}]}
+    ],
+    "assertions": [55,56,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/rulings/corpRulingsHelpers.ts:31","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_one_break_rebate_applies_to_two_fully_broken_barriers"],
+    "digest": "066cd45486ae656394f69d60"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:48",
+    "variants": [
+      {"title":"cyberdelia rebates only the first qualifying break","params":[{"id":"cyberdelia","@tests/matches/runnerTable.ts:15:3":0},{"id":"cyberdelia","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"the_tungsten_tailor rebates only the first qualifying break","params":[{"id":"the_tungsten_tailor","@tests/matches/runnerTable.ts:15:3":0},{"id":"the_tungsten_tailor","@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_one_break_rebate_applies_to_two_fully_broken_barriers"],
+    "digest": "066cd45486ae656394f69d60"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:48",
+    "variants": [
+      {"title":"cyberdelia rebates only the first qualifying break","params":[{"id":"cyberdelia","@tests/matches/runnerTable.ts:54:3":0},{"id":"cyberdelia","@tests/matches/runnerTable.ts:54:3":1},{"id":"cyberdelia","@tests/matches/runnerTable.ts:54:3":2},{"id":"cyberdelia","@tests/matches/runnerTable.ts:54:3":3}]},
+      {"title":"the_tungsten_tailor rebates only the first qualifying break","params":[{"id":"the_tungsten_tailor","@tests/matches/runnerTable.ts:54:3":0},{"id":"the_tungsten_tailor","@tests/matches/runnerTable.ts:54:3":1},{"id":"the_tungsten_tailor","@tests/matches/runnerTable.ts:54:3":2},{"id":"the_tungsten_tailor","@tests/matches/runnerTable.ts:54:3":3}]}
+    ],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_one_break_rebate_applies_to_two_fully_broken_barriers"],
+    "digest": "066cd45486ae656394f69d60"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:59",
+    "title": "Daredevil draws once even when both protected runs fail",
+    "assertions": [66,67,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/rulings/corpRulingsHelpers.ts:31","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::two_failed_protected_runs_only_draw_once"],
+    "digest": "0ca37b4c2511fa45f3da59a7"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:59",
+    "title": "Daredevil draws once even when both protected runs fail",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::two_failed_protected_runs_only_draw_once"],
+    "digest": "0ca37b4c2511fa45f3da59a7"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:59",
+    "title": "Daredevil draws once even when both protected runs fail",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::two_failed_protected_runs_only_draw_once"],
+    "digest": "0ca37b4c2511fa45f3da59a7"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:71",
+    "title": "demolisher rewards only the first paid trash of the turn",
+    "params": [{"id":"demolisher"}],
+    "assertions": [76,77,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_the_first_paid_trash_applies_the_reward"],
+    "digest": "91b8374a1f8f31c5577099af"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:71",
+    "variants": [
+      {"title":"demolisher rewards only the first paid trash of the turn","params":[{"id":"demolisher","@tests/matches/runnerTable.ts:15:3":0},{"id":"demolisher","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"solidarity_badge rewards only the first paid trash of the turn","params":[{"id":"solidarity_badge","@tests/matches/runnerTable.ts:15:3":0},{"id":"solidarity_badge","@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_the_first_paid_trash_applies_the_reward"],
+    "digest": "91b8374a1f8f31c5577099af"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:71",
+    "variants": [
+      {"title":"demolisher rewards only the first paid trash of the turn","params":[{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"}},{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"}}]},
+      {"title":"solidarity_badge rewards only the first paid trash of the turn","params":[{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"}},{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"}}]}
+    ],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_the_first_paid_trash_applies_the_reward"],
+    "digest": "91b8374a1f8f31c5577099af"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:71",
+    "variants": [
+      {"title":"demolisher rewards only the first paid trash of the turn","params":[{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":0},{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":1},{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":2},{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":0},{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":1},{"id":"demolisher","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"solidarity_badge rewards only the first paid trash of the turn","params":[{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":0},{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":1},{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":0,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":2},{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":0},{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":1},{"id":"solidarity_badge","@tests/matches/hardwareRuns.test.ts:75:5":{"index":1,"key":"pad_campaign"},"@tests/matches/runnerTable.ts:54:3":2}]}
+    ],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_the_first_paid_trash_applies_the_reward"],
+    "digest": "91b8374a1f8f31c5577099af"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:71",
+    "title": "solidarity_badge rewards only the first paid trash of the turn",
+    "params": [{"id":"solidarity_badge"}],
+    "assertions": [76,77,78,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_the_first_paid_trash_applies_the_reward"],
+    "digest": "91b8374a1f8f31c5577099af"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:81",
+    "title": "Maw forces a random HQ trash after the first skipped access only",
+    "assertions": [88,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::skipping_two_accesses_only_trashes_one_random_hq_card"],
+    "digest": "4c81c0f1fe331b7ff77f6bce"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:81",
+    "title": "Maw forces a random HQ trash after the first skipped access only",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::skipping_two_accesses_only_trashes_one_random_hq_card"],
+    "digest": "4c81c0f1fe331b7ff77f6bce"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:81",
+    "title": "Maw forces a random HQ trash after the first skipped access only",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::skipping_two_accesses_only_trashes_one_random_hq_card"],
+    "digest": "4c81c0f1fe331b7ff77f6bce"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:91",
+    "title": "Two Archives Interfaces can decline one card together without forfeiting either later removal",
+    "assertions": [100,101,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::declining_an_archives_card_together_preserves_both_later_removals"],
+    "digest": "7070f01650e73e3b7c8c29c9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:91",
+    "title": "Two Archives Interfaces can decline one card together without forfeiting either later removal",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::declining_an_archives_card_together_preserves_both_later_removals"],
+    "digest": "7070f01650e73e3b7c8c29c9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:91",
+    "title": "Two Archives Interfaces can decline one card together without forfeiting either later removal",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::declining_an_archives_card_together_preserves_both_later_removals"],
+    "digest": "7070f01650e73e3b7c8c29c9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:91",
+    "title": "Two Archives Interfaces can decline one card together without forfeiting either later removal",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/runnerTable.ts:54:3":4},{"@tests/matches/runnerTable.ts:54:3":5},{"@tests/matches/runnerTable.ts:54:3":6},{"@tests/matches/runnerTable.ts:54:3":7}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/runnerTable.ts:60","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::declining_an_archives_card_together_preserves_both_later_removals"],
+    "digest": "7070f01650e73e3b7c8c29c9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:91",
+    "title": "Two Archives Interfaces can decline one card together without forfeiting either later removal",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":8}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/runnerTable.ts:60"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::declining_an_archives_card_together_preserves_both_later_removals"],
+    "digest": "7070f01650e73e3b7c8c29c9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:104",
+    "title": "Cataloguer allows another breach this turn for each remaining counter",
+    "assertions": [108,111,113,114,115,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::repeated_post_run_breaches_spend_remaining_counters_and_clicks"],
+    "digest": "fd45e8ffff7ab025a26fb66a"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:104",
+    "title": "Cataloguer allows another breach this turn for each remaining counter",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::repeated_post_run_breaches_spend_remaining_counters_and_clicks"],
+    "digest": "fd45e8ffff7ab025a26fb66a"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:104",
+    "title": "Cataloguer allows another breach this turn for each remaining counter",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::repeated_post_run_breaches_spend_remaining_counters_and_clicks"],
+    "digest": "fd45e8ffff7ab025a26fb66a"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:118",
+    "title": "Mind’s Eye spends three counters to access R&D without its root",
+    "assertions": [126,127,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_three_counter_rd_access_ignores_the_root"],
+    "digest": "76ce40cd2786b86dfd14488f"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:118",
+    "title": "Mind’s Eye spends three counters to access R&D without its root",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_three_counter_rd_access_ignores_the_root"],
+    "digest": "76ce40cd2786b86dfd14488f"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:118",
+    "title": "Mind’s Eye spends three counters to access R&D without its root",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_three_counter_rd_access_ignores_the_root"],
+    "digest": "76ce40cd2786b86dfd14488f"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:130",
+    "title": "Flip Switch jacks out while Reflection reveals the HQ card without stealing it",
+    "assertions": [137,138,139,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_hardware_jack_out_reveals_the_agenda_but_cannot_steal_it"],
+    "digest": "495f468f47e13ae6ea43f815"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:130",
+    "title": "Flip Switch jacks out while Reflection reveals the HQ card without stealing it",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_hardware_jack_out_reveals_the_agenda_but_cannot_steal_it"],
+    "digest": "495f468f47e13ae6ea43f815"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:130",
+    "title": "Flip Switch jacks out while Reflection reveals the HQ card without stealing it",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_hardware_jack_out_reveals_the_agenda_but_cannot_steal_it"],
+    "digest": "495f468f47e13ae6ea43f815"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:142",
+    "title": "Virtuoso identifies a mark and grants exactly one extra HQ access",
+    "params": [{"server":"hq"},{"server":"rd"},{"server":"archives"}],
+    "assertions": [152,157,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_mark_grants_an_extra_access_only_on_the_first_marked_hq_success"],
+    "digest": "fcca54611c7db2a5db50a337"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:142",
+    "title": "Virtuoso identifies a mark and grants exactly one extra HQ access",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:143:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:143:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:143:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:143:3":1,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:143:3":2,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:143:3":2,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_mark_grants_an_extra_access_only_on_the_first_marked_hq_success"],
+    "digest": "fcca54611c7db2a5db50a337"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:142",
+    "title": "Virtuoso identifies a mark and grants exactly one extra HQ access",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:143:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:143:3":0,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:143:3":0,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:143:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:143:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:143:3":1,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:143:3":2,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:143:3":2,"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_mark_grants_an_extra_access_only_on_the_first_marked_hq_success"],
+    "digest": "fcca54611c7db2a5db50a337"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:161",
+    "title": "Dorm Computer prevents tags only during the paid run",
+    "assertions": [166,167,169,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tag_prevention_expires_after_the_run_started_by_the_hardware"],
+    "digest": "a70e1e6a4beaa1fd068237f9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:161",
+    "title": "Dorm Computer prevents tags only during the paid run",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tag_prevention_expires_after_the_run_started_by_the_hardware"],
+    "digest": "a70e1e6a4beaa1fd068237f9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:161",
+    "title": "Dorm Computer prevents tags only during the paid run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tag_prevention_expires_after_the_run_started_by_the_hardware"],
+    "digest": "a70e1e6a4beaa1fd068237f9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:161",
+    "title": "Dorm Computer prevents tags only during the paid run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/runnerTable.ts:60"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tag_prevention_expires_after_the_run_started_by_the_hardware"],
+    "digest": "a70e1e6a4beaa1fd068237f9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:161",
+    "title": "Dorm Computer prevents tags only during the paid run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/runnerTable.ts:54:3":4},{"@tests/matches/runnerTable.ts:54:3":5},{"@tests/matches/runnerTable.ts:54:3":6},{"@tests/matches/runnerTable.ts:54:3":7},{"@tests/matches/runnerTable.ts:54:3":8},{"@tests/matches/runnerTable.ts:54:3":9}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/runnerTable.ts:60","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tag_prevention_expires_after_the_run_started_by_the_hardware"],
+    "digest": "a70e1e6a4beaa1fd068237f9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:161",
+    "title": "Dorm Computer prevents tags only during the paid run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":10}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/runnerTable.ts:60"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tag_prevention_expires_after_the_run_started_by_the_hardware"],
+    "digest": "a70e1e6a4beaa1fd068237f9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:172",
+    "title": "Security Nexus bypasses on a tied trace and allows the steal",
+    "assertions": [178,179,180,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tying_a_trace_bypasses_the_ice_and_permits_the_steal"],
+    "digest": "6740dd3397ddbcf2ced45a96"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:172",
+    "title": "Security Nexus bypasses on a tied trace and allows the steal",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tying_a_trace_bypasses_the_ice_and_permits_the_steal"],
+    "digest": "6740dd3397ddbcf2ced45a96"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:172",
+    "title": "Security Nexus bypasses on a tied trace and allows the steal",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/runnerTable.ts:54:3":4}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::tying_a_trace_bypasses_the_ice_and_permits_the_steal"],
+    "digest": "6740dd3397ddbcf2ced45a96"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:183",
+    "title": "Spinal Modem suffers core damage only after a successful trace during a run",
+    "assertions": [189,191,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_successful_run_trace_causes_core_damage_but_a_tie_does_not"],
+    "digest": "5753c8a101dbb5b8e4552cef"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:183",
+    "title": "Spinal Modem suffers core damage only after a successful trace during a run",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_successful_run_trace_causes_core_damage_but_a_tie_does_not"],
+    "digest": "5753c8a101dbb5b8e4552cef"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:183",
+    "title": "Spinal Modem suffers core damage only after a successful trace during a run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_successful_run_trace_causes_core_damage_but_a_tie_does_not"],
+    "digest": "5753c8a101dbb5b8e4552cef"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:183",
+    "title": "Spinal Modem suffers core damage only after a successful trace during a run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/runnerTable.ts:54:3":4}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/matches/runnerTable.ts:60"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_successful_run_trace_causes_core_damage_but_a_tie_does_not"],
+    "digest": "5753c8a101dbb5b8e4552cef"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:183",
+    "title": "Spinal Modem suffers core damage only after a successful trace during a run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":5},{"@tests/matches/runnerTable.ts:54:3":6},{"@tests/matches/runnerTable.ts:54:3":7}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/runnerTable.ts:60","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_successful_run_trace_causes_core_damage_but_a_tie_does_not"],
+    "digest": "5753c8a101dbb5b8e4552cef"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:183",
+    "title": "Spinal Modem suffers core damage only after a successful trace during a run",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":8}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/runnerTable.ts:60"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_successful_run_trace_causes_core_damage_but_a_tie_does_not"],
+    "digest": "5753c8a101dbb5b8e4552cef"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:194",
+    "title": "EMP Device permits one ice rez and blocks the next one",
+    "assertions": [202,207,210,211,212,213,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/corpRulingsHelpers.ts:31","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_single_ice_rez_limit_never_offers_the_inner_ice"],
+    "digest": "d83b5cf293162cf77beedc41"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:194",
+    "title": "EMP Device permits one ice rez and blocks the next one",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_single_ice_rez_limit_never_offers_the_inner_ice"],
+    "digest": "d83b5cf293162cf77beedc41"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:216",
+    "title": "Endurance breaks an untyped subroutine without a breaker",
+    "assertions": [221,222,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_breaks_without_an_installed_icebreaker"],
+    "digest": "b14928da2796622ef708659e"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:216",
+    "title": "Endurance breaks an untyped subroutine without a breaker",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_breaks_without_an_installed_icebreaker"],
+    "digest": "b14928da2796622ef708659e"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:216",
+    "title": "Endurance breaks an untyped subroutine without a breaker",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::hardware_breaks_without_an_installed_icebreaker"],
+    "digest": "b14928da2796622ef708659e"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:225",
+    "title": "Poison Vial can finish breaking a barrier after a conventional break",
+    "assertions": [243,244,245,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::two_poison_activations_can_finish_a_partially_broken_barrier"],
+    "digest": "3cc552407a80b0d5e7596475"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:225",
+    "title": "Poison Vial can finish breaking a barrier after a conventional break",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::two_poison_activations_can_finish_a_partially_broken_barrier"],
+    "digest": "3cc552407a80b0d5e7596475"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:225",
+    "title": "Poison Vial can finish breaking a barrier after a conventional break",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/runnerTable.ts:54:3":4},{"@tests/matches/runnerTable.ts:54:3":5},{"@tests/matches/runnerTable.ts:54:3":6},{"@tests/matches/runnerTable.ts:54:3":7},{"@tests/matches/runnerTable.ts:54:3":8},{"@tests/matches/runnerTable.ts:54:3":9}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::two_poison_activations_can_finish_a_partially_broken_barrier"],
+    "digest": "3cc552407a80b0d5e7596475"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:249",
+    "variants": [
+      {"title":"r_d_interface checks its server and run before granting additional accesses","params":[{"id":"r_d_interface"}]},
+      {"title":"hq_interface checks its server and run before granting additional accesses","params":[{"id":"hq_interface"}]},
+      {"title":"docklands_pass checks its server and run before granting additional accesses","params":[{"id":"docklands_pass"}]}
+    ],
+    "assertions": [261,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::each_interface_grants_its_extra_access_only_for_qualifying_runs"],
+    "digest": "926ba611eeba25fdca23c7f0"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:249",
+    "variants": [
+      {"title":"r_d_interface checks its server and run before granting additional accesses","params":[{"id":"r_d_interface","@tests/matches/runnerTable.ts:15:3":0},{"id":"r_d_interface","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"hq_interface checks its server and run before granting additional accesses","params":[{"id":"hq_interface","@tests/matches/runnerTable.ts:15:3":0},{"id":"hq_interface","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"docklands_pass checks its server and run before granting additional accesses","params":[{"id":"docklands_pass","@tests/matches/runnerTable.ts:15:3":0},{"id":"docklands_pass","@tests/matches/runnerTable.ts:15:3":1}]},
+      {"title":"the_gauntlet checks its server and run before granting additional accesses","params":[{"id":"the_gauntlet","@tests/matches/runnerTable.ts:15:3":0},{"id":"the_gauntlet","@tests/matches/runnerTable.ts:15:3":1}]}
+    ],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::each_interface_grants_its_extra_access_only_for_qualifying_runs"],
+    "digest": "926ba611eeba25fdca23c7f0"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:249",
+    "variants": [
+      {"title":"r_d_interface checks its server and run before granting additional accesses","params":[{"id":"r_d_interface","@tests/matches/runnerTable.ts:54:3":0},{"id":"r_d_interface","@tests/matches/runnerTable.ts:54:3":1},{"id":"r_d_interface","@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"hq_interface checks its server and run before granting additional accesses","params":[{"id":"hq_interface","@tests/matches/runnerTable.ts:54:3":0},{"id":"hq_interface","@tests/matches/runnerTable.ts:54:3":1},{"id":"hq_interface","@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"docklands_pass checks its server and run before granting additional accesses","params":[{"id":"docklands_pass","@tests/matches/runnerTable.ts:54:3":0},{"id":"docklands_pass","@tests/matches/runnerTable.ts:54:3":1},{"id":"docklands_pass","@tests/matches/runnerTable.ts:54:3":2}]},
+      {"title":"the_gauntlet checks its server and run before granting additional accesses","params":[{"id":"the_gauntlet","@tests/matches/runnerTable.ts:54:3":0},{"id":"the_gauntlet","@tests/matches/runnerTable.ts:54:3":1},{"id":"the_gauntlet","@tests/matches/runnerTable.ts:54:3":2},{"id":"the_gauntlet","@tests/matches/runnerTable.ts:54:3":3},{"id":"the_gauntlet","@tests/matches/runnerTable.ts:54:3":4},{"id":"the_gauntlet","@tests/matches/runnerTable.ts:54:3":5}]}
+    ],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::each_interface_grants_its_extra_access_only_for_qualifying_runs"],
+    "digest": "926ba611eeba25fdca23c7f0"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:249",
+    "title": "the_gauntlet checks its server and run before granting additional accesses",
+    "params": [{"id":"the_gauntlet"}],
+    "assertions": [261,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/rulings/corpRulingsHelpers.ts:31","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::each_interface_grants_its_extra_access_only_for_qualifying_runs"],
+    "digest": "926ba611eeba25fdca23c7f0"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:264",
+    "title": "Mu Safecracker requires two stealth credits for an extra R&D access",
+    "params": [{"credits":1},{"credits":2}],
+    "assertions": [273,274,275,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_two_available_stealth_credits_can_buy_an_extra_rd_access"],
+    "digest": "651e1006266a4dc138a5fec9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:264",
+    "title": "Mu Safecracker requires two stealth credits for an extra R&D access",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:265:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:265:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:265:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:265:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_two_available_stealth_credits_can_buy_an_extra_rd_access"],
+    "digest": "651e1006266a4dc138a5fec9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:264",
+    "title": "Mu Safecracker requires two stealth credits for an extra R&D access",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:265:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:265:3":0,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:265:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:265:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:265:3":1,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:265:3":1,"@tests/matches/runnerTable.ts:54:3":3}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::only_two_available_stealth_credits_can_buy_an_extra_rd_access"],
+    "digest": "651e1006266a4dc138a5fec9"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:279",
+    "title": "Skulljack reduces a trash payment by one on access",
+    "assertions": [285,286,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_trash_discount_reduces_the_price_by_one"],
+    "digest": "7c097a4d74c8febc1c3474c4"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:279",
+    "title": "Skulljack reduces a trash payment by one on access",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_trash_discount_reduces_the_price_by_one"],
+    "digest": "7c097a4d74c8febc1c3474c4"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:279",
+    "title": "Skulljack reduces a trash payment by one on access",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_trash_discount_reduces_the_price_by_one"],
+    "digest": "7c097a4d74c8febc1c3474c4"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:289",
+    "title": "Dorm Computer prevents paying the tag to bypass Authenticator",
+    "assertions": [295,296,297,299,300,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_protected_run_cannot_pay_a_tag_to_bypass"],
+    "digest": "ce253fdc1dd95a8ce0d3f7ff"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:289",
+    "title": "Dorm Computer prevents paying the tag to bypass Authenticator",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_protected_run_cannot_pay_a_tag_to_bypass"],
+    "digest": "ce253fdc1dd95a8ce0d3f7ff"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:289",
+    "title": "Dorm Computer prevents paying the tag to bypass Authenticator",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_protected_run_cannot_pay_a_tag_to_bypass"],
+    "digest": "ce253fdc1dd95a8ce0d3f7ff"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:303",
+    "title": "The Noble Path prohibits paying damage to pass Formicary despite sufficient cards to pay",
+    "assertions": [310,311,313,314,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/corpRulingsHelpers.ts:31","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::prevented_damage_cannot_pay_for_passage_even_with_sufficient_cards"],
+    "digest": "0e5c2635a6a780ed10319cfc"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:303",
+    "title": "The Noble Path prohibits paying damage to pass Formicary despite sufficient cards to pay",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::prevented_damage_cannot_pay_for_passage_even_with_sufficient_cards"],
+    "digest": "0e5c2635a6a780ed10319cfc"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:303",
+    "title": "The Noble Path prohibits paying damage to pass Formicary despite sufficient cards to pay",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/runnerTable.ts:54:3":4},{"@tests/matches/runnerTable.ts:54:3":5}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::prevented_damage_cannot_pay_for_passage_even_with_sufficient_cards"],
+    "digest": "0e5c2635a6a780ed10319cfc"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:317",
+    "title": "Carnivore may pay its grip cost under Ansel’s prohibition without trashing the accessed card",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:318:3":0},{"@tests/matches/hardwareRuns.test.ts:318:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",332,333],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_trash_prohibition_allows_the_grip_payment_but_keeps_the_accessed_card"],
+    "digest": "bafff629f9404c20dd1ffb3d"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:317",
+    "title": "Carnivore may pay its grip cost under Ansel’s prohibition without trashing the accessed card",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:318:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:318:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:318:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:318:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_trash_prohibition_allows_the_grip_payment_but_keeps_the_accessed_card"],
+    "digest": "bafff629f9404c20dd1ffb3d"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:317",
+    "title": "Carnivore may pay its grip cost under Ansel’s prohibition without trashing the accessed card",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:318:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:318:3":0,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:318:3":0,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:318:3":0,"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/hardwareRuns.test.ts:318:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:318:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:318:3":1,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:318:3":1,"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/hardwareRuns.test.ts:318:3":1,"@tests/matches/runnerTable.ts:54:3":4}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_trash_prohibition_allows_the_grip_payment_but_keeps_the_accessed_card"],
+    "digest": "bafff629f9404c20dd1ffb3d"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:337",
+    "title": "Boomerang warns without ice, then links to precisely the selected copy once ice appears",
+    "assertions": [342,346,348,349,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62","tests/rulings/rigCases.ts:43"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_missing_target_warning_clears_and_the_link_follows_the_selected_copy"],
+    "digest": "01f86deca3596e0e63efadd8"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:337",
+    "title": "Boomerang warns without ice, then links to precisely the selected copy once ice appears",
+    "params": [{"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_missing_target_warning_clears_and_the_link_follows_the_selected_copy"],
+    "digest": "01f86deca3596e0e63efadd8"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:337",
+    "title": "Boomerang warns without ice, then links to precisely the selected copy once ice appears",
+    "params": [{"@tests/matches/runnerTable.ts:54:3":0}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_missing_target_warning_clears_and_the_link_follows_the_selected_copy"],
+    "digest": "01f86deca3596e0e63efadd8"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:352",
+    "title": "Charm Offensive can trash a rezzed copy only if Archives Interface allowed the access",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:353:3":0},{"@tests/matches/hardwareRuns.test.ts:353:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62",361,362],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::removing_an_archives_card_suppresses_the_reward_for_accessing_that_print"],
+    "digest": "5fbab7e9344a4dc3e6d5bea8"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:352",
+    "title": "Charm Offensive can trash a rezzed copy only if Archives Interface allowed the access",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:353:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:353:3":1,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::removing_an_archives_card_suppresses_the_reward_for_accessing_that_print"],
+    "digest": "5fbab7e9344a4dc3e6d5bea8"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:352",
+    "title": "Charm Offensive can trash a rezzed copy only if Archives Interface allowed the access",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:54:3":2},{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:54:3":3},{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:54:3":4},{"@tests/matches/hardwareRuns.test.ts:353:3":0,"@tests/matches/runnerTable.ts:54:3":5},{"@tests/matches/hardwareRuns.test.ts:353:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:353:3":1,"@tests/matches/runnerTable.ts:54:3":1},{"@tests/matches/hardwareRuns.test.ts:353:3":1,"@tests/matches/runnerTable.ts:54:3":2}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::removing_an_archives_card_suppresses_the_reward_for_accessing_that_print"],
+    "digest": "5fbab7e9344a4dc3e6d5bea8"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:366",
+    "title": "Security Chip boosts only the selected breaker or cloud subset, including none",
+    "params": [{"selection":[]},{"selection":[0]},{"selection":[1]},{"selection":[2]},{"selection":[1,2]}],
+    "assertions": [379,380,385,"tests/rulings/corpRulingsHelpers.ts:83","tests/rulings/corpRulingsHelpers.ts:13","tests/rulings/rigCases.ts:43","tests/rulings/rigCases.ts:49","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_link_bonus_targets_one_breaker_or_any_subset_of_cloud_programs_until_run_end"],
+    "digest": "a6a0108c9c5a0d3319030ebb"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:366",
+    "title": "Security Chip boosts only the selected breaker or cloud subset, including none",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:367:3":0,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":0,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:367:3":1,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":1,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:367:3":2,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":2,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:367:3":3,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":3,"@tests/matches/runnerTable.ts:15:3":1},{"@tests/matches/hardwareRuns.test.ts:367:3":4,"@tests/matches/runnerTable.ts:15:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":4,"@tests/matches/runnerTable.ts:15:3":1}],
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_link_bonus_targets_one_breaker_or_any_subset_of_cloud_programs_until_run_end"],
+    "digest": "a6a0108c9c5a0d3319030ebb"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:366",
+    "title": "Security Chip boosts only the selected breaker or cloud subset, including none",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:367:3":0,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":1,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":2,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":3,"@tests/matches/runnerTable.ts:54:3":0},{"@tests/matches/hardwareRuns.test.ts:367:3":4,"@tests/matches/runnerTable.ts:54:3":0}],
+    "assertions": ["tests/matches/runnerTable.ts:55","tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_link_bonus_targets_one_breaker_or_any_subset_of_cloud_programs_until_run_end"],
+    "digest": "a6a0108c9c5a0d3319030ebb"
+  },
+  {
+    "ts": "tests/matches/hardwareRuns.test.ts:366",
+    "title": "Security Chip boosts only the selected breaker or cloud subset, including none",
+    "params": [{"@tests/matches/hardwareRuns.test.ts:367:3":1,"@tests/matches/hardwareRuns.test.ts:376:5":0},{"@tests/matches/hardwareRuns.test.ts:367:3":2,"@tests/matches/hardwareRuns.test.ts:376:5":0},{"@tests/matches/hardwareRuns.test.ts:367:3":3,"@tests/matches/hardwareRuns.test.ts:376:5":0},{"@tests/matches/hardwareRuns.test.ts:367:3":4,"@tests/matches/hardwareRuns.test.ts:376:5":0},{"@tests/matches/hardwareRuns.test.ts:367:3":4,"@tests/matches/hardwareRuns.test.ts:376:5":1}],
+    "assertions": ["tests/matches/driver.ts:43","tests/matches/driver.ts:45","tests/matches/driver.ts:62"],
+    "rust": ["rules/src/test_support/rig/hardware_runs.rs::a_link_bonus_targets_one_breaker_or_any_subset_of_cloud_programs_until_run_end"],
+    "digest": "a6a0108c9c5a0d3319030ebb"
+  }
+]

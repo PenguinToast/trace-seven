@@ -1,0 +1,367 @@
+[
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:17",
+    "digest": "97f2e5acb01f2085299d62e1",
+    "title": "A partial draft keeps an open Manegarm prompt even when both timings reach the same board",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::draft_timing_metadata_keeps_the_open_offer_and_the_exact_recorded_prefix"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized.",
+    "assertions": ["23:3","24:3","25:3","30:3","31:3","34:3","36:3","37:3","39:3","40:3","42:3","43:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:46",
+    "digest": "57dc4d5f20a91c09a09549ad",
+    "title": "A draft keeps its recorded prefix when early priority would undo an opponent rez",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::a_rez_interrupts_old_and_new_approach_answers_without_replaying_the_previous_decision"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized.",
+    "assertions": ["53:3","54:3","55:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:58",
+    "digest": "34dd1471e435740a99b2a196",
+    "title": "Bundled lines migrate from older catalogs including the automatic Arissana install",
+    "assertions": ["67:5"],
+    "matrix": {"count":54,"digest":"bbf3ce8f2b164069dacf6982"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::earlier_printed_editions_recover_the_exact_program_step_but_never_replace_edits"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:58",
+    "digest": "34dd1471e435740a99b2a196",
+    "title": "Bundled lines migrate from older catalogs including the automatic Arissana install",
+    "assertions": ["68:5"],
+    "matrix": {"count":54,"digest":"bbf3ce8f2b164069dacf6982"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::earlier_printed_editions_recover_the_exact_program_step_but_never_replace_edits"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:58",
+    "digest": "34dd1471e435740a99b2a196",
+    "title": "Bundled lines migrate from older catalogs including the automatic Arissana install",
+    "assertions": ["69:5"],
+    "matrix": {"count":54,"digest":"bbf3ce8f2b164069dacf6982"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::earlier_printed_editions_recover_the_exact_program_step_but_never_replace_edits"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:58",
+    "digest": "34dd1471e435740a99b2a196",
+    "title": "Bundled lines migrate from older catalogs including the automatic Arissana install",
+    "assertions": ["70:5"],
+    "matrix": {"count":54,"digest":"bbf3ce8f2b164069dacf6982"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::earlier_printed_editions_recover_the_exact_program_step_but_never_replace_edits"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:58",
+    "digest": "34dd1471e435740a99b2a196",
+    "title": "Bundled lines migrate from older catalogs including the automatic Arissana install",
+    "assertions": ["72:7"],
+    "matrix": {"count":270,"digest":"abeb72b1884a7d79fb991fbc"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::earlier_printed_editions_recover_the_exact_program_step_but_never_replace_edits"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:58",
+    "digest": "34dd1471e435740a99b2a196",
+    "title": "Bundled lines migrate from older catalogs including the automatic Arissana install",
+    "params": [{"puzzle":"leapfrog"}],
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::earlier_printed_editions_recover_the_exact_program_step_but_never_replace_edits"],
+    "assertions": ["64:7","65:7"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:76",
+    "digest": "d60ba923ade2922de18474f5",
+    "title": "Walkthroughs show a committed choice at the step where it was made and keep a canceled choice private",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::an_approach_answer_is_linked_to_its_offer_only_if_both_players_pass"],
+    "change": "Verify typed decision identities, private markers and the actual credit debit in the relevant frame. Localized text is outside command identity.",
+    "assertions": ["79:3","82:3","83:3","85:3","86:3","94:3","95:3","96:3","97:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:100",
+    "digest": "b7426cac5880c4681ea9929f",
+    "title": "Version 2 recordings keep the separate turn-start decision when a new line can answer before the trigger",
+    "assertions": ["110:5"],
+    "matrix": {"count":2,"digest":"b3897e1623a6ba079e95249a"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::the_same_turn_start_choice_is_available_under_old_timing_metadata"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized."
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:100",
+    "digest": "b7426cac5880c4681ea9929f",
+    "title": "Version 2 recordings keep the separate turn-start decision when a new line can answer before the trigger",
+    "assertions": ["111:5"],
+    "matrix": {"count":2,"digest":"b3897e1623a6ba079e95249a"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::the_same_turn_start_choice_is_available_under_old_timing_metadata"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized."
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:100",
+    "digest": "b7426cac5880c4681ea9929f",
+    "title": "Version 2 recordings keep the separate turn-start decision when a new line can answer before the trigger",
+    "assertions": ["112:5"],
+    "matrix": {"count":2,"digest":"b3897e1623a6ba079e95249a"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::the_same_turn_start_choice_is_available_under_old_timing_metadata"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized."
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:100",
+    "digest": "b7426cac5880c4681ea9929f",
+    "title": "Version 2 recordings keep the separate turn-start decision when a new line can answer before the trigger",
+    "assertions": ["113:5"],
+    "matrix": {"count":2,"digest":"b3897e1623a6ba079e95249a"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::the_same_turn_start_choice_is_available_under_old_timing_metadata"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized."
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:117",
+    "digest": "7fc3bd088ef9ca73dbafab5c",
+    "title": "A version 3 Holo Man recording keeps its explicit pass and destination after migration",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::an_explicit_start_pass_keeps_the_holo_man_move_and_destination"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized.",
+    "assertions": ["131:3","132:3","133:3","134:3","135:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:138",
+    "digest": "c1bd946d3c03972e80b609da",
+    "title": "A version 4 draft keeps its open priority window before the La Costa pick",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::an_edited_start_preserves_the_commands_and_allows_the_same_override_after_reopen"],
+    "assertions": ["151:3","154:3","157:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:138",
+    "digest": "c1bd946d3c03972e80b609da",
+    "title": "A version 4 draft keeps its open priority window before the La Costa pick",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::an_edited_start_preserves_the_commands_and_allows_the_same_override_after_reopen"],
+    "change": "A recorded timing version remains metadata. Reopening both the original line and the current version preserves the script and presents the same current start question.",
+    "assertions": ["153:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:161",
+    "digest": "d34b8f4b9f167fb4e4cae4d4",
+    "title": "Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles",
+    "assertions": ["167:5"],
+    "matrix": {"count":2,"digest":"6a21f0910fffe2ac78e0b372"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::authored_commands_missing_implicit_payments_are_never_repaired_by_title_or_id"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:161",
+    "digest": "d34b8f4b9f167fb4e4cae4d4",
+    "title": "Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles",
+    "assertions": ["168:5"],
+    "matrix": {"count":2,"digest":"6a21f0910fffe2ac78e0b372"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::authored_commands_missing_implicit_payments_are_never_repaired_by_title_or_id"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:161",
+    "digest": "d34b8f4b9f167fb4e4cae4d4",
+    "title": "Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles",
+    "assertions": ["169:5"],
+    "matrix": {"count":2,"digest":"6a21f0910fffe2ac78e0b372"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::authored_commands_missing_implicit_payments_are_never_repaired_by_title_or_id"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:161",
+    "digest": "d34b8f4b9f167fb4e4cae4d4",
+    "title": "Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles",
+    "assertions": ["171:5"],
+    "matrix": {"count":2,"digest":"6a21f0910fffe2ac78e0b372"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::authored_commands_missing_implicit_payments_are_never_repaired_by_title_or_id"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:175",
+    "digest": "73543d4fdc142325f13f024d",
+    "title": "A puzzle records a whole funding split in one step and rejects a different source or total",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::a_split_must_name_the_exact_accounts_and_pay_the_full_price"],
+    "assertions": ["182:3","183:3","185:3","187:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:190",
+    "digest": "8389674b95b1edb9c9ccef35",
+    "title": "a recorded automatic payment stays on version 6 when a new line must choose whether to save Stealth",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::an_uncommitted_payment_never_spends_stealth_automatically_on_an_old_line"],
+    "change": "A historical solution version no longer selects old gameplay. Preserve the commands and check the same current offer on reopen. Interruptions require a fresh answer and payments must be explicitly authorized.",
+    "assertions": ["196:3","198:3","199:3","200:3","208:3","209:3","210:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:213",
+    "digest": "6f9c1e8d48827d9f3ae584be",
+    "title": "a recorded install keeps its automatic spend while a new line can preserve the incoming bonus",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::an_untouched_credit_split_preserves_the_hold_and_the_explicit_spend_wins_on_both_versions"],
+    "assertions": ["221:3","234:3","236:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:213",
+    "digest": "6f9c1e8d48827d9f3ae584be",
+    "title": "a recorded install keeps its automatic spend while a new line can preserve the incoming bonus",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::an_untouched_credit_split_preserves_the_hold_and_the_explicit_spend_wins_on_both_versions"],
+    "change": "A prior line without a payment decision must still request the current split. Supply explicit payment terms to finish either version without spending from an unconfirmed source.",
+    "assertions": ["224:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:239",
+    "digest": "c9b7ff0facc4e14eed90a88b",
+    "title": "a draft with only an opponent install keeps the original payment prompt",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::capturing_an_opponent_install_leaves_a_version_eight_draft_intact_at_payment"],
+    "assertions": ["249:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:255",
+    "digest": "0b94b4469f4d158cbb4d8a4c",
+    "title": "A solution identifies the intended copy independently of captions, button order and puzzle seed",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/drafts/recordings.rs::a_portable_archive_slot_excludes_the_same_title_in_hq_after_renaming"],
+    "assertions": ["261:3","262:3","263:3","266:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["274:5"],
+    "matrix": {"count":56,"digest":"051e91f250ec8dfea42ad271"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["275:5"],
+    "matrix": {"count":56,"digest":"051e91f250ec8dfea42ad271"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["276:5"],
+    "matrix": {"count":56,"digest":"051e91f250ec8dfea42ad271"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["279:5"],
+    "matrix": {"count":56,"digest":"051e91f250ec8dfea42ad271"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["280:5"],
+    "matrix": {"count":56,"digest":"051e91f250ec8dfea42ad271"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["288:7"],
+    "matrix": {"count":56,"digest":"055ff3cacab75ceb7979b119"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["290:9"],
+    "matrix": {"count":56,"digest":"055ff3cacab75ceb7979b119"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["293:7"],
+    "matrix": {"count":56,"digest":"64ef6162da1592a7f6076ab8"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["301:9"],
+    "matrix": {"count":56,"digest":"64ef6162da1592a7f6076ab8"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"],
+    "change": "Verify typed decision identities, private markers and the actual credit debit in the relevant frame. Localized text is outside command identity."
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["302:9"],
+    "matrix": {"count":56,"digest":"64ef6162da1592a7f6076ab8"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "assertions": ["297:13"],
+    "matrix": {"count":28,"digest":"c3f06324e80fc6e3470abb5c"},
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"],
+    "assertions": ["270:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:269",
+    "digest": "0a5d1213becec5f040d209c1",
+    "title": "Every demonstration plays legal moves to a win and only shows the solving seat",
+    "params": [{"puzzle":"cold-call","line":0,"side":"runner"}],
+    "rust": ["server/src/native/matches/puzzles/solution/books.rs::every_published_line_reaches_a_winning_side_safe_example_in_both_tape_formats"],
+    "assertions": ["284:7","285:7"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:308",
+    "digest": "10b55e572822002799d7054c",
+    "title": "Every opponent plan needs distinct, playable replies and a winning continuation",
+    "assertions": ["328:6"],
+    "matrix": {"count":10,"digest":"370eb1d68df752b4d0871aad"},
+    "rust": ["server/src/native/matches/puzzles/attempt/conditions.rs::malformed_preferences_do_not_become_runnable_opponent_plans"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:308",
+    "digest": "10b55e572822002799d7054c",
+    "title": "Every opponent plan needs distinct, playable replies and a winning continuation",
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::legacy_action_windows_are_unique_and_all_replies_must_be_reached"],
+    "assertions": ["313:3","314:3","315:3","316:3","317:3","318:3","319:3","331:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:334",
+    "digest": "ed8d0982d4617cfffc6ed894",
+    "title": "reply conditions count copies within a pile range and sum counters across installed cards",
+    "rust": ["server/src/native/matches/puzzles/attempt/conditions.rs::preferences_slice_each_pile_before_filtering_prints_and_counting_counters"],
+    "assertions": ["339:3","347:3","348:3","349:3"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:352",
+    "digest": "289d6fa6347b8445d2fd5454",
+    "title": "A missing breaker permits the other plan, and a failed install cannot force a follow-up run",
+    "assertions": ["366:7"],
+    "matrix": {"count":2,"digest":"8a0d4cb58db8a45c225cc4e8"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::failure_to_install_prevents_a_followup_run_even_if_the_run_would_be_legal"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:352",
+    "digest": "289d6fa6347b8445d2fd5454",
+    "title": "A missing breaker permits the other plan, and a failed install cannot force a follow-up run",
+    "assertions": ["368:7"],
+    "matrix": {"count":2,"digest":"8a0d4cb58db8a45c225cc4e8"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::failure_to_install_prevents_a_followup_run_even_if_the_run_would_be_legal"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:352",
+    "digest": "289d6fa6347b8445d2fd5454",
+    "title": "A missing breaker permits the other plan, and a failed install cannot force a follow-up run",
+    "assertions": ["371:7"],
+    "matrix": {"count":2,"digest":"8a0d4cb58db8a45c225cc4e8"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::failure_to_install_prevents_a_followup_run_even_if_the_run_would_be_legal"]
+  },
+  {
+    "ts": "tests/server/puzzleSolution.test.ts:352",
+    "digest": "289d6fa6347b8445d2fd5454",
+    "title": "A missing breaker permits the other plan, and a failed install cannot force a follow-up run",
+    "assertions": ["372:7"],
+    "matrix": {"count":2,"digest":"8a0d4cb58db8a45c225cc4e8"},
+    "rust": ["server/src/native/matches/puzzles/solution/author/tests/decisions/lines.rs::failure_to_install_prevents_a_followup_run_even_if_the_run_would_be_legal"]
+  }
+]

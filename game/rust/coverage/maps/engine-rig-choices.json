@@ -1,0 +1,1491 @@
+[
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:16",
+    "variants": [
+      {
+        "title": "bio_modeled_network can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "bio_modeled_network",
+            "damage": "net"
+          }
+        ]
+      },
+      {
+        "title": "biometric_spoofing can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "biometric_spoofing",
+            "damage": "core"
+          }
+        ]
+      },
+      {
+        "title": "caldera can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "caldera",
+            "damage": "net"
+          }
+        ]
+      },
+      {
+        "title": "feedback_filter can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "feedback_filter",
+            "damage": "core"
+          }
+        ]
+      },
+      {
+        "title": "airbladex_jsrf_ed can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "airbladex_jsrf_ed",
+            "damage": "net"
+          }
+        ]
+      },
+      {
+        "title": "sacrificial_clone can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "sacrificial_clone",
+            "damage": "meat"
+          }
+        ]
+      },
+      {
+        "title": "crash_space can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "crash_space",
+            "damage": "meat"
+          }
+        ]
+      },
+      {
+        "title": "citadel_sanctuary can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "citadel_sanctuary",
+            "damage": "meat"
+          }
+        ]
+      },
+      {
+        "title": "heartbeat can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "heartbeat",
+            "damage": "net"
+          }
+        ]
+      },
+      {
+        "title": "jarogniew_mercs can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "jarogniew_mercs",
+            "damage": "meat"
+          }
+        ]
+      },
+      {
+        "title": "monolith can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "monolith",
+            "damage": "core"
+          }
+        ]
+      },
+      {
+        "title": "plascrete_carapace can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "plascrete_carapace",
+            "damage": "meat"
+          }
+        ]
+      },
+      {
+        "title": "ramujan_reliant_550_bmi can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "ramujan_reliant_550_bmi",
+            "damage": "net"
+          }
+        ]
+      },
+      {
+        "title": "no_one_home can keep the prevention cost and suffer the full hit",
+        "params": [
+          {
+            "id": "no_one_home",
+            "damage": "net"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "25:3",
+      "26:3",
+      "27:3",
+      "28:3",
+      "29:3",
+      "30:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/prevention.rs::taking_the_whole_hit_preserves_the_preventer_and_its_cost"
+    ],
+    "digest": "99a6688fda6b96b55dd3a921"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:35",
+    "variants": [
+      {
+        "title": "crash_space prevents exactly 1 when offered a larger hit",
+        "params": [
+          {
+            "id": "crash_space",
+            "n": 1
+          }
+        ]
+      },
+      {
+        "title": "crash_space prevents exactly 2 when offered a larger hit",
+        "params": [
+          {
+            "id": "crash_space",
+            "n": 2
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "41:3",
+      "42:29",
+      "tests/engine/rigChoiceHelpers.ts:28:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/prevention.rs::partial_prevention_charges_for_the_points_chosen"
+    ],
+    "digest": "50483cb5f0703faae3e04735"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:35",
+    "variants": [
+      {
+        "title": "jarogniew_mercs prevents exactly 3 when offered a larger hit",
+        "params": [
+          {
+            "id": "jarogniew_mercs",
+            "n": 3
+          }
+        ]
+      },
+      {
+        "title": "plascrete_carapace prevents exactly 1 when offered a larger hit",
+        "params": [
+          {
+            "id": "plascrete_carapace",
+            "n": 1
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "41:3",
+      "43:8",
+      "tests/engine/rigChoiceHelpers.ts:28:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/prevention.rs::partial_prevention_charges_for_the_points_chosen"
+    ],
+    "digest": "50483cb5f0703faae3e04735"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:47",
+    "variants": [
+      {
+        "title": "forger may decline and take both tags without spending",
+        "params": [
+          {
+            "id": "forger"
+          }
+        ]
+      },
+      {
+        "title": "decoy may decline and take both tags without spending",
+        "params": [
+          {
+            "id": "decoy"
+          }
+        ]
+      },
+      {
+        "title": "new_angeles_city_hall may decline and take both tags without spending",
+        "params": [
+          {
+            "id": "new_angeles_city_hall"
+          }
+        ]
+      },
+      {
+        "title": "no_one_home may decline and take both tags without spending",
+        "params": [
+          {
+            "id": "no_one_home"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "52:5",
+      "53:5",
+      "54:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/prevention.rs::declining_tag_prevention_keeps_the_cost_and_takes_both_tags"
+    ],
+    "digest": "fe012ab76e805f907b93407b"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:59",
+    "variants": [
+      {
+        "title": "sacrificial_construct may let the Corp trash its target",
+        "params": [
+          {
+            "id": "sacrificial_construct"
+          }
+        ]
+      },
+      {
+        "title": "dummy_box may let the Corp trash its target",
+        "params": [
+          {
+            "id": "dummy_box"
+          }
+        ]
+      },
+      {
+        "title": "fall_guy may let the Corp trash its target",
+        "params": [
+          {
+            "id": "fall_guy"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "64:5",
+      "65:5",
+      "66:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/prevention.rs::declining_a_trash_interrupt_preserves_both_sources_and_the_grip"
+    ],
+    "digest": "2a7a02e5ca5aa3d816f8c65f"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:75",
+    "variants": [
+      {
+        "title": "Declining aesops_pawnshop at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "aesops_pawnshop"
+          }
+        ]
+      },
+      {
+        "title": "Declining amelia_earhart at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "amelia_earhart"
+          }
+        ]
+      },
+      {
+        "title": "Declining bloo_moose at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "bloo_moose"
+          }
+        ]
+      },
+      {
+        "title": "Declining globalsec_security_clearance at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "globalsec_security_clearance"
+          }
+        ]
+      },
+      {
+        "title": "Declining jackpot at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "jackpot"
+          }
+        ]
+      },
+      {
+        "title": "Declining jak_sinclair at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "jak_sinclair"
+          }
+        ]
+      },
+      {
+        "title": "Declining motivation at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "motivation"
+          }
+        ]
+      },
+      {
+        "title": "Declining solidarity_badge at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "solidarity_badge"
+          }
+        ]
+      },
+      {
+        "title": "Declining the_nihilist at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "the_nihilist"
+          }
+        ]
+      },
+      {
+        "title": "Declining tsakhia_bankhar_gantulga at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "tsakhia_bankhar_gantulga"
+          }
+        ]
+      },
+      {
+        "title": "Declining chop_bot_3000 at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "chop_bot_3000"
+          }
+        ]
+      },
+      {
+        "title": "Declining alarm_clock at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "alarm_clock"
+          }
+        ]
+      },
+      {
+        "title": "Declining friday_chip at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "friday_chip"
+          }
+        ]
+      },
+      {
+        "title": "Declining urban_art_vernissage at turn start preserves cards, counters and clicks",
+        "params": [
+          {
+            "id": "urban_art_vernissage"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "100:3",
+      "101:3",
+      "102:3",
+      "93:3",
+      "94:3",
+      "95:3",
+      "96:3",
+      "97:3",
+      "98:3",
+      "99:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::refusing_the_turn_start_offer_preserves_both_piles_the_rig_and_clicks"
+    ],
+    "digest": "8f6fd119a860ee39e04ebf5d"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:75",
+    "title": "Declining joshua_b at turn start preserves cards, counters and clicks",
+    "params": [
+      {
+        "id": "joshua_b"
+      }
+    ],
+    "assertions": [
+      "100:3",
+      "101:3",
+      "102:3",
+      "109:5",
+      "93:3",
+      "94:3",
+      "95:3",
+      "96:3",
+      "97:3",
+      "98:3",
+      "99:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::refusing_the_turn_start_offer_preserves_both_piles_the_rig_and_clicks"
+    ],
+    "digest": "8f6fd119a860ee39e04ebf5d"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:75",
+    "title": "Declining qianju_pt at turn start preserves cards, counters and clicks",
+    "params": [
+      {
+        "id": "qianju_pt"
+      }
+    ],
+    "assertions": [
+      "100:3",
+      "101:3",
+      "102:3",
+      "105:5",
+      "93:3",
+      "94:3",
+      "95:3",
+      "96:3",
+      "97:3",
+      "98:3",
+      "99:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::refusing_the_turn_start_offer_preserves_both_piles_the_rig_and_clicks"
+    ],
+    "digest": "8f6fd119a860ee39e04ebf5d"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:114",
+    "variants": [
+      {
+        "title": "trickster_taka can be trashed instead of paying its upkeep even if affordable",
+        "params": [
+          {
+            "id": "trickster_taka"
+          }
+        ]
+      },
+      {
+        "title": "fencer_fueno can be trashed instead of paying its upkeep even if affordable",
+        "params": [
+          {
+            "id": "fencer_fueno"
+          }
+        ]
+      },
+      {
+        "title": "mystic_maemi can be trashed instead of paying its upkeep even if affordable",
+        "params": [
+          {
+            "id": "mystic_maemi"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "120:5",
+      "121:5",
+      "122:5",
+      "123:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::companions_may_be_trashed_even_with_resources_for_the_upkeep"
+    ],
+    "digest": "29874a700342d96de0b17d3d"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:128",
+    "variants": [
+      {
+        "title": "underdome_irregulars can remove a tag instead of drawing",
+        "params": [
+          {
+            "id": "underdome_irregulars"
+          }
+        ]
+      },
+      {
+        "title": "chop_bot_3000 can remove a tag instead of drawing",
+        "params": [
+          {
+            "id": "chop_bot_3000"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "136:5",
+      "137:5",
+      "138:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::removing_a_tag_instead_of_drawing_trashes_only_the_selected_sacrifice"
+    ],
+    "digest": "7ccde42a3cab9d82cd33779d"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:142",
+    "title": "Valentina may gain credits even with a tag available to remove",
+    "assertions": [
+      "147:3",
+      "148:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::valentina_may_take_cash_while_tagged"
+    ],
+    "digest": "3f8b5fe9f8149568efc917ab"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:160",
+    "variants": [
+      {
+        "title": "Declining minds_eye preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "minds_eye",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining psych_mike preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "psych_mike",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining mirror preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "mirror",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining knobkierie preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "knobkierie",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining doppelganger preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "doppelganger",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining whistleblower preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "whistleblower",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining paragon preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "paragon",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining polyhistor preserves the ordinary hq breach",
+        "params": [
+          {
+            "id": "polyhistor",
+            "site": "hq"
+          }
+        ]
+      },
+      {
+        "title": "Declining rotary preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "rotary",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining detente preserves the ordinary hq breach",
+        "params": [
+          {
+            "id": "detente",
+            "site": "hq"
+          }
+        ]
+      },
+      {
+        "title": "Declining maglectric_rapid_748_mod preserves the ordinary hq breach",
+        "params": [
+          {
+            "id": "maglectric_rapid_748_mod",
+            "site": "hq"
+          }
+        ]
+      },
+      {
+        "title": "Declining pretty_mary_da_silva preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "pretty_mary_da_silva",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining mu_safecracker preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "mu_safecracker",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining knickknack_obrian preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "knickknack_obrian",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining methuselah preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "methuselah",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining masterwork_v37 preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "masterwork_v37",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining top_hat preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "top_hat",
+            "site": "rd"
+          }
+        ]
+      },
+      {
+        "title": "Declining maya preserves the ordinary rd breach",
+        "params": [
+          {
+            "id": "maya",
+            "site": "rd"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "184:3",
+      "185:3",
+      "186:3",
+      "187:3",
+      "188:3",
+      "189:3",
+      "190:3",
+      "191:3",
+      "192:3",
+      "193:3",
+      "194:3",
+      "195:3",
+      "196:3",
+      "197:3",
+      "199:8",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::declining_run_and_access_reactions_performs_the_ordinary_breach"
+    ],
+    "digest": "2967516e3e7589ca017c5100"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:160",
+    "title": "Declining find_the_truth preserves the ordinary hq breach",
+    "params": [
+      {
+        "id": "find_the_truth",
+        "site": "hq"
+      }
+    ],
+    "assertions": [
+      "184:3",
+      "185:3",
+      "186:3",
+      "187:3",
+      "188:3",
+      "189:3",
+      "190:3",
+      "191:3",
+      "192:3",
+      "193:3",
+      "194:3",
+      "195:3",
+      "196:3",
+      "197:3",
+      "199:8",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::declining_run_and_access_reactions_performs_the_ordinary_breach"
+    ],
+    "digest": "2967516e3e7589ca017c5100"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:160",
+    "title": "Declining find_the_truth preserves the ordinary hq breach",
+    "params": [
+      {
+        "id": "find_the_truth",
+        "site": "hq"
+      }
+    ],
+    "assertions": [
+      "200:32"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::declining_find_the_truth_leaves_no_look_in_any_transcript"
+    ],
+    "digest": "2967516e3e7589ca017c5100"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:160",
+    "variants": [
+      {
+        "title": "Declining crypt preserves the ordinary archives breach",
+        "params": [
+          {
+            "id": "crypt",
+            "site": "archives"
+          }
+        ]
+      },
+      {
+        "title": "Declining record_reconstructor preserves the ordinary archives breach",
+        "params": [
+          {
+            "id": "record_reconstructor",
+            "site": "archives"
+          }
+        ]
+      },
+      {
+        "title": "Declining archives_interface preserves the ordinary archives breach",
+        "params": [
+          {
+            "id": "archives_interface",
+            "site": "archives"
+          }
+        ]
+      },
+      {
+        "title": "Declining hijacked_router preserves the ordinary archives breach",
+        "params": [
+          {
+            "id": "hijacked_router",
+            "site": "archives"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "184:3",
+      "185:3",
+      "186:3",
+      "187:3",
+      "188:3",
+      "189:3",
+      "190:3",
+      "191:3",
+      "192:3",
+      "193:3",
+      "194:3",
+      "195:3",
+      "196:3",
+      "197:3",
+      "198:28",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::declining_run_and_access_reactions_performs_the_ordinary_breach"
+    ],
+    "digest": "2967516e3e7589ca017c5100"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:205",
+    "variants": [
+      {
+        "title": "eden_shard may stay in the grip to steal an agenda normally",
+        "params": [
+          {
+            "id": "eden_shard",
+            "site": "rd",
+            "zone": "deck"
+          }
+        ]
+      },
+      {
+        "title": "hades_shard may stay in the grip to steal an agenda normally",
+        "params": [
+          {
+            "id": "hades_shard",
+            "site": "archives",
+            "zone": "discard"
+          }
+        ]
+      },
+      {
+        "title": "utopia_shard may stay in the grip to steal an agenda normally",
+        "params": [
+          {
+            "id": "utopia_shard",
+            "site": "hq",
+            "zone": "hand"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "211:3",
+      "212:3",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::the_three_shards_can_stay_in_the_grip_while_the_corresponding_agenda_is_stolen"
+    ],
+    "digest": "98e8b922da56f1e1698acc89"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:215",
+    "title": "Paragon can keep the inspected card at the top after taking the credit",
+    "assertions": [
+      "219:3",
+      "220:3",
+      "221:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "server/src/native/matches/transcript/tests/transactions/resource_information.rs::paragon_looks_privately_without_moving_the_top_stack_card"
+    ],
+    "digest": "f98c09c6da8a9d73724fcef8"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:225",
+    "variants": [
+      {
+        "title": "Declining lilypad on installation leaves the grip, stack and counters untouched",
+        "params": [
+          {
+            "id": "lilypad"
+          }
+        ]
+      },
+      {
+        "title": "Declining cookbook on installation leaves the grip, stack and counters untouched",
+        "params": [
+          {
+            "id": "cookbook"
+          }
+        ]
+      },
+      {
+        "title": "Declining bling on installation leaves the grip, stack and counters untouched",
+        "params": [
+          {
+            "id": "bling"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "234:5",
+      "235:5",
+      "236:5",
+      "237:5",
+      "238:30",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::refusing_an_install_trigger_preserves_copies_and_virus_counters"
+    ],
+    "digest": "ff35a4e56c3e8dc2ac83add0"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:225",
+    "variants": [
+      {
+        "title": "Declining bazaar on installation leaves the grip, stack and counters untouched",
+        "params": [
+          {
+            "id": "bazaar"
+          }
+        ]
+      },
+      {
+        "title": "Declining lago_paranoa_shelter on installation leaves the grip, stack and counters untouched",
+        "params": [
+          {
+            "id": "lago_paranoa_shelter"
+          }
+        ]
+      },
+      {
+        "title": "Declining replicator on installation leaves the grip, stack and counters untouched",
+        "params": [
+          {
+            "id": "replicator"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "234:5",
+      "235:5",
+      "236:5",
+      "237:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::refusing_an_install_trigger_preserves_copies_and_virus_counters"
+    ],
+    "digest": "ff35a4e56c3e8dc2ac83add0"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:243",
+    "variants": [
+      {
+        "title": "daeg_first_net_cat can decline while still scoring the stolen agenda",
+        "params": [
+          {
+            "id": "daeg_first_net_cat"
+          }
+        ]
+      },
+      {
+        "title": "pantograph can decline while still scoring the stolen agenda",
+        "params": [
+          {
+            "id": "pantograph"
+          }
+        ]
+      },
+      {
+        "title": "turntable can decline while still scoring the stolen agenda",
+        "params": [
+          {
+            "id": "turntable"
+          }
+        ]
+      },
+      {
+        "title": "film_critic can decline while still scoring the stolen agenda",
+        "params": [
+          {
+            "id": "film_critic"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "253:5",
+      "254:5",
+      "255:5",
+      "256:5",
+      "257:5",
+      "258:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::declining_agenda_reactions_preserves_the_steal_and_any_mandatory_income"
+    ],
+    "digest": "b15aa08e13c647dc363608a5"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:243",
+    "title": "jackpot can decline while still scoring the stolen agenda",
+    "params": [
+      {
+        "id": "jackpot"
+      }
+    ],
+    "assertions": [
+      "253:5",
+      "254:5",
+      "255:5",
+      "256:5",
+      "257:5",
+      "258:5",
+      "259:27",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::declining_agenda_reactions_preserves_the_steal_and_any_mandatory_income"
+    ],
+    "digest": "b15aa08e13c647dc363608a5"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:264",
+    "title": "A trash need not put counters on district_99",
+    "params": [
+      {
+        "id": "district_99"
+      }
+    ],
+    "assertions": [
+      "270:7",
+      "278:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::declining_a_trash_trigger_leaves_counters_empty_after_paying"
+    ],
+    "digest": "24c2b0cc13a526266d96797c"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:264",
+    "variants": [
+      {
+        "title": "A trash need not put counters on mache",
+        "params": [
+          {
+            "id": "mache"
+          }
+        ]
+      },
+      {
+        "title": "A trash need not put counters on friday_chip",
+        "params": [
+          {
+            "id": "friday_chip"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "274:7",
+      "275:7",
+      "278:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::declining_a_trash_trigger_leaves_counters_empty_after_paying"
+    ],
+    "digest": "24c2b0cc13a526266d96797c"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:283",
+    "variants": [
+      {
+        "title": "Declining supercorridor at turn end preserves the current score, credits and rig",
+        "params": [
+          {
+            "id": "supercorridor"
+          }
+        ]
+      },
+      {
+        "title": "Declining jeitinho at turn end preserves the current score, credits and rig",
+        "params": [
+          {
+            "id": "jeitinho"
+          }
+        ]
+      },
+      {
+        "title": "Declining crowdfunding at turn end preserves the current score, credits and rig",
+        "params": [
+          {
+            "id": "crowdfunding"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "290:5",
+      "291:5",
+      "292:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::turn_end_can_leave_the_heap_and_rig_alone_after_three_successes"
+    ],
+    "digest": "80a846aebb72d084ffb7a860"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:297",
+    "title": "Removing a tag need not spend counters or install cards with amanuensis",
+    "params": [
+      {
+        "id": "amanuensis"
+      }
+    ],
+    "assertions": [
+      "305:5",
+      "306:5",
+      "307:5",
+      "308:30",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::declining_after_tag_removal_does_not_spend_counters_or_install"
+    ],
+    "digest": "d638540820e316daf84676a7"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:297",
+    "title": "Removing a tag need not spend counters or install cards with thunder_art_gallery",
+    "params": [
+      {
+        "id": "thunder_art_gallery"
+      }
+    ],
+    "assertions": [
+      "305:5",
+      "306:5",
+      "307:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/triggers.rs::declining_after_tag_removal_does_not_spend_counters_or_install"
+    ],
+    "digest": "d638540820e316daf84676a7"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:313",
+    "variants": [
+      {
+        "title": "Declining security_nexus leaves the encounter and its subroutine intact",
+        "params": [
+          {
+            "id": "security_nexus"
+          }
+        ]
+      },
+      {
+        "title": "Declining backstitching leaves the encounter and its subroutine intact",
+        "params": [
+          {
+            "id": "backstitching"
+          }
+        ]
+      },
+      {
+        "title": "Declining fransofia_ward leaves the encounter and its subroutine intact",
+        "params": [
+          {
+            "id": "fransofia_ward"
+          }
+        ]
+      },
+      {
+        "title": "Declining devil_charm leaves the encounter and its subroutine intact",
+        "params": [
+          {
+            "id": "devil_charm"
+          }
+        ]
+      },
+      {
+        "title": "Declining sifr leaves the encounter and its subroutine intact",
+        "params": [
+          {
+            "id": "sifr"
+          }
+        ]
+      },
+      {
+        "title": "Declining hunting_grounds leaves the encounter and its subroutine intact",
+        "params": [
+          {
+            "id": "hunting_grounds"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "321:5",
+      "322:5",
+      "323:5",
+      "324:5",
+      "325:5",
+      "326:5",
+      "327:5",
+      "tests/engine/rigChoiceHelpers.ts:22:15",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::refusing_encounter_reactions_keeps_the_unbroken_end_the_run_and_toll"
+    ],
+    "digest": "df59b416fcea87fb7186b39a"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:331",
+    "title": "Charlatan can keep its credits and face the rezzed barrier",
+    "assertions": [
+      "335:3",
+      "336:3",
+      "337:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::charlatan_can_face_the_rezzed_barrier_instead_of_paying"
+    ],
+    "digest": "d9c17b5474ca7de43906f7e1"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:341",
+    "variants": [
+      {
+        "title": "GPI Net Tap may stay installed without exposing",
+        "params": [
+          {
+            "expose": false
+          }
+        ]
+      },
+      {
+        "title": "GPI Net Tap may stay installed after exposing",
+        "params": [
+          {
+            "expose": true
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      "345:5",
+      "346:5",
+      "347:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::gpi_can_expose_or_decline_without_trashing_the_tap"
+    ],
+    "digest": "55a197850b9c7af003507e90"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:351",
+    "title": "Slipstream can stay installed or jack out after moving to the chosen central ice",
+    "params": [
+      {
+        "move": false,
+        "jack": false
+      },
+      {
+        "move": true,
+        "jack": false
+      },
+      {
+        "move": true,
+        "jack": true
+      }
+    ],
+    "assertions": [
+      "359:5",
+      "360:5",
+      "361:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::slipstream_can_decline_the_transfer_or_jack_out_after_switching_centrals"
+    ],
+    "digest": "1ceb6cbfb8496cc3a2d902b5"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:365",
+    "title": "Alarm Clock may start a run but keep both clicks for later actions",
+    "assertions": [
+      "370:3",
+      "371:3",
+      "372:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::alarm_clock_can_run_without_spending_the_bypass_clicks"
+    ],
+    "digest": "1b5ddad57ba3c168698c8722"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:375",
+    "title": "Paying Counter Surveillance does not require spending all the accesses",
+    "params": [
+      {
+        "n": 0
+      },
+      {
+        "n": 1
+      }
+    ],
+    "assertions": [
+      "382:5",
+      "383:5",
+      "384:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/servers.rs::all_tags_are_paid_for_even_when_fewer_accesses_are_taken"
+    ],
+    "digest": "d66bea90dfcb5126cf15481f"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:388",
+    "title": "Bank Job taking zero credits still replaces the breach, unlike declining",
+    "params": [
+      {
+        "mode": "breach"
+      },
+      {
+        "mode": 0
+      }
+    ],
+    "assertions": [
+      "394:5",
+      "395:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/runs.rs::taking_zero_from_bank_job_replaces_the_breach_but_declining_still_steals"
+    ],
+    "digest": "f7d804aa221f346077f45ed1"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:399",
+    "title": "Détente returns the two hosted cards as a cost even if the Runner declines access",
+    "assertions": [
+      "404:3",
+      "405:3",
+      "406:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/corpRulingsHelpers.ts:77:3"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/targets.rs::detente_returns_both_agendas_as_a_cost_before_the_access_is_declined"
+    ],
+    "digest": "95de2b5947c6dbb81dbc08b2"
+  },
+  {
+    "ts": "tests/engine/auditRigChoices.test.ts:409",
+    "title": "The Corp can trash the protecting ice and deny the extra accesses from Climactic Showdown",
+    "assertions": [
+      "415:3",
+      "416:3",
+      "418:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "rules/src/test_support/board/rig_audit/targets.rs::surrendering_the_challenged_wall_prevents_the_extra_access"
+    ],
+    "digest": "fa72142d57472cefccc074b6"
+  }
+]

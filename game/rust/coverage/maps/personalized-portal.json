@@ -1,0 +1,30 @@
+[
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:116",
+    "assertions": ["124:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"56353000001799a4f3534f4f"},
+    "rust": ["rules/src/test_support/board/roots/turns.rs::personalized_portal_draws_before_either_answer_and_pays_for_the_new_grip"],
+    "digest": "b8433e4a6fa5a958725ad777"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:116",
+    "assertions": ["125:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"1537bd7f7d05bd19c35094aa"},
+    "rust": ["rules/src/test_support/board/roots/turns.rs::personalized_portal_draws_before_either_answer_and_pays_for_the_new_grip"],
+    "digest": "b8433e4a6fa5a958725ad777"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:116",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:13:3"],
+    "matrix": {"registrations":true,"count":2,"digest":"56fd68f1c6ca5f9abd860419"},
+    "rust": ["rules/src/test_support/board/roots/turns.rs::personalized_portal_draws_before_either_answer_and_pays_for_the_new_grip"],
+    "digest": "b8433e4a6fa5a958725ad777"
+  },
+  {
+    "ts": "tests/engine/optionalRewards.test.ts:116",
+    "assertions": ["tests/rulings/corpRulingsHelpers.ts:31:5"],
+    "matrix": {"registrations":true,"count":2,"digest":"3305e78b470014121e8f89c7"},
+    "rust": ["rules/src/test_support/board/roots/turns.rs::personalized_portal_draws_before_either_answer_and_pays_for_the_new_grip"],
+    "digest": "b8433e4a6fa5a958725ad777"
+  }
+]

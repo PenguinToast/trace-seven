@@ -1,0 +1,70 @@
+[
+  {
+    "ts": "tests/server/webPush.test.ts:6",
+    "title": "join alert registrations accept only browser push services and valid encryption keys",
+    "params": [
+      {
+        "url": "https://web.push.apple.com/device-token"
+      },
+      {
+        "url": "https://fcm.googleapis.com/fcm/send/abc:def"
+      },
+      {
+        "url": "https://fcm.googleapis.com/wp/abc"
+      },
+      {
+        "url": "https://updates.push.services.mozilla.com/wpush/v2/abc"
+      }
+    ],
+    "assertions": [
+      "12:5"
+    ],
+    "rust": [
+      "server/src/native/rooms/push/wire.rs::only_canonical_provider_subscriptions_with_curve_points_are_valid"
+    ],
+    "digest": "fffe859ccb15bb6c091369bc"
+  },
+  {
+    "ts": "tests/server/webPush.test.ts:6",
+    "title": "join alert registrations accept only browser push services and valid encryption keys",
+    "params": [
+      {
+        "url": "https://127.0.0.1:4310/"
+      },
+      {
+        "url": "https://web.push.apple.com:8443/device"
+      },
+      {
+        "url": "https://web.push.apple.com@other.test/device"
+      },
+      {
+        "url": "https://web.push.apple.com.other.test/device"
+      },
+      {
+        "url": "https://fcm.googleapis.com/wp/../other"
+      },
+      {
+        "url": "http://web.push.apple.com/device"
+      }
+    ],
+    "assertions": [
+      "17:5"
+    ],
+    "rust": [
+      "server/src/native/rooms/push/wire.rs::only_canonical_provider_subscriptions_with_curve_points_are_valid"
+    ],
+    "digest": "fffe859ccb15bb6c091369bc"
+  },
+  {
+    "ts": "tests/server/webPush.test.ts:6",
+    "title": "join alert registrations accept only browser push services and valid encryption keys",
+    "assertions": [
+      "19:3",
+      "22:3"
+    ],
+    "rust": [
+      "server/src/native/rooms/push/wire.rs::only_canonical_provider_subscriptions_with_curve_points_are_valid"
+    ],
+    "digest": "fffe859ccb15bb6c091369bc"
+  }
+]

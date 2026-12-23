@@ -20,25 +20,30 @@ import { printedCap } from './encounterData.ts'
 import { isVisible } from './projection.ts'
 import type { LiveCascadeRow, Resolution } from './cascades.ts'
 
-export function printedLeft(g: Game, ice: Piece, source: Piece) {
+function breakLimits(g: Game, ice: Piece, source: Piece, printedOnly: boolean) {
   const key = 'printedLimit:' + ice.uid
   const rule = def(ice).maxPrintedBreak
-  const limit = Math.min(
-    typeof rule === 'function' ? rule(g, ice, source) : printedCap(rule, ice.server, (ice.counters.advancement ?? 0) + (rule?.advancement ? g.mod('virtualAdvancements', ice, 'corp') : 0)),
-    g.run?.flags[key] ?? Infinity,
-    g.run?.boosts[key] ?? Infinity,
-  )
-  return limit === Infinity
-    ? limit
-    : Math.max(0, limit - g.run!.subs.filter((s) => s.native && s.broken).length)
+  const cap = typeof rule === 'function' ? rule(g, ice, source)
+    : printedCap(rule, ice.server, (ice.counters.advancement ?? 0) + (rule?.advancement ? g.mod('virtualAdvancements', ice, 'corp') : 0))
+  const runCap = g.run?.flags[key], encounterCap = g.run?.boosts[key], gripPerRow = g.run?.flags.gripRunCost
+  // Recheck the ice's own ability after every payment and reaction.
+  const restricted = !printedOnly && source === ice && !!iceBreakRestriction(g, def(ice).iceBreakRestriction)
+  // Most encounters have no limits. Avoid marshalling their rows.
+  if (cap === Infinity && runCap === undefined && encounterCap === undefined &&
+      (printedOnly || !gripPerRow && !restricted)) return Infinity
+  const rows = g.run!.subs
+  const limit = Math.min(cap, runCap ?? Infinity, encounterCap ?? Infinity)
+  const left = Math.max(0, limit - rows.filter(s => s.native && s.broken).length)
+  if (printedOnly) return left
+  if (restricted) return 0
+  const budget = gripPerRow ? Math.floor(g.runner.hand.length / gripPerRow) : Infinity
+  return Math.min(budget, left + rows.filter(s => !s.native && !s.broken && !s.fired).length)
+}
+export function printedLeft(g: Game, ice: Piece, source: Piece) {
+  return breakLimits(g, ice, source, true)
 }
 export function breakLimit(g: Game, ice: Piece, source: Piece) {
-  // Recheck the ice's own ability after payments and any reactions.
-  if (source === ice && iceBreakRestriction(g, def(ice).iceBreakRestriction)) return 0
-  const left = g.printedLeft(ice, source)
-  const perRow = g.run?.flags.gripRunCost
-  const budget = perRow ? Math.floor(g.runner.hand.length / perRow) : Infinity
-  return left === Infinity ? budget : Math.min(budget, left + g.run!.subs.filter(s => !s.native && !s.broken && !s.fired).length)
+  return breakLimits(g, ice, source, false)
 }
 export function* breakSubs(g: Match, p: Piece, n: number, targets?: BreakTargets, creditsPaid = 0, action?: CardAction): Flow {
   const r = g.run!,
@@ -57,11 +62,17 @@ type Breaking = {
   action?: CardAction; selection?: ManualBreak
 }
 
-function breakable({ g, r, p }: Pick<Breaking, 'g' | 'r' | 'p'>, candidates = r.subs) {
-  const printed = g.printedLeft(r.ice!, p)
-  return candidates.filter(s => !s.broken && !s.fired && (printed || !s.native)
-    && (!def(p).onlyEndSub || /^End the run\.?$/i.test(s.label)))
+type Batch = Pick<Breaking, 'g' | 'r' | 'p'> & Partial<Pick<Breaking, 'indices' | 'selection'>>
+function breakStep(data: Batch, automatic?: Run['subs']) {
+  const { g, r, p } = data
+  const candidates = automatic ?? r.subs, printed = g.printedLeft(r.ice!, p), endOnly = !!def(p).onlyEndSub
+  const remaining = candidates.filter(s => !s.broken && !s.fired && (printed || !s.native)
+    && (!endOnly || /^End the run\.?$/i.test(s.label)))
+  const next = !remaining.length ? 'finish' : !automatic && (remaining.length > 1 || canStop(data)) ? 'prompt' : 'break'
+  return { remaining, next }
 }
+
+const breakable = (data: Batch) => breakStep(data).remaining
 
 export function paidSubOffer(g: Match, p: Piece, price: number, skipRepeats = false): Action['paidSub'] {
   const r = g.run
@@ -92,15 +103,14 @@ export function planPaidSub(g: Match, p: Piece, offer: NonNullable<Action['paidS
   }
 }
 
-const canStop = ({ indices, selection }: Breaking) =>
-  selection === 'optional' || (indices.length > 0 && selection !== 'exact')
+const canStop = ({ indices, selection }: Batch) =>
+  selection === 'optional' || (!!indices?.length && selection !== 'exact')
 
 function* chooseBreak(data: Breaking, automatic?: Run['subs']): Flow {
   while (data.indices.length < data.n) {
-    const remaining = breakable(data, automatic)
-    if (!remaining.length) break
-    if (!automatic && (remaining.length > 1 || canStop(data)))
-      return yield* breakChoice(data)
+    const { remaining, next } = breakStep(data, automatic)
+    if (next === 'finish') break
+    if (next === 'prompt') return yield* breakChoice(data)
     recordBreak(data, remaining[0])
   }
   return yield* finishBreak(data)

@@ -910,7 +910,7 @@
           "id": 114,
           "type": "timeseries",
           "title": "Queue occupancy by replica · 5m",
-          "description": "Each queue can reach 100% independently. Busy time includes database waits. Game sums all tasks except archive reads, which use a separate connection. Earlier releases include all reads in game.",
+          "description": "Game and archive can each reach 100%. Busy time includes database waits. Concurrent Rust workers share elapsed time within a lane. Check waiting frames and latency for signs of saturation. Earlier releases include all reads in game.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1337,7 +1337,7 @@
           "id": 131,
           "type": "timeseries",
           "title": "Game occupancy by task · 5m",
-          "description": "Time spent on each game task by replica, including database waits. The command series includes archive work on releases before the queue split.",
+          "description": "Busy time per replica and task, including database waits. Simultaneous Rust tasks share elapsed time equally. Before the queue split, commands included archive work.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1388,7 +1388,7 @@
           "id": 28,
           "type": "timeseries",
           "title": "Failures and queue errors · 5m",
-          "description": "WebSocket outcomes other than success, plus jobs that escaped to the queue error handler. Handled command and bot failures stay in their own metrics.",
+          "description": "WebSocket outcomes other than success, plus job failures such as failed background maintenance. Handled command and bot failures stay in their own metrics.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1800,9 +1800,505 @@
         "w": 24,
         "h": 1
       }
+    },
+    {
+      "id": 150,
+      "type": "row",
+      "title": "Database contention · all operations",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 151,
+          "type": "timeseries",
+          "title": "Capacity in use by replica",
+          "description": "Sampled permits divided by capacity on each replica. Game and account use separate database pools. Archive permits also need a game connection. A full pool can be healthy if nobody is waiting.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 24,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace((trace7_pool_in_use{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_pool_in_use{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)) / (trace7_pool_capacity{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_pool_capacity{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "legendFormat": "{{component}} · r{{service_version}} · {{replica}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 152,
+          "type": "timeseries",
+          "title": "Waiting for admission or a connection",
+          "description": "Sampled backlog after dispatch. Write waits for the owner or table, archive waits for a reader slot, and account and game wait for a connection. Brief bursts can fall between samples.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 24,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace((trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_pool_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "legendFormat": "{{component}} · r{{service_version}} · {{replica}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 153,
+          "type": "timeseries",
+          "title": "Active permits by replica",
+          "description": "Includes occupied slots during connection setup. A write can hold a table permit while waiting for a game connection. A request can appear on two lines, so read each independently.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 32,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace((trace7_pool_in_use{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_pool_in_use{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "legendFormat": "{{component}} · r{{service_version}} · {{replica}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 154,
+          "type": "timeseries",
+          "title": "Where time is spent · p95 over 5m",
+          "description": "Each line needs 20 observations. Queue time precedes command handling. Admission precedes the pool. Lock queries include database round trips. The percentiles cover different populations and cannot be added. Older servers show only queue, commit and command.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 32,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le) (increase(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum (increase(trace7_websocket_queue_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "Socket queue",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "histogram_quantile(0.95, sum by (le) (increase(trace7_admission_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum (increase(trace7_admission_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "Admission",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "C",
+              "expr": "histogram_quantile(0.95, sum by (le) (increase(trace7_pool_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum (increase(trace7_pool_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "Pool wait",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "D",
+              "expr": "histogram_quantile(0.95, sum by (le) (increase(trace7_database_lock_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum (increase(trace7_database_lock_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "Lock query",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "E",
+              "expr": "histogram_quantile(0.95, sum by (le) (increase(trace7_postgres_commit_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum (increase(trace7_postgres_commit_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "Commit",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "F",
+              "expr": "histogram_quantile(0.95, sum by (le) (increase(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum (increase(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "Command",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 155,
+          "type": "timeseries",
+          "title": "Connection checkout · p95 over 5m",
+          "description": "A successful checkout includes waiting for a slot and opening a connection when needed. Compare those components separately. Each line needs 20 observations.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 40,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le, component) (increase(trace7_pool_acquire_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum by (component) (increase(trace7_pool_acquire_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "{{component}} · checkout",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "histogram_quantile(0.95, sum by (le, component) (increase(trace7_pool_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum by (component) (increase(trace7_pool_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "{{component}} · wait",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "C",
+              "expr": "histogram_quantile(0.95, sum by (le, component) (increase(trace7_database_connect_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum by (component) (increase(trace7_database_connect_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "{{component}} · connect",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 156,
+          "type": "timeseries",
+          "title": "Waits over 100 ms · 5m",
+          "description": "Counts individual stages, including brief contention between scrapes. A command can wait on admission and on a connection, then issue multiple lock queries.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 40,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (component) (increase(trace7_admission_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_admission_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "{{component}} · admission",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (component) (increase(trace7_pool_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_pool_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "{{component}} · pool",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "C",
+              "expr": "sum (increase(trace7_database_lock_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_database_lock_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "Lock query",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "D",
+              "expr": "sum (increase(trace7_postgres_commit_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_postgres_commit_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "Commit",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 157,
+          "type": "timeseries",
+          "title": "Admission delay · p95 over 5m",
+          "description": "Write covers owner and any eligible table wait. Archive limits concurrent history and replay readers. Includes completed waits with at least 20 samples per line.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 48,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le, component) (increase(trace7_admission_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum by (component) (increase(trace7_admission_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20)",
+              "legendFormat": "{{component}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 158,
+          "type": "timeseries",
+          "title": "Connection problems · 5m",
+          "description": "Failed checkouts and connection attempts over 100 ms. A slow failed connection can count in both. Check database availability and the db.connect span.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 48,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (component) (increase(trace7_pool_acquire_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored))",
+              "legendFormat": "{{component}} · failed checkout",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (component) (increase(trace7_database_connect_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_database_connect_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "{{component}} · slow connect",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        }
+      ]
     }
   ],
-  "description": "Release filters the whole dashboard. Operation filters the first two charts and the operations table. Expand the other sections to investigate shared readers, queue delays and save recovery.",
+  "description": "Release filters the whole dashboard. Operation filters the first two charts and the operations table. Expand the other sections to investigate shared readers, queue delays, save recovery and database contention.",
   "templating": {
     "list": [
       {

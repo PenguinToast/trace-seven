@@ -1,0 +1,113 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:27",
+    "title": "every registered decision, ability and mechanic has reviewed recovery coverage at its recorded level",
+    "digest": "3759b6806d02c9e027cb2b85",
+    "assertions": [
+      "40:51"
+    ],
+    "matrix": {
+      "count": 8,
+      "digest": "2f8f5ab6066cdd3adff1698c"
+    },
+    "rust": [
+      "live/tests/recovery/inventory.rs::every_recorded_instruction_keeps_its_strongest_recovery_evidence"
+    ]
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:27",
+    "title": "every registered decision, ability and mechanic has reviewed recovery coverage at its recorded level",
+    "digest": "3759b6806d02c9e027cb2b85",
+    "assertions": [
+      "44:63"
+    ],
+    "matrix": {
+      "count": 554,
+      "digest": "fed379931f6308ffb765697f"
+    },
+    "rust": [
+      "live/tests/recovery/inventory.rs::every_recorded_instruction_keeps_its_strongest_recovery_evidence"
+    ]
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:27",
+    "title": "every registered decision, ability and mechanic has reviewed recovery coverage at its recorded level",
+    "digest": "3759b6806d02c9e027cb2b85",
+    "assertions": [
+      "47:30"
+    ],
+    "matrix": {
+      "count": 59,
+      "digest": "bcf1cb417c1dc1e67ed19e01"
+    },
+    "rust": [
+      "live/tests/recovery/inventory.rs::every_recorded_instruction_keeps_its_strongest_recovery_evidence"
+    ]
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:27",
+    "title": "every registered decision, ability and mechanic has reviewed recovery coverage at its recorded level",
+    "digest": "3759b6806d02c9e027cb2b85",
+    "assertions": [
+      "28:3",
+      "31:3",
+      "32:3",
+      "33:3",
+      "35:3",
+      "36:3"
+    ],
+    "rust": [
+      "live/tests/recovery/inventory.rs::every_recorded_instruction_keeps_its_strongest_recovery_evidence"
+    ]
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:27",
+    "title": "every registered decision, ability and mechanic has reviewed recovery coverage at its recorded level",
+    "digest": "3759b6806d02c9e027cb2b85",
+    "params": [
+      {
+        "id": "tyr"
+      },
+      {
+        "id": "tributary"
+      },
+      {
+        "id": "self_modifying_code"
+      },
+      {
+        "id": "humanoid_resources"
+      }
+    ],
+    "assertions": [
+      "37:87"
+    ],
+    "rust": [
+      "live/tests/recovery/inventory.rs::every_recorded_instruction_keeps_its_strongest_recovery_evidence"
+    ]
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:27",
+    "title": "every registered decision, ability and mechanic has reviewed recovery coverage at its recorded level",
+    "digest": "3759b6806d02c9e027cb2b85",
+    "params": [
+      {
+        "id": "psi"
+      },
+      {
+        "id": "trace"
+      },
+      {
+        "id": "encounter"
+      },
+      {
+        "id": "subroutine"
+      }
+    ],
+    "assertions": [
+      "38:65"
+    ],
+    "rust": [
+      "live/tests/recovery/inventory.rs::every_recorded_instruction_keeps_its_strongest_recovery_evidence"
+    ]
+  }
+]

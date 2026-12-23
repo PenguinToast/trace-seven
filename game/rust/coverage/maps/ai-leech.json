@@ -1,0 +1,134 @@
+[
+  {
+    "ts": "tests/ai/leech.test.ts:9",
+    "title": "A charged Leech cuts the cost of passing N-Pot at threat four from five to two",
+    "assertions": [
+      19,
+      20,
+      21,
+      24,
+      25,
+      27,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::one_counter_avoids_a_pump_and_recharges_on_the_successful_central_run"
+    ],
+    "digest": "972d682f89747125cd1fdd60"
+  },
+  {
+    "ts": "tests/ai/leech.test.ts:9",
+    "title": "A charged Leech cuts the cost of passing N-Pot at threat four from five to two",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::one_counter_avoids_a_pump_and_recharges_on_the_successful_central_run"
+    ],
+    "digest": "972d682f89747125cd1fdd60",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/leech.test.ts:30",
+    "title": "The Corp and Runner budget each Leech counter only once across two layers",
+    "assertions": [
+      42,
+      46,
+      49,
+      51,
+      52,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::each_installed_copy_only_funds_one_reduction_across_two_layers"
+    ],
+    "digest": "d3fe0a8447168e8a79ebe1e3"
+  },
+  {
+    "ts": "tests/ai/leech.test.ts:30",
+    "title": "The Corp and Runner budget each Leech counter only once across two layers",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::each_installed_copy_only_funds_one_reduction_across_two_layers"
+    ],
+    "digest": "d3fe0a8447168e8a79ebe1e3",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/leech.test.ts:55",
+    "title": "Save Leech for Buzzsaw when weakening the outer sentry saves less or nothing",
+    "assertions": [
+      67,
+      70,
+      71,
+      72,
+      "tests/rulings/corpRulingsHelpers.ts:13",
+      "tests/rulings/rigCases.ts:43",
+      "tests/rulings/rigCases.ts:49",
+      "tests/rulings/corpRulingsHelpers.ts:31"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::bank_the_counter_for_the_more_expensive_inner_pump"
+    ],
+    "digest": "17b28061288436979fe40803",
+    "params": [
+      {
+        "charges": 1
+      },
+      {
+        "charges": 2
+      }
+    ]
+  },
+  {
+    "ts": "tests/ai/leech.test.ts:55",
+    "title": "Save Leech for Buzzsaw when weakening the outer sentry saves less or nothing",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/actions/allocation.rs::bank_the_counter_for_the_more_expensive_inner_pump"
+    ],
+    "digest": "17b28061288436979fe40803",
+    "params": [
+      {
+        "@tests/ai/leech.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/leech.test.ts:56:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/leech.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/leech.test.ts:56:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ]
+  }
+]

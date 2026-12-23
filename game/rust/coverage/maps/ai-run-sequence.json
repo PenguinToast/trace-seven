@@ -1,0 +1,531 @@
+[
+  {
+    "ts": "tests/ai/runSequence.test.ts:23",
+    "title": "Hard passes movement priority after the attacked remote disappears, even with a prize elsewhere",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::pass_movement_when_the_target_vanishes_even_with_another_known_prize"
+    ],
+    "digest": "6e316ffed898467dc8172ed3"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:23",
+    "title": "Hard passes movement priority after the attacked remote disappears, even with a prize elsewhere",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::pass_movement_when_the_target_vanishes_even_with_another_known_prize"
+    ],
+    "digest": "6e316ffed898467dc8172ed3"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:52",
+    "title": "Whizzard uses Dirty Laundry on the last click and pays for the trash with recurring credits",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::spend_recurring_trash_credits_during_a_last_click_income_run"
+    ],
+    "digest": "fdf2299e916ad40562f05e35"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:52",
+    "title": "Whizzard uses Dirty Laundry on the last click and pays for the trash with recurring credits",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::spend_recurring_trash_credits_during_a_last_click_income_run"
+    ],
+    "digest": "fdf2299e916ad40562f05e35"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:68",
+    "title": "Use Overclock to save two credits on an affordable, undefended Wall to Wall trash",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::use_run_only_money_to_save_the_full_undefended_trash_price"
+    ],
+    "digest": "9ea6693c8fd28e96a009bbf4"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:68",
+    "title": "Use Overclock to save two credits on an affordable, undefended Wall to Wall trash",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::use_run_only_money_to_save_the_full_undefended_trash_price"
+    ],
+    "digest": "9ea6693c8fd28e96a009bbf4"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:82",
+    "title": "Finish Clean Getaway and trash Regolith instead of jacking out to run again with Overclock",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::finish_the_profitable_breach_and_save_the_other_event"
+    ],
+    "digest": "59cba336892faf9496b4c59f"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:82",
+    "title": "Finish Clean Getaway and trash Regolith instead of jacking out to run again with Overclock",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/fixtures/launches.rs::finish_the_profitable_breach_and_save_the_other_event"
+    ],
+    "digest": "59cba336892faf9496b4c59f"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:98",
+    "title": "Two breakers need four shared virus counters for the winning steal, even when different ice uses each one",
+    "params": [
+      {
+        "clicks": 2
+      }
+    ],
+    "assertions": [
+      "113:7",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::two_virus_breakers_share_four_counters_across_distinct_layers"
+    ],
+    "digest": "a160753af593e2c32f9b7124"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:98",
+    "title": "Two breakers need four shared virus counters for the winning steal, even when different ice uses each one",
+    "params": [
+      {
+        "clicks": 3,
+        "n": 2
+      },
+      {
+        "clicks": 3,
+        "n": 4
+      }
+    ],
+    "assertions": [
+      "118:7",
+      "119:7",
+      "121:7",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::two_virus_breakers_share_four_counters_across_distinct_layers"
+    ],
+    "digest": "a160753af593e2c32f9b7124"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:98",
+    "title": "Two breakers need four shared virus counters for the winning steal, even when different ice uses each one",
+    "params": [
+      {
+        "clicks": 3
+      }
+    ],
+    "assertions": [
+      "123:5",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::two_virus_breakers_share_four_counters_across_distinct_layers"
+    ],
+    "digest": "a160753af593e2c32f9b7124"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:98",
+    "title": "Two breakers need four shared virus counters for the winning steal, even when different ice uses each one",
+    "params": [
+      {
+        "@tests/ai/runSequence.test.ts:99:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/runSequence.test.ts:99:3": 0,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      },
+      {
+        "@tests/ai/runSequence.test.ts:99:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/ai/runSequence.test.ts:99:3": 1,
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::two_virus_breakers_share_four_counters_across_distinct_layers"
+    ],
+    "digest": "a160753af593e2c32f9b7124"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:127",
+    "title": "Charge a fixed-strength decoder twice while preserving the entire Reboot steal fee",
+    "assertions": [
+      "140:3",
+      "148:3",
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::charging_a_fixed_decoder_does_not_release_the_steal_fee"
+    ],
+    "digest": "5c1caadac39577cda265de89"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:127",
+    "title": "Charge a fixed-strength decoder twice while preserving the entire Reboot steal fee",
+    "params": [
+      {
+        "n": 1
+      },
+      {
+        "n": 2
+      }
+    ],
+    "assertions": [
+      "145:5",
+      "146:5",
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::charging_a_fixed_decoder_does_not_release_the_steal_fee"
+    ],
+    "digest": "5c1caadac39577cda265de89"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:127",
+    "title": "Charge a fixed-strength decoder twice while preserving the entire Reboot steal fee",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::charging_a_fixed_decoder_does_not_release_the_steal_fee"
+    ],
+    "digest": "5c1caadac39577cda265de89"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:170",
+    "title": "Pass for income and jack out before the toll to pay for the winning steal elsewhere",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::jack_out_before_the_toll_and_keep_passage_income_for_the_winning_steal"
+    ],
+    "digest": "a038c6758e5400d8e3da1a61"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:170",
+    "title": "Pass for income and jack out before the toll to pay for the winning steal elsewhere",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::jack_out_before_the_toll_and_keep_passage_income_for_the_winning_steal"
+    ],
+    "digest": "a038c6758e5400d8e3da1a61"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:184",
+    "title": "Take an affordable winning steal immediately even if a detour could refund the entire fee",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::prefer_an_immediate_win_to_a_full_refund"
+    ],
+    "digest": "196f1613fdba113b8b2df3da"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:184",
+    "title": "Take an affordable winning steal immediately even if a detour could refund the entire fee",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::prefer_an_immediate_win_to_a_full_refund"
+    ],
+    "digest": "196f1613fdba113b8b2df3da"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:215",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 9,
+      "digest": "85f6ebea1c381b40678afc1c"
+    },
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::force_the_rez_then_take_the_prize_behind_the_unfunded_wall"
+    ],
+    "digest": "dfc52e7665c908be4c1b28e2"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:215",
+    "assertions": [
+      "tests/rulings/rigCases.ts:43:3"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 3,
+      "digest": "aa578b5108ce01e7add70270"
+    },
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::force_the_rez_then_take_the_prize_behind_the_unfunded_wall"
+    ],
+    "digest": "dfc52e7665c908be4c1b28e2"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:215",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "matrix": {
+      "registrations": true,
+      "count": 2,
+      "digest": "5fce802926fd27eecc8fdadf"
+    },
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::force_the_rez_then_take_the_prize_behind_the_unfunded_wall"
+    ],
+    "digest": "dfc52e7665c908be4c1b28e2"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:235",
+    "title": "Keep enough time, cards and credits for a damaging access after the first rez",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::reserve_the_draw_and_steal_fee_before_exposing_the_second_prize"
+    ],
+    "digest": "48908df4275ebd8de80687a8"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:235",
+    "title": "Keep enough time, cards and credits for a damaging access after the first rez",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::reserve_the_draw_and_steal_fee_before_exposing_the_second_prize"
+    ],
+    "digest": "48908df4275ebd8de80687a8"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:262",
+    "title": "Pay the HQ toll on both trips and collect jack-out income to clear a final ice wall",
+    "params": [
+      {
+        "cash": 3
+      },
+      {
+        "cash": 5
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::charge_the_launch_fee_and_collect_jack_out_income_on_each_visit"
+    ],
+    "digest": "3511446afeaaa2a29b346548"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:262",
+    "title": "Pay the HQ toll on both trips and collect jack-out income to clear a final ice wall",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::charge_the_launch_fee_and_collect_jack_out_income_on_each_visit"
+    ],
+    "digest": "3511446afeaaa2a29b346548"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:262",
+    "title": "Pay the HQ toll on both trips and collect jack-out income to clear a final ice wall",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::charge_the_launch_fee_and_collect_jack_out_income_on_each_visit"
+    ],
+    "digest": "3511446afeaaa2a29b346548"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:288",
+    "title": "Two passes can fund the same steal only if the outer ice can be broken twice",
+    "params": [
+      {
+        "cash": 2
+      },
+      {
+        "cash": 4
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:31:5"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::repeated_passages_require_a_reusable_breaker"
+    ],
+    "digest": "37af3ffdd5281f6698485df7"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:288",
+    "title": "Two passes can fund the same steal only if the outer ice can be broken twice",
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3",
+      "tests/rulings/corpRulingsHelpers.ts:31:5",
+      "tests/rulings/rigCases.ts:43:3",
+      "tests/rulings/rigCases.ts:49:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::repeated_passages_require_a_reusable_breaker"
+    ],
+    "digest": "37af3ffdd5281f6698485df7"
+  },
+  {
+    "ts": "tests/ai/runSequence.test.ts:288",
+    "title": "Two passes can fund the same steal only if the outer ice can be broken twice",
+    "params": [
+      {
+        "@tests/rulings/rigCases.ts:28:3": 0
+      },
+      {
+        "@tests/rulings/rigCases.ts:28:3": 1
+      }
+    ],
+    "assertions": [
+      "tests/rulings/corpRulingsHelpers.ts:13:3"
+    ],
+    "rust": [
+      "ai/src/runner/planning/sequence/tests.rs::repeated_passages_require_a_reusable_breaker"
+    ],
+    "digest": "37af3ffdd5281f6698485df7"
+  }
+]

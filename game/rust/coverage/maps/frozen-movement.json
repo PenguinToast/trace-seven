@@ -1,0 +1,93 @@
+[
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 85–96",
+    "params": [
+      {
+        "index": 96
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "change": "The v0 movement window lacked expiring pumps. Current timing offers Cleaver’s 2-credit boost. Replay the exact archived inputs under both versions, verify all original receipts and equal board changes, then require the additional paid option on the restored Rust menu.",
+    "rust": [
+      "live/tests/recovery/isolated.rs::movement_after_paid_runs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 109–120",
+    "params": [
+      {
+        "index": 126
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "change": "The v0 movement window lacked expiring pumps. Current timing offers Cleaver’s 2-credit boost. Replay the exact archived inputs under both versions, verify all original receipts and equal board changes, then require the additional paid option on the restored Rust menu.",
+    "rust": [
+      "live/tests/recovery/isolated.rs::movement_after_paid_runs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 121–132",
+    "params": [
+      {
+        "index": 128
+      },
+      {
+        "index": 129
+      },
+      {
+        "index": 137
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "change": "The v0 movement window lacked expiring pumps. Current timing offers Cleaver’s 2-credit boost. Replay the exact archived inputs under both versions, verify all original receipts and equal board changes, then require the additional paid option on the restored Rust menu.",
+    "rust": [
+      "live/tests/recovery/isolated.rs::movement_after_paid_runs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 145–156",
+    "params": [
+      {
+        "index": 157
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "change": "The v0 movement window lacked expiring pumps. Current timing offers Cleaver’s 2-credit boost. Replay the exact archived inputs under both versions, verify all original receipts and equal board changes, then require the additional paid option on the restored Rust menu.",
+    "rust": [
+      "live/tests/recovery/isolated.rs::movement_after_paid_runs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  },
+  {
+    "ts": "tests/server/frozenPositions.test.ts:105",
+    "title": "cold match forks through the next action or victory 157–168",
+    "params": [
+      {
+        "index": 164
+      }
+    ],
+    "assertions": [
+      80
+    ],
+    "change": "The v0 movement window lacked expiring pumps. Current timing offers Cleaver’s 2-credit boost. Replay the exact archived inputs under both versions, verify all original receipts and equal board changes, then require the additional paid option on the restored Rust menu.",
+    "rust": [
+      "live/tests/recovery/isolated.rs::movement_after_paid_runs"
+    ],
+    "digest": "5b8e525824f77b2b1b4e6949"
+  }
+]
