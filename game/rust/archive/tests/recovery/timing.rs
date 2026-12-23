@@ -55,3 +55,43 @@ fn reject_duplicate_uses_of_the_same_physical_ability() {
     }})).unwrap();
     assert!(Timing::load(&image).is_err());
 }
+
+#[test]
+fn a_private_copy_retains_its_original_slot_and_ability_mode() {
+    use trace7_archive::{resolution::Resolution, timing::Source};
+    let raw = |target: &str, slot: serde_json::Value| {
+        json!({
+            "schema":2,"pieces":{(target):{}},
+            "root":{"flags":{},"responsePass":false,
+                "currentAction":{"kind":"ability","target":target,"source":{"slot":slot},"mode":0},
+                "abilitiesUsed":[{"copy":"origin","mode":0,"count":2}]},
+            "resolution":{"choice":{"choose":"mulligan"}}
+        })
+    };
+    for (target, slot) in [("origin", json!(true)), ("private", json!("origin"))] {
+        let image: Node = serde_json::from_value(raw(target, slot)).unwrap();
+        let t = Timing::load(&image).unwrap();
+        assert_eq!(t.flags[r#"action:ability:["origin",0]"#], 2);
+        let a = t.current_action.unwrap();
+        assert_eq!(a.kind, r#"ability:["origin",0]"#);
+        let Some(Source::Card { card, slot, .. }) = a.source else {
+            panic!("missing source")
+        };
+        assert_eq!(a.target, Some(card));
+        assert_eq!((card, slot), (target, Some("origin")));
+    }
+    let mut invalid = raw("private", json!("origin"));
+    invalid["root"]["currentAction"] = json!({"kind":"ability","mode":0});
+    assert!(Timing::load(&serde_json::from_value(invalid).unwrap()).is_err());
+    for tag in [
+        json!({"$piece":"private","amount":9}),
+        json!({"$map":[[1]]}),
+        json!({"$installation":"missing"}),
+    ] {
+        let mut invalid = raw("private", json!("origin"));
+        let ok: Node = serde_json::from_value(invalid.clone()).unwrap();
+        Resolution::load(&ok).unwrap();
+        invalid["resolution"]["selection"] = json!({"subject":tag});
+        assert!(Resolution::load(&serde_json::from_value(invalid).unwrap()).is_err());
+    }
+}

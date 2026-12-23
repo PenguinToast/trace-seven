@@ -463,6 +463,7 @@ pub fn apply(old: Option<&Node>, edit: &Node) -> Result<Node, &'static str> {
 
 #[cfg(test)]
 mod tests {
+    mod position;
     use super::*;
     fn node(json: &str) -> Node {
         serde_json::from_str(json).unwrap()

@@ -3,18 +3,22 @@
 //! These records contain private choices and are never a viewer projection.
 use crate::{Error, Node};
 use std::collections::{HashMap, HashSet};
+mod owners;
 
 type Result<T> = std::result::Result<T, Error>;
 use Error::Invalid;
 
+#[cfg_attr(test, derive(Clone))]
 pub struct Resolution<'a> {
     pub choice: Choice<'a>,
     pub selection: Facts<'a>,
     /// Outermost transaction first, with the current decision as the leaf.
     pub active: Vec<Activity<'a>>,
+    requested_by: Option<owners::Call<'a>>,
     anchors: HashMap<i64, &'a Node>,
 }
 
+#[cfg_attr(test, derive(Clone))]
 pub struct Choice<'a> {
     pub choose: &'a str,
     pub card: Option<&'a str>,
@@ -30,16 +34,21 @@ pub enum Owner<'a> {
     Card(&'a str),
     Mechanic(&'a str),
 }
+#[cfg_attr(test, derive(Clone))]
 pub struct Activity<'a> {
+    call: owners::Call<'a>,
+    caller: Option<owners::Call<'a>>,
     pub owner: Owner<'a>,
     pub progress: Facts<'a>,
     pub control: Option<Control<'a>>,
 }
+#[cfg_attr(test, derive(Clone))]
 pub struct Control<'a> {
     pub side: Option<&'a str>,
     pub source: Option<Source<'a>>,
     pub subroutine: Option<Subroutine<'a>>,
 }
+#[cfg_attr(test, derive(Clone))]
 pub enum Source<'a> {
     Named(&'a str),
     Card {
@@ -47,6 +56,7 @@ pub enum Source<'a> {
         attribution: &'a Node,
     },
 }
+#[cfg_attr(test, derive(Clone))]
 pub struct Subroutine<'a> {
     pub row: Option<&'a Node>,
     pub boosts: Option<&'a Node>,
@@ -63,6 +73,7 @@ const ROLES: [(&str, &str); 5] = [
     ("r", "currentRun"),
 ];
 
+#[cfg_attr(test, derive(Clone))]
 pub struct Facts<'a>(Option<&'a Node>);
 impl<'a> Facts<'a> {
     /// Read the local name (e.g. p). The result is still a compact value.
@@ -387,6 +398,7 @@ impl<'a> Resolution<'a> {
         links.validate(n, pieces)?;
         let selection = links.facts(n.get("selection"))?;
         let mut active = Vec::new();
+        let mut caller = None;
         if let Some(rows) = n.get("active") {
             let rows = rows.as_array().ok_or(Invalid)?;
             check(!rows.is_empty())?;
@@ -401,17 +413,22 @@ impl<'a> Resolution<'a> {
                 };
                 let progress = links.facts(row.get("progress"))?;
                 let control = row.get("control").map(|v| links.control(v)).transpose()?;
+                let call = owners::Call::bind(row, control.as_ref());
                 active.push(Activity {
+                    call,
+                    caller,
                     owner,
                     progress,
                     control,
                 });
+                caller = Some(call);
             }
         }
         Ok(Self {
             choice,
             selection,
             active,
+            requested_by: caller,
             anchors: links.anchors,
         })
     }

@@ -33,5 +33,14 @@ A playable position additionally requires a valid engine image.
 pending effects. The [live checkpoint reader](../live/src/checkpoint.rs)
 checks the reconstructed position before resuming play.
 
+[Interrupted decisions](src/resolution/owners.rs) keep each activation
+linked to its caller in the authenticated image. Recovery checks the source
+copy and the outstanding break commitment before accepting a decision.
+The [negative tests](src/resolution/owners/tests.rs) mutate every suspended
+instruction in the frozen corpus. For intermediate decisions where the
+corpus stores only the input path, an [offline reference script](tests/recovery/owner_forks.mjs)
+records the owner links and local copy references. The Rust tests check
+each path against the original inputs and run without a JavaScript runtime.
+
 From `game/rust`, run `cargo test --locked -p trace7-archive` for malformed
 frames, seat isolation and the frozen recovery fixtures.

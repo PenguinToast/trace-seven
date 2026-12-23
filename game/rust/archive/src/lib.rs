@@ -16,6 +16,7 @@ mod wire;
 pub use history::{MatchHistory, Position, Viewer};
 pub use reader::{Error, digest};
 pub use runtime::Runtime;
+pub use seat::mask_central_access;
 pub use state::Node;
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;

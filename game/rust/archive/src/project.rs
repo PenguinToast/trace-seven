@@ -167,3 +167,6 @@ mod tests {
         assert_eq!(validate(&state(board, 3)), Err(Error::Invalid));
     }
 }
+
+#[cfg(test)]
+mod observables;

@@ -16,9 +16,17 @@ impl<'a> Runtime<'a> {
         if image.get("schema").and_then(Node::as_i64) != Some(2) {
             return Err(Error::Unsupported);
         }
+        let resolution = Resolution::load(image)?;
+        let planned = image
+            .get("root")
+            .and_then(|root| root.get("declinedDuringBreak"))
+            .is_some();
+        resolution
+            .validate_owners(planned)
+            .map_err(|_| Error::Invalid)?;
         Ok(Self {
             pieces: Pieces::load(image)?,
-            resolution: Resolution::load(image)?,
+            resolution,
             timing: Timing::load(image)?,
         })
     }

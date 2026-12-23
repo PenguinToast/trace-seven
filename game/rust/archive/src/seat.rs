@@ -2,7 +2,8 @@
 //! The archive's audience table determines visibility. A private hand slot
 //! must never identify a copy when the card later changes zones.
 use crate::{Error, Node, Viewer};
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::HashMap;
 
 const BOARD_FIELDS: &[&str] = &[
     "side",
@@ -215,58 +216,77 @@ fn visible_location(board: &Value, uid: &str) -> bool {
         })
 }
 
-// Knowledge of HQ lasts only for this breach. Display known prints first,
-// with the accessed copy first among ties. Never reveal its original slot.
-fn mask_hq(board: &mut Value, engine: Option<&Node>) -> Result<(), Error> {
-    let focus = board
-        .get("focus")
-        .filter(|f| f["id"].is_string())
-        .and_then(|f| f["uid"].as_str())
-        .map(str::to_owned);
-    let hand = board["corp"]["hand"].as_array_mut().ok_or(Error::Invalid)?;
-    let mut alias = None;
-    if hand.iter().any(|c| c["id"].is_string()) {
+/// HQ has no public order and a central access does not disclose a
+/// persistent copy. Use this on the Runner's own projection, after attaching
+/// live controls and before sending a snapshot or streaming replay data.
+/// Preserve a private search focus only for a recognized Runner card.
+pub fn mask_central_access(view: &mut Value, runner_card: impl FnOnce(&str, &str) -> bool) {
+    let focus = &view["focus"];
+    let access = focus["uid"]
+        .as_str()
+        .zip(focus["id"].as_str())
+        .filter(|(uid, print)| !runner_card(uid, print))
+        .map(|(uid, _)| uid.to_owned());
+    let mut aliases = HashMap::new();
+    if let Some(hand) = view
+        .get_mut("corp")
+        .and_then(|p| p.get_mut("hand"))
+        .and_then(Value::as_array_mut)
+        && hand.iter().any(|f| f["id"].is_string())
+    {
+        let len = hand.len();
+        hand.retain(|f| f["id"].is_string());
         hand.sort_by(|a, b| {
-            let a_id = a["id"].as_str();
-            let b_id = b["id"].as_str();
-            a_id.is_none()
-                .cmp(&b_id.is_none())
-                .then_with(|| a_id.cmp(&b_id))
-                .then_with(|| {
-                    (b["uid"].as_str() == focus.as_deref())
-                        .cmp(&(a["uid"].as_str() == focus.as_deref()))
-                })
+            a["id"].as_str().cmp(&b["id"].as_str()).then_with(|| {
+                let active = |p: &Value| access.as_ref().is_some_and(|uid| p["uid"] == *uid);
+                active(b).cmp(&active(a))
+            })
         });
-        for (i, card) in hand.iter_mut().enumerate() {
-            if card["id"].is_string() {
-                let uid = format!("seen-{i}");
-                if card["uid"].as_str() == focus.as_deref() {
-                    alias = Some(uid.clone());
-                }
-                card["uid"] = Value::String(uid);
-            } else {
-                *card = serde_json::json!({"uid": format!("hidden-{i}")});
+        for (i, face) in hand.iter_mut().enumerate() {
+            let key = format!("seen-{i}");
+            if let Some(uid) = face["uid"].as_str() {
+                aliases.insert(uid.to_owned(), key.clone());
+            }
+            face["uid"] = key.into();
+        }
+        while hand.len() < len {
+            hand.push(json!({"uid":format!("hidden-{}",hand.len())}));
+        }
+    }
+    if let Some(uid) = access
+        && !aliases.contains_key(&uid)
+        && !visible_location(view, &uid)
+    {
+        aliases.insert(uid, "access".into());
+    }
+    if aliases.is_empty() {
+        return;
+    }
+    let mask = |face: &mut Value, field: &str| {
+        if let Some(key) = face[field].as_str().and_then(|v| aliases.get(v)) {
+            face[field] = key.clone().into();
+        }
+    };
+    if let Some(focus) = view.get_mut("focus") {
+        mask(focus, "uid")
+    }
+    for key in ["actions", "nextActions"] {
+        if let Some(actions) = view.get_mut(key).and_then(Value::as_array_mut) {
+            for a in actions {
+                mask(a, "card");
+                mask(a, "target");
             }
         }
     }
-    if let Some(uid) = focus {
-        // A Runner's own deck search can focus an uninstalled card.
-        // Verify the copy against the engine if available. Historical
-        // playback without a matching card keeps the conservative alias.
-        let own_card = engine
-            .and_then(|e| e.get("pieces"))
-            .and_then(|pieces| pieces.get(&uid))
-            .is_some_and(|p| {
-                p.get("owner").and_then(Node::as_str) == Some("runner")
-                    && p.get("id").and_then(Node::as_str) == board["focus"]["id"].as_str()
-            });
-        if let Some(alias) = alias {
-            board["focus"]["uid"] = Value::String(alias);
-        } else if !own_card && !visible_location(board, &uid) {
-            board["focus"]["uid"] = Value::from("access");
+    for key in ["unavailable", "nextUnavailable"] {
+        if let Some(reasons) = view.get_mut(key).and_then(Value::as_object_mut) {
+            for (old, new) in &aliases {
+                if let Some(reasons_for_card) = reasons.remove(old) {
+                    reasons.insert(new.clone(), reasons_for_card);
+                }
+            }
         }
     }
-    Ok(())
 }
 
 pub(crate) fn redact(board: Value, viewer: Viewer, engine: Option<&Node>) -> Result<Value, Error> {
@@ -395,7 +415,15 @@ fn sanitize(
         }
     }
     if viewer == Viewer::Runner && !full {
-        mask_hq(&mut board, engine)?;
+        mask_central_access(&mut board, |uid, print| {
+            engine
+                .and_then(|e| e.get("pieces"))
+                .and_then(|pieces| pieces.get(uid))
+                .is_some_and(|p| {
+                    p.get("owner").and_then(Node::as_str) == Some("runner")
+                        && p.get("id").and_then(Node::as_str) == Some(print)
+                })
+        });
     }
     Ok(board)
 }
