@@ -1306,6 +1306,10 @@ support a matched comparison.
   with four forecasts before deciding whether to continue.
   Both learners reproduced all archived traces. The rule won
   three fewer transfer games than ordinary second-turn play.
+- E1529 found that only 102 of 406 transfer switches
+  matched both proposed actions in any of four scenarios.
+  Conditioning on those matches gained three wins on transfer
+  and lost three against Hard. Keep the ordinary comparator.
 - E984 retired 13 early runtime benchmark weights and the four E588
   capture arrays. Their timing logs, fitted reports and later findings
   remain. Rerunning the historical E752 and late-game gradient probes

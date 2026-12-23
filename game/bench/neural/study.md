@@ -63991,3 +63991,93 @@ the neural training recipe unchanged.
 
 * Ordered replay digest `7daa75a2faf9fbf869ba8b2d30bf229dabd00dfec3a073a67c15fa112eafcb5b`
 * Sorted score JSON `446e2df68c9ddd8c748b03ccc6d34f36ae23185eea18a82d35bed9970a079689`
+
+### E1529. Does a ranked plan propose the same move after the Corp reply?
+
+E1526 changed 406 transfer games on the next Runner turn.
+At the first prescribed change, record the ordinary draw and
+its highest-ranked alternative. Until that point both arms
+take identical decisions. Compare those two actions, in order,
+to the corresponding pair from each of the four scenarios.
+Use printed card, kind, server number, subroutine, ability,
+mode and answer features. Ignore absolute row addresses,
+hand order, price, action key and menu position. These are
+public feature matches. A different pair can occur even if
+both original moves are still legal.
+
+Execute the planned suffix if its mean gain over release is
+positive among worlds with a matching pair. Otherwise continue
+with the ordinary policy. The comparison uses the entire
+remaining plan. It cannot attribute a win to the first change
+alone. Freeze these decisions before joining the results.
+Keep all starts. For a placebo, take every equally sized
+subset of the worlds reaching that choice, with equal weight,
+and apply the same mean test. It preserves the number of
+matching scenarios per game. The frequency of following the
+plan can change.
+
+| Corp | Starts | Changed | Same kinds in any world | Same pair in any world | Follow | Gained | Lost | Rule | Release |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medium | 288 | 200 | 96 | 50 | 33 | 7 | 4 | 169 | 166 |
+| Guarded | 288 | 206 | 86 | 52 | 35 | 2 | 2 | 210 | 210 |
+| Transfer | 576 | 406 | 182 | 102 | 68 | 9 | 6 | 379 | 376 |
+| Hard | 288 | 202 | 93 | 58 | 43 | 4 | 7 | 117 | 120 |
+
+Only **102 of 406** transfer switches had a matching pair in
+any scenario. Just six had four matches. Of 1,522 reachable
+scenario comparisons, 168 matched. On Hard, 87 of 757 matched.
+The ordinary move and proposed alternative had indistinguishable
+features in eight actual transfer games and one Hard game.
+Releasing in those games leaves both net gains unchanged.
+
+* Transfer versus release was +0.52 points, paired 95%
+  [−0.69, +1.74], crossed [−1.39, +2.78]. On Hard it was
+  −1.04 [−3.13, +1.04] paired, [−4.86, +2.43] crossed.
+* The placebo followed 74 plans in expectation on transfer.
+  The rule gained +0.77 points versus that placebo [0.29, 1.33]
+  paired, [0.07, 1.72] crossed. Only 12 of the 72 starts with
+  different follow probabilities changed winners. Hard had
+  40.17 expected follows and 13 such outcomes in 47 starts,
+  +0.46 [−0.38, +1.45] paired.
+* Following every matching plan without checking its forecast
+  gained nine wins and lost nine on transfer. Following the
+  unmatched plans gained 32 and lost 38. On Hard those two
+  groups lost seven and gained seven net wins respectively.
+  The selected development groups cannot establish a causal
+  explanation for all failed plans.
+
+These data suggest a limitation of specifying a multi-turn
+plan by policy rank. A forecast for one ordered pair often
+gets applied to a different choice. Before training on these
+plans, try preserving a proposed action by visible identity
+and reconsidering the choice when the menu or board changes.
+Test on fresh deals against ordinary release, keeping all
+games without matches. No individual action rule or training
+change follows from this exploratory reuse of E1518.
+
+#### Reproduction and trace checks
+
+Run `reply_menu.py GRID SHARD` then `reply_switch.py GRID SHARD`
+for a/b and 0/1 from the operator game directory. Each process
+uses the same frozen CPU policy. The first captures the
+alternative while playing release. The second plays the planned
+arm and verifies that its first change took that alternative.
+Check the full original real traces and both forecast endpoints.
+
+The reduced live batch at B, start 80 disagreed on both passes.
+Run `reply_batch.py b 80` on the missing menu batch, resume
+that shard, and use `reply_batch.py b 80 --switch` on the missing
+switch batch before resuming its shard. Each recovered all 48
+original trajectories with their original layout. No partial
+result from the smaller batch entered the scores. The cause of
+that divergence remains unresolved.
+
+Run `reply_menu_score.py` after both archives are complete.
+Across 623 scheduled changes the audit verified 608 realized
+and 2,323 simulated first substitutions. Maximum absolute value
+discrepancy was 0.000000358 for both forecast arms. Both sets of
+144 batches recorded the same single original-layout recovery.
+
+* Ordered menu digest `6344ca9ee5c07f55cd29a3bb6dc6a255be4d26ccace51d5a8f99a03e8e39ec9d`
+* Ordered switch digest `6d455e10c099e5be403d18579d63e858baab4dc4bdd8bee33e3a2231c9cac5b7`
+* Sorted verified JSON `a1fb6648fea17d3386cd5e91bb8a848278bb3a7025027ab2c36166c28062b090`
